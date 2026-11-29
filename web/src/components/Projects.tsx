@@ -66,7 +66,7 @@ export function NewProjectForm({ onDone }: { onDone?: (p: Project) => void }) {
         <label class="field">
           <span class="field-l">{t('Repository URL')}</span>
           <input class="input mono" value={url} placeholder={inContainer ? 'https://github.com/you/repo.git' : 'git@github.com:you/repo.git'} autoCapitalize="off" autoCorrect="off" spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
-          <span class="field-h">{inContainer ? t('https:// only. Cloned inside your container for the project, where private GitHub repositories use the GH_TOKEN in your account environment.') : t("Cloned on the server with the server user's own git setup, not with Collie's environment variables: for a private repository, sign that user in to GitHub (see “Host-run projects” in docs/setup.md).")}</span>
+          <span class="field-h">{inContainer ? t('https:// only. Cloned inside your container for the project, where private GitHub repositories use the GH_TOKEN in your account environment.') : t("Cloned on the server with the server user's git setup and your environment, where private GitHub repositories use the GH_TOKEN in your account environment.")}</span>
         </label>
       )}
       {kind === 'existing' ? (
@@ -356,7 +356,7 @@ function CloneFailed({ p }: { p: Project }) {
       <p class="dim small">
         {isolated
           ? t('The clone runs inside the container of whoever clones it, with their environment: a private GitHub repository needs a GH_TOKEN that can read it, in Account → My environment or in this project’s secrets (Settings).')
-          : t("The clone runs on the server with the server user's own git setup. Collie's environment variables (a GH_TOKEN in My environment, say) don't reach it: sign that user in to GitHub as in “Host-run projects” in docs/setup.md, then clone again.")}
+          : t("The clone runs on the server with the server user's git setup and the environment of whoever clones it: a private GitHub repository needs a GH_TOKEN that can read it, in Account → My environment or in this project’s secrets (Settings).")}
       </p>
       {canRetry ? (
         <>

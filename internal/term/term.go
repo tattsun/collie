@@ -38,7 +38,9 @@ type Spec struct {
 	// container); Kill then signals what it started.
 	Argv []string
 	Kill func(sig string)
-	id   string
+	// Env is added to the server's environment for the local login shell.
+	Env []string
+	id  string
 }
 
 type Term struct {
@@ -136,6 +138,9 @@ func (m *Manager) Create(sp Spec) (*Term, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = cwd
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor")
+	if len(sp.Argv) == 0 {
+		cmd.Env = append(cmd.Env, sp.Env...)
+	}
 	if cols <= 0 || rows <= 0 {
 		cols, rows = 100, 30
 	}

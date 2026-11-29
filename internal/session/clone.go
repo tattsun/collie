@@ -23,8 +23,10 @@ import (
 // asked for it, like their agents there: the same network policy, their
 // own GH_TOKEN and none of the server's credentials, whether they are an
 // admin or not. Only a host-run project (admins only) is cloned on the
-// server, with the collie user's git setup. A failed clone leaves the
-// project registered, with the reason, until it's cloned again or removed.
+// server, with the collie user's git setup and, like its agents there, the
+// cloner's environment from Collie (their GH_TOKEN). A failed clone leaves
+// the project registered, with the reason, until it's cloned again or
+// removed.
 
 var (
 	errCloning       = errors.New("project is still being cloned")
@@ -38,6 +40,17 @@ const cloneInterrupted = "Collie stopped before the clone finished"
 
 // hostClone clones on the server (a variable for tests).
 var hostClone = gitutil.Clone
+
+// HostEnv is the environment Collie adds to the server's for uid's agents,
+// shells, clones and fetches in a host-run project p: the same env files
+// as in a container (the global and personal environment, the Claude
+// account chosen for p, p's secrets). Nothing for an isolated project.
+func (m *Manager) HostEnv(p model.Project, uid string) []string {
+	if m.sb == nil || p.Isolated() {
+		return nil
+	}
+	return m.sb.HostEnv(p.ID, uid)
+}
 
 // checkCloneURL checks a URL to clone. It must name a remote repository
 // (remoteURL), and in an isolated project be https://, for admins too:
@@ -195,17 +208,16 @@ func (m *Manager) clone(p model.Project, uid, rawURL string) error {
 	if p.Isolated() {
 		err = m.cloneInContainer(p, uid, rawURL)
 	} else {
-		err = hostClone(rawURL, p.Path)
+		err = hostClone(rawURL, p.Path, m.HostEnv(p, uid))
 	}
 	if err == nil {
 		return nil
 	}
 	secrets := urlSecrets(rawURL)
-	if p.Isolated() {
-		if m.sb != nil {
-			secrets = append(secrets, m.sb.EnvValues(p.ID, uid)...)
-		}
-	} else {
+	if m.sb != nil {
+		secrets = append(secrets, m.sb.EnvValues(p.ID, uid)...)
+	}
+	if !p.Isolated() {
 		secrets = append(secrets, serverSecrets()...)
 	}
 	msg, prefix := err.Error(), ""

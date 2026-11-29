@@ -2,7 +2,9 @@ package sandbox
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -114,5 +116,86 @@ func TestCustomAccountRaw(t *testing.T) {
 	v, _ := m.Accounts("u1")
 	if v.Accounts[0].ID != id || !strings.Contains(v.Accounts[0].Raw, "ANTHROPIC_AUTH_TOKEN=x") {
 		t.Fatalf("%+v", v)
+	}
+}
+
+// A host-run project's agents get the same env files as a container, in
+// the same order, and git there takes a GH_TOKEN among them as its GitHub
+// credential.
+func TestHostEnv(t *testing.T) {
+	m := New(Config{DataDir: t.TempDir()})
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(m.SharedEnvPath(), "# global\nWHO=global\nSHARED=1\n")
+	write(m.UserEnvPath("alice"), "WHO=alice\nGH_TOKEN=github_pat_alice\n")
+	write(m.ProjectEnvPath("p1"), "WHO=project\n")
+	if _, err := m.SaveSubscriptionToken("alice", "", "", "sk-ant-oat01-alice"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "")
+	env := m.HostEnv("p1", "alice")
+	pos := func(kv string) int {
+		t.Helper()
+		i := slices.Index(env, kv)
+		if i < 0 {
+			t.Fatalf("%s missing from %q", kv, env)
+		}
+		return i
+	}
+	if !(pos("WHO=global") < pos("WHO=alice") && pos("WHO=alice") < pos("WHO=project")) {
+		t.Errorf("env files out of order (the last value wins): %q", env)
+	}
+	pos("SHARED=1")
+	pos("CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-alice")
+	pos("GIT_CONFIG_COUNT=1")
+	pos("GIT_CONFIG_KEY_0=credential.https://github.com.helper")
+
+	// What git makes of it: the token, as GitHub's credential.
+	if _, err := exec.LookPath("git"); err == nil {
+		home := t.TempDir()
+		cmd := exec.Command("git", "credential", "fill")
+		cmd.Env = append(append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+home, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"), env...)
+		cmd.Stdin = strings.NewReader("protocol=https\nhost=github.com\n\n")
+		out, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "password=github_pat_alice\n") {
+			t.Errorf("git credential fill: %v\n%s", err, out)
+		}
+	}
+
+	// No token: git is left alone. Someone else's env doesn't leak in.
+	if env := m.HostEnv("p2", "bob"); slices.ContainsFunc(env, func(kv string) bool {
+		return strings.HasPrefix(kv, "GIT_CONFIG_") || strings.Contains(kv, "alice")
+	}) {
+		t.Errorf("bob's env: %q", env)
+	}
+}
+
+func TestGitHubCredential(t *testing.T) {
+	tok := []string{"GH_TOKEN=x"}
+	if got := gitHubCredential(tok, "2"); len(got) != 3 || got[0] != "GIT_CONFIG_COUNT=3" || got[1] != "GIT_CONFIG_KEY_2=credential.https://github.com.helper" {
+		t.Errorf("after the server's own entries: %q", got)
+	}
+	for _, c := range []struct {
+		env   []string
+		count string
+	}{
+		{[]string{"GH_TOKEN="}, ""},                        // empty token
+		{[]string{"OTHER=1"}, ""},                          // no token
+		{[]string{"GH_TOKEN=x", "GIT_CONFIG_COUNT=1"}, ""}, // the user configures git themselves
+		{tok, "nonsense"},                                  // a server value git would reject anyway
+	} {
+		if got := gitHubCredential(c.env, c.count); got != nil {
+			t.Errorf("gitHubCredential(%q, %q) = %q, want nothing", c.env, c.count, got)
+		}
+	}
+	if got := gitHubCredential([]string{"GITHUB_TOKEN=y"}, ""); len(got) != 3 {
+		t.Errorf("GITHUB_TOKEN: %q", got)
 	}
 }

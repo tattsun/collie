@@ -55,10 +55,10 @@ func TestAuthNotice(t *testing.T) {
 		host bool
 		want string
 	}{
-		{"Not logged in · Please run /login", false, "Agent accounts"},
-		{"Not logged in · Please run /login", true, "signed in on the server"},
+		{"Not logged in · Please run /login", false, "check which account this project uses"},
+		{"Not logged in · Please run /login", true, "~/.bashrc"},
 		{"Failed to authenticate. API Error: 401 OAuth access token is invalid.", false, "token was rejected"},
-		{"Failed to authenticate. API Error: 401 OAuth access token is invalid.", true, "server user's Claude login"},
+		{"Failed to authenticate. API Error: 401 OAuth access token is invalid.", true, "as the server user"},
 		{"API Error: 529 Overloaded", false, ""},
 		{"API Error: 529 Overloaded", true, ""},
 		{"", false, ""},
@@ -68,8 +68,8 @@ func TestAuthNotice(t *testing.T) {
 		if c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
 			t.Errorf("authNotice(%q, host=%v) = %q, want it to mention %q", c.in, c.host, got, c.want)
 		}
-		if c.host && strings.Contains(got, "Agent accounts →") {
-			t.Errorf("host notice points to Agent accounts: %q", got)
+		if !c.host && strings.Contains(got, "server user") {
+			t.Errorf("a container's notice points to the server user: %q", got)
 		}
 	}
 }

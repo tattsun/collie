@@ -225,10 +225,10 @@ const ja: Record<string, string> = {
     'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加してください（Claude でサインイン / Bedrock / API キー）。追加済みなら、プロジェクトの Settings でこのプロジェクトが使うアカウントを確認してください。',
   'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts.':
     'Claude のトークンが拒否されました。失効している可能性があります。アカウント → エージェントのアカウント で該当アカウントの「再サインイン」を実行してください。',
-  "Claude Code isn't signed in on the server. Agents that run on the server use its user's own Claude Code login, not your Agent accounts: sign in as that user by running claude once (see “Host-run projects” in docs/setup.md).":
-    'サーバの Claude Code がログインしていません。サーバ上で動くエージェントは、「エージェントのアカウント」ではなく、サーバのユーザー自身の Claude Code のログインを使います。そのユーザーで claude を一度起動してログインしてください（docs/setup.md の「ホスト実行のプロジェクト」を参照）。',
-  "The server user's Claude login was rejected: it may have expired or been revoked. Sign in again as that user (run claude, then /login).":
-    'サーバのユーザーの Claude のログインが拒否されました。期限切れか、取り消された可能性があります。そのユーザーでログインし直してください（claude を起動して /login）。',
+  "Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key), or sign in as the server user by running claude once. Collie's agents don't read ~/.bashrc.":
+    'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加するか（Claude でサインイン / Bedrock / API キー）、サーバのユーザーで claude を一度起動してログインしてください。Collie のエージェントは ~/.bashrc を読みません。',
+  'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts; without an account, sign in again as the server user (run claude, then /login).':
+    'Claude のトークンが拒否されました。失効している可能性があります。アカウント → エージェントのアカウント で該当アカウントの「再サインイン」を実行してください。アカウントがない場合は、サーバのユーザーでログインし直してください（claude を起動して /login）。',
   'An MCP server asked for input; collie declined it.': 'MCP サーバから入力を求められましたが、Collie が断りました。',
 
   // ---- Server texts: timeline errors

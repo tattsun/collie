@@ -92,13 +92,13 @@ func TestFreshBase(t *testing.T) {
 	old := HeadCommit(local)
 
 	// no upstream movement: HEAD
-	if got := FreshBase(local); got != old {
+	if got := FreshBase(local, nil); got != old {
 		t.Fatalf("unchanged: got %s want %s", got, old)
 	}
 	// upstream moves ahead: use its tip, leave local branch alone
 	commitFile(t, origin, "b")
 	tip := HeadCommit(origin)
-	if got := FreshBase(local); got != tip {
+	if got := FreshBase(local, nil); got != tip {
 		t.Fatalf("behind: got %s want %s", got, tip)
 	}
 	if HeadCommit(local) != old {
@@ -106,7 +106,7 @@ func TestFreshBase(t *testing.T) {
 	}
 	// local has its own commit and upstream moved: diverged, keep HEAD
 	commitFile(t, local, "c")
-	if got, want := FreshBase(local), HeadCommit(local); got != want {
+	if got, want := FreshBase(local, nil), HeadCommit(local); got != want {
 		t.Fatalf("diverged: got %s want %s", got, want)
 	}
 }
@@ -121,12 +121,12 @@ func TestFreshBaseDefaultBranchWithoutUpstream(t *testing.T) {
 	git(t, local, "checkout", "-q", "-b", "feature")
 	commitFile(t, origin, "b")
 	tip := HeadCommit(origin)
-	if got := FreshBase(local); got != tip {
+	if got := FreshBase(local, nil); got != tip {
 		t.Fatalf("got %s want default branch tip %s", got, tip)
 	}
 	// feature gains its own commit: keep HEAD
 	commitFile(t, local, "c")
-	if got, want := FreshBase(local), HeadCommit(local); got != want {
+	if got, want := FreshBase(local, nil), HeadCommit(local); got != want {
 		t.Fatalf("diverged: got %s want %s", got, want)
 	}
 }

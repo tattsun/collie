@@ -24,7 +24,7 @@ import (
 // unset, a container that doesn't exist yet isn't made for it.
 func (m *Manager) git(p model.Project, uid string, create bool) gitutil.Ops {
 	if !p.Isolated() {
-		return gitutil.Local{}
+		return gitutil.Local{Env: m.HostEnv(p, uid)}
 	}
 	if m.gitHelper != nil {
 		return m.gitHelper(p, uid)

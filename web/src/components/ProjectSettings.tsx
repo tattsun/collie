@@ -207,16 +207,18 @@ export function ProjectSettings({ p }: { p: Project }) {
         </section>
       )}
 
-      {isolated && <ProjectClaudeAccount projectId={p.id} />}
+      <ProjectClaudeAccount projectId={p.id} />
 
-      {isolated && manager && (
+      {manager && (
         <section class="card">
           <h3>{t('Project secrets')}</h3>
           <p class="dim small">
             {rich(
               p.ownerGroup
                 ? t('KEY=VALUE lines exported in this project’s containers (for every member) — e.g. {code} scoped to this repository.')
-                : t('KEY=VALUE lines exported in this project’s containers — e.g. {code} scoped to this repository.'),
+                : isolated
+                  ? t('KEY=VALUE lines exported in this project’s containers — e.g. {code} scoped to this repository.')
+                  : t('KEY=VALUE lines exported to this project’s agents, shells and clones on the server — e.g. {code} scoped to this repository.'),
               { code: <code>GH_TOKEN</code> },
             )}
           </p>

@@ -175,17 +175,18 @@ Moving from `--serve` to `--funnel` keeps the address, so passkeys keep working.
 
 ## Host-run projects (optional)
 
-Admins can set a project to run on the host instead of in a container (Project → Settings). Those agents use the `collie` user's own CLIs and logins, so install the CLIs and sign in as `collie`:
+Admins can set a project to run on the host instead of in a container (Project → Settings). Those agents use the `collie` user's CLIs, so install them as `collie`. A host-run project's Terminal in Collie is a shell of that user, so you can do it there:
 
 ```bash
 mise use -g node@lts npm:@openai/codex 'npm:@anthropic-ai/claude-code[allow_builds=true]'
-claude                      # start it once to sign in
 codex login --device-auth
 ```
 
 Keep `allow_builds=true`. Without it, mise skips Claude Code's install script and `claude` fails with `native binary not installed`. If you already installed it without the option, add `allow_builds = true` to that line in `~/.config/mise/config.toml` and run `mise install -f npm:@anthropic-ai/claude-code`.
 
-The service keeps the `PATH` it had at install time, with mise shims first. If you change `PATH`, install again (the quick install, or `mise run install`).
+As in a container, the agents, Terminal and clones there get the Claude account and environment of whoever starts them from Collie: the account chosen in Account → **Agent accounts** (or Project → Settings), the global environment, My environment and the project's secrets. Without an Agent account, Claude Code uses `collie`'s own login (run `claude` once to sign in). A `GH_TOKEN` there is also git's credential for `https://github.com`, after any credential helpers `collie` has set up. For other hosts or SSH URLs, set git up as `collie`.
+
+Collie doesn't read `~/.bashrc`: a token exported there works in the Terminal but not for agents. Put it in Collie instead. The service keeps the `PATH` it had at install time, with mise shims first. If you change `PATH`, install again (the quick install, or `mise run install`).
 
 ## On a Mac
 

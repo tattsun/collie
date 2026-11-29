@@ -266,6 +266,7 @@ export const patterns: [RegExp, string][] = [
   [/^the instructions are too long \(at most (\d+) KB\)$/, '指示が長すぎます（最大 $1 KB）'],
   [/^unknown runtime "(.+)"$/, '不明な実行環境です: $1'],
   [/^git clone: ([\s\S]*)$/, 'git clone に失敗しました: $1'],
+  [/^(.+) is not installed for the server user, or not on the PATH Collie was installed with: see “Host-run projects” in docs\/setup\.md$/, '$1 がサーバのユーザーにインストールされていないか、Collie をインストールしたときの PATH にありません。docs/setup.md の「ホスト実行のプロジェクト」を参照してください'],
   [/^(.+) is not empty: empty it \(in the project's Terminal, say\), then clone again$/, '$1 が空ではありません。（プロジェクトのターミナルなどで）中身を消してから、もう一度 clone してください'],
   [/^the project's folder (.+) is missing on the server$/, 'プロジェクトのフォルダ $1 がサーバにありません'],
   [/^(?:agent )?image build failed: ([\s\S]*)$/, 'エージェント用イメージの作成に失敗しました: $1'],

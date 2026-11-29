@@ -93,12 +93,14 @@ func HeadBranch(dir string) string {
 	return branch
 }
 
-// Local runs Ops with git on this machine.
-type Local struct{}
+// Local runs Ops with git on this machine. Env is added to the environment
+// of what reaches the network (NewWorktree's fetch): the credentials of
+// whoever the worktree is for.
+type Local struct{ Env []string }
 
 func (Local) CheckWorktrees(repo string) error { return CheckWorktrees(repo) }
 
-func (Local) NewWorktree(repo, path, branch string, author Author) (string, error) {
+func (l Local) NewWorktree(repo, path, branch string, author Author) (string, error) {
 	if err := CheckWorktrees(repo); err != nil {
 		return "", err
 	}
@@ -111,7 +113,7 @@ func (Local) NewWorktree(repo, path, branch string, author Author) (string, erro
 			return "", err
 		}
 	}
-	base := FreshBase(repo)
+	base := FreshBase(repo, l.Env)
 	return base, AddWorktree(repo, path, branch, base)
 }
 

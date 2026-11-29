@@ -1,0 +1,419 @@
+#!/usr/bin/env bash
+# Collie's quick installer for a Linux server. It asks how people will open
+# Collie, then does what docs/setup.md describes step by step: prepares the
+# server (deploy/setup-host.sh) and installs the latest release as a service
+# of the user 'collie' (deploy/install.sh), without building anything.
+#
+#   curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | sudo bash
+#
+# The release binary must carry a valid signature from Collie's release key
+# (the check Admin → Updates makes too) before anything is installed. The
+# two scripts above are taken from that release's tag.
+#
+# Run it again to update, or to change how Collie is reached.
+set -euo pipefail
+
+repo=tattsun/collie
+user=collie
+# Collie's release signing keys: those of internal/update/release.pub
+# (internal/update checks), and while the key is being replaced, the old
+# one too (docs/releasing.md).
+keys="BffezIG/Lbclge/puiXmsnfMYoMCCWGkfN5xwFvwAoY="
+
+usage() {
+  cat <<'EOF'
+Install Collie on this Linux server:
+
+  curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | sudo bash
+
+Without questions (from cloud-init, say), choose how Collie is reached:
+
+  … | sudo bash -s -- --serve --yes
+
+  --serve           Tailscale: on your tailnet only
+  --funnel          Tailscale Funnel: on your tailnet and the internet
+  --domain NAME     your own domain, with a Let's Encrypt certificate
+  --proxy URL       behind your reverse proxy, which serves URL
+  --http            plain HTTP on port 7878, for trying it out (no passkeys)
+
+  --yes             don't ask before installing
+  --allow CIDR      let the agents reach this LAN range, e.g. a NAS (repeatable)
+  --preview-url U   where previews of the agents' servers open (docs/setup.md#previews)
+  --version TAG     install this release instead of the latest, e.g. v0.6.3
+
+These can go with the questions too:  … | sudo bash -s -- --allow 192.168.1.20/32
+EOF
+}
+
+if [[ -t 1 ]]; then
+  bold=$'\e[1m' dim=$'\e[2m' red=$'\e[31m' off=$'\e[0m'
+else
+  bold="" dim="" red="" off=""
+fi
+say() { printf '%s\n' "$*"; }
+step() { printf '\n%s== %s%s\n' "$bold" "$*" "$off"; }
+warn() { printf '%swarning:%s %s\n' "$red" "$off" "$*" >&2; }
+die() { printf '%serror:%s %s\n' "$red" "$off" "$*" >&2; exit 1; }
+
+# ask VAR PROMPT [DEFAULT]: reads a line from the terminal into VAR.
+ask() {
+  local _answer
+  read -r -p "$2${3:+ [$3]}: " _answer || die "no answer (input closed)"
+  printf -v "$1" '%s' "${_answer:-${3:-}}"
+}
+
+# confirm PROMPT DEFAULT(y|n): true for yes.
+confirm() {
+  local reply
+  if [[ $interactive == 0 ]]; then
+    [[ $2 == y ]]
+    return
+  fi
+  while true; do
+    if [[ $2 == y ]]; then ask reply "$1 [Y/n]"; else ask reply "$1 [y/N]"; fi
+    case "${reply:-$2}" in
+      [Yy]*) return 0 ;;
+      [Nn]*) return 1 ;;
+    esac
+  done
+}
+
+pkg_install() {
+  if command -v apt-get >/dev/null 2>&1; then
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@"
+  elif command -v dnf >/dev/null 2>&1; then
+    dnf install -y -q "$@"
+  elif command -v zypper >/dev/null 2>&1; then
+    zypper --non-interactive --quiet install "$@"
+  elif command -v pacman >/dev/null 2>&1; then
+    pacman -S --needed --noconfirm "$@"
+  else
+    die "install $* and run this again"
+  fi
+}
+
+valid_domain() {
+  [[ ${#1} -le 253 && $1 =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]]
+}
+
+tailscale_up() {
+  tailscale status --json 2>/dev/null | grep -q '"BackendState": *"Running"'
+}
+
+# verify DIR TAG ARCH: checks DIR/SHA256SUMS.sig against the release keys
+# (it covers "collie-release-v1\n<tag>\n" + SHA256SUMS) and the binary
+# against SHA256SUMS.
+verify() {
+  local dir=$1 tag=$2 arch=$3 k ok=0
+  { printf 'collie-release-v1\n%s\n' "$tag"; cat "$dir/SHA256SUMS"; } > "$dir/signed"
+  base64 -d < "$dir/SHA256SUMS.sig" > "$dir/sig" 2>/dev/null || return 1
+  for k in $keys; do
+    # An Ed25519 public key in DER: a fixed prefix, then the 32 key bytes.
+    { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$k" | base64 -d; } > "$dir/key.der"
+    if openssl pkeyutl -verify -pubin -inkey "$dir/key.der" -keyform DER -rawin \
+      -in "$dir/signed" -sigfile "$dir/sig" >/dev/null 2>&1; then
+      ok=1
+      break
+    fi
+  done
+  [[ $ok == 1 ]] || return 1
+  local sum
+  sum="$(awk -v f="collie-linux-$arch" '$2 == f || $2 == "*" f' "$dir/SHA256SUMS")"
+  [[ -n $sum ]] && (cd "$dir" && printf '%s\n' "$sum" | sha256sum -c --status -)
+}
+
+main() {
+  local mode="" domain="" proxy="" tag="" preview_url="" assume_yes=0 allow=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --serve) mode=serve; shift ;;
+      --funnel) mode=funnel; shift ;;
+      --domain) mode=domain; domain="${2:?--domain needs a name, e.g. collie.example.com}"; shift 2 ;;
+      --proxy) mode=proxy; proxy="${2:?--proxy needs the URL people open, e.g. https://collie.example.com}"; shift 2 ;;
+      --http) mode=http; shift ;;
+      --yes|-y) assume_yes=1; shift ;;
+      --allow) allow+=("--allow" "${2:?--allow needs an address range, e.g. 192.168.1.20/32}"); shift 2 ;;
+      --preview-url) preview_url="${2:?--preview-url needs :PORT or a URL, e.g. https://*.preview.example.com}"; shift 2 ;;
+      --version) tag="${2:?--version needs a release tag, e.g. v0.6.3}"; shift 2 ;;
+      -h|--help) usage; exit 0 ;;
+      *) usage >&2; die "unknown option: $1" ;;
+    esac
+  done
+
+  case "$(uname -s)" in
+    Linux) ;;
+    Darwin) die "on a Mac, install from the source: https://github.com/$repo/blob/main/docs/setup.md#on-a-mac" ;;
+    *) die "this installer is for Linux servers" ;;
+  esac
+  [[ $EUID -eq 0 ]] || die "run it with sudo:  curl -fsSL https://raw.githubusercontent.com/$repo/main/deploy/get.sh | sudo bash"
+  [[ -d /run/systemd/system ]] || die "Collie runs as a systemd service, and this system doesn't run systemd"
+  local arch
+  case "$(uname -m)" in
+    x86_64|amd64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) die "there are release builds for x86-64 and arm64, not $(uname -m); build from the source (docs/setup.md)" ;;
+  esac
+  command -v curl >/dev/null 2>&1 || die "install curl and run this again"
+
+  # Questions come from the terminal: this script itself may be arriving on
+  # stdin (curl … | sudo bash). Nothing it runs reads the rest of it.
+  interactive=0
+  if { : </dev/tty; } 2>/dev/null; then
+    interactive=1
+    exec </dev/tty
+  else
+    exec </dev/null
+    [[ -n $mode ]] || { usage >&2; die "no terminal to ask on: choose with --serve, --funnel, --domain, --proxy or --http"; }
+    assume_yes=1
+  fi
+
+  say "${bold}Collie installer${off}"
+  say "This sets Collie up on this server, as a service of the user '$user'."
+
+  local home="" installed=""
+  if id "$user" >/dev/null 2>&1; then
+    home="$(getent passwd "$user" | cut -d: -f6)"
+    if [[ -x "$home/.local/bin/collie" ]]; then
+      # (As that user: its agents can write to that file, so root must
+      # never run it.)
+      installed="$(runuser -u "$user" -- "$home/.local/bin/collie" --version 2>/dev/null || echo "unknown version")"
+      say
+      say "Collie $installed is already installed here. This replaces it with the latest release"
+      say "and sets it up with the choices below. If its address changes, passkeys made on the old"
+      say "one stop working: see https://github.com/$repo/blob/main/docs/setup.md#moving-to-another-address"
+    fi
+  fi
+
+  if [[ -z $mode ]]; then
+    say
+    say "${bold}How will you open Collie?${off}"
+    say
+    say "  1) Tailscale         From your own devices on your tailnet. Nothing is open to the"
+    say "                      internet, and no domain is needed. Choose this if you're not sure."
+    say "  2) Tailscale Funnel  From anywhere, at https://<this machine>.<your tailnet>.ts.net"
+    say "  3) Your own domain   From anywhere, at an address such as https://collie.example.com."
+    say "                      Needs a domain name and ports 80 and 443 open to the internet."
+    say "  4) Reverse proxy     Behind Caddy, nginx or a Cloudflare Tunnel on this server"
+    say "  5) Just try it       Plain HTTP at http://<this server>:7878, on a network you trust."
+    say "                      No passkeys, notifications or Home Screen app."
+    say
+    local choice
+    while true; do
+      ask choice "Choose 1-5" 1
+      case "$choice" in
+        1) mode=serve; break ;;
+        2) mode=funnel; break ;;
+        3) mode=domain; break ;;
+        4) mode=proxy; break ;;
+        5) mode=http; break ;;
+      esac
+    done
+  fi
+
+  case "$mode" in
+    domain)
+      while true; do
+        if [[ -z $domain ]]; then
+          [[ $interactive == 1 ]] || die "--domain: give a domain name such as collie.example.com"
+          ask domain "Domain name (e.g. collie.example.com)"
+        fi
+        domain="${domain#http://}" domain="${domain#https://}" domain="${domain%%/*}"
+        valid_domain "$domain" && break
+        say "'$domain' is not a domain name."
+        [[ $interactive == 1 ]] || exit 2
+        domain=""
+      done
+      local addrs
+      addrs="$(getent ahosts "$domain" 2>/dev/null | awk '{print $1}' | sort -u | paste -sd' ' - || true)"
+      if [[ -z $addrs ]]; then
+        warn "$domain doesn't resolve yet. Point its DNS at this server before you open Collie: the"
+        warn "certificate is fetched on the first visit, and Let's Encrypt refuses for a while after failed tries."
+      else
+        say "$domain points at $addrs. That should be this server's public address."
+      fi
+      ;;
+    proxy)
+      while true; do
+        if [[ -z $proxy ]]; then
+          [[ $interactive == 1 ]] || die "--proxy: give the https:// address your proxy serves"
+          ask proxy "The address your proxy serves Collie at (e.g. https://collie.example.com)"
+        fi
+        [[ $proxy == http://* ]] && { say "Passkeys need HTTPS: give the https:// address."; [[ $interactive == 1 ]] || exit 2; proxy=""; continue; }
+        # (Collie uses only the address's host, and port if any.)
+        local hostport="${proxy#https://}"
+        hostport="${hostport%%/*}"
+        proxy="https://$hostport"
+        valid_domain "${hostport%:*}" && break
+        say "'$proxy' is not an https:// address."
+        [[ $interactive == 1 ]] || exit 2
+        proxy=""
+      done
+      ;;
+  esac
+
+  # Tailscale has to be installed and signed in before setup-host.sh, which
+  # lets the user 'collie' publish Collie on it.
+  local get_tailscale=0 login_tailscale=0
+  if [[ $mode == serve || $mode == funnel ]]; then
+    if ! command -v tailscale >/dev/null 2>&1; then
+      say
+      say "Tailscale isn't installed on this server."
+      if [[ $interactive == 1 ]] && confirm "Install it now, with Tailscale's own script (tailscale.com/install.sh)?" y; then
+        get_tailscale=1 login_tailscale=1
+      else
+        die "install Tailscale (https://tailscale.com/download), sign in with 'sudo tailscale up', then run this again"
+      fi
+    elif ! tailscale_up; then
+      [[ $interactive == 1 ]] || die "Tailscale isn't signed in: run 'sudo tailscale up', then this again"
+      login_tailscale=1
+    fi
+  fi
+
+  # The release: the latest unless --version says otherwise. GitHub leaves
+  # pre-releases out of "latest".
+  if [[ -z $tag ]]; then
+    tag="$(curl -fsSLo /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")" ||
+      die "couldn't reach GitHub to find the latest release"
+    tag="${tag##*/}"
+  fi
+  [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die "not a release tag: $tag"
+
+  local free
+  free="$(df -Pk "${home:-/home}" 2>/dev/null | awk 'NR == 2 {print int($4 / 1048576)}' || true)"
+  if (( ${free:-99} < 10 )); then
+    warn "only ${free} GB free under ${home:-/home}. The agent image alone takes about 5 GB, and projects need room too."
+  fi
+
+  local url
+  case "$mode" in
+    serve|funnel) url="https://<this machine>.<your tailnet>.ts.net" ;;
+    domain) url="https://$domain" ;;
+    proxy) url="$proxy" ;;
+    http) url="http://<this server>:7878" ;;
+  esac
+  say
+  say "${bold}Ready to install:${off}"
+  say "  - Collie ${tag#v}, after checking its signature"
+  [[ $get_tailscale == 1 ]] && say "  - Tailscale, from tailscale.com"
+  [[ $login_tailscale == 1 ]] && say "  - signing this server in to Tailscale (it shows a link to open)"
+  say "  - Podman, nftables and git, from your distribution's packages"
+  say "  - the user '$user', which runs Collie and every agent, away from your own files"
+  say "  - a firewall rule: the agents can reach the internet, but not your LAN or this server"
+  if [[ $mode == domain ]]; then
+    say "  - letting every user on this server listen on ports 80 and up, so Collie can serve HTTPS;"
+    say "    ports 80, 443 and 8443-8446 are opened in ufw or firewalld if one is on"
+  fi
+  say "  - Collie as a service at $url, with the agent container image (a few minutes)"
+  say
+  if [[ $assume_yes == 0 ]] && ! confirm "Continue?" y; then
+    say "Nothing was installed."
+    exit 1
+  fi
+
+  local tmp
+  tmp="$(mktemp -d /tmp/collie-install.XXXXXX)"
+  # shellcheck disable=SC2064
+  trap "rm -rf '$tmp'" EXIT
+
+  if ! command -v openssl >/dev/null 2>&1; then
+    step "Installing openssl (to check the release's signature)"
+    pkg_install openssl
+  fi
+  # (Ed25519 signatures need OpenSSL 3's pkeyutl -rawin.)
+  local ossl
+  ossl="$(openssl version | awk '{print $2}')"
+  (( ${ossl%%.*} >= 3 )) 2>/dev/null || die "checking the release's signature needs OpenSSL 3 or later, this is $ossl"
+
+  step "Downloading Collie ${tag#v}"
+  mkdir -p "$tmp/dl" "$tmp/bin" "$tmp/deploy"
+  local f base="https://github.com/$repo/releases/download/$tag"
+  for f in "collie-linux-$arch" SHA256SUMS SHA256SUMS.sig; do
+    curl -fsSL --retry 3 -o "$tmp/dl/$f" "$base/$f" || die "couldn't download $base/$f"
+  done
+  verify "$tmp/dl" "$tag" "$arch" ||
+    die "the download of $tag doesn't match Collie's release signature. Nothing was installed."
+  say "Signature OK."
+  install -m 755 "$tmp/dl/collie-linux-$arch" "$tmp/bin/collie"
+  for f in setup-host.sh install.sh; do
+    curl -fsSL --retry 3 -o "$tmp/deploy/$f" "https://raw.githubusercontent.com/$repo/$tag/deploy/$f" ||
+      die "couldn't download deploy/$f of $tag"
+  done
+  # The user '$user' runs install.sh from here.
+  chmod -R a+rX "$tmp"
+
+  if [[ $get_tailscale == 1 ]]; then
+    step "Installing Tailscale"
+    curl -fsSL https://tailscale.com/install.sh | sh
+  fi
+  if [[ $login_tailscale == 1 ]]; then
+    step "Signing this server in to Tailscale"
+    say "Open the link below and sign in. Use the same account on your phone and computer."
+    tailscale up || die "Tailscale didn't sign in. Run 'sudo tailscale up', then this again."
+  fi
+
+  step "Preparing the server"
+  local host_args=()
+  [[ $mode == domain ]] && host_args+=(--public)
+  host_args+=(${allow[@]+"${allow[@]}"})
+  # (setup-host.sh ends with the manual steps to install Collie; they follow
+  # here, so they are left out.)
+  bash "$tmp/deploy/setup-host.sh" ${host_args[@]+"${host_args[@]}"} 2>&1 | sed -u '/^Done\. Next, as the/,$d' ||
+    die "preparing the server failed (see above). Fix that and run this again."
+
+  step "Installing Collie as '$user'"
+  home="$(getent passwd "$user" | cut -d: -f6)"
+  local uid
+  uid="$(id -u "$user")"
+  # install.sh needs the user's systemd instance (lingering, from
+  # setup-host.sh, keeps it running).
+  systemctl start "user@$uid.service"
+  for _ in $(seq 1 30); do
+    [[ -S /run/user/$uid/bus ]] && break
+    sleep 1
+  done
+  [[ -S /run/user/$uid/bus ]] || die "the systemd user instance of '$user' didn't start (systemctl status user@$uid.service)"
+
+  local inst_args=()
+  case "$mode" in
+    serve) inst_args=(--serve) ;;
+    funnel) inst_args=(--funnel) ;;
+    domain) inst_args=(--domain "$domain") ;;
+    proxy) inst_args=(--proxy "$proxy") ;;
+  esac
+  [[ -n $preview_url ]] && inst_args+=(--preview-url "$preview_url")
+  # A login shell of the user, so the service gets the PATH that user's
+  # shell has (with mise, if installed).
+  (cd "$home" && runuser -u "$user" -- env -i \
+    HOME="$home" USER="$user" LOGNAME="$user" SHELL=/bin/bash \
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin TERM="${TERM:-dumb}" LANG="${LANG:-C.UTF-8}" \
+    XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+    bash -lc 'exec bash "$@"' install.sh "$tmp/deploy/install.sh" ${inst_args[@]+"${inst_args[@]}"}) ||
+    die "installing Collie failed (see above). Fix that and run this again."
+
+  say
+  say "${bold}Next:${off}"
+  case "$mode" in
+    serve)
+      say "  1. Open the link above on a phone or computer that is on your tailnet (install Tailscale"
+      say "     there and sign in with the same account), and create a passkey. You become the admin." ;;
+    http)
+      say "  1. Open the link above on a device on the same network. Over plain HTTP there are no"
+      say "     passkeys: the link is how you sign in, so keep it to yourself." ;;
+    *)
+      say "  1. Open the link above on your phone or computer and create a passkey. You become the admin." ;;
+  esac
+  say "  2. Under Account → Agent accounts, connect Claude Code or Codex."
+  if [[ $mode == http ]]; then
+    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+      say "  ufw is on: let the link through with 'sudo ufw allow 7878/tcp' (and 7879:7882/tcp for previews)."
+    elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+      say "  firewalld is on: let the link through with 'sudo firewall-cmd --add-port=7878-7882/tcp'."
+    fi
+  fi
+  say "${dim}Admin → Updates keeps Collie up to date. To change how it's reached, run this again."
+  say "Setup in detail: https://github.com/$repo/blob/main/docs/setup.md${off}"
+}
+
+# All on one line: bash has read it in full before main switches stdin to
+# the terminal.
+main "$@"; exit $?

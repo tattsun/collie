@@ -91,7 +91,11 @@ if [[ ! -x "$bin_src" ]]; then
   exit 1
 fi
 
-for tool in claude codex git; do
+# (With Podman, agents run in containers that have their own claude and
+# codex; these are for host-run projects then.)
+tools="claude codex git"
+[[ "$os" == Linux ]] && command -v podman >/dev/null 2>&1 && tools=git
+for tool in $tools; do
   command -v "$tool" >/dev/null 2>&1 || echo "note: '$tool' is not on PATH; sessions using it will not work."
 done
 
@@ -328,10 +332,14 @@ if [[ -n "$url" ]]; then
   echo "First setup — open this, then create your passkey (the link stops working once one exists):"
   echo "  $url/?token=$token"
 else
-  ts_ip=""
+  ip4=""
   if [[ -n "$tailscale" ]]; then
-    ts_ip="$("$tailscale" ip -4 2>/dev/null | head -1 || true)"
+    ip4="$("$tailscale" ip -4 2>/dev/null | head -1 || true)"
   fi
-  echo "Open:  http://${ts_ip:-<server-ip>}:$port/?token=$token"
+  if [[ -z "$ip4" ]] && command -v ip >/dev/null 2>&1; then
+    # the address this server reaches others from (no traffic is sent)
+    ip4="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1 || true)"
+  fi
+  echo "Open:  http://${ip4:-<server-ip>}:$port/?token=$token"
   echo "(passkeys need HTTPS — re-run with --domain, --proxy or --serve to use them)"
 fi

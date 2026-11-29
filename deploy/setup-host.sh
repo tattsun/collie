@@ -286,6 +286,8 @@ else
   systemctl disable --now collie-firewall-onlink.timer 2>/dev/null || true
 fi
 
+# (deploy/get.sh does these steps itself and hides this text, from the
+# "Done. Next, as the" line on.)
 cat <<EOF
 
 Done. Next, as the '$user' user:

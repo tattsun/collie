@@ -29,7 +29,15 @@ Put it on a Linux server (or your Mac), then start agents, approve their actions
 
 ## Try it
 
-You need [mise](https://mise.jdx.dev/) and `git`. mise installs the Go and Node versions the project pins.
+On a Linux server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | sudo bash
+```
+
+It asks how you'll open Collie (over Tailscale, on your own domain, …), sets the server up and prints a link to sign in. What it does: [Setup](docs/setup.md#quick-install).
+
+To run it from the source instead, on a Mac too, you need [mise](https://mise.jdx.dev/) and `git`. mise installs the Go and Node versions the project pins.
 
 ```bash
 mise trust && mise install

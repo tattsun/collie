@@ -724,7 +724,7 @@ func (c *Claude) onResult(o map[string]any) {
 	}
 	c.sink.Put(it)
 	if isErr {
-		if note := authNotice(str(o, "result")); note != "" {
+		if note := authNotice(str(o, "result"), c.cfg.Wrap == nil); note != "" {
 			c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindNotice, TS: model.NowMs(), Done: true, Text: note})
 		}
 	}
@@ -867,11 +867,18 @@ func orDefault(s, d string) string {
 }
 
 // authNotice turns a failed result caused by the user's Claude credentials
-// into a hint on how to fix it ("" when the failure is something else).
-func authNotice(result string) string {
+// into a hint on how to fix it ("" when the failure is something else). On
+// the host (a host-run project, or no containers at all) Claude Code uses
+// the server user's own login: Collie's Agent accounts go only into
+// containers.
+func authNotice(result string, host bool) string {
 	switch {
+	case strings.Contains(result, "Not logged in") && host:
+		return "Claude Code isn't signed in on the server. Agents that run on the server use its user's own Claude Code login, not your Agent accounts: sign in as that user by running claude once (see “Host-run projects” in docs/setup.md)."
 	case strings.Contains(result, "Not logged in"):
 		return "Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key); if you already did, check which account this project uses in Project → Settings."
+	case strings.Contains(result, "OAuth access token is invalid") && host:
+		return "The server user's Claude login was rejected: it may have expired or been revoked. Sign in again as that user (run claude, then /login)."
 	case strings.Contains(result, "OAuth access token is invalid"):
 		return "Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts."
 	}

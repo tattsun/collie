@@ -159,7 +159,7 @@ Moving from `--serve` to `--funnel` keeps the address, so passkeys keep working.
 
 ## Host-run projects (optional)
 
-Admins can set a project to run on the host instead of in a container (Project → Settings). Those agents use the `collie` user's own CLIs and logins, so install the CLIs and sign in as `collie`:
+Admins can set a project to run on the host instead of in a container (Project → Settings). Those agents use the `collie` user's own CLIs and logins, not your Agent accounts in Collie, so install the CLIs and sign in as `collie`. A host-run project's Terminal in Collie is a shell of that user, so you can do it there:
 
 ```bash
 mise use -g node@lts npm:@openai/codex 'npm:@anthropic-ai/claude-code[allow_builds=true]'
@@ -175,7 +175,7 @@ Clones, fetches and pushes in these projects also use `collie`'s own git setup. 
 
 ```bash
 mise use -g gh
-gh auth login --with-token  # paste the token, then press Ctrl+D
+gh auth login --with-token  # paste the token, press Enter, then Ctrl+D (^D in Collie's terminal)
 git config --global credential.https://github.com.helper '!gh auth git-credential'
 ```
 

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
@@ -217,6 +218,10 @@ func startProc(cfg Config, bin string, args []string, onLine func([]byte)) (*pro
 	p := &proc{cmd: cmd, stdin: stdin, done: make(chan struct{}), stderr: &tailBuffer{max: 8 << 10}, kill: kill}
 	cmd.Stderr = p.stderr
 	if err := cmd.Start(); err != nil {
+		if cfg.Wrap == nil && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist)) {
+			// On the host, the agent is the server user's own install.
+			return nil, fmt.Errorf("%s is not installed for the server user, or not on the PATH Collie was installed with: see “Host-run projects” in docs/setup.md", argv[0])
+		}
 		return nil, fmt.Errorf("start %s: %w", argv[0], err)
 	}
 	go func() {

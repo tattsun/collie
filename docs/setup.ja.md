@@ -159,7 +159,7 @@ mise run install --domain collie.example.com    # 初回と同じオプション
 
 ## ホスト実行のプロジェクト（任意）
 
-管理者は、プロジェクトをコンテナではなくホスト上で動かす設定にできます（Project → Settings）。このときエージェントは `collie` ユーザーの CLI とログイン情報を使うので、`collie` ユーザーで CLI を入れてログインしておきます:
+管理者は、プロジェクトをコンテナではなくホスト上で動かす設定にできます（Project → Settings）。このときエージェントは、Collie の「エージェントのアカウント」ではなく `collie` ユーザー自身の CLI とログイン情報を使うので、`collie` ユーザーで CLI を入れてログインしておきます。ホスト実行のプロジェクトの Collie のターミナルはそのユーザーのシェルなので、そこで実行できます:
 
 ```bash
 mise use -g node@lts npm:@openai/codex 'npm:@anthropic-ai/claude-code[allow_builds=true]'
@@ -175,7 +175,7 @@ codex login --device-auth
 
 ```bash
 mise use -g gh
-gh auth login --with-token  # トークンを貼り付けて Ctrl+D
+gh auth login --with-token  # トークンを貼り付けて Enter、続けて Ctrl+D（Collie のターミナルでは ^D）
 git config --global credential.https://github.com.helper '!gh auth git-credential'
 ```
 

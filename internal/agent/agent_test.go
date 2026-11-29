@@ -50,17 +50,48 @@ func TestClip(t *testing.T) {
 }
 
 func TestAuthNotice(t *testing.T) {
-	cases := map[string]string{
-		"Not logged in · Please run /login":                                     "no usable account",
-		"Failed to authenticate. API Error: 401 OAuth access token is invalid.": "token was rejected",
-		"API Error: 529 Overloaded":                                             "",
-		"":                                                                      "",
+	cases := []struct {
+		in   string
+		host bool
+		want string
+	}{
+		{"Not logged in · Please run /login", false, "Agent accounts"},
+		{"Not logged in · Please run /login", true, "signed in on the server"},
+		{"Failed to authenticate. API Error: 401 OAuth access token is invalid.", false, "token was rejected"},
+		{"Failed to authenticate. API Error: 401 OAuth access token is invalid.", true, "server user's Claude login"},
+		{"API Error: 529 Overloaded", false, ""},
+		{"API Error: 529 Overloaded", true, ""},
+		{"", false, ""},
 	}
-	for in, want := range cases {
-		got := authNotice(in)
-		if want == "" && got != "" || want != "" && !strings.Contains(got, want) {
-			t.Errorf("authNotice(%q) = %q, want it to mention %q", in, got, want)
+	for _, c := range cases {
+		got := authNotice(c.in, c.host)
+		if c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
+			t.Errorf("authNotice(%q, host=%v) = %q, want it to mention %q", c.in, c.host, got, c.want)
 		}
+		if c.host && strings.Contains(got, "Agent accounts →") {
+			t.Errorf("host notice points to Agent accounts: %q", got)
+		}
+	}
+}
+
+// On the host, a missing agent CLI says whose install is missing; in a
+// container (Wrap set) the error stays as it was.
+func TestStartMissingAgent(t *testing.T) {
+	cfg := Config{Cwd: t.TempDir()}
+	_, err := startProc(cfg, "collie-no-such-agent", nil, func([]byte) {})
+	if err == nil || !strings.Contains(err.Error(), "not installed for the server user") {
+		t.Fatalf("host: got %v", err)
+	}
+	_, err = startProc(cfg, "/nonexistent/collie-agent", nil, func([]byte) {})
+	if err == nil || !strings.Contains(err.Error(), "not installed for the server user") {
+		t.Fatalf("host, absolute path: got %v", err)
+	}
+	cfg.Wrap = func(argv []string, dir string) ([]string, func(string)) {
+		return append([]string{"collie-no-such-podman"}, argv...), nil
+	}
+	_, err = startProc(cfg, "claude", nil, func([]byte) {})
+	if err == nil || strings.Contains(err.Error(), "server user") {
+		t.Fatalf("container: got %v", err)
 	}
 }
 

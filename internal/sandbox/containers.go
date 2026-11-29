@@ -484,6 +484,65 @@ func (m *Manager) EnvValues(projectID, userID string) []string {
 	return out
 }
 
+// HostEnv is what the env files give the user's agents, shells and clones
+// in a project that runs on the host rather than in a container: the same
+// KEY=VALUE lines, later files winning, to add to the server's own
+// environment. A GH_TOKEN (or GITHUB_TOKEN) among them is also git's
+// credential for https://github.com there, as gh's credential helper makes
+// it in the containers: after the server user's own helpers, which come
+// first.
+func (m *Manager) HostEnv(projectID, userID string) []string {
+	var out []string
+	for _, f := range m.envFiles(projectID, userID) {
+		vals := readEnv(f)
+		keys := make([]string, 0, len(vals))
+		for k := range vals {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			out = append(out, k+"="+vals[k])
+		}
+	}
+	return append(out, gitHubCredential(out, os.Getenv("GIT_CONFIG_COUNT"))...)
+}
+
+// gitHubHelper answers git's credential requests for https://github.com
+// with the token in the environment.
+const gitHubHelper = `!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=${GH_TOKEN:-$GITHUB_TOKEN}"; }; f`
+
+// gitHubCredential adds gitHubHelper to git's configuration through the
+// environment (GIT_CONFIG_COUNT/KEY/VALUE, after the count entries the
+// server's environment has already) when env has a token, and leaves git
+// alone when env sets such entries itself.
+func gitHubCredential(env []string, count string) []string {
+	token := false
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		switch {
+		case strings.HasPrefix(k, "GIT_CONFIG_"):
+			return nil
+		case (k == "GH_TOKEN" || k == "GITHUB_TOKEN") && strings.TrimSpace(v) != "":
+			token = true
+		}
+	}
+	n := 0
+	if count != "" {
+		var err error
+		if n, err = strconv.Atoi(count); err != nil || n < 0 {
+			return nil
+		}
+	}
+	if !token {
+		return nil
+	}
+	return []string{
+		fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+1),
+		fmt.Sprintf("GIT_CONFIG_KEY_%d=credential.https://github.com.helper", n),
+		fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, gitHubHelper),
+	}
+}
+
 func fileNonEmpty(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && fi.Size() > 0

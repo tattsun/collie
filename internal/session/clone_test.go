@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -45,13 +46,15 @@ func cloneManager(t *testing.T) (*Manager, podmanFake, *hostClones) {
 type hostClones struct {
 	mu   sync.Mutex
 	runs [][2]string // url, dest
+	envs [][]string
 	fail string
 }
 
-func (h *hostClones) clone(url, dest string) error {
+func (h *hostClones) clone(url, dest string, env []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.runs = append(h.runs, [2]string{url, dest})
+	h.envs = append(h.envs, env)
 	if h.fail != "" {
 		return errors.New("git clone: " + h.fail)
 	}
@@ -144,6 +147,9 @@ func TestAdminIsolatedCloneRunsInContainer(t *testing.T) {
 func TestHostCloneRunsOnServer(t *testing.T) {
 	m, f, h := cloneManager(t)
 	root := Actor{ID: "root", Name: "root", Admin: true}
+	if err := m.SetUserEnv("root", "GH_TOKEN=github_pat_root0123456789"); err != nil {
+		t.Fatal(err)
+	}
 	const url = "git@github.com:tattsun/mejiro.git" // any remote URL, as before
 	p, err := m.CreateProject(root, CreateProjectReq{Kind: "clone", URL: url, Runtime: "host"})
 	if err != nil {
@@ -154,6 +160,10 @@ func TestHostCloneRunsOnServer(t *testing.T) {
 	}
 	if len(h.runs) != 1 || h.runs[0] != [2]string{url, p.Path} {
 		t.Fatalf("clones on the server: %v", h.runs)
+	}
+	// With the cloner's environment from Collie, as their agents there.
+	if !slices.Contains(h.envs[0], "GH_TOKEN=github_pat_root0123456789") || !slices.Contains(h.envs[0], "GIT_CONFIG_KEY_0=credential.https://github.com.helper") {
+		t.Errorf("the host clone's environment: %q", h.envs[0])
 	}
 	if f.count("exec") != 0 || f.count("run") != 0 {
 		t.Fatalf("a host clone used podman: %s", f.get("log"))
@@ -294,14 +304,17 @@ func TestCloneFailureAndRetry(t *testing.T) {
 func TestHostCloneFailureAndRetry(t *testing.T) {
 	m, _, h := cloneManager(t)
 	t.Setenv("COLLIE_TEST_TOKEN", "serversecret0123456789")
-	h.fail = "fatal: could not read Username for 'https://github.com': terminal prompts disabled (serversecret0123456789)"
+	h.fail = "fatal: could not read Username for 'https://github.com': terminal prompts disabled (serversecret0123456789, collieenvsecret0123)"
 	root := Actor{ID: "root", Name: "root", Admin: true}
+	if err := m.SetUserEnv("root", "MY_VALUE=collieenvsecret0123"); err != nil {
+		t.Fatal(err)
+	}
 	p, err := m.CreateProject(root, CreateProjectReq{Kind: "clone", URL: "https://github.com/tattsun/mejiro.git", Runtime: "host"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	p = waitClone(t, m, p.ID)
-	if p.Status != model.ProjectCloneFailed || strings.Contains(p.Error, "serversecret") || !strings.Contains(p.Error, "could not read Username") {
+	if p.Status != model.ProjectCloneFailed || strings.Contains(p.Error, "serversecret") || strings.Contains(p.Error, "collieenvsecret") || !strings.Contains(p.Error, "could not read Username") {
 		t.Fatalf("after a failed clone: %+v", p)
 	}
 	if _, err := m.CreateSession(root, CreateSessionReq{ProjectID: p.ID, Agent: "claude"}); !errors.Is(err, errCloneFailed) {

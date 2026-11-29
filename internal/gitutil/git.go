@@ -190,12 +190,12 @@ func Init(dir string) error {
 // Clone clones url into dest on the server, with the server user's git
 // configuration and credentials (admins only; members clone inside their
 // container).
-func Clone(url, dest string) error {
+func Clone(url, dest string, env []string) error {
 	c, cancel := ctx(30 * time.Minute)
 	defer cancel()
 	// After "--", neither can be taken for an option (--upload-pack=…).
 	args := []string{"clone", "--quiet", "--", url, dest}
-	_, err := run(c, filepath.Dir(dest), args...)
+	_, err := runEnv(c, filepath.Dir(dest), env, args...)
 	return err
 }
 
@@ -216,8 +216,9 @@ func CurrentBranch(dir string) string {
 // agents don't start from stale code. It fetches first, best effort: offline,
 // no credentials or no remote just fall back to the refs already known.
 // Unpushed or diverged local commits keep HEAD, and neither the local branch
-// nor its checkout is ever modified.
-func FreshBase(repo string) string {
+// nor its checkout is ever modified. env is added to the fetch's
+// environment (its credentials).
+func FreshBase(repo string, env []string) string {
 	head := HeadCommit(repo)
 	c, cancel := ctx(20 * time.Second)
 	defer cancel()
@@ -232,7 +233,7 @@ func FreshBase(repo string) string {
 	for _, ref := range refs {
 		if remote, _, ok := strings.Cut(ref, "/"); ok && remote != "" && !fetched[remote] {
 			fetched[remote] = true
-			_, _ = run(c, repo, "fetch", "-q", remote)
+			_, _ = runEnv(c, repo, env, "fetch", "-q", remote)
 		}
 		tip, err := run(c, repo, "rev-parse", "--verify", "-q", ref+"^{commit}")
 		if err != nil {

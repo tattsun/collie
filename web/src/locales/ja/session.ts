@@ -225,6 +225,10 @@ const ja: Record<string, string> = {
     'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加してください（Claude でサインイン / Bedrock / API キー）。追加済みなら、プロジェクトの Settings でこのプロジェクトが使うアカウントを確認してください。',
   'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts.':
     'Claude のトークンが拒否されました。失効している可能性があります。アカウント → エージェントのアカウント で該当アカウントの「再サインイン」を実行してください。',
+  "Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key), or sign in as the server user by running claude once. Collie's agents don't read ~/.bashrc.":
+    'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加するか（Claude でサインイン / Bedrock / API キー）、サーバのユーザーで claude を一度起動してログインしてください。Collie のエージェントは ~/.bashrc を読みません。',
+  'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts; without an account, sign in again as the server user (run claude, then /login).':
+    'Claude のトークンが拒否されました。失効している可能性があります。アカウント → エージェントのアカウント で該当アカウントの「再サインイン」を実行してください。アカウントがない場合は、サーバのユーザーでログインし直してください（claude を起動して /login）。',
   'An MCP server asked for input; collie declined it.': 'MCP サーバから入力を求められましたが、Collie が断りました。',
 
   // ---- Server texts: timeline errors

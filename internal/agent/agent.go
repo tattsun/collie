@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
@@ -61,6 +62,9 @@ type Config struct {
 	Wrap func(argv []string, dir string) ([]string, func(sig string))
 	// ExtraArgs are appended to the agent's command line.
 	ExtraArgs []string
+	// Env is added to the server's environment for an agent that runs
+	// here (Wrap unset); a container gets its own.
+	Env []string
 	// Instructions are added to the agent's system prompt (Claude's
 	// --append-system-prompt, Codex's developer instructions), leaving the
 	// user's messages and the project's files as they are.
@@ -205,6 +209,9 @@ func startProc(cfg Config, bin string, args []string, onLine func([]byte)) (*pro
 		cmd.Dir = ""
 	}
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	if cfg.Wrap == nil {
+		cmd.Env = append(cmd.Env, cfg.Env...)
+	}
 	cmd.SysProcAttr = procAttr()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -217,6 +224,10 @@ func startProc(cfg Config, bin string, args []string, onLine func([]byte)) (*pro
 	p := &proc{cmd: cmd, stdin: stdin, done: make(chan struct{}), stderr: &tailBuffer{max: 8 << 10}, kill: kill}
 	cmd.Stderr = p.stderr
 	if err := cmd.Start(); err != nil {
+		if cfg.Wrap == nil && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist)) {
+			// On the host, the agent is the server user's own install.
+			return nil, fmt.Errorf("%s is not installed for the server user, or not on the PATH Collie was installed with: see “Host-run projects” in docs/setup.md", argv[0])
+		}
 		return nil, fmt.Errorf("start %s: %w", argv[0], err)
 	}
 	go func() {

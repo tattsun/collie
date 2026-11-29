@@ -296,6 +296,10 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		cfg.Wrap = func(argv []string, dir string) ([]string, func(string)) {
 			return sb.Exec(proj.ID, owner, dir, execID, false, nil, argv)
 		}
+	} else {
+		// On the host, the same environment and Claude account as in a
+		// container, over the server's own.
+		cfg.Env = r.m.HostEnv(proj, sess.Owner)
 	}
 	var d agent.Driver
 	if sess.Agent == "codex" {

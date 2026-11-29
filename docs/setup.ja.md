@@ -159,17 +159,18 @@ mise run install --domain collie.example.com    # 初回と同じオプション
 
 ## ホスト実行のプロジェクト（任意）
 
-管理者は、プロジェクトをコンテナではなくホスト上で動かす設定にできます（Project → Settings）。このときエージェントは `collie` ユーザーの CLI とログイン情報を使うので、`collie` ユーザーで CLI を入れてログインしておきます:
+管理者は、プロジェクトをコンテナではなくホスト上で動かす設定にできます（Project → Settings）。このときエージェントは `collie` ユーザーの CLI を使うので、`collie` ユーザーで CLI を入れておきます。ホスト実行のプロジェクトの Collie のターミナルはそのユーザーのシェルなので、そこで実行できます:
 
 ```bash
 mise use -g node@lts npm:@openai/codex 'npm:@anthropic-ai/claude-code[allow_builds=true]'
-claude                      # 一度起動してログイン
 codex login --device-auth
 ```
 
 `allow_builds=true` は外さないでください。付けないと mise が Claude Code のインストールスクリプトを実行せず、`claude` が `native binary not installed` で起動しません。付けずに入れてしまった場合は、`~/.config/mise/config.toml` の該当行に `allow_builds = true` を足して `mise install -f npm:@anthropic-ai/claude-code` を実行します。
 
-サービスはインストール時の `PATH` を使います（mise の shims が先頭）。`PATH` を変えたら `mise run install` をもう一度実行してください。
+コンテナと同じく、そこでのエージェント・ターミナル・clone には、Collie から起動した人の Claude のアカウントと環境変数が渡ります。Account → **エージェントのアカウント**（または Project → Settings）で選んだアカウント、グローバルの環境変数、自分の環境変数、プロジェクトのシークレットです。エージェントのアカウントがなければ、Claude Code は `collie` ユーザー自身のログインを使います（`claude` を一度起動してログイン）。そこに `GH_TOKEN` があれば、`https://github.com` への git の認証にも使われます（`collie` ユーザーが credential helper を設定していれば、そちらが先です）。ほかのホストや SSH の URL は、`collie` ユーザーで git を設定してください。
+
+Collie は `~/.bashrc` を読みません。そこで export したトークンは、ターミナルでは使えてもエージェントには渡りません。Collie の側に入れてください。サービスはインストール時の `PATH` を使います（mise の shims が先頭）。`PATH` を変えたら `mise run install` をもう一度実行してください。
 
 ## Mac で動かす
 

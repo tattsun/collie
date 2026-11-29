@@ -92,6 +92,8 @@ const ja: Record<string, string> = {
     'このプロジェクトのコンテナで export される KEY=VALUE 形式の行です（全メンバー共通）。例: このリポジトリ専用の {code}。',
   'KEY=VALUE lines exported in this project’s containers — e.g. {code} scoped to this repository.':
     'このプロジェクトのコンテナで export される KEY=VALUE 形式の行です。例: このリポジトリ専用の {code}。',
+  'KEY=VALUE lines exported to this project’s agents, shells and clones on the server — e.g. {code} scoped to this repository.':
+    'このプロジェクトのサーバ上のエージェント・シェル・clone で export される KEY=VALUE 形式の行です。例: このリポジトリ専用の {code}。',
   'Saved — applies to agents and shells started from now on': '保存しました。これから起動するエージェントとシェルに反映されます',
   'Skills & MCP': 'skill・MCP',
   'Agents get the global profile (Admin → Global skills & MCP) plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).':
@@ -105,7 +107,8 @@ const ja: Record<string, string> = {
   'Clone repo': 'リポジトリをclone',
   'Existing folder': '既存フォルダ',
   'Repository URL': 'リポジトリの URL',
-  "Cloned on the server with the server user's git credentials.": 'サーバ上で、サーバのユーザーの git 認証情報を使って clone します。',
+  "Cloned on the server with the server user's git setup and your environment, where private GitHub repositories use the GH_TOKEN in your account environment.":
+    'サーバ上で、サーバのユーザーの git の設定と自分の環境変数を使って clone します。private な GitHub リポジトリには、アカウントの環境変数の GH_TOKEN が使われます。',
   'https:// only. Cloned inside your container for the project, where private GitHub repositories use the GH_TOKEN in your account environment.':
     'https:// のみ対応です。clone はこのプロジェクトの自分のコンテナの中で行い、private な GitHub リポジトリにはアカウントの環境変数の GH_TOKEN が使われます。',
   'Path on the server': 'サーバ上のパス',
@@ -141,7 +144,8 @@ const ja: Record<string, string> = {
   'The clone failed': 'clone に失敗しました',
   'The clone runs inside the container of whoever clones it, with their environment: a private GitHub repository needs a GH_TOKEN that can read it, in Account → My environment or in this project’s secrets (Settings).':
     'clone は、clone する人のコンテナの中で、その人の環境変数を使って行います。private な GitHub リポジトリには、読み取れる GH_TOKEN を「アカウント → 自分の環境変数」か、このプロジェクトのシークレット（設定）に入れてください。',
-  "The clone runs on the server with the server user's git credentials.": 'clone はサーバ上で、サーバのユーザーの git 認証情報を使って行います。',
+  "The clone runs on the server with the server user's git setup and the environment of whoever clones it: a private GitHub repository needs a GH_TOKEN that can read it, in Account → My environment or in this project’s secrets (Settings).":
+    'clone は、サーバ上で、サーバのユーザーの git の設定と clone する人の環境変数を使って行います。private な GitHub リポジトリには、読み取れる GH_TOKEN を「アカウント → 自分の環境変数」か、このプロジェクトのシークレット（設定）に入れてください。',
   'Clone again': 'もう一度 clone',
   'Its owner can clone it again.': 'もう一度 clone できるのは、このプロジェクトのオーナーです。',
   Session: 'セッション',

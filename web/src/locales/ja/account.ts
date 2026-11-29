@@ -87,8 +87,8 @@ const ja: Record<string, string> = {
   'Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.':
     '自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。ログイン状態はすべてのプロジェクトで共通です。',
   'My environment': '自分の環境変数',
-  'KEY=VALUE lines exported in all of your containers (e.g. {var} for pushing, which also lets you clone private GitHub repositories). Applies to agents and shells started from now on.':
-    '自分のすべてのコンテナで export される KEY=VALUE 形式の行です（例: push 用の {var}。非公開の GitHub リポジトリの clone にも使えます）。これから起動するエージェントとシェルに反映されます。',
+  'KEY=VALUE lines exported to all of your agents and shells, in containers and host-run projects (e.g. {var} for pushing, which also lets you clone private GitHub repositories). Applies to agents and shells started from now on.':
+    '自分のすべてのエージェントとシェル（コンテナとホスト実行のプロジェクト）で export される KEY=VALUE 形式の行です（例: push 用の {var}。非公開の GitHub リポジトリの clone にも使えます）。これから起動するエージェントとシェルに反映されます。',
   'Isolation is not available on this server.': 'このサーバでは隔離実行を使えません。',
 
   // ---- sign-in & invitations (Auth.tsx)
@@ -153,8 +153,8 @@ const ja: Record<string, string> = {
   "Kill {user}'s container for {project}?": '{user} の {project} 用コンテナを強制停止しますか？',
   Killed: '強制停止しました',
   Kill: '強制停止',
-  'KEY=VALUE lines exported in every user’s containers. Personal and project environments override these.':
-    'すべてのユーザーのコンテナで export される KEY=VALUE 形式の行です。個人やプロジェクトの環境変数があれば、そちらが優先されます。',
+  'KEY=VALUE lines exported to every user’s agents and shells, in containers and host-run projects. Personal and project environments override these.':
+    'すべてのユーザーのエージェントとシェル（コンテナとホスト実行のプロジェクト）で export される KEY=VALUE 形式の行です。個人やプロジェクトの環境変数があれば、そちらが優先されます。',
   'Saved — applies to agents and shells started from now on': '保存しました。これから起動するエージェントとシェルに反映されます',
 
   // ---- groups (Groups.tsx)

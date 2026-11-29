@@ -200,7 +200,7 @@ export function AdminPage() {
       {tab === 'env' && (
         <section class="card col gap">
           <h3>{t('Global environment')}</h3>
-          <p class="dim small">{t('KEY=VALUE lines exported in every user’s containers. Personal and project environments override these.')}</p>
+          <p class="dim small">{t('KEY=VALUE lines exported to every user’s agents and shells, in containers and host-run projects. Personal and project environments override these.')}</p>
           <EnvEditor url="/api/shared/env" note={t('Saved — applies to agents and shells started from now on')} />
         </section>
       )}

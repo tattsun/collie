@@ -587,6 +587,8 @@ func (s *Server) createTerm(w http.ResponseWriter, r *http.Request) {
 	} else if !a.Admin {
 		httpError(w, 403, "only admins can open shells on the server itself")
 		return
+	} else {
+		sp.Env = s.m.HostEnv(p, a.ID)
 	}
 	t, err := s.terms.Create(sp)
 	if err != nil {

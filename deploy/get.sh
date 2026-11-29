@@ -178,9 +178,10 @@ main() {
       # never run it.)
       installed="$(runuser -u "$user" -- "$home/.local/bin/collie" --version 2>/dev/null || echo "unknown version")"
       say
-      say "Collie $installed is already installed here. This replaces it with the latest release"
-      say "and sets it up with the choices below. If its address changes, passkeys made on the old"
-      say "one stop working: see https://github.com/$repo/blob/main/docs/setup.md#moving-to-another-address"
+      say "Collie $installed is already installed here. This replaces it with the"
+      say "latest release and sets it up with the choices below. If its address"
+      say "changes, passkeys made on the old one stop working, see"
+      say "https://github.com/$repo/blob/main/docs/setup.md#moving-to-another-address"
     fi
   fi
 
@@ -188,14 +189,14 @@ main() {
     say
     say "${bold}How will you open Collie?${off}"
     say
-    say "  1) Tailscale         From your own devices on your tailnet. Nothing is open to the"
-    say "                      internet, and no domain is needed. Choose this if you're not sure."
-    say "  2) Tailscale Funnel  From anywhere, at https://<this machine>.<your tailnet>.ts.net"
-    say "  3) Your own domain   From anywhere, at an address such as https://collie.example.com."
-    say "                      Needs a domain name and ports 80 and 443 open to the internet."
-    say "  4) Reverse proxy     Behind Caddy, nginx or a Cloudflare Tunnel on this server"
-    say "  5) Just try it       Plain HTTP at http://<this server>:7878, on a network you trust."
-    say "                      No passkeys, notifications or Home Screen app."
+    say "  1) Tailscale: from your own devices on your tailnet. Nothing is open to"
+    say "     the internet and no domain is needed. Choose this if you're not sure."
+    say "  2) Tailscale Funnel: from anywhere, at https://<machine>.<tailnet>.ts.net"
+    say "  3) Your own domain: from anywhere, at e.g. https://collie.example.com."
+    say "     Needs a domain name and ports 80 and 443 open to the internet."
+    say "  4) Reverse proxy: behind Caddy, nginx or a Cloudflare Tunnel on this server"
+    say "  5) Just try it: plain HTTP at http://<this server>:7878, on a network you"
+    say "     trust. No passkeys, notifications or Home Screen app."
     say
     local choice
     while true; do
@@ -226,10 +227,12 @@ main() {
       local addrs
       addrs="$(getent ahosts "$domain" 2>/dev/null | awk '{print $1}' | sort -u | paste -sd' ' - || true)"
       if [[ -z $addrs ]]; then
-        warn "$domain doesn't resolve yet. Point its DNS at this server before you open Collie: the"
-        warn "certificate is fetched on the first visit, and Let's Encrypt refuses for a while after failed tries."
+        warn "$domain doesn't resolve yet. Point its DNS at this server"
+        warn "before you open Collie: the certificate is fetched on the first visit,"
+        warn "and Let's Encrypt refuses for a while after failed tries."
       else
-        say "$domain points at $addrs. That should be this server's public address."
+        say "$domain points at $addrs."
+        say "That should be this server's public address."
       fi
       ;;
     proxy)
@@ -258,7 +261,7 @@ main() {
     if ! command -v tailscale >/dev/null 2>&1; then
       say
       say "Tailscale isn't installed on this server."
-      if [[ $interactive == 1 ]] && confirm "Install it now, with Tailscale's own script (tailscale.com/install.sh)?" y; then
+      if [[ $interactive == 1 ]] && confirm "Install it with Tailscale's script (tailscale.com/install.sh)?" y; then
         get_tailscale=1 login_tailscale=1
       else
         die "install Tailscale (https://tailscale.com/download), sign in with 'sudo tailscale up', then run this again"
@@ -281,7 +284,8 @@ main() {
   local free
   free="$(df -Pk "${home:-/home}" 2>/dev/null | awk 'NR == 2 {print int($4 / 1048576)}' || true)"
   if (( ${free:-99} < 10 )); then
-    warn "only ${free} GB free under ${home:-/home}. The agent image alone takes about 5 GB, and projects need room too."
+    warn "only ${free} GB free under ${home:-/home}. The agent image alone takes"
+    warn "about 5 GB, and projects need room too."
   fi
 
   local url
@@ -295,15 +299,16 @@ main() {
   say "${bold}Ready to install:${off}"
   say "  - Collie ${tag#v}, after checking its signature"
   [[ $get_tailscale == 1 ]] && say "  - Tailscale, from tailscale.com"
-  [[ $login_tailscale == 1 ]] && say "  - signing this server in to Tailscale (it shows a link to open)"
+  [[ $login_tailscale == 1 ]] && say "  - signing this server in to Tailscale (with a link to open)"
   say "  - Podman, nftables and git, from your distribution's packages"
-  say "  - the user '$user', which runs Collie and every agent, away from your own files"
-  say "  - a firewall rule: the agents can reach the internet, but not your LAN or this server"
+  say "  - the user '$user', which runs Collie and every agent, away from your files"
+  say "  - a firewall rule: agents reach the internet, not your LAN or this server"
   if [[ $mode == domain ]]; then
-    say "  - letting every user on this server listen on ports 80 and up, so Collie can serve HTTPS;"
-    say "    ports 80, 443 and 8443-8446 are opened in ufw or firewalld if one is on"
+    say "  - letting every user here listen on ports 80 and up, so Collie can serve"
+    say "    HTTPS; ports 80, 443 and 8443-8446 opened in ufw or firewalld, if on"
   fi
-  say "  - Collie as a service at $url, with the agent container image (a few minutes)"
+  say "  - the agent container image (this takes a few minutes)"
+  say "  - Collie as a service at $url"
   say
   if [[ $assume_yes == 0 ]] && ! confirm "Continue?" y; then
     say "Nothing was installed."
@@ -347,7 +352,8 @@ main() {
   fi
   if [[ $login_tailscale == 1 ]]; then
     step "Signing this server in to Tailscale"
-    say "Open the link below and sign in. Use the same account on your phone and computer."
+    say "Open the link below and sign in. Use the same account on your phone"
+    say "and computer."
     tailscale up || die "Tailscale didn't sign in. Run 'sudo tailscale up', then this again."
   fi
 
@@ -356,8 +362,9 @@ main() {
   [[ $mode == domain ]] && host_args+=(--public)
   host_args+=(${allow[@]+"${allow[@]}"})
   # (setup-host.sh ends with the manual steps to install Collie; they follow
-  # here, so they are left out.)
-  bash "$tmp/deploy/setup-host.sh" ${host_args[@]+"${host_args[@]}"} 2>&1 | sed -u '/^Done\. Next, as the/,$d' ||
+  # here, so they are left out, with blank lines.)
+  bash "$tmp/deploy/setup-host.sh" ${host_args[@]+"${host_args[@]}"} 2>&1 |
+    sed -u -e '/^Done\. Next, as the/,$d' -e '/^$/d' ||
     die "preparing the server failed (see above). Fix that and run this again."
 
   step "Installing Collie as '$user'"
@@ -394,24 +401,29 @@ main() {
   say "${bold}Next:${off}"
   case "$mode" in
     serve)
-      say "  1. Open the link above on a phone or computer that is on your tailnet (install Tailscale"
-      say "     there and sign in with the same account), and create a passkey. You become the admin." ;;
+      say "  1. Open the link above on a phone or computer on your tailnet (install"
+      say "     Tailscale there and sign in with the same account) and create a"
+      say "     passkey. You become the admin." ;;
     http)
-      say "  1. Open the link above on a device on the same network. Over plain HTTP there are no"
-      say "     passkeys: the link is how you sign in, so keep it to yourself." ;;
+      say "  1. Open the link above on a device on the same network. Over plain HTTP"
+      say "     there are no passkeys: the link is how you sign in, so keep it to"
+      say "     yourself." ;;
     *)
-      say "  1. Open the link above on your phone or computer and create a passkey. You become the admin." ;;
+      say "  1. Open the link above on your phone or computer and create a passkey."
+      say "     You become the admin." ;;
   esac
   say "  2. Under Account → Agent accounts, connect Claude Code or Codex."
   if [[ $mode == http ]]; then
     if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-      say "  ufw is on: let the link through with 'sudo ufw allow 7878/tcp' (and 7879:7882/tcp for previews)."
+      say "  ufw is on: let the link through with 'sudo ufw allow 7878:7882/tcp'."
     elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-      say "  firewalld is on: let the link through with 'sudo firewall-cmd --add-port=7878-7882/tcp'."
+      say "  firewalld is on: let the link through with"
+      say "  'sudo firewall-cmd --add-port=7878-7882/tcp'."
     fi
   fi
-  say "${dim}Admin → Updates keeps Collie up to date. To change how it's reached, run this again."
-  say "Setup in detail: https://github.com/$repo/blob/main/docs/setup.md${off}"
+  say "${dim}Admin → Updates keeps Collie up to date. To change how it's reached,"
+  say "run this again. Setup in detail:"
+  say "https://github.com/$repo/blob/main/docs/setup.md${off}"
 }
 
 # All on one line: bash has read it in full before main switches stdin to

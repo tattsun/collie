@@ -318,18 +318,20 @@ if [[ $serve == 1 ]]; then
   url="https://${dns:-<this-machine>.<tailnet>.ts.net}"
 elif [[ -n "$domain" ]]; then
   url="https://$domain"
-  echo "The certificate is fetched on the first visit: $domain must already point at this server,"
-  echo "and ports 443 and 80 must be open to the internet (and 8443-$((8443 + preview_ports - 1)), for previews of the agents' servers)."
+  echo "The certificate is fetched on the first visit: $domain must already"
+  echo "point at this server, and ports 443 and 80 must be open to the internet"
+  echo "(and 8443-$((8443 + preview_ports - 1)), for previews of the agents' servers)."
 elif [[ -n "$proxy" ]]; then
   url="${proxy%/}"
   echo "Point your reverse proxy at http://127.0.0.1:$port (see docs/setup.md)."
   if [[ -z "$preview_url" ]]; then
-    echo "To open the agents' dev servers from a session (Ports), also serve http://127.0.0.1:$pport-$((pport + preview_ports - 1))"
-    echo "on other ports of this name (or $pport on wildcard names), and run this again with --preview-url (see docs/setup.md)."
+    echo "To open the agents' dev servers from a session (Ports), also serve"
+    echo "http://127.0.0.1:$pport-$((pport + preview_ports - 1)) on other ports of this name (or $pport on wildcard"
+    echo "names), and run this again with --preview-url (see docs/setup.md)."
   fi
 fi
 if [[ -n "$url" ]]; then
-  echo "First setup — open this, then create your passkey (the link stops working once one exists):"
+  echo "First setup: open this and create your passkey (the link then stops working):"
   echo "  $url/?token=$token"
 else
   ip4=""

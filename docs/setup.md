@@ -171,6 +171,16 @@ Keep `allow_builds=true`. Without it, mise skips Claude Code's install script an
 
 The service keeps the `PATH` it had at install time, with mise shims first. If you change `PATH`, run `mise run install` again.
 
+Clones, fetches and pushes in these projects also use `collie`'s own git setup. Collie's environment variables (a `GH_TOKEN` in My environment, the global environment or project secrets) only go into containers, so without this a private repository fails with `could not read Username for 'https://github.com'`. Sign `collie` in to GitHub with a fine-grained token that covers just the repositories you need (host-run agents can use it too), and let git use that login:
+
+```bash
+mise use -g gh
+gh auth login --with-token  # paste the token, then press Ctrl+D
+git config --global credential.https://github.com.helper '!gh auth git-credential'
+```
+
+Don't use `gh auth setup-git` here: it writes the path of the gh version installed now, and git stops finding gh once mise removes that version. Alternatively, clone with an SSH URL (`git@github.com:you/repo.git`) and an SSH key of `collie`'s.
+
 ## On a Mac
 
 On a Mac, Collie runs as a LaunchAgent of your own user, and the agents run directly on the Mac with your own `claude` / `codex` logins. There are no isolated containers there yet, and only admins can run agents outside a container, so a Mac is for you alone: people you invite can sign in but can't start anything.

@@ -171,6 +171,16 @@ codex login --device-auth
 
 サービスはインストール時の `PATH` を使います（mise の shims が先頭）。`PATH` を変えたら `mise run install` をもう一度実行してください。
 
+これらのプロジェクトでの clone・fetch・push も、`collie` ユーザー自身の git の設定を使います。Collie の環境変数（「自分の環境変数」・グローバルの環境変数・プロジェクトのシークレットの `GH_TOKEN` など）はコンテナにしか渡らないので、このままでは private なリポジトリの clone が `could not read Username for 'https://github.com'` で失敗します。必要なリポジトリだけに使える fine-grained トークンで `collie` ユーザーを GitHub にログインさせ、git がそのログインを使うようにします（ホスト実行のエージェントもこのトークンを使えます）:
+
+```bash
+mise use -g gh
+gh auth login --with-token  # トークンを貼り付けて Ctrl+D
+git config --global credential.https://github.com.helper '!gh auth git-credential'
+```
+
+ここでは `gh auth setup-git` は使わないでください。いま入っている gh のバージョンのパスを書き込むため、mise がそのバージョンを消すと git が gh を見つけられなくなります。SSH の URL（`git@github.com:you/repo.git`）と `collie` ユーザーの SSH 鍵で clone する方法もあります。
+
 ## Mac で動かす
 
 Mac では、Collie はあなた自身のユーザーの LaunchAgent として動き、エージェントは Mac の上で直接、あなたの `claude` / `codex` のログインのまま動きます。Mac ではまだ隔離コンテナが使えません。コンテナの外でエージェントを動かせるのは管理者だけなので、Mac の Collie はあなた専用です（招待した人はログインはできても、何も始められません）。

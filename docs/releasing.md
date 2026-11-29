@@ -34,5 +34,5 @@ The workflow builds and signs only the commit the tag pointed to when it started
 ## Gotchas
 
 - GHCR may create the `collie-agent-base` package as private the first time. Servers can't pull it then: in the package's settings, change its visibility to public.
-- To replace the key, replace the old public key with the new one in `internal/update/release.pub` and publish one release signed with the old key. Then replace the secret. Servers trust every key in that file, so don't leave the old one in.
+- To replace the key, replace the old public key with the new one in `internal/update/release.pub` and publish one release signed with the old key. Then replace the secret. Servers trust every key in that file, so don't leave the old one in. The quick installer (`deploy/get.sh`) has its own list of keys for first installs: add the new key there too, and remove the old one once a release signed with the new key is out (`mise run test` checks that it has every key in `release.pub`).
 - Servers that miss that release can't verify the ones after it. Install a newer build on them by hand.

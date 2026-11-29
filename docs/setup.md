@@ -16,6 +16,22 @@ First decide how people will reach it:
 
 Choose before you create the first passkey. Passkeys work only on the address they were created on (see [Moving to another address](#moving-to-another-address)).
 
+## Quick install
+
+On the server, as a user who can use sudo:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | sudo bash
+```
+
+It asks which of the ways above you want (or plain HTTP, to try Collie out on your network), does steps 1 and 2 for you and prints the link for [step 3](#3-become-the-first-admin). It takes a few minutes, most of them for the agent image.
+
+- It installs the latest release, so nothing is built on the server. Before it installs anything, it checks the release's signature against Collie's key, as Admin → Updates does. The scripts it runs for steps 1 and 2 come from the same release.
+- For Tailscale, it offers to install Tailscale with Tailscale's own script and to sign the server in, if that isn't done yet.
+- Run it again to change how Collie is reached. For the options of steps 1 and 2, such as `--allow`, and for installing without questions, add `--help` (`curl … | sudo bash -s -- --help`).
+
+To set it up by hand, or to run a build of your own, follow the steps below.
+
 ## 1. Prepare the host (once, with sudo)
 
 ```bash
@@ -79,7 +95,7 @@ For Cloudflare Tunnel, point the public hostname at `http://localhost:7878`.
 
 ### Tailscale Funnel
 
-The first time, `--funnel` prints a link to allow Funnel on your tailnet. To take Collie off the internet again, run `mise run install --serve` and check that `tailscale funnel status` no longer lists it.
+The first time, `--funnel` prints a link to allow Funnel on your tailnet. To take Collie off the internet again, run the quick install again and choose Tailscale (or `mise run install --serve`), then check that `tailscale funnel status` no longer lists it.
 
 ## 3. Become the first admin
 
@@ -100,7 +116,7 @@ Previews are served on origins of their own, so a page an agent wrote can't read
 | | Previews open at | What to set up |
 |---|---|---|
 | **Your own domain** | `https://collie.example.com:8443` to `:8446` | Open ports 8443–8446 too. `setup-host.sh --public` opens them in ufw or firewalld; open them in your cloud provider's firewall yourself |
-| **Your reverse proxy** | Other ports of its address | Serve `http://127.0.0.1:7879` to `:7882` on as many ports in a row, WebSockets included, and add `--preview-url :8443` (the first of them) to `mise run install --proxy …` |
+| **Your reverse proxy** | Other ports of its address | Serve `http://127.0.0.1:7879` to `:7882` on as many ports in a row, WebSockets included, and add `--preview-url :8443` (the first of them) to the installer's options |
 | **Tailscale** | `https://<machine>.<tailnet>.ts.net:8443` to `:8446` | Nothing: `--serve` and `--funnel` set them up. Funnel allows only ports 8443 and 10000 next to 443, so there you get 2 |
 | Trying it out | `http://<server>:7879` to `:7882` | Nothing |
 
@@ -129,7 +145,7 @@ Collie checks GitHub for new releases. When one is out, admins see `vX → vY` a
 
 - The service restarts. Running agents stop and pick up again on the next message, and open browsers reload by themselves.
 - If the new version doesn't come up, Collie goes back to the previous version and its data, and the Updates screen says what happened. A version that failed is never retried automatically.
-- Updating itself only works on Linux, for the systemd user service that `mise run install` sets up. A server running a build from before self-updating existed has to be updated by hand once, as below.
+- Updating itself only works on Linux, for the systemd user service that the quick install or `mise run install` sets up. A server running a build from before self-updating existed has to be updated by hand once, as below.
 
 To update from the source instead:
 
@@ -150,7 +166,7 @@ To update only Claude Code / Codex in the image, use Admin → Containers → **
 
 Passkeys work only on the address they were created on. To move Collie, for example from Tailscale to your own domain:
 
-1. Reinstall with the new option (step 2).
+1. Run the quick install again and choose the new address (or step 2 with the new option).
 2. As `collie`, run `collie reset-passkeys --yes`. This removes everyone's passkeys and signs everyone out.
 3. Open the new address, sign in with the setup token (`collie --print-token`) and create your passkey right away. Until you do, the setup token is the only key.
 4. Give everyone else a link to add a passkey: Admin → Users → **Passkey recovery link**.
@@ -170,7 +186,7 @@ Keep `allow_builds=true`. Without it, mise skips Claude Code's install script an
 
 As in a container, the agents, Terminal and clones there get the Claude account and environment of whoever starts them from Collie: the account chosen in Account → **Agent accounts** (or Project → Settings), the global environment, My environment and the project's secrets. Without an Agent account, Claude Code uses `collie`'s own login (run `claude` once to sign in). A `GH_TOKEN` there is also git's credential for `https://github.com`, after any credential helpers `collie` has set up. For other hosts or SSH URLs, set git up as `collie`.
 
-Collie doesn't read `~/.bashrc`: a token exported there works in the Terminal but not for agents. Put it in Collie instead. The service keeps the `PATH` it had at install time, with mise shims first. If you change `PATH`, run `mise run install` again.
+Collie doesn't read `~/.bashrc`: a token exported there works in the Terminal but not for agents. Put it in Collie instead. The service keeps the `PATH` it had at install time, with mise shims first. If you change `PATH`, install again (the quick install, or `mise run install`).
 
 ## On a Mac
 

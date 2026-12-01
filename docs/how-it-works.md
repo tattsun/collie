@@ -47,7 +47,7 @@ Besides images, you can attach any file to a message, such as a Word brief, a sp
 
 ## Files
 
-A session's **Files** tab shows the folder it works in (its worktree, or the project's folder), and a project's **Files** tab shows the project's folder. Tap a file to look at it or download it. **Upload** adds files to the folder you're in, and on a computer you can also drop files and whole folders onto the list. **Download this folder** in the ⋯ menu gives you a .zip.
+A session's **Files** tab shows the folder it works in (its worktree, or the project's folder) as a tree, and a project's **Files** tab shows the project's folder. Folders open in place. Tap a file to look at it or download it; on a computer it shows beside the tree. **Upload**, **New folder** and **Download this folder** (a .zip) act on the folder you chose last, shown above the tree. On a computer you can also drop files and whole folders onto a folder in the tree.
 
 - The agent isn't told about what you upload. Say so in your message. On a file's page, the copy button next to **Download** copies its path in the folder.
 - Uploading a file that is already there asks before replacing it. Each file can be up to 2 GB.

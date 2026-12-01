@@ -1,17 +1,18 @@
 import { signal } from '@preact/signals'
-import { Fragment, type ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { Fragment } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api'
 import { authed, back, go, route, toast, toastError } from '../store'
 import { t, ts } from '../i18n'
-import { ago, copyText, isTouch } from '../util'
+import { ago, cls, copyText, isTouch } from '../util'
 import { fileSize } from './attach'
 import { Menu } from './ui'
 import { IBack, IChevron, ICopy, IDownload, IFile, IFolder, IFolderPlus, IImage, ILink, IMore, IRefresh, IUpload, Spinner } from './icons'
 
 /** The Files tab: the folder a session works in (or a project's folder),
- *  to look around in, download from and upload to. Folders and files are
- *  screens of their own (?path=, ?file=), so Back goes up again. */
+ *  to look around in, download from and upload to. A tree whose folders
+ *  open in place; a file (?file=) shows beside it on a wide screen, and as
+ *  a screen of its own on a phone. */
 
 type Entry = { name: string; kind: 'dir' | 'file' | 'other'; link?: boolean; size: number; mtime: number }
 type Listing = { name: string; path: string; entries: Entry[]; truncated?: boolean; writable: boolean; readOnly?: string }
@@ -48,8 +49,8 @@ type Job = { file: File; rel: string }
 type Upload = { n: number; i: number; name: string; sent: number; total: number }
 
 /** Uploads under way, by folder API: they carry on when the tab is left. */
-const uploads = signal<Record<string, Upload>>({})
-const cancels: Record<string, () => void> = {}
+const uploads = signal<ReadonlyMap<string, Upload>>(new Map())
+const cancels = new Map<string, () => void>()
 /** Bumped when an upload batch ends, to list the folder again. */
 const uploadsDone = signal(0)
 
@@ -88,7 +89,7 @@ function put(url: string, file: File, onProgress: (n: number) => void, setAbort:
 }
 
 async function startUpload(base: string, dir: string, jobs: Job[]) {
-  if (uploads.value[base]) {
+  if (uploads.value.has(base)) {
     toast(t('Wait for the current upload to finish.'), 'error')
     return
   }
@@ -97,14 +98,14 @@ async function startUpload(base: string, dir: string, jobs: Job[]) {
   const failed = tooBig.map((j) => t('{name} is larger than 2 GB', { name: j.rel }))
   let cancelled = false
   let abort = () => {}
-  cancels[base] = () => {
+  cancels.set(base, () => {
     cancelled = true
     abort()
-  }
+  })
   const set = (u: Upload | null) => {
-    const next = { ...uploads.value }
-    if (u) next[base] = u
-    else delete next[base]
+    const next = new Map(uploads.value)
+    if (u) next.set(base, u)
+    else next.delete(base)
     uploads.value = next
   }
   let ok = 0
@@ -120,7 +121,7 @@ async function startUpload(base: string, dir: string, jobs: Job[]) {
         await put(
           `${base}?path=${q(join(dir, j.rel))}${replace ? '&replace=1' : ''}`,
           j.file,
-          (loaded) => set({ ...uploads.value[base], sent: before + loaded }),
+          (loaded) => set({ n: list.length, i: i + 1, name: j.rel, total, sent: before + loaded }),
           (f) => (abort = f),
         )
         ok++
@@ -149,7 +150,7 @@ async function startUpload(base: string, dir: string, jobs: Job[]) {
     }
   } finally {
     removeEventListener('beforeunload', leave)
-    delete cancels[base]
+    cancels.delete(base)
     set(null)
     uploadsDone.value++
   }
@@ -196,78 +197,169 @@ function download(url: string) {
   a.remove()
 }
 
-// ---------------------------------------------------------------- views
+// ---------------------------------------------------------------- tree
 
-/** A link to a screen deeper in (a folder, a file): a new history entry. */
-function Deeper({ href, class: c, children, label }: { href: string; class?: string; children: ComponentChildren; label?: string }) {
-  return (
-    <a
-      href={href}
-      class={c}
-      aria-label={label}
-      onClick={(e) => {
-        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-        e.preventDefault()
-        go(href)
-      }}
-    >
-      {children}
-    </a>
-  )
+/** A folder in the tree: its listing once loaded. */
+type FolderNode = { listing?: Listing; error?: string; loading?: boolean }
+/** One folder's tree, kept while the tab is left: the listings, the open
+ *  folders, what was last chosen (a folder, or a file in one) and how far
+ *  the list was scrolled. */
+type Tree = { nodes: Map<string, FolderNode>; open: Set<string>; selected: string; selectedDir: boolean; scroll: number }
+const trees = new Map<string, Tree>()
+
+function treeOf(base: string): Tree {
+  let tr = trees.get(base)
+  if (!tr) {
+    tr = { nodes: new Map(), open: new Set(), selected: '', selectedDir: true, scroll: 0 }
+    trees.set(base, tr)
+  }
+  return tr
+}
+
+/** The folders a path is in, outermost first ("" excluded). */
+function ancestors(p: string): string[] {
+  const parts = p.split('/')
+  return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'))
+}
+
+/** Wide enough to show the tree and a file side by side. */
+const splitQuery = matchMedia('(min-width: 1000px)')
+function useSplit() {
+  const [split, setSplit] = useState(splitQuery.matches)
+  useEffect(() => {
+    const on = () => setSplit(splitQuery.matches)
+    splitQuery.addEventListener('change', on)
+    return () => splitQuery.removeEventListener('change', on)
+  }, [])
+  return split
 }
 
 export function FilesView({ base, hash, refreshKey }: { base: string; hash: string; refreshKey?: unknown }) {
-  const query = route.value.query
-  const file = query.get('file')
-  const dirHash = (p: string) => (p ? `${hash}?path=${q(p)}` : hash)
+  const file = route.value.query.get('file')
+  const split = useSplit()
   const fileHash = (p: string) => `${hash}?file=${q(p)}`
-  if (file) return <FilePreview base={base} path={file} up={dirHash(parentDir(file))} />
-  // Another session's (or project's) folder starts afresh, not from what this one showed.
-  return <FolderView key={base} base={base} dir={query.get('path') || ''} dirHash={dirHash} fileHash={fileHash} refreshKey={refreshKey} />
+  // On a phone a file is a screen of its own: Back returns to the tree as it was.
+  if (file && !split) return <FilePreview key={file} base={base} path={file} onBack={() => back(hash)} />
+  const tree = <TreeView key={base} base={base} file={file} split={split} fileHash={fileHash} refreshKey={refreshKey} />
+  if (!split) return tree
+  return (
+    <div class="files-split">
+      <div class="files-pane">{tree}</div>
+      <div class="files-pane preview">{file ? <FilePreview key={file} base={base} path={file} /> : <div class="dim pad files-pick">{t('Choose a file to see it here.')}</div>}</div>
+    </div>
+  )
 }
 
-function FolderView({ base, dir, dirHash, fileHash, refreshKey }: { base: string; dir: string; dirHash: (p: string) => string; fileHash: (p: string) => string; refreshKey?: unknown }) {
-  const [data, setData] = useState<Listing | null>(null)
-  const [err, setErr] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [drag, setDrag] = useState(false)
-  const seq = useRef(0)
+type Row = { kind: 'entry'; e: Entry; path: string; dir: string; depth: number } | { kind: 'note'; text: string; dir: string; depth: number; error?: boolean; loading?: boolean }
+
+function TreeView({ base, file, split, fileHash, refreshKey }: { base: string; file: string | null; split: boolean; fileHash: (p: string) => string; refreshKey?: unknown }) {
+  const tr = treeOf(base)
+  const [, setVersion] = useState(0)
+  const bump = () => setVersion((v) => v + 1)
+  const [dropTo, setDropTo] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
+  const listEl = useRef<HTMLDivElement>(null)
   const crumbsEl = useRef<HTMLElement>(null)
-  const upload = uploads.value[base]
+  const upload = uploads.value.get(base)
 
-  const load = async () => {
-    const my = ++seq.current
-    setLoading(true)
+  const load = async (dir: string) => {
+    const n = tr.nodes.get(dir) || {}
+    tr.nodes.set(dir, { ...n, loading: true })
+    bump()
     try {
-      const d = await api<Listing>('GET', `${base}?path=${q(dir)}`)
-      if (my !== seq.current) return
-      setData(d)
-      setErr('')
+      tr.nodes.set(dir, { listing: await api<Listing>('GET', `${base}?path=${q(dir)}`) })
     } catch (e) {
-      if (my !== seq.current) return
-      setData(null)
-      setErr(e instanceof Error ? e.message : String(e))
-    } finally {
-      if (my === seq.current) setLoading(false)
+      if (dir && e instanceof ApiError && e.status === 404) {
+        // Gone since: close it.
+        tr.nodes.delete(dir)
+        tr.open.delete(dir)
+      } else tr.nodes.set(dir, { listing: n.listing, error: e instanceof Error ? e.message : String(e) })
     }
+    bump()
+  }
+  const refresh = async () => {
+    setBusy(true)
+    await Promise.all(['', ...tr.open].map(load))
+    setBusy(false)
   }
   useEffect(() => {
-    if (data && data.path !== dir) setData(null)
-    load()
-  }, [base, dir, refreshKey, uploadsDone.value])
+    refresh()
+  }, [refreshKey, uploadsDone.value])
 
-  const writable = !!data?.writable
-  const add = (jobs: Job[]) => {
-    if (jobs.length) startUpload(base, dir, jobs).catch(toastError)
+  // A file opened by its address (or from the preview): show it in the tree.
+  useEffect(() => {
+    if (!file) return
+    for (const a of ancestors(file)) {
+      if (!tr.open.has(a)) {
+        tr.open.add(a)
+        if (!tr.nodes.get(a)?.listing) load(a)
+      }
+    }
+    tr.selected = file
+    tr.selectedDir = false
+    bump()
+  }, [file])
+
+  // Coming back from a file on a phone: where the list was.
+  useLayoutEffect(() => {
+    const el = listEl.current?.closest('.tab-body, .files-pane')
+    if (el) el.scrollTop = tr.scroll
+    return () => {
+      if (el) tr.scroll = el.scrollTop
+    }
+  }, [])
+
+  const root = tr.nodes.get('')?.listing
+  const writable = !!root?.writable
+  // Where uploads, new folders and the zip go: the folder chosen last, or the one of the file chosen.
+  const target = tr.selectedDir ? tr.selected : parentDir(tr.selected)
+  const crumbs = target ? target.split('/') : []
+  useEffect(() => {
+    const el = crumbsEl.current
+    if (el) el.scrollLeft = el.scrollWidth
+  }, [target])
+
+  const select = (p: string, dir: boolean) => {
+    tr.selected = p
+    tr.selectedDir = dir
+    bump()
+  }
+  // As in an editor: a tap opens or closes a folder, and chooses it.
+  const toggle = (p: string) => {
+    if (tr.open.has(p)) tr.open.delete(p)
+    else {
+      tr.open.add(p)
+      load(p)
+    }
+    select(p, true)
+  }
+  const choose = (p: string) => {
+    for (const a of ['', ...ancestors(p)]) if (a) tr.open.add(a)
+    select(p, true)
+    if (p) load(p)
+  }
+  const openFile = (e: MouseEvent, p: string) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    select(p, false)
+    // Side by side, the file takes the place of the last one; on a phone it's a screen deeper in.
+    go(fileHash(p), { replace: split })
+  }
+  const add = (dir: string, jobs: Job[]) => {
+    if (!jobs.length) return
+    if (dir) tr.open.add(dir)
+    startUpload(base, dir, jobs).catch(toastError)
   }
   const newFolder = async () => {
     const name = prompt(t('Name of the new folder'))?.trim()
     if (!name) return
     try {
-      await api('POST', `${base}/folder`, { path: join(dir, name) })
-      go(dirHash(join(dir, name)))
+      await api('POST', `${base}/folder`, { path: join(target, name) })
+      if (target) tr.open.add(target)
+      await load(target)
+      choose(join(target, name))
     } catch (e) {
       toastError(e)
     }
@@ -276,73 +368,83 @@ function FolderView({ base, dir, dirHash, fileHash, refreshKey }: { base: string
   const zip = async () => {
     toast(t('Preparing the zip…'))
     try {
-      await api('GET', `${base}/zip?check=1&path=${q(dir)}`)
-      download(`${base}/zip?path=${q(dir)}`)
+      await api('GET', `${base}/zip?check=1&path=${q(target)}`)
+      download(`${base}/zip?path=${q(target)}`)
     } catch (e) {
       toastError(e)
     }
   }
   const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
+  // The folder of the row under the pointer, or the top folder.
+  const dropDir = (e: DragEvent) => ((e.target as Element).closest?.('[data-dir]') as HTMLElement | null)?.dataset.dir ?? ''
 
-  const crumbs = dir ? dir.split('/') : []
-  const entries = data?.path === dir ? data.entries : []
-  // A deep folder's path is wider than a phone: keep where you are in view.
-  useEffect(() => {
-    const el = crumbsEl.current
-    if (el) el.scrollLeft = el.scrollWidth
-  }, [dir, data?.name])
+  const rows: Row[] = []
+  const walk = (dir: string, depth: number) => {
+    const n = tr.nodes.get(dir)
+    if (n?.error) rows.push({ kind: 'note', text: ts(n.error), dir, depth, error: true })
+    if (!n?.listing) {
+      if (!n?.error) rows.push({ kind: 'note', text: '', dir, depth, loading: true })
+      return
+    }
+    if (!n.listing.entries.length) rows.push({ kind: 'note', text: t('This folder is empty.'), dir, depth })
+    for (const e of n.listing.entries) {
+      const path = join(dir, e.name)
+      rows.push({ kind: 'entry', e, path, dir, depth })
+      if (e.kind === 'dir' && tr.open.has(path)) walk(path, depth + 1)
+    }
+    if (n.listing.truncated) rows.push({ kind: 'note', text: t('Only the first {n} entries are shown.', { n: n.listing.entries.length }), dir, depth })
+  }
+  if (root || tr.nodes.get('')?.error) walk('', 0)
+  const inDrop = (dir: string) => dropTo !== null && (dir === dropTo || dir.startsWith(dropTo ? dropTo + '/' : ''))
+  const pad = (depth: number) => ({ paddingLeft: `${6 + depth * 14}px` })
+
   return (
     <div
-      class="files page-pad"
+      class="files"
+      ref={listEl}
       // Files dropped here never open in the browser in Collie's place.
       onDragOver={(e) => {
         if (!hasFiles(e)) return
         e.preventDefault()
         e.dataTransfer!.dropEffect = writable ? 'copy' : 'none'
-        setDrag(writable)
+        const d = writable ? dropDir(e) : null
+        if (d !== dropTo) setDropTo(d)
       }}
       onDragLeave={(e) => {
-        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDrag(false)
+        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropTo(null)
       }}
       onDrop={(e) => {
         if (!hasFiles(e)) return
         e.preventDefault()
-        setDrag(false)
+        setDropTo(null)
         if (!writable) {
-          if (data?.readOnly) toast(ts(data.readOnly), 'error')
+          if (root?.readOnly) toast(ts(root.readOnly), 'error')
           return
         }
-        dropped(e.dataTransfer!).then(add, toastError)
+        const dir = dropDir(e)
+        dropped(e.dataTransfer!).then((jobs) => add(dir, jobs), toastError)
       }}
     >
       <div class="files-head">
-        <nav class="crumbs" ref={crumbsEl} aria-label={t('Folder')}>
-          {crumbs.length ? (
-            <Deeper href={dirHash('')} class="crumb">
-              {data?.name || t('Files')}
-            </Deeper>
-          ) : (
-            <span class="crumb here">{data?.name || t('Files')}</span>
-          )}
+        <nav class="crumbs" ref={crumbsEl} aria-label={t('Folder')} title={t('Uploads, new folders and the zip go to this folder')}>
+          <button class={cls('crumb', !crumbs.length && 'here')} onClick={() => choose('')}>
+            {root?.name || t('Files')}
+          </button>
           {crumbs.map((c, i) => (
             <Fragment key={i}>
               <IChevron size={12} class="crumb-sep" />
-              {i < crumbs.length - 1 ? (
-                <Deeper href={dirHash(crumbs.slice(0, i + 1).join('/'))} class="crumb">
-                  {c}
-                </Deeper>
-              ) : (
-                <span class="crumb here">{c}</span>
-              )}
+              <button class={cls('crumb', i === crumbs.length - 1 && 'here')} onClick={() => choose(crumbs.slice(0, i + 1).join('/'))}>
+                {c}
+              </button>
             </Fragment>
           ))}
         </nav>
         <div class="files-actions">
-          <button class="icon-btn" onClick={load} disabled={loading} aria-label={t('Refresh')} title={t('Refresh')}>
-            {loading ? <Spinner size={14} /> : <IRefresh size={16} />}
+          <button class="icon-btn" onClick={refresh} disabled={busy} aria-label={t('Refresh')} title={t('Refresh')}>
+            {busy ? <Spinner size={14} /> : <IRefresh size={16} />}
           </button>
           {writable && (
-            <button class="btn small primary" onClick={() => fileInput.current?.click()} disabled={!!upload}>
+            <button class="btn small primary" onClick={() => fileInput.current?.click()} disabled={!!upload} title={t('Upload to {folder}', { folder: target || root?.name || '' })}>
               <IUpload size={14} /> {t('Upload')}
             </button>
           )}
@@ -369,7 +471,7 @@ function FolderView({ base, dir, dirHash, fileHash, refreshKey }: { base: string
           hidden
           onChange={(e) => {
             const el = e.currentTarget
-            add(picked(el.files))
+            add(target, picked(el.files))
             el.value = ''
           }}
         />
@@ -382,7 +484,7 @@ function FolderView({ base, dir, dirHash, fileHash, refreshKey }: { base: string
           {...{ webkitdirectory: true }}
           onChange={(e) => {
             const el = e.currentTarget
-            add(picked(el.files))
+            add(target, picked(el.files))
             el.value = ''
           }}
         />
@@ -393,86 +495,114 @@ function FolderView({ base, dir, dirHash, fileHash, refreshKey }: { base: string
             <Spinner size={13} />
             <span class="grow minw0 ellipsis">{upload.n > 1 ? t('Uploading {i} of {n}: {name}', { i: upload.i, n: upload.n, name: upload.name }) : t('Uploading {name}', { name: upload.name })}</span>
             <span class="dim small">{upload.total ? Math.floor((upload.sent / upload.total) * 100) : 0}%</span>
-            <button class="btn small ghost" onClick={() => cancels[base]?.()}>
+            <button class="btn small ghost" onClick={() => cancels.get(base)?.()}>
               {t('Cancel')}
             </button>
           </div>
           <progress max={upload.total || 1} value={upload.sent} />
         </div>
       )}
-      {err && <div class="error-box">{ts(err)}</div>}
-      {!data && !err && (
+      {!rows.length ? (
         <div class="center pad">
           <Spinner />
         </div>
-      )}
-      {data && data.path === dir && (
-        <>
-          {entries.length === 0 ? (
-            <div class="dim pad">{t('This folder is empty.')}</div>
-          ) : (
-            <ul class="files-list">
-              {entries.map((e) => (
-                <EntryRow key={e.name} e={e} path={join(dir, e.name)} base={base} dirHash={dirHash} fileHash={fileHash} />
-              ))}
-            </ul>
+      ) : (
+        <ul class={cls('tree', dropTo === '' && 'drop')} role="tree" aria-label={root?.name}>
+          {rows.map((r) =>
+            r.kind === 'note' ? (
+              <li key={`${r.dir}\0note`} class={cls('tree-note', r.error && 'err')} style={pad(r.depth + 1)} data-dir={r.dir}>
+                {r.loading ? <Spinner size={12} /> : r.text}
+              </li>
+            ) : (
+              <TreeRow
+                key={r.path}
+                r={r}
+                base={base}
+                open={tr.open.has(r.path)}
+                selected={tr.selected === r.path}
+                drop={inDrop(r.e.kind === 'dir' ? r.path : r.dir)}
+                loading={!!tr.nodes.get(r.path)?.loading}
+                style={pad(r.depth)}
+                href={fileHash(r.path)}
+                onToggle={() => toggle(r.path)}
+                onFile={(e) => openFile(e, r.path)}
+              />
+            ),
           )}
-          {data.truncated && <p class="dim small">{t('Only the first {n} entries are shown.', { n: entries.length })}</p>}
-          {writable
-            ? !isTouch && <p class="dim small files-hint">{t('Drop files or folders here to upload them to this folder.')}</p>
-            : data.readOnly && <p class="dim small files-hint">{ts(data.readOnly)}</p>}
-        </>
+        </ul>
       )}
-      {drag && (
-        <div class="files-drop">
-          <IUpload size={22} />
-          <span>{t('Drop to upload to {folder}', { folder: crumbs[crumbs.length - 1] || data?.name || '' })}</span>
-        </div>
-      )}
+      {root &&
+        (writable
+          ? !isTouch && <p class="dim small files-hint">{t('Drop files or folders on a folder to upload them there.')}</p>
+          : root.readOnly && <p class="dim small files-hint">{ts(root.readOnly)}</p>)}
+      {dropTo !== null && <div class="files-drop-hint">{t('Drop to upload to {folder}', { folder: dropTo || root?.name || '' })}</div>}
     </div>
   )
 }
 
-function EntryRow({ e, path, base, dirHash, fileHash }: { e: Entry; path: string; base: string; dirHash: (p: string) => string; fileHash: (p: string) => string }) {
-  const meta = e.kind === 'file' ? `${fileSize(e.size)} · ${ago(e.mtime)}` : e.kind === 'dir' ? ago(e.mtime) : ''
+function TreeRow({
+  r,
+  base,
+  open,
+  selected,
+  drop,
+  loading,
+  style,
+  href,
+  onToggle,
+  onFile,
+}: {
+  r: { e: Entry; path: string; dir: string; depth: number }
+  base: string
+  open: boolean
+  selected: boolean
+  drop: boolean
+  loading: boolean
+  style: Record<string, string>
+  href: string
+  onToggle: () => void
+  onFile: (e: MouseEvent) => void
+}) {
+  const { e, path } = r
   const name = (
-    <span class="file-main">
-      <span class="file-name">
-        {e.name}
-        {e.link && <ILink size={11} class="file-link" />}
-      </span>
-      {meta && <span class="file-meta">{meta}</span>}
+    <span class="tree-name">
+      {e.name}
+      {e.link && <ILink size={11} class="file-link" />}
     </span>
   )
+  const rowCls = cls('tree-row', selected && 'sel', drop && 'drop', e.kind === 'other' && 'other')
+  if (e.kind === 'dir') {
+    return (
+      <li class={rowCls} data-dir={path} role="treeitem" aria-expanded={open} aria-selected={selected}>
+        <button class="tree-btn" style={style} onClick={onToggle}>
+          {loading && open ? <Spinner size={12} /> : <IChevron size={12} class={cls('tree-chev', open && 'open')} />}
+          <IFolder size={15} class="file-icon dir" />
+          {name}
+        </button>
+      </li>
+    )
+  }
   if (e.kind === 'other') {
     return (
-      <li class="file-item">
-        <span class="file-row other" title={e.link ? t('A link that leads outside this folder, or nowhere') : t('Not a regular file')}>
-          <IFile size={16} class="file-icon" />
+      <li class={rowCls} data-dir={r.dir} role="treeitem" title={e.link ? t('A link that leads outside this folder, or nowhere') : t('Not a regular file')}>
+        <span class="tree-btn" style={style}>
+          <span class="tree-chev-space" />
+          <IFile size={15} class="file-icon" />
           {name}
         </span>
       </li>
     )
   }
-  if (e.kind === 'dir') {
-    return (
-      <li class="file-item">
-        <Deeper href={dirHash(path)} class="file-row">
-          <IFolder size={16} class="file-icon dir" />
-          {name}
-          <IChevron size={14} class="file-chev" />
-        </Deeper>
-      </li>
-    )
-  }
   return (
-    <li class="file-item">
-      <Deeper href={fileHash(path)} class="file-row">
-        {IMAGE.has(ext(e.name)) ? <IImage size={16} class="file-icon" /> : <IFile size={16} class="file-icon" />}
+    <li class={rowCls} data-dir={r.dir} role="treeitem" aria-selected={selected}>
+      <a class="tree-btn" style={style} href={href} onClick={onFile} title={`${fileSize(e.size)} · ${ago(e.mtime)}`}>
+        <span class="tree-chev-space" />
+        {IMAGE.has(ext(e.name)) ? <IImage size={15} class="file-icon" /> : <IFile size={15} class="file-icon" />}
         {name}
-      </Deeper>
-      <a class="icon-btn file-dl" href={`${base}/download?path=${q(path)}`} download aria-label={t('Download {name}', { name: e.name })} title={t('Download')}>
-        <IDownload size={16} />
+        <span class="tree-meta">{fileSize(e.size)}</span>
+      </a>
+      <a class="icon-btn tree-dl" href={`${base}/download?path=${q(path)}`} download aria-label={t('Download {name}', { name: e.name })} title={t('Download')}>
+        <IDownload size={15} />
       </a>
     </li>
   )
@@ -494,7 +624,8 @@ function decode(b: Uint8Array, cut: boolean): Text {
   return { text: new TextDecoder().decode(b), cut }
 }
 
-function FilePreview({ base, path, up }: { base: string; path: string; up: string }) {
+/** A file: its name, where it is, and what it holds. onBack: a screen of its own (on a phone). */
+function FilePreview({ base, path, onBack }: { base: string; path: string; onBack?: () => void }) {
   const name = baseName(path)
   const url = `${base}/download?path=${q(path)}`
   const kind = IMAGE.has(ext(name)) ? 'image' : VIDEO.has(ext(name)) ? 'video' : BINARY.has(ext(name)) ? 'binary' : 'text'
@@ -541,18 +672,16 @@ function FilePreview({ base, path, up }: { base: string; path: string; up: strin
   }
   const none = <div class="dim pad file-none">{t('No preview for this file. Download it to open it.')}</div>
   return (
-    <div class="files page-pad">
+    <div class={cls('file-view', onBack && 'page-pad')}>
       <div class="files-head file-head">
-        <button class="icon-btn" onClick={() => back(up)} aria-label={t('Back to the folder')}>
-          <IBack size={18} />
-        </button>
+        {onBack && (
+          <button class="icon-btn" onClick={onBack} aria-label={t('Back to the folder')}>
+            <IBack size={18} />
+          </button>
+        )}
         <div class="file-title minw0">
           <div class="file-name-big ellipsis">{name}</div>
-          <div class="dim small ellipsis">
-            {parentDir(path) || '.'}
-            {info && ` · ${fileSize(info.size)}`}
-            {info && !Number.isNaN(info.mtime) && ` · ${ago(info.mtime)}`}
-          </div>
+          <div class="dim small ellipsis">{[parentDir(path), info && fileSize(info.size), info && !Number.isNaN(info.mtime) && ago(info.mtime)].filter(Boolean).join(' · ')}</div>
         </div>
         <button class="icon-btn" onClick={copy} aria-label={t('Copy the path')} title={t('Copy the path')}>
           <ICopy size={16} />

@@ -6,6 +6,7 @@ import { authed, back, go, route, toast, toastError } from '../store'
 import { t, ts } from '../i18n'
 import { ago, cls, copyText, isTouch } from '../util'
 import { fileSize } from './attach'
+import { highlightLines, languageOf, type Line } from '../highlight'
 import { Menu } from './ui'
 import { IBack, IChevron, ICopy, IDownload, IFile, IFolder, IFolderPlus, IImage, ILink, IMore, IRefresh, IUpload, Spinner } from './icons'
 
@@ -633,6 +634,21 @@ function FilePreview({ base, path, onBack }: { base: string; path: string; onBac
   const [err, setErr] = useState('')
   const [text, setText] = useState<Text | null>(null)
   const [broken, setBroken] = useState(false)
+  // The text highlighted, once highlight.js (loaded with the first file) is done; plain until then.
+  const [lines, setLines] = useState<Line[] | null>(null)
+  useEffect(() => {
+    setLines(null)
+    if (!text || text === 'binary') return
+    const lang = languageOf(name, text.text)
+    if (!lang) return
+    let stop = false
+    highlightLines(text.text, lang)
+      .then((l) => !stop && setLines(l))
+      .catch(() => {})
+    return () => {
+      stop = true
+    }
+  }, [text])
 
   useEffect(() => {
     let stop = false
@@ -721,10 +737,10 @@ function FilePreview({ base, path, onBack }: { base: string; path: string; onBac
             <div class="dim pad">{t('This file is empty.')}</div>
           ) : (
             <div class="file-text mono">
-              {text.text.split('\n').map((l, i, all) =>
-                i === all.length - 1 && l === '' ? null : (
+              {(lines || text.text.split('\n')).map((l, i, all) =>
+                i === all.length - 1 && !l.length ? null : (
                   <div key={i} class="fl">
-                    {l || ' '}
+                    {typeof l === 'string' ? l || ' ' : l.length ? l.map((r) => (r.cls ? <span class={r.cls}>{r.text}</span> : r.text)) : ' '}
                   </div>
                 ),
               )}

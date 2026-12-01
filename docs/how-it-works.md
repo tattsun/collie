@@ -53,6 +53,7 @@ A session's **Files** tab shows the folder it works in (its worktree, or the pro
 - Uploading a file that is already there asks before replacing it. Each file can be up to 2 GB.
 - A .zip leaves out `.git` and links, and holds at most 50,000 files or 4 GB, in folders at most 100 deep. Download a larger folder's subfolders or files one by one.
 - What you upload into a session's worktree is removed with the worktree when you delete the session, unless it was committed. Ask the agent to commit it, or upload it to the project's folder.
+- Code is highlighted for common languages, in files up to 100 KB. Larger ones are shown plain.
 - Links (symlinks) open only when they lead somewhere inside the folder. Others are shown greyed out.
 - Everyone who can see the session can browse and download its files, and everyone in the project can see the project's folder. In a host-run project, only admins can upload.
 

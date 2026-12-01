@@ -2802,6 +2802,118 @@ pre.out.error-box {
   color: var(--faint);
   user-select: none;
 }
+/* syntax highlighting (highlight.js classes), after VS Code's Dark+ and Light+ */
+.file-text {
+  --hl-keyword: #c586c0;
+  --hl-literal: #569cd6;
+  --hl-string: #ce9178;
+  --hl-number: #b5cea8;
+  --hl-regexp: #d16969;
+  --hl-comment: #6a9955;
+  --hl-function: #dcdcaa;
+  --hl-type: #4ec9b0;
+  --hl-variable: #9cdcfe;
+  --hl-tag: #569cd6;
+  --hl-selector: #d7ba7d;
+  --hl-bullet: #6796e6;
+}
+@media (prefers-color-scheme: light) {
+  .file-text {
+    --hl-keyword: #af00db;
+    --hl-literal: #0000ff;
+    --hl-string: #a31515;
+    --hl-number: #098658;
+    --hl-regexp: #811f3f;
+    --hl-comment: #008000;
+    --hl-function: #795e26;
+    --hl-type: #267f99;
+    --hl-variable: #001080;
+    --hl-tag: #800000;
+    --hl-selector: #800000;
+    --hl-bullet: #0451a5;
+  }
+}
+.file-text .hljs-keyword,
+.file-text .hljs-meta {
+  color: var(--hl-keyword);
+}
+.file-text .hljs-literal,
+.file-text .hljs-symbol,
+.file-text .hljs-doctag,
+.file-text .hljs-section {
+  color: var(--hl-literal);
+}
+.file-text .hljs-name {
+  color: var(--hl-tag);
+}
+.file-text .hljs-string,
+.file-text .hljs-char,
+.file-text .hljs-code,
+.file-text .hljs-meta-string {
+  color: var(--hl-string);
+}
+.file-text .hljs-number {
+  color: var(--hl-number);
+}
+.file-text .hljs-regexp,
+.file-text .hljs-link {
+  color: var(--hl-regexp);
+}
+.file-text .hljs-comment,
+.file-text .hljs-quote {
+  color: var(--hl-comment);
+}
+.file-text .hljs-title,
+.file-text .hljs-title.function_ {
+  color: var(--hl-function);
+}
+.file-text .hljs-type,
+.file-text .hljs-built_in,
+.file-text .hljs-title.class_,
+.file-text .hljs-class .hljs-title {
+  color: var(--hl-type);
+}
+.file-text .hljs-variable,
+.file-text .hljs-params,
+.file-text .hljs-property,
+.file-text .hljs-attr,
+.file-text .hljs-attribute,
+.file-text .hljs-template-variable {
+  color: var(--hl-variable);
+}
+.file-text .hljs-tag {
+  color: var(--dim);
+}
+.file-text .hljs-selector-tag,
+.file-text .hljs-selector-class,
+.file-text .hljs-selector-id,
+.file-text .hljs-selector-attr,
+.file-text .hljs-selector-pseudo {
+  color: var(--hl-selector);
+}
+.file-text .hljs-bullet {
+  color: var(--hl-bullet);
+}
+.file-text .hljs-section,
+.file-text .hljs-strong {
+  font-weight: 700;
+}
+.file-text .hljs-emphasis {
+  font-style: italic;
+}
+.file-text .hljs-addition {
+  color: var(--add);
+  background: var(--add-bg);
+}
+.file-text .hljs-deletion {
+  color: var(--del);
+  background: var(--del-bg);
+}
+.file-text .hljs-subst,
+.file-text .hljs-operator,
+.file-text .hljs-punctuation {
+  color: var(--text);
+}
 
 /* ---------------------------------------------------------------- terminal */
 .terminal-view {

@@ -46,11 +46,11 @@ const BINARY = new Set(
 // ---------------------------------------------------------------- uploads
 
 type Job = { file: File; rel: string }
-type Upload = { n: number; i: number; name: string; sent: number; total: number }
+/** An upload batch under way; stop cancels it. */
+type Upload = { n: number; i: number; name: string; sent: number; total: number; stop: AbortController }
 
 /** Uploads under way, by folder API: they carry on when the tab is left. */
 const uploads = signal<ReadonlyMap<string, Upload>>(new Map())
-const cancels = new Map<string, () => void>()
 /** Bumped when an upload batch ends, to list the folder again. */
 const uploadsDone = signal(0)
 
@@ -98,7 +98,8 @@ async function startUpload(base: string, dir: string, jobs: Job[]) {
   const failed = tooBig.map((j) => t('{name} is larger than 2 GB', { name: j.rel }))
   let cancelled = false
   let abort = () => {}
-  cancels.set(base, () => {
+  const stop = new AbortController()
+  stop.signal.addEventListener('abort', () => {
     cancelled = true
     abort()
   })
@@ -115,13 +116,13 @@ async function startUpload(base: string, dir: string, jobs: Job[]) {
     let sent = 0
     for (const [i, j] of list.entries()) {
       if (cancelled) return
-      set({ n: list.length, i: i + 1, name: j.rel, sent, total })
+      set({ n: list.length, i: i + 1, name: j.rel, sent, total, stop })
       const before = sent
       try {
         await put(
           `${base}?path=${q(join(dir, j.rel))}${replace ? '&replace=1' : ''}`,
           j.file,
-          (loaded) => set({ n: list.length, i: i + 1, name: j.rel, total, sent: before + loaded }),
+          (loaded) => set({ n: list.length, i: i + 1, name: j.rel, total, sent: before + loaded, stop }),
           (f) => (abort = f),
         )
         ok++
@@ -150,7 +151,6 @@ async function startUpload(base: string, dir: string, jobs: Job[]) {
     }
   } finally {
     removeEventListener('beforeunload', leave)
-    cancels.delete(base)
     set(null)
     uploadsDone.value++
   }
@@ -495,7 +495,7 @@ function TreeView({ base, file, split, fileHash, refreshKey }: { base: string; f
             <Spinner size={13} />
             <span class="grow minw0 ellipsis">{upload.n > 1 ? t('Uploading {i} of {n}: {name}', { i: upload.i, n: upload.n, name: upload.name }) : t('Uploading {name}', { name: upload.name })}</span>
             <span class="dim small">{upload.total ? Math.floor((upload.sent / upload.total) * 100) : 0}%</span>
-            <button class="btn small ghost" onClick={() => cancels.get(base)?.()}>
+            <button class="btn small ghost" onClick={() => upload.stop.abort()}>
               {t('Cancel')}
             </button>
           </div>

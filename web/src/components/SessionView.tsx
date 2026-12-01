@@ -8,10 +8,11 @@ import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
 import { ChangesView } from './Changes'
 import { PortsView } from './Ports'
+import { FilesView } from './Files'
 import { AgentBadge, Menu, Modal, StatusPill, TabLink } from './ui'
 import { SessionMeter } from './Usage'
 import { PendingBanner } from './Pending'
-import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
+import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IFolder, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
 import { home, money, shortMode } from '../util'
 import { t } from '../i18n'
 
@@ -124,6 +125,7 @@ export function SessionView({ id }: { id: string }) {
   const project = projectById.value.get(s.projectId)
   const caps = timeline(id).caps.value
   const modeLabel = shortMode(s.mode)
+  const isHome = s.projectId === homeProject.value?.id
 
   const act = (fn: () => Promise<unknown>) => () => fn().catch(toastError)
   // Home conversations that Collie tells about this session.
@@ -230,20 +232,28 @@ export function SessionView({ id }: { id: string }) {
         />
       </header>
       <nav class="tabs">
-        <TabLink href={`#/s/${id}`} on={tab === 'chat'}>
-          <IChat size={14} /> {t('Chat')}
-        </TabLink>
-        <TabLink href={`#/s/${id}/changes`} on={tab === 'changes'}>
-          <IDiff size={14} /> {t('Changes')}
-        </TabLink>
-        <TabLink href={`#/s/${id}/term`} on={tab === 'term'}>
-          <ITerminal size={14} /> {t('Terminal')}
-        </TabLink>
-        {(!s.owner || s.owner === me.value?.id) && (
-          <TabLink href={`#/s/${id}/ports`} on={tab === 'ports'}>
-            <IGlobe size={14} /> {t('Ports')}
+        {/* Scrolls on a narrow phone; the meter's popover stays out of it. */}
+        <div class="tab-scroll">
+          <TabLink href={`#/s/${id}`} on={tab === 'chat'}>
+            <IChat size={14} /> {t('Chat')}
           </TabLink>
-        )}
+          <TabLink href={`#/s/${id}/changes`} on={tab === 'changes'}>
+            <IDiff size={14} /> {t('Changes')}
+          </TabLink>
+          {!isHome && (
+            <TabLink href={`#/s/${id}/files`} on={tab === 'files'}>
+              <IFolder size={14} /> {t('Files')}
+            </TabLink>
+          )}
+          <TabLink href={`#/s/${id}/term`} on={tab === 'term'}>
+            <ITerminal size={14} /> {t('Terminal')}
+          </TabLink>
+          {(!s.owner || s.owner === me.value?.id) && (
+            <TabLink href={`#/s/${id}/ports`} on={tab === 'ports'}>
+              <IGlobe size={14} /> {t('Ports')}
+            </TabLink>
+          )}
+        </div>
         <span class="grow" />
         {modeLabel && tab !== 'chat' && <span class="dim small tab-note">{modeLabel}</span>}
         {/* the composer shows it in the chat */}
@@ -260,6 +270,11 @@ export function SessionView({ id }: { id: string }) {
       {tab === 'changes' && (
         <div class="tab-body">
           <ChangesView url={`/api/sessions/${id}/changes`} refreshKey={s.status === 'idle' ? s.updatedAt : 0} />
+        </div>
+      )}
+      {tab === 'files' && !isHome && (
+        <div class="tab-body">
+          <FilesView base={`/api/sessions/${id}/files`} hash={`#/s/${id}/files`} refreshKey={s.status === 'idle' ? s.updatedAt : 0} />
         </div>
       )}
       {tab === 'ports' && (

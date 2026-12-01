@@ -4,7 +4,7 @@
 
 This runs Collie as a long-running service on a Linux server, under a dedicated user and over HTTPS. Passkeys, notifications and installing the PWA all need HTTPS. To run it on a Mac instead, see [On a Mac](#on-a-mac).
 
-The server needs systemd and Podman 5 or later. `setup-host.sh` installs the packages with apt, dnf, zypper or pacman, so it covers Debian 13+, Ubuntu 26.04+, Fedora, RHEL 9/10 and its rebuilds (AlmaLinux, Rocky), openSUSE and Arch. Elsewhere it lists what to install yourself.
+The server needs systemd, Podman 5 or later and 2 GB of memory or more: with less, building the agent image runs out of memory unless the server has swap. `setup-host.sh` installs the packages with apt, dnf, zypper or pacman, so it covers Debian 13+, Ubuntu 26.04+, Fedora, RHEL 9/10 and its rebuilds (AlmaLinux, Rocky), openSUSE and Arch. Elsewhere it lists what to install yourself.
 
 First decide how people will reach it:
 
@@ -21,13 +21,14 @@ Choose before you create the first passkey. Passkeys work only on the address th
 On the server, as a user who can use sudo:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | sudo bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
 ```
 
 It asks which of the ways above you want (or plain HTTP, to try Collie out on your network), does steps 1 and 2 for you and prints the link for [step 3](#3-become-the-first-admin). It takes a few minutes, most of them for the agent image.
 
 - It installs the latest release, so nothing is built on the server. Before it installs anything, it checks the release's signature against Collie's key, as Admin → Updates does. The scripts it runs for steps 1 and 2 come from the same release.
 - For Tailscale, it offers to install Tailscale with Tailscale's own script and to sign the server in, if that isn't done yet.
+- On a server with about 1 GB of memory and no swap, it offers to add a 2 GB swap file, `/swapfile`.
 - Run it again to change how Collie is reached. For the options of steps 1 and 2, such as `--allow`, and for installing without questions, add `--help` (`curl … | sudo bash -s -- --help`).
 
 To set it up by hand, or to run a build of your own, follow the steps below.

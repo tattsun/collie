@@ -32,7 +32,7 @@ Linux サーバ（または Mac）に置いておけば、どこからでもエ�
 Linux サーバなら:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | sudo bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
 ```
 
 どうやって Collie を開くか（Tailscale 経由、独自ドメインなど）を聞いてサーバをセットアップし、ログイン用のリンクを表示します。何をするかは [セットアップ](docs/setup.ja.md#かんたんインストール) にあります。

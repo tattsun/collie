@@ -4,7 +4,7 @@
 
 Linux サーバで、Collie を専用ユーザーの常駐サービスとして HTTPS で動かす手順です。パスキー・通知・PWA はどれも HTTPS が必要です。Mac で動かす場合は [Mac で動かす](#mac-で動かす) を見てください。
 
-サーバには systemd と Podman 5 以降が必要です。`setup-host.sh` は apt・dnf・zypper・pacman でパッケージを入れるので、Debian 13 以降、Ubuntu 26.04 以降、Fedora、RHEL 9/10 とその互換ディストリ（AlmaLinux、Rocky）、openSUSE、Arch で使えます。それ以外では、自分で入れるものの一覧を表示します。
+サーバには systemd、Podman 5 以降、2GB 以上のメモリが必要です。メモリが足りないと、スワップがない限り、エージェント用イメージのビルドがメモリ不足で失敗します。`setup-host.sh` は apt・dnf・zypper・pacman でパッケージを入れるので、Debian 13 以降、Ubuntu 26.04 以降、Fedora、RHEL 9/10 とその互換ディストリ（AlmaLinux、Rocky）、openSUSE、Arch で使えます。それ以外では、自分で入れるものの一覧を表示します。
 
 まず、どうやってアクセスしてもらうかを決めます:
 
@@ -21,13 +21,14 @@ Linux サーバで、Collie を専用ユーザーの常駐サービスとして 
 サーバで、sudo を使えるユーザーで実行します:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | sudo bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
 ```
 
 上のどの方法にするか（または、手元のネットワークで試すだけの HTTP）を聞いてから、手順 1 と 2 を代わりに行い、[手順 3](#3-最初の管理者になる) で開くリンクを表示します。数分かかり、そのほとんどはエージェント用イメージの準備です。
 
 - 最新のリリースを入れるので、サーバでは何もビルドしません。何かを入れる前に、Admin → Updates と同じく、リリースの署名を Collie の鍵で確かめます。手順 1 と 2 のために実行するスクリプトも、同じリリースのものです。
 - Tailscale を選んだときは、まだなら Tailscale のインストール（Tailscale 公式のスクリプトで）とサーバのログインもするか聞きます。
+- メモリが 1GB 程度でスワップのないサーバでは、2GB のスワップファイル（`/swapfile`）を追加するか聞きます。
 - アクセス方法を変えるときは、もう一度実行します。手順 1・2 のオプション（`--allow` など）や、質問なしでのインストールについては `--help` を付けて確認できます（`curl … | sudo bash -s -- --help`）。
 
 手作業でセットアップするときや、自分でビルドしたものを動かすときは、以下の手順に沿ってください。

@@ -2,9 +2,7 @@
 
 **English** | [日本語](README.ja.md)
 
-A self-hosted web UI for running many Claude Code and Codex sessions at once, from your phone or any other device: over the internet on your own domain, or privately over Tailscale.
-
-Put it on a Linux server (or your Mac), then start agents, approve their actions and review their diffs from anywhere.
+**Your own server for coding agents.** Collie runs Claude Code and Codex sessions side by side on a Linux server, each project in a sandbox that can't reach your LAN. Leave them working while you're away, and approve, review and try what they built from your phone: over the internet on your own domain, or privately over Tailscale.
 
 <p align="center">
   <img src="docs/images/demo-dark.gif" width="320" alt="On a phone: start a task, watch the agent work, approve a command, look at the screenshots it shows and review the diff">
@@ -15,14 +13,14 @@ Put it on a Linux server (or your Mac), then start agents, approve their actions
   <img src="docs/images/desktop-light.png" alt="Collie on a desktop: sessions waiting for you, running and done on the left; the conversation and a permission request on the right">
 </picture>
 
-- **One binary** (about 13 MB, UI included), with HTTPS certificates from Let's Encrypt built in
+- **A sandbox per project**: a rootless Podman container that sees only that project, can't reach your LAN and can be held to an allowlist of hosts. That makes letting agents run without approvals easier to justify
 - **Parallel sessions**, each in its own git worktree so they don't collide
-- **Approve from your phone**: permission requests, questions and plans wait for you under *Needs you*
+- **Approve from your phone**: permission requests, questions and plans wait for you under *Needs you*, and a notification tells you
 - **Agents can show you things**: screenshots, screen recordings and HTML pages appear right in the chat
 - **Try what they built**: the dev servers agents start open in your browser, on an address of their own ([Setup](docs/setup.md#previews))
-- **A sandbox per project**: a rootless Podman container that sees only that project and can't reach your LAN
 - **Multi-user**: passkey sign-in, invite links and shared group projects. Everyone's agents run on their own Claude / Codex account
 - **Home**: an agent that knows all your projects and can start or steer sessions for you
+- **One binary** (about 13 MB, UI included), with HTTPS certificates from Let's Encrypt built in
 
 > [!IMPORTANT]
 > Whoever signs in to Collie can run commands on your server. Sign-in is passkey-only, so Collie can face the internet, but serve it over HTTPS as in [Setup](docs/setup.md) and treat invite links and signed-in devices like keys to the server. See [Security](docs/security.md).

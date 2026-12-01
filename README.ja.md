@@ -61,6 +61,8 @@ cd web && npm run dev   # UI（http://localhost:5173、/api をプロキシ）
 mise tasks              # その他のタスク: test・cross・install など
 ```
 
+プルリクエストを送る前に [CONTRIBUTING.md](CONTRIBUTING.md#日本語) を読んでください。
+
 ## ライセンス
 
 [MIT](LICENSE)

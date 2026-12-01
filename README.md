@@ -61,6 +61,8 @@ cd web && npm run dev   # UI on http://localhost:5173 (proxies /api)
 mise tasks              # everything else: test, cross, install, …
 ```
 
+Before sending a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 [MIT](LICENSE)

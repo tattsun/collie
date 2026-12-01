@@ -71,7 +71,7 @@ async function appShots(browser) {
   srv.close()
 }
 
-export async function stage(browser, { bin, port = 7979, speed = 1 }) {
+export async function stage(browser, { bin, port = Number(process.env.DEMO_PORT) || 7979, speed = 1 }) {
   fs.rmSync(work, { recursive: true, force: true })
   const root = path.join(work, 'projects')
   fs.mkdirSync(mediaDir, { recursive: true })
@@ -85,9 +85,16 @@ export async function stage(browser, { bin, port = 7979, speed = 1 }) {
     bin,
     ['--no-auth', '--addr', `127.0.0.1:${port}`, '--data', path.join(work, 'data'), '--root', root,
       '--claude', path.join(here, 'fake-claude.mjs'), '--codex', '/nonexistent/codex', '--podman', '/nonexistent/podman', '--idle-timeout', '0', '--update-repo', 'off'],
-    { env: { ...process.env, USER: 'demo', DEMO_MEDIA: mediaDir, DEMO_SPEED: String(speed) }, stdio: ['ignore', 'ignore', process.env.DEMO_LOG ? 'inherit' : 'ignore'] },
+    {
+      env: { ...process.env, USER: 'demo', DEMO_MEDIA: mediaDir, DEMO_TASKS: path.join(work, 'tasks'), DEMO_SPEED: String(speed) },
+      stdio: ['ignore', 'ignore', process.env.DEMO_LOG ? 'inherit' : 'ignore'],
+    },
   )
-  process.on('exit', () => proc.kill())
+  const stop = () => {
+    proc.kill()
+    killLeftovers()
+  }
+  process.on('exit', stop)
   for (let i = 0; ; i++) {
     try {
       if ((await fetch(base + '/api/state')).ok) break
@@ -122,6 +129,30 @@ export async function stage(browser, { bin, port = 7979, speed = 1 }) {
     // The search session is started by the caller, so it can be filmed.
     startSearch: () =>
       session(recipe, 'Add a search box', 'Add a search box to the recipe list. It should match ingredients too', { worktree: true }),
-    stop: () => proc.kill(),
+    stop,
+  }
+}
+
+// Stops what the agents left running in the demo's folders (the dev
+// server the search scenario starts), should their agent not have.
+function killLeftovers() {
+  let pids = []
+  try {
+    pids = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))
+  } catch {
+    return
+  }
+  for (const pid of pids) {
+    let cwd
+    try {
+      cwd = fs.readlinkSync(`/proc/${pid}/cwd`)
+    } catch {
+      continue
+    }
+    if (cwd === work || cwd.startsWith(work + '/')) {
+      try {
+        process.kill(Number(pid), 'SIGTERM')
+      } catch {}
+    }
   }
 }

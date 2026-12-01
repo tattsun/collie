@@ -7,3 +7,4 @@
 collie-release.key
 /tools/demo/node_modules/
 /tools/demo/.bin/
+/tools/demo/out/

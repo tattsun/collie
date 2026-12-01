@@ -6,6 +6,9 @@
 //
 // Collie starts it in place of claude: `collie --claude tools/demo/fake-claude.mjs`.
 import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import readline from 'node:readline'
 import { pickScenario } from './scenarios.mjs'
 
@@ -30,7 +33,22 @@ const answers = new Map() // our can_use_tool request id -> resolve
 
 // ---- stdin: control requests, user messages, answers to our requests ----
 
-readline.createInterface({ input: process.stdin }).on('line', (line) => {
+// Background commands left running; they go when Collie stops us.
+const children = []
+function quit() {
+  for (const c of children) {
+    try {
+      process.kill(-c.pid, 'SIGTERM')
+    } catch {}
+  }
+  process.exit(0)
+}
+process.on('SIGTERM', quit)
+process.on('SIGINT', quit)
+
+const input = readline.createInterface({ input: process.stdin })
+input.on('close', quit)
+input.on('line', (line) => {
   let o
   try {
     o = JSON.parse(line)
@@ -196,9 +214,36 @@ async function runTool(step) {
     input = r.updatedInput || input
   }
   if (step.tool === 'mcp__collie__show_media') return result(id, await showMedia(input))
+  if (step.background) return result(id, background(id, input))
   await sleep(step.ms ?? 700)
   if (step.apply) step.apply(cwd)
-  result(id, typeof step.output === 'function' ? step.output(cwd) : step.output || '')
+  result(id, typeof step.output === 'function' ? step.output(cwd) : step.output || '', !!step.error)
+}
+
+// Runs a Bash command for real and leaves it running, reported as a
+// background task the way Claude Code reports run_in_background.
+let taskSeq = 0
+function background(toolId, input) {
+  const taskId = `bg${process.pid}x${++taskSeq}`
+  const dir = process.env.DEMO_TASKS || path.join(os.tmpdir(), 'fake-claude-tasks')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, `${taskId}.output`)
+  const fd = fs.openSync(file, 'a')
+  const env = { ...process.env }
+  if (process.env.DEMO_DEV_PORT) env.PORT = process.env.DEMO_DEV_PORT
+  const child = spawn('sh', ['-c', input.command], { cwd: process.cwd(), env, detached: true, stdio: ['ignore', fd, fd] })
+  fs.closeSync(fd)
+  children.push(child)
+  out({
+    type: 'system',
+    subtype: 'task_started',
+    task_id: taskId,
+    task_type: 'local_bash',
+    description: input.description || input.command,
+    tool_use_id: toolId,
+    is_backgrounded: true,
+  })
+  return `Command running in background with ID: ${taskId}. Output is being written to: ${file}`
 }
 
 function result(id, content, isError = false) {

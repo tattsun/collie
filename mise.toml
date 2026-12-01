@@ -89,3 +89,13 @@ run = [
   "npm ci --no-audit --no-fund",
   "node shoot.mjs",
 ]
+
+[tasks.video]
+description = "Film the launch video into tools/demo/out (MP4, WebM, GIF and stills), the same way as the screenshots"
+depends = ["web"]
+dir = "{{config_root}}/tools/demo"
+tools = { "conda:ffmpeg" = "8.1.2" }
+run = [
+  "npm ci --no-audit --no-fund",
+  "node shoot.mjs --only=video",
+]

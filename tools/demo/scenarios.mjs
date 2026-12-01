@@ -1,10 +1,11 @@
 // The canned conversations fake-claude.mjs plays, picked by the prompt.
 // A step is one of:
 //   { think | say: text }                       streamed thinking / reply
-//   { tool, input, output?, apply?, exec?, ask?, ms? }
-// input / output / apply may be functions of the session's cwd. `exec`
-// runs the command for real and uses its output; `ask` makes the tool wait
-// for the user's approval in Collie.
+//   { tool, input, output?, apply?, ask?, error?, background?, ms? }
+// input / output / apply may be functions of the session's cwd. `ask`
+// makes the tool wait for the user's approval in Collie; `error` marks the
+// output as a failed call; `background` runs a Bash command for real, left
+// running as a background task (as with run_in_background).
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -44,7 +45,12 @@ const write = (file, content) => ({
   output: (cwd) => `File created successfully at: ${path.join(cwd, file)}`,
 })
 
-const bash = (command, description, more = {}) => ({ tool: 'Bash', input: { command, description }, ...more })
+const bash = (command, description, more = {}) => ({
+  tool: 'Bash',
+  input: { command, description, ...(more.background && { run_in_background: true }) },
+  ...more,
+})
+const allowFor = (rule) => ({ suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: rule }], behavior: 'allow', destination: 'session' }] })
 
 const run = (cwd, command) => {
   try {
@@ -55,6 +61,7 @@ const run = (cwd, command) => {
 }
 
 const media = process.env.DEMO_MEDIA || '/tmp/collie-demo/media'
+const devPort = Number(process.env.DEMO_DEV_PORT || 5173)
 
 // ---- recipe-box: add a search box (the one the README walks through) ----
 
@@ -72,12 +79,13 @@ const search = [
   write('test/filter.test.js', searchEdits.test),
   { say: 'Added tests — running them now.' },
   bash('npm test', 'Run the test suite', {
-    ask: { suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }], behavior: 'allow', destination: 'session' }] },
+    ask: allowFor('npm test:*'),
     output: (cwd) => run(cwd, 'npm test --silent 2>&1'),
     ms: 900,
   }),
-  { say: 'All 4 pass. Checking it on a phone-sized screen too.' },
-  { tool: 'mcp__playwright__browser_navigate', input: { url: 'http://localhost:5173/' }, output: '### Page\n- Page URL: http://localhost:5173/\n- Page Title: Recipe Box', ms: 600 },
+  { say: 'All 4 pass. Starting the dev server to check it on a phone-sized screen.' },
+  bash('npm run dev', 'Start the dev server', { background: true }),
+  { tool: 'mcp__playwright__browser_navigate', input: { url: `http://localhost:${devPort}/` }, output: `### Page\n- Page URL: http://localhost:${devPort}/\n- Page Title: Recipe Box`, ms: 600 },
   { tool: 'mcp__playwright__browser_type', input: { element: 'search box', ref: 'e7', text: 'tomato' }, output: 'Typed "tomato"', ms: 500 },
   { tool: 'mcp__playwright__browser_take_screenshot', input: { filename: 'search-tomato.png' }, output: 'Took the viewport screenshot and saved it as search-tomato.png', ms: 500 },
   {
@@ -98,9 +106,23 @@ const search = [
       '- Filters as you type, and says "No recipes found" when nothing matches',
       '- The filter is a pure function in `src/filter.js`, with 4 tests in `test/filter.test.js`',
       '',
-      'The diff is in the **Changes** tab.',
+      `The dev server is still running on port ${devPort} (**Ports** tab), and the diff is in **Changes**.`,
     ].join('\n'),
   },
+]
+
+// ---- recipe-box: a follow-up that needs the LAN, which the sandbox blocks ----
+// The output is what curl prints in a Collie container on a real server:
+// connections to LAN and host addresses are refused at once.
+
+const nas = [
+  bash('curl -sS -m 3 http://192.168.1.20/', 'Check that the NAS is reachable', {
+    ask: allowFor('curl:*'),
+    output: "Exit code 7\ncurl: (7) Failed to connect to 192.168.1.20 port 80 after 2 ms: Couldn't connect to server",
+    error: true,
+    ms: 300,
+  }),
+  { say: "I can't reach 192.168.1.20 from here: this project's container isn't allowed to connect to your local network. If you copy the photos into the project, I'll add them." },
 ]
 
 // ---- recipe-box: dark mode (waits on a question) ----
@@ -171,6 +193,7 @@ const fallback = [{ say: '(demo) Sure.' }]
 
 export function pickScenario(prompt) {
   const steps =
+    (/\bNAS\b/.test(prompt) && nas) ||
     (/search/i.test(prompt) && search) ||
     (/dark/i.test(prompt) && darkMode) ||
     (/webhook/i.test(prompt) && webhook) ||

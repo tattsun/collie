@@ -2,9 +2,13 @@
 # Collie's quick installer for a Linux server. It asks how people will open
 # Collie, then does what docs/setup.md describes step by step: prepares the
 # server (deploy/setup-host.sh) and installs the latest release as a service
-# of the user 'collie' (deploy/install.sh), without building anything.
+# of the user 'collie' (deploy/install.sh), without building Collie.
 #
-#   curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | sudo bash
+#   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
+#
+# (Not curl … | sudo bash: under sudo's use_pty, the default on Debian and
+# Ubuntu, a command whose stdin is a pipe can't read the terminal, so it
+# couldn't ask anything. Without questions, piping works.)
 #
 # The release binary must carry a valid signature from Collie's release key
 # (the check Admin → Updates makes too) before anything is installed. The
@@ -24,7 +28,7 @@ usage() {
   cat <<'EOF'
 Install Collie on this Linux server:
 
-  curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | sudo bash
+  sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
 
 Without questions (from cloud-init, say), choose how Collie is reached:
 
@@ -41,7 +45,8 @@ Without questions (from cloud-init, say), choose how Collie is reached:
   --preview-url U   where previews of the agents' servers open (docs/setup.md#previews)
   --version TAG     install this release instead of the latest, e.g. v0.6.3
 
-These can go with the questions too:  … | sudo bash -s -- --allow 192.168.1.20/32
+These can go with the questions too:
+  sudo bash -c "$(curl -fsSL …)" get.sh --allow 192.168.1.20/32
 EOF
 }
 
@@ -96,6 +101,37 @@ valid_domain() {
   [[ ${#1} -le 253 && $1 =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]]
 }
 
+# foreground: false when this shell is in the background of its terminal,
+# where reading the terminal fails. sudo's use_pty puts a command there
+# when its stdin isn't a terminal (curl … | sudo bash).
+foreground() {
+  local st pgrp tpgid
+  st="$(cat "/proc/$$/stat" 2>/dev/null)" || return 0
+  st="${st##*) }"  # after "pid (comm) ": state ppid pgrp session tty tpgid …
+  read -r _ _ pgrp _ _ tpgid _ <<<"$st"
+  [[ -z ${tpgid:-} || $tpgid == "$pgrp" ]]
+}
+
+# add_swap MB: makes /swapfile, turns it on and keeps it across reboots.
+add_swap() {
+  local mb=$1 how
+  # (fallocate is quick, but some filesystems refuse its files as swap.)
+  for how in fallocate dd; do
+    rm -f /swapfile
+    case $how in
+      fallocate) fallocate -l "${mb}M" /swapfile 2>/dev/null || continue ;;
+      dd) dd if=/dev/zero of=/swapfile bs=1M count="$mb" status=none 2>/dev/null || continue ;;
+    esac
+    chmod 600 /swapfile
+    if mkswap /swapfile >/dev/null 2>&1 && swapon /swapfile 2>/dev/null; then
+      grep -qs '^/swapfile[[:space:]]' /etc/fstab || printf '/swapfile none swap sw 0 0\n' >> /etc/fstab
+      return 0
+    fi
+  done
+  rm -f /swapfile
+  return 1
+}
+
 tailscale_up() {
   tailscale status --json 2>/dev/null | grep -q '"BackendState": *"Running"'
 }
@@ -145,7 +181,7 @@ main() {
     Darwin) die "on a Mac, install from the source: https://github.com/$repo/blob/main/docs/setup.md#on-a-mac" ;;
     *) die "this installer is for Linux servers" ;;
   esac
-  [[ $EUID -eq 0 ]] || die "run it with sudo:  curl -fsSL https://raw.githubusercontent.com/$repo/main/deploy/get.sh | sudo bash"
+  [[ $EUID -eq 0 ]] || die "run it with sudo:  sudo bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/$repo/main/deploy/get.sh)\""
   [[ -d /run/systemd/system ]] || die "Collie runs as a systemd service, and this system doesn't run systemd"
   local arch
   case "$(uname -m)" in
@@ -154,15 +190,36 @@ main() {
     *) die "there are release builds for x86-64 and arm64, not $(uname -m); build from the source (docs/setup.md)" ;;
   esac
   command -v curl >/dev/null 2>&1 || die "install curl and run this again"
+  # GitHub now and then answers a download with an odd error (HTTP 618, seen
+  # twice in a row on a fresh server), which plain --retry doesn't retry.
+  local retry=(--retry 4 --retry-delay 2)
+  curl --help all 2>/dev/null | grep -q -- --retry-all-errors && retry+=(--retry-all-errors)
 
   # Questions come from the terminal: this script itself may be arriving on
   # stdin (curl … | sudo bash). Nothing it runs reads the rest of it.
   interactive=0
+  local piped_into_sudo=0
   if { : </dev/tty; } 2>/dev/null; then
-    interactive=1
-    exec </dev/tty
-  else
+    if foreground; then
+      interactive=1
+      exec </dev/tty
+    else
+      piped_into_sudo=1
+    fi
+  fi
+  if [[ $interactive == 0 ]]; then
     exec </dev/null
+    if [[ -z $mode && $piped_into_sudo == 1 ]]; then
+      {
+        say "Piped into sudo (curl … | sudo bash), this can't read your answers."
+        say "Run it like this instead:"
+        say
+        say "  sudo bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/$repo/main/deploy/get.sh)\""
+        say
+        say "or choose without questions:  curl … | sudo bash -s -- --serve  (see --help)"
+      } >&2
+      exit 1
+    fi
     [[ -n $mode ]] || { usage >&2; die "no terminal to ask on: choose with --serve, --funnel, --domain, --proxy or --http"; }
     assume_yes=1
   fi
@@ -275,7 +332,7 @@ main() {
   # The release: the latest unless --version says otherwise. GitHub leaves
   # pre-releases out of "latest".
   if [[ -z $tag ]]; then
-    tag="$(curl -fsSLo /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")" ||
+    tag="$(curl -fsSL "${retry[@]}" -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")" ||
       die "couldn't reach GitHub to find the latest release"
     tag="${tag##*/}"
   fi
@@ -286,6 +343,31 @@ main() {
   if (( ${free:-99} < 10 )); then
     warn "only ${free} GB free under ${home:-/home}. The agent image alone takes"
     warn "about 5 GB, and projects need room too."
+  fi
+
+  # Building the agent image (npm installing Claude Code, Codex and
+  # Playwright) runs out of memory on a 1 GB server, and agents at work need
+  # more than that too.
+  local mem_gb mem_mb swap_mb swap=0
+  mem_mb="$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || true)"
+  swap_mb="$(awk '/^SwapTotal:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || true)"
+  if (( ${mem_mb:-9999} + ${swap_mb:-0} < 1800 )); then
+    mem_gb="$(awk -v m="$mem_mb" 'BEGIN {printf "%.1f", m / 1024}')"
+    say
+    if [[ -e /swapfile ]]; then
+      warn "this server has $mem_gb GB of memory, and /swapfile exists but isn't on."
+      warn "Building the agent image will likely fail: turn that swap on"
+      warn "(swapon /swapfile) or give the server 2 GB of memory or more."
+    else
+      say "This server has $mem_gb GB of memory and ${swap_mb:-0} MB of swap. Building the agent"
+      say "image needs more, and so do agents at work. A 2 GB swap file makes up"
+      say "for it."
+      if confirm "Add a 2 GB swap file (/swapfile)?" y; then
+        swap=1
+      else
+        warn "without it, building the agent image will likely fail."
+      fi
+    fi
   fi
 
   local url
@@ -300,6 +382,7 @@ main() {
   say "  - Collie ${tag#v}, after checking its signature"
   [[ $get_tailscale == 1 ]] && say "  - Tailscale, from tailscale.com"
   [[ $login_tailscale == 1 ]] && say "  - signing this server in to Tailscale (with a link to open)"
+  [[ $swap == 1 ]] && say "  - a 2 GB swap file, /swapfile"
   say "  - Podman, nftables and git, from your distribution's packages"
   say "  - the user '$user', which runs Collie and every agent, away from your files"
   say "  - a firewall rule: agents reach the internet, not your LAN or this server"
@@ -333,18 +416,28 @@ main() {
   mkdir -p "$tmp/dl" "$tmp/bin" "$tmp/deploy"
   local f base="https://github.com/$repo/releases/download/$tag"
   for f in "collie-linux-$arch" SHA256SUMS SHA256SUMS.sig; do
-    curl -fsSL --retry 3 -o "$tmp/dl/$f" "$base/$f" || die "couldn't download $base/$f"
+    curl -fsSL "${retry[@]}" -o "$tmp/dl/$f" "$base/$f" || die "couldn't download $base/$f"
   done
   verify "$tmp/dl" "$tag" "$arch" ||
     die "the download of $tag doesn't match Collie's release signature. Nothing was installed."
   say "Signature OK."
   install -m 755 "$tmp/dl/collie-linux-$arch" "$tmp/bin/collie"
   for f in setup-host.sh install.sh; do
-    curl -fsSL --retry 3 -o "$tmp/deploy/$f" "https://raw.githubusercontent.com/$repo/$tag/deploy/$f" ||
+    curl -fsSL "${retry[@]}" -o "$tmp/deploy/$f" "https://raw.githubusercontent.com/$repo/$tag/deploy/$f" ||
       die "couldn't download deploy/$f of $tag"
   done
   # The user '$user' runs install.sh from here.
   chmod -R a+rX "$tmp"
+
+  if [[ $swap == 1 ]]; then
+    step "Adding a 2 GB swap file"
+    if add_swap 2048; then
+      say "/swapfile is on."
+    else
+      warn "couldn't add a swap file here. Building the agent image will"
+      warn "likely fail: give the server 2 GB of memory or more."
+    fi
+  fi
 
   if [[ $get_tailscale == 1 ]]; then
     step "Installing Tailscale"

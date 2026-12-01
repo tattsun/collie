@@ -26,7 +26,7 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main
 
 It asks which of the ways above you want (or plain HTTP, to try Collie out on your network), does steps 1 and 2 for you and prints the link for [step 3](#3-become-the-first-admin). It takes a few minutes, most of them for the agent image.
 
-- It installs the latest release, so nothing is built on the server. Before it installs anything, it checks the release's signature against Collie's key, as Admin → Updates does. The scripts it runs for steps 1 and 2 come from the same release.
+- It installs the latest release, so Collie itself isn't built on the server. The agent image is: its base comes ready-made, and the latest Claude Code, Codex and Playwright go on top. Before it installs anything, it checks the release's signature against Collie's key, as Admin → Updates does. The scripts it runs for steps 1 and 2 come from the same release.
 - For Tailscale, it offers to install Tailscale with Tailscale's own script and to sign the server in, if that isn't done yet.
 - On a server with about 1 GB of memory and no swap, it offers to add a 2 GB swap file, `/swapfile`.
 - Run it again to change how Collie is reached. For the options of steps 1 and 2, such as `--allow`, and for installing without questions, add `--help` (`curl … | sudo bash -s -- --help`).

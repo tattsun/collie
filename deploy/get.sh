@@ -2,7 +2,7 @@
 # Collie's quick installer for a Linux server. It asks how people will open
 # Collie, then does what docs/setup.md describes step by step: prepares the
 # server (deploy/setup-host.sh) and installs the latest release as a service
-# of the user 'collie' (deploy/install.sh), without building anything.
+# of the user 'collie' (deploy/install.sh), without building Collie.
 #
 #   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
 #

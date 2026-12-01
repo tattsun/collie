@@ -190,6 +190,10 @@ main() {
     *) die "there are release builds for x86-64 and arm64, not $(uname -m); build from the source (docs/setup.md)" ;;
   esac
   command -v curl >/dev/null 2>&1 || die "install curl and run this again"
+  # GitHub now and then answers a download with an odd error (HTTP 618, seen
+  # twice in a row on a fresh server), which plain --retry doesn't retry.
+  local retry=(--retry 4 --retry-delay 2)
+  curl --help all 2>/dev/null | grep -q -- --retry-all-errors && retry+=(--retry-all-errors)
 
   # Questions come from the terminal: this script itself may be arriving on
   # stdin (curl … | sudo bash). Nothing it runs reads the rest of it.
@@ -328,7 +332,7 @@ main() {
   # The release: the latest unless --version says otherwise. GitHub leaves
   # pre-releases out of "latest".
   if [[ -z $tag ]]; then
-    tag="$(curl -fsSLo /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")" ||
+    tag="$(curl -fsSL "${retry[@]}" -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")" ||
       die "couldn't reach GitHub to find the latest release"
     tag="${tag##*/}"
   fi
@@ -412,14 +416,14 @@ main() {
   mkdir -p "$tmp/dl" "$tmp/bin" "$tmp/deploy"
   local f base="https://github.com/$repo/releases/download/$tag"
   for f in "collie-linux-$arch" SHA256SUMS SHA256SUMS.sig; do
-    curl -fsSL --retry 3 -o "$tmp/dl/$f" "$base/$f" || die "couldn't download $base/$f"
+    curl -fsSL "${retry[@]}" -o "$tmp/dl/$f" "$base/$f" || die "couldn't download $base/$f"
   done
   verify "$tmp/dl" "$tag" "$arch" ||
     die "the download of $tag doesn't match Collie's release signature. Nothing was installed."
   say "Signature OK."
   install -m 755 "$tmp/dl/collie-linux-$arch" "$tmp/bin/collie"
   for f in setup-host.sh install.sh; do
-    curl -fsSL --retry 3 -o "$tmp/deploy/$f" "https://raw.githubusercontent.com/$repo/$tag/deploy/$f" ||
+    curl -fsSL "${retry[@]}" -o "$tmp/deploy/$f" "https://raw.githubusercontent.com/$repo/$tag/deploy/$f" ||
       die "couldn't download deploy/$f of $tag"
   done
   # The user '$user' runs install.sh from here.

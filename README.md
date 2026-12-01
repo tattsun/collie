@@ -2,7 +2,7 @@
 
 **English** | [日本語](README.ja.md)
 
-**Your own server for coding agents.** Collie runs Claude Code and Codex sessions side by side on a Linux server, each project in a sandbox that can't reach your LAN. Leave them working while you're away, and approve, review and try what they built from your phone: over the internet on your own domain, or privately over Tailscale.
+A self-hosted web UI for running many Claude Code and Codex sessions at once on your own Linux server. Each project runs in a sandbox that can't reach your LAN, so you can leave agents working and check on them from your phone, over your own domain or Tailscale.
 
 <p align="center">
   <img src="docs/images/demo-dark.gif" width="320" alt="On a phone: start a task, watch the agent work, approve a command, look at the screenshots it shows and review the diff">
@@ -13,9 +13,9 @@
   <img src="docs/images/desktop-light.png" alt="Collie on a desktop: sessions waiting for you, running and done on the left; the conversation and a permission request on the right">
 </picture>
 
-- **A sandbox per project**: a rootless Podman container that sees only that project, can't reach your LAN and can be held to an allowlist of hosts. That makes letting agents run without approvals easier to justify
+- **A sandbox per project**: a rootless Podman container that sees only that project and can't reach your LAN. You can also limit it to a list of allowed hosts
 - **Parallel sessions**, each in its own git worktree so they don't collide
-- **Approve from your phone**: permission requests, questions and plans wait for you under *Needs you*, and a notification tells you
+- **Approve from your phone**: permission requests, questions and plans wait for you under *Needs you*, and you get a notification
 - **Agents can show you things**: screenshots, screen recordings and HTML pages appear right in the chat
 - **Try what they built**: the dev servers agents start open in your browser, on an address of their own ([Setup](docs/setup.md#previews))
 - **Multi-user**: passkey sign-in, invite links and shared group projects. Everyone's agents run on their own Claude / Codex account

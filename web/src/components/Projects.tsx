@@ -5,6 +5,7 @@ import { api } from '../api'
 import { back, backTo, go, groupById, groups, me, ownerLabel, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, toastError } from '../store'
 import { ago, cls, home } from '../util'
 import { ChangesView } from './Changes'
+import { FilesView } from './Files'
 import { AgentBadge, Segmented, StatusDot, TabLink, Toggle } from './ui'
 import { Archivable } from './Archive'
 import { IBack, IBox, IClock, IDiff, IFolder, IHome, IList, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
@@ -260,6 +261,11 @@ export function ProjectPage({ id }: { id: string }) {
             <IDiff size={14} /> {t('Changes')}
           </TabLink>
         )}
+        {!p.home && (
+          <TabLink href={`#/p/${id}/files`} on={tab === 'files'}>
+            <IFolder size={14} /> {t('Files')}
+          </TabLink>
+        )}
         <TabLink href={`#/p/${id}/term`} on={tab === 'term'}>
           <ITerminal size={14} /> {t('Terminal')}
         </TabLink>
@@ -316,6 +322,11 @@ export function ProjectPage({ id }: { id: string }) {
       {tab === 'changes' && !p.home && (
         <div class="tab-body">
           <ChangesView url={`/api/projects/${id}/changes`} />
+        </div>
+      )}
+      {tab === 'files' && !p.home && (
+        <div class="tab-body">
+          <FilesView base={`/api/projects/${id}/files`} hash={`#/p/${id}/files`} />
         </div>
       )}
       {tab === 'term' && (

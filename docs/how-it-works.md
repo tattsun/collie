@@ -41,9 +41,20 @@ Agents in every session can show you files right in the chat. Try asking "make t
 
 Besides images, you can attach any file to a message, such as a Word brief, a spreadsheet or a PDF: with the paperclip, by pasting, or by dropping it on the message box. Each file can be up to 25 MB.
 
-- The agent gets a copy to read, outside the project, and the message tells it where. If the file belongs in the project, ask the agent to put it there.
+- The agent gets a copy to read, outside the project, and the message tells it where. If the file belongs in the project, upload it in the **Files** tab instead.
 - Everyone who can see the session can download its attachments.
 - Images and files you attach but don't send are deleted after a day.
+
+## Files
+
+A session's **Files** tab shows the folder it works in (its worktree, or the project's folder), and a project's **Files** tab shows the project's folder. Tap a file to look at it or download it. **Upload** adds files to the folder you're in, and on a computer you can also drop files and whole folders onto the list. **Download this folder** in the ⋯ menu gives you a .zip.
+
+- The agent isn't told about what you upload. Say so in your message. On a file's page, the copy button next to **Download** copies its path in the folder.
+- Uploading a file that is already there asks before replacing it. Each file can be up to 2 GB.
+- A .zip leaves out `.git` and links, and holds at most 50,000 files or 4 GB, in folders at most 100 deep. Download a larger folder's subfolders or files one by one.
+- What you upload into a session's worktree is removed with the worktree when you delete the session, unless it was committed. Ask the agent to commit it, or upload it to the project's folder.
+- Links (symlinks) open only when they lead somewhere inside the folder. Others are shown greyed out.
+- Everyone who can see the session can browse and download its files, and everyone in the project can see the project's folder. In a host-run project, only admins can upload.
 
 ## Notifications
 

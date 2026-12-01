@@ -1090,6 +1090,21 @@ button.chip {
 .tab-note {
   padding-right: 6px;
 }
+.tab-scroll {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* the tabs' underline covers the bar's border, as without the scroller */
+  margin-bottom: -1px;
+}
+.tab-scroll::-webkit-scrollbar {
+  display: none;
+}
+.tab-scroll .tab {
+  margin-bottom: 0;
+}
 .tab-body {
   flex: 1;
   min-height: 0;
@@ -2478,6 +2493,239 @@ pre.out.error-box {
   color: var(--text) !important;
 }
 
+/* ---------------------------------------------------------------- files */
+.files {
+  position: relative;
+  max-width: 980px;
+  margin: 0 auto;
+  min-height: 100%;
+}
+.files-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-height: 34px;
+}
+.crumbs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.crumb {
+  flex: none;
+  padding: 4px 6px;
+  border-radius: 7px;
+  color: var(--dim);
+  text-decoration: none;
+}
+a.crumb:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.crumb.here {
+  color: var(--text);
+  font-weight: 600;
+}
+.crumb-sep {
+  flex: none;
+  color: var(--faint);
+}
+.files-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.files-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--panel);
+}
+.file-item {
+  display: flex;
+  align-items: center;
+}
+.file-item + .file-item {
+  border-top: 1px solid var(--border);
+}
+.file-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+a.file-row:hover {
+  background: var(--hover);
+}
+.file-row.other {
+  color: var(--faint);
+  cursor: default;
+}
+.file-icon {
+  flex: none;
+  color: var(--dim);
+}
+.file-icon.dir {
+  color: var(--accent);
+}
+.file-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.file-link {
+  margin-left: 5px;
+  vertical-align: -1px;
+  color: var(--faint);
+}
+.file-meta {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.file-chev {
+  flex: none;
+  color: var(--faint);
+}
+.file-dl {
+  margin-right: 6px;
+}
+.files-hint {
+  margin: 10px 2px 0;
+}
+.files-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 8px 8px 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.files-upload-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.files-upload progress {
+  width: calc(100% - 4px);
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: 2px;
+  background: var(--elev);
+  accent-color: var(--accent);
+}
+.files-upload progress::-webkit-progress-bar {
+  background: var(--elev);
+  border-radius: 2px;
+}
+.files-upload progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 2px;
+}
+.files-upload progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.files-drop {
+  position: absolute;
+  inset: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  color: var(--text);
+  font-weight: 550;
+  pointer-events: none;
+}
+.file-head {
+  gap: 6px;
+}
+.file-title {
+  flex: 1;
+}
+.file-name-big {
+  font-weight: 600;
+  font-size: 15px;
+}
+.file-media {
+  display: flex;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--panel);
+}
+.file-media img,
+.file-media video {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  object-fit: contain;
+}
+.file-media.checker {
+  background: repeating-conic-gradient(var(--elev) 0 25%, var(--panel) 0 50%) 0 0 / 16px 16px;
+}
+.file-none {
+  border: 1px dashed var(--border2);
+  border-radius: var(--radius);
+  text-align: center;
+}
+.file-text {
+  counter-reset: line;
+  padding: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.file-text .fl {
+  position: relative;
+  counter-increment: line;
+  padding: 0 12px 0 calc(3.4em + 14px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.file-text .fl::before {
+  content: counter(line);
+  position: absolute;
+  left: 0;
+  width: 3.4em;
+  text-align: right;
+  color: var(--faint);
+  user-select: none;
+}
+
 /* ---------------------------------------------------------------- terminal */
 .terminal-view {
   flex: 1;
@@ -3241,7 +3489,8 @@ a.cn-title:hover {
 .mp-cost > :last-child {
   color: var(--text);
 }
-/* phones: make room for the four session tabs, and the meter next to them */
+/* phones: make room for the five tabs of a session or project, and the
+   meter next to them */
 @media (max-width: 440px) {
   .tabs {
     padding: 0 4px;
@@ -3249,8 +3498,14 @@ a.cn-title:hover {
   .tabs .tab {
     padding: 8px 8px;
   }
-  .tabs:has(.meter) .tab svg {
+  .tabs:has(.meter) .tab svg,
+  .tabs:not(.flat):has(> a.tab:nth-of-type(5)) .tab svg,
+  .tab-scroll:has(> a.tab:nth-of-type(5)) .tab svg {
     display: none;
+  }
+  .tabs:not(.flat):has(> a.tab:nth-of-type(5)) .tab,
+  .tab-scroll:has(> a.tab:nth-of-type(5)) .tab {
+    padding: 8px 6px;
   }
 }
 

@@ -886,6 +886,7 @@ func (s *Server) routes() {
 	mx.HandleFunc("GET /api/ws", s.ws)
 	s.authRoutes()
 	s.apiRoutes()
+	s.workFilesRoutes()
 	s.scheduleRoutes()
 	s.pluginRoutes()
 	s.pushRoutes()

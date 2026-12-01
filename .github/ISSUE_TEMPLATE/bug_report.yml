@@ -1,0 +1,79 @@
+name: Bug report
+description: Something in Collie doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems go in a private report instead: **Security** tab → **Report a vulnerability** ([SECURITY.md](https://github.com/tattsun/collie/blob/main/SECURITY.md)). Don't paste sign-in links, tokens or invite links here.
+
+        日本語で書いてもかまいません。
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+  - type: input
+    id: version
+    attributes:
+      label: Collie version
+      description: At the bottom of the sidebar, or `collie --version`.
+      placeholder: e.g. 0.6.5
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it's installed
+      options:
+        - Quick install (get.sh)
+        - From the source (mise run install)
+        - On a Mac
+        - Other
+  - type: dropdown
+    id: reach
+    attributes:
+      label: How you open it
+      options:
+        - Tailscale
+        - Tailscale Funnel
+        - Own domain
+        - Reverse proxy
+        - Plain HTTP
+        - Other
+  - type: input
+    id: server
+    attributes:
+      label: Server
+      description: Distribution and Podman version (`podman --version`), or "no Podman".
+      placeholder: e.g. Ubuntu 26.04, Podman 5.7
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - Home
+        - Not about an agent
+  - type: input
+    id: client
+    attributes:
+      label: Device and browser
+      placeholder: e.g. iPhone, from the Home Screen
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: 'Collie''s log from around that time: `sudo journalctl _UID=$(id -u collie) --since "1 hour ago"`. Take out anything private first.'
+      render: text

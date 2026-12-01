@@ -1,0 +1,22 @@
+name: Feature request
+description: Something Collie should do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: 日本語で書いてもかまいません。
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The situation and what gets in the way. This helps more than a proposed solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+  - type: textarea
+    id: now
+    attributes:
+      label: How you work around it now

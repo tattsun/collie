@@ -18,11 +18,33 @@ export const recipeBox = {
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "node serve.js",
     "test": "node --test"
   }
 }
 `,
   'README.md': '# Recipe Box\n\nA tiny web app for the recipes we cook at home.\n',
+  'serve.js': `// Serves the app while working on it: npm run dev (PORT, default 5173).
+import fs from 'node:fs/promises'
+import http from 'node:http'
+import path from 'node:path'
+
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' }
+const port = Number(process.env.PORT || 5173)
+
+http
+  .createServer(async (req, res) => {
+    const p = path.normalize(new URL(req.url, 'http://x').pathname)
+    const file = path.join(import.meta.dirname, p === '/' ? 'index.html' : p)
+    try {
+      const body = await fs.readFile(file)
+      res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }).end(body)
+    } catch {
+      res.writeHead(404).end('Not found')
+    }
+  })
+  .listen(port, () => console.log(\`Recipe Box on http://localhost:\${port}/\`))
+`,
   'index.html': `<!doctype html>
 <html lang="en">
 <head>

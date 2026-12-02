@@ -56,6 +56,7 @@ const ja: Record<string, string> = {
   // ---- Admin: invitations
   'Invite…': '招待…',
   'Invite someone': 'メンバーを招待',
+  Administrator: '管理者',
   'Who is it for? (note)': '誰あての招待？（メモ）',
   'e.g. Hanako (design)': '例: 花子（デザイン）',
   'Admins manage users, containers and settings for everyone.': '管理者はユーザー・コンテナ・全体の設定を管理できます。',

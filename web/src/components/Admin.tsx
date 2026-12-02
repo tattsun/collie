@@ -47,7 +47,7 @@ function InviteModal({ onDone, onClose }: { onDone: (url: string) => void; onClo
             onChange={(v) => setAdmin(v === 'admin')}
             options={[
               { value: 'member', label: t('Member') },
-              { value: 'admin', label: t('Admin') },
+              { value: 'admin', label: t('Administrator') },
             ]}
           />
           <span class="field-h">{admin ? t('Admins manage users, containers and settings for everyone.') : t('Members use their own and their groups’ projects.')}</span>

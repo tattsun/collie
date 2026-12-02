@@ -205,9 +205,13 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 			f.fail(w, 403, "", "ForbiddenException")
 			return
 		}
+		// As long as AWS's: 20, 40 and several hundred characters.
+		f.n++
 		ok(map[string]any{"roleCredentials": map[string]any{
-			"accessKeyId": f.next("ASIA"), "secretAccessKey": f.next("secret-key"), "sessionToken": f.next("session"),
-			"expiration": time.Now().Add(ttl(f.CredTTL)).UnixMilli(),
+			"accessKeyId":     fmt.Sprintf("ASIA%016d", f.n),
+			"secretAccessKey": fmt.Sprintf("wJalrXUtnFEMI/K7MDENG/bPxRfiCY%010d", f.n),
+			"sessionToken":    fmt.Sprintf("IQoJb3JpZ2luX2VjE%s%06d", strings.Repeat("Ab3/xY9+", 48), f.n),
+			"expiration":      time.Now().Add(ttl(f.CredTTL)).UnixMilli(),
 		}})
 	default:
 		f.fail(w, 404, "", "ResourceNotFoundException")

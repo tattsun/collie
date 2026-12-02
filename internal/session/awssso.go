@@ -97,6 +97,45 @@ func (r *Runtime) renewForAWS() bool {
 	return true
 }
 
+// awsSecretPairs are the role credentials Collie handed out lately for the
+// user's AWS SSO accounts, as variables for the redactor: their agents'
+// output is masked of them like of the user's env values (redact.go).
+func (m *Manager) awsSecretPairs(uid string) [][2]string {
+	if m.aws == nil || uid == "" {
+		return nil
+	}
+	var out [][2]string
+	for _, c := range m.aws.Issued(uid) {
+		out = append(out, [2]string{"AWS_ACCESS_KEY_ID", c.AccessKeyID},
+			[2]string{"AWS_SECRET_ACCESS_KEY", c.SecretAccessKey}, [2]string{"AWS_SESSION_TOKEN", c.SessionToken})
+	}
+	return out
+}
+
+// remaskAWS has the user's running agents in a project (the container the
+// credentials go to) mask them from now on. The redactor of a run is
+// otherwise made when its agent starts, and credentials come later.
+func (m *Manager) remaskAWS(uid, projectID string) {
+	m.mu.Lock()
+	rts := make(map[string]*Runtime, len(m.rts))
+	for id, r := range m.rts {
+		rts[id] = r
+	}
+	m.mu.Unlock()
+	for id, r := range rts {
+		s, ok := m.st.Session(id)
+		if !ok || s.Owner != uid || s.ProjectID != projectID {
+			continue
+		}
+		red := m.redactorFor(s) // reads files: not with r.mu held
+		r.mu.Lock()
+		if r.cur != nil {
+			r.cur.red = red
+		}
+		r.mu.Unlock()
+	}
+}
+
 // awsCredentials answers the helper on a tools socket.
 func (m *Manager) awsCredentials(sc toolScope) (map[string]any, error) {
 	if m.sb == nil || m.aws == nil {
@@ -130,5 +169,7 @@ func (m *Manager) awsCredentials(sc toolScope) (map[string]any, error) {
 		}
 		return nil, err
 	}
+	// Masked before the agent can print them.
+	m.remaskAWS(sc.uid, pid)
 	return cr.Export(), nil
 }

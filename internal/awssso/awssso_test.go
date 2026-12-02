@@ -267,7 +267,7 @@ func TestIssuedCredentialsAreRemembered(t *testing.T) {
 	b, _, f := newTestBroker(t)
 	signIn(t, b)
 	a, _ := b.Credentials(context.Background(), "u1", "a1")
-	if got := b.Issued("u1", "a1"); len(got) != 1 || got[0] != a {
+	if got := b.Issued("u1"); len(got) != 1 || got[0] != a {
 		t.Fatalf("issued: %v", got)
 	}
 	f.CredTTL = 15 * time.Minute // too short to cache: new ones each time
@@ -277,8 +277,8 @@ func TestIssuedCredentialsAreRemembered(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got := b.Issued("u1", "a1")
-	if len(got) != keepIssued || got[0] == a || len(b.Issued("u1", "other")) != 0 {
+	got := b.Issued("u1")
+	if len(got) != keepIssued || got[0] == a || len(b.Issued("u2")) != 0 || len(b.Issued("u")) != 0 {
 		t.Fatalf("issued: %d", len(got))
 	}
 }

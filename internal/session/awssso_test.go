@@ -219,3 +219,52 @@ func TestRenewAgentAfterAWSSignIn(t *testing.T) {
 		t.Fatal("restart once")
 	}
 }
+
+// The role credentials Collie hands out never pass through env files, and
+// they come after the agent started: still, whatever the helper returned
+// is masked where the agent prints it, alone or in its JSON.
+func TestAWSCredentialsAreMaskedInTheTimeline(t *testing.T) {
+	m, _, id := newAWSTestManager(t)
+	awsSignIn(t, m, "alice", id)
+	m.st.PutSession(model.Session{ID: "s", ProjectID: "pa", Owner: "alice", Agent: "claude"})
+	r, err := m.runtime("s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.gen++
+	sk := newSink(r, r.gen)
+	sk.red = m.redactorFor(model.Session{ID: "s", ProjectID: "pa", Owner: "alice"}) // as the agent starts
+	r.cur = sk
+	r.mu.Unlock()
+
+	out := rpcOn(t, m, &toolConn{scope: toolScope{uid: "alice", project: "pa"}}, awsCredentialsMethod, nil)
+	b, _ := json.Marshal(out["result"])
+	cr, err := awssso.ParseExport(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	printed := string(b) + "\nsecret only: " + cr.SecretAccessKey + "\ntoken only: " + cr.SessionToken + "\nid: " + cr.AccessKeyID
+	sk.Put(&model.Item{ID: "t1", Kind: model.KindTool, Tool: &model.Tool{Name: "Bash", Status: "ok",
+		Input: json.RawMessage(`{"command":"collie aws-credentials /run/collie/collie.sock"}`), Output: printed}})
+	sk.Put(&model.Item{ID: "x1", Kind: model.KindText, Text: "The key is " + cr.SecretAccessKey + "."})
+
+	items, _, err := m.Items(Actor{ID: "alice"}, "s", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(items)
+	for _, secret := range []string{cr.AccessKeyID, cr.SecretAccessKey, cr.SessionToken} {
+		if strings.Contains(string(got), secret) {
+			t.Errorf("the timeline holds %q: %s", secret, got)
+		}
+	}
+	if !strings.Contains(string(got), "secret only: [redacted]") || !strings.Contains(string(got), "The key is [redacted].") {
+		t.Fatalf("not masked as expected: %s", got)
+	}
+	// Bob's agents (another container) don't get alice's values to mask:
+	// he never had them.
+	if pairs := m.awsSecretPairs("bob"); len(pairs) != 0 {
+		t.Fatalf("bob: %v", pairs)
+	}
+}

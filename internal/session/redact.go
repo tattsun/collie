@@ -105,6 +105,7 @@ func (m *Manager) redactorFor(s model.Session) *redactor {
 	var vars [][2]string
 	if p, ok := m.st.Project(s.ProjectID); ok && m.sb != nil && s.Owner != "" {
 		vars = m.sb.EnvPairs(p.ID, s.Owner)
+		vars = append(vars, m.awsSecretPairs(s.Owner)...) // not in env files: see awssso.go
 	}
 	return newRedactor(vars)
 }

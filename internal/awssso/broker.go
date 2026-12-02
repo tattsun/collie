@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -199,12 +200,18 @@ func (b *Broker) noteIssued(k string, cr Credentials) {
 	b.issued[k] = keep
 }
 
-// Issued lists the credentials handed out for an account lately, newest
-// first: to mask them wherever an agent prints them.
-func (b *Broker) Issued(uid, id string) []Credentials {
+// Issued lists the credentials handed out lately for the user's accounts:
+// to mask them wherever their agents print them.
+func (b *Broker) Issued(uid string) []Credentials {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return append([]Credentials(nil), b.issued[key(uid, id)]...)
+	var out []Credentials
+	for k, cs := range b.issued {
+		if strings.HasPrefix(k, uid+"/") {
+			out = append(out, cs...)
+		}
+	}
+	return out
 }
 
 // refresh renews st's access token (and saves it: refresh tokens may be

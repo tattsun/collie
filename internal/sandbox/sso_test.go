@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -216,5 +217,56 @@ func TestNestedContainersCantReachTheCredentialHelper(t *testing.T) {
 		if mountguard.Run(strings.NewReader(spec), &out, &errb, NestedDenied, NestedAllowed) == 0 {
 			t.Errorf("a nested container may mount %s", src)
 		}
+	}
+}
+
+// An SSO account is a Bedrock account for the project-secrets rule: its
+// user gets none of the project's AWS_* variables, so nothing there steers
+// which credentials Claude Code uses (the role's, from Collie).
+func TestSSOMemberGetsNoProjectAWSVariables(t *testing.T) {
+	m := newTestManager(t)
+	_ = os.MkdirAll(m.UserDir("bob"), 0o700)
+	if err := os.MkdirAll(filepath.Dir(m.ProjectEnvPath("pt")), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(m.ProjectEnvPath("pt"), []byte("AWS_ACCESS_KEY_ID=AKIAPROJECTKEY000000\nAWS_SECRET_ACCESS_KEY=project-secret-key-0000\n"+
+		"AWS_BEARER_TOKEN_BEDROCK=project-bedrock-key\nAWS_PROFILE=prod\nAWS_REGION=eu-west-3\nS3_BUCKET=app-assets\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Bob's own environment has a Bedrock key of his: the role still wins.
+	if err := os.WriteFile(m.UserEnvPath("bob"), []byte("AWS_BEARER_TOKEN_BEDROCK=bobs-own-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := ssoCfg
+	id, err := m.SaveAccount("bob", AccountInput{Name: "SSO", Kind: KindBedrock, SSO: &cfg, Values: map[string]string{"AWS_REGION": "ap-northeast-1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetProjectAccount("bob", "pt", id); err != nil {
+		t.Fatal(err)
+	}
+	if !m.usesBedrock("pt", "bob") {
+		t.Fatal("an SSO account is a Bedrock account")
+	}
+	last := map[string]string{}
+	for _, f := range m.envFiles("pt", "bob") { // what podman --env-file reads, later files winning
+		for k, v := range readEnv(f) {
+			last[k] = v
+		}
+	}
+	for _, k := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_PROFILE"} {
+		if _, ok := last[k]; ok {
+			t.Errorf("bob gets the project's %s", k)
+		}
+	}
+	if last["AWS_BEARER_TOKEN_BEDROCK"] != "" || last["AWS_REGION"] != "ap-northeast-1" || last["S3_BUCKET"] != "app-assets" {
+		t.Fatalf("bob's environment: %v", last)
+	}
+	if keys, _ := m.ProjectEnvKeys("pt", "bob"); slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "AWS_") }) {
+		t.Fatalf("listed for bob: %v", keys)
+	}
+	// The allowlist follows the account's region, not the project's.
+	if got := m.bedrockHosts("pt", "bob"); len(got) != 2 || !strings.Contains(got[0], "ap-northeast-1") {
+		t.Fatalf("hosts: %v", got)
 	}
 }

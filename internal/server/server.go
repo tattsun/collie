@@ -28,6 +28,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/session"
@@ -53,6 +54,8 @@ type Options struct {
 	Updater *update.Updater
 	// Push sends Web Push notifications (nil: none).
 	Push *push.Service
+	// GitHub connects users' GitHub accounts (nil: not offered).
+	GitHub *github.Service
 	// Previews of the agents' servers (see preview.go). PreviewURL is
 	// where browsers reach them: "" for the preview ports on the host name
 	// a browser reached Collie by directly, ":" for that host name on the
@@ -86,6 +89,7 @@ type Server struct {
 	pv          *preview.Proxy
 	upstreams   preview.Upstreams
 	hostFilter  preview.Filter // which servers on this machine host-run previews reach
+	formTargets string         // where forms may go besides Collie (CSP form-action)
 }
 
 func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options) *Server {
@@ -103,6 +107,11 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		}
 	}
 	s.pv = s.newPreview()
+	if opt.GitHub != nil {
+		if u, err := url.Parse(opt.GitHub.Web()); err == nil && u.Host != "" {
+			s.formTargets = " " + u.Scheme + "://" + u.Host
+		}
+	}
 	terms.OnChange = func() {
 		s.pushTerms()
 		m.ApplyPending() // a closed terminal may have been all that was at work
@@ -141,6 +150,9 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		m.Revalidate(s.stateForID)
 		s.closeLostTerms()
 		m.EnforceAccess()
+		if opt.GitHub != nil {
+			opt.GitHub.EnforceAccess() // GitHub tokens of disabled or deleted users
+		}
 	}
 	go m.EnforceAccess() // what was lost while Collie wasn't running
 	s.routes()
@@ -304,10 +316,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	// Agent output is rendered as markdown; even if something slipped past
-	// the renderer's escaping, no injected script may run.
+	// the renderer's escaping, no injected script may run. Forms may go to
+	// GitHub too: creating Collie's GitHub App posts its manifest there.
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
 		"img-src 'self' data: blob: https:; connect-src 'self' ws: wss:; font-src 'self' data:; object-src 'none'; "+
-		"base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		"base-uri 'none'; frame-ancestors 'none'; form-action 'self'"+s.formTargets)
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		// Every API call (WebSockets too) must be same-origin, whatever its
 		// method: the sign-in cookie would otherwise be usable by any site
@@ -890,6 +903,7 @@ func (s *Server) routes() {
 	s.scheduleRoutes()
 	s.pluginRoutes()
 	s.pushRoutes()
+	s.gitHubRoutes()
 	s.previewRoutes()
 	mx.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { httpError(w, 404, "not found") })
 	mx.HandleFunc("/", s.static)

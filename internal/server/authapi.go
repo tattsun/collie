@@ -863,6 +863,10 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.m.Hub().KillSession(uid, "")
+	if s.opt.GitHub != nil {
+		// Before their folder goes: the token is revoked at GitHub too.
+		s.opt.GitHub.Revoke(uid)
+	}
 	go s.m.PurgeUser(uid)
 	ok(w)
 }

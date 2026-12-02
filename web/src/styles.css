@@ -4182,3 +4182,23 @@ a.cn-title:hover {
     margin-left: 0;
   }
 }
+
+/* GitHub: where a user's connection reaches (Account → Agent accounts) */
+.gh-repos {
+  margin: 0;
+  padding-left: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+/* the code GitHub's return page asks to paste where the sign-in started */
+.gh-code {
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg2);
+  user-select: all;
+  overflow-wrap: anywhere;
+}

@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -469,8 +471,9 @@ func (m *Manager) envFiles(projectID, userID string) []string {
 }
 
 // EnvValues lists the values the env files give the user's container for
-// the project (tokens, mostly), to keep them out of messages that others
-// may see. Each also comes without the quotes it may be written in.
+// the project (tokens, mostly), and their GitHub token, to keep them out of
+// messages that others may see. Each also comes without the quotes it may
+// be written in.
 func (m *Manager) EnvValues(projectID, userID string) []string {
 	var out []string
 	for _, f := range m.envFiles(projectID, userID) {
@@ -481,6 +484,9 @@ func (m *Manager) EnvValues(projectID, userID string) []string {
 			}
 		}
 	}
+	if t := m.gitHubToken(userID); t != "" {
+		out = append(out, t)
+	}
 	return out
 }
 
@@ -490,21 +496,26 @@ func (m *Manager) EnvValues(projectID, userID string) []string {
 // environment. A GH_TOKEN (or GITHUB_TOKEN) among them is also git's
 // credential for https://github.com there, as gh's credential helper makes
 // it in the containers: after the server user's own helpers, which come
-// first.
+// first. Unless the user's own env files have one, their GitHub connection
+// is (gitHubEnv), ahead of a global GH_TOKEN or one the server itself was
+// started with.
 func (m *Manager) HostEnv(projectID, userID string) []string {
 	var out []string
 	for _, f := range m.envFiles(projectID, userID) {
 		vals := readEnv(f)
-		keys := make([]string, 0, len(vals))
-		for k := range vals {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
+		for _, k := range slices.Sorted(maps.Keys(vals)) {
 			out = append(out, k+"="+vals[k])
 		}
 	}
-	return append(out, gitHubCredential(out, os.Getenv("GIT_CONFIG_COUNT"))...)
+	own, all := m.envFileVars(projectID, userID, false), m.envFileVars(projectID, userID, true)
+	count := os.Getenv("GIT_CONFIG_COUNT")
+	if !hasGitHubToken(own) {
+		server := append(slices.Clone(all), "GH_TOKEN="+os.Getenv("GH_TOKEN"), "GITHUB_TOKEN="+os.Getenv("GITHUB_TOKEN"))
+		if gh := m.gitHubEnv(userID, own, server, m.GitHubDir(userID), count); gh != nil {
+			return append(out, gh...)
+		}
+	}
+	return append(out, gitHubCredential(all, count)...)
 }
 
 // gitHubHelper answers git's credential requests for https://github.com
@@ -512,18 +523,22 @@ func (m *Manager) HostEnv(projectID, userID string) []string {
 const gitHubHelper = `!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=${GH_TOKEN:-$GITHUB_TOKEN}"; }; f`
 
 // gitHubCredential adds gitHubHelper to git's configuration through the
-// environment (GIT_CONFIG_COUNT/KEY/VALUE, after the count entries the
-// server's environment has already) when env has a token, and leaves git
-// alone when env sets such entries itself.
+// environment when env has a token (see gitCredential).
 func gitHubCredential(env []string, count string) []string {
-	token := false
+	if !hasGitHubToken(env) {
+		return nil
+	}
+	return gitCredential(env, count, gitHubHelper)
+}
+
+// gitCredential adds helper for https://github.com to git's configuration
+// through the environment (GIT_CONFIG_COUNT/KEY/VALUE, after the count
+// entries the environment has already), and leaves git alone when env sets
+// such entries itself.
+func gitCredential(env []string, count, helper string) []string {
 	for _, kv := range env {
-		k, v, _ := strings.Cut(kv, "=")
-		switch {
-		case strings.HasPrefix(k, "GIT_CONFIG_"):
+		if strings.HasPrefix(kv, "GIT_CONFIG_") {
 			return nil
-		case (k == "GH_TOKEN" || k == "GITHUB_TOKEN") && strings.TrimSpace(v) != "":
-			token = true
 		}
 	}
 	n := 0
@@ -533,13 +548,10 @@ func gitHubCredential(env []string, count string) []string {
 			return nil
 		}
 	}
-	if !token {
-		return nil
-	}
 	return []string{
 		fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+1),
 		fmt.Sprintf("GIT_CONFIG_KEY_%d=credential.https://github.com.helper", n),
-		fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, gitHubHelper),
+		fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, helper),
 	}
 }
 
@@ -722,6 +734,14 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 	if envFiles {
 		for _, f := range m.envFiles(projectID, userID) {
 			argv = append(argv, "--env-file", f)
+		}
+		// The user's GitHub connection (unless their own env files or env
+		// bring a token): a container has no GIT_CONFIG_* entries of its
+		// own to come after.
+		own := append(m.envFileVars(projectID, userID, false), env...)
+		all := append(m.envFileVars(projectID, userID, true), env...)
+		for _, e := range m.gitHubEnv(userID, own, all, gitHubMount, "") {
+			argv = append(argv, "-e", e)
 		}
 	}
 	if tty {

@@ -27,6 +27,7 @@ import (
 
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/egress"
+	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
@@ -221,6 +222,11 @@ func main() {
 		// in the last day) and terminals in use in the last half hour.
 		Busy: func() int { return mgr.BusySessions(24*time.Hour) + terms.Active(30*time.Minute) },
 	})
+	// COLLIE_GITHUB_URL / COLLIE_GITHUB_API_URL: a stand-in GitHub, for testing.
+	gh := github.New(github.Config{DataDir: *dataDir, UserDir: sb.UserDir, Publish: sb.PublishGitHub,
+		Active: func(uid string) bool { u, ok := users.User(uid); return ok && !u.Disabled },
+		Web:    os.Getenv("COLLIE_GITHUB_URL"), API: os.Getenv("COLLIE_GITHUB_API_URL")})
+	go gh.Run(context.Background(), 10*time.Minute)
 	pushSvc, err := push.Open(*dataDir)
 	if err != nil {
 		log.Printf("notifications while Collie is closed are off: %v", err)
@@ -261,7 +267,7 @@ func main() {
 		ownPorts = append(ownPorts, 80)
 	}
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: web.FS(),
-		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc,
+		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts})
 	if web.FS() == nil {
 		log.Printf("warning: web UI is not built (run `mise run build`); only the API is available")

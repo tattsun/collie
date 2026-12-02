@@ -104,6 +104,7 @@ The first time, `--funnel` prints a link to allow Funnel on your tailnet. To tak
 2. Click **Create passkey**. You become the first admin. From then on you can sign in only with a passkey, and the setup token stops working.
 3. Under Account → **Agent accounts**, connect your Claude Code / Codex. The screen walks you through it. You can add several Claude accounts (a subscription, Amazon Bedrock, an API key or custom settings) and choose one per project in Project → Settings → **Claude account**.
 4. Invite other people from Admin → Users → **Invite**. Their agents run on their own accounts, so each person pays for their own usage.
+5. So that everyone can sign in to GitHub instead of handing out tokens, create Collie's GitHub App: see [GitHub](#github).
 
 ## Previews
 
@@ -139,6 +140,24 @@ Notes:
 - The servers see requests for `localhost:<port>`, so the host checks of dev servers such as Vite and webpack pass as they are.
 - Service workers don't run in previews.
 - `--preview-addr off` turns previews off.
+
+## GitHub
+
+Agents can work in GitHub repositories as each person's own GitHub account: clone, push, open pull requests. An admin creates a GitHub App for this Collie once, then everyone connects their account and chooses which repositories it reaches. A `GH_TOKEN` in My environment or in a project's secrets still works, and is used instead (in a group project, one in its secrets for every member). One in the global environment isn't, for people who connected.
+
+To create the app, open Admin → **GitHub** at the address people use for Collie and press **Create GitHub App**, then **Continue on GitHub**. GitHub shows its form already filled in. Check the name, which has to be unique on GitHub, and press **Create GitHub App** there. For an app owned by an organization rather than your own account, enter the organization first; you have to be one of its owners.
+
+- The app sends people back to the address you created it from, or to `--public-url` if Collie has one. After [moving to another address](#moving-to-another-address), change its **Callback URL** and **Setup URL** in the app's settings on GitHub to the new address, keeping their paths.
+- The app is public, so that people can install it on their own accounts. Who can do what with it is in [Security](security.md#github).
+- It can't run or change workflows: a push that touches `.github/workflows/` is refused. Permissions can be added in the app's settings on GitHub, and each account it is installed on has to accept them. Read [Security](security.md#github) first.
+- Removing it in Collie ends everyone's connection here. Delete it on GitHub too, from its settings.
+
+Then each person opens Account → **Agent accounts** → **GitHub**, presses **Connect GitHub** and **Continue on GitHub**, and authorizes the app. **Choose repositories** installs it on their account, or on an organization they own, for all or some of its repositories. An organization's owner can install it once for the whole organization; its members then only connect.
+
+- In an iPhone Home Screen app, GitHub opens in Safari, which isn't signed in to Collie, or is signed in separately. The page GitHub returns to then shows a code. Copy it, go back to Collie and paste it there within 15 minutes of starting. Creating the app works the same way.
+- `gh` and git over `https://` use the connection, in containers and in host-run projects. Other tools that need a token can take it from `gh auth token` each time: it changes every few hours, and Collie keeps it fresh only while Collie runs.
+- Agents and terminals that were already running when someone connects get the connection when they next start.
+- While you are connected, `gh auth login` and `gh config set` don't work in containers, because Collie owns gh's configuration there.
 
 ## Update
 
@@ -185,7 +204,7 @@ codex login --device-auth
 
 Keep `allow_builds=true`. Without it, mise skips Claude Code's install script and `claude` fails with `native binary not installed`. If you already installed it without the option, add `allow_builds = true` to that line in `~/.config/mise/config.toml` and run `mise install -f npm:@anthropic-ai/claude-code`.
 
-As in a container, the agents, Terminal and clones there get the Claude account and environment of whoever starts them from Collie: the account chosen in Account → **Agent accounts** (or Project → Settings), the global environment, My environment and the project's secrets. Without an Agent account, Claude Code uses `collie`'s own login (run `claude` once to sign in). A `GH_TOKEN` there is also git's credential for `https://github.com`, after any credential helpers `collie` has set up. For other hosts or SSH URLs, set git up as `collie`.
+As in a container, the agents, Terminal and clones there get the Claude account and environment of whoever starts them from Collie: the account chosen in Account → **Agent accounts** (or Project → Settings), the global environment, My environment and the project's secrets. Without an Agent account, Claude Code uses `collie`'s own login (run `claude` once to sign in). A `GH_TOKEN` there, or else the person's [GitHub connection](#github), is also git's credential for `https://github.com`, after any credential helpers `collie` has set up. For other hosts or SSH URLs, set git up as `collie`.
 
 Collie doesn't read `~/.bashrc`: a token exported there works in the Terminal but not for agents. Put it in Collie instead. The service keeps the `PATH` it had at install time, with mise shims first. If you change `PATH`, install again (the quick install, or `mise run install`).
 

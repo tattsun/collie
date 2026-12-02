@@ -85,6 +85,17 @@ What [connecting GitHub](setup.md#github) gives Collie and its agents:
 - A sign-in belongs to the Collie sign-in (the browser or device) that started it. It works for 15 minutes, finishes once, and takes at most five codes. If it comes back to a browser signed in to Collie as someone else, Collie ends it. If it comes back to one that isn't signed in, or to another sign-in of the same person (an iPhone's Safari next to its Home Screen app), the page shows the code to paste where the sign-in started. That code works nowhere else: GitHub ties it to a secret Collie keeps for that sign-in (PKCE). Connect only from your own Account page, and don't give that code to anyone.
 - Creating the app works the same way, and Collie also checks that the app GitHub made carries a one-time value from the form Collie sent. A code for an app made from anyone else's form is refused.
 
+## AWS SSO sign-ins
+
+For a Bedrock account that signs in with AWS SSO (see [Amazon Bedrock with AWS SSO](aws-sso.md)):
+
+- Collie runs the sign-in itself, on the server. The SSO access and refresh tokens, and Collie's registration with IAM Identity Center, are kept in a file that only the `collie` user can read, next to the account's other settings in Collie's data. They never go into a container, an environment variable, a log, the browser, a conversation or an error message. The browser gets only the link to AWS's page and the code to compare.
+- Those tokens could get credentials for every account and role you have in IAM Identity Center. Agents get none of that. When Claude Code needs credentials, it asks Collie through its container's tool socket, and Collie answers with short-lived credentials for the one AWS account and role set on the account. Collie decides whose account to use from the container the socket belongs to (its user, and the account that user chose for the project), never from the request.
+- Anything that runs in that container can ask for those credentials too, as it could read the keys of a Bedrock account with access keys. Use a permission set that allows only Bedrock.
+- The credentials handed out are masked in the timeline like the values of your env files, if an agent prints them. An SSO account counts as Bedrock for project secrets, so the project's `AWS_*` variables don't reach your agents, and a Bedrock API key in the global environment or My environment doesn't replace the role's credentials either.
+- Credentials already handed out stay valid until they expire, also after you sign out or lose access in IAM Identity Center: at most the permission set's session duration.
+- A host-run agent runs as the `collie` user, so it can read the token file, like everything else Collie stores.
+
 ## Previews of the agents' servers
 
 - Previews open on an origin of their own: another port of Collie's address, or a host name per project. Collie's sign-in never opens anything there, and Collie's cookies are taken out of every request before it reaches the agent's server. Collie's API answers only its own origin, not other ports of the same name.
@@ -94,7 +105,7 @@ What [connecting GitHub](setup.md#github) gives Collie and its agents:
 ## What is *not* protected
 
 - An agent in a container can read every file in its project and can reach the internet. Don't keep secrets in a project that you wouldn't want sent out.
-- An allowlist narrows where data can go, but allowed hosts can still carry it further. Claude's and Codex's own services are always allowed and accept uploads from any account. Hosts that serve many sites, such as CDNs or GitHub, can pass traffic on to them.
+- An allowlist narrows where data can go, but allowed hosts can still carry it further. Claude's and Codex's own services, and Amazon Bedrock for members whose Claude account uses it, are always allowed and accept uploads from any account. Hosts that serve many sites, such as CDNs or GitHub, can pass traffic on to them.
 - An agent can read the accounts and tokens its container gets (the Claude and Codex logins, the GitHub connection's token, environment variables such as a `GH_TOKEN`), and so can whatever it runs. One project's agent can also replace the Codex login your other projects use. Give a project only the tokens it needs, e.g. a `GH_TOKEN` for just that repository in Project → Settings → **Project secrets**. A GitHub connection reaches all of your containers, so choose its repositories with that in mind.
 - A group project's secrets go to every member's agents, so any member can have their agent use or reveal them. Put only tokens meant for the whole group there.
 - Masking catches only what it recognizes. An agent can still reveal a secret in another form (encoded, cut into pieces, inside a file or a commit), and a short or plain-looking one isn't masked. Treat what a group's members can read as shared with them.

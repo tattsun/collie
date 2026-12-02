@@ -191,6 +191,8 @@ const ja: Record<string, string> = {
   'One per line: {a} (that host), {b} (its subdomains), {c} (one port), or an IP address or range. Private addresses, such as a NAS, can be reached only when listed by address.':
     '1 行に 1 つ: {a}（そのホスト）、{b}（そのサブドメイン）、{c}（ポートを限定）、または IP アドレスや範囲。NAS などのプライベートアドレスは、アドレスで書いたときだけ接続できます。',
   'Always allowed: the agents’ own services': '常に許可: エージェント自身のサービス',
+  'Also Amazon Bedrock (bedrock-runtime and bedrock in the account’s region) for members whose Claude account uses it.':
+    'Claude アカウントで Amazon Bedrock を使うメンバーには、そのリージョンの Bedrock（bedrock-runtime と bedrock）も許可します。',
   'Changes to the list apply right away. Switching between Internet and an allowlist restarts the project’s containers.':
     'リストの変更はすぐに反映されます。「インターネット」と「許可リストのみ」を切り替えると、プロジェクトのコンテナが再起動します。',
   'Saved — the project’s containers restart with the new network': '保存しました。プロジェクトのコンテナは新しいネットワーク設定で再起動します',

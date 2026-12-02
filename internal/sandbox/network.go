@@ -111,6 +111,8 @@ func (m *Manager) SetNetRules(lookup func(projectID string) (model.Project, bool
 		}
 		return p.NetAllow, true
 	}
+	// Like Claude's own services: Bedrock for whoever's account uses it.
+	m.egress.Extra = m.bedrockHosts
 }
 
 // NetworkLog lists where a project's containers tried to connect recently.

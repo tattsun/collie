@@ -69,6 +69,11 @@ type Config struct {
 	// --append-system-prompt, Codex's developer instructions), leaving the
 	// user's messages and the project's files as they are.
 	Instructions string
+	// AccountNotice, if set, is asked when a turn fails: a notice that
+	// explains the failure by the state of the user's account (an AWS
+	// sign-in that has ended, say), shown instead of the agent's own
+	// error text. "" when the account is fine.
+	AccountNotice func() string
 }
 
 type Image struct {

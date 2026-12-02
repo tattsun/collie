@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -26,6 +27,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/gitutil"
@@ -66,6 +68,12 @@ func main() {
 	// stdio to Collie's tools socket.
 	if (len(os.Args) == 3 || len(os.Args) == 4) && os.Args[1] == "mcp-bridge" {
 		os.Exit(mcpBridge(os.Args[2], os.Args[3:]...))
+	}
+	// Claude Code's awsCredentialExport for an account that signs in with
+	// AWS SSO (run in the agent's container): asks Collie, over the tools
+	// socket, for the role's short-lived credentials.
+	if len(os.Args) == 3 && os.Args[1] == "aws-credentials" {
+		os.Exit(awsCredentials(os.Args[2], os.Stdout, os.Stderr))
 	}
 	// The main process of a container on a network allowlist: offers
 	// Collie's proxy (its socket) on the container's loopback.
@@ -854,6 +862,46 @@ func subcommand(name string, args []string) int {
 	}
 	usage()
 	return 2
+}
+
+// awsCredentials prints the credentials Collie hands out on the tools
+// socket sock, in the shape awsCredentialExport and credential_process
+// read.
+func awsCredentials(sock string, stdout, stderr io.Writer) int {
+	fail := func(msg string) int {
+		fmt.Fprintln(stderr, "collie aws-credentials:", msg)
+		return 1
+	}
+	c, err := net.DialTimeout("unix", sock, 10*time.Second)
+	if err != nil {
+		return fail(err.Error())
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(2 * time.Minute))
+	if _, err := io.WriteString(c, `{"jsonrpc":"2.0","id":1,"method":"collie/aws-credentials"}`+"\n"); err != nil {
+		return fail(err.Error())
+	}
+	line, err := bufio.NewReader(io.LimitReader(c, 64<<10)).ReadBytes('\n')
+	if err != nil && len(line) == 0 {
+		return fail("no answer from Collie: " + err.Error())
+	}
+	var resp struct {
+		Result json.RawMessage `json:"result"`
+		Error  *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(line, &resp); err != nil {
+		return fail("unreadable answer from Collie")
+	}
+	if resp.Error != nil {
+		return fail(resp.Error.Message)
+	}
+	if _, err := awssso.ParseExport(resp.Result); err != nil {
+		return fail("Collie sent no credentials")
+	}
+	_, _ = stdout.Write(append(resp.Result, '\n'))
+	return 0
 }
 
 // mcpBridge copies stdin to the Unix socket and the socket to stdout until

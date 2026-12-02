@@ -214,6 +214,24 @@ func (m *Manager) BuildEffective(userID string) error {
 	return write("codex/config.toml", mergeTOML(read(g, "codex/config.toml"), read(u, "codex/config.toml")))
 }
 
+// writeEffective replaces a file of the user's effective profile at once
+// (agents starting meanwhile read the old or the new one). The directory
+// is what containers mount, so renaming in it reaches them.
+func (m *Manager) writeEffective(userID, rel string, b []byte) error {
+	l := m.lock("profile/" + userID)
+	l.Lock()
+	defer l.Unlock()
+	path := filepath.Join(m.EffectiveDir(userID), rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
 func concatText(a, b string) string {
 	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
 	switch {
@@ -419,7 +437,16 @@ func mergeTOML(a, b string) string {
 
 // ClaudeArgs are extra command-line flags that load the user's effective
 // MCP servers and settings into Claude Code inside the container.
-func (m *Manager) ClaudeArgs(userID string) []string {
+func (m *Manager) ClaudeArgs(userID string) []string { return m.ClaudeArgsWith(userID, nil) }
+
+// collieSettings holds the user's effective settings with Collie's own
+// over them (Claude Code takes one --settings). A file rather than JSON on
+// the command line, which anyone on the host could read with ps.
+const collieSettings = "claude/settings-collie.json"
+
+// ClaudeArgsWith is ClaudeArgs with settings of Collie's own over the
+// user's.
+func (m *Manager) ClaudeArgsWith(userID string, extra map[string]any) []string {
 	var args []string
 	e := m.EffectiveDir(userID)
 	if b, err := os.ReadFile(filepath.Join(e, "claude", "mcp.json")); err == nil {
@@ -430,11 +457,32 @@ func (m *Manager) ClaudeArgs(userID string) []string {
 			args = append(args, "--mcp-config", ProfileDir+"/claude/mcp.json")
 		}
 	}
+	var v map[string]any
 	if b, err := os.ReadFile(filepath.Join(e, "claude", "settings.json")); err == nil {
-		var v map[string]any
-		if json.Unmarshal(b, &v) == nil && len(v) > 0 {
-			args = append(args, "--settings", ProfileDir+"/claude/settings.json")
+		if json.Unmarshal(b, &v) != nil {
+			v = nil
 		}
+	}
+	switch {
+	case len(extra) > 0:
+		if v == nil {
+			v = map[string]any{}
+		}
+		for k, x := range extra {
+			v[k] = x
+		}
+		b, _ := json.Marshal(v)
+		if err := m.writeEffective(userID, collieSettings, b); err != nil {
+			// Collie's settings alone, then, rather than the user's on
+			// the command line.
+			log.Printf("profile %s: %v", userID, err)
+			b, _ = json.Marshal(extra)
+			args = append(args, "--settings", string(b))
+		} else {
+			args = append(args, "--settings", ProfileDir+"/"+collieSettings)
+		}
+	case len(v) > 0:
+		args = append(args, "--settings", ProfileDir+"/claude/settings.json")
 	}
 	return args
 }

@@ -8,6 +8,21 @@ import { Modal, Segmented, rich } from './ui'
 
 export type Kind = 'subscription' | 'bedrock' | 'apikey' | 'custom'
 
+/** Where a Bedrock account signs in with AWS IAM Identity Center. */
+export interface SSOFields {
+  startUrl: string
+  region: string
+  accountId: string
+  roleName: string
+}
+
+/** A Bedrock account's AWS SSO settings and sign-in (never a token). */
+export interface SSOView extends SSOFields {
+  status: 'signed-in' | 'signed-out' | 'ended'
+  signedInAt?: number
+  endedAt?: number
+}
+
 export interface ClaudeAccount {
   id: string
   name: string
@@ -15,6 +30,7 @@ export interface ClaudeAccount {
   values?: Record<string, string>
   secrets?: Record<string, boolean>
   raw?: string
+  sso?: SSOView
 }
 export interface ClaudeAccounts {
   accounts: ClaudeAccount[]
@@ -149,7 +165,181 @@ function SignInModal({ accountId, name, onDone, onClose }: { accountId?: string;
   )
 }
 
-const BEDROCK_AUTH = ['bearer', 'keys'] as const
+interface AWSLogin {
+  id: string
+  state: 'link' | 'done' | 'error'
+  /** AWS's verification page, with the code filled in. */
+  url: string
+  host?: string
+  userCode: string
+  /** Why it failed (or, when done, a warning): denied | expired | role | config | network | failed. */
+  reason: string
+}
+
+const awsReasonText = (reason: string, sso?: SSOFields) =>
+  reason === 'denied'
+    ? t('The request was denied on the AWS page. Start again to retry.')
+    : reason === 'expired'
+      ? t('The code expired before the request was allowed. Start again.')
+      : reason === 'role'
+        ? t('Signed in, but AWS refused role {role} in account {account}. Check the account ID and the role (permission set) name.', {
+            role: sso?.roleName || '?',
+            account: sso?.accountId || '?',
+          })
+        : reason === 'config'
+          ? t('AWS did not accept the start URL or the SSO region. The SSO region is the one your access portal is in.')
+          : reason === 'network'
+            ? t('Collie could not reach AWS IAM Identity Center. Try again in a moment.')
+            : t('The sign-in failed. Try again.')
+
+/** Signs a Bedrock account in with AWS IAM Identity Center: Collie runs the device authorization, the person allows it on AWS's page. */
+function AWSSignInModal({ accountId, sso, onDone, onClose }: { accountId: string; sso?: SSOFields; onDone: () => void; onClose: () => void }) {
+  const [login, setLogin] = useState<AWSLogin | null>(null)
+  const [err, setErr] = useState('')
+  const idRef = useRef('')
+  const doneRef = useRef(false)
+
+  useEffect(() => {
+    let alive = true
+    let timer: number | undefined
+    const settle = (l: AWSLogin) => {
+      if (l.state !== 'done') return false
+      doneRef.current = true
+      if (!l.reason) {
+        toast(t('Signed in to AWS — your agents get credentials for this role from now on'))
+        onDone()
+      }
+      return true
+    }
+    const poll = async () => {
+      if (!alive || !idRef.current) return
+      try {
+        const l = await api<AWSLogin>('GET', `/api/me/claude/aws-login/${idRef.current}`)
+        if (!alive) return
+        setLogin(l)
+        if (settle(l) || l.state === 'error') return
+      } catch (e) {
+        if (alive) setErr(String((e as Error).message || e))
+        return
+      }
+      timer = window.setTimeout(poll, 2000)
+    }
+    api<AWSLogin>('POST', `/api/me/claude/accounts/${accountId}/aws-login`)
+      .then((l) => {
+        if (!alive) {
+          if (l.state === 'link') api('DELETE', `/api/me/claude/aws-login/${l.id}`).catch(() => {})
+          return
+        }
+        setLogin(l)
+        if (l.state !== 'link') return
+        idRef.current = l.id
+        timer = window.setTimeout(poll, 2000)
+      })
+      .catch((e) => alive && setErr(String(e.message || e)))
+    return () => {
+      alive = false
+      clearTimeout(timer)
+      if (idRef.current && !doneRef.current) api('DELETE', `/api/me/claude/aws-login/${idRef.current}`).catch(() => {})
+    }
+  }, [])
+
+  const failed = err || (login?.state === 'error' ? awsReasonText(login.reason, sso) : '')
+  return (
+    <Modal title={t('Sign in with AWS')} onClose={login?.state === 'done' ? onDone : onClose}>
+      {failed && <div class="error-box">{failed}</div>}
+      {!failed && !login && (
+        <p class="dim row gap">
+          <Spinner size={14} /> {t('Starting the sign-in…')}
+        </p>
+      )}
+      {!failed && login?.state === 'link' && (
+        <div class="col gap">
+          <p>
+            <b>1.</b> {t('Open the AWS sign-in page and sign in as usual.')}
+          </p>
+          <div class="row gap wrap">
+            <a class="btn primary" href={login.url} target="_blank" rel="noopener noreferrer">
+              {t('Open AWS sign-in page')}
+            </a>
+            <button class="btn" onClick={() => copyText(login.url).then((ok) => toast(ok ? t('Copied') : t('Copy failed')))}>
+              {t('Copy link')}
+            </button>
+          </div>
+          {login.host && <p class="dim small">{rich(t('The page is on {host}.'), { host: <b class="mono">{login.host}</b> })}</p>}
+          <p>
+            <b>2.</b> {t('Check that the page shows this code, then allow access.')}
+          </p>
+          <div class="aws-code mono">{login.userCode}</div>
+          <p class="dim small row gap">
+            <Spinner size={12} /> {t('Waiting for you to allow access…')}
+          </p>
+        </div>
+      )}
+      {!failed && login?.state === 'done' && login.reason && <div class="warn small">{awsReasonText(login.reason, sso)}</div>}
+      <div class="modal-actions">
+        {login?.state === 'done' ? (
+          <button class="btn primary" onClick={onDone}>
+            {t('Close')}
+          </button>
+        ) : (
+          <button class="btn" onClick={onClose}>
+            {t('Cancel')}
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * Reads SSO settings from a pasted ~/.aws/config: the first profile with an
+ * account (and the [sso-session] it names), or just an [sso-session] block.
+ */
+export function parseAWSConfig(text: string): Partial<SSOFields> & { awsRegion?: string } {
+  const sections: Record<string, Record<string, string>> = {}
+  const order: string[] = []
+  let cur: Record<string, string> | null = null
+  for (const raw of text.split(/\r?\n/)) {
+    // Comments: whole lines, or after a space (a start URL may end in "#").
+    const l = raw.replace(/\s[#;].*$/, '').trim()
+    if (!l || l.startsWith('#') || l.startsWith(';')) continue
+    const h = /^\[\s*(.+?)\s*\]$/.exec(l)
+    if (h) {
+      const name = h[1].replace(/\s+/g, ' ')
+      cur = sections[name] ??= {}
+      order.push(name)
+      continue
+    }
+    const kv = /^([A-Za-z0-9_.-]+)\s*=\s*(.*)$/.exec(l)
+    if (!kv) continue
+    if (!cur) {
+      cur = sections.default ??= {}
+      order.push('default')
+    }
+    cur[kv[1].toLowerCase()] = kv[2].trim()
+  }
+  const isSession = (n: string) => n.startsWith('sso-session ')
+  const profiles = order.filter((n) => !isSession(n))
+  const pname = profiles.find((n) => sections[n].sso_account_id) ?? profiles[0]
+  const p = (pname && sections[pname]) || {}
+  const sess = (p.sso_session && sections['sso-session ' + p.sso_session]) || sections[order.find(isSession) || ''] || {}
+  const out: Partial<SSOFields> & { awsRegion?: string } = {}
+  const put = (k: keyof typeof out, v?: string) => v && (out[k] = v)
+  put('startUrl', sess.sso_start_url || p.sso_start_url)
+  put('region', sess.sso_region || p.sso_region)
+  put('accountId', p.sso_account_id)
+  put('roleName', p.sso_role_name)
+  put('awsRegion', p.region)
+  return out
+}
+
+const BEDROCK_AUTH = ['bearer', 'keys', 'sso'] as const
+const KEY_VARS = ['AWS_BEARER_TOKEN_BEDROCK', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN']
+const ssoReady = (f: SSOFields) => !!(f.startUrl.trim() && f.region.trim() && f.accountId.trim() && f.roleName.trim())
+
+/** A Bedrock account's AWS sign-in, in a few words. */
+const ssoStatusText = (s: SSOView) =>
+  s.status === 'signed-in' ? t('Signed in to AWS') : s.status === 'ended' ? t('AWS sign-in ended — sign in again') : t('Not signed in to AWS yet')
 
 function Field({ label, children, hint }: { label: string; children: any; hint?: any }) {
   return (
@@ -164,10 +354,22 @@ function Field({ label, children, hint }: { label: string; children: any; hint?:
 /** Add or edit an account. */
 function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; onSaved: () => void; onClose: () => void }) {
   const editing = !!account
+  // Set once the account exists (an AWS sign-in saves a new one first).
+  const [savedId, setSavedId] = useState(account?.id || '')
   const [kind, setKind] = useState<Kind>(account?.kind || 'subscription')
   const [name, setName] = useState(account?.name || '')
   const [vals, setVals] = useState<Record<string, string>>({ ...(account?.values || {}) })
-  const [auth, setAuth] = useState<(typeof BEDROCK_AUTH)[number]>(account?.secrets?.AWS_SECRET_ACCESS_KEY || account?.values?.AWS_ACCESS_KEY_ID ? 'keys' : 'bearer')
+  const [auth, setAuth] = useState<(typeof BEDROCK_AUTH)[number]>(
+    account?.sso ? 'sso' : account?.secrets?.AWS_SECRET_ACCESS_KEY || account?.values?.AWS_ACCESS_KEY_ID ? 'keys' : 'bearer',
+  )
+  const [sso, setSSO] = useState<SSOFields>({
+    startUrl: account?.sso?.startUrl || '',
+    region: account?.sso?.region || '',
+    accountId: account?.sso?.accountId || '',
+    roleName: account?.sso?.roleName || '',
+  })
+  const [awsSignIn, setAwsSignIn] = useState('')
+  const [pasted, setPasted] = useState('')
   const [raw, setRaw] = useState(account?.raw || '')
   const [busy, setBusy] = useState(false)
   const [signIn, setSignIn] = useState(false)
@@ -186,7 +388,20 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
   )
   const defaultName = kind === 'bedrock' ? 'Bedrock' : kind === 'apikey' ? 'API key' : kind === 'custom' ? 'Custom' : 'Claude subscription'
 
-  const save = async (extra?: { token?: string }) => {
+  const fillFromConfig = (text: string) => {
+    setPasted(text)
+    const c = parseAWSConfig(text)
+    setSSO((x) => ({
+      startUrl: c.startUrl || x.startUrl,
+      region: c.region || x.region,
+      accountId: c.accountId || x.accountId,
+      roleName: c.roleName || x.roleName,
+    }))
+    if (c.awsRegion && !vals.AWS_REGION) set('AWS_REGION', c.awsRegion)
+  }
+
+  /** Saves the account; then: close the form, or sign in with AWS. */
+  const save = async (extra?: { token?: string; awsSignIn?: boolean }) => {
     setBusy(true)
     try {
       const nm = name.trim() || defaultName
@@ -196,15 +411,21 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
         const values: Record<string, string> = { ...vals }
         const clear: string[] = []
         if (kind === 'bedrock') {
-          const drop = auth === 'bearer' ? ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN'] : ['AWS_BEARER_TOKEN_BEDROCK']
+          const drop = auth === 'bearer' ? KEY_VARS.slice(1) : auth === 'keys' ? KEY_VARS.slice(0, 1) : KEY_VARS
           drop.forEach((k) => {
             delete values[k]
             clear.push(k)
           })
         }
-        const body = { name: nm, kind, values, clear, raw }
-        if (editing) await api('PUT', `/api/me/claude/accounts/${account!.id}`, body)
-        else await api('POST', '/api/me/claude/accounts', body)
+        const body = { name: nm, kind, values, clear, raw, sso: kind === 'bedrock' && auth === 'sso' ? sso : undefined }
+        const r = savedId
+          ? await api<{ id: string }>('PUT', `/api/me/claude/accounts/${savedId}`, body)
+          : await api<{ id: string }>('POST', '/api/me/claude/accounts', body)
+        setSavedId(r.id)
+        if (extra?.awsSignIn) {
+          setAwsSignIn(r.id)
+          return
+        }
       }
       toast(t('Saved — used by your agents from their next start'))
       onSaved()
@@ -217,6 +438,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
 
   if (signIn)
     return <SignInModal accountId={account?.id} name={name.trim() || defaultName} onDone={onSaved} onClose={() => setSignIn(false)} />
+  if (awsSignIn) return <AWSSignInModal accountId={awsSignIn} sso={sso} onDone={onSaved} onClose={() => setAwsSignIn('')} />
 
   return (
     <Modal title={editing ? t('Edit account') : t('Add a Claude account')} onClose={onClose}>
@@ -265,16 +487,64 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
         {kind === 'bedrock' && (
           <>
             <p class="dim small">{t('Runs Claude Code on Amazon Bedrock with your AWS credentials. Billing goes to your AWS account.')}</p>
-            <Field label="AWS region">{input('AWS_REGION', 'us-east-1')}</Field>
+            <Field label="AWS region" hint={auth === 'sso' ? t('Where Claude Code calls Bedrock (the profile’s region).') : undefined}>
+              {input('AWS_REGION', 'us-east-1')}
+            </Field>
             <Segmented
               value={auth}
               onChange={setAuth}
               options={[
                 { value: 'bearer', label: t('Bedrock API key') },
                 { value: 'keys', label: t('Access keys') },
+                { value: 'sso', label: 'AWS SSO' },
               ]}
             />
-            {auth === 'bearer' ? (
+            {auth === 'sso' ? (
+              <>
+                <p class="dim small">
+                  {t('Sign in with AWS IAM Identity Center, as with aws sso login. Collie keeps the sign-in on the server; agents only get short-lived credentials for the account and role below.')}
+                </p>
+                {account?.sso && <p class={cls('small', account.sso.status === 'signed-in' ? 'ok' : 'warn')}>{ssoStatusText(account.sso)}</p>}
+                <details>
+                  <summary class="dim small">{t('Fill in from ~/.aws/config')}</summary>
+                  <textarea
+                    class="input mono env-edit"
+                    rows={6}
+                    spellcheck={false}
+                    value={pasted}
+                    placeholder={'[profile bedrock]\nsso_session = my-sso\nsso_account_id = 123456789012\nsso_role_name = BedrockUser\nregion = us-east-1\n\n[sso-session my-sso]\nsso_start_url = https://…\nsso_region = us-east-1'}
+                    onInput={(e) => fillFromConfig((e.target as HTMLTextAreaElement).value)}
+                  />
+                </details>
+                <Field label={t('SSO start URL')} hint={t('Your AWS access portal (sso_start_url).')}>
+                  <input
+                    class="input mono"
+                    type="url"
+                    value={sso.startUrl}
+                    autocomplete="off"
+                    spellcheck={false}
+                    placeholder="https://my-company.awsapps.com/start"
+                    onInput={(e) => setSSO({ ...sso, startUrl: (e.target as HTMLInputElement).value })}
+                  />
+                </Field>
+                <Field label={t('SSO region')} hint={t('Where your IAM Identity Center is (sso_region).')}>
+                  <input class="input mono" value={sso.region} autocomplete="off" spellcheck={false} placeholder="us-east-1" onInput={(e) => setSSO({ ...sso, region: (e.target as HTMLInputElement).value })} />
+                </Field>
+                <Field label={t('AWS account ID')}>
+                  <input
+                    class="input mono"
+                    inputMode="numeric"
+                    value={sso.accountId}
+                    autocomplete="off"
+                    placeholder="123456789012"
+                    onInput={(e) => setSSO({ ...sso, accountId: (e.target as HTMLInputElement).value })}
+                  />
+                </Field>
+                <Field label={t('Role (permission set)')}>
+                  <input class="input mono" value={sso.roleName} autocomplete="off" spellcheck={false} placeholder="BedrockUser" onInput={(e) => setSSO({ ...sso, roleName: (e.target as HTMLInputElement).value })} />
+                </Field>
+              </>
+            ) : auth === 'bearer' ? (
               <Field label={t('Bedrock API key')}>{input('AWS_BEARER_TOKEN_BEDROCK', '', true)}</Field>
             ) : (
               <>
@@ -316,10 +586,21 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
         <button class="btn" onClick={onClose}>
           {t('Cancel')}
         </button>
-        {kind !== 'subscription' && (
-          <button class="btn primary" disabled={busy} onClick={() => save()}>
-            {busy && <Spinner size={12} />} {t('Save')}
-          </button>
+        {kind === 'bedrock' && auth === 'sso' ? (
+          <>
+            <button class="btn" disabled={busy || !ssoReady(sso)} onClick={() => save()}>
+              {t('Save')}
+            </button>
+            <button class="btn primary" disabled={busy || !ssoReady(sso)} onClick={() => save({ awsSignIn: true })}>
+              {busy && <Spinner size={12} />} {account?.sso?.status === 'signed-in' ? t('Sign in again') : t('Sign in with AWS')}
+            </button>
+          </>
+        ) : (
+          kind !== 'subscription' && (
+            <button class="btn primary" disabled={busy} onClick={() => save()}>
+              {busy && <Spinner size={12} />} {t('Save')}
+            </button>
+          )
         )}
       </div>
     </Modal>
@@ -330,6 +611,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
 export function ClaudeAccountsCard() {
   const [data, setData] = useState<ClaudeAccounts | null>(null)
   const [form, setForm] = useState<ClaudeAccount | 'new' | null>(null)
+  const [awsSignIn, setAwsSignIn] = useState<ClaudeAccount | null>(null)
   const load = () =>
     loadClaudeAccounts()
       .then(setData)
@@ -367,7 +649,14 @@ export function ClaudeAccountsCard() {
               </span>
             )}
             {a.values?.AWS_REGION && <span class="dim small"> · {a.values.AWS_REGION}</span>}
+            {a.sso && a.sso.status === 'signed-in' && <span class="dim small"> · AWS SSO</span>}
+            {a.sso && a.sso.status !== 'signed-in' && <span class="chip warn-chip">{t('Sign-in needed')}</span>}
           </span>
+          {a.sso && a.sso.status !== 'signed-in' && (
+            <button class="btn small primary" onClick={() => setAwsSignIn(a)}>
+              {a.sso.status === 'ended' ? t('Sign in again') : t('Sign in with AWS')}
+            </button>
+          )}
           {data.default !== a.id && (
             <button class="btn small" onClick={act(() => api('PUT', '/api/me/claude/default', { id: a.id }))}>
               {t('Make default')}
@@ -390,7 +679,18 @@ export function ClaudeAccountsCard() {
           <IPlus size={14} /> {t('Add account')}
         </button>
       </div>
-      {form && <AccountForm account={form === 'new' ? undefined : form} onSaved={saved} onClose={() => setForm(null)} />}
+      {form && <AccountForm account={form === 'new' ? undefined : form} onSaved={saved} onClose={saved} />}
+      {awsSignIn && (
+        <AWSSignInModal
+          accountId={awsSignIn.id}
+          sso={awsSignIn.sso}
+          onDone={() => {
+            setAwsSignIn(null)
+            load()
+          }}
+          onClose={() => setAwsSignIn(null)}
+        />
+      )}
     </section>
   )
 }
@@ -427,6 +727,7 @@ export function ProjectClaudeAccount({ projectId }: { projectId: string }) {
           {data.accounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name} — {kindLabel(a.kind)}
+              {a.sso && a.sso.status !== 'signed-in' ? ` (${t('Sign-in needed')})` : ''}
             </option>
           ))}
         </select>

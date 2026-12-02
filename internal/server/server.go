@@ -85,6 +85,7 @@ type Server struct {
 	agentsAvail map[string]bool
 	build       string
 	logins      claudeLogins
+	awsLogins   awsLogins
 	limit       *limiter // public sign-in endpoints, per client address
 	pv          *preview.Proxy
 	upstreams   preview.Upstreams
@@ -131,6 +132,9 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		return ok && !u.Disabled
 	}
 	m.Notify = s.notifySession
+	if b := m.AWSSSO(); b != nil {
+		b.OnEnded = s.notifyAWSSignIn
+	}
 	m.ReportRestart()
 	if sb := m.Sandbox(); sb != nil {
 		sb.OnChange = func() {

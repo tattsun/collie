@@ -3404,6 +3404,22 @@ a.cn-title:hover {
 .chip.ok-chip {
   color: var(--green);
 }
+.chip.warn-chip {
+  color: var(--amber);
+  margin-left: 4px;
+}
+/* The code AWS's sign-in page shows, to compare at a glance. */
+.aws-code {
+  align-self: flex-start;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: var(--elev);
+  border: 1px solid var(--border);
+  user-select: all;
+}
 .card h3 {
   margin: 0;
   font-size: 14px;

@@ -101,3 +101,39 @@ func TestClaudeSelfStartedTurn(t *testing.T) {
 		t.Fatalf("statuses = %v", s.statuses)
 	}
 }
+
+// timelineSink keeps what the driver puts on the timeline.
+type timelineSink struct {
+	taskSink
+	items []*model.Item
+}
+
+func (s *timelineSink) Put(it *model.Item) { s.items = append(s.items, it); s.taskSink.Put(it) }
+
+// A turn that failed because of the account (an AWS sign-in that ended)
+// shows Collie's notice, not the agent's raw error.
+func TestAccountNoticeOnFailedTurn(t *testing.T) {
+	s := &timelineSink{}
+	note := ""
+	c := NewClaude(Config{AccountNotice: func() string { return note }, Wrap: func(a []string, _ string) ([]string, func(string)) { return a, nil }}, s)
+	c.noPlan = true
+	fail := `{"type":"result","subtype":"success","is_error":true,"result":"API Error: Could not load credentials from any providers"}`
+	c.onLine([]byte(fail))
+	if r := s.items[len(s.items)-1]; r.Kind != model.KindResult || r.Text == "" || len(s.notices) != 0 {
+		t.Fatalf("account fine: %+v %v", r, s.notices)
+	}
+	note = "Sign in again under Account → Agent accounts."
+	s.items = nil
+	c.onLine([]byte(fail))
+	if len(s.items) != 2 || s.items[0].Kind != model.KindResult || s.items[0].Text != "" || !s.items[0].Result.IsError ||
+		s.items[1].Kind != model.KindNotice || s.items[1].Text != note {
+		t.Fatalf("items: %+v %+v", s.items[0], s.items)
+	}
+	// A turn that went fine doesn't ask.
+	asked := false
+	c.cfg.AccountNotice = func() string { asked = true; return note }
+	c.onLine([]byte(`{"type":"result","subtype":"success","is_error":false,"result":"ok"}`))
+	if asked {
+		t.Fatal("asked on success")
+	}
+}

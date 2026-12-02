@@ -126,6 +126,7 @@ export function NetworkSettings({ p, manager, active }: { p: Project; manager: b
           <details class="small dim">
             <summary>{t('Always allowed: the agents’ own services')}</summary>
             <span class="mono">{(sb.netAgents || []).join('  ')}</span>
+            <p>{t('Also Amazon Bedrock (bedrock-runtime and bedrock in the account’s region) for members whose Claude account uses it.')}</p>
           </details>
         </>
       )}

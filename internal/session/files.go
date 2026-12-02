@@ -77,10 +77,22 @@ func cleanFileName(name string) string {
 
 // SaveFile stores a file the user attached (up to MaxFile bytes).
 func (m *Manager) SaveFile(name string, r io.Reader) (model.File, error) {
+	return m.SaveFileBy("", name, r)
+}
+
+// SaveFileBy is SaveFile for user uid, the only one who may fetch it until
+// it is sent in a session (see FileVisible).
+func (m *Manager) SaveFileBy(uid, name string, r io.Reader) (model.File, error) {
 	f := model.File{ID: model.NewID() + model.NewID(), Name: cleanFileName(name)}
 	dir := filepath.Join(m.st.FilesDir(), f.ID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return f, err
+	}
+	if uid != "" {
+		if err := os.WriteFile(filepath.Join(dir, ownerName), []byte(uid), 0o600); err != nil {
+			_ = os.RemoveAll(dir)
+			return f, err
+		}
 	}
 	out, err := os.OpenFile(filepath.Join(dir, f.Name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err == nil {

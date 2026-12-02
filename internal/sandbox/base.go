@@ -82,16 +82,10 @@ func (m *Manager) prepareBase(ctx context.Context, dir string, w io.Writer) (str
 }
 
 // stream runs podman in dir with its output going to w. Builds' RUN steps
-// get the agents' network (see buildEnv).
+// get the agents' network (see buildArgs).
 func (m *Manager) stream(ctx context.Context, dir string, w io.Writer, args ...string) error {
-	conf, err := os.MkdirTemp("", "collie-build-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(conf)
-	cmd := exec.CommandContext(ctx, m.cfg.Podman, append(append([]string(nil), m.global...), args...)...)
+	cmd := exec.CommandContext(ctx, m.cfg.Podman, append(append([]string(nil), m.global...), buildArgs(args)...)...)
 	cmd.Dir = dir
-	cmd.Env = buildEnv(conf)
 	cmd.Stdout, cmd.Stderr = w, w
 	// Out of time: let podman stop its build and clean up first.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }

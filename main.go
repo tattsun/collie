@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/backup"
@@ -36,6 +37,7 @@ import (
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/healthcheck"
 	"github.com/tattsun/collie/internal/mountguard"
+	"github.com/tattsun/collie/internal/netprobe"
 	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
@@ -102,6 +104,11 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "port-bridge" {
 		os.Exit(portBridge(os.Args[2:]))
 	}
+	// Run by Collie in a throwaway container with the agents' network: is
+	// the server's firewall there? (sandbox.CheckFirewall)
+	if len(os.Args) > 1 && os.Args[1] == "net-probe" {
+		os.Exit(netprobe.Main(os.Args[2:], os.Stdout))
+	}
 	// Run by Collie inside an isolated project's container: the git
 	// operations Collie needs on the project's files (gitutil.Helper).
 	if len(os.Args) == 2 && os.Args[1] == "git-helper" {
@@ -145,6 +152,7 @@ func main() {
 	previewCount := flag.Int("preview-ports", envInt("COLLIE_PREVIEW_PORTS", 4), "how many preview ports, in a row from --preview-addr's: a browser can have one preview open on each")
 	cfTeam := flag.String("cf-access-team-domain", os.Getenv("COLLIE_CF_ACCESS_TEAM_DOMAIN"), "behind Cloudflare Access: your team domain (<team>.cloudflareaccess.com); every request, previews included, must then carry a valid Access token for --cf-access-aud")
 	cfAUD := flag.String("cf-access-aud", os.Getenv("COLLIE_CF_ACCESS_AUD"), "behind Cloudflare Access: the Application Audience (AUD) tag of the Access application in front of Collie (several separated by commas)")
+	firewallCheck := flag.String("firewall-check", os.Getenv("COLLIE_FIREWALL_CHECK"), "check hourly that the firewall from deploy/setup-host.sh keeps agents off the instance metadata, LAN, tailnet and this server: \"enforce\" (isolated projects don't start while an agent could get through), \"warn\" (only tell admins) or \"off\" (default: enforce; warn with --no-auth)")
 	flag.Usage = usage
 	flag.Parse()
 	if *showVersion {
@@ -165,6 +173,16 @@ func main() {
 		if *domain != "" || !loopbackAddr(*addr) {
 			log.Fatalf("--no-auth is only for development on this machine: use --addr 127.0.0.1:PORT (and no --domain)")
 		}
+	}
+	switch *firewallCheck {
+	case "":
+		*firewallCheck = server.FirewallEnforce
+		if *noAuth {
+			*firewallCheck = server.FirewallWarn
+		}
+	case server.FirewallEnforce, server.FirewallWarn, server.FirewallOff:
+	default:
+		log.Fatalf("--firewall-check: enforce, warn or off")
 	}
 	pv, err := previewSetup(*addr, *domain, *publicURL, *previewAddr, *previewURL, *previewCount, *noAuth)
 	if err != nil {
@@ -232,6 +250,10 @@ func main() {
 	users, err := auth.Open(*dataDir)
 	if err != nil {
 		log.Fatalf("users: %v", err)
+	}
+	auditLog, err := audit.Open(*dataDir)
+	if err != nil {
+		log.Fatalf("audit log: %v", err)
 	}
 	owner, err := users.EnsureBootstrapAdmin(os.Getenv("USER"))
 	if err != nil {
@@ -332,8 +354,10 @@ func main() {
 	}
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: web.FS(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
-		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk})
+		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog})
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
+	// Before serving: every request reads the firewall check's state.
+	srv.StartFirewallCheck(*firewallCheck)
 	if web.FS() == nil {
 		log.Printf("warning: web UI is not built (run `mise run build`); only the API is available")
 	}
@@ -394,6 +418,12 @@ func main() {
 		}
 	}
 	log.Printf("projects root: %s · data: %s", absRoot, *dataDir)
+	if certs == nil && !loopbackAddr(*addr) && !strings.HasPrefix(*publicURL, "https://") {
+		// Fine for trying Collie out on your own network; for a team, keep
+		// it off the network and put HTTPS in front (docs/setup.md).
+		log.Printf("note: serving plain HTTP on %s, reachable from the network. For people other than you, use --domain, "+
+			"or --addr 127.0.0.1:PORT (or your tailnet address) behind tailscale serve or your reverse proxy, and keep that port closed", ln.Addr())
+	}
 	if access != nil {
 		log.Printf("only requests through Cloudflare Access are served (team %s, application %s)",
 			strings.TrimPrefix(access.Issuer(), "https://"), strings.Join(access.Audiences(), ", "))
@@ -927,10 +957,14 @@ func subcommand(name string, args []string) int {
 			fmt.Fprintln(os.Stderr, "no users yet: start the server first")
 			return 1
 		}
-		secret, err := users.CreateInvite(auth.Invite{UserID: target.ID, Note: "cli recovery"}, auth.LinkTTL)
+		secret, err := users.CreateInvite(auth.Invite{UserID: target.ID, Note: "cli recovery", Kind: auth.KindServer}, auth.LinkTTL)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
+		}
+		if al, err := audit.Open(*dataDir); err == nil {
+			al.Record(audit.Entry{Action: audit.RecoveryLink, Scope: audit.ScopeUsers, User: target.ID, UserName: target.Name,
+				Via: "cli", ActorName: os.Getenv("USER")})
 		}
 		_, origin := users.RP()
 		if origin == "" {

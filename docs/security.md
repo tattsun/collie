@@ -9,7 +9,7 @@ Collie exists to run commands on your server from a browser, so whoever signs in
 - Once the first passkey exists, only passkeys sign anyone in. Passkeys can't be phished: a look-alike site can't use them.
 - Before that, only the setup token does. Being on your tailnet or LAN, or anything a proxy adds to a request, never signs anyone in.
 - Sign-in attempts, invite and recovery links and the setup token are rate limited per client address, and failed attempts get slower. Each failure is logged as `auth: failed …` with the address, for tools like fail2ban.
-- Over HTTPS, pages on other ports of Collie's host name can't overwrite or shadow its sign-in cookie, and a request that carries the sign-ins of two sessions signs nobody in. So a page can sign you out, but never into someone else's account.
+- Over HTTPS, only Collie's `__Host-` sign-in cookie counts. Pages on other ports of Collie's host name can't overwrite or shadow it, and a sign-in cookie they set under the plain name is ignored, also once yours has expired. A sign-in made over HTTPS is never accepted under the plain name, not even over plain HTTP. A request that carries the sign-ins of two sessions signs nobody in. So a page can sign you out, but never into someone else's account.
 - Behind Cloudflare Access ([Behind Cloudflare Tunnel and Access](cloudflare.md)), Collie also checks the Access token on every request, previews and WebSockets included, and refuses those without a valid one for your Access application. Open connections end when their token expires. The token signs nobody in to Collie.
 - `--no-auth` is for development on the server itself. Collie refuses to start with it on anything but a loopback address, and then answers only requests to `localhost` made on that machine, not ones that came through a proxy from elsewhere or from a web page that points its own name at `127.0.0.1`.
 
@@ -22,18 +22,32 @@ These need a passkey check from the last 15 minutes. Signing in counts. If yours
 - adding or removing group members and changing their roles (leaving a group yourself needs no check)
 - the global skills, MCP, plugins and environment, the plugins of a group or a group project, a project's secrets, and the agent images, which reach everyone's agents
 - creating and removing Collie's GitHub App
+- your own environment, skills & MCP (including `claude/settings.json`, whose hooks run commands), plugins and Claude accounts, which reach all of your agents
 - registering an existing server folder and running a project's agents on the host (on a server without Podman, that is every new project)
 - turning on **Allow containers inside** for a project
+- server settings in Admin, such as who can create groups
 
-So someone using a stolen or left-open session can't lock you out, let themselves back in later, or reach beyond your own projects through these. They can still do everything else you can do until that session is signed out, including schedules that keep running your agents afterwards: check **Schedules** after signing out a device you don't trust.
+So someone using a stolen or left-open session can't lock you out, let themselves back in later, leave behind something that keeps running with your accounts after that session is signed out, or reach beyond your own projects through these. They can still do everything else you can do until that session is signed out, including schedules that keep running your agents afterwards. After signing out a device you don't trust, check Account → **Recent changes to your account** and **Schedules**.
+
+Your last passkey can't be removed: add another one first. Without one you couldn't sign in again, and the devices still signed in could make these changes without any check.
 
 When someone loses admin rights, is removed from a group or is disabled, Collie ends their terminals, agents and containers for what they lost right away, and their Home stops seeing those projects. The same goes for `collie disable` run on the server, within a few seconds.
 
 ## Signed-in devices
 
-Account → **Signed-in devices** lists each device with the address it was last used from. Sign out anything you don't recognize, and check your passkeys. A sign-in lasts 30 days from its last use.
+Account → **Signed-in devices** lists each device with the address it was last used from. Sign out anything you don't recognize, and check your passkeys. A sign-in stays valid while you use it: it ends after 30 days without use.
+
+Account → **Recent changes to your account** lists what changed in the last 7 days that keeps working after a device is signed out: passkeys, links that add one, your environment, skills & MCP, plugins, Claude accounts and schedules, each with the device and address it came from. Undo anything you didn't do there, and sign out the device it came from.
 
 Invite links work for 7 days and device or recovery links for 30 minutes, for anyone who has them, until they are used. Revoke the ones you no longer need in Admin → Users.
+
+## Passkey recovery links
+
+A recovery link adds a passkey to someone's account, so whoever opens it can sign in as them. An admin makes one in Admin → Users for someone who lost their passkeys.
+
+- When the server has another admin besides the one asking and the person it is for, that admin has to approve it in Admin → Users, and gets the link. Only someone who has been an admin for a day can approve, so a fresh admin account made for the purpose can't. With no such admin, a member's link is made at once, but an admin's link can only be made on the server with `collie link --user NAME`, so one of two admins can't take over the other. Taking someone's admin rights away first doesn't help: for 7 days after an admin is demoted, links for them, and links that would need them to approve, are made on the server too.
+- The person it is for gets a notification when the link is made and when it is used, and a notice in Collie until they confirm the passkey is theirs. In their Account, the passkey stays marked with who made and approved the link. Each step is in the audit log.
+- Admins can still reach everything on the server through a host-run project, whose agents run as the `collie` user and can read Collie's data. These rules keep a recovery link from being a quiet way in, and the audit log shows who made projects host-run.
 
 ## Who can see what
 
@@ -46,7 +60,9 @@ Invite links work for 7 days and device or recovery links for 30 minutes, for an
 - Project secrets reach every member's agents, so they can't set what decides an agent's account, where its traffic goes or what it runs: `ANTHROPIC_*`, `CLAUDE_*`, `OPENAI_*`, `CODEX_*`, proxies (`*_PROXY`, `NO_PROXY`, in any case), certificates (`SSL_CERT_*`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GIT_SSL_*`), code loaded on the side (`NODE_OPTIONS`, `NODE_PATH`, `LD_*`, `BASH_ENV`, `ENV`, `PROMPT_COMMAND`, `PATH`, `HOME`, `SHELL`, `XDG_CONFIG_HOME`) and git's and gh's ssh, askpass and configuration (`GIT_SSH*`, `GIT_ASKPASS`, `SSH_ASKPASS*`, `GIT_CONFIG*`, `GIT_EXEC_PATH`, `GIT_PROXY_COMMAND`, `GH_CONFIG_DIR`). Saving them is refused. A file from an older version that has them still works, without them, and the project's owners are told. Each member's own Claude account comes after the project's secrets, and a member on Bedrock doesn't get the project's `AWS_*`, so their AWS settings decide where Claude's requests go. Changing project secrets takes a fresh passkey check, and every member sees their names.
 - What agents write into a session's timeline (their messages, tool calls and output, approvals, the output of background commands) is masked before Collie keeps it or shows it to anyone, Home included: the values of the session starter's env files for that project and their GitHub connection's token, and anything shaped like a GitHub, Anthropic, OpenAI project, Slack or AWS key, an `Authorization` or `Bearer` header, or a private key. Values under 12 characters and plain ones (`true`, a region, a path, a word) are left alone, so output stays readable. Older timelines are masked the next time they're opened. Your own messages are kept as you wrote them.
 - Answers to Codex's secret questions reach the agent but are shown and kept as "(hidden)".
+- Images and files in a conversation can be opened only by people who can see that conversation, and before they are sent, only by whoever attached them. Someone who leaves a group loses them along with its conversations.
 - Plugins turned on for a group or a project, or in the repository's `.claude/settings.json`, run in every member's container with that member's accounts and tokens, just like hooks in the repository's `.claude/`. Add only plugins from sources you trust.
+- A group's owners add anyone to it and decide its plugins, and the repositories of its projects decide their hooks, so whoever owns a group can run code with every member's accounts. Make only people you trust owners. Anyone can create a group unless an admin turns on Admin → Users → **Only admins can create groups**.
 
 ## What agents can reach
 
@@ -72,6 +88,19 @@ This assumes the configuration from the [setup guide](setup.md): a dedicated `co
 - Only the project's owner can change its network setting (for a group project, the group's owners). Members and agents can't loosen it.
 - Containers that agents start inside a project's container (**Allow containers inside**) go out through the same firewall, so they can't reach your LAN, your tailnet, this server or a cloud's metadata address (`169.254.169.254`) either. On an allowlist they have no network of their own, and only Collie's proxy, with the project's list, if they share the container's network.
 - Collie doesn't create such containers when they would mount the agent's home (its Claude and Codex logins, history and settings), Collie's tool socket, the profile Collie shares with the agent, the project's GitHub token or `/proc` (where the agents' environments are), nor a folder that holds any of them, also through a link or a volume. A compose file can't hand these to an image that way.
+
+- Agents look up names only through the resolvers in use: the one containers are given (this server's upstream resolver, never Tailscale's MagicDNS) and this server's own. Containers get no search domain from the server. So they can't look up your tailnet's names or reach DNS servers on your network. On EC2, the VPC's resolver also answers for the private Route 53 zones of that VPC: run `setup-host.sh --dns 1.1.1.1` (or another public resolver) if agents shouldn't see those names. Where Tailscale writes `/etc/resolv.conf` itself (no systemd-resolved), Collie needs MagicDNS too, so agents can still query it directly.
+- Agent images are built on the same network as agents, behind the same firewall.
+
+## Firewall check
+
+Keeping agents off the cloud's instance metadata, your LAN, your tailnet and this server rests on the firewall `setup-host.sh` installs. Collie checks that it is there when it starts and every hour: from a throwaway container on the agents' network, it tries those places and expects to be turned away.
+
+- If an agent could get through, admins see a warning at the top of Collie and get a notification, and isolated projects don't start until the check passes. On EC2 the metadata service hands out the instance role's credentials to whatever reaches it. Collie started with `--firewall-check warn` only warns.
+- If nothing got through but the firewall couldn't be confirmed (an attempt wasn't turned away, `collie-firewall.service` isn't running, the rules are from an older `setup-host.sh`, or containers have no resolver of their own), admins see the warning and projects keep running.
+- If the check itself fails, or Collie restarts, what the last check found stays in force until the next one is done.
+- To fix it, run `sudo ./deploy/setup-host.sh` again with the options you used before, then tap **Check again** in the warning.
+- On EC2, also run Collie's server without an IAM instance role, or turn the instance metadata service off (`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`). Requiring IMDSv2 with a hop limit of 1 doesn't keep agents away: their connections leave the server from a process on the host.
 
 ## GitHub
 
@@ -130,6 +159,13 @@ For a Bedrock account that signs in with AWS SSO (see [Amazon Bedrock with AWS S
 - Each release also pins the base of the agent image (Ubuntu packages, Podman, mise) by digest, so the image registry can't hand servers a different one. The agents on top (Claude Code, Codex, the Playwright MCP server) are installed from npm when the image is built on the server.
 - Only admins can install updates. Home agents can't.
 - The [quick install](setup.md#quick-install) checks the release's signature the same way before it installs Collie, and runs the setup scripts of that release's tag (the repository's rules keep version tags from being moved). The installer itself isn't signed: it is whatever is on `main`, as with a clone of the repository. A change there reaches new installs, not servers that are already running.
+
+## Audit log
+
+Collie records who did what in `audit/audit.jsonl` under its data folder (`~/.collie`): sign-ins, failed sign-ins and sign-outs, passkeys, invitations and recovery links, users' admin rights, groups and their members, changes to environments, skills & MCP, plugins and Claude accounts, schedules, and the firewall check. Each entry has who did it, from which device and address, and when. It names keys, files and plugins, never their values, what was said in a session or a session's title.
+
+- Only the `collie` user can read the file. Collie appends to it and keeps about 80 MB, the oldest part going first. Nobody can flood it to push older entries out: each person (and failed sign-ins, all together) gets a share a minute, past which entries are only counted, and a later entry says how many were left out. No entry is longer than a few KB, whatever was sent.
+- Everyone sees their own recent security changes in Account (above). An admin who manages a group they don't own, or makes themselves its owner, shows up as such.
 
 ## Other things worth knowing
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/sandbox"
@@ -67,7 +70,7 @@ func (s *Server) authRoutes() {
 	mx.HandleFunc("DELETE /api/admin/users/{id}", s.deleteUser)
 	mx.HandleFunc("GET /api/admin/users/{id}/offboarding", s.offboardingPreview)
 	mx.HandleFunc("POST /api/admin/users/{id}/transfer", s.transferUser)
-	mx.HandleFunc("POST /api/admin/users/{id}/link", s.userDeviceLink)
+	s.recoveryRoutes() // (the user's recovery link too)
 	mx.HandleFunc("POST /api/admin/containers/kill", s.killContainer)
 	mx.HandleFunc("GET /api/shared/env", s.getSharedEnv)
 	mx.HandleFunc("PUT /api/shared/env", s.putSharedEnv)
@@ -163,13 +166,17 @@ func (s *Server) loginFinish(w http.ResponseWriter, r *http.Request) {
 // startSession signs u in on this device (after a passkey check).
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u auth.User) bool {
 	ip := clientIP(r)
-	secret, err := s.users.NewSession(u.ID, shortAgent(r), ip)
+	secret, err := s.users.NewSignIn(u.ID, shortAgent(r), ip, s.secureCookies(r))
 	if err != nil {
 		httpError(w, 500, err.Error())
 		return false
 	}
 	s.setSessionCookie(w, r, secret)
 	log.Printf("auth: %s signed in from %s (%s)", u.Name, ip, shortAgent(r))
+	if _, x, ok := s.users.LookupSession(secret); ok {
+		s.opt.Audit.Record(audit.Entry{Action: audit.SignIn, Scope: audit.ScopeUsers, Actor: u.ID, ActorName: u.Name,
+			IP: ip, Device: x.ID(), Agent: x.Agent})
+	}
 	return true
 }
 
@@ -213,9 +220,13 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	// behind it.
 	cs := append(r.CookiesNamed(hostSessionCookie), r.CookiesNamed(sessionCookie)...)
 	for _, c := range cs {
-		if _, x, ok := s.users.SessionUser(c.Value, ""); ok {
+		if u, x, ok := s.users.LookupSession(c.Value); ok {
 			s.users.DeleteSession(x.Hash)
 			s.m.Hub().KillSession("", x.Hash)
+			if c.Name == hostSessionCookie || !x.HostCookie {
+				s.opt.Audit.Record(audit.Entry{Action: audit.SignOut, Scope: audit.ScopeUsers, Actor: u.ID, ActorName: u.Name,
+					IP: clientIP(r), Device: x.ID(), Agent: x.Agent})
+			}
 		}
 	}
 	s.clearSessionCookies(w, r)
@@ -358,7 +369,9 @@ func (s *Server) inviteFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := inv.UserID
+	via := inv.LinkKind()
 	if c.NewUser {
+		via = "invite"
 		u, err := s.users.CreateUserWithHandle(c.User.Name, c.User.DisplayName, inv.Admin, c.User.Handle)
 		if err != nil {
 			httpError(w, 400, err.Error())
@@ -370,12 +383,30 @@ func (s *Server) inviteFinish(w http.ResponseWriter, r *http.Request) {
 		}
 		s.joinInviteGroups(u, inv)
 	}
-	if err := s.users.AddPasskey(uid, *cred, c.Name); err != nil {
+	origin := inv.PasskeyOrigin()
+	if err := s.users.AddPasskeyFrom(uid, *cred, c.Name, origin); err != nil {
 		httpError(w, 500, err.Error())
 		return
 	}
 	_ = s.users.SetRP(c.RP.ID, c.RP.Origin)
 	u, _ := s.users.User(uid)
+	e := audit.Entry{Action: audit.PasskeyAdd, Scope: audit.ScopeUsers, Actor: u.ID, ActorName: u.Name, IP: clientIP(r),
+		Agent: shortAgent(r), Target: "passkey:" + credID(cred), Detail: map[string]any{"name": c.Name, "via": via}}
+	if origin.By != "" {
+		e.Detail["by"] = s.userName(origin.By)
+	}
+	if origin.Approved != "" {
+		e.Detail["approvedBy"] = s.userName(origin.Approved)
+	}
+	if c.NewUser {
+		e.Action, e.Detail = audit.InviteUse, map[string]any{"admin": inv.Admin, "invitedBy": s.userName(inv.CreatedBy)}
+	}
+	s.opt.Audit.Record(e)
+	if origin.Via != "" {
+		// The account's owner hears of it on every device they have.
+		s.pushUser(uid, "recovery-used")
+		s.pushSecurity()
+	}
 	if !s.startSession(w, r, u) {
 		return
 	}
@@ -391,6 +422,7 @@ func (s *Server) joinInviteGroups(u auth.User, inv auth.Invite) {
 		}
 	}
 }
+func credID(c *webauthn.Credential) string { return base64.RawURLEncoding.EncodeToString(c.ID) }
 
 // ---- the signed-in user ----
 
@@ -402,10 +434,15 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		Name      string `json:"name"`
 		CreatedAt int64  `json:"createdAt"`
 		LastUsed  int64  `json:"lastUsed,omitempty"`
+		// How it was added, if not by the user: via a recovery link (by an
+		// admin, approved by another) or a link made on the server.
+		Via      string `json:"via,omitempty"`
+		By       string `json:"by,omitempty"`
+		Approved string `json:"approved,omitempty"`
 	}
 	pks := []pk{}
 	for _, p := range u.Passkeys {
-		pks = append(pks, pk{p.ID, p.Name, p.CreatedAt, p.LastUsed})
+		pks = append(pks, pk{p.ID, p.Name, p.CreatedAt, p.LastUsed, p.Via, s.userName(p.By), s.userName(p.Approved)})
 	}
 	sessions := []map[string]any{}
 	for _, x := range s.users.Sessions(u.ID) {
@@ -484,6 +521,8 @@ func (s *Server) addPasskeyFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.users.SetRP(c.RP.ID, c.RP.Origin)
+	s.record(r, audit.Entry{Action: audit.PasskeyAdd, Scope: audit.ScopeUsers, Target: "passkey:" + credID(cred),
+		Detail: map[string]any{"name": c.Name, "via": "account"}})
 	// The setup token stops working now: move to a passkey session.
 	if legacy, _ := r.Context().Value(legacyKey).(bool); legacy && !s.opt.NoAuth {
 		if !s.startSession(w, r, u) {
@@ -512,10 +551,20 @@ func (s *Server) deletePasskey(w http.ResponseWriter, r *http.Request) {
 	if !s.verified(w, r) {
 		return
 	}
-	if err := s.users.RemovePasskey(current(r).ID, r.PathValue("id")); err != nil {
+	u := current(r)
+	name := ""
+	for _, p := range u.Passkeys {
+		if p.ID == r.PathValue("id") {
+			name = p.Name
+		}
+	}
+	if err := s.users.RemovePasskey(u.ID, r.PathValue("id")); err != nil {
 		fail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.PasskeyRemove, Scope: audit.ScopeUsers, Target: "passkey:" + r.PathValue("id"),
+		Detail: map[string]any{"name": name}})
+	s.pushSecurity()
 	ok(w)
 }
 
@@ -524,11 +573,12 @@ func (s *Server) myDeviceLink(w http.ResponseWriter, r *http.Request) {
 	if !s.verified(w, r) {
 		return
 	}
-	secret, err := s.users.CreateInvite(auth.Invite{UserID: current(r).ID, CreatedBy: current(r).ID, Note: "device"}, auth.LinkTTL)
+	secret, err := s.users.CreateInvite(auth.Invite{UserID: current(r).ID, CreatedBy: current(r).ID, Kind: auth.KindDevice, Note: "device"}, auth.LinkTTL)
 	if err != nil {
 		fail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.DeviceLink, Scope: audit.ScopeUsers})
 	writeJSON(w, map[string]any{"url": s.inviteURL(r, secret), "expiresIn": int(auth.LinkTTL.Seconds())})
 }
 
@@ -552,18 +602,27 @@ func (s *Server) signoutOthers(w http.ResponseWriter, r *http.Request) {
 			c.Kill()
 		}
 	})
+	s.record(r, audit.Entry{Action: audit.SignOutOthers, Scope: audit.ScopeUsers})
 	ok(w)
 }
 
 // signoutDevice signs one of your devices out.
 func (s *Server) signoutDevice(w http.ResponseWriter, r *http.Request) {
 	u := current(r)
+	var gone auth.Session
+	for _, x := range s.users.Sessions(u.ID) {
+		if x.ID() == r.PathValue("id") {
+			gone = x
+		}
+	}
 	h, err := s.users.DeleteUserSession(u.ID, r.PathValue("id"))
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	s.m.Hub().KillSession("", h)
+	s.record(r, audit.Entry{Action: audit.SignOutDevice, Scope: audit.ScopeUsers,
+		Detail: map[string]any{"device": gone.ID(), "agent": gone.Agent, "ip": gone.LastIP}})
 	ok(w)
 }
 
@@ -576,7 +635,14 @@ func (s *Server) getMyEnv(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"env": env})
 }
 
+// putMyEnv needs a recent passkey check: the environment reaches every
+// one of the user's agents, and would keep working for whoever set it
+// after their device is signed out (a token of theirs, a proxy for the
+// agents' traffic).
 func (s *Server) putMyEnv(w http.ResponseWriter, r *http.Request) {
+	if !s.verified(w, r) {
+		return
+	}
 	var req struct {
 		Env string `json:"env"`
 	}
@@ -589,6 +655,7 @@ func (s *Server) putMyEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushClaudeMissing(current(r).ID)
+	s.record(r, audit.Entry{Action: audit.EnvPersonal, Scope: audit.ScopePersonal, Detail: map[string]any{"keys": envKeys(req.Env)}})
 	ok(w)
 }
 
@@ -642,14 +709,26 @@ func (s *Server) profileRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"content": content})
 }
 
-// globalChange gates edits that reach every user's agents.
-func (s *Server) globalChange(w http.ResponseWriter, r *http.Request) bool {
-	return r.PathValue("scope") != "global" || s.verified(w, r)
+// profileEntry is the audit entry for a change to a profile's file.
+func profileEntry(r *http.Request, deleted bool) audit.Entry {
+	e := audit.Entry{Action: audit.SettingsPersonal, Scope: audit.ScopePersonal,
+		Detail: map[string]any{"path": r.URL.Query().Get("path")}}
+	if r.PathValue("scope") == "global" {
+		e.Action, e.Scope = audit.SettingsGlobal, audit.ScopeSystem
+	}
+	if deleted {
+		e.Detail["deleted"] = true
+	}
+	return e
 }
 
+// profileWrite and profileDelete need a recent passkey check: the global
+// profile reaches every user's agents, and a personal one (settings.json's
+// hooks and env, MCP servers) runs commands in all of the user's
+// containers, also after the device that set it is signed out.
 func (s *Server) profileWrite(w http.ResponseWriter, r *http.Request) {
 	dir, found := s.profileDir(w, r)
-	if !found || !s.globalChange(w, r) {
+	if !found || !s.verified(w, r) {
 		return
 	}
 	var req struct {
@@ -664,12 +743,13 @@ func (s *Server) profileWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.claudeMissingSoon() // settings.json may give Claude Code its key (apiKeyHelper)
+	s.record(r, profileEntry(r, false))
 	ok(w)
 }
 
 func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	dir, found := s.profileDir(w, r)
-	if !found || !s.globalChange(w, r) {
+	if !found || !s.verified(w, r) {
 		return
 	}
 	if err := sandbox.DeleteProfilePath(dir, r.URL.Query().Get("path")); err != nil {
@@ -677,6 +757,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.claudeMissingSoon()
+	s.record(r, profileEntry(r, true))
 	ok(w)
 }
 
@@ -687,7 +768,24 @@ func (s *Server) canManageGroup(r *http.Request, gid string) bool {
 	return u.Admin || s.users.Role(gid, u.ID) == auth.RoleOwner
 }
 
+// asAdmin reports whether a change to a group is made by an admin who is
+// not one of its owners (admins can manage every group, even make
+// themselves its owner): the audit log says so.
+func (s *Server) asAdmin(r *http.Request, gid string) bool {
+	u := current(r)
+	return u.Admin && s.users.Role(gid, u.ID) != auth.RoleOwner
+}
+
+// canCreateGroups: anyone, unless admins have kept that to themselves.
+func (s *Server) canCreateGroups(u auth.User) bool {
+	return u.Admin || !s.users.Settings().AdminGroups
+}
+
 func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
+	if !s.canCreateGroups(current(r)) {
+		httpError(w, http.StatusForbidden, "only admins can create groups on this server")
+		return
+	}
 	var req struct {
 		Name string `json:"name"`
 	}
@@ -700,6 +798,7 @@ func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.record(r, s.groupEntry(g.ID, audit.Entry{Action: audit.GroupCreate}))
 	writeJSON(w, groupInfo{ID: g.ID, Name: g.Name, Members: g.Members, MyRole: auth.RoleOwner})
 }
 
@@ -732,10 +831,16 @@ func (s *Server) setMember(w http.ResponseWriter, r *http.Request) {
 	if req.Role == "" {
 		req.Role = auth.RoleMember
 	}
+	byAdmin := s.asAdmin(r, gid)
 	if err := s.users.SetMember(gid, u.ID, req.Role); err != nil {
 		fail(w, err)
 		return
 	}
+	e := s.groupEntry(gid, s.userEntry(u.ID, audit.Entry{Action: audit.GroupMember, Detail: map[string]any{"role": req.Role}}))
+	if byAdmin {
+		e.Detail["asAdmin"] = true
+	}
+	s.record(r, e)
 	ok(w)
 }
 
@@ -749,10 +854,19 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 	if uid != me.ID && !s.verified(w, r) {
 		return
 	}
+	byAdmin := uid != me.ID && s.asAdmin(r, gid)
 	if err := s.users.SetMember(gid, uid, ""); err != nil {
 		fail(w, err)
 		return
 	}
+	e := s.groupEntry(gid, s.userEntry(uid, audit.Entry{Action: audit.GroupMemberRemove, Detail: map[string]any{}}))
+	if uid == me.ID {
+		e.Detail["left"] = true
+	}
+	if byAdmin {
+		e.Detail["asAdmin"] = true
+	}
+	s.record(r, e)
 	ok(w)
 }
 
@@ -766,10 +880,15 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "delete or move the group's projects first")
 		return
 	}
+	e := s.groupEntry(gid, audit.Entry{Action: audit.GroupDelete, Detail: map[string]any{}})
+	if s.asAdmin(r, gid) {
+		e.Detail["asAdmin"] = true
+	}
 	if err := s.users.DeleteGroup(gid); err != nil {
 		fail(w, err)
 		return
 	}
+	s.record(r, e)
 	if sb := s.m.Sandbox(); sb != nil {
 		sb.RemoveGroup(gid)
 	}
@@ -820,7 +939,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, map[string]any{"users": users, "invites": invites, "containers": containers, "groups": s.groupsFor(current(r)),
-		"sandbox": s.sandboxStatus(true)})
+		"sandbox": s.sandboxStatus(true), "settings": s.users.Settings()})
 }
 
 func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
@@ -944,19 +1063,6 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 	ops.Emit(ops.Event{Kind: "user.deleted", Actor: current(r).ID, Text: "Deleted " + u.Name,
 		Attrs: map[string]any{"user": u.Name, "user_id": uid}})
 	ok(w)
-}
-
-// userDeviceLink lets an admin help a user who lost their passkeys.
-func (s *Server) userDeviceLink(w http.ResponseWriter, r *http.Request) {
-	if !requireAdmin(w, r) || !s.verified(w, r) {
-		return
-	}
-	secret, err := s.users.CreateInvite(auth.Invite{UserID: r.PathValue("id"), CreatedBy: current(r).ID, Note: "recovery"}, auth.LinkTTL)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, map[string]any{"url": s.inviteURL(r, secret), "expiresIn": int(auth.LinkTTL.Seconds())})
 }
 
 func (s *Server) killContainer(w http.ResponseWriter, r *http.Request) {

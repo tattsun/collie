@@ -69,7 +69,7 @@ Admins get a banner in Collie and a notification on their devices when:
 - a process in a container was killed for lack of memory;
 - a health check fails.
 
-`/healthz` answers `ok` (200) or `not ok` (503), without sign-in, for an uptime monitor. It checks that Podman answers, that the data folder can be written and that the disk isn't full. Over Tailscale, point a monitor on your tailnet at `https://<machine>.<tailnet>.ts.net/healthz`. Behind Cloudflare Access, a monitor needs an Access service token, except on the server itself (`curl http://127.0.0.1:7878/healthz`).
+`/healthz` answers `ok` (200) or `not ok` (503), without sign-in, for an uptime monitor. It checks that Podman answers, that the data folder can be written, that the disk isn't full, and that the last [firewall check](security.md#firewall-check) didn't find a way out for agents. Over Tailscale, point a monitor on your tailnet at `https://<machine>.<tailnet>.ts.net/healthz`. Behind Cloudflare Access, a monitor needs an Access service token, except on the server itself (`curl http://127.0.0.1:7878/healthz`).
 
 These events, and what admins change (settings, deleted folders, users), are also in Collie's log, one line each starting with `event`: `journalctl --user -u collie | grep ' event '`.
 

@@ -13,11 +13,12 @@ import { EnvEditor, ProfileEditor } from './Editors'
 import { NotificationsCard } from './Notifications'
 import { PluginsEditor } from './Plugins'
 import { SessionPrefsCard } from './SessionPrefs'
+import { RecentChangesCard } from './Activity'
 import { IBack, ICheck, IPlus, IShield, ITrash, IX, Spinner } from './icons'
 
 interface MeInfo {
   user: { id: string; name: string; displayName: string; admin?: boolean }
-  passkeys: { id: string; name: string; createdAt: number; lastUsed?: number }[]
+  passkeys: { id: string; name: string; createdAt: number; lastUsed?: number; via?: string; by?: string; approved?: string }[]
   sessions: { id: string; current: boolean; createdAt: number; lastSeen: number; agent: string; ip?: string; lastIp?: string }[]
   codexLoggedIn: boolean
   claudeAccounts: number
@@ -161,6 +162,16 @@ export function AccountPage() {
                     {t('added {time} ago', { time: ago(p.createdAt) })}
                     {p.lastUsed ? ' · ' + t('used {time} ago', { time: ago(p.lastUsed) }) : ''}
                   </span>
+                  {p.via && (
+                    <span class="warn small">
+                      {' · '}
+                      {p.via === 'server'
+                        ? t('added with a link made on the server')
+                        : p.approved
+                          ? t('added with a recovery link made by {by} and approved by {approved}', { by: p.by, approved: p.approved })
+                          : t('added with a recovery link made by {by}', { by: p.by })}
+                    </span>
+                  )}
                 </span>
                 <button
                   class="icon-btn"
@@ -225,13 +236,15 @@ export function AccountPage() {
                 )}
               </div>
             ))}
-            <p class="dim small">{t('Don’t recognize a device or address? Sign it out, and check your passkeys above.')}</p>
+            <p class="dim small">{t('Don’t recognize a device or address? Sign it out, then check your passkeys above, the recent changes below and your schedules.')}</p>
             {info.sessions.length > 1 && (
               <button class="btn small" onClick={act('out', () => api('POST', '/api/me/signout-others'))}>
                 {t('Sign out all other devices')}
               </button>
             )}
           </section>
+
+          <RecentChangesCard />
         </div>
       )}
 

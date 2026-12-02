@@ -17,6 +17,8 @@ First decide how people will reach it:
 
 Choose before you create the first passkey. Passkeys work only on the address they were created on (see [Moving to another address](#moving-to-another-address)).
 
+For a team, use one of these. Plain HTTP (the quick install's "just try it", or `collie` run without `--addr`) listens on port 7878 on every address of the server, which is for trying Collie out on a network you trust. With `--proxy`, `--cloudflare`, `--serve` and `--funnel`, Collie listens on `127.0.0.1` only; with `--domain`, on ports 80 and 443 (and 8443–8446 for [previews](#previews)). Open only those in your cloud provider's firewall or security group, never 7878–7882. If you start `collie` yourself behind a proxy or Tailscale, give it `--addr 127.0.0.1:7878` (or the server's tailnet address).
+
 ## Quick install
 
 On the server, as a user who can use sudo:
@@ -40,11 +42,11 @@ To set it up by hand, or to run a build of your own, follow the steps below.
 sudo ./deploy/setup-host.sh            # add --public for your own domain
 ```
 
-This installs Podman and creates a `collie` user that runs Collie and every agent, so agents can't touch your own `~/.ssh` or personal files. It also adds a firewall rule: that user's processes can reach the internet, but not your LAN, your tailnet or this server. That includes the networks the server is directly attached to, even ones with public addresses (an IPv6 home network, say). Further out, it assumes your LAN uses private addresses. To let agents reach something like a NAS, pass `--allow 192.168.1.20/32`; it never opens this server's own addresses. See `--help` for all options. If the server was set up with an older `setup-host.sh`, run it again to get these rules.
+This installs Podman and creates a `collie` user that runs Collie and every agent, so agents can't touch your own `~/.ssh` or personal files. It also adds a firewall rule: that user's processes can reach the internet, but not your LAN, your tailnet or this server. That includes the networks the server is directly attached to, even ones with public addresses (an IPv6 home network, say). Further out, it assumes your LAN uses private addresses. To let agents reach something like a NAS, pass `--allow 192.168.1.20/32`; it never opens this server's own addresses. See `--help` for all options. If the server was set up with an older `setup-host.sh`, run it again to get these rules. Running it again replaces the rules in one step: nft checks the new ones first, and if they don't load, the ones in force stay.
 
 It also caps the memory of everything the `collie` user runs together, Collie and every container, at the server's memory minus 2 GB (half of it on a small server; `--memory-max 12G` sets another size, `--memory-max off` none). A runaway build then can't take what SSH, Tailscale and the system need, and when memory runs out the kernel ends processes in containers before Collie itself. Each project's container also has a limit of its own: by default half of the server's memory beyond 2 GB, from 2 to 6 GB (`--container-memory`, or per project in Project → Settings).
 
-With `--public`, Collie may listen on ports 80 and 443 even though it doesn't run as root. This lets every user on the machine listen on ports from 80 up, so use it on a server that is there for Collie. It also opens 80, 443 and 8443–8446 (for [previews](#previews)) in ufw or firewalld if one is on. Open them in your cloud provider's firewall yourself.
+DNS is allowed only to the resolvers in use. Containers get the resolver this server asks (behind systemd-resolved, the one it forwards to), never Tailscale's MagicDNS, so agents can't look up your tailnet's names. The script prints which one it chose. To pick it yourself, pass `--dns 1.1.1.1` (more than once for several). Collie checks every hour that this firewall works and warns admins if it doesn't ([Security](security.md#firewall-check)).
 
 ## 2. Install Collie (as `collie`)
 
@@ -223,8 +225,8 @@ It stops Collie, puts back the binary the last update replaced and starts it. Au
 
 ## Lost passkeys
 
-- Another user: Admin → Users → **Passkey recovery link**
-- You (an admin): run `collie link` on the server as `collie`. Add `--user NAME` to make a link for someone else.
+- Another user: Admin → Users → **Passkey recovery link**. If the server has another admin besides you and that user, they approve it in Admin → Users and get the link ([Security](security.md#passkey-recovery-links)).
+- You, or another admin when there is no third admin to approve: run `collie link` on the server as `collie`. Add `--user NAME` to make a link for someone else.
 
 ## Moving to another address
 
@@ -233,7 +235,7 @@ Passkeys work only on the address they were created on. To move Collie, for exam
 1. Run the quick install again and choose the new address (or step 2 with the new option).
 2. As `collie`, run `collie reset-passkeys --yes`. This removes everyone's passkeys and signs everyone out.
 3. Open the new address, sign in with the setup token (`collie --print-token`) and create your passkey right away. Until you do, the setup token is the only key.
-4. Give everyone else a link to add a passkey: Admin → Users → **Passkey recovery link**.
+4. Give everyone else a link to add a passkey: Admin → Users → **Passkey recovery link**. For other admins, run `collie link --user NAME` on the server.
 
 Moving from `--serve` to `--funnel` keeps the address, so passkeys keep working.
 
@@ -267,12 +269,12 @@ For a team of a few people on one instance:
   ```
 
   `setup-host.sh` makes the empty folder the `collie` user's.
-- **No IAM role**, or turn the instance metadata service off (`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`). Agents run code on this instance. Collie's firewall keeps the `collie` user away from `169.254.169.254`, but a role's credentials would be one mistake away from them: a host-run project, or another service you add later. If you use Systems Manager, which needs a role, give that role nothing else.
+- **No IAM role**, or turn the instance metadata service off (`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`). Agents run code on this instance. Collie's firewall keeps the `collie` user away from `169.254.169.254`, but a role's credentials would be one mistake away from them: a host-run project, or another service you add later. If you use Systems Manager, which needs a role, give that role nothing else. Requiring IMDSv2 with a hop limit of 1 isn't enough: containers' connections leave from a process on the instance. Collie checks every hour that the firewall turns agents away from the metadata service ([Security](security.md#firewall-check)).
 - **Security group without inbound rules.** Reach Collie over Tailscale (the quick install's Tailscale choice, or `--serve`) or through [Cloudflare Tunnel and Access](cloudflare.md); both only make outbound connections. Use Tailscale SSH or Session Manager instead of opening port 22.
 - **Collie on loopback**: with Tailscale or a tunnel, Collie listens on `127.0.0.1:7878` only. Check with `ss -ltn`. Don't use the plain HTTP choice there: it listens on every address.
 - **Time zone**: set the server's (`sudo timedatectl set-timezone Asia/Tokyo`), so logs and anything without a time zone of its own use yours. Schedules use each person's own time zone, from their browser.
 - **Memory cap**: `setup-host.sh` caps what `collie` runs at the instance's memory minus 2 GB (see [step 1](#1-prepare-the-host-once-with-sudo)). Check it with `systemctl show user@$(id -u collie).service -p MemoryMax`. After resizing the instance, run `setup-host.sh` again.
-- **Databases and VPC endpoints**: the firewall keeps agents away from private addresses, the VPC's included. To let them reach an RDS database or an interface endpoint, run `setup-host.sh` again with `--allow 10.0.12.34/32` for each address (IPv4 only). DNS works as it is, and gateway endpoints (S3, DynamoDB) need nothing.
+- **Databases and VPC endpoints**: the firewall keeps agents away from private addresses, the VPC's included. To let them reach an RDS database or an interface endpoint, run `setup-host.sh` again with `--allow 10.0.12.34/32` for each address (IPv4 only). DNS works as it is, and gateway endpoints (S3, DynamoDB) need nothing. The VPC's resolver also answers for the VPC's private Route 53 zones; if agents shouldn't see those names, run `setup-host.sh` again with `--dns` and a public resolver.
 
 ## On a Mac
 

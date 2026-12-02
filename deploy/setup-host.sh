@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time host preparation for Collie. Run on the server with sudo:
 #
-#   sudo ./deploy/setup-host.sh [--user collie] [--port 7878] [--preview-ports 4] [--allow CIDR]... [--public] [--cloudflared] [--memory-max SIZE|off]
+#   sudo ./deploy/setup-host.sh [--user collie] [--port 7878] [--preview-ports 4] [--allow CIDR]... [--dns IP]... [--public] [--cloudflared] [--memory-max SIZE|off]
 #
 # It works on systemd-based distributions with apt, dnf, zypper or pacman
 # (Debian, Ubuntu, Fedora, RHEL and its rebuilds, openSUSE, Arch …). It
@@ -16,6 +16,9 @@
 #      addresses, and the networks this server is attached to), your tailnet,
 #      link-local addresses, or any of this server's own addresses, Collie's
 #      ports included. (--allow adds exceptions, e.g. --allow 192.168.1.20/32.)
+#      DNS goes only to the resolvers in use: the containers' (the server's
+#      upstream ones, never Tailscale's; --dns picks them instead, e.g.
+#      --dns 1.1.1.1) and the server's own.
 #   4. with --public (for `mise run install --domain …`): lets unprivileged
 #      users bind ports 80 and up, so Collie can serve HTTPS itself, opens
 #      80/443 (and 8443 and up, for previews) in ufw or firewalld if active,
@@ -30,10 +33,153 @@
 # Then switch to that user and install Collie itself (see docs/setup.md).
 set -euo pipefail
 
+# collie_dns works out the resolvers. It prints two lines: the ones
+# containers use, and every one Collie's user may reach on port 53 (the
+# containers' and the server's own), each comma-separated. Arguments: the
+# --dns list (comma-separated, may be empty), then (for tests) the server's
+# resolv.conf, systemd-resolved's list of upstream resolvers and Tailscale's
+# copy of the resolv.conf it replaced.
+collie_dns() {
+  local explicit="${1:-}" resolv="${2:-/etc/resolv.conf}" resolved="${3:-/run/systemd/resolve/resolv.conf}"
+  local backup="${4:-/etc/resolv.pre-tailscale-backup.conf}"
+  _ns() { awk '$1 == "nameserver" { sub(/%.*/, "", $2); print $2 }' "$1" 2>/dev/null || true; }
+  _loopback() { [[ $1 == 127.* || $1 == ::1 ]]; }
+  # Tailscale's MagicDNS: containers must not resolve the tailnet's names.
+  _tailnet() { [[ $1 == 100.100.100.100 || $1 == fd7a:115c:a1e0::53 ]]; }
+  local host=() cands=() ctr=() all=() x stub=1
+  mapfile -t host < <(_ns "$resolv")
+  if [[ -n $explicit ]]; then
+    IFS=, read -ra ctr <<<"$explicit"
+  else
+    for x in "${host[@]}"; do _loopback "$x" || stub=0; done
+    cands=("${host[@]}")
+    # Behind a resolver on this server (systemd-resolved, dnsmasq …), the
+    # ones it asks: containers can't reach this server's loopback.
+    if ((stub)) && [[ -r $resolved ]]; then mapfile -t cands < <(_ns "$resolved"); fi
+    for x in "${cands[@]}"; do _loopback "$x" || _tailnet "$x" || ctr+=("$x"); done
+    # Tailscale wrote its own resolver into resolv.conf: the ones before it.
+    if ((${#ctr[@]} == 0)) && [[ -r $backup ]]; then
+      while read -r x; do _loopback "$x" || _tailnet "$x" || ctr+=("$x"); done < <(_ns "$backup")
+    fi
+  fi
+  all=("${ctr[@]}")
+  for x in "${host[@]}"; do _loopback "$x" || all+=("$x"); done
+  mapfile -t ctr < <(printf '%s\n' "${ctr[@]}" | awk 'NF && !seen[$0]++')
+  mapfile -t all < <(printf '%s\n' "${all[@]}" | awk 'NF && !seen[$0]++')
+  (IFS=,; echo "${ctr[*]}")
+  (IFS=,; echo "${all[*]}")
+}
+
+# collie_onlink prints the networks this server is directly attached to (no
+# gateway) as two comma-separated lines, IPv4 then IPv6. Routes wider than
+# /8 (IPv4) or /16 (IPv6) are not a LAN: a VPN client may send the whole
+# internet through gateway-less routes such as 0.0.0.0/1. Argument: the ip
+# command ("" when there is none).
+collie_onlink() {
+  local ip="${1:-}"
+  if [[ -z $ip ]]; then
+    printf '\n\n'
+    return
+  fi
+  echo "$("$ip" -o -4 route show table main scope link 2>/dev/null |
+    awk '$1 ~ /^[0-9.]+(\/[0-9]+)?$/ { n = split($1, a, "/"); if (n == 1 || a[2] + 0 >= 8) print $1 }' | sort -u | paste -sd, -)"
+  echo "$("$ip" -o -6 route show table main 2>/dev/null |
+    awk '$1 ~ /^[0-9a-f:]+(\/[0-9]+)?$/ && $0 !~ / via / && $0 !~ / dev lo / { n = split($1, a, "/"); if (n == 1 || a[2] + 0 >= 16) print $1 }' |
+    sort -u | paste -sd, -)"
+}
+
+# collie_family prints the IPv4 (4) or IPv6 (6) entries of a comma list.
+collie_family() {
+  tr , '\n' <<<"$2" | if [[ $1 == 4 ]]; then grep -v : || true; else grep : || true; fi | paste -sd, -
+}
+
+# collie_ruleset prints the nftables ruleset for Collie's user. Loaded with
+# `nft -f`, it replaces the table in one transaction: if it doesn't load,
+# the rules in force stay. Arguments (lists comma-separated): the user's
+# name, the socket owner uids (and ranges), Collie's own ports, the --allow
+# ranges, and the resolvers (IPv4, IPv6) and directly attached networks
+# (IPv4, IPv6) it starts with (collie-firewall-onlink keeps those up to
+# date).
+collie_ruleset() {
+  local user="$1" skuids="$2" ports="$3" allow="$4" dns4="$5" dns6="$6" on4="$7" on6="$8"
+  _elems() { if [[ -n $1 ]]; then echo "elements = { $1 }"; fi; }
+  cat <<EOF
+# Managed by collie deploy/setup-host.sh — egress policy for user $user.
+table inet collie
+delete table inet collie
+table inet collie {
+  set lan4 {
+    type ipv4_addr; flags interval
+    elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 }
+  }
+  set lan6 {
+    type ipv6_addr; flags interval
+    elements = { fc00::/7, fe80::/10 }
+  }
+  # the networks this server is attached to, also when their addresses are
+  # public (an IPv6 LAN, say); kept up to date by collie-firewall-onlink
+  set onlink4 {
+    type ipv4_addr; flags interval; auto-merge
+    $(_elems "$on4")
+  }
+  set onlink6 {
+    type ipv6_addr; flags interval; auto-merge
+    $(_elems "$on6")
+  }
+  set allow4 {
+    type ipv4_addr; flags interval
+    $(_elems "$allow")
+  }
+  # the resolvers in use (the containers' and this server's own); kept up
+  # to date by collie-firewall-onlink
+  set dns4 {
+    type ipv4_addr; flags interval; auto-merge
+    $(_elems "$dns4")
+  }
+  set dns6 {
+    type ipv6_addr; flags interval; auto-merge
+    $(_elems "$dns6")
+  }
+  chain output {
+    type filter hook output priority filter; policy accept;
+    meta skuid != { $skuids } accept
+    ct state established,related accept
+    # name resolution only through the resolvers in use: anywhere else on
+    # port 53, agents could resolve the tailnet's or a VPC's private names
+    # and reach DNS services on your network
+    ip daddr @dns4 meta l4proto { tcp, udp } th dport 53 accept
+    ip6 daddr @dns6 meta l4proto { tcp, udp } th dport 53 accept
+    ip daddr 127.0.0.0/8 meta l4proto { tcp, udp } th dport 53 accept
+    ip6 daddr ::1 meta l4proto { tcp, udp } th dport 53 accept
+    meta l4proto { tcp, udp } th dport 53 reject
+    # agents must never talk to Collie's own API
+    ip daddr 127.0.0.0/8 tcp dport { $ports } reject
+    ip6 daddr ::1 tcp dport { $ports } reject
+    # other loopback services stay usable (e.g. dev servers of host-mode projects)
+    ip daddr 127.0.0.0/8 accept
+    ip6 daddr ::1 accept
+    # none of this server's own addresses (LAN, tailnet or public IP), not
+    # even within an --allow range …
+    fib daddr type local reject
+    ip daddr @allow4 accept
+    # … nor anything else on the LAN / tailnet / link-local
+    ip daddr @lan4 reject
+    ip6 daddr @lan6 reject
+    ip daddr @onlink4 reject
+    ip6 daddr @onlink6 reject
+  }
+}
+EOF
+}
+
+# Sourced (by tests): only the functions above.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
+
 user=collie
 port=7878
 preview_ports=4
 allow=()
+dns=()
 public=0
 cloudflared=0
 memory_max=auto
@@ -43,14 +189,18 @@ while [[ $# -gt 0 ]]; do
     --port) port="$2"; shift 2 ;;
     --preview-ports) preview_ports="$2"; shift 2 ;;
     --allow) allow+=("$2"); shift 2 ;;
+    --dns) dns+=("$2"); shift 2 ;;
     --public) public=1; shift ;;
     --cloudflared) cloudflared=1; shift ;;
     --memory-max) memory_max="$2"; shift 2 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 
+for d in ${dns[@]+"${dns[@]}"}; do
+  [[ $d =~ ^[0-9.]+$ || $d =~ ^[0-9a-fA-F:]+$ ]] || { echo "--dns: give an IP address, not $d" >&2; exit 2; }
+done
 [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
 [[ "$(uname -s)" == Linux ]] || { echo "this script prepares a Linux server (on a Mac, see docs/setup.md)" >&2; exit 1; }
 if [[ ! -d /run/systemd/system ]]; then
@@ -241,10 +391,6 @@ fi
 
 echo "== firewall (uid $uid)"
 mkdir -p /etc/collie
-allow_elems=""
-if [[ ${#allow[@]} -gt 0 ]]; then
-  allow_elems="elements = { $(IFS=,; echo "${allow[*]}") }"
-fi
 # The user's own uid, and its subordinate uids: a container on the host's
 # network (`podman run --network host`, which a host-run agent can start)
 # opens its sockets as one of those.
@@ -253,87 +399,76 @@ subids() {
     printf ", %d-%d", $2, $2 + $3 - 1 }' "$1" 2>/dev/null || true
 }
 skuids="$uid$(subids /etc/subuid)"
-cat > /etc/collie/nftables.nft <<EOF
-# Managed by collie deploy/setup-host.sh — egress policy for user $user.
-table inet collie
-delete table inet collie
-table inet collie {
-  set lan4 {
-    type ipv4_addr; flags interval
-    elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 }
-  }
-  set lan6 {
-    type ipv6_addr; flags interval
-    elements = { fc00::/7, fe80::/10 }
-  }
-  # the networks this server is attached to, also when their addresses are
-  # public (an IPv6 LAN, say); kept up to date by collie-firewall-onlink
-  set onlink4 {
-    type ipv4_addr; flags interval; auto-merge
-  }
-  set onlink6 {
-    type ipv6_addr; flags interval; auto-merge
-  }
-  set allow4 {
-    type ipv4_addr; flags interval
-    $allow_elems
-  }
-  chain output {
-    type filter hook output priority filter; policy accept;
-    meta skuid != { $skuids } accept
-    ct state established,related accept
-    # name resolution may go to a local or tailnet resolver (MagicDNS)
-    meta l4proto { tcp, udp } th dport 53 accept
-    # agents must never talk to Collie's own API
-    ip daddr 127.0.0.0/8 tcp dport { $ports } reject
-    ip6 daddr ::1 tcp dport { $ports } reject
-    # other loopback services stay usable (e.g. dev servers of host-mode projects)
-    ip daddr 127.0.0.0/8 accept
-    ip6 daddr ::1 accept
-    # none of this server's own addresses (LAN, tailnet or public IP), not
-    # even within an --allow range …
-    fib daddr type local reject
-    ip daddr @allow4 accept
-    # … nor anything else on the LAN / tailnet / link-local
-    ip daddr @lan4 reject
-    ip6 daddr @lan6 reject
-    ip daddr @onlink4 reject
-    ip6 daddr @onlink6 reject
-  }
-}
-EOF
-nft -c -f /etc/collie/nftables.nft
-
-# Fills the onlink sets from the routes of the networks this server is
-# directly attached to (no gateway), at start and every few minutes, as
-# addresses come and go (DHCP, IPv6 router advertisements).
 nft="$(command -v nft)"
 ip="$(command -v ip || true)"
 if [[ -z $ip ]]; then
   echo "warning: no 'ip' (iproute2): hosts on this server's own networks with public addresses stay reachable" >&2
 fi
+: > /etc/collie/dns
+allow_json=""
+if [[ ${#dns[@]} -gt 0 ]]; then printf '%s\n' "${dns[@]}" > /etc/collie/dns; fi
+if [[ ${#allow[@]} -gt 0 ]]; then allow_json="$(printf '"%s",' "${allow[@]}")"; fi
+chmod 644 /etc/collie/dns
+allow_json="${allow_json%,}"
+mapfile -t found < <(collie_dns "$(paste -sd, /etc/collie/dns)")
+if [[ ! ${found[0]} =~ (^|,)[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(,|$) ]]; then
+  echo "warning: there is no IPv4 resolver for containers besides this server's own (or Tailscale's), so they use this" >&2
+  echo "  server's, which may resolve your tailnet's names. Pass the one they should use, e.g. --dns 1.1.1.1" >&2
+else
+  echo "containers resolve names with ${found[0]}"
+fi
+mapfile -t onlink < <(collie_onlink "$ip")
+# The rules go in place only once nft has checked them: a ruleset that
+# doesn't load never replaces the one in force, nor the one the next boot
+# loads. They start with the resolvers and networks of now, so that from
+# the moment they load nothing waits for collie-firewall-onlink.
+rules="$(mktemp /etc/collie/nftables.nft.XXXXXX)"
+collie_ruleset "$user" "$skuids" "$ports" "$(IFS=,; echo "${allow[*]}")" \
+  "$(collie_family 4 "${found[1]}")" "$(collie_family 6 "${found[1]}")" "${onlink[0]}" "${onlink[1]}" > "$rules"
+if ! "$nft" -c -f "$rules"; then
+  rm -f "$rules"
+  echo "error: nft refused the new firewall rules; the ones in force (if any) stay" >&2
+  exit 1
+fi
+chmod 644 "$rules"
+mv -f "$rules" /etc/collie/nftables.nft
+
+# Keeps the onlink and DNS sets up to date, at start and every few minutes,
+# as addresses come and go (DHCP, IPv6 router advertisements), and tells
+# Collie which resolvers containers use and what --allow lets through
+# (/etc/collie/firewall.json). Each refresh is one nft transaction.
 cat > /etc/collie/onlink.sh <<EOF
-#!/bin/sh
+#!/usr/bin/env bash
 # Managed by collie deploy/setup-host.sh: puts the networks this server is
-# attached to into the collie table's onlink sets.
-set -eu
-# Routes wider than /8 (IPv4) or /16 (IPv6) are not a LAN: a VPN client may
-# send the whole internet through gateway-less routes such as 0.0.0.0/1.
-v4=\$($ip -o -4 route show table main scope link 2>/dev/null | awk '\$1 ~ /^[0-9.]+(\/[0-9]+)?\$/ { n = split(\$1, a, "/"); if (n == 1 || a[2] + 0 >= 8) print \$1 }' | sort -u | paste -sd, -)
-v6=\$($ip -o -6 route show table main 2>/dev/null | awk '\$1 ~ /^[0-9a-f:]+(\/[0-9]+)?\$/ && \$0 !~ / via / && \$0 !~ / dev lo / { n = split(\$1, a, "/"); if (n == 1 || a[2] + 0 >= 16) print \$1 }' | sort -u | paste -sd, -)
+# attached to and the resolvers in use into the collie table's sets, and
+# writes /etc/collie/firewall.json for Collie.
+set -euo pipefail
+$(declare -f collie_dns collie_onlink collie_family)
+mapfile -t onlink < <(collie_onlink "$ip")
+mapfile -t found < <(collie_dns "\$(paste -sd, /etc/collie/dns 2>/dev/null || true)")
+d4=\$(collie_family 4 "\${found[1]}")
+d6=\$(collie_family 6 "\${found[1]}")
 {
   echo "flush set inet collie onlink4"
   echo "flush set inet collie onlink6"
-  if [ -n "\$v4" ]; then echo "add element inet collie onlink4 { \$v4 }"; fi
-  if [ -n "\$v6" ]; then echo "add element inet collie onlink6 { \$v6 }"; fi
+  echo "flush set inet collie dns4"
+  echo "flush set inet collie dns6"
+  if [ -n "\${onlink[0]}" ]; then echo "add element inet collie onlink4 { \${onlink[0]} }"; fi
+  if [ -n "\${onlink[1]}" ]; then echo "add element inet collie onlink6 { \${onlink[1]} }"; fi
+  if [ -n "\$d4" ]; then echo "add element inet collie dns4 { \$d4 }"; fi
+  if [ -n "\$d6" ]; then echo "add element inet collie dns6 { \$d6 }"; fi
 } | $nft -f -
+ctr=\$(tr , '\n' <<<"\${found[0]}" | awk 'NF { printf "%s\"%s\"", sep, \$0; sep = "," }')
+tmp=/etc/collie/firewall.json.tmp
+printf '{"version":2,"dns":[%s],"allow":[%s]}\n' "\$ctr" '$allow_json' > "\$tmp"
+chmod 644 "\$tmp"
+mv -f "\$tmp" /etc/collie/firewall.json
 EOF
 chmod 755 /etc/collie/onlink.sh
-onlink_start=""
-if [[ -n $ip ]]; then
-  onlink_start="ExecStartPost=-/etc/collie/onlink.sh"
-fi
 
+# Reloading replaces the rules in one nft transaction (the ruleset deletes
+# and recreates its table): there is no moment without rules, and if the
+# new ones don't load, the old ones stay. Stopping removes them.
 cat > /etc/systemd/system/collie-firewall.service <<EOF
 [Unit]
 Description=Collie egress firewall for user $user (no LAN / tailnet access)
@@ -344,7 +479,9 @@ Before=network-pre.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=$nft -f /etc/collie/nftables.nft
-$onlink_start
+ExecStartPost=-/etc/collie/onlink.sh
+ExecReload=$nft -f /etc/collie/nftables.nft
+ExecReload=-/etc/collie/onlink.sh
 ExecStop=$nft delete table inet collie
 
 [Install]
@@ -352,7 +489,7 @@ WantedBy=multi-user.target
 EOF
 cat > /etc/systemd/system/collie-firewall-onlink.service <<EOF
 [Unit]
-Description=Collie egress firewall: this server's own networks
+Description=Collie egress firewall: this server's own networks and resolvers
 After=collie-firewall.service network-online.target
 Wants=network-online.target
 
@@ -362,7 +499,7 @@ ExecStart=/etc/collie/onlink.sh
 EOF
 cat > /etc/systemd/system/collie-firewall-onlink.timer <<EOF
 [Unit]
-Description=Keep Collie's egress firewall up to date with this server's networks
+Description=Keep Collie's egress firewall up to date with this server's networks and resolvers
 
 [Timer]
 OnBootSec=30s
@@ -372,13 +509,17 @@ OnUnitActiveSec=2min
 WantedBy=timers.target
 EOF
 systemctl daemon-reload
-systemctl enable --now collie-firewall.service
-systemctl restart collie-firewall.service
-if [[ -n $ip ]]; then
-  systemctl enable --now collie-firewall-onlink.timer
+systemctl enable collie-firewall.service
+if systemctl is-active --quiet collie-firewall.service; then
+  systemctl reload collie-firewall.service
 else
-  systemctl disable --now collie-firewall-onlink.timer 2>/dev/null || true
+  systemctl start collie-firewall.service
 fi
+if ! "$nft" list table inet collie >/dev/null; then
+  echo "error: the firewall isn't loaded (see: systemctl status collie-firewall.service)" >&2
+  exit 1
+fi
+systemctl enable --now collie-firewall-onlink.timer
 
 if [[ $cloudflared == 1 ]]; then
   echo "== cloudflared (Cloudflare Tunnel)"

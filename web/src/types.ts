@@ -434,6 +434,69 @@ export interface UserInfo {
   admin?: boolean
 }
 
+/** Something about the user's own account they should know (see Alerts.tsx). */
+export interface Notice {
+  /** recovery-used: a passkey someone else's link added; recovery-link: an admin's link for this account is open */
+  kind: 'recovery-used' | 'recovery-link'
+  passkey?: string
+  name?: string
+  /** recovery (an admin's link) or server (made with `collie link`) */
+  via?: string
+  by?: string
+  approved?: string
+  at: number
+  expires?: number
+}
+
+/** A recovery link waiting for a second admin. */
+export interface PendingRecovery {
+  id: string
+  user: string
+  userName: string
+  requestedBy: string
+  requestedByName: string
+  createdAt: number
+  expiresAt: number
+}
+
+/** The firewall check (admins only). */
+export interface FirewallState {
+  checked: boolean
+  state: 'ok' | 'exposed' | 'unverified' | 'error' | ''
+  at: number
+  problems?: string[]
+  error?: string
+  blocking?: boolean
+  direct?: boolean
+  running?: boolean
+}
+
+export interface SecurityAlerts {
+  notices: Notice[]
+  recoveries?: PendingRecovery[]
+  firewall?: FirewallState
+}
+
+/** An audit log entry (internal/audit). */
+export interface AuditEntry {
+  t: number
+  action: string
+  scope: string
+  actor?: string
+  actorName?: string
+  user?: string
+  userName?: string
+  group?: string
+  groupName?: string
+  target?: string
+  targetName?: string
+  ip?: string
+  device?: string
+  agent?: string
+  via?: string
+  detail?: Record<string, any>
+}
+
 export interface GroupInfo {
   id: string
   name: string

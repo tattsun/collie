@@ -131,7 +131,7 @@ func TestGitHubConnection(t *testing.T) {
 	otherSess, _ := s.users.NewSession(other.ID, "iPhone", "")
 	origin := header("Origin", "https://collie.example.com")
 	app := func(r *http.Request) { origin(r); overHTTPS(r) }
-	admin, me, them := cookie(sessionCookie, adminSess), cookie(sessionCookie, memberSess), cookie(sessionCookie, otherSess)
+	admin, me, them := cookie(hostSessionCookie, adminSess), cookie(hostSessionCookie, memberSess), cookie(hostSessionCookie, otherSess)
 
 	// The page may post the manifest to GitHub (here, the stand-in).
 	if csp := s.do("GET", "/", "").Header().Get("Content-Security-Policy"); !strings.HasSuffix(csp, "form-action 'self' "+gh.URL) {
@@ -181,7 +181,7 @@ func TestGitHubConnection(t *testing.T) {
 	// Another sign-in of the same admin is told to paste the code where it
 	// started (409), which keeps the state.
 	adminPhone, _ := s.users.NewSession(s.owner, "iPhone", "")
-	if w := s.do("POST", "/api/admin/github/app", `{"code":"mcode","state":"`+state+`"}`, cookie(sessionCookie, adminPhone), app); w.Code != http.StatusConflict {
+	if w := s.do("POST", "/api/admin/github/app", `{"code":"mcode","state":"`+state+`"}`, cookie(hostSessionCookie, adminPhone), app); w.Code != http.StatusConflict {
 		t.Fatalf("create app from another sign-in: %d %s", w.Code, w.Body.String())
 	}
 	if w := s.do("POST", "/api/admin/github/app", `{"code":"mcode","state":"`+state+`"}`, admin, app); w.Code != 200 {
@@ -386,7 +386,7 @@ func TestGitHubConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	memberSess, _ = s.users.NewSession(member.ID, "iPhone", "") // disabling signed them out
-	me = cookie(sessionCookie, memberSess)
+	me = cookie(hostSessionCookie, memberSess)
 	if w := s.do("GET", "/api/me/github", "", me, app); strings.Contains(w.Body.String(), `"conn"`) || strings.Contains(w.Body.String(), "alice") {
 		t.Errorf("re-enabled, still connected: %s", w.Body.String())
 	}

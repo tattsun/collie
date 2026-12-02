@@ -35,6 +35,10 @@ const (
 	// claimedMarker, in the uploads, says the uploads of sessions from
 	// before claims existed have been claimed (claimExisting).
 	claimedMarker = ".claimed"
+	// ownerExt / ownerName: who uploaded it, next to an upload or in a
+	// file's folder. Until it is sent, only they may fetch it.
+	ownerExt  = ".owner"
+	ownerName = ".owner"
 )
 
 var (
@@ -121,6 +125,32 @@ func (m *Manager) claimSent(sid string, images []string, files []model.File) err
 	return nil
 }
 
+// ownUnsent refuses to send someone else's upload that wasn't sent yet:
+// only its uploader may (and could know its name).
+func (m *Manager) ownUnsent(uid string, images []string, files []model.File) error {
+	unsentOf := func(claimFile, ownerFile string) string {
+		if claimOf(claimFile) != "" {
+			return ""
+		}
+		b, _ := os.ReadFile(ownerFile)
+		return string(b)
+	}
+	for _, name := range images {
+		c, ok := m.uploadClaim(name)
+		p, _ := m.UploadPath(name)
+		if owner := unsentOf(c, p+ownerExt); ok && owner != "" && owner != uid {
+			return errImageTaken
+		}
+	}
+	for _, f := range files {
+		c, ok := m.fileClaim(f.ID)
+		if owner := unsentOf(c, filepath.Join(m.st.FilesDir(), f.ID, ownerName)); ok && owner != "" && owner != uid {
+			return errFileTaken
+		}
+	}
+	return nil
+}
+
 // saveSessionUpload stores an image or page an agent produced in a session.
 func (m *Manager) saveSessionUpload(sid string, data []byte, ext string) (string, error) {
 	name, err := m.saveUpload(data, ext)
@@ -139,7 +169,42 @@ func (m *Manager) removeUpload(name string) {
 	if p, ok := m.UploadPath(name); ok {
 		_ = os.Remove(p)
 		_ = os.Remove(p + claimExt)
+		_ = os.Remove(p + ownerExt)
 	}
+}
+
+// UploadVisible reports whether user uid may fetch an upload: one sent in
+// (or shown by an agent in) a session they can see, or one they uploaded
+// and haven't sent yet. Everyone else, removed members included, is told
+// it doesn't exist.
+func (m *Manager) UploadVisible(uid, name string) bool {
+	c, ok := m.uploadClaim(name)
+	if !ok {
+		return false
+	}
+	p, _ := m.UploadPath(name)
+	return m.attachmentVisible(uid, claimOf(c), p+ownerExt)
+}
+
+// FileVisible is UploadVisible for an attached file.
+func (m *Manager) FileVisible(uid, id string) bool {
+	c, ok := m.fileClaim(id)
+	if !ok {
+		return false
+	}
+	return m.attachmentVisible(uid, claimOf(c), filepath.Join(m.st.FilesDir(), id, ownerName))
+}
+
+func (m *Manager) attachmentVisible(uid, sid, ownerFile string) bool {
+	if uid == "" {
+		return false
+	}
+	if sid != "" {
+		s, ok := m.st.Session(sid)
+		return ok && m.SessionVisible(uid, s)
+	}
+	owner, err := os.ReadFile(ownerFile)
+	return err == nil && string(owner) == uid
 }
 
 // refs is what a session's timeline shows from the uploads and files.
@@ -212,7 +277,11 @@ func (m *Manager) sweepAttachments() {
 		for _, e := range ents {
 			name := e.Name()
 			if _, ok := m.UploadPath(name); !ok {
-				if base, isClaim := strings.CutSuffix(name, claimExt); isClaim {
+				base, isClaim := strings.CutSuffix(name, claimExt)
+				if !isClaim {
+					base, isClaim = strings.CutSuffix(name, ownerExt)
+				}
+				if isClaim {
 					if _, err := os.Stat(filepath.Join(m.st.UploadsDir(), base)); errors.Is(err, fs.ErrNotExist) {
 						_ = os.Remove(filepath.Join(m.st.UploadsDir(), name))
 					}

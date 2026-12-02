@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tattsun/collie/internal/audit"
 )
 
 // limiter is a token bucket per client address. It slows down guessing and
@@ -141,4 +143,13 @@ func (s *Server) authFailed(r *http.Request, what string, err error) {
 		why = " " + strconv.Quote(err.Error())
 	}
 	log.Printf("auth: failed %s from %s%s", what, ip, why)
+	s.recordFailure(ip, what, r)
+}
+
+// recordFailure puts a failed attempt in the audit log. (Failures from
+// many addresses at once can't fill it: past their share the log only
+// counts them, see audit.Log.)
+func (s *Server) recordFailure(ip, what string, r *http.Request) {
+	s.opt.Audit.Record(audit.Entry{Action: audit.SignInFailed, Scope: audit.ScopeUsers, IP: ip, Agent: shortAgent(r),
+		Detail: map[string]any{"what": what}})
 }

@@ -113,12 +113,24 @@ func sniffUpload(name string, data []byte, media bool) string {
 var errBadUpload = errors.New("only png, jpeg, gif and webp images are supported")
 
 // SaveUpload stores an image the user attached and returns its name.
-func (m *Manager) SaveUpload(data []byte) (string, error) {
+func (m *Manager) SaveUpload(data []byte) (string, error) { return m.SaveUploadBy("", data) }
+
+// SaveUploadBy is SaveUpload for user uid, the only one who may fetch it
+// until it is sent in a session (see UploadVisible).
+func (m *Manager) SaveUploadBy(uid string, data []byte) (string, error) {
 	ext := sniffUpload("", data, false)
 	if ext == "" {
 		return "", errBadUpload
 	}
-	return m.saveUpload(data, ext)
+	name, err := m.saveUpload(data, ext)
+	if err == nil && uid != "" {
+		p, _ := m.UploadPath(name)
+		err = os.WriteFile(p+ownerExt, []byte(uid), 0o600)
+		if err != nil {
+			m.removeUpload(name)
+		}
+	}
+	return name, err
 }
 
 func (m *Manager) saveUpload(data []byte, ext string) (string, error) {

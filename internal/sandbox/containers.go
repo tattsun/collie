@@ -179,12 +179,15 @@ func (m *Manager) ReleaseStarts() {
 // Ensure starts the container, creating (or re-creating, when its
 // configuration changed and recreate is allowed) it as needed.
 func (m *Manager) Ensure(sp Spec, recreate bool) error {
+	m.mu.Lock()
+	held, blocked := m.held, m.blocked
+	m.mu.Unlock()
+	if blocked != nil {
+		return blocked
+	}
 	if !m.available {
 		return ErrUnavailable
 	}
-	m.mu.Lock()
-	held := m.held
-	m.mu.Unlock()
 	if held != nil {
 		<-held
 	}

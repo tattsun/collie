@@ -46,18 +46,43 @@ type Passkey struct {
 	CreatedAt int64               `json:"createdAt"`
 	LastUsed  int64               `json:"lastUsed,omitempty"`
 	Cred      webauthn.Credential `json:"cred"`
+	Origin
+	// Seen: the user has acknowledged the notice about a passkey someone
+	// else's link added (Origin.Via set).
+	Seen bool `json:"seen,omitempty"`
 }
 
+// Origin says how a passkey came to be, when it was not its user adding
+// it themselves (an invitation, a device link or Account).
+type Origin struct {
+	// Via: ViaRecovery (an admin's recovery link) or ViaServer (a link
+	// made on the server with `collie link`).
+	Via string `json:"via,omitempty"`
+	// By is the admin who made the link, Approved the admin who approved
+	// it (see Recovery).
+	By       string `json:"viaBy,omitempty"`
+	Approved string `json:"viaApproved,omitempty"`
+}
+
+const (
+	ViaRecovery = "recovery"
+	ViaServer   = "server"
+)
+
 type User struct {
-	ID          string    `json:"id"`
-	Handle      []byte    `json:"handle"` // WebAuthn user handle (random, opaque)
-	Name        string    `json:"name"`   // login name; also the user's project folder
-	DisplayName string    `json:"displayName"`
-	Admin       bool      `json:"admin"`
-	Disabled    bool      `json:"disabled,omitempty"`
-	CreatedAt   int64     `json:"createdAt"`
-	LastSeen    int64     `json:"lastSeen,omitempty"`
-	Passkeys    []Passkey `json:"passkeys,omitempty"`
+	ID          string `json:"id"`
+	Handle      []byte `json:"handle"` // WebAuthn user handle (random, opaque)
+	Name        string `json:"name"`   // login name; also the user's project folder
+	DisplayName string `json:"displayName"`
+	Admin       bool   `json:"admin"`
+	Disabled    bool   `json:"disabled,omitempty"`
+	// AdminSince is when they became an admin (0: before this was kept),
+	// DemotedAt when they last stopped being one (see RecoveryApprovers).
+	AdminSince int64     `json:"adminSince,omitempty"`
+	DemotedAt  int64     `json:"demotedAt,omitempty"`
+	CreatedAt  int64     `json:"createdAt"`
+	LastSeen   int64     `json:"lastSeen,omitempty"`
+	Passkeys   []Passkey `json:"passkeys,omitempty"`
 }
 
 type Session struct {
@@ -72,6 +97,13 @@ type Session struct {
 	// VerifiedAt is the last passkey check: the sign-in itself, or a
 	// re-verification before a sensitive change.
 	VerifiedAt int64 `json:"verifiedAt,omitempty"`
+	// HostCookie: the sign-in was given to the browser as a __Host-
+	// cookie (over HTTPS). It is never accepted by the plain cookie name,
+	// which any page on Collie's host name can set.
+	HostCookie bool `json:"hostCookie,omitempty"`
+	// Renewed (not stored): this use pushed the expiry out, so the
+	// browser's cookie should be given the new lifetime too.
+	Renewed bool `json:"-"`
 }
 
 // ID is a short public identifier of the session (the hash is never shown).
@@ -101,6 +133,63 @@ type Invite struct {
 	// Groups the new user joins once the invite is used: group id → role
 	// (RoleMember or RoleOwner).
 	Groups map[string]string `json:"groups,omitempty"`
+	// Kind of a link for an existing user: KindDevice (the user's own),
+	// KindRecovery (an admin's) or KindServer (`collie link`).
+	Kind string `json:"kind,omitempty"`
+	// ApprovedBy: the second admin who approved a recovery link.
+	ApprovedBy string `json:"approvedBy,omitempty"`
+}
+
+const (
+	KindDevice   = "device"
+	KindRecovery = "recovery"
+	KindServer   = "server"
+)
+
+// LinkKind is what kind of link for an existing user an invite is (older
+// ones only had a note).
+func (inv Invite) LinkKind() string {
+	switch {
+	case inv.UserID == "":
+		return ""
+	case inv.Kind != "":
+		return inv.Kind
+	case inv.Note == "device":
+		return KindDevice
+	case inv.Note == "cli recovery":
+		return KindServer
+	}
+	return KindRecovery
+}
+
+// PasskeyOrigin is what a passkey added with this link is marked with.
+func (inv Invite) PasskeyOrigin() Origin {
+	switch inv.LinkKind() {
+	case KindRecovery:
+		return Origin{Via: ViaRecovery, By: inv.CreatedBy, Approved: inv.ApprovedBy}
+	case KindServer:
+		return Origin{Via: ViaServer}
+	}
+	return Origin{}
+}
+
+// Recovery is an admin's request for a recovery link that another admin
+// has to approve (see RecoveryApprovers).
+type Recovery struct {
+	ID          string `json:"id"`
+	UserID      string `json:"userId"`
+	RequestedBy string `json:"requestedBy"`
+	CreatedAt   int64  `json:"createdAt"`
+	ExpiresAt   int64  `json:"expiresAt"`
+}
+
+// RecoveryTTL is how long a request for a recovery link waits for approval.
+const RecoveryTTL = 24 * time.Hour
+
+// Settings are server-wide options admins set.
+type Settings struct {
+	// AdminGroups: only admins can create groups.
+	AdminGroups bool `json:"adminGroups,omitempty"`
 }
 
 const (
@@ -120,6 +209,9 @@ type data struct {
 	Sessions []*Session `json:"sessions"`
 	Invites  []*Invite  `json:"invites"`
 	Groups   []*Group   `json:"groups"`
+	// Recoveries are recovery links waiting for a second admin.
+	Recoveries []*Recovery `json:"recoveries,omitempty"`
+	Settings   Settings    `json:"settings,omitempty"`
 	// The relying party (host name) passkeys are bound to; set by the
 	// first registration.
 	RPID   string `json:"rpId,omitempty"`
@@ -545,6 +637,9 @@ func (s *Store) CreateUserWithHandle(name, display string, admin bool, handle []
 			}
 		}
 		u := &User{ID: newID(), Handle: handle, Name: name, DisplayName: strings.TrimSpace(display), Admin: admin, CreatedAt: now()}
+		if admin {
+			u.AdminSince = u.CreatedAt
+		}
 		d.Users = append(d.Users, u)
 		nu = cloneUser(u)
 		return nil
@@ -580,7 +675,12 @@ func (s *Store) UpdateUser(id string, display *string, admin, disabled *bool) (U
 		if display != nil && strings.TrimSpace(*display) != "" {
 			u.DisplayName = strings.TrimSpace(*display)
 		}
-		if admin != nil {
+		if admin != nil && *admin != u.Admin {
+			if *admin {
+				u.AdminSince = now()
+			} else {
+				u.DemotedAt = now()
+			}
 			u.Admin = *admin
 		}
 		if disabled != nil {
@@ -675,6 +775,11 @@ func (s *Store) DeleteUser(id string) error {
 func credID(c *webauthn.Credential) string { return base64.RawURLEncoding.EncodeToString(c.ID) }
 
 func (s *Store) AddPasskey(userID string, c webauthn.Credential, name string) error {
+	return s.AddPasskeyFrom(userID, c, name, Origin{})
+}
+
+// AddPasskeyFrom adds a passkey marked with how it was added.
+func (s *Store) AddPasskeyFrom(userID string, c webauthn.Credential, name string, o Origin) error {
 	err := s.update(func(d *data) error {
 		u := d.user(userID)
 		if u == nil {
@@ -683,7 +788,7 @@ func (s *Store) AddPasskey(userID string, c webauthn.Credential, name string) er
 		if strings.TrimSpace(name) == "" {
 			name = fmt.Sprintf("Passkey %d", len(u.Passkeys)+1)
 		}
-		u.Passkeys = append(u.Passkeys, Passkey{ID: credID(&c), Name: strings.TrimSpace(name), CreatedAt: now(), Cred: c})
+		u.Passkeys = append(u.Passkeys, Passkey{ID: credID(&c), Name: strings.TrimSpace(name), CreatedAt: now(), Cred: c, Origin: o})
 		return nil
 	})
 	if err == nil {
@@ -727,8 +832,12 @@ func (s *Store) RenamePasskey(userID, pkID, name string) error {
 	})
 }
 
-// RemovePasskey deletes one passkey. Removing the last passkey of the last
-// admin who has one is refused (it would lock everyone out).
+// ErrLastPasskey: a user's last passkey can't be removed. Without one
+// they couldn't sign in again, and the signed-in devices they have left
+// could make sensitive changes without any passkey check.
+var ErrLastPasskey = errors.New("this is your last passkey: add another one first, then remove this one")
+
+// RemovePasskey deletes one passkey, never the user's last one.
 func (s *Store) RemovePasskey(userID, pkID string) error {
 	err := s.update(func(d *data) error {
 		u := d.user(userID)
@@ -744,16 +853,8 @@ func (s *Store) RemovePasskey(userID, pkID string) error {
 		if len(keep) == len(u.Passkeys) {
 			return ErrNotFound
 		}
-		if len(keep) == 0 && u.Admin {
-			others := 0
-			for _, x := range d.Users {
-				if x.ID != u.ID && x.Admin && !x.Disabled && len(x.Passkeys) > 0 {
-					others++
-				}
-			}
-			if others == 0 {
-				return errors.New("this is the last passkey of the last admin; add another one first")
-			}
+		if len(keep) == 0 {
+			return ErrLastPasskey
 		}
 		u.Passkeys = keep
 		return nil
@@ -762,6 +863,24 @@ func (s *Store) RemovePasskey(userID, pkID string) error {
 		s.changed()
 	}
 	return err
+}
+
+// AckPasskey records that the user has seen the notice about a passkey
+// someone else's link added.
+func (s *Store) AckPasskey(userID, pkID string) error {
+	return s.update(func(d *data) error {
+		u := d.user(userID)
+		if u == nil {
+			return ErrNotFound
+		}
+		for i := range u.Passkeys {
+			if u.Passkeys[i].ID == pkID {
+				u.Passkeys[i].Seen = true
+				return nil
+			}
+		}
+		return ErrNotFound
+	})
 }
 
 // ---- relying party ----
@@ -798,6 +917,12 @@ func (s *Store) ResetRP() error {
 // NewSession returns the cookie value for a fresh login session. Signing in
 // with a passkey counts as a passkey check.
 func (s *Store) NewSession(userID, agent, ip string) (string, error) {
+	return s.NewSignIn(userID, agent, ip, false)
+}
+
+// NewSignIn is NewSession for a sign-in whose cookie is a __Host- one
+// (hostCookie) or not.
+func (s *Store) NewSignIn(userID, agent, ip string, hostCookie bool) (string, error) {
 	secret := newSecret()
 	err := s.update(func(d *data) error {
 		t := now()
@@ -809,7 +934,7 @@ func (s *Store) NewSession(userID, agent, ip string) (string, error) {
 			}
 		}
 		d.Sessions = append(keep, &Session{Hash: hashSecret(secret), UserID: userID, CreatedAt: t,
-			ExpiresAt: t + SessionTTL.Milliseconds(), LastSeen: t, Agent: agent, IP: ip, LastIP: ip, VerifiedAt: t})
+			ExpiresAt: t + SessionTTL.Milliseconds(), LastSeen: t, Agent: agent, IP: ip, LastIP: ip, VerifiedAt: t, HostCookie: hostCookie})
 		if u := d.user(userID); u != nil {
 			u.LastSeen = t
 		}
@@ -838,11 +963,13 @@ func (s *Store) SessionUser(secret, ip string) (User, Session, bool) {
 		}
 		pending := s.touched[h]
 		was := pending
+		renewed := false
 		if t-x.LastSeen > time.Hour.Milliseconds() {
 			x.LastSeen = t
 			x.ExpiresAt = t + SessionTTL.Milliseconds()
 			u.LastSeen = t
 			pending.lastSeen, pending.expiresAt = x.LastSeen, x.ExpiresAt
+			renewed = true
 		}
 		if ip != "" && x.LastIP != ip {
 			x.LastIP = ip
@@ -853,6 +980,29 @@ func (s *Store) SessionUser(secret, ip string) (User, Session, bool) {
 				s.touched = map[string]touch{}
 			}
 			s.touched[h] = pending
+		}
+		out := *x
+		out.Renewed = renewed
+		return cloneUser(u), out, true
+	}
+	return User{}, Session{}, false
+}
+
+// LookupSession resolves a session cookie without counting it as a use.
+func (s *Store) LookupSession(secret string) (User, Session, bool) {
+	if secret == "" {
+		return User{}, Session{}, false
+	}
+	h := hashSecret(secret)
+	d := s.read()
+	defer s.mu.Unlock()
+	for _, x := range d.Sessions {
+		if x.Hash != h || x.ExpiresAt <= now() {
+			continue
+		}
+		u := d.user(x.UserID)
+		if u == nil || u.Disabled {
+			return User{}, Session{}, false
 		}
 		return cloneUser(u), *x, true
 	}
@@ -1037,6 +1187,118 @@ func (s *Store) RevokeInvite(hash string) error {
 		}
 		return ErrNotFound
 	})
+}
+
+// ---- recovery links that need a second admin ----
+
+// RecoveryApprovers are the admins who can approve a recovery link that
+// requester asks for, for target: the other active admins who have a
+// passkey (to confirm it's them), neither the requester nor the target,
+// and who have been admins for a day (an admin the requester just made
+// can't approve at once).
+func (s *Store) RecoveryApprovers(requester, target string) []User {
+	d := s.read()
+	defer s.mu.Unlock()
+	var out []User
+	for _, u := range d.Users {
+		if u.ID != requester && u.ID != target && u.Admin && !u.Disabled && len(u.Passkeys) > 0 &&
+			now()-u.AdminSince >= ApproverAge.Milliseconds() {
+			out = append(out, cloneUser(u))
+		}
+	}
+	return out
+}
+
+// ApproverAge is how long someone has to be an admin to approve recovery
+// links; FormerAdmin how long a demoted admin's account stays protected
+// like an admin's.
+const (
+	ApproverAge = 24 * time.Hour
+	FormerAdmin = 7 * 24 * time.Hour
+)
+
+// AdminLike reports whether a user is an admin, or was one until recently
+// (another admin can't demote them first to make a recovery link alone).
+func (u User) AdminLike() bool {
+	return u.Admin || (u.DemotedAt > 0 && now()-u.DemotedAt < FormerAdmin.Milliseconds())
+}
+
+// RequestRecovery records an admin's request for a recovery link (one per
+// admin and user: asking again renews it).
+func (s *Store) RequestRecovery(userID, by string) (Recovery, error) {
+	var out Recovery
+	err := s.update(func(d *data) error {
+		if d.user(userID) == nil {
+			return ErrNotFound
+		}
+		t := now()
+		keep := d.Recoveries[:0]
+		for _, x := range d.Recoveries {
+			if x.ExpiresAt > t && !(x.UserID == userID && x.RequestedBy == by) {
+				keep = append(keep, x)
+			}
+		}
+		r := &Recovery{ID: newID(), UserID: userID, RequestedBy: by, CreatedAt: t, ExpiresAt: t + RecoveryTTL.Milliseconds()}
+		d.Recoveries = append(keep, r)
+		out = *r
+		return nil
+	})
+	return out, err
+}
+
+// Recoveries lists the requests still waiting.
+func (s *Store) Recoveries() []Recovery {
+	d := s.read()
+	defer s.mu.Unlock()
+	var out []Recovery
+	for _, x := range d.Recoveries {
+		if x.ExpiresAt > now() {
+			out = append(out, *x)
+		}
+	}
+	return out
+}
+
+// TakeRecovery removes a waiting request and returns it (approving or
+// declining it). The admin who asked can only withdraw it (approve false).
+func (s *Store) TakeRecovery(id, by string, approve bool) (Recovery, error) {
+	var out Recovery
+	err := s.update(func(d *data) error {
+		for i, x := range d.Recoveries {
+			if x.ID != id || x.ExpiresAt <= now() {
+				continue
+			}
+			if approve && (x.RequestedBy == by || x.UserID == by) {
+				return errors.New("another admin has to approve this")
+			}
+			out = *x
+			d.Recoveries = append(d.Recoveries[:i], d.Recoveries[i+1:]...)
+			return nil
+		}
+		return ErrNotFound
+	})
+	return out, err
+}
+
+// ---- settings ----
+
+func (s *Store) Settings() Settings {
+	d := s.read()
+	defer s.mu.Unlock()
+	return d.Settings
+}
+
+func (s *Store) SetSettings(fn func(*Settings)) (Settings, error) {
+	var out Settings
+	err := s.update(func(d *data) error {
+		fn(&d.Settings)
+		out = d.Settings
+		return nil
+	})
+	if err == nil {
+		s.changed()
+	}
+	return out, err
 }
 
 // ---- groups ----

@@ -33,8 +33,12 @@ type pushPayload struct {
 	Project string `json:"project,omitempty"`
 	Title   string `json:"title,omitempty"`
 	// Status: approval | question | done | error, aws-signin (an
-	// account's AWS sign-in ended; Title is the account's name), or test.
+	// account's AWS sign-in ended; Title is the account's name), test, or
+	// system (Kind says what happened, see package ops; N is a number it
+	// shows).
 	Status string `json:"status"`
+	Kind   string `json:"kind,omitempty"`
+	N      int    `json:"n,omitempty"`
 	// Reason says more about an error: "limit" when the turn failed on
 	// the plan's usage limit.
 	Reason string `json:"reason,omitempty"`

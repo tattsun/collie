@@ -30,6 +30,7 @@ import (
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/cfaccess"
 	"github.com/tattsun/collie/internal/github"
+	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/session"
@@ -75,6 +76,8 @@ type Options struct {
 	// Access, when set, refuses every request (previews too) without a
 	// valid Cloudflare Access token (see access.go).
 	Access *cfaccess.Verifier
+	// Disk watches the free space (nil: not watched).
+	Disk *ops.DiskWatch
 }
 
 type Server struct {
@@ -95,6 +98,7 @@ type Server struct {
 	upstreams   preview.Upstreams
 	hostFilter  preview.Filter // which servers on this machine host-run previews reach
 	formTargets string         // where forms may go besides Collie (CSP form-action)
+	alerts      alerts         // for admins' banner (ops.go)
 
 	// cmTimer: a claudeMissing refresh is due (see claudeMissingSoon).
 	cmMu    sync.Mutex
@@ -170,6 +174,8 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		}
 	}
 	go m.EnforceAccess() // what was lost while Collie wasn't running
+	s.watchOps()
+	s.watchDisk()
 	s.routes()
 	go func() {
 		for range time.Tick(5 * time.Minute) {
@@ -738,6 +744,7 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"update":    s.updateStatus(u.Admin),
 		// Projects where the user's Claude sessions would have no account.
 		"claudeMissing": s.claudeMissing(u.ID),
+		"ops":           s.opsStatus(u.Admin),
 	}
 }
 
@@ -927,6 +934,7 @@ func (s *Server) routes() {
 	s.pushRoutes()
 	s.gitHubRoutes()
 	s.previewRoutes()
+	s.opsRoutes()
 	mx.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { httpError(w, 404, "not found") })
 	mx.HandleFunc("/", s.static)
 }

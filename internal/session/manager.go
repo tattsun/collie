@@ -98,6 +98,8 @@ type Manager struct {
 	needPrune map[string]bool
 	// cleanMu serializes the clean-ups of old sessions.
 	cleanMu sync.Mutex
+	// The latest scan of the disk space (Admin → Storage).
+	storage storageState
 
 	// Schedules (see schedules.go): schedMu serializes starting runs and
 	// changing schedules; clock stands in for time.Now in tests.

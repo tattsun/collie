@@ -35,6 +35,7 @@ import (
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/healthcheck"
 	"github.com/tattsun/collie/internal/mountguard"
+	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/sandbox"
@@ -256,6 +257,16 @@ func main() {
 		Active: func(uid string) bool { u, ok := users.User(uid); return ok && !u.Disabled },
 		Web:    os.Getenv("COLLIE_GITHUB_URL"), API: os.Getenv("COLLIE_GITHUB_API_URL")})
 	go gh.Run(context.Background(), 10*time.Minute)
+	// Free disk space: admins are warned at 85%; at 95% nothing new starts.
+	disk := &ops.DiskWatch{Paths: []string{*dataDir, absRoot, sandbox.StoragePath()}}
+	disk.Check()
+	mgr.DiskFull = disk.FullErr
+	go func() {
+		for {
+			time.Sleep(time.Minute)
+			disk.Check()
+		}
+	}()
 	pushSvc, err := push.Open(*dataDir)
 	if err != nil {
 		log.Printf("notifications while Collie is closed are off: %v", err)
@@ -297,7 +308,7 @@ func main() {
 	}
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: web.FS(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
-		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access})
+		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk})
 	if web.FS() == nil {
 		log.Printf("warning: web UI is not built (run `mise run build`); only the API is available")
 	}

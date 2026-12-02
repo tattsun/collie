@@ -491,6 +491,9 @@ var sessionIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 var errBadSessionID = errors.New("invalid session id")
 
+// LogPath is where a session's timeline is kept.
+func (s *Store) LogPath(sid string) (string, error) { return s.logPath(sid) }
+
 func (s *Store) logPath(sid string) (string, error) {
 	if !sessionIDRe.MatchString(sid) {
 		return "", errBadSessionID

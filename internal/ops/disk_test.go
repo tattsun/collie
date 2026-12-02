@@ -2,6 +2,8 @@ package ops
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -65,5 +67,25 @@ func TestFormatBytes(t *testing.T) {
 		if got := FormatBytes(n); got != want {
 			t.Errorf("%d: %s, want %s", n, got, want)
 		}
+	}
+}
+
+func TestSizerCountsHardLinksOnce(t *testing.T) {
+	dir := t.TempDir()
+	big := make([]byte, 64<<10)
+	if err := os.WriteFile(filepath.Join(dir, "a"), big, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(dir, "a"), filepath.Join(dir, "b")); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Symlink("/", filepath.Join(dir, "root"))
+	var s Sizer
+	n := s.Size(dir)
+	if n < 64<<10 || n >= 2*(64<<10) {
+		t.Fatalf("size %d", n)
+	}
+	if s.Size(filepath.Join(dir, "missing")) != 0 || len(s.Partial) != 0 {
+		t.Fatalf("missing: partial %v", s.Partial)
 	}
 }

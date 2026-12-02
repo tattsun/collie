@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../types'
 import { api } from '../api'
-import { me, projectById, sessionById, toastError } from '../store'
+import { me, needsClaudeAccount, projectById, sessionById, toast, toastError } from '../store'
 import { t, ts } from '../i18n'
 import { IExternal, IGlobe, Spinner } from './icons'
+import { ClaudeAccountNeeded } from './Checklist'
 
 /** A listening port, with the sessions working in the folder its server
  * runs in (none: not known) and whether that is a worktree or the
  * project's folder (which sessions without a worktree share). */
-type Port = { port: number; addr: string; process?: string; sessions: string[]; folder?: 'worktree' | 'project' }
+type Port = { port: number; addr: string; process?: string; title?: string; sessions: string[]; folder?: 'worktree' | 'project' }
 type Ports = { enabled: boolean; shared: boolean; slots: number; running: boolean; ports: Port[]; error?: string }
 
 /** Whose a server is, as a label for a session other than this one. */
@@ -16,6 +17,30 @@ function whose(p: Port): string {
   if (!p.sessions.length) return p.folder === 'project' ? t('Project folder') : t('Unknown')
   const titles = p.sessions.map((id) => sessionById.value.get(id)?.title || t('Untitled session'))
   return titles.length > 1 ? t('{title} +{n}', { title: titles[0], n: titles.length - 1 }) : titles[0]
+}
+
+/** Asks the session's agent to start the app (the empty Preview tab's button). */
+function StartApp({ s }: { s: Session }) {
+  const [busy, setBusy] = useState(false)
+  const working = s.status === 'running' || s.status === 'starting' || s.status === 'waiting'
+  // The request would only fail without an account to run on.
+  if (needsClaudeAccount(s.projectId, s.agent)) return <ClaudeAccountNeeded />
+  const ask = async () => {
+    setBusy(true)
+    try {
+      await api('POST', `/api/sessions/${s.id}/messages`, { text: t('Please start the app so I can open it from Preview, and keep it running.') })
+      toast(t('Asked the agent. The app shows up here once it is running.'))
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button class="btn primary" disabled={busy || working} onClick={ask}>
+      {busy && <Spinner size={12} />} {t('Start the app')}
+    </button>
+  )
 }
 
 /** The servers listening in the session's container (or on the server, for
@@ -87,10 +112,13 @@ export function PortsView({ s }: { s: Session }) {
     <li key={p.port}>
       <button class="port-row" disabled={off} onClick={() => open(p.port)}>
         <IGlobe size={16} />
-        <span class="port-num mono">{p.port}</span>
         <span class="port-main">
-          <span class="port-proc mono">{p.process || ''}</span>
-          {label && <span class="port-who">{label}</span>}
+          {p.title ? <span class="port-title">{p.title}</span> : <span class="port-proc mono">{p.process || ''}</span>}
+          <span class="port-who">
+            <span class="mono">:{p.port}</span>
+            {p.title && p.process && <span class="mono"> · {p.process}</span>}
+            {label && ` · ${label}`}
+          </span>
         </span>
         <span class="port-open">
           <IExternal size={14} /> {t('Open')}
@@ -126,11 +154,19 @@ export function PortsView({ s }: { s: Session }) {
         </div>
       )}
       {!data.running ? (
-        <p class="dim ports-empty">{t("The project's container isn't running, so nothing in it is listening. Ask the agent to start the server again.")}</p>
+        <div class="ports-empty">
+          <p>{t('Once the app is running, you can open it from here.')}</p>
+          <p class="dim small">{t("The project's container isn't running right now, so nothing is open.")}</p>
+          <StartApp s={s} />
+        </div>
       ) : data.error ? (
         <p class="err ports-empty">{ts(data.error)}</p>
       ) : data.ports.length === 0 ? (
-        <p class="dim ports-empty">{t('Nothing is listening yet. Ask the agent to start a dev server (npm run dev, for example); it shows up here.')}</p>
+        <div class="ports-empty">
+          <p>{t('Once the app is running, you can open it from here.')}</p>
+          <p class="dim small">{t('Ask the agent to start it, or tap the button: it starts a dev server (npm run dev, for example) and it shows up here.')}</p>
+          <StartApp s={s} />
+        </div>
       ) : (
         <>
           {group(t('This session'), mine, (p) => (p.sessions.length > 1 ? t('Folder shared with {n} other sessions', { n: p.sessions.length - 1 }) : ''))}

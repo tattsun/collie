@@ -1,16 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Caps, Session } from '../types'
 import { api } from '../api'
-import { me, modes, needsClaudeAccount, toastError } from '../store'
-import { cls, isTouch, shortMode } from '../util'
+import { me, modes, needsClaudeAccount, projectById, toastError } from '../store'
+import { cls, isTouch, riskyMode, shortMode } from '../util'
 import { t, ts } from '../i18n'
 import { IClip, ISend, IStop, IShield, Spinner } from './icons'
-import { Menu } from './ui'
+import { Menu, Modal } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { SessionMeter } from './Usage'
 import { ClaudeAccountNeeded } from './Checklist'
 
 const draftKey = (sid: string) => `collie.draft.${sid}`
+
+/** Before a mode in which the agent asks nothing: what that lets it do. */
+function RiskyModeConfirm({ label, hostRun, onYes, onClose }: { label: string; hostRun: boolean; onYes: () => void; onClose: () => void }) {
+  return (
+    <Modal title={t('Let it act without asking?')} onClose={onClose}>
+      <div class="col gap">
+        <p class="small">{t('In “{mode}”, the agent changes files and runs commands without asking you first, including ones that delete files, push to GitHub or send data out.', { mode: label })}</p>
+        <p class="small dim">
+          {hostRun
+            ? t('This project runs on the server itself, so that reaches the server’s files too, as far as Collie’s own user can.')
+            : t('It stays inside the project’s container, but what the container can reach (the project’s files, GitHub with your token) may be changed.')}
+        </p>
+        <div class="modal-actions">
+          <button class="btn" onClick={onClose} autoFocus>
+            {t('Cancel')}
+          </button>
+          <button class="btn danger" onClick={onYes}>
+            {t('Allow without asking')}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
 
 export function Composer({ session, caps }: { session: Session; caps: Caps }) {
   const [text, setText] = useState(() => localStorage.getItem(draftKey(session.id)) || '')
@@ -98,7 +122,9 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
 
   const modeList = modes.value[session.agent] || []
   const modeLabel = shortMode(session.mode)
-  const setMode = (mode: string) => api('PATCH', `/api/sessions/${session.id}`, { mode }).catch(toastError)
+  const [risky, setRisky] = useState<string | null>(null)
+  const patchMode = (mode: string) => api('PATCH', `/api/sessions/${session.id}`, { mode }).catch(toastError)
+  const setMode = (mode: string) => (riskyMode(mode) && !riskyMode(session.mode) ? setRisky(mode) : patchMode(mode))
 
   return (
     <div
@@ -159,6 +185,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
             t.value = ''
           }} />
           <Menu
+            label={t('Permissions: {mode}', { mode: modeLabel })}
             trigger={
               <span class={cls('mode-chip', session.mode)}>
                 <IShield size={13} />
@@ -181,6 +208,17 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
           )}
         </div>
       </div>
+      {risky && (
+        <RiskyModeConfirm
+          label={ts(modeList.find((m) => m.id === risky)?.label || risky)}
+          hostRun={projectById.value.get(session.projectId)?.runtime !== 'container'}
+          onClose={() => setRisky(null)}
+          onYes={() => {
+            setRisky(null)
+            patchMode(risky)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -5,8 +5,8 @@ import { clock, me, projectById, sessionById, timeline, toastError, usage, userN
 import { api } from '../api'
 import { renderMarkdown } from '../markdown'
 import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
-import { describeTool } from './tools'
-import { clockTime, cls, copyText, duration, firstLine, money } from '../util'
+import { describeTool, riskTags } from './tools'
+import { clockTime, cls, copyText, duration, firstLine, shortMode } from '../util'
 import { t, ts } from '../i18n'
 import { ICheck, IX, IChevron, IBrain, IShield, IDown, IStop, IBell, Spinner } from './icons'
 import { MediaCard, Thumbstrip, imagesAsMedia, openViewer } from './Media'
@@ -30,17 +30,50 @@ export function Markdown({ text, class: c }: { text: string; class?: string }) {
   return <div class={cls('md', c)} dangerouslySetInnerHTML={{ __html: html }} onClick={onMdClick} />
 }
 
-export function DiffView({ lines, max = 1500 }: { lines: DiffLine[]; max?: number }) {
-  const shown = lines.length > max ? lines.slice(0, max) : lines
+/** A diff. fold: in the chat, only its first lines until asked for all,
+ *  rather than a box that scrolls inside the scrolling chat. */
+export function DiffView({ lines, max = 1500, fold, flat }: { lines: DiffLine[]; max?: number; fold?: number; flat?: boolean }) {
+  const [all, setAll] = useState(false)
+  const folded = !!fold && !all && lines.length > fold + 6
+  const limit = folded ? fold! : max
+  const shown = lines.length > limit ? lines.slice(0, limit) : lines
   return (
-    <div class="diff">
-      {shown.map((l, i) => (
-        <div key={i} class={'dl ' + l.k}>
-          {l.t || ' '}
-        </div>
-      ))}
-      {lines.length > max && <div class="dl meta">{t('… {n} more lines', { n: lines.length - max })}</div>}
-    </div>
+    <>
+      <div class={cls('diff', (!!fold || flat) && 'flat')}>
+        {shown.map((l, i) => (
+          <div key={i} class={'dl ' + l.k}>
+            {l.t || ' '}
+          </div>
+        ))}
+        {!folded && lines.length > max && <div class="dl meta">{t('… {n} more lines', { n: lines.length - max })}</div>}
+      </div>
+      {folded && <ShowAll n={lines.length} onClick={() => setAll(true)} />}
+    </>
+  )
+}
+
+function ShowAll({ n, onClick }: { n: number; onClick: () => void }) {
+  return (
+    <button class="btn small show-all" onClick={onClick}>
+      {t('Show all ({n} lines)', { n })}
+    </button>
+  )
+}
+
+const FOLD = 14
+
+/** Long output in the chat: its last lines (or first, head) until asked for all. */
+function LongPre({ text, class: c, head }: { text: string; class?: string; head?: boolean }) {
+  const [all, setAll] = useState(false)
+  const lines = useMemo(() => text.replace(/\n$/, '').split('\n'), [text])
+  if (all || lines.length <= FOLD + 6) return <Pre class={cls('fold', c)} text={text} />
+  const part = head ? lines.slice(0, FOLD) : lines.slice(-FOLD)
+  const skipped = t('⋯ {n} lines not shown', { n: lines.length - FOLD })
+  return (
+    <>
+      <Pre class={cls('fold', c)} text={head ? part.join('\n') + '\n' + skipped : skipped + '\n' + part.join('\n')} />
+      <ShowAll n={lines.length} onClick={() => setAll(true)} />
+    </>
   )
 }
 
@@ -243,7 +276,7 @@ function ToolCall({ item, kids, cwd }: { item: Item; kids?: Item[]; cwd: string 
       {open && (
         <div class="tool-body">
           {tool.name === 'Bash' && tool.input?.command && <Pre class="cmd" text={'$ ' + tool.input.command} />}
-          {elines && <DiffView lines={elines} />}
+          {elines && <DiffView lines={elines} fold={40} />}
           {isAgent && tool.input?.prompt && <Markdown text={tool.input.prompt} class="dim small" />}
           {isAgent && kids && kids.length > 0 && (
             <div class="kids">
@@ -253,10 +286,14 @@ function ToolCall({ item, kids, cwd }: { item: Item; kids?: Item[]; cwd: string 
             </div>
           )}
           {!elines && tool.name !== 'Bash' && !isAgent && tool.input && Object.keys(tool.input).length > 0 && (
-            <Pre class="json" text={JSON.stringify(tool.input, null, 2)} />
+            <LongPre class="json" head text={JSON.stringify(tool.input, null, 2)} />
           )}
           {tool.output &&
-            (isAgent ? <Markdown text={tool.output} /> : <Pre text={tool.output} class={tool.status === 'error' ? 'error' : ''} />)}
+            (isAgent ? (
+              <Markdown text={tool.output} />
+            ) : (
+              <LongPre text={tool.output} head={tool.name === 'Read'} class={tool.status === 'error' ? 'error' : ''} />
+            ))}
           {!tool.output && tool.status === 'running' && <div class="dim small pad">{t('Running…')}</div>}
         </div>
       )}
@@ -270,7 +307,7 @@ function AskDetail({ ask, cwd }: { ask: Ask; cwd: string }) {
     return editLines(ask.tool || '', ask.input)
   }, [ask.body, ask.bodyKind, ask.tool, ask.input])
   if (ask.bodyKind === 'md' && ask.body) return <Markdown text={ask.body} class="plan-body" />
-  if (lines) return <DiffView lines={lines} max={400} />
+  if (lines) return <DiffView lines={lines} max={400} fold={40} />
   if (ask.bodyKind === 'code' && ask.body) return <Pre text={ask.body} />
   if (ask.tool === 'Bash' && ask.input?.command) return <Pre class="cmd" text={'$ ' + ask.input.command} />
   if (ask.input && Object.keys(ask.input).length) {
@@ -279,6 +316,16 @@ function AskDetail({ ask, cwd }: { ask: Ask; cwd: string }) {
     return <Pre class="json" text={JSON.stringify(ask.input, null, 2)} />
   }
   return null
+}
+
+/** The one line an approval leads with: why the agent wants to do it. */
+function askPurpose(ask: Ask, detail: string): string {
+  const i = ask.input && typeof ask.input === 'object' ? ask.input : {}
+  const own = typeof i.description === 'string' ? i.description.trim() : ''
+  if (own && own !== detail) return own
+  const title = (ask.title || '').trim()
+  if (title && title !== detail && !detail.endsWith(title)) return ts(title)
+  return ''
 }
 
 function useReply(sid: string, itemId: string) {
@@ -326,12 +373,30 @@ function Approval({ item, sid, cwd, owner }: { item: Item; sid: string; cwd: str
       </div>
     )
   }
+  // What the agent says it is for (Bash's description, a sub-agent's task…),
+  // before the command itself.
+  const purpose = plan ? '' : askPurpose(ask, v.detail)
+  // Why it is asked (Claude's reason), when it isn't the purpose already shown.
+  const title = (ask.title || '').trim()
+  const reason = !plan && title && title !== v.detail && !v.detail.endsWith(title) && ts(title) !== purpose ? title : ''
+  const tags = plan ? [] : riskTags(ask.tool || '', ask.input, cwd)
+  const always = (ask.options || []).find((o) => o.adds?.length)
   return (
     <div class={cls('card ask', plan && 'plan')}>
       <div class="card-head">
         <IShield size={15} />
         <span>{plan ? t('Plan ready') : t('Permission needed')}</span>
       </div>
+      {purpose && <div class="ask-purpose">{purpose}</div>}
+      {tags.length > 0 && (
+        <div class="ask-tags">
+          {tags.map((x) => (
+            <span key={x} class="risk-tag">
+              {x}
+            </span>
+          ))}
+        </div>
+      )}
       {!plan && (
         <div class="ask-tool">
           <Icon size={14} />
@@ -339,7 +404,7 @@ function Approval({ item, sid, cwd, owner }: { item: Item; sid: string; cwd: str
           <span class={cls('detail', v.mono && 'mono')}>{v.detail}</span>
         </div>
       )}
-      {ask.title && !plan && ask.title !== v.detail && !v.detail.endsWith(ask.title) && <div class="ask-title">{ts(ask.title)}</div>}
+      {reason && <div class="ask-title">{ts(reason)}</div>}
       <div class="ask-body">
         <AskDetail ask={ask} cwd={cwd} />
       </div>
@@ -355,6 +420,16 @@ function Approval({ item, sid, cwd, owner }: { item: Item; sid: string; cwd: str
               </button>
             ))}
           </div>
+          {always && (
+            <div class="hint ask-adds">
+              {t('“{option}” allows these without asking, until this session ends:', { option: ts(always.label) })}
+              <ul>
+                {always.adds!.map((a, i) => (
+                  <li key={i}>{a.kind === 'rule' ? <code>{a.value}</code> : a.kind === 'dir' ? t('Files in {dir}', { dir: a.value }) : t('Mode: {mode}', { mode: shortMode(a.value) })}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div class="hint">{t('Or type a message below to decline with instructions.')}</div>
         </>
       )}
@@ -505,7 +580,9 @@ function ResultLine({ item, sid }: { item: Item; sid: string }) {
   // Older servers don't flag it: Claude Code's own words then.
   const limit = r.limit || (bad && /usage limit|hit your limit|\b(5-hour|weekly|daily|session|opus|sonnet) limit reached/i.test(item.text || ''))
   const [open, setOpen] = useState(false)
-  const parts = [duration(r.durationMs), money(r.costUsd), r.turns && r.turns > 1 ? t('{n} turns', { n: r.turns }) : ''].filter(Boolean)
+  // No price per turn: next to every reply it reads like a bill, and on a
+  // subscription it isn't one (the meter has the session's estimate).
+  const parts = [duration(r.durationMs), r.turns && r.turns > 1 ? t('{n} turns', { n: r.turns }) : ''].filter(Boolean)
   const head = interrupted
     ? t('Interrupted')
     : limit

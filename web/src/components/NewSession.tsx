@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
 import { agentsAvail, back, go, groupById, homeProject, modes, needsClaudeAccount, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
-import { cls, home, isTouch } from '../util'
-import { IBack, IBranch, IClip, IHome, IPlus, ISend, Spinner } from './icons'
+import { cls, home, isTouch, riskyMode, shortMode } from '../util'
+import { IBack, IBranch, IChevron, IClip, IFolder, IHome, IPlus, ISend, Spinner } from './icons'
 import { Segmented, Toggle } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
-import { ModelEffortFields, patchSessionPrefs } from './SessionPrefs'
+import { ModelEffortFields, effortLabel, modelOptions, patchSessionPrefs } from './SessionPrefs'
 import { t, ts } from '../i18n'
 import { ClaudeAccountNeeded } from './Checklist'
 
@@ -16,11 +16,21 @@ const setPref = (k: string, v: string) => localStorage.setItem('collie.new.' + k
 // (the first mode the server lists), so a changed default reaches devices
 // that never picked one. ("mode2": "mode" also stored untouched defaults.)
 const modeKey = (agent: string) => 'mode2.' + agent
+// A session of a git project gets its own working copy unless I chose
+// otherwise; only that choice is remembered ("worktree" also stored the old
+// default of off, for everyone).
+const worktreePref = () => pref('worktree2')
 
 // The model and effort start from my defaults (kept on the server, so the
 // Home agent uses them too); they were once remembered on each device.
 for (const k of ['model.claude', 'model.codex', 'effort.claude', 'effort.codex']) localStorage.removeItem('collie.new.' + k)
 const defaults = (agent: Agent) => sessionPrefs.value.agents[agent] || {}
+
+/** What one can ask for, as a start (tapping one fills the box). */
+export const examplePrompts = (homeChat: boolean) =>
+  homeChat
+    ? [t('What is everyone working on right now?'), t('Archive the sessions that are finished'), t('Tell me when the sessions I started finish')]
+    : [t('Show me a screenshot of the screen'), t('Start the app so I can open it in Preview'), t('Turn the changes into a pull request'), t('Explain what this project does')]
 
 export function NewSession() {
   const r = route.value
@@ -35,7 +45,7 @@ export function NewSession() {
   const [mode, setMode] = useState(() => pref(modeKey(agent)))
   const [model, setModel] = useState(() => defaults(agent).model || '')
   const [effort, setEffort] = useState(() => defaults(agent).effort || '')
-  const [worktree, setWorktree] = useState(() => pref('worktree') === '1')
+  const [worktree, setWorktree] = useState(() => worktreePref() !== '0')
   const [shared, setShared] = useState(true)
   const [prompt, setPrompt] = useState(() => sessionStorage.getItem('collie.newprompt') || '')
   const [busy, setBusy] = useState(false)
@@ -78,7 +88,19 @@ export function NewSession() {
   const def = defaults(agent)
   const notDefault = model !== (def.model || '') || effort !== (def.effort || '')
   const [anyway, setAnyway] = useState(false)
+  const [advOpen, setAdvOpen] = useState(false)
   const noAccount = !anyway && needsClaudeAccount(projectId, agent)
+  const modelName = model ? modelOptions(agent, model).find((m) => m.id === model)?.label || model : t('Default model')
+  const summary = [
+    agent === 'claude' ? 'Claude Code' : 'Codex',
+    shortMode(effMode),
+    modelName,
+    effort && effortLabel(effort),
+    project?.git && (worktree ? t('Own copy') : t('In the project’s folder')),
+    project?.ownerGroup && (shared ? t('Shared') : t('Private')),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const canStart = !!project && !project.status && (prompt.trim() || atts.length) && !uploading && !busy && agentsAvail.value[agent] !== false && !noAccount
 
   const start = async () => {
@@ -100,7 +122,10 @@ export function NewSession() {
       setPref('agent', agent)
       if (effMode === modeList[0]?.id) localStorage.removeItem('collie.new.' + modeKey(agent))
       else setPref(modeKey(agent), effMode)
-      setPref('worktree', worktree ? '1' : '0')
+      if (project?.git) {
+        if (worktree) localStorage.removeItem('collie.new.worktree2')
+        else setPref('worktree2', '0')
+      }
       sessionStorage.removeItem('collie.newprompt')
       setPrompt('')
       // The session takes this screen's place: Back from it skips the sent form.
@@ -141,6 +166,30 @@ export function NewSession() {
       <div class="new-inner">
         <h1 class="new-title">{t('What should we work on?')}</h1>
         {noAccount && <ClaudeAccountNeeded sendAnyway={() => setAnyway(true)} />}
+        {/* Above the text box, so a phone's keyboard doesn't cover it. */}
+        <div class="new-project">
+          <label class="proj-chip" title={project && !project.home ? home(project.path) : undefined}>
+            {project?.home ? <IHome size={14} /> : <IFolder size={14} />}
+            <span class="pc-name">{project ? (project.home ? t('Home') : project.name) : t('Choose a project')}</span>
+            {ownerGroupName && <span class="pc-group">{ownerGroupName}</span>}
+            <IChevron size={12} class="pc-chev" />
+            <select aria-label={t('Project')} value={projectId} onChange={(e) => setProjectId((e.target as HTMLSelectElement).value)}>
+              {homeId && <option value={homeId}>{t('Home')}</option>}
+              {projectGroups(plist).map(([label, items]) => (
+                <optgroup key={label} label={label}>
+                  {items.map((p) => (
+                    <option key={p.id} value={p.id} disabled={!!p.status}>
+                      {p.status === 'cloning' ? t('{name} (cloning…)', { name: p.name }) : p.status === 'error' ? t('{name} (clone failed)', { name: p.name }) : p.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <button class="icon-btn" onClick={() => go('#/projects?new=1&from=new')} title={t('New project')} aria-label={t('New project')}>
+            <IPlus size={16} />
+          </button>
+        </div>
         <div class="composer-box big" onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
           e.preventDefault()
           if (e.dataTransfer?.files) add(e.dataTransfer.files)
@@ -182,100 +231,99 @@ export function NewSession() {
             </button>
           </div>
         </div>
+        {project?.home && <p class="field-h new-home-h">{t('Talk about anything · coordinate your projects')}</p>}
+        {!prompt.trim() && (
+          <div class="examples" aria-label={t('Examples')}>
+            {examplePrompts(!!project?.home).map((x) => (
+              <button
+                key={x}
+                class="example"
+                onClick={() => {
+                  setPrompt(x)
+                  ta.current?.focus()
+                }}
+              >
+                {x}
+              </button>
+            ))}
+          </div>
+        )}
 
-        <div class="new-opts">
-          <label class="field">
-            <span class="field-l">{t('Project')}</span>
-            <div class="row gap">
-              <select class="select" value={projectId} onChange={(e) => setProjectId((e.target as HTMLSelectElement).value)}>
-                {homeId && <option value={homeId}>{t('Home')}</option>}
-                {projectGroups(plist).map(([label, items]) => (
-                  <optgroup key={label} label={label}>
-                    {items.map((p) => (
-                      <option key={p.id} value={p.id} disabled={!!p.status}>
-                        {p.status === 'cloning' ? t('{name} (cloning…)', { name: p.name }) : p.status === 'error' ? t('{name} (clone failed)', { name: p.name }) : p.name}
-                      </option>
-                    ))}
-                  </optgroup>
+        <details class="new-adv" open={advOpen} onToggle={(e) => setAdvOpen((e.target as HTMLDetailsElement).open)}>
+          <summary>
+            <IChevron size={12} class="chev" />
+            <span class="adv-title">{t('Advanced settings')}</span>
+            <span class="adv-sum">{summary}</span>
+          </summary>
+          <div class="new-opts">
+            {project?.ownerGroup && (
+              <div class="field">
+                <Toggle
+                  checked={shared}
+                  onChange={setShared}
+                  label={ownerGroupName ? t('Members of {name} can view', { name: ownerGroupName }) : t('Members of the group can view')}
+                  hint={t('Only you can instruct it or answer its approvals: it runs with your agent accounts and environment.')}
+                />
+              </div>
+            )}
+
+            <div class="field">
+              <span class="field-l">{t('Agent')}</span>
+              <Segmented<Agent>
+                value={agent}
+                onChange={setAgent}
+                options={[
+                  { value: 'claude', label: <span class="agent-opt claude">Claude Code</span>, disabled: agentsAvail.value.claude === false },
+                  { value: 'codex', label: <span class="agent-opt codex">Codex</span>, disabled: agentsAvail.value.codex === false },
+                ]}
+              />
+              {agentsAvail.value[agent] === false && <span class="field-h err">{t("`{agent}` was not found on the server's PATH.", { agent })}</span>}
+            </div>
+
+            <label class="field">
+              <span class="field-l">{t('Permissions')}</span>
+              <select class="select" value={effMode} onChange={(e) => setMode((e.target as HTMLSelectElement).value)}>
+                {modeList.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {ts(m.label)}
+                  </option>
                 ))}
               </select>
-              <button class="btn" onClick={() => go('#/projects?new=1&from=new')} title={t('New project')}>
-                <IPlus size={15} />
-              </button>
-            </div>
-            {project &&
-              (project.home ? (
-                <span class="field-h">{t('Talk about anything · coordinate your projects')}</span>
-              ) : (
-                <span class="field-h mono">{home(project.path)}</span>
-              ))}
-          </label>
-          {project?.ownerGroup && (
-            <div class="field">
-              <Toggle
-                checked={shared}
-                onChange={setShared}
-                label={ownerGroupName ? t('Members of {name} can view', { name: ownerGroupName }) : t('Members of the group can view')}
-                hint={t('Only you can instruct it or answer its approvals: it runs with your agent accounts and environment.')}
-              />
-            </div>
-          )}
+              {riskyMode(effMode) && <span class="field-h warn">{t('Runs commands and changes files without asking you, including ones that delete or send things.')}</span>}
+            </label>
 
-          <div class="field">
-            <span class="field-l">{t('Agent')}</span>
-            <Segmented<Agent>
-              value={agent}
-              onChange={setAgent}
-              options={[
-                { value: 'claude', label: <span class="agent-opt claude">Claude Code</span>, disabled: agentsAvail.value.claude === false },
-                { value: 'codex', label: <span class="agent-opt codex">Codex</span>, disabled: agentsAvail.value.codex === false },
-              ]}
-            />
-            {agentsAvail.value[agent] === false && <span class="field-h err">{t("`{agent}` was not found on the server's PATH.", { agent })}</span>}
-          </div>
-
-          <label class="field">
-            <span class="field-l">{t('Permissions')}</span>
-            <select class="select" value={effMode} onChange={(e) => setMode((e.target as HTMLSelectElement).value)}>
-              {modeList.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {ts(m.label)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div class="col gap">
-            <ModelEffortFields agent={agent} model={model} effort={effort} onModel={setModel} onEffort={setEffort} />
-            <span class="field-h">
-              {notDefault ? (
-                <button
-                  class="link-btn"
-                  onClick={() => patchSessionPrefs({ agents: { [agent]: { model, effort } } }).then(() => toast(t('Saved as your default')), toastError)}
-                >
-                  {t('Make these my defaults')}
-                </button>
-              ) : (
-                <a href="#/account/agents">{t('Change defaults')}</a>
-              )}
-            </span>
-          </div>
-
-          <div class={cls('field', !project?.git && 'muted')}>
-            <Toggle
-              checked={worktree && !!project?.git}
-              disabled={!project?.git}
-              onChange={setWorktree}
-              label={t('Isolated worktree')}
-              hint={project?.git ? t('Work on a new branch in its own checkout, so parallel sessions never collide.') : t('Requires a git repository.')}
-            />
-            {worktree && project?.git && (
+            <div class="col gap">
+              <ModelEffortFields agent={agent} model={model} effort={effort} onModel={setModel} onEffort={setEffort} />
               <span class="field-h">
-                <IBranch size={12} /> {t('collie/<id> from {base}', { base: project ? 'HEAD' : '' })}
+                {notDefault ? (
+                  <button
+                    class="link-btn"
+                    onClick={() => patchSessionPrefs({ agents: { [agent]: { model, effort } } }).then(() => toast(t('Saved as your default')), toastError)}
+                  >
+                    {t('Make these my defaults')}
+                  </button>
+                ) : (
+                  <a href="#/account/agents">{t('Change defaults')}</a>
+                )}
               </span>
-            )}
+            </div>
+
+            <div class={cls('field', !project?.git && 'muted')}>
+              <Toggle
+                checked={worktree && !!project?.git}
+                disabled={!project?.git}
+                onChange={setWorktree}
+                label={t('Work in a copy of its own (doesn’t collide with other sessions)')}
+                hint={project?.git ? t('Its changes go on a new branch, apart from the project’s folder, until someone merges them or opens a pull request.') : t('Requires a git repository.')}
+              />
+              {worktree && project?.git && (
+                <span class="field-h">
+                  <IBranch size={12} /> {t('collie/<id> from {base}', { base: project ? 'HEAD' : '' })}
+                </span>
+              )}
+            </div>
           </div>
-        </div>
+        </details>
       </div>
     </div>
   )

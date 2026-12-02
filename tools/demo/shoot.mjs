@@ -179,12 +179,12 @@ async function film(scheme) {
     await tap(page.locator('.side-head .btn.primary'))
     await page.locator('.composer-box textarea').waitFor()
     await sleep(500)
-    await page.locator('.new-opts select').first().selectOption({ label: 'recipe-box' })
-    await page.locator('.new-opts select').nth(1).selectOption('acceptEdits')
+    await page.locator('.proj-chip select').selectOption({ label: 'recipe-box' })
+    // The mode is under Advanced settings; a copy of its own is the default.
+    await tap(page.locator('.new-adv summary'))
+    await page.locator('.new-opts select').first().selectOption('acceptEdits')
     await tap(page.locator('.composer-box textarea'))
     await page.keyboard.type('Add a search box to the recipe list. It should match ingredients too', { delay: 28 })
-    await sleep(400)
-    await tap(page.locator('.new-session .toggle .track'))
     await sleep(700)
     await tap(page.locator('.new-session .send'))
 
@@ -308,17 +308,18 @@ async function video(out) {
     await tap(page.locator('.side-head .btn.primary'))
     await page.locator('.composer-box textarea').waitFor()
     await sleep(600)
-    const selects = page.locator('.new-opts select')
-    await tap(selects.first(), false)
-    await selects.first().selectOption({ label: 'recipe-box' })
+    const project = page.locator('.proj-chip select')
+    await tap(project, false)
+    await project.selectOption({ label: 'recipe-box' })
     await sleep(450)
-    await tap(selects.nth(1), false)
-    await selects.nth(1).selectOption('acceptEdits')
+    // The mode is under Advanced settings; a copy of its own is the default.
+    await tap(page.locator('.new-adv summary'))
+    const mode = page.locator('.new-opts select').first()
+    await tap(mode, false)
+    await mode.selectOption('acceptEdits')
     await sleep(450)
     await tap(page.locator('.composer-box textarea'))
     await page.keyboard.type('Add a search box to the recipe list', { delay: 45 })
-    await sleep(400)
-    await tap(page.locator('.new-session .toggle .track'))
     await sleep(600)
     await tap(page.locator('.new-session .send'))
 
@@ -343,8 +344,8 @@ async function video(out) {
     await toEnd()
     await sleep(1300)
 
-    // 4. The dev server it started, from the Ports tab.
-    await tap(page.locator('nav.tabs a.tab', { hasText: 'Ports' }))
+    // 4. The dev server it started, from the Preview tab.
+    await tap(page.locator('nav.tabs a.tab', { hasText: 'Preview' }))
     const row = page.locator('.port-row').first()
     await row.waitFor({ timeout: 15_000 })
     await sleep(900)

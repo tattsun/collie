@@ -4480,3 +4480,293 @@ a.cl-label {
   text-align: left;
   line-height: 1.5;
 }
+
+/* ---------------------------------------------------------------- clearer for non-engineers, and for thumbs */
+/* New session: the project above the box, the rest folded away */
+.new-project {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.proj-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--border2);
+  background: var(--elev);
+  color: var(--text);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.proj-chip:hover {
+  background: var(--hover);
+}
+.proj-chip .pc-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proj-chip .pc-group {
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.proj-chip .pc-chev {
+  transform: rotate(90deg);
+  color: var(--faint);
+  flex: none;
+}
+/* the native picker, invisible over the chip */
+.proj-chip select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.new-home-h {
+  margin: 6px 2px 0;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.example {
+  border: 1px solid var(--border2);
+  background: none;
+  color: var(--dim);
+  border-radius: 99px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+.example:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.new-adv {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.new-adv summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 2px;
+  cursor: pointer;
+  min-width: 0;
+}
+.new-adv summary::-webkit-details-marker {
+  display: none;
+}
+.new-adv summary .chev {
+  flex: none;
+  color: var(--faint);
+  transition: transform 0.15s;
+}
+.new-adv[open] summary .chev {
+  transform: rotate(90deg);
+}
+.adv-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.adv-sum {
+  min-width: 0;
+  color: var(--faint);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.new-adv .new-opts {
+  margin-top: 0;
+}
+.field-h.warn {
+  color: var(--amber);
+}
+
+/* Approvals: why first, then what */
+.ask-purpose {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+.ask-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.risk-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 99px;
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+}
+.ask-adds ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.ask-adds code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* Long output and diffs in the chat: folded, never a box scrolling inside the chat */
+pre.out.fold,
+pre.out.cmd.fold {
+  max-height: none;
+  overflow: visible;
+}
+.diff.flat {
+  max-height: none;
+  overflow: visible;
+}
+.show-all {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+/* Changes: the status as a word */
+.fstat {
+  width: auto;
+  min-width: 18px;
+  padding: 0 6px;
+  font: 600 11px var(--font);
+  white-space: nowrap;
+}
+
+/* Delete */
+.delete-loss {
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.delete-loss p {
+  margin: 0;
+}
+.delete-loss p + p {
+  margin-top: 6px;
+}
+.delete-loss.bad {
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+  background: color-mix(in srgb, var(--red) 7%, transparent);
+}
+.delete-loss.bad b {
+  color: var(--red);
+}
+.delete-sure {
+  align-items: center;
+}
+.delete-sure input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* Context meter: what the number means */
+.mp-help {
+  grid-column: 1 / -1;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+/* Preview */
+.port-title {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.port-main > .port-proc:first-child {
+  color: var(--text);
+  font-size: 13.5px;
+}
+.ports-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border: 1px dashed var(--border2);
+  border-radius: var(--radius);
+}
+.ports-empty p {
+  margin: 0;
+}
+.ports-empty .btn {
+  margin-top: 6px;
+}
+
+/* Phones: things a thumb can hit (40px and up), desktops unchanged */
+@media (pointer: coarse) {
+  .btn,
+  .btn.small {
+    min-height: 40px;
+  }
+  .icon-btn,
+  .send {
+    width: 40px;
+    height: 40px;
+  }
+  .menu-trigger {
+    min-height: 40px;
+    min-width: 40px;
+    justify-content: center;
+  }
+  .menu-item {
+    min-height: 44px;
+  }
+  .tab {
+    min-height: 44px;
+  }
+  .side-tab {
+    min-height: 40px;
+  }
+  .seg-btn {
+    min-height: 40px;
+  }
+  .row-btn {
+    min-height: 40px;
+  }
+  .foot-btn {
+    min-height: 40px;
+  }
+  .proj-chip {
+    min-height: 40px;
+  }
+  .example {
+    min-height: 40px;
+  }
+}
+
+.ask-tool b {
+  flex: none;
+  white-space: nowrap;
+}

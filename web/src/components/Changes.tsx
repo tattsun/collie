@@ -25,8 +25,9 @@ function FileRow({ f }: { f: FileChange }) {
   return (
     <div class={cls('cfile', open && 'open')}>
       <button class="row-btn" onClick={() => setOpen(!open)}>
-        <span class={cls('fstat', 's' + (code === '?' ? 'N' : code))} title={statusName[code] ? t(statusName[code]) : f.status}>
-          {code === '?' ? 'N' : code}
+        {/* The word, not just its letter: a phone has no tooltips. */}
+        <span class={cls('fstat', 's' + (code === '?' ? 'N' : code))} title={f.status}>
+          {statusName[code] ? t(statusName[code]) : code}
         </span>
         <span class="detail mono">{f.path}</span>
         <span class="stats">
@@ -35,7 +36,7 @@ function FileRow({ f }: { f: FileChange }) {
         </span>
         <IChevron size={12} class="chev" />
       </button>
-      {open && (f.binary ? <div class="dim small pad">{t('Binary file')}</div> : f.diff ? <DiffView lines={lines} /> : <div class="dim small pad">{t('No textual changes')}</div>)}
+      {open && (f.binary ? <div class="dim small pad">{t('Binary file')}</div> : f.diff ? <DiffView lines={lines} flat /> : <div class="dim small pad">{t('No textual changes')}</div>)}
     </div>
   )
 }

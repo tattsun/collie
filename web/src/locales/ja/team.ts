@@ -74,6 +74,99 @@ const ja: Record<string, string> = {
     'LINE や Slack などアプリ内のブラウザで開いているようです。ここではパスキーを作れないことが多いので、Safari か Chrome でこのリンクを開いてください。',
   'Opened from LINE, Slack or another app? Passkeys often fail in their built-in browsers: open the link in Safari or Chrome.':
     'LINE や Slack などから開いた場合、アプリ内のブラウザではパスキーを作れないことがあります。Safari か Chrome で開いてください。',
+  // ---- New session
+  'Choose a project': 'プロジェクトを選ぶ',
+  'Advanced settings': '詳細設定',
+  'Default model': '標準のモデル',
+  'Own copy': '専用の作業コピー',
+  'Each run works on a new branch in a copy of its own.': '実行ごとに、新しいブランチの専用の作業コピーで作業します。',
+  'In the project’s folder': 'プロジェクトのフォルダで作業',
+  Shared: '共有',
+  Private: '非公開',
+  'Work in a copy of its own (doesn’t collide with other sessions)': '専用の作業コピーで作業（ほかのセッションとぶつからない）',
+  'Its changes go on a new branch, apart from the project’s folder, until someone merges them or opens a pull request.':
+    '変更は新しいブランチに入り、マージするかプルリクエストにするまでプロジェクトのフォルダには入りません。',
+  'Runs commands and changes files without asking you, including ones that delete or send things.': 'コマンドの実行やファイルの変更を、削除や外部への送信も含めて確認なしで行います。',
+  'How long it thinks': '考える深さ',
+  'Minimal (fastest)': '最小（いちばん速い）',
+  'Light (faster)': '軽め（速い）',
+  Normal: 'ふつう',
+  Thorough: 'じっくり',
+  'Very thorough': 'かなりじっくり',
+  'Most thorough (slowest)': '最大（いちばん遅い）',
+  Examples: '例',
+  'Show me a screenshot of the screen': '画面のスクショを見せて',
+  'Start the app so I can open it in Preview': 'アプリを起動してプレビューを開けるようにして',
+  'Turn the changes into a pull request': '変更をPRにして',
+  'Explain what this project does': 'このプロジェクトが何をするものか教えて',
+  'What is everyone working on right now?': 'みんな今なにをしてる？',
+  'Archive the sessions that are finished': '終わったセッションをアーカイブして',
+  'Tell me when the sessions I started finish': '始めたセッションが終わったら教えて',
+
+  // ---- Composer: permissions
+  'Permissions: {mode}': '権限: {mode}',
+  'Let it act without asking?': '確認なしで実行させますか？',
+  'In “{mode}”, the agent changes files and runs commands without asking you first, including ones that delete files, push to GitHub or send data out.':
+    '「{mode}」では、エージェントがファイルの変更やコマンドの実行を、あなたに確認せずに行います。ファイルの削除、GitHub への push、外部へのデータ送信も含みます。',
+  'It stays inside the project’s container, but what the container can reach (the project’s files, GitHub with your token) may be changed.':
+    'プロジェクトのコンテナの中で動きますが、コンテナから届くもの（プロジェクトのファイルや、あなたのトークンで操作できる GitHub）は変更されることがあります。',
+  'This project runs on the server itself, so that reaches the server’s files too, as far as Collie’s own user can.':
+    'このプロジェクトはサーバー上で直接動くので、Collie のユーザーが触れる範囲のサーバーのファイルにも届きます。',
+  'Allow without asking': '確認なしで実行させる',
+  'Context {pct}': '文脈 {pct}',
+  'Conversation context': '文脈',
+  'Cost estimate': '費用の目安',
+  'at API prices; not billed on a subscription': 'API 料金で換算。サブスクでは請求されません',
+  'How much of this conversation the agent keeps in mind. Near 100%, it summarizes the older part by itself and carries on.':
+    'この会話のうち、エージェントが覚えていられる量です。100% 近くになると、古い部分を自分で要約して続けます。',
+  'Estimate at API prices (not billed on a subscription)': 'API 料金に換算した目安（サブスクでは請求されません）',
+
+  // ---- Approvals
+  Network: 'ネットワーク',
+  Deletes: '削除',
+  'Outside the folder': 'フォルダの外',
+  '“{option}” allows these without asking, until this session ends:': '「{option}」を選ぶと、このセッションの間は次を確認なしで許可します:',
+  'Files in {dir}': '{dir} の中のファイル',
+  'Mode: {mode}': 'モード: {mode}',
+  'Open a page in the browser': 'ブラウザでページを開く',
+  'Go back in the browser': 'ブラウザで前のページに戻る',
+  'Take a screenshot': 'スクリーンショットを撮る',
+  'Read the page': 'ページの内容を読む',
+  'Click in the browser': 'ブラウザでクリック',
+  'Type in the browser': 'ブラウザで入力',
+  'Fill in a form': 'フォームに入力',
+  'Choose an option in the browser': 'ブラウザで選択',
+  'Press a key in the browser': 'ブラウザでキーを押す',
+  'Wait for the page': 'ページを待つ',
+  'Run script in the page': 'ページでスクリプトを実行',
+  'Close the browser': 'ブラウザを閉じる',
+  'Resize the browser': 'ブラウザの大きさを変える',
+  'Switch browser tabs': 'ブラウザのタブを切り替え',
+
+  // ---- Long output
+  'Show all ({n} lines)': '全部表示（{n} 行）',
+  '⋯ {n} lines not shown': '⋯ {n} 行を省略',
+
+  // ---- Delete
+  'The conversation is deleted for everyone and can’t be brought back. To only take it out of the list, archive it: the conversation and its work stay.':
+    '会話は全員の画面から消え、元に戻せません。一覧から外したいだけなら、アーカイブしてください。会話も作業も残ります。',
+  'Checking for work that isn’t saved…': '保存されていない作業がないか確認しています…',
+  'Couldn’t check its working copy for changes. Anything not committed there is lost.': '作業コピーの変更を確認できませんでした。コミットしていないものは失われます。',
+  '{n} files with changes that aren’t committed will be lost.': 'コミットしていない変更 {n} ファイルが失われます。',
+  'Its working copy has no uncommitted changes.': '作業コピーにコミットしていない変更はありません。',
+  '{n} commits not pushed yet stay only on the branch {branch}, on this server.': 'push していないコミット {n} 件は、このサーバーのブランチ {branch} にだけ残ります。',
+  'Its commits stay on the branch {branch}.': 'コミットはブランチ {branch} に残ります。',
+  'I understand that these changes will be lost': '変更が失われることを理解しました',
+  'Model id, e.g. claude-opus-5-5': 'モデル ID（例: claude-opus-5-5）',
+
+  // ---- Preview
+  'Once the app is running, you can open it from here.': 'アプリを起動すると、ここから開けます。',
+  'Ask the agent to start it, or tap the button: it starts a dev server (npm run dev, for example) and it shows up here.':
+    'エージェントに頼むか、ボタンを押してください。開発用のサーバー（npm run dev など）が起動すると、ここに出ます。',
+  "The project's container isn't running right now, so nothing is open.": 'いまはプロジェクトのコンテナが止まっているので、開けるものはありません。',
+  'Start the app': 'アプリを起動して',
+  'Please start the app so I can open it from Preview, and keep it running.': 'アプリを起動して、プレビューから開けるようにしてください。起動したままにしておいてください。',
+  'Asked the agent. The app shows up here once it is running.': 'エージェントに頼みました。起動するとここに出ます。',
 }
 
 export default ja

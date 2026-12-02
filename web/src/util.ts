@@ -120,3 +120,5 @@ const SHORT_MODE: Record<string, string> = {
   full: 'Full access',
 }
 export const shortMode = (m: string) => (SHORT_MODE[m] ? t(SHORT_MODE[m]) : m)
+/** Modes in which the agent asks nothing before it acts. */
+export const riskyMode = (m: string) => m === 'bypassPermissions' || m === 'full'

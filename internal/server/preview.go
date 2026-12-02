@@ -430,7 +430,7 @@ func (s *Server) hostFolders() ([]preview.Folder, map[string]bool) {
 	return folders(projects, sessions)
 }
 
-// portInfo is a listening port as the Ports tab shows it.
+// portInfo is a listening port as the Preview tab shows it.
 type portInfo struct {
 	Port    int    `json:"port"`
 	Addr    string `json:"addr"`

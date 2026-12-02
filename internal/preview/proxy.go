@@ -1121,8 +1121,8 @@ type msg struct{ en, ja string }
 
 var (
 	msgNotOpen = msg{
-		"Open this preview from Collie: the session's Ports tab.",
-		"Collie のセッション画面の「ポート」タブから開いてください。",
+		"Open this preview from Collie: the session's Preview tab.",
+		"Collie のセッション画面の「プレビュー」タブから開いてください。",
 	}
 	msgLinkUsed = msg{
 		"This preview link has expired or was already used. Open the preview again from Collie.",

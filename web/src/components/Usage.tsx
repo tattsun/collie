@@ -116,7 +116,7 @@ export function UsagePanel() {
 }
 
 /** Session: context fill and the account's tightest window, details on tap. */
-export function SessionMeter({ s, up, align = 'right' }: { s: Session; up?: boolean; align?: 'left' | 'right' }) {
+export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; up?: boolean; align?: 'left' | 'right'; compact?: boolean }) {
   const now = clock.value
   // The agent runs on its owner's account: only they see that plan.
   const mine = !s.owner || s.owner === me.value?.id
@@ -124,7 +124,7 @@ export function SessionMeter({ s, up, align = 'right' }: { s: Session; up?: bool
   const ws = u ? sortWindows(u.windows || []).map((w) => live(w, now)) : []
   const top = ws.reduce<UsageWindow | null>((m, w) => (!m || w.pct > m.pct ? w : m), null)
   const ctx = s.ctxMax ? Math.min(100, ((s.ctxUsed || 0) / s.ctxMax) * 100) : null
-  if (ctx === null && !top && !s.costUsd) return null
+  if (ctx === null && !top && !(mine && s.costUsd)) return null
   const ctxText = ctx !== null ? t('Context {used} / {max}', { used: tokens(s.ctxUsed), max: tokens(s.ctxMax) }) : ''
   const title = [ctxText, top && describe(top)].filter(Boolean).join('\n')
   return (
@@ -138,10 +138,10 @@ export function SessionMeter({ s, up, align = 'right' }: { s: Session; up?: bool
           {ctx !== null && (
             <span class={cls('m-ctx', level(ctx))}>
               <Ring pct={ctx} />
-              {pctText(ctx)}
+              {compact ? pctText(ctx) : t('Context {pct}', { pct: pctText(ctx) })}
             </span>
           )}
-          {top && (
+          {top && !(compact && ctx !== null && top.pct < 90) && (
             <span class={cls('m-plan', level(top.pct))}>
               {windowLabel(top)} {pctText(top.pct)}
             </span>
@@ -154,11 +154,14 @@ export function SessionMeter({ s, up, align = 'right' }: { s: Session; up?: bool
           <div class="mp-grid">
             {ctx !== null && (
               <>
-                <span class="mp-l">{t('Context')}</span>
+                <span class="mp-l">{t('Conversation context')}</span>
                 <Bar pct={ctx} />
                 <span class={cls('mp-pct', level(ctx))}>{pctText(ctx)}</span>
                 <span class="mp-r">
                   {tokens(s.ctxUsed)} / {tokens(s.ctxMax)}
+                </span>
+                <span class="mp-help">
+                  {t('How much of this conversation the agent keeps in mind. Near 100%, it summarizes the older part by itself and carries on.')}
                 </span>
               </>
             )}
@@ -177,9 +180,9 @@ export function SessionMeter({ s, up, align = 'right' }: { s: Session; up?: bool
         )}
         {u && ws.length > 0 && <div class="mp-note">{t('Updated {time}', { time: at(u.updatedAt) })}</div>}
         {!mine && <div class="mp-note">{t('Runs on {name}’s account', { name: userName(s.owner) })}</div>}
-        {!!s.costUsd && (
+        {mine && !!s.costUsd && (
           <div class="mp-cost">
-            <span>{t('Cost of this session')}</span>
+            <span>{t('Estimate at API prices (not billed on a subscription)')}</span>
             <span>{money(s.costUsd)}</span>
           </div>
         )}

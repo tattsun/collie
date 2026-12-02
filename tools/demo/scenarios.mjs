@@ -106,7 +106,7 @@ const search = [
       '- Filters as you type, and says "No recipes found" when nothing matches',
       '- The filter is a pure function in `src/filter.js`, with 4 tests in `test/filter.test.js`',
       '',
-      `The dev server is still running on port ${devPort} (**Ports** tab), and the diff is in **Changes**.`,
+      `The dev server is still running on port ${devPort} (**Preview** tab), and the diff is in **Changes**.`,
     ].join('\n'),
   },
 ]

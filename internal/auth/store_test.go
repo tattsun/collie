@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -216,13 +217,28 @@ func TestGroups(t *testing.T) {
 	if _, ok := s.GroupsOf(m.ID)[g.ID]; !ok {
 		t.Fatal("GroupsOf")
 	}
-	// deleting a user drops their memberships
-	s.CreateUser("x", "", true)
+	// A group's only owner can't be deleted: it would have no owner left
+	// (here, no members at all).
+	x, _ := s.CreateUser("x", "", true)
+	var sole *SoleOwnerError
+	if err := s.DeleteUser(m.ID); !errors.As(err, &sole) || len(sole.Groups) != 1 || sole.Groups[0] != "team" {
+		t.Fatalf("deleting the only owner: %v", err)
+	}
+	if got := s.SoleOwnerOf(m.ID); len(got) != 1 || got[0] != "team" {
+		t.Fatalf("SoleOwnerOf = %v", got)
+	}
+	if _, ok := s.User(m.ID); !ok || s.Role(g.ID, m.ID) != RoleOwner {
+		t.Fatal("the refused deletion changed something")
+	}
+	// Deleting a user drops their memberships once someone else owns it.
+	if err := s.SetMember(g.ID, x.ID, RoleOwner); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.DeleteUser(m.ID); err != nil {
 		t.Fatal(err)
 	}
 	g2, _ := s.Group(g.ID)
-	if len(g2.Members) != 0 {
+	if len(g2.Members) != 1 || g2.Members[x.ID] != RoleOwner {
 		t.Fatalf("members after delete: %v", g2.Members)
 	}
 }
@@ -257,5 +273,57 @@ func TestBrokenAuthFileRestoresThePreviousVersion(t *testing.T) {
 	_ = os.WriteFile(path, nil, 0o600)
 	if _, err := Open(dir); err == nil {
 		t.Fatal("opened an empty auth.json")
+	}
+}
+
+// A change made to auth.json by another process (`collie disable`) is
+// taken up as a change made here: OnChange runs, once.
+func TestCheckFileSeesOtherProcesses(t *testing.T) {
+	s, dir := open(t)
+	owner, _ := s.EnsureBootstrapAdmin("admin")
+	bob, _ := s.CreateUser("bob", "", false)
+	changes := make(chan struct{}, 10)
+	s.OnChange = func() { changes <- struct{}{} }
+	drain := func() int {
+		n := 0
+		for {
+			select {
+			case <-changes:
+				n++
+			case <-time.After(50 * time.Millisecond):
+				return n
+			}
+		}
+	}
+	if s.CheckFile() || drain() != 0 {
+		t.Fatal("nothing changed on disk yet")
+	}
+	// The CLI opens its own store.
+	cli, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	if _, err := cli.UpdateUser(bob.ID, nil, nil, &yes); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(2 * time.Second) // (file systems with coarse mtimes)
+	_ = os.Chtimes(filepath.Join(dir, "auth.json"), later, later)
+	if !s.CheckFile() || drain() != 1 {
+		t.Fatal("the other process's change went unnoticed")
+	}
+	if u, _ := s.User(bob.ID); !u.Disabled {
+		t.Fatal("not re-read")
+	}
+	if s.CheckFile() || drain() != 0 {
+		t.Fatal("noticed twice")
+	}
+	// Its own changes call OnChange themselves, and CheckFile stays quiet.
+	if _, err := s.UpdateUser(owner, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	drain()
+	if s.CheckFile() {
+		t.Fatal("its own write taken for another process's")
 	}
 }

@@ -865,6 +865,8 @@ func usage() {
   collie link [--user NAME]      print a one-time link to add a passkey (recovery)
   collie users                   list users
   collie make-admin NAME         make a user an admin
+  collie disable NAME            disable a user (signs them out, stops their agents and terminals)
+  collie enable NAME             enable a disabled user again
   collie reset-passkeys --yes    forget every passkey and sign-in (to move Collie to a new address)
   collie update                  show the running and the latest release
   collie backup DIR              copy Collie's state files into a new folder in DIR (see docs/operations.md)
@@ -949,7 +951,40 @@ func subcommand(name string, args []string) int {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
+		if !u.Admin {
+			cliEvent("user.admin_granted", "Made "+u.Name+" an admin", u)
+		}
 		fmt.Printf("%s is now an admin\n", u.Name)
+		return 0
+	case "disable", "enable":
+		// For when the web UI can't be reached. A running server notices
+		// within seconds and stops the user's agents, terminals and
+		// containers, and signs them out everywhere.
+		if fs.NArg() != 1 {
+			fmt.Fprintf(os.Stderr, "usage: collie %s NAME\n", name)
+			return 2
+		}
+		u, ok := users.UserByName(fs.Arg(0))
+		if !ok {
+			fmt.Fprintf(os.Stderr, "no user %q\n", fs.Arg(0))
+			return 1
+		}
+		off := name == "disable"
+		if _, err := users.UpdateUser(u.ID, nil, nil, &off); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		switch {
+		case off && !u.Disabled:
+			cliEvent("user.disabled", "Disabled "+u.Name, u)
+		case !off && u.Disabled:
+			cliEvent("user.enabled", "Enabled "+u.Name, u)
+		}
+		if off {
+			fmt.Printf("%s is disabled: signed out everywhere, and a running Collie stops their agents and terminals within a few seconds\n", u.Name)
+		} else {
+			fmt.Printf("%s is enabled\n", u.Name)
+		}
 		return 0
 	case "reset-passkeys":
 		// Passkeys only work on the address they were created on.
@@ -1038,6 +1073,12 @@ func backupCmd(args []string, defaultData string) int {
 	}
 	fmt.Println("  the projects' folders (--root, default ~/projects)")
 	return 0
+}
+
+// cliEvent reports a change made with a subcommand, as the web UI's are
+// (package ops), marked as made on the command line.
+func cliEvent(kind, text string, u auth.User) {
+	ops.Emit(ops.Event{Kind: kind, Text: text, Attrs: map[string]any{"user": u.Name, "user_id": u.ID, "via": "cli"}})
 }
 
 // mcpBridge copies stdin to the Unix socket and the socket to stdout until

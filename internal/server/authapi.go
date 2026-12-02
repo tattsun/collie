@@ -65,6 +65,8 @@ func (s *Server) authRoutes() {
 	mx.HandleFunc("DELETE /api/admin/invites/{hash}", s.revokeInvite)
 	mx.HandleFunc("PATCH /api/admin/users/{id}", s.patchUser)
 	mx.HandleFunc("DELETE /api/admin/users/{id}", s.deleteUser)
+	mx.HandleFunc("GET /api/admin/users/{id}/offboarding", s.offboardingPreview)
+	mx.HandleFunc("POST /api/admin/users/{id}/transfer", s.transferUser)
 	mx.HandleFunc("POST /api/admin/users/{id}/link", s.userDeviceLink)
 	mx.HandleFunc("POST /api/admin/containers/kill", s.killContainer)
 	mx.HandleFunc("GET /api/shared/env", s.getSharedEnv)
@@ -881,14 +883,42 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := r.PathValue("id")
-	if _, err := s.users.UpdateUser(uid, req.DisplayName, req.Admin, req.Disabled); err != nil {
+	before, _ := s.users.User(uid)
+	u, err := s.users.UpdateUser(uid, req.DisplayName, req.Admin, req.Disabled)
+	if err != nil {
 		fail(w, err)
 		return
 	}
 	if req.Disabled != nil && *req.Disabled {
 		s.m.Hub().KillSession(uid, "")
 	}
+	emitUserChange(current(r).ID, "", before, u)
 	ok(w)
+}
+
+// emitUserChange reports an admin's change to a user (an account enabled
+// or disabled, admin rights given or taken) as ops events. via says where
+// it was made when not in the web UI ("cli").
+func emitUserChange(actor, via string, before, after auth.User) {
+	ev := func(kind, text string) {
+		attrs := map[string]any{"user": after.Name, "user_id": after.ID}
+		if via != "" {
+			attrs["via"] = via
+		}
+		ops.Emit(ops.Event{Kind: kind, Actor: actor, Text: text, Attrs: attrs})
+	}
+	switch {
+	case after.Disabled && !before.Disabled:
+		ev("user.disabled", "Disabled "+after.Name)
+	case !after.Disabled && before.Disabled:
+		ev("user.enabled", "Enabled "+after.Name)
+	}
+	switch {
+	case after.Admin && !before.Admin:
+		ev("user.admin_granted", "Made "+after.Name+" an admin")
+	case !after.Admin && before.Admin:
+		ev("user.admin_revoked", "Took admin rights from "+after.Name)
+	}
 }
 
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
@@ -900,6 +930,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "you cannot delete yourself")
 		return
 	}
+	u, _ := s.users.User(uid)
 	if err := s.users.DeleteUser(uid); err != nil {
 		fail(w, err)
 		return
@@ -910,6 +941,8 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		s.opt.GitHub.Revoke(uid)
 	}
 	go s.m.PurgeUser(uid)
+	ops.Emit(ops.Event{Kind: "user.deleted", Actor: current(r).ID, Text: "Deleted " + u.Name,
+		Attrs: map[string]any{"user": u.Name, "user_id": uid}})
 	ok(w)
 }
 

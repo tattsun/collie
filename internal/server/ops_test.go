@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -81,5 +83,27 @@ func TestAlertsAndSettingsAreForAdmins(t *testing.T) {
 	w = s.do("GET", "/api/admin/storage", "", admin)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"running"`) {
 		t.Fatalf("storage: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// /healthz answers without sign-in, and only "ok" or "not ok".
+func TestHealthz(t *testing.T) {
+	s := newTestServer(t, Options{})
+	fresh := func() {
+		s.health.mu.Lock()
+		s.health.at = time.Time{}
+		s.health.mu.Unlock()
+	}
+	fresh()
+	w := s.do("GET", "/healthz", "")
+	if w.Code != http.StatusOK || w.Body.String() != "ok\n" {
+		t.Fatalf("healthy: %d %q", w.Code, w.Body.String())
+	}
+	ops.RegisterCheck("test-broken", func(context.Context) error { return errors.New("secret detail") })
+	defer ops.RegisterCheck("test-broken", nil)
+	fresh()
+	w = s.do("GET", "/healthz", "")
+	if w.Code != http.StatusServiceUnavailable || w.Body.String() != "not ok\n" || strings.Contains(w.Body.String(), "secret") {
+		t.Fatalf("broken: %d %q", w.Code, w.Body.String())
 	}
 }

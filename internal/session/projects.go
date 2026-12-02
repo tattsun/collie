@@ -682,27 +682,6 @@ func (m *Manager) AdoptOrphans(ownerID string) {
 	}
 }
 
-// PurgeUser removes a deleted user's personal projects and the sessions
-// they started (their agent identity is gone).
-func (m *Manager) PurgeUser(uid string) {
-	for _, p := range m.st.Projects() {
-		if p.OwnerUser == uid {
-			m.deleteProject(p.ID)
-		}
-	}
-	for _, s := range m.st.Sessions() {
-		if s.Owner == uid {
-			_ = m.deleteSession(s.ID, true)
-		}
-	}
-	m.deleteSchedulesWhere(func(sc model.Schedule) bool { return sc.Owner == uid })
-	if m.sb != nil {
-		m.sb.RemoveUser(uid)
-	}
-	m.forgetUsage(uid)
-	m.forgetCaps(uid)
-}
-
 // GroupProjects lists the projects owned by a group.
 func (m *Manager) GroupProjects(groupID string) []model.Project {
 	var out []model.Project

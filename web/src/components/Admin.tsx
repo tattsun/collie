@@ -12,6 +12,7 @@ import { UpdatesPanel } from './Updates'
 import { GitHubAdmin } from './GitHub'
 import { ContainerLimit, StoragePanel } from './Ops'
 import { IBack, IPlus, IRefresh, ITrash, Spinner } from './icons'
+import { type AdminUser, DeleteUserDialog, TransferDialog } from './Offboarding'
 
 type Role = 'member' | 'owner'
 
@@ -96,6 +97,9 @@ export function AdminPage() {
   const [busy, setBusy] = useState('')
   const [link, setLink] = useState('')
   const [inviting, setInviting] = useState(false)
+  // The user being deleted / whose projects are being moved.
+  const [leaving, setLeaving] = useState<AdminUser | null>(null)
+  const [moving, setMoving] = useState<AdminUser | null>(null)
   const load = () => api<Overview>('GET', '/api/admin/overview').then(setD).catch(toastError)
   useEffect(() => {
     load()
@@ -190,20 +194,36 @@ export function AdminPage() {
                           const r = await api<{ url: string }>('POST', `/api/admin/users/${u.id}/link`)
                           setLink(r.url)
                         })()
-                      if (v === 'delete' && confirm(t('Delete {name}?\n\nTheir personal projects (registrations, sessions, containers) are removed; files on disk stay.', { name: u.name })))
-                        run('u', () => api('DELETE', `/api/admin/users/${u.id}`))()
+                      if (v === 'transfer') setMoving(u)
+                      if (v === 'delete') setLeaving(u)
                     }}
                   >
                     <option value="">{t('Actions…')}</option>
                     <option value="admin">{u.admin ? t('Remove admin') : t('Make admin')}</option>
                     <option value="link">{t('Passkey recovery link')}</option>
                     <option value="disable">{u.disabled ? t('Enable') : t('Disable')}</option>
+                    {u.id !== me.value?.id && <option value="transfer">{t('Move projects & schedules…')}</option>}
                     {u.id !== me.value?.id && <option value="delete">{t('Delete…')}</option>}
                   </select>
                 </div>
               ))}
             </div>
+            <p class="dim small">{t('When someone leaves: disable them, replace any token of theirs in project secrets and environments, move their projects and schedules, then delete them.')}</p>
           </section>
+          {leaving && (
+            <DeleteUserDialog
+              user={leaving}
+              onClose={() => setLeaving(null)}
+              onDone={() => (setLeaving(null), toast(t('Deleted')), load())}
+              onDisable={() => {
+                const u = leaving
+                setLeaving(null)
+                run('u', () => api('PATCH', `/api/admin/users/${u.id}`, { disabled: true }))()
+              }}
+              onTransfer={() => (setMoving(leaving), setLeaving(null))}
+            />
+          )}
+          {moving && <TransferDialog user={moving} users={d.users} onClose={() => setMoving(null)} onDone={load} />}
           {d.invites.length > 0 && (
             <section class="card col gap">
               <h3>{t('Open invitations & links')}</h3>

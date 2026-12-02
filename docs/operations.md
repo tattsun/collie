@@ -72,3 +72,26 @@ Admins get a banner in Collie and a notification on their devices when:
 `/healthz` answers `ok` (200) or `not ok` (503), without sign-in, for an uptime monitor. It checks that Podman answers, that the data folder can be written and that the disk isn't full. Over Tailscale, point a monitor on your tailnet at `https://<machine>.<tailnet>.ts.net/healthz`. Behind Cloudflare Access, a monitor needs an Access service token, except on the server itself (`curl http://127.0.0.1:7878/healthz`).
 
 These events, and what admins change (settings, deleted folders, users), are also in Collie's log, one line each starting with `event`: `journalctl --user -u collie | grep ' event '`.
+
+## Offboarding
+
+When someone leaves, do it in this order:
+
+1. **Disable** them (Admin → Users → Actions → Disable, or `collie disable NAME` on the server when the web UI can't be reached). This signs them out on every device and stops their agents, terminals and containers, within a few seconds when done from the command line. Nothing is deleted, and you can enable them again.
+2. **Replace their tokens.** Agents read the tokens people put in project secrets (Project → Settings), the global environment (Admin) and their own environment. Disabling keeps their own environment out of every container, but a token of theirs in a project's secrets or the global environment still works for everyone, and so does a token that was ever visible to an agent. Revoke those at the provider (GitHub, cloud accounts …) and put new ones in.
+3. **Move their projects and schedules** (Actions → Move projects & schedules) to another person or a group, if they should stay:
+   - Projects keep their folder on disk and their settings, project secrets included, which the new owner can then read.
+   - The sessions they started in those projects stay private to them, and are deleted with their account. When the projects go to a group, you can share those sessions with the group instead. Members can read them but not instruct them; to carry the work on, a member starts a session of their own from one (**Continue as my own session**).
+   - Schedules arrive paused, because they would run on the new owner's agent accounts. The new owner checks them and turns them on. A schedule only moves to someone who can see its project; for a group, choose the member who gets them.
+   - Projects that run directly on the server can't go to a group. Move them to a person.
+4. **Delete** them (Actions → Delete). The dialog lists what goes and what stays, and asks you to type their name.
+
+Deleting someone removes:
+
+- their personal projects, with their sessions, containers and session worktrees. The project folders stay on the server's disk.
+- their schedules, and their private sessions in group projects or other people's projects. Worktrees of those sessions go too, uncommitted changes included; the dialog lists the ones with uncommitted changes. Commits stay on their branches.
+- their passkeys, sign-ins, group memberships, agent accounts and environment.
+
+It keeps their shared sessions in group projects, read-only, as the group's history.
+
+Someone who is a group's only owner can't be deleted. Make another member an owner (Groups), or delete the group, first.

@@ -130,8 +130,6 @@ const ja: Record<string, string> = {
   disabled: '無効',
   '{n} passkey(s)': 'パスキー {n} 個',
   'seen {time}': '最終アクセス: {time}',
-  'Delete {name}?\n\nTheir personal projects (registrations, sessions, containers) are removed; files on disk stay.':
-    '{name} を削除しますか？\n\nこのユーザーの個人プロジェクト（登録・セッション・コンテナ）は削除されます。ディスク上のファイルは残ります。',
   'Actions…': '操作…',
   'Remove admin': '管理者から外す',
   'Make admin': '管理者にする',
@@ -415,5 +413,79 @@ const ja: Record<string, string> = {
   Petal: '花びら',
   Glacier: '氷河',
   'High contrast': 'ハイコントラスト',
+
+  // ---- offboarding (Admin → Users)
+  '(former member)': '（退会したメンバー）',
+  'The person who started this session has left or is disabled, so it is read-only: its agent ran on their accounts.':
+    'このセッションを始めた人は退会したか無効化されているため、読み取り専用です（エージェントはその人のアカウントで動いていました）。',
+  'When someone leaves: disable them, replace any token of theirs in project secrets and environments, move their projects and schedules, then delete them.':
+    'メンバーが抜けるときは、無効化し、プロジェクトのシークレットや環境変数にあるその人のトークンを差し替え、プロジェクトと定期実行を引き継いでから削除します。',
+  Deleted: '削除しました',
+  'Deleted with them': '削除されるもの',
+  'Delete {name}?': '{name} を削除しますか？',
+  'Checking their worktrees for uncommitted work…': 'ワークツリーにコミットされていない変更がないか確認しています…',
+  'Disable them first: that signs them out and stops their agents and terminals, and keeps everything. Delete once their work has been handed over.':
+    'まず無効化してください。ログアウトさせ、エージェントとターミナルを止めますが、何も削除しません。作業の引き継ぎが済んでから削除します。',
+  'Disable instead': '無効化する',
+  'They are the only owner of {groups}. Make someone else an owner there (Groups), or delete those groups, first.':
+    'このユーザーは {groups} の唯一のオーナーです。先に別の人をオーナーにするか（グループ）、そのグループを削除してください。',
+  'Nothing but their account.': 'アカウントのみです。',
+  'Their personal projects, with their sessions and containers. The project folders stay on the server’s disk.':
+    '個人プロジェクトと、そのセッション・コンテナ。プロジェクトのフォルダはサーバのディスクに残ります。',
+  '{n} session(s)': 'セッション {n} 件',
+  'runs on the server': 'サーバ上で実行',
+  'Their {n} schedule(s).': '定期実行 {n} 件。',
+  '{n} private session(s) of theirs in group projects or other people’s projects (no one else can see them).':
+    'グループのプロジェクトや他の人のプロジェクトにある非公開のセッション {n} 件（本人以外は見られません）。',
+  'These worktrees have uncommitted changes, which are deleted with them (commits stay on their branches):':
+    '次のワークツリーにはコミットされていない変更があり、一緒に削除されます（コミット済みの内容はブランチに残ります）:',
+  'Couldn’t check these worktrees for uncommitted changes:': '次のワークツリーはコミットされていない変更を確認できませんでした:',
+  Kept: '残るもの',
+  '{n} shared session(s) in group projects stay for the group as read-only history.':
+    'グループのプロジェクトで共有しているセッション {n} 件は、読み取り専用の履歴としてグループに残ります。',
+  'No shared sessions in group projects.': 'グループのプロジェクトで共有しているセッションはありません。',
+  'To keep their projects or schedules, move them to someone else first.': 'プロジェクトや定期実行を残すには、先に別の人へ引き継いでください。',
+  'Move projects & schedules…': 'プロジェクトと定期実行を引き継ぐ…',
+  'Type {name} to confirm': '確認のため {name} と入力してください',
+  'Delete {name}': '{name} を削除',
+  'Move {name}’s projects & schedules': '{name} のプロジェクトと定期実行を引き継ぐ',
+  'Moved {projects} project(s) and {schedules} schedule(s).': 'プロジェクト {projects} 件と定期実行 {schedules} 件を引き継ぎました。',
+  '{n} session(s) are now shared with the group.': 'セッション {n} 件をグループに共有しました。',
+  'Not moved:': '引き継がなかったもの:',
+  'a schedule in {project}': '{project} の定期実行',
+  'Move to': '引き継ぎ先',
+  'Choose…': '選択…',
+  'Who gets the schedules': '定期実行を引き継ぐ人',
+  'Choose a member…': 'メンバーを選択…',
+  'Share their sessions in these projects with the group': 'これらのプロジェクトのセッションをグループに共有する',
+  'Off: their conversations stay private to them, and are deleted with their account. On: the group can read them; nobody can continue them once they are disabled or deleted.':
+    'オフ: 会話は本人だけのものとして残り、アカウントの削除と一緒に削除されます。オン: グループが読めるようになります。本人が無効化・削除された後は誰も続きを送れません。',
+  'Projects keep their folders and settings, project secrets included: the new owner can read those. Replace any token of theirs in them.':
+    'プロジェクトのフォルダと設定はそのまま引き継がれ、プロジェクトのシークレットも新しいオーナーが読めるようになります。その人のトークンが入っていれば差し替えてください。',
+  'Projects that run directly on the server can’t go to a group (group projects always run isolated).':
+    'サーバ上で直接実行するプロジェクトはグループに引き継げません（グループのプロジェクトは常に隔離環境で実行します）。',
+  'Schedules arrive paused, because they would run on the new owner’s agent accounts: the new owner checks them and turns them on.':
+    '定期実行は新しいオーナーのエージェントのアカウントで動くため、停止した状態で引き継ぎます。新しいオーナーが内容を確認してからオンにします。',
+  'Their sessions in these projects stay private to them, and are deleted with their account.':
+    'これらのプロジェクトにあるその人のセッションは本人だけのものとして残り、アカウントの削除と一緒に削除されます。',
+  Move: '引き継ぐ',
+  // from the server
+  'choose a user or a group to move them to': '引き継ぎ先のユーザーかグループを選んでください',
+  'choose someone other than the person leaving': '抜ける本人以外を選んでください',
+  'that user is disabled or gone': 'そのユーザーは無効化されているか、存在しません',
+  'no such group': 'そのグループはありません',
+  "choose a member of the group to get the schedules (they run on their owner's agent accounts)":
+    '定期実行を引き継ぐグループのメンバーを選んでください（定期実行はオーナーのエージェントのアカウントで動きます）',
+  'it runs directly on the server, and group projects always run isolated': 'サーバ上で直接実行するプロジェクトで、グループのプロジェクトは常に隔離環境で実行するため',
+  "the new owner can't see its project": '新しいオーナーからそのプロジェクトが見えないため',
+  'the new owner has too many schedules': '新しいオーナーの定期実行が上限に達しているため',
+  'Paused: an admin moved this schedule to you. Check it, then turn it on.': '停止中: 管理者がこの定期実行をあなたに引き継ぎました。内容を確認してからオンにしてください。',
 }
 export default ja
+
+export const patterns: [RegExp, string][] = [
+  [
+    /^they are the only owner of (.+): make someone else an owner there, or delete the group, first$/,
+    'このユーザーは $1 の唯一のオーナーです。先に別の人をオーナーにするか、そのグループを削除してください',
+  ],
+]

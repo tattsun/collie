@@ -187,6 +187,13 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 			users.Flush()
 		}
 	}()
+	// What `collie disable` and the like change in auth.json takes effect
+	// as a change made here would (OnChange above).
+	go func() {
+		for range time.Tick(3 * time.Second) {
+			users.CheckFile()
+		}
+	}()
 	return s
 }
 

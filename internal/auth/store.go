@@ -143,6 +143,10 @@ type Store struct {
 	// hash. They are applied again whenever the file is re-read, so a CLI
 	// edit (e.g. reset-passkeys) is never overwritten by a stale copy.
 	touched map[string]touch
+	// external: the file was re-read because something else (a CLI
+	// subcommand) changed it, and OnChange has not been called for that
+	// yet (see CheckFile).
+	external bool
 	// OnChange is called after users / groups change (not on session churn).
 	OnChange func()
 }
@@ -231,9 +235,29 @@ func (s *Store) reloadLocked(force bool) error {
 	if err := json.Unmarshal(b, &d); err != nil {
 		return fmt.Errorf("auth.json: %w", err)
 	}
+	if !force {
+		s.external = true
+	}
 	s.d, s.mtime, s.size = d, st.ModTime(), st.Size()
 	s.applyTouched()
 	return nil
+}
+
+// CheckFile re-reads auth.json if something else changed it (`collie
+// disable`, `collie make-admin` …) and then calls OnChange, as for a change
+// made here: a user disabled from the command line loses their agents,
+// terminals and containers too, not only their sign-in. It reports whether
+// it did. The server calls it every few seconds.
+func (s *Store) CheckFile() bool {
+	s.mu.Lock()
+	_ = s.reloadLocked(false)
+	ext := s.external
+	s.external = false
+	s.mu.Unlock()
+	if ext {
+		s.changed()
+	}
+	return ext
 }
 
 // applyTouched re-applies pending session uses to the sessions that still
@@ -574,7 +598,47 @@ func (s *Store) UpdateUser(id string, display *string, admin, disabled *bool) (U
 	return out, err
 }
 
-// DeleteUser removes the user, their sessions and group memberships.
+// SoleOwnerError is why a user can't be deleted: a group would be left
+// without an owner (or without members at all).
+type SoleOwnerError struct{ Groups []string }
+
+func (e *SoleOwnerError) Error() string {
+	return fmt.Sprintf("they are the only owner of %s: make someone else an owner there, or delete the group, first", strings.Join(e.Groups, ", "))
+}
+
+// soleOwnerOf lists the groups (by name) in which the user is the only
+// owner; the data must be locked.
+func soleOwnerOf(d *data, userID string) []string {
+	var out []string
+	for _, g := range d.Groups {
+		if g.Members[userID] != RoleOwner {
+			continue
+		}
+		owners := 0
+		for _, r := range g.Members {
+			if r == RoleOwner {
+				owners++
+			}
+		}
+		if owners == 1 {
+			out = append(out, g.Name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// SoleOwnerOf lists the groups (by name) in which the user is the only
+// owner.
+func (s *Store) SoleOwnerOf(userID string) []string {
+	d := s.read()
+	defer s.mu.Unlock()
+	return soleOwnerOf(d, userID)
+}
+
+// DeleteUser removes the user, their sessions and group memberships. A
+// group never loses its last owner this way: the deletion is refused
+// (SoleOwnerError) until someone else owns it, or it is deleted.
 func (s *Store) DeleteUser(id string) error {
 	err := s.update(func(d *data) error {
 		u := d.user(id)
@@ -583,6 +647,9 @@ func (s *Store) DeleteUser(id string) error {
 		}
 		if u.Admin && activeAdmins(d, id) == 0 {
 			return errors.New("at least one active admin must remain")
+		}
+		if groups := soleOwnerOf(d, id); len(groups) > 0 {
+			return &SoleOwnerError{Groups: groups}
 		}
 		users := d.Users[:0]
 		for _, x := range d.Users {

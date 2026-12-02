@@ -28,6 +28,15 @@ export function until(ms: number): string {
   return span(s) || date(ms)
 }
 
+/** A time of day ("15:00"), with the date when it is not today ("12/3 15:00"). */
+export function clockTime(ms: number): string {
+  const d = new Date(ms)
+  const loc = ja() ? 'ja-JP' : undefined
+  const time = d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === new Date().toDateString()) return time
+  return `${d.toLocaleDateString(loc, { month: 'numeric', day: 'numeric' })} ${time}`
+}
+
 export function duration(ms?: number): string {
   if (!ms) return ''
   const s = ms / 1000

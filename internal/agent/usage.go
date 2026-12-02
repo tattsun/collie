@@ -1,6 +1,10 @@
 package agent
 
 import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tattsun/collie/internal/model"
@@ -130,4 +134,75 @@ func secs(m map[string]any, k string) int64 {
 		return int64(v) * 1000
 	}
 	return 0
+}
+
+// claudeRejected reads whether a rate_limit_event says the account hit its
+// plan's usage limit, and when that resets (unix ms; 0 if not known).
+func claudeRejected(info map[string]any) (bool, int64) {
+	if str(info, "status") != "rejected" {
+		return false, 0
+	}
+	resets := secs(info, "resetsAt")
+	if resets == 0 {
+		for _, x := range obj(info, "unifiedWindows") {
+			w, ok := x.(map[string]any)
+			if !ok {
+				continue
+			}
+			if f, _ := w["utilization"].(float64); str(w, "status") == "rejected" || f >= 1 {
+				resets = max(resets, secs(w, "resetsAt"))
+			}
+		}
+	}
+	return true, resets
+}
+
+// usageLimitWords are in the messages of a turn that failed because the
+// plan's usage limit was hit ("Claude AI usage limit reached|1751871600",
+// "You've hit your limit"...); usageLimitWindow matches those that name
+// the window ("5-hour limit reached ∙ resets 3pm"). A bare "limit reached"
+// is not enough: rate and context limits say it too.
+var usageLimitWords = []string{"usage limit", "hit your limit", "out of extra usage"}
+
+var usageLimitWindow = regexp.MustCompile(`(?i)\b(5-hour|five-hour|weekly|daily|session|opus|sonnet|haiku|fable)( weekly)? limit reached`)
+
+// usageLimitText reports whether an error text is the usage limit's, and
+// the reset time some put after a "|" (unix seconds, returned as ms).
+func usageLimitText(text string) (bool, int64) {
+	low := strings.ToLower(text)
+	hit := usageLimitWindow.MatchString(text)
+	for _, w := range usageLimitWords {
+		if strings.Contains(low, w) {
+			hit = true
+			break
+		}
+	}
+	if !hit {
+		return false, 0
+	}
+	var resets int64
+	if i := strings.LastIndexByte(text, '|'); i >= 0 {
+		if n, err := strconv.ParseInt(strings.TrimSpace(text[i+1:]), 10, 64); err == nil && n > 1e9 && n < 1e11 {
+			resets = n * 1000
+		}
+	}
+	return true, resets
+}
+
+// claudeUsageLimit reads whether a failed result is the plan's usage limit
+// (the turn's last rate_limit_event said so, or the text does) and when it
+// resets.
+func claudeUsageLimit(o map[string]any, limited bool, resets int64) (bool, int64) {
+	text := str(o, "result")
+	for _, e := range arr(o, "errors") {
+		text += "\n" + fmt.Sprint(e)
+	}
+	hit, at := usageLimitText(text)
+	if !limited && !hit {
+		return false, 0
+	}
+	if resets == 0 {
+		resets = at
+	}
+	return true, resets
 }

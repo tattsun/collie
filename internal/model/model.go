@@ -103,10 +103,21 @@ type Session struct {
 	StartCommit string `json:"startCommit,omitempty"`
 	// AgentRef is the agent-native conversation id (Claude session uuid or
 	// Codex thread id) used to resume after the process is restarted.
-	AgentRef  string  `json:"agentRef,omitempty"`
-	Started   bool    `json:"started,omitempty"` // agent has persisted the conversation at least once
-	Status    string  `json:"status"`
-	Unread    bool    `json:"unread,omitempty"`
+	AgentRef string `json:"agentRef,omitempty"`
+	Started  bool   `json:"started,omitempty"` // agent has persisted the conversation at least once
+	Status   string `json:"status"`
+	// Unread is whether the user it is sent to has not seen the session
+	// since it last finished a turn or started waiting (see ForUser). Read
+	// state is kept per user: UnreadAt is when that last happened, SeenBy
+	// when each user caught up with it (persisted by the store, never sent).
+	Unread   bool             `json:"unread,omitempty"`
+	UnreadAt int64            `json:"unreadAt,omitempty"`
+	SeenBy   map[string]int64 `json:"-"`
+	// Failed: the last turn ended with an error ("error"), or because the
+	// account hit its plan's usage limit ("limit", until ResetsAt (unix ms)
+	// if known). Cleared when the next turn starts.
+	Failed    string  `json:"failed,omitempty"`
+	ResetsAt  int64   `json:"resetsAt,omitempty"`
 	Preview   string  `json:"preview,omitempty"`
 	CostUSD   float64 `json:"costUsd,omitempty"`
 	CtxUsed   int64   `json:"ctxUsed,omitempty"`
@@ -132,6 +143,20 @@ type Session struct {
 	// Collie reports to this conversation's agent. Replaced as a whole,
 	// like Tasks.
 	Watching []string `json:"watching,omitempty"`
+}
+
+// UnreadFor reports whether the user hasn't seen the session since it last
+// finished a turn or started waiting.
+func (s *Session) UnreadFor(uid string) bool {
+	return s.UnreadAt > 0 && s.UnreadAt > s.SeenBy[uid]
+}
+
+// ForUser is the session as it is sent to a user: Unread is theirs, and
+// nobody's read state goes with it.
+func (s Session) ForUser(uid string) Session {
+	s.Unread = s.UnreadFor(uid)
+	s.SeenBy = nil
+	return s
 }
 
 // Schedule starts a session with the same instructions at set times. It
@@ -334,6 +359,10 @@ type Result struct {
 	Turns      int     `json:"turns,omitempty"`
 	IsError    bool    `json:"isError,omitempty"`
 	Status     string  `json:"status,omitempty"`
+	// Limit: the turn failed because the account hit its plan's usage
+	// limit, which resets at ResetsAt (unix ms; 0 if not known).
+	Limit    bool  `json:"limit,omitempty"`
+	ResetsAt int64 `json:"resetsAt,omitempty"`
 }
 
 // Usage is how much of an agent account's plan allowance is used, per

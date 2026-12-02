@@ -169,19 +169,31 @@ const statusLabel: Record<string, string> = {
 }
 
 // bg: the turn is over but the agent still has work running in the
-// background (it reports back when that ends).
-const label = (status: Status, bg?: boolean) => (bg && status === 'idle' ? t('In background') : statusLabel[status] ? t(statusLabel[status]) : status)
+// background (it reports back when that ends). failed: the last turn ended
+// with an error ('limit': the plan's usage limit), see turnFailed.
+type Failed = 'error' | 'limit' | undefined
+const label = (status: Status, bg?: boolean, failed?: Failed) =>
+  failed === 'limit'
+    ? t('Usage limit')
+    : failed
+      ? t('Error')
+      : bg && status === 'idle'
+        ? t('In background')
+        : statusLabel[status]
+          ? t(statusLabel[status])
+          : status
 
-export function StatusDot({ status, unread, bg }: { status: Status; unread?: boolean; bg?: boolean }) {
-  return <span class={cls('dot', status, unread && 'unread', bg && status === 'idle' && 'bg')} title={label(status, bg)} />
+export function StatusDot({ status, unread, bg, failed }: { status: Status; unread?: boolean; bg?: boolean; failed?: Failed }) {
+  return <span class={cls('dot', failed ? 'error' : status, unread && 'unread', bg && status === 'idle' && !failed && 'bg')} title={label(status, bg, failed)} />
 }
 
-export function StatusPill({ status, bg }: { status: Status; bg?: boolean }) {
-  const b = bg && status === 'idle'
+export function StatusPill({ status, bg, failed }: { status: Status; bg?: boolean; failed?: Failed }) {
+  const b = bg && status === 'idle' && !failed
+  const st = failed ? 'error' : status
   return (
-    <span class={cls('pill', status, b && 'bg')}>
-      <span class={cls('dot', status, b && 'bg')} />
-      {label(status, bg)}
+    <span class={cls('pill', st, b && 'bg')}>
+      <span class={cls('dot', st, b && 'bg')} />
+      {label(status, bg, failed)}
     </span>
   )
 }

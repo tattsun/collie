@@ -1,12 +1,12 @@
 import { memo } from 'preact/compat'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Item, Session, Ask, PlanStep, Note } from '../types'
-import { me, projectById, sessionById, timeline, toastError, userName } from '../store'
+import { clock, me, projectById, sessionById, timeline, toastError, usage, userName } from '../store'
 import { api } from '../api'
 import { renderMarkdown } from '../markdown'
 import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
 import { describeTool } from './tools'
-import { cls, copyText, duration, money } from '../util'
+import { clockTime, cls, copyText, duration, firstLine, money } from '../util'
 import { t, ts } from '../i18n'
 import { ICheck, IX, IChevron, IBrain, IShield, IDown, IStop, IBell, Spinner } from './icons'
 import { MediaCard, Thumbstrip, imagesAsMedia, openViewer } from './Media'
@@ -461,24 +461,90 @@ function Plan({ steps, text }: { steps: PlanStep[]; text?: string }) {
   )
 }
 
-function ResultLine({ item }: { item: Item }) {
+/** Why a turn stopped short, in words (Claude Code's result subtypes, Codex's statuses). */
+function stopReason(st: string): string {
+  switch (st) {
+    case 'error_max_turns':
+      return t('Stopped: it reached the maximum number of turns')
+    case 'error_max_budget_usd':
+      return t('Stopped: it reached its spending limit')
+    case 'error_max_structured_output_retries':
+      return t('Stopped: it could not give its answer in the required format')
+    case 'failed':
+      return t('Ended with an error')
+  }
+  return t('Ended with an error ({status})', { status: st.replace(/_/g, ' ') })
+}
+
+/** When the plan's limit lifts: as the turn reported it, else from my plan's usage. */
+function limitResets(r: { resetsAt?: number }, text: string | undefined, sid: string): number | undefined {
+  if (r.resetsAt) return r.resetsAt
+  const m = /\|(\d{10})\s*$/.exec(text || '')
+  if (m) return Number(m[1]) * 1000
+  const s = sessionById.value.get(sid)
+  if (!s || (s.owner && s.owner !== me.value?.id)) return undefined
+  const full = (usage.value[s.agent]?.windows || []).filter((w) => w.pct >= 100 && w.resetsAt)
+  return full.length ? Math.max(...full.map((w) => w.resetsAt!)) : undefined
+}
+
+function LimitNotice({ at }: { at?: number }) {
+  const soon = at && at > clock.value
+  return (
+    <div class="notice limit-note">
+      <b>{soon ? t('Reached the plan’s usage limit. It can continue around {time}.', { time: clockTime(at!) }) : t('Reached the plan’s usage limit.')}</b>
+      <span>{soon ? t('Send a message such as “continue” then and it picks up where it stopped.') : t('Once it resets, send a message such as “continue” and it picks up where it stopped. The usage panel shows when.')}</span>
+    </div>
+  )
+}
+
+function ResultLine({ item, sid }: { item: Item; sid: string }) {
   const r = item.result || {}
   const st = r.status || ''
   const interrupted = st === 'interrupted' || st === 'error_during_execution'
   const bad = (r.isError || (st && st !== 'success' && st !== 'completed')) && !interrupted
+  // Older servers don't flag it: Claude Code's own words then.
+  const limit = r.limit || (bad && /usage limit|hit your limit|\b(5-hour|weekly|daily|session|opus|sonnet) limit reached/i.test(item.text || ''))
+  const [open, setOpen] = useState(false)
   const parts = [duration(r.durationMs), money(r.costUsd), r.turns && r.turns > 1 ? t('{n} turns', { n: r.turns }) : ''].filter(Boolean)
+  const head = interrupted
+    ? t('Interrupted')
+    : limit
+      ? t('Usage limit reached')
+      : bad
+        ? st && st !== 'success' && st !== 'completed'
+          ? stopReason(st)
+          : t('Ended with an error')
+        : t('Done')
+  // The agent's own words, in English: the first line, the rest on request.
+  const text = (bad && !limit && item.text) || ''
+  const more = text.trim().includes('\n') || text.length > 160
   return (
-    <div class={cls('result', bad && 'bad')}>
-      <span class="line" />
-      <span>
-        {interrupted ? t('Interrupted') : bad ? (st && st !== 'success' && st !== 'completed' ? t('Stopped · {status}', { status: st.replace(/_/g, ' ') }) : t('Error')) : t('Done')}
-        {parts.length > 0 && ' · ' + parts.join(' · ')}
-      </span>
-      <span class="line" />
-      {bad && item.text && <Pre class="error" text={item.text} />}
-    </div>
+    <>
+      <div class={cls('result', bad && 'bad')}>
+        <span class="line" />
+        <span>
+          {head}
+          {parts.length > 0 && ' · ' + parts.join(' · ')}
+        </span>
+        <span class="line" />
+      </div>
+      {limit && <LimitNotice at={limitResets(r, item.text, sid)} />}
+      {text && (
+        <div class="result-err">
+          {open ? <Pre class="error" text={text} /> : <span class="re-line">{ts(firstLine(text, 160))}</span>}
+          {more && (
+            <button class="link-btn small" onClick={() => setOpen(!open)}>
+              {open ? t('Hide details') : t('Show details')}
+            </button>
+          )}
+        </div>
+      )}
+    </>
   )
 }
+
+/** Claude Code's raw text for a usage limit ("…|<unix time>"), shown as a notice by the result instead. */
+const rawLimit = (text: string) => /^Claude AI usage limit reached\|\d+$/.test(text.trim())
 
 const SHOW_MEDIA = 'mcp__collie__show_media'
 
@@ -496,7 +562,7 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
     case 'user':
       return item.via === 'collie' ? <CollieNote item={item} sid={sid} /> : <UserMsg item={item} />
     case 'text':
-      return item.text ? <Markdown text={item.text} class="msg-text" /> : null
+      return item.text && !rawLimit(item.text) ? <Markdown text={item.text} class="msg-text" /> : null
     case 'thinking':
       return <Thinking item={item} />
     case 'tool':
@@ -523,7 +589,7 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
         </>
       )
     case 'result':
-      return <ResultLine item={item} />
+      return <ResultLine item={item} sid={sid} />
   }
   return null
 })

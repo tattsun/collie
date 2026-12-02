@@ -3,9 +3,10 @@ import { useEffect, useState } from 'preact/hooks'
 import { acceptInvite, addPasskey, authStatus, deviceName, inviteCode, reauthRequest, signInWithPasskey, verifyWithPasskey } from '../authflow'
 import { login, boot } from '../boot'
 import { lang, setLang, t, ts } from '../i18n'
-import { go, legacyLogin, me } from '../store'
+import { go, legacyLogin, me, toast } from '../store'
 import { passkeyError, passkeysSupported } from '../webauthn'
 import { IAlert, IShield, Spinner } from './icons'
+import { copyText } from '../util'
 
 function Shell({ children }: { children: any }) {
   return (
@@ -96,6 +97,33 @@ export function LoginPage() {
   )
 }
 
+/** A browser inside another app (LINE, Slack, Instagram…): passkeys often
+ *  can't be made there. */
+function inAppBrowser(): boolean {
+  const ua = navigator.userAgent
+  if (/\bLine\/|FBAN|FBAV|Instagram|Slack|MicroMessenger|KAKAOTALK|Discord|Teams\/|Twitter|\bwv\)/i.test(ua)) return true
+  // iOS: an app's own web view says nothing of Safari.
+  return /iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua) && !(navigator as { standalone?: boolean }).standalone
+}
+
+function InAppWarning() {
+  const inApp = inAppBrowser()
+  const copy = () => copyText(location.href).then((ok) => toast(ok ? t('Copied') : t('Copy failed')))
+  return inApp ? (
+    <div class="banner warn invite-warn">
+      <IAlert size={15} />
+      <span class="grow">
+        {t('This looks like a browser inside another app (LINE, Slack…), where passkeys often can’t be created. Open this link in Safari or Chrome instead.')}{' '}
+        <button type="button" class="link-btn" onClick={copy}>
+          {t('Copy link')}
+        </button>
+      </span>
+    </div>
+  ) : (
+    <p class="dim small">{t('Opened from LINE, Slack or another app? Passkeys often fail in their built-in browsers: open the link in Safari or Chrome.')}</p>
+  )
+}
+
 export function InvitePage() {
   const code = inviteCode.value!
   const [info, setInfo] = useState<any>(null)
@@ -158,6 +186,7 @@ export function InvitePage() {
                   ? t('You’ve been invited as an admin. Choose your user name and create a passkey on this device.')
                   : t('You’ve been invited. Choose your user name and create a passkey on this device.')}
               </p>
+              {info.groups?.length > 0 && <p class="small">{t('You’ll join: {groups}', { groups: info.groups.join(', ') })}</p>}
               <label class="field">
                 <span class="field-l">{t('User name')}</span>
                 <input class="input mono" value={name} placeholder="alice" autoCapitalize="off" autoCorrect="off" spellcheck={false} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
@@ -174,8 +203,10 @@ export function InvitePage() {
             {busy ? <Spinner size={12} /> : <IShield size={16} />} {t('Create passkey')}
           </button>
           {err && <div class="err small">{ts(err)}</div>}
+          <InAppWarning />
         </form>
       )}
+      <LangToggle />
     </Shell>
   )
 }

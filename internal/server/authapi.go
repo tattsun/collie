@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -263,6 +264,15 @@ func (s *Server) inviteInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := map[string]any{"kind": "new", "admin": inv.Admin, "expiresAt": inv.ExpiresAt}
+	// The groups the new user joins, by name (the invite page says so).
+	names := []string{}
+	for gid := range inv.Groups {
+		if g, found := s.users.Group(gid); found {
+			names = append(names, g.Name)
+		}
+	}
+	sort.Strings(names)
+	res["groups"] = names
 	if inv.UserID != "" {
 		u, _ := s.users.User(inv.UserID)
 		res["kind"] = "device"
@@ -354,6 +364,7 @@ func (s *Server) inviteFinish(w http.ResponseWriter, r *http.Request) {
 		if sb := s.m.Sandbox(); sb != nil {
 			_ = sb.SeedPersonal(u.ID, u.Name, u.DisplayName)
 		}
+		s.joinInviteGroups(u, inv)
 	}
 	if err := s.users.AddPasskey(uid, *cred, c.Name); err != nil {
 		httpError(w, 500, err.Error())
@@ -365,6 +376,16 @@ func (s *Server) inviteFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, userInfo{ID: u.ID, Name: u.Name, DisplayName: u.DisplayName, Admin: u.Admin})
+}
+
+// joinInviteGroups adds a user who signed up with an invite to the groups
+// the admin chose for it (those deleted since are skipped).
+func (s *Server) joinInviteGroups(u auth.User, inv auth.Invite) {
+	for gid, role := range inv.Groups {
+		if err := s.users.SetMember(gid, u.ID, role); err != nil {
+			log.Printf("invite: %s joining group %s: %v", u.Name, gid, err)
+		}
+	}
 }
 
 // ---- the signed-in user ----
@@ -563,6 +584,7 @@ func (s *Server) putMyEnv(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.pushClaudeMissing(current(r).ID)
 	ok(w)
 }
 
@@ -637,6 +659,7 @@ func (s *Server) profileWrite(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.claudeMissingSoon() // settings.json may give Claude Code its key (apiKeyHelper)
 	ok(w)
 }
 
@@ -649,6 +672,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.claudeMissingSoon()
 	ok(w)
 }
 
@@ -767,7 +791,8 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	invites := []map[string]any{}
 	for _, inv := range s.users.Invites() {
-		invites = append(invites, map[string]any{"hash": inv.Hash, "admin": inv.Admin, "userId": inv.UserID, "note": inv.Note, "expiresAt": inv.ExpiresAt})
+		invites = append(invites, map[string]any{"hash": inv.Hash, "admin": inv.Admin, "userId": inv.UserID, "note": inv.Note, "expiresAt": inv.ExpiresAt,
+			"groups": inv.Groups})
 	}
 	// Containers: names and owners only — admins do not see project content.
 	projects := map[string]string{}
@@ -801,12 +826,27 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Admin bool   `json:"admin"`
 		Note  string `json:"note"`
+		// Groups the new user joins: group id → "member" or "owner".
+		Groups map[string]string `json:"groups"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
-	secret, err := s.users.CreateInvite(auth.Invite{Admin: req.Admin, Note: req.Note, CreatedBy: current(r).ID}, auth.InviteTTL)
+	for gid, role := range req.Groups {
+		if _, found := s.users.Group(gid); !found {
+			httpError(w, 400, "no such group")
+			return
+		}
+		if role != auth.RoleMember && role != auth.RoleOwner {
+			httpError(w, 400, "role must be owner or member")
+			return
+		}
+	}
+	if len(req.Groups) == 0 {
+		req.Groups = nil
+	}
+	secret, err := s.users.CreateInvite(auth.Invite{Admin: req.Admin, Note: req.Note, Groups: req.Groups, CreatedBy: current(r).ID}, auth.InviteTTL)
 	if err != nil {
 		fail(w, err)
 		return
@@ -930,6 +970,7 @@ func (s *Server) putSharedEnv(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.pushClaudeMissing()
 	ok(w)
 }
 

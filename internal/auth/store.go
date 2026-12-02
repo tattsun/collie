@@ -93,6 +93,9 @@ type Invite struct {
 	CreatedAt int64  `json:"createdAt"`
 	ExpiresAt int64  `json:"expiresAt"`
 	Note      string `json:"note,omitempty"`
+	// Groups the new user joins once the invite is used: group id → role
+	// (RoleMember or RoleOwner).
+	Groups map[string]string `json:"groups,omitempty"`
 }
 
 const (
@@ -849,6 +852,17 @@ func (s *Store) CreateInvite(inv Invite, ttl time.Duration) (string, error) {
 	err := s.update(func(d *data) error {
 		if inv.UserID != "" && d.user(inv.UserID) == nil {
 			return ErrNotFound
+		}
+		if inv.UserID != "" && len(inv.Groups) > 0 {
+			return errors.New("only invites for new users join groups")
+		}
+		for gid, role := range inv.Groups {
+			if d.group(gid) == nil {
+				return errors.New("no such group")
+			}
+			if role != RoleOwner && role != RoleMember {
+				return errors.New("role must be owner or member")
+			}
 		}
 		t := now()
 		keep := d.Invites[:0]

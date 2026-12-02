@@ -55,6 +55,7 @@ func (s *Server) saveClaudeAccount(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.pushClaudeMissing(current(r).ID)
 	writeJSON(w, map[string]any{"ok": true, "id": id})
 }
 
@@ -71,6 +72,7 @@ func (s *Server) deleteClaudeAccount(w http.ResponseWriter, r *http.Request) {
 	if b := s.m.AWSSSO(); b != nil {
 		b.Forget(current(r).ID, r.PathValue("id"))
 	}
+	s.pushClaudeMissing(current(r).ID)
 	ok(w)
 }
 
@@ -87,6 +89,7 @@ func (s *Server) setClaudeDefault(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.pushClaudeMissing(current(r).ID)
 	ok(w)
 }
 
@@ -102,6 +105,7 @@ func (s *Server) setClaudeProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.pushClaudeMissing(current(r).ID)
 	ok(w)
 }
 
@@ -123,6 +127,7 @@ func (s *Server) saveClaudeToken(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.pushClaudeMissing(current(r).ID)
 	writeJSON(w, map[string]any{"ok": true, "id": id})
 }
 
@@ -162,7 +167,11 @@ func (s *Server) startClaudeLogin(w http.ResponseWriter, r *http.Request) {
 	l := &claudeLogin{id: newLoginID(), uid: a.ID, name: name, t: t, state: "starting"}
 	s.logins.put(l)
 	go s.watchLogin(l, func(token string) (string, error) {
-		return sb.SaveSubscriptionToken(a.ID, req.ID, name, token)
+		id, err := sb.SaveSubscriptionToken(a.ID, req.ID, name, token)
+		if err == nil {
+			s.pushClaudeMissing(a.ID)
+		}
+		return id, err
 	})
 	writeJSON(w, l.snapshot())
 }

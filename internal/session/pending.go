@@ -379,7 +379,8 @@ func (m *Manager) interruptedByRestart() []string {
 				log.Printf("session %s: append: %v", s.ID, err)
 			}
 			m.st.UpdateSession(s.ID, func(x *model.Session) {
-				x.Status, x.Tasks, x.Unread, x.UpdatedAt = model.StatusError, nil, true, now
+				x.Status, x.Tasks, x.UpdatedAt = model.StatusError, nil, now
+				markUnread(x)
 			})
 			ids = append(ids, s.ID)
 		case s.Status != model.StatusStopped && s.Status != model.StatusError:

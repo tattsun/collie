@@ -175,7 +175,7 @@ func (m *Manager) VisibleSessions(uid string) []model.Session {
 	out := []model.Session{}
 	for _, s := range m.st.Sessions() {
 		if m.SessionVisible(uid, s) {
-			out = append(out, s)
+			out = append(out, s.ForUser(uid))
 		}
 	}
 	return out
@@ -191,12 +191,18 @@ func mustJSON(v any) []byte {
 // pushSession sends a session update to the clients who may see it, and a
 // removal to clients who could see it before but no longer can.
 func (m *Manager) pushSession(s model.Session) {
-	upd := mustJSON(map[string]any{"t": "session", "session": s})
+	// Each user gets their own read state.
+	upd := map[string][]byte{}
 	del := mustJSON(map[string]any{"t": "session_del", "id": s.ID})
 	m.hub.each(func(c *Client) {
 		if m.SessionVisible(c.UserID, s) {
+			b, ok := upd[c.UserID]
+			if !ok {
+				b = mustJSON(map[string]any{"t": "session", "session": s.ForUser(c.UserID)})
+				upd[c.UserID] = b
+			}
 			c.know("s:" + s.ID)
-			c.enqueue(upd)
+			c.enqueue(b)
 		} else if c.forget("s:" + s.ID) {
 			c.unsubscribe(s.ID)
 			c.enqueue(del)
@@ -225,6 +231,7 @@ func (m *Manager) pushProject(p model.Project) {
 			c.enqueue(del)
 		}
 	})
+	m.projectsChanged()
 }
 
 func (m *Manager) pushProjectDeleted(pid string) {
@@ -234,6 +241,13 @@ func (m *Manager) pushProjectDeleted(pid string) {
 			c.enqueue(del)
 		}
 	})
+	m.projectsChanged()
+}
+
+func (m *Manager) projectsChanged() {
+	if m.ProjectsChanged != nil {
+		m.ProjectsChanged()
+	}
 }
 
 // Revalidate re-checks every client's view after users or groups changed:

@@ -258,6 +258,7 @@ func (s *Server) putProjectEnv(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.pushClaudeMissing() // its members': everyone connected, for simplicity
 	ok(w)
 }
 
@@ -298,7 +299,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, sess)
+	writeJSON(w, sess.ForUser(actor(r).ID))
 }
 
 // continueSession starts a session of the user's own that continues
@@ -328,7 +329,7 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, sess)
+	writeJSON(w, sess.ForUser(actor(r).ID))
 }
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) {

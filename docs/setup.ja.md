@@ -104,8 +104,8 @@ Cloudflare Tunnel は、手前に Cloudflare Access を置く専用の手順が�
 
 1. インストーラが表示したリンクを開きます。リンクには初期設定用のトークンが入っています。もう一度見たいときは `collie` ユーザーで `collie --print-token` を実行します。パスキーができるまでは、このトークンが唯一の入口です。tailnet や LAN の中にいるだけではログインできません。
 2. **Create passkey** を押します。あなたが最初の管理者になり、以後のログインはパスキーだけになります。トークンは使えなくなります。
-3. Account → **Agent accounts** で自分の Claude Code / Codex をつなぎます。手順は画面に表示されます。Claude のアカウントは複数登録でき（サブスク・Amazon Bedrock（キーまたは [AWS SSO](aws-sso.ja.md)）・API キー・カスタム設定）、Project → Settings → **Claude account** でプロジェクトごとに選べます。
-4. ほかの人は Admin → Users → **Invite** から招待します。エージェントは各自のアカウントで動くので、利用料もそれぞれの負担です。
+3. Account → **Agent accounts** で自分の Claude Code / Codex をつなぎます。手順は画面に表示されます。Claude のアカウントは複数登録でき（サブスク・Amazon Bedrock（キーまたは [AWS SSO](aws-sso.ja.md)）・API キー・カスタム設定）、Project → Settings → **Claude account** でプロジェクトごとに選べます。サブスクは有料プラン（Pro・Max・Ultra・Team・Enterprise）のことで、無料プランでは Claude Code を使えません。コンテナのエージェントが Claude につながる手段（本人のアカウント、グローバルか本人の環境変数のキー、コンテナの中でのログイン）が Collie から見つからない人には、メッセージを送って失敗させる代わりに、送信欄にこの画面へのリンクを出します。別の方法で設定してある場合のために「そのまま送信」もあります。
+4. ほかの人は Admin → Users → **Invite** から招待します。招待を受けたときに入るグループ（メンバーかオーナーか）も選べます。エージェントは各自のアカウントで動くので、利用料もそれぞれの負担です。リンクは Safari か Chrome で開くよう伝えてください。LINE や Slack などのアプリ内ブラウザでは、パスキーを作れないことがよくあります。
 5. トークンを配る代わりに各自が GitHub にサインインできるように、Collie の GitHub App を作ります。[GitHub](#github) を見てください。
 
 ## プレビュー

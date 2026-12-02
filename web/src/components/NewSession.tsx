@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
-import { agentsAvail, back, go, groupById, homeProject, modes, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
+import { agentsAvail, back, go, groupById, homeProject, modes, needsClaudeAccount, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
 import { cls, home, isTouch } from '../util'
 import { IBack, IBranch, IClip, IHome, IPlus, ISend, Spinner } from './icons'
 import { Segmented, Toggle } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { ModelEffortFields, patchSessionPrefs } from './SessionPrefs'
 import { t, ts } from '../i18n'
+import { ClaudeAccountNeeded } from './Checklist'
 
 const pref = (k: string, d = '') => localStorage.getItem('collie.new.' + k) ?? d
 const setPref = (k: string, v: string) => localStorage.setItem('collie.new.' + k, v)
@@ -76,7 +77,9 @@ export function NewSession() {
   const effMode = modeList.some((m) => m.id === mode) ? mode : modeList[0]?.id || ''
   const def = defaults(agent)
   const notDefault = model !== (def.model || '') || effort !== (def.effort || '')
-  const canStart = !!project && !project.status && (prompt.trim() || atts.length) && !uploading && !busy && agentsAvail.value[agent] !== false
+  const [anyway, setAnyway] = useState(false)
+  const noAccount = !anyway && needsClaudeAccount(projectId, agent)
+  const canStart = !!project && !project.status && (prompt.trim() || atts.length) && !uploading && !busy && agentsAvail.value[agent] !== false && !noAccount
 
   const start = async () => {
     if (!canStart) return
@@ -137,6 +140,7 @@ export function NewSession() {
       </button>
       <div class="new-inner">
         <h1 class="new-title">{t('What should we work on?')}</h1>
+        {noAccount && <ClaudeAccountNeeded sendAnyway={() => setAnyway(true)} />}
         <div class="composer-box big" onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
           e.preventDefault()
           if (e.dataTransfer?.files) add(e.dataTransfer.files)

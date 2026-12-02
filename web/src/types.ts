@@ -149,7 +149,12 @@ export interface Session {
   base?: string
   agentRef?: string
   status: Status
+  /** unread for me (each member has their own) */
   unread?: boolean
+  /** its last turn ended with an error ('limit': the plan's usage limit) */
+  failed?: 'error' | 'limit'
+  /** with failed 'limit': when the limit resets (ms), if known */
+  resetsAt?: number
   preview?: string
   costUsd?: number
   ctxUsed?: number
@@ -233,6 +238,8 @@ export interface Option {
   id: string
   label: string
   style?: 'primary' | 'danger'
+  /** what "Allow for this session" adds: a rule, a folder or a mode */
+  adds?: { kind: 'rule' | 'dir' | 'mode'; value: string }[]
 }
 
 export interface QOption {
@@ -273,6 +280,10 @@ export interface Result {
   turns?: number
   isError?: boolean
   status?: string
+  /** the turn hit the plan's usage limit */
+  limit?: boolean
+  /** with limit: when it resets (ms), if known */
+  resetsAt?: number
 }
 
 export type Kind = 'user' | 'text' | 'thinking' | 'tool' | 'approval' | 'question' | 'plan' | 'notice' | 'error' | 'result' | 'media'

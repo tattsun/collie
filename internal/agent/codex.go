@@ -517,16 +517,20 @@ func (c *Codex) onNotify(method string, p map[string]any) {
 		c.mu.Unlock()
 		status := str(t, "status")
 		now := model.NowMs()
+		res := &model.Result{DurationMs: int64(num(t, "durationMs")), Status: status, IsError: status == "failed"}
 		if status == "failed" {
 			e := obj(t, "error")
 			msg := str(e, "message")
 			if d := str(e, "additionalDetails"); d != "" {
 				msg += "\n" + d
 			}
+			res.Limit, res.ResetsAt = usageLimitText(msg)
+			if codexErrorKind(e["codexErrorInfo"]) == "usageLimitExceeded" {
+				res.Limit = true
+			}
 			c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindError, TS: now, Done: true, Text: orDefault(msg, "Turn failed")})
 		}
-		c.sink.Put(&model.Item{ID: "res-" + model.NewID(), Kind: model.KindResult, TS: now, Done: true,
-			Result: &model.Result{DurationMs: int64(num(t, "durationMs")), Status: status, IsError: status == "failed"}})
+		c.sink.Put(&model.Item{ID: "res-" + model.NewID(), Kind: model.KindResult, TS: now, Done: true, Result: res})
 		if !waiting {
 			c.sink.Status(model.StatusIdle)
 		}
@@ -908,6 +912,21 @@ func cleanCommand(cmd string) string {
 		}
 	}
 	return s
+}
+
+// codexErrorKind names a TurnError's codexErrorInfo: a plain string
+// ("usageLimitExceeded"), or the key of an object ({"httpConnectionFailed":
+// {...}}).
+func codexErrorKind(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case map[string]any:
+		for k := range x {
+			return k
+		}
+	}
+	return ""
 }
 
 func toolStatus(s string, exit any) string {

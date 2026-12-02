@@ -104,8 +104,8 @@ The first time, `--funnel` prints a link to allow Funnel on your tailnet. To tak
 
 1. Open the link the installer printed. It contains the setup token. To see it again, run `collie --print-token` as `collie`. Until a passkey exists, the setup token is the only way in. Being on your tailnet or LAN doesn't sign anyone in.
 2. Click **Create passkey**. You become the first admin. From then on you can sign in only with a passkey, and the setup token stops working.
-3. Under Account → **Agent accounts**, connect your Claude Code / Codex. The screen walks you through it. You can add several Claude accounts (a subscription, Amazon Bedrock with keys or [AWS SSO](aws-sso.md), an API key or custom settings) and choose one per project in Project → Settings → **Claude account**.
-4. Invite other people from Admin → Users → **Invite**. Their agents run on their own accounts, so each person pays for their own usage.
+3. Under Account → **Agent accounts**, connect your Claude Code / Codex. The screen walks you through it. You can add several Claude accounts (a subscription, Amazon Bedrock with keys or [AWS SSO](aws-sso.md), an API key or custom settings) and choose one per project in Project → Settings → **Claude account**. A subscription means a paid plan (Pro, Max, Ultra, Team or Enterprise); the free plan doesn't work with Claude Code. Until Collie finds a way for a person's agents in a container to reach Claude (their own account, a key in the global environment or in their own, or a login made in the container), it shows a link to this screen where they would send a message, rather than letting the message fail. **Send anyway** is there for accounts set up some other way.
+4. Invite other people from Admin → Users → **Invite**. You can choose the groups they join (as member or owner) when they accept. Their agents run on their own accounts, so each person pays for their own usage. Tell them to open the link in Safari or Chrome: the browsers built into LINE, Slack and similar apps often can't create passkeys.
 5. So that everyone can sign in to GitHub instead of handing out tokens, create Collie's GitHub App: see [GitHub](#github).
 
 ## Previews

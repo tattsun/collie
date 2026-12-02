@@ -716,8 +716,10 @@ func (s *sink) Status(st string) {
 	s.r.mu.Lock()
 	ok := s.r.gen == s.gen
 	s.r.lastActive = time.Now()
+	var fail turnFail
 	if ok && st == model.StatusIdle && s.r.loaded {
 		s.flushStreams("", nil)
+		fail = turnFailure(s.r.items)
 		// The turn is over: anything still marked running was cut off
 		// (e.g. by an interrupt) and will never report back.
 		for i := len(s.r.items) - 1; i >= 0 && i >= len(s.r.items)-200; i-- {
@@ -732,8 +734,29 @@ func (s *sink) Status(st string) {
 	}
 	s.r.mu.Unlock()
 	if ok {
-		s.r.m.setStatus(s.r.id, st)
+		s.r.m.setStatusOutcome(s.r.id, st, fail)
 	}
+}
+
+// turnFailure reads whether the last turn ended with an error result (as
+// turnOutcome does for Home), and whether that was the plan's usage limit.
+func turnFailure(items []*model.Item) turnFail {
+	for i := len(items) - 1; i >= 0 && i >= len(items)-200 && items[i].Kind != model.KindUser; i-- {
+		it := items[i]
+		if it.Kind != model.KindResult || it.Result == nil {
+			continue
+		}
+		res := it.Result
+		st := res.Status
+		if st == "interrupted" || st == "error_during_execution" || !(res.IsError || (st != "" && st != "success" && st != "completed")) {
+			return turnFail{}
+		}
+		if res.Limit {
+			return turnFail{kind: "limit", resetsAt: res.ResetsAt}
+		}
+		return turnFail{kind: "error"}
+	}
+	return turnFail{}
 }
 
 func (s *sink) Meta(fn func(*model.Session)) {

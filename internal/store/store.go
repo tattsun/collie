@@ -23,6 +23,9 @@ type state struct {
 	Projects  []*model.Project  `json:"projects"`
 	Sessions  []*model.Session  `json:"sessions"`
 	Schedules []*model.Schedule `json:"schedules,omitempty"`
+	// Seen is each session's SeenBy, kept apart so that a session's JSON
+	// (as browsers get it) never carries who read it when.
+	Seen map[string]map[string]int64 `json:"seen,omitempty"`
 }
 
 type Store struct {
@@ -60,6 +63,11 @@ func Open(dir string) (*Store, error) {
 		for _, x := range st.Sessions {
 			s.sessions[x.ID] = x
 		}
+		for id, seen := range st.Seen {
+			if x := s.sessions[id]; x != nil {
+				x.SeenBy = seen
+			}
+		}
 		for _, x := range st.Schedules {
 			s.schedules[x.ID] = x
 		}
@@ -95,6 +103,14 @@ func (s *Store) Flush() error {
 	for _, x := range s.sessions {
 		c := *x
 		st.Sessions = append(st.Sessions, &c)
+		if len(x.SeenBy) > 0 {
+			if st.Seen == nil {
+				st.Seen = map[string]map[string]int64{}
+			}
+			// Writers replace SeenBy rather than change it (see
+			// UpdateSession), so the map can be marshaled unlocked.
+			st.Seen[x.ID] = x.SeenBy
+		}
 	}
 	for _, x := range s.schedules {
 		c := cloneSchedule(x)
@@ -194,6 +210,9 @@ func (s *Store) PutSession(x model.Session) {
 	s.scheduleSave()
 }
 
+// UpdateSession changes a session in place. fn must replace SeenBy (and
+// the other maps and slices) rather than change them: the copies handed
+// out earlier share them.
 func (s *Store) UpdateSession(id string, fn func(*model.Session)) (model.Session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

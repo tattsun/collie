@@ -28,6 +28,7 @@ import (
 
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/awssso"
+	"github.com/tattsun/collie/internal/backup"
 	"github.com/tattsun/collie/internal/cfaccess"
 	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/fsutil"
@@ -110,6 +111,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		os.Exit(update.Main(os.Args[2:], version.Version, updateRepo(env("COLLIE_UPDATE_REPO", defaultUpdateRepo)),
 			env("COLLIE_DATA", filepath.Join(home, ".collie"))))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "backup" {
+		os.Exit(backupCmd(os.Args[2:], env("COLLIE_DATA", filepath.Join(home, ".collie"))))
 	}
 	// Subcommands for the server owner (run on the server, as Collie's user).
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
@@ -808,6 +812,7 @@ func usage() {
   collie make-admin NAME         make a user an admin
   collie reset-passkeys --yes    forget every passkey and sign-in (to move Collie to a new address)
   collie update                  show the running and the latest release
+  collie backup DIR              copy Collie's state files into a new folder in DIR (see docs/operations.md)
 
 Flags:
 `)
@@ -948,6 +953,35 @@ func awsCredentials(sock string, stdout, stderr io.Writer) int {
 		return fail("Collie sent no credentials")
 	}
 	_, _ = stdout.Write(append(resp.Result, '\n'))
+	return 0
+}
+
+// backupCmd is `collie backup [--data DIR] DEST`.
+func backupCmd(args []string, defaultData string) int {
+	fs := flag.NewFlagSet("backup", flag.ExitOnError)
+	dataDir := fs.String("data", defaultData, "data directory")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: collie backup [--data DIR] DEST\n\nCopies Collie's state files into a new folder in DEST, also while Collie runs.")
+		fs.PrintDefaults()
+	}
+	_ = fs.Parse(args)
+	if fs.NArg() != 1 {
+		fs.Usage()
+		return 2
+	}
+	out, n, err := backup.Run(*dataDir, fs.Arg(0), time.Now())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "collie backup:", err)
+		if out != "" {
+			fmt.Fprintf(os.Stderr, "(the incomplete copy is in %s)\n", out)
+		}
+		return 1
+	}
+	fmt.Printf("Copied Collie's state files (%s) to %s\n\nNot included; back these up with the file system or a disk snapshot:\n", ops.FormatBytes(uint64(n)), out)
+	for _, s := range backup.Skipped {
+		fmt.Printf("  %-40s %s\n", s.Path, s.Why)
+	}
+	fmt.Println("  the projects' folders (--root, default ~/projects)")
 	return 0
 }
 

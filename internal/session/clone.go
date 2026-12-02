@@ -276,6 +276,9 @@ func (m *Manager) RetryClone(a Actor, id, rawURL string) (model.Project, error) 
 	if p.Status != model.ProjectCloneFailed {
 		return p, errNoFailedClone
 	}
+	if err := m.diskFull(); err != nil {
+		return p, err
+	}
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
 		rawURL = p.CloneURL

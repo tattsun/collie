@@ -161,6 +161,9 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 			name = filepath.Base(path)
 		}
 	case "clone":
+		if err := m.diskFull(); err != nil {
+			return model.Project{}, err
+		}
 		url := strings.TrimSpace(req.URL)
 		if err := checkCloneURL(url, req.Runtime != "host"); err != nil {
 			return model.Project{}, err

@@ -268,6 +268,13 @@ func (s *Store) saved(err error) {
 		}
 		return
 	}
+	if _, serr := os.Stat(s.dir); errors.Is(serr, fs.ErrNotExist) {
+		// The data directory itself is gone (in tests, a temporary one
+		// removed at their end): there is nowhere to save to.
+		s.mu.Unlock()
+		log.Printf("state: %s is gone; changes are not saved", s.dir)
+		return
+	}
 	s.failures++
 	failures = s.failures
 	s.saveErr = err

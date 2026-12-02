@@ -33,6 +33,12 @@ type Ops interface {
 	// commit.
 	BranchWorktree(repo, path, branch, from string) (base string, err error)
 	RemoveWorktree(repo, path string) error
+	// RetireWorktree removes a worktree as Collie's clean-ups do: see
+	// RetireOpts (it keeps uncommitted work if asked to, and deletes a
+	// branch the default branch has).
+	RetireWorktree(repo, path string, o RetireOpts) (Retired, error)
+	// PruneWorktrees makes git forget worktrees whose folder is gone.
+	PruneWorktrees(repo string) error
 	Diff(dir string, o DiffOpts) (*Changes, error)
 }
 
@@ -223,5 +229,9 @@ func (Local) BranchWorktree(repo, path, branch, from string) (string, error) {
 	return base, AddWorktree(repo, path, branch, base)
 }
 
-func (Local) RemoveWorktree(repo, path string) error        { return RemoveWorktree(repo, path) }
+func (Local) RemoveWorktree(repo, path string) error { return RemoveWorktree(repo, path) }
+func (Local) RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
+	return RetireWorktree(repo, path, o)
+}
+func (Local) PruneWorktrees(repo string) error              { return PruneWorktrees(repo) }
 func (Local) Diff(dir string, o DiffOpts) (*Changes, error) { return Diff(dir, o) }

@@ -99,7 +99,7 @@ Keeping agents off the cloud's instance metadata, your LAN, your tailnet and thi
 - If an agent could get through, admins see a warning at the top of Collie and get a notification, and isolated projects don't start until the check passes. On EC2 the metadata service hands out the instance role's credentials to whatever reaches it. Collie started with `--firewall-check warn` only warns.
 - If nothing got through but the firewall couldn't be confirmed (an attempt wasn't turned away, `collie-firewall.service` isn't running, the rules are from an older `setup-host.sh`, or containers have no resolver of their own), admins see the warning and projects keep running.
 - If the check itself fails, or Collie restarts, what the last check found stays in force until the next one is done.
-- To fix it, run `sudo ./deploy/setup-host.sh` again with the options you used before, then tap **Check again** in the warning.
+- To fix it, run `sudo ./deploy/setup-host.sh` again with the options you used before (on a server set up with the [quick install](setup.md#quick-install), run the quick install again, with the same choice and options), then tap **Check again** in the warning.
 - On EC2, also run Collie's server without an IAM instance role, or turn the instance metadata service off (`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`). Requiring IMDSv2 with a hop limit of 1 doesn't keep agents away: their connections leave the server from a process on the host.
 
 ## GitHub

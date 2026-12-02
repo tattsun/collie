@@ -127,6 +127,14 @@ if ! id "$user" >/dev/null 2>&1; then
   created=1
 fi
 uid="$(id -u "$user")"
+# A home folder that was there before the user (a volume mounted on it, as
+# docs/setup.md suggests on a cloud server) is made theirs while it is empty.
+home="$(getent passwd "$user" | cut -d: -f6)"
+if [[ -d $home && "$(stat -c %u "$home")" != "$uid" ]] &&
+  [[ -z "$(find "$home" -mindepth 1 -maxdepth 1 ! -name lost+found -print -quit)" ]]; then
+  chown "$user:" "$home"
+  chmod 750 "$home"
+fi
 grep -q "^$user:" /etc/subuid || usermod --add-subuids 200000-265535 "$user"
 grep -q "^$user:" /etc/subgid || usermod --add-subgids 200000-265535 "$user"
 loginctl enable-linger "$user"

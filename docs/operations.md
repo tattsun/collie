@@ -50,3 +50,25 @@ Admin → **Storage** shows the free space, and after a scan what takes it: each
 - Collie deletes the sessions of a schedule's older runs, keeping the latest 10. With **Delete archived sessions**, it also deletes archived sessions some days after their last activity (off by default). Both settings are in Storage.
 - Those clean-ups never delete a session whose agent is at work or whose worktree has uncommitted changes, nor a scheduled run that someone continued by sending a message. A session's branch is deleted with its worktree only when the default branch (origin's, or the local one) has all its commits. That holds when you delete a session yourself too.
 - Deleting a project keeps its folder on the server. Storage lists such folders under **Left over**, with Collie's own data of deleted projects and sessions. Delete them there; you type the folder's name to confirm. Until then, a new project with the same name can't be made.
+
+## Memory
+
+- `setup-host.sh` caps the memory of everything the `collie` user runs together, and each project's container has a limit of its own (see [setup, step 1](setup.md#1-prepare-the-host-once-with-sudo)). When memory runs out, the kernel ends processes in containers before Collie.
+- Admin → Containers → **Running containers per person** limits how many project containers one person can have running at once; their Home doesn't count. There is no limit by default. Over it, starting another one asks them to stop one first. A container stops by itself after 30 minutes without use.
+- When the kernel kills a process in a container for lack of memory, admins get an alert that names the project and the person.
+
+## Monitoring
+
+Admins get a banner in Collie and a notification on their devices when:
+
+- the disk is 85% or 95% full;
+- Collie can't save its state, or started from the previous version of it;
+- Collie stopped unexpectedly and started again, or the server went down without stopping it;
+- an agent image failed to build;
+- an update failed, or went back to the previous version;
+- a process in a container was killed for lack of memory;
+- a health check fails.
+
+`/healthz` answers `ok` (200) or `not ok` (503), without sign-in, for an uptime monitor. It checks that Podman answers, that the data folder can be written and that the disk isn't full. Over Tailscale, point a monitor on your tailnet at `https://<machine>.<tailnet>.ts.net/healthz`.
+
+These events, and what admins change (settings, deleted folders, users), are also in Collie's log, one line each starting with `event`: `journalctl --user -u collie | grep ' event '`.

@@ -196,7 +196,7 @@ export function UpdatesPanel() {
           disabled={!!busy || !u.canApply}
           onChange={setAuto}
           label={t('Install updates automatically')}
-          hint={t('Off: admins are told about new releases and update with one tap. On: a new release installs itself once no agent has been working and no terminal has been used for 10 minutes.')}
+          hint={t('Off: admins are told about new releases and choose when to update. On: a new release installs itself once no agent, terminal, preview or background task has been in use for 10 minutes.')}
         />
         {u.auto && u.devBuild && <p class="warn small">{t('This server runs a development build, so releases are not installed automatically.')}</p>}
       </section>

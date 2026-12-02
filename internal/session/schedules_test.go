@@ -279,11 +279,18 @@ func TestScheduleMissedTimesRunOnce(t *testing.T) {
 		t.Error("ran again before the next planned time")
 	}
 	// A single planned time missed by more than a moment is a catch-up too.
+	forgive(m, sc.ID) // the runs before failed (no podman here)
 	now.set(clockAt(t, "2026-12-02 09:20"))
 	m.runDue(now.now())
 	if r := waitRuns(t, m, sc.ID).Runs[0]; r.Trigger != model.RunCatchUp || r.Missed != 0 {
 		t.Errorf("late run: %+v", r)
 	}
+}
+
+// forgive forgets the failed runs of a schedule (a test whose runs fail
+// for want of podman, about something else).
+func forgive(m *Manager, id string) {
+	m.st.UpdateSchedule(id, func(x *model.Schedule) bool { x.Failures = 0; return true })
 }
 
 // putRun pretends a run of sc is under way in a session.
@@ -517,6 +524,7 @@ func TestScheduleUsesTheOwnersDefaults(t *testing.T) {
 	}
 	runSession := func() model.Session {
 		t.Helper()
+		forgive(m, sc.ID) // every run fails here (no podman)
 		now.add(24 * time.Hour)
 		m.runDue(now.now())
 		got := waitRuns(t, m, sc.ID)

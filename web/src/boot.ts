@@ -1,8 +1,10 @@
 import { t } from './i18n'
 import { api, ApiError } from './api'
-import { applyState, authed, connect, seedHistory, toast } from './store'
+import { applyState, authed, connect, seedHistory, sessionPrefs, toast } from './store'
 import { fetchAuthStatus, inviteCode } from './authflow'
 import { syncPush } from './notify'
+import { browserTZ } from './schedule'
+import type { SessionPrefs } from './types'
 
 /** Legacy token sign-in (only before the first passkey exists). */
 export async function login(token: string): Promise<boolean> {
@@ -29,6 +31,7 @@ export async function boot() {
     authed.value = true
     connect()
     syncPush()
+    syncTimeZone()
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) {
       authed.value = false
@@ -37,6 +40,17 @@ export async function boot() {
     toast(t('Cannot reach the server — retrying…'), 'error')
     setTimeout(boot, 3000)
   }
+}
+
+/** Tells the server this browser's time zone, which schedules made without
+ * one (by Home, say) are read in. Only when it changed: a phone that
+ * travels, or another computer, updates it. */
+function syncTimeZone() {
+  const tz = browserTZ()
+  if (!tz || tz === sessionPrefs.value.timezone) return
+  api<SessionPrefs>('PATCH', '/api/me/session-prefs', { timezone: tz })
+    .then((p) => (sessionPrefs.value = p))
+    .catch(() => {})
 }
 
 export async function start() {

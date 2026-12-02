@@ -14,6 +14,7 @@ import (
 	"github.com/tattsun/collie/internal/agent"
 	"github.com/tattsun/collie/internal/cron"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/ops"
 )
 
 // Schedules start a session with the same instructions at set times (a
@@ -27,6 +28,12 @@ import (
 //     with a single run when it starts again, however many were missed.
 //   - A run is over when its session's first turn has ended; it failed if
 //     the turn ended with an error or the agent stopped before finishing.
+//   - After maxFailures failed runs in a row (runs that couldn't start
+//     count too) the schedule pauses itself, and its owner is told.
+//   - A run waiting for its owner (an approval, a question) holds later
+//     runs back for stuckWaiting at most; then the next planned time runs
+//     anyway. Its session goes on waiting.
+//   - Make-up runs after downtime start catchUpGap apart, not all at once.
 
 const (
 	maxSchedules    = 50               // per user
@@ -36,6 +43,19 @@ const (
 	catchUpAfter    = 2 * time.Minute  // a run this late is a catch-up
 	startTimeout    = 10 * time.Minute // a session that never got going
 	scheduleTick    = 15 * time.Second
+	// maxFailures failed runs in a row pause a schedule: its runs would
+	// only go on failing (a project gone, an account signed out), telling
+	// its owner every time.
+	maxFailures = 3
+	// stuckWaiting is how long a run waiting for its owner holds later runs
+	// back. Long enough for someone who looks at Collie a few times a
+	// working day to answer; short enough that a daily schedule whose owner
+	// is away doesn't skip day after day.
+	stuckWaiting = 6 * time.Hour
+	// catchUpGap spaces the make-up runs after downtime: each starts a
+	// container and an agent, and all at once they would compete for the
+	// server just as Collie comes up.
+	catchUpGap = 30 * time.Second
 )
 
 var (
@@ -123,11 +143,19 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 		return model.Schedule{}, err
 	}
 	sc.UpdatedAt = m.now().UnixMilli()
-	// Keep runs noted since sc was read.
+	// Keep runs noted since sc was read, and what they counted (or a pause
+	// they caused), unless the owner pauses or resumes it now.
 	sc, _ = m.st.UpdateSchedule(sc.ID, func(x *model.Schedule) bool {
-		runs := x.Runs
+		runs, failures := x.Runs, x.Failures
+		paused, why := x.Paused, x.PausedWhy
 		*x = sc
 		x.Runs = runs
+		if req.Paused == nil {
+			x.Failures = failures
+			if paused && why != "" {
+				x.Paused, x.PausedWhy, x.NextAt = true, why, 0
+			}
+		}
 		return true
 	})
 	m.pushSchedule(sc)
@@ -167,14 +195,15 @@ func (m *Manager) pauseProjectSchedules(projectID string) {
 			continue
 		}
 		sc, _ = m.st.UpdateSchedule(sc.ID, func(x *model.Schedule) bool {
-			x.Paused, x.NextAt, x.UpdatedAt = true, 0, now
+			x.Paused, x.NextAt, x.UpdatedAt, x.PausedWhy = true, 0, now, whyHostRun
 			return true
 		})
 		m.pushSchedule(sc)
-		m.addRun(sc.ID, model.ScheduleRun{Trigger: model.RunScheduled, At: now, Status: model.RunSkipped,
-			Error: "Paused: the project now runs directly on the server. Turn the schedule on again if it should run there."})
+		m.addRun(sc.ID, model.ScheduleRun{Trigger: model.RunScheduled, At: now, Status: model.RunSkipped, Error: whyHostRun})
 	}
 }
+
+const whyHostRun = "Paused: the project now runs directly on the server. Turn the schedule on again if it should run there."
 
 // deleteSchedulesWhere removes the schedules of a deleted project or user.
 // The sessions they started are not touched.
@@ -301,9 +330,14 @@ func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, cr
 		sc.TZ = strings.TrimSpace(*req.TZ)
 		retime = true
 	}
-	if req.Paused != nil && *req.Paused != sc.Paused {
-		sc.Paused = *req.Paused
-		retime = true
+	if req.Paused != nil {
+		// The owner decides now: Collie's reason to pause, and the failures
+		// that led to it, are over.
+		sc.PausedWhy, sc.Failures = "", 0
+		if *req.Paused != sc.Paused {
+			sc.Paused = *req.Paused
+			retime = true
+		}
 	}
 	if retime {
 		times, err := ScheduleTimes(sc.Cron, sc.TZ, m.now(), 1)
@@ -365,9 +399,12 @@ func ScheduleTimes(expr, tz string, from time.Time, n int) ([]time.Time, error) 
 	return out, nil
 }
 
-// defaultTZ is the time zone of the user's latest schedule, else the
-// server's.
+// defaultTZ is the time zone of the user's browser (as it last told), else
+// of their latest schedule, else the server's (UTC on many cloud servers).
 func (m *Manager) defaultTZ(uid string) string {
+	if tz := m.SessionPrefs(uid).TimeZone; tz != "" {
+		return tz
+	}
 	var tz string
 	var at int64
 	for _, sc := range m.Schedules(uid) {
@@ -424,18 +461,46 @@ func (m *Manager) runDue(now time.Time) time.Time {
 	m.schedMu.Lock()
 	defer m.schedMu.Unlock()
 	var earliest time.Time
+	sooner := func(t time.Time) {
+		if earliest.IsZero() || t.Before(earliest) {
+			earliest = t
+		}
+	}
 	for _, sc := range m.st.Schedules() {
 		if sc.Paused || sc.NextAt == 0 {
 			continue
 		}
 		if now.UnixMilli() >= sc.NextAt {
+			if catchUp(sc, now) {
+				// One make-up run at a time; the others wait their turn.
+				if turn := m.lastCatchUp.Add(catchUpGap); now.Before(turn) {
+					sooner(turn)
+					continue
+				}
+				m.lastCatchUp = now
+			}
 			sc = m.fire(sc, now)
 		}
-		if sc.NextAt != 0 && (earliest.IsZero() || sc.NextAt < earliest.UnixMilli()) {
-			earliest = time.UnixMilli(sc.NextAt)
+		if sc.NextAt != 0 {
+			sooner(time.UnixMilli(sc.NextAt))
 		}
 	}
 	return earliest
+}
+
+// catchUp reports whether a due schedule's run is a make-up one: it is
+// late, or stands for more than one planned time (see fire).
+func catchUp(sc model.Schedule, now time.Time) bool {
+	due := time.UnixMilli(sc.NextAt)
+	if now.Sub(due) > catchUpAfter {
+		return true
+	}
+	e, loc, err := parseSchedule(sc.Cron, sc.TZ)
+	if err != nil {
+		return false
+	}
+	next := e.Next(due.In(loc))
+	return !next.IsZero() && !next.After(now)
 }
 
 // fire handles a schedule whose planned time has come: it moves on to the
@@ -469,6 +534,7 @@ func (m *Manager) fire(sc model.Schedule, now time.Time) model.Schedule {
 	switch {
 	case err != nil:
 		m.addRun(sc.ID, model.ScheduleRun{Trigger: trigger, At: now.UnixMilli(), Planned: due.UnixMilli(), Status: model.RunError, Error: err.Error()})
+		m.failedToStart(sc.ID)
 	case m.UserActive != nil && !m.UserActive(sc.Owner):
 		m.addRun(sc.ID, model.ScheduleRun{Trigger: trigger, At: now.UnixMilli(), Planned: due.UnixMilli(), Missed: missed,
 			Status: model.RunSkipped, Error: "Your account is disabled."})
@@ -529,7 +595,71 @@ func (m *Manager) launch(sc model.Schedule, trigger string, planned int64, misse
 		}
 		r.Status, r.Error, r.EndedAt = model.RunError, err.Error(), now
 	})
+	m.failedToStart(sc.ID)
 	return run
+}
+
+// failedToStart counts a run that couldn't start, and tells the owner (no
+// session does): that it failed, or that the schedule is paused now.
+func (m *Manager) failedToStart(id string) {
+	sc, paused := m.countRun(id, model.RunError)
+	if !paused && sc.ID != "" && m.NotifySchedule != nil {
+		go m.NotifySchedule(sc, "failed")
+	}
+}
+
+// countRun counts a finished run's outcome towards pausing the schedule
+// (see countOutcome), and reports whether that paused it.
+func (m *Manager) countRun(id, outcome string) (model.Schedule, bool) {
+	now := m.now().UnixMilli()
+	paused := false
+	sc, changed := m.st.UpdateSchedule(id, func(x *model.Schedule) bool {
+		before := x.Failures
+		paused = countOutcome(x, outcome, now)
+		return paused || x.Failures != before
+	})
+	if changed {
+		m.pushSchedule(sc)
+	}
+	if paused {
+		m.schedulePaused(sc)
+	}
+	return sc, paused
+}
+
+// countOutcome counts a finished run: failures in a row, until a run
+// succeeds. maxFailures of them pause the schedule, with a reason its
+// owner sees and an entry in its history. It reports whether it paused it.
+func countOutcome(x *model.Schedule, outcome string, now int64) bool {
+	switch outcome {
+	case model.RunOK:
+		x.Failures = 0
+		return false
+	case model.RunError:
+		x.Failures++
+	default:
+		return false
+	}
+	if x.Failures < maxFailures || x.Paused {
+		return false
+	}
+	why := fmt.Sprintf("Paused after %d failed runs in a row. Check the latest one, then turn the schedule on again.", x.Failures)
+	x.Paused, x.NextAt, x.UpdatedAt, x.PausedWhy = true, 0, now, why
+	x.Runs = append([]model.ScheduleRun{{ID: model.NewID(), Trigger: model.RunScheduled, At: now, Status: model.RunSkipped, Error: why}}, x.Runs...)
+	if len(x.Runs) > maxScheduleRuns {
+		x.Runs = x.Runs[:maxScheduleRuns]
+	}
+	return true
+}
+
+// schedulePaused tells about a schedule that paused itself.
+func (m *Manager) schedulePaused(sc model.Schedule) {
+	ops.Emit(ops.Event{Kind: "schedule.paused", Level: ops.Warn,
+		Attrs: map[string]any{"schedule": sc.ID, "owner": sc.Owner, "failures": sc.Failures},
+		Text:  fmt.Sprintf("Schedule %s of %s paused itself after %d failed runs in a row", sc.ID, m.loginName(sc.Owner), sc.Failures)})
+	if m.NotifySchedule != nil {
+		go m.NotifySchedule(sc, "paused")
+	}
 }
 
 // addRun notes a run at the top of the history. A skip right after a skip
@@ -611,8 +741,15 @@ func (m *Manager) settle(id string, restarted bool) (busy bool) {
 		return false
 	}
 	now := m.now().UnixMilli()
-	type end struct{ outcome, why string }
+	// count: the outcome counts towards pausing the schedule (a deleted
+	// session, a restart of Collie or an owner who didn't answer are not
+	// the schedule failing).
+	type end struct {
+		outcome, why string
+		count        bool
+	}
 	ends := map[string]end{}
+	var stuck []string
 	for _, r := range sc.Runs {
 		if r.Status != model.RunRunning {
 			continue
@@ -621,18 +758,24 @@ func (m *Manager) settle(id string, restarted bool) (busy bool) {
 		var e end
 		switch {
 		case r.SessionID == "" || !ok:
-			e = end{model.RunError, "The session was deleted before the run finished."}
+			e = end{model.RunError, "The session was deleted before the run finished.", false}
 		case restarted && r.Result == "":
-			e = end{model.RunError, "Collie restarted before the run finished."}
+			e = end{model.RunError, "Collie restarted before the run finished.", false}
 		case restarted:
+			e.count = true
+		case s.Status == model.StatusWaiting && now-max(s.UpdatedAt, r.At) > stuckWaiting.Milliseconds():
+			// Asked to start the next run, after waiting long enough.
+			e = end{model.RunError, fmt.Sprintf("Waited for you for over %d hours, so later runs no longer wait for it. The session still waits for your answer.", int(stuckWaiting.Hours())), false}
+			stuck = append(stuck, s.ID)
 		case sessionBusy(s):
 			busy = true
 			continue
 		case s.Status == model.StatusError:
-			e = end{model.RunError, "The agent stopped with an error."}
+			e = end{model.RunError, "The agent stopped with an error.", true}
 		case r.Result != "" || s.Status == model.StatusIdle:
+			e.count = true
 		case now-r.At > startTimeout.Milliseconds():
-			e = end{model.RunError, "The session did not start."}
+			e = end{model.RunError, "The session did not start.", true}
 		default:
 			busy = true // just started: its agent is on the way
 			continue
@@ -642,20 +785,47 @@ func (m *Manager) settle(id string, restarted bool) (busy bool) {
 	if len(ends) == 0 {
 		return busy
 	}
+	paused := false
 	sc, changed := m.st.UpdateSchedule(id, func(x *model.Schedule) bool {
 		changed := false
+		var counted []string
 		for i := range x.Runs {
 			if e, ok := ends[x.Runs[i].ID]; ok && x.Runs[i].Status == model.RunRunning {
 				finishRun(&x.Runs[i], e.outcome, e.why, now)
+				if e.count {
+					counted = append(counted, x.Runs[i].Status)
+				}
 				changed = true
 			}
+		}
+		// Oldest first (pausing adds to the history).
+		for i := len(counted) - 1; i >= 0; i-- {
+			paused = countOutcome(x, counted[i], now) || paused
 		}
 		return changed
 	})
 	if changed {
 		m.pushSchedule(sc)
 	}
+	if paused {
+		m.schedulePaused(sc)
+	}
+	for _, sid := range stuck {
+		m.noticeIn(sid, fmt.Sprintf("This scheduled run waited for you for over %d hours, so the schedule's later runs no longer wait for it. You can still answer here.", int(stuckWaiting.Hours())))
+	}
 	return busy
+}
+
+// noticeIn adds one of Collie's notices to a session's timeline.
+func (m *Manager) noticeIn(sid, text string) {
+	r, err := m.runtime(sid)
+	if err != nil {
+		return
+	}
+	r.mu.Lock()
+	r.ensureLoaded()
+	r.put(&model.Item{ID: "n-" + model.NewID(), Kind: model.KindNotice, Done: true, Text: text})
+	r.mu.Unlock()
 }
 
 // settleAll closes every run left running by a previous Collie process.
@@ -671,6 +841,9 @@ func (m *Manager) trackRun(before, s model.Session) {
 		return
 	}
 	var outcome, why string
+	// Someone stopping a run is not the schedule failing: that doesn't
+	// count towards pausing it.
+	count := true
 	switch s.Status {
 	case model.StatusError:
 		outcome, why = model.RunError, "The agent stopped with an error."
@@ -682,7 +855,7 @@ func (m *Manager) trackRun(before, s model.Session) {
 		switch before.Status {
 		case model.StatusIdle:
 		case model.StatusStarting, model.StatusRunning, model.StatusWaiting:
-			outcome, why = model.RunError, "Stopped before it finished."
+			outcome, why, count = model.RunError, "Stopped before it finished.", false
 		default:
 			return // just created
 		}
@@ -690,10 +863,12 @@ func (m *Manager) trackRun(before, s model.Session) {
 		return
 	}
 	now := m.now().UnixMilli()
+	paused := false
 	sc, changed := m.st.UpdateSchedule(s.Schedule, func(x *model.Schedule) bool {
 		for i := range x.Runs {
 			if r := &x.Runs[i]; r.SessionID == s.ID && r.Status == model.RunRunning {
 				finishRun(r, outcome, why, now)
+				paused = count && countOutcome(x, r.Status, now)
 				return true
 			}
 		}
@@ -701,6 +876,9 @@ func (m *Manager) trackRun(before, s model.Session) {
 	})
 	if changed {
 		m.pushSchedule(sc)
+	}
+	if paused {
+		m.schedulePaused(sc)
 	}
 }
 

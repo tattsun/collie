@@ -213,6 +213,7 @@ function ScheduleDetail({ id }: { id: string }) {
               <span class="dim small">{s.tz}</span>
             </div>
             <div class={cls('small', s.paused ? 'warn' : 'dim')}>{nextLabel(s)}</div>
+            {s.paused && s.pausedWhy && <div class="small warn">{ts(s.pausedWhy)}</div>}
             <div class="sched-meta">
               {p?.home && <IHome size={12} />}
               <span>{projectName(s.projectId)}</span>

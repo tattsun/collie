@@ -109,8 +109,10 @@ type Manager struct {
 
 	// Schedules (see schedules.go): schedMu serializes starting runs and
 	// changing schedules; clock stands in for time.Now in tests.
-	schedMu sync.Mutex
-	clock   func() time.Time
+	// lastCatchUp is when the latest make-up run started (schedMu).
+	schedMu     sync.Mutex
+	clock       func() time.Time
+	lastCatchUp time.Time
 
 	// gitHelper, if set, stands in for git in isolated projects' containers
 	// (tests).
@@ -132,6 +134,10 @@ type Manager struct {
 	// removed (the server then works out claudeMissing again). It must not
 	// block.
 	ProjectsChanged func()
+	// NotifySchedule, if set, tells a schedule's owner that a run couldn't
+	// start ("failed": no session tells them) or that the schedule paused
+	// itself after failing again and again ("paused").
+	NotifySchedule func(sc model.Schedule, event string)
 }
 
 func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Manager {

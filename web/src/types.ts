@@ -13,6 +13,8 @@ export interface SessionPrefs {
   instructions?: string
   /** the web UI's color theme (none: follow the device) */
   theme?: string
+  /** my browser's time zone, as it last told the server */
+  timezone?: string
 }
 
 export interface Project {
@@ -195,6 +197,10 @@ export interface Schedule {
   cron: string
   tz: string
   paused?: boolean
+  /** why Collie paused it (not set when its owner did) */
+  pausedWhy?: string
+  /** runs in a row that failed */
+  failures?: number
   /** next planned run (unix ms) */
   nextAt?: number
   createdAt: number

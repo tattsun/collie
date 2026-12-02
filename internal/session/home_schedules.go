@@ -24,7 +24,7 @@ var scheduleToolDefs = []map[string]any{
 			"prompt":  prop("string", "Instructions for each run's agent"),
 			"cron": prop("string", `When, as a cron expression "minute hour day-of-month month day-of-week": "0 9 * * *" every day at 9:00, `+
 				`"0 9 * * 1-5" weekdays at 9:00, "0 18 * * 5" Fridays at 18:00, "30 8 1 * *" the 1st of every month at 8:30. At most every 5 minutes`),
-			"timezone": prop("string", "IANA time zone of that time, e.g. Asia/Tokyo or America/New_York (default: that of the user's other schedules, else the server's)"),
+			"timezone": prop("string", "IANA time zone of that time, e.g. Asia/Tokyo or America/New_York (default: that of the user's browser, else of their other schedules, else the server's)"),
 			"agent":    map[string]any{"type": "string", "enum": []string{"claude", "codex"}, "description": "Which agent (default claude)"},
 			"mode": prop("string", "Permission mode (default auto). Claude: auto, default (ask first), acceptEdits, plan. Codex: auto, untrusted, read-only. "+
 				"Runs start while the user may be away; a mode that asks first leaves the run waiting for them"),

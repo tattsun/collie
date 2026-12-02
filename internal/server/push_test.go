@@ -211,4 +211,73 @@ func TestPushPayloadCarriesNoContent(t *testing.T) {
 	if fmt.Sprint(m) != fmt.Sprint(want) {
 		t.Fatalf("payload %v", m)
 	}
+	// A schedule's: its title, never its instructions.
+	sc := model.Schedule{ID: "sc1", Title: "Deps", Prompt: "secret instructions", Cron: "0 9 * * *"}
+	m = nil
+	if err := json.Unmarshal(schedulePayload(sc, sc.Title, "paused", "ja"), &m); err != nil {
+		t.Fatal(err)
+	}
+	want = map[string]any{"status": "schedule", "kind": "paused", "schedule": "sc1", "title": "Deps", "lang": "ja"}
+	if fmt.Sprint(m) != fmt.Sprint(want) {
+		t.Fatalf("schedule payload %v", m)
+	}
+}
+
+// A schedule's owner hears that it paused itself (or that a run couldn't
+// start) on their devices; a disabled owner doesn't.
+func TestScheduleNotifications(t *testing.T) {
+	ps, err := push.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fakePushService(t, ps)
+	s := newTestServer(t, Options{Push: ps})
+	if _, err := ps.Add(push.Subscription{UserID: s.owner, Endpoint: "https://fcm.googleapis.com/fcm/send/phone",
+		P256dh: browserKeysP256(t), Auth: browserKeysAuth(t), Lang: "en"}); err != nil {
+		t.Fatal(err)
+	}
+	sc := model.Schedule{ID: "0123456789abcdef", Owner: s.owner, ProjectID: "p1", Prompt: "check", Title: "Deps"}
+	s.m.NotifySchedule(sc, "paused")
+	select {
+	case p := <-got:
+		if p.urgency != "high" || p.topic != "schedule-"+sc.ID {
+			t.Fatalf("pushed %+v", p)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("nothing pushed")
+	}
+	s.m.NotifySchedule(sc, "failed")
+	select {
+	case p := <-got:
+		if p.urgency != "normal" {
+			t.Fatalf("pushed %+v", p)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("nothing pushed for a run that couldn't start")
+	}
+	yes := true
+	if _, err := s.users.CreateUser("other-admin", "Other", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.users.UpdateUser(s.owner, nil, nil, &yes); err != nil {
+		t.Fatal(err)
+	}
+	s.m.NotifySchedule(sc, "paused")
+	select {
+	case p := <-got:
+		t.Fatalf("pushed to a disabled owner: %+v", p)
+	case <-time.After(150 * time.Millisecond):
+	}
+}
+
+func browserKeysP256(t *testing.T) string {
+	var k struct{ P256dh string }
+	_ = json.Unmarshal([]byte(browserKeys(t)), &k)
+	return k.P256dh
+}
+
+func browserKeysAuth(t *testing.T) string {
+	var k struct{ Auth string }
+	_ = json.Unmarshal([]byte(browserKeys(t)), &k)
+	return k.Auth
 }

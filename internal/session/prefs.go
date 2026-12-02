@@ -41,14 +41,19 @@ type SessionPrefs struct {
 	// Theme is the web UI's color theme ("" = follow the device's light or
 	// dark mode). The UI knows the themes; an unknown one shows the default.
 	Theme string `json:"theme,omitempty"`
+	// TimeZone is the IANA time zone of the user's browser, as it last
+	// told (the web app sends it): schedules made without one, by the Home
+	// agent say, are read in it.
+	TimeZone string `json:"timezone,omitempty"`
 }
 
 // SessionPrefsPatch changes the defaults of the agents it lists, and the
-// instructions and theme when given.
+// instructions, theme and time zone when given.
 type SessionPrefsPatch struct {
 	Agents       map[string]AgentDefaults `json:"agents"`
 	Instructions *string                  `json:"instructions"`
 	Theme        *string                  `json:"theme"`
+	TimeZone     *string                  `json:"timezone"`
 }
 
 // maxInstructions keeps the instructions well within what one command-line
@@ -128,6 +133,15 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 		default:
 			return SessionPrefs{}, fmt.Errorf("unknown theme %q", v)
 		}
+	}
+	if req.TimeZone != nil {
+		tz := strings.TrimSpace(*req.TimeZone)
+		if tz != "" {
+			if _, _, err := parseSchedule("0 9 * * *", tz); err != nil || len(tz) > 64 {
+				return SessionPrefs{}, fmt.Errorf("unknown time zone %q", tz)
+			}
+		}
+		p.TimeZone = tz
 	}
 	b, err := json.Marshal(p)
 	if err != nil {

@@ -33,12 +33,14 @@ type pushPayload struct {
 	Project string `json:"project,omitempty"`
 	Title   string `json:"title,omitempty"`
 	// Status: approval | question | done | error, aws-signin (an
-	// account's AWS sign-in ended; Title is the account's name), test, or
+	// account's AWS sign-in ended; Title is the account's name), test,
 	// system (Kind says what happened, see package ops; N is a number it
-	// shows).
-	Status string `json:"status"`
-	Kind   string `json:"kind,omitempty"`
-	N      int    `json:"n,omitempty"`
+	// shows), or schedule (Kind: failed | paused, about the Schedule with
+	// Title).
+	Status   string `json:"status"`
+	Kind     string `json:"kind,omitempty"`
+	N        int    `json:"n,omitempty"`
+	Schedule string `json:"schedule,omitempty"`
 	// Reason says more about an error: "limit" when the turn failed on
 	// the plan's usage limit.
 	Reason string `json:"reason,omitempty"`
@@ -220,4 +222,33 @@ func (s *Server) notifySession(sess model.Session, event string) {
 			}
 		}(sub)
 	}
+}
+
+// notifySchedule tells a schedule's owner that a run couldn't start or
+// that the schedule paused itself, on their browsers where Collie isn't
+// open. Only the schedule's title goes along, never its instructions.
+func (s *Server) notifySchedule(sc model.Schedule, event string) {
+	if s.opt.Push == nil || sc.Owner == "" {
+		return
+	}
+	u, found := s.users.User(sc.Owner)
+	if !found || u.Disabled {
+		return
+	}
+	title := sc.Title
+	if title == "" {
+		p, _ := s.m.Store().Project(sc.ProjectID)
+		title = p.Name
+	}
+	urgency := "normal"
+	if event == "paused" {
+		urgency = "high"
+	}
+	s.pushTo(u, push.Message{TTL: 24 * time.Hour, Urgency: urgency, Topic: "schedule-" + sc.ID}, func(lang string) []byte {
+		return schedulePayload(sc, title, event, lang)
+	})
+}
+
+func schedulePayload(sc model.Schedule, title, event, lang string) []byte {
+	return mustJSON(pushPayload{Status: "schedule", Kind: event, Schedule: sc.ID, Title: clipRunes(title, 120), Lang: lang})
 }

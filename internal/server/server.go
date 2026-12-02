@@ -153,6 +153,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 	if b := m.AWSSSO(); b != nil {
 		b.OnEnded = s.notifyAWSSignIn
 	}
+	m.NotifySchedule = s.notifySchedule
 	m.ReportRestart()
 	if sb := m.Sandbox(); sb != nil {
 		sb.OnChange = func() {

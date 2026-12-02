@@ -64,10 +64,24 @@ const SYSTEM = {
   },
 }
 
-// The server sends only {sid, project, title, status, lang} (and for the
-// server's own news {status: "system", kind, n}): never what was said in
-// the session (for aws-signin, the title is the account's name). Every
-// push shows a notification (browsers require it).
+// What a push about one of the user's schedules says (status "schedule"),
+// by its kind. The title is the schedule's.
+const SCHEDULE = {
+  en: {
+    failed: 'Scheduled run couldn’t start',
+    paused: 'Schedule paused after failing several times in a row',
+  },
+  ja: {
+    failed: '定期実行を開始できませんでした',
+    paused: '続けて失敗したため、定期実行を一時停止しました',
+  },
+}
+
+// The server sends only {sid, project, title, status, lang} (for the
+// server's own news {status: "system", kind, n}, for a schedule {status:
+// "schedule", kind, schedule, title}): never what was said in a session
+// or a schedule's instructions (for aws-signin, the title is the
+// account's name). Every push shows a notification (browsers require it).
 self.addEventListener('push', (e) => {
   let d = {}
   try {
@@ -86,6 +100,21 @@ self.addEventListener('push', (e) => {
         renotify: true,
         icon: '/icon-192.png',
         data: { url: kind.startsWith('disk.') ? '/#/admin/storage' : '/' },
+      }),
+    )
+    return
+  }
+  if (d.status === 'schedule') {
+    const st = SCHEDULE[d.lang] || SCHEDULE.en
+    const kind = d.kind === 'paused' ? 'paused' : 'failed'
+    const id = /^[0-9a-f]{1,64}$/.test(String(d.schedule || '')) ? d.schedule : ''
+    e.waitUntil(
+      self.registration.showNotification(d.title || 'Collie', {
+        body: st[kind],
+        tag: 'collie-schedule-' + id,
+        renotify: true,
+        icon: '/icon-192.png',
+        data: { url: id ? `/#/schedules/${id}` : '/#/schedules' },
       }),
     )
     return

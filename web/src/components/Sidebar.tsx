@@ -15,6 +15,9 @@ import { UsagePanel } from './Usage'
 import { t, ts } from '../i18n'
 import { fmtWhen } from '../schedule'
 import { Checklist, showChecklist } from './Checklist'
+import { AlertBanners } from './Alerts'
+import { PasskeyBanner } from './Auth'
+import { OpsBanner } from './Ops'
 
 export const listTab = signal<'sessions' | 'projects'>((localStorage.getItem('collie.tab') as any) || 'sessions')
 export const projectFilter = signal<string>(localStorage.getItem('collie.filter') || '')
@@ -302,6 +305,14 @@ export function Sidebar() {
           <IPlus size={15} /> {t('New')}
         </button>
       </header>
+      {/* On a phone this list is the whole home screen, and the main pane
+          with the banners isn't shown: an update's restart, the firewall
+          and recovery links waiting for approval show here. */}
+      <div class="side-banners">
+        <PasskeyBanner />
+        <OpsBanner />
+        <AlertBanners />
+      </div>
       <div class="side-tabs">
         <button class={cls('side-tab', tab === 'sessions' && 'on')} onClick={() => setTab('sessions')}>
           {t('Sessions')}{n > 0 && <span class="badge">{n}</span>}

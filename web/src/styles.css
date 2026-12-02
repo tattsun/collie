@@ -291,6 +291,9 @@ h2 {
     display: none !important;
   }
 }
+.side-banners {
+  display: none;
+}
 @media (max-width: 860px) {
   html,
   body {
@@ -304,6 +307,9 @@ h2 {
   }
   .app:not(.r-home) .sidebar {
     display: none;
+  }
+  .side-banners {
+    display: block;
   }
   .sidebar {
     border-right: 0;

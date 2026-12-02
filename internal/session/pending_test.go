@@ -78,12 +78,12 @@ func TestStoppedContainersLeaveARecord(t *testing.T) {
 	var mu sync.Mutex
 	m.Notify = func(s model.Session, ev string) { mu.Lock(); pushed = append(pushed, s.ID+":"+ev); mu.Unlock() }
 
-	if err := m.StopProject(Actor{ID: "alice"}, "pa", false); err != nil {
+	if err := m.StopProject(Actor{ID: "alice"}, "pa", "", false); err != nil {
 		t.Fatal(err)
 	}
 	want := interruptedText(whyStop)
 	for _, sid := range []string{"a1", "a2"} {
-		if it := lastItem(t, m, sid); it.Kind != model.KindError || it.Code != "interrupted" || it.Text != want {
+		if it := lastItem(t, m, sid); it.Kind != model.KindError || it.Code != "interrupted" || it.Text != want || it.By != "alice" {
 			t.Errorf("%s: last item %+v", sid, it)
 		}
 		if st := status(m, sid); st != model.StatusError {
@@ -307,7 +307,7 @@ func TestPendingSettingsApplyWhenFree(t *testing.T) {
 	if err != nil || !slices.Equal(users, []string{"alice"}) {
 		t.Fatalf("restart: %v %v", users, err)
 	}
-	if it := lastItem(t, m, "s1"); it.Text != interruptedText(whyApply) || status(m, "s1") != model.StatusError {
+	if it := lastItem(t, m, "s1"); it.Text != interruptedText(whyApply) || it.By != "alice" || status(m, "s1") != model.StatusError {
 		t.Errorf("after the restart: %s, %+v", status(m, "s1"), it)
 	}
 	if pending() || f.get("state") != "exited" || !slices.Equal(closed, []string{key}) {

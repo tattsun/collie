@@ -48,7 +48,7 @@ func (m *Manager) EnforceAccess() {
 			continue
 		}
 		if p, ok := m.st.Project(s.ProjectID); ok && !m.MayUse(s.Owner, p) {
-			r.interrupt(whyAccess)
+			r.interrupt(whyAccess, "")
 		}
 	}
 	if m.sb == nil || !m.sb.Available() {
@@ -95,7 +95,7 @@ func (m *Manager) homeReadsLost(uid string, home model.Project) bool {
 // dropContainer stops the user's agents in the project and kills their
 // container (with every shell and background job in it).
 func (m *Manager) dropContainer(p model.Project, uid string) {
-	m.stopAgents(p.ID, uid, whyAccess)
+	m.stopAgents(p.ID, uid, whyAccess, "")
 	_ = m.sb.Stop(p.ID, uid, true)
 	m.forgetContainer(p.ID, uid)
 }

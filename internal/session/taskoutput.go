@@ -101,7 +101,8 @@ func (m *Manager) TaskOutput(a Actor, sid, taskID string) (TaskOutput, error) {
 	if err != nil {
 		return TaskOutput{}, err
 	}
-	return TaskOutput{Text: terminalText(data, more), More: more}, nil
+	// What the command printed reaches everyone who sees the session.
+	return TaskOutput{Text: m.redactorFor(s).text(terminalText(data, more)), More: more}, nil
 }
 
 // tailAgentFile reads the last limit bytes of a file as the session's

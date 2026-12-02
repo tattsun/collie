@@ -57,10 +57,10 @@ const ja: Record<string, string> = {
   Back: '戻る',
   'Delete “{title}”?': '「{title}」を削除しますか？',
   'Its worktree checkout will be removed (the branch is kept).': 'このセッションの worktree は削除されます（ブランチは残ります）。',
-  'Shared with {name}': '{name} に共有中',
-  'Shared with the group': 'グループに共有中',
-  'Share with {name}': '{name} に共有',
-  'Share with group': 'グループに共有',
+  'Members of {name} can view it': '{name} のメンバーが閲覧できます',
+  'Members of the group can view it': 'グループのメンバーが閲覧できます',
+  'Let members of {name} view it': '{name} のメンバーが閲覧できるようにする',
+  'Let members of the group view it': 'グループのメンバーが閲覧できるようにする',
   shared: '共有中',
   "Runs in the project's isolated container": 'プロジェクトの隔離コンテナで実行',
   'Context {used} / {max}': 'コンテキスト {used} / {max}',
@@ -334,5 +334,41 @@ const ja: Record<string, string> = {
     'プロジェクトのコンテナが止まったため、エージェントが停止しました。メッセージを送ると再開します。',
   "The agent was killed because the server ran out of memory (the project's container has no memory limit of its own). Send a message to resume. To avoid it, run fewer memory-hungry jobs at once (builds, tests, browsers).":
     'サーバーのメモリが足りなくなったため、エージェントが強制終了されました（このプロジェクトのコンテナには、メモリの上限が設定されていません）。メッセージを送ると再開します。防ぐには、メモリを多く使う処理（ビルド、テスト、ブラウザなど）を同時に動かさないようにしてください。',
+  // ---- other people's sessions (view only) and continuing them
+  '{name}’s session (view only)': '{name}さんのセッション（閲覧のみ）',
+  'Its agent runs with {name}’s accounts and tokens, so only {name} can instruct it or answer its approvals.':
+    'エージェントは{name}さんのアカウントとトークンで動くため、指示や承認ができるのは{name}さんだけです。',
+  'Continue as my own session': '自分のセッションとして続ける',
+  'Continue as my own session…': '自分のセッションとして続ける…',
+  'Starts a new session of yours in this project, with your agent accounts, your environment and your own container. Nothing of {name}’s is used.':
+    'このプロジェクトに、あなたの新しいセッションを作ります。あなたのエージェントアカウント、環境変数、コンテナで動き、{name}さんのものは何も使いません。',
+  'It works on a new branch from {branch}, starting from what is committed there.': '{branch} から作る新しいブランチで作業します。コミット済みの内容から始まります。',
+  'It works on a new branch from the commit the project folder is at.': 'プロジェクトフォルダの今のコミットから作る、新しいブランチで作業します。',
+  'Changes {name} has not committed are not carried over.': '{name}さんがコミットしていない変更は引き継がれません。',
+  'Your agent gets this conversation as a file to refer to, not as instructions: it was written by someone else and may contain anything.':
+    'これまでの会話は、指示ではなく参考資料のファイルとしてエージェントに渡します。他の人が書いたもので、何が含まれているかわからないためです。',
+  'This project is not a git repository, so the work can’t be continued on a branch of your own.':
+    'このプロジェクトは git リポジトリではないため、自分のブランチで続けることはできません。',
+  'First instructions': '最初の指示',
+  'Optional. Without it, your agent tells you where the work stands and changes nothing yet.':
+    '省略できます。空のままなら、エージェントは作業の状況を報告するだけで、まだ何も変更しません。',
+  'Members of {name} can view': '{name} のメンバーが閲覧できる',
+  'Members of the group can view': 'グループのメンバーが閲覧できる',
+  'Only you can instruct it or answer its approvals: it runs with your agent accounts and environment.':
+    '指示や承認ができるのはあなただけです。あなたのエージェントアカウントと環境変数で動きます。',
+  Start: '開始',
+  'Kill everything running in your container for “{name}” now?': '「{name}」のあなたのコンテナで実行中のものをすべて今すぐ強制停止しますか？',
+  'Kill everything running in “{name}” now (all members)?': '「{name}」で実行中のものをすべて今すぐ強制停止しますか？（全メンバー対象）',
+  'Kill my container': '自分のコンテナを強制停止',
+  'Continues another session': '別のセッションの続きです',
+  'earlier session': '元のセッション',
+  'Only {name} can open terminals in this session.': 'このセッションのターミナルを開けるのは{name}さんだけです。',
+  'by you': '（あなた）',
+  'by {name}': '（{name}）',
+  'Waiting for {name} to answer. You can only view this session.': '{name}さんの回答待ちです。このセッションは閲覧のみです。',
+  '(You did this.)': '（あなたが実行しました）',
+  '(Done by {name}.)': '（{name}さんが実行しました）',
+  'Waiting for {name}…': '{name}さんの対応を待っています…',
+  'Waiting for {name}': '{name}さんの対応待ち',
 }
 export default ja

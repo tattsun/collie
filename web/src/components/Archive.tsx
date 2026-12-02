@@ -5,17 +5,15 @@ import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Session } from '../types'
 import { api } from '../api'
-import { groupById, me, projectById, sessionById, sessions, toast, toastError } from '../store'
+import { mine, sessionById, sessions, toast, toastError } from '../store'
 import { t } from '../i18n'
 import { cls } from '../util'
 import { IArchive, IUnarchive } from './icons'
 
-/** Whether the server lets me archive s (its sessionAdmin): the person who
- *  started it, or an owner of its project's group. */
+/** Whether the server lets me archive s: only the person who started it
+ *  (other people's sessions are view-only). */
 export function canArchive(s: Session): boolean {
-  if (s.owner && s.owner === me.value?.id) return true
-  const g = projectById.value.get(s.projectId)?.ownerGroup
-  return !!g && groupById.value.get(g)?.myRole === 'owner'
+  return mine(s)
 }
 
 function setLocal(id: string, archived: boolean) {

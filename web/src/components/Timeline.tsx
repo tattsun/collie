@@ -296,12 +296,24 @@ function useReply(sid: string, itemId: string) {
   return [busy, send] as const
 }
 
-function Approval({ item, sid, cwd }: { item: Item; sid: string; cwd: string }) {
+/** Who answered an approval or a question, when Collie knows. */
+function AnsweredBy({ by }: { by?: string }) {
+  if (!by) return null
+  return <span class="by dim small">{by === me.value?.id ? t('by you') : t('by {name}', { name: userName(by) })}</span>
+}
+
+/** In place of the buttons, in someone else's session: only its starter answers. */
+function OwnerAnswers({ owner }: { owner?: string }) {
+  return <div class="hint">{t('Waiting for {name} to answer. You can only view this session.', { name: userName(owner) })}</div>
+}
+
+function Approval({ item, sid, cwd, owner }: { item: Item; sid: string; cwd: string; owner?: string }) {
   const ask = item.ask!
   const [busy, send] = useReply(sid, item.id)
   const v = describeTool(ask.tool || '', ask.input, cwd)
   const Icon = v.icon
   const plan = ask.tool === 'ExitPlanMode'
+  const viewOnly = !!owner && owner !== me.value?.id
 
   if (ask.state !== 'pending') {
     const denied = /deny|denied|keep planning|declin/i.test(ask.answer || '') || ask.state === 'cancelled'
@@ -310,6 +322,7 @@ function Approval({ item, sid, cwd }: { item: Item; sid: string; cwd: string }) 
         {denied ? <IX size={13} /> : <ICheck size={13} />}
         <span class="label">{ask.state === 'cancelled' ? t('Cancelled') : ts(ask.answer || '')}</span>
         <span class="detail mono">{plan ? t('Plan') : `${v.label} ${v.detail}`}</span>
+        {ask.state !== 'cancelled' && <AnsweredBy by={item.by} />}
       </div>
     )
   }
@@ -330,25 +343,32 @@ function Approval({ item, sid, cwd }: { item: Item; sid: string; cwd: string }) 
       <div class="ask-body">
         <AskDetail ask={ask} cwd={cwd} />
       </div>
-      <div class="ask-actions">
-        {(ask.options || []).map((o) => (
-          <button key={o.id} class={cls('btn', o.style)} disabled={!!busy} onClick={() => send({ option: o.id }, o.id)}>
-            {busy === o.id ? <Spinner size={12} /> : null}
-            {ts(o.label)}
-          </button>
-        ))}
-      </div>
-      <div class="hint">{t('Or type a message below to decline with instructions.')}</div>
+      {viewOnly ? (
+        <OwnerAnswers owner={owner} />
+      ) : (
+        <>
+          <div class="ask-actions">
+            {(ask.options || []).map((o) => (
+              <button key={o.id} class={cls('btn', o.style)} disabled={!!busy} onClick={() => send({ option: o.id }, o.id)}>
+                {busy === o.id ? <Spinner size={12} /> : null}
+                {ts(o.label)}
+              </button>
+            ))}
+          </div>
+          <div class="hint">{t('Or type a message below to decline with instructions.')}</div>
+        </>
+      )}
     </div>
   )
 }
 
-function QuestionCard({ item, sid }: { item: Item; sid: string }) {
+function QuestionCard({ item, sid, owner }: { item: Item; sid: string; owner?: string }) {
   const ask = item.ask!
   const qs = ask.questions || []
   const [sel, setSel] = useState<Record<string, string[]>>({})
   const [other, setOther] = useState<Record<string, string>>({})
   const [busy, send] = useReply(sid, item.id)
+  const viewOnly = !!owner && owner !== me.value?.id
 
   if (ask.state !== 'pending') {
     return (
@@ -356,6 +376,7 @@ function QuestionCard({ item, sid }: { item: Item; sid: string }) {
         <ICheck size={13} />
         <span class="label">{ask.state === 'cancelled' ? t('Cancelled') : t('Answered')}</span>
         <span class="detail">{ask.answer === 'Declined' ? ts(ask.answer) : ask.answer}</span>
+        {ask.state !== 'cancelled' && <AnsweredBy by={item.by} />}
       </div>
     )
   }
@@ -389,7 +410,7 @@ function QuestionCard({ item, sid }: { item: Item; sid: string }) {
             {(q.options || []).map((o) => {
               const on = (sel[q.id] || []).includes(o.label)
               return (
-                <button key={o.label} class={cls('q-opt', on && 'on', q.multi && 'multi')} onClick={() => toggle(q.id, o.label, q.multi)}>
+                <button key={o.label} class={cls('q-opt', on && 'on', q.multi && 'multi')} disabled={viewOnly} onClick={() => toggle(q.id, o.label, q.multi)}>
                   <span class="mark" />
                   <span class="q-label">{o.label}</span>
                   {o.description && <span class="q-desc">{o.description}</span>}
@@ -397,7 +418,7 @@ function QuestionCard({ item, sid }: { item: Item; sid: string }) {
               )
             })}
           </div>
-          {(q.other || !q.options?.length) && (
+          {!viewOnly && (q.other || !q.options?.length) && (
             <input
               class="input"
               type={(q.secret ? 'password' : 'text') as 'text'}
@@ -412,14 +433,18 @@ function QuestionCard({ item, sid }: { item: Item; sid: string }) {
           )}
         </div>
       ))}
-      <div class="ask-actions">
-        <button class="btn primary" disabled={!complete || !!busy} onClick={() => send({ option: 'answer', answers: answers() }, 'ok')}>
-          {busy === 'ok' && <Spinner size={12} />}{t('Submit')}
-        </button>
-        <button class="btn" disabled={!!busy} onClick={() => send({ option: 'deny' }, 'deny')}>
-          {t('Skip')}
-        </button>
-      </div>
+      {viewOnly ? (
+        <OwnerAnswers owner={owner} />
+      ) : (
+        <div class="ask-actions">
+          <button class="btn primary" disabled={!complete || !!busy} onClick={() => send({ option: 'answer', answers: answers() }, 'ok')}>
+            {busy === 'ok' && <Spinner size={12} />}{t('Submit')}
+          </button>
+          <button class="btn" disabled={!!busy} onClick={() => send({ option: 'deny' }, 'deny')}>
+            {t('Skip')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -462,9 +487,11 @@ interface ItemProps {
   kids?: Item[]
   sid?: string
   cwd: string
+  /** Who started the session: only they answer its approvals and questions. */
+  owner?: string
 }
 
-export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd }: ItemProps) {
+export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owner }: ItemProps) {
   switch (item.kind) {
     case 'user':
       return item.via === 'collie' ? <CollieNote item={item} sid={sid} /> : <UserMsg item={item} />
@@ -481,9 +508,9 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd }: It
     case 'media':
       return <MediaCard item={item} />
     case 'approval':
-      return item.ask ? <Approval item={item} sid={sid} cwd={cwd} /> : null
+      return item.ask ? <Approval item={item} sid={sid} cwd={cwd} owner={owner} /> : null
     case 'question':
-      return item.ask ? <QuestionCard item={item} sid={sid} /> : null
+      return item.ask ? <QuestionCard item={item} sid={sid} owner={owner} /> : null
     case 'plan':
       return <Plan steps={item.plan || []} text={item.text} />
     case 'notice':
@@ -491,7 +518,7 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd }: It
     case 'error':
       return (
         <>
-          <Pre class="error-box" text={item.text ? ts(item.text) : t('Error')} />
+          <Pre class="error-box" text={(item.text ? ts(item.text) : t('Error')) + (item.code === 'interrupted' && item.by ? '\n' + stoppedBy(item.by) : '')} />
           {item.code === 'oom' && <MemoryLimitLink sid={sid} />}
         </>
       )
@@ -500,6 +527,11 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd }: It
   }
   return null
 })
+
+/** Who had Collie stop the container an agent was at work in. */
+function stoppedBy(by: string) {
+  return by === me.value?.id ? t('(You did this.)') : t('(Done by {name}.)', { name: userName(by) })
+}
 
 /** For admins, where to raise the memory limit of the project an agent ran out of memory in. */
 function MemoryLimitLink({ sid }: { sid: string }) {
@@ -514,13 +546,15 @@ function MemoryLimitLink({ sid }: { sid: string }) {
 
 // ---------------------------------------------------------------- list
 
-function Working({ since, status }: { since: number; status: string }) {
+function Working({ since, status, owner }: { since: number; status: string; owner?: string }) {
   const [, tick] = useState(0)
   useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 1000)
     return () => clearInterval(t)
   }, [])
-  const label = status === 'starting' ? t('Starting agent…') : status === 'waiting' ? t('Waiting for you…') : t('Working…')
+  const others = !!owner && owner !== me.value?.id
+  const label =
+    status === 'starting' ? t('Starting agent…') : status === 'waiting' ? (others ? t('Waiting for {name}…', { name: userName(owner) }) : t('Waiting for you…')) : t('Working…')
   return (
     <div class={cls('working', status)}>
       <span class="pulse" />
@@ -625,13 +659,13 @@ export function Timeline({ session }: { session: Session }) {
             <Spinner />
           </div>
         )}
-        {loaded && top.length === 0 && !busy && <div class="empty-chat dim">{t('Send a message to start.')}</div>}
+        {loaded && top.length === 0 && !busy && (!session.owner || session.owner === me.value?.id) && <div class="empty-chat dim">{t('Send a message to start.')}</div>}
         {top.map((it) => (
           <div key={it.id} class={'it it-' + it.kind} data-item={it.id}>
-            <ItemView item={it} kids={kids.get(it.id)} sid={session.id} cwd={session.cwd} />
+            <ItemView item={it} kids={kids.get(it.id)} sid={session.id} cwd={session.cwd} owner={session.owner} />
           </div>
         ))}
-        {(busy || session.status === 'waiting') && <Working since={lastUserTs} status={session.status} />}
+        {(busy || session.status === 'waiting') && <Working since={lastUserTs} status={session.status} owner={session.owner} />}
       </div>
       {showJump && (
         <button

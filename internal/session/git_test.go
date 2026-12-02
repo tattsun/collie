@@ -45,6 +45,10 @@ func (f fakeContainerGit) NewWorktree(_, path, _ string, a gitutil.Author) (stri
 	f.note("new-worktree by " + a.Name)
 	return strings.Repeat("a", 40), os.MkdirAll(path, 0o700)
 }
+func (f fakeContainerGit) BranchWorktree(_, path, _, from string) (string, error) {
+	f.note("branch-worktree from " + from)
+	return strings.Repeat("b", 40), os.MkdirAll(path, 0o700)
+}
 func (f fakeContainerGit) RemoveWorktree(string, string) error { f.note("remove"); return nil }
 func (f fakeContainerGit) Diff(string, gitutil.DiffOpts) (*gitutil.Changes, error) {
 	f.note("diff")

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { BgTask, Session } from '../types'
 import { api } from '../api'
-import { timeline, toastError } from '../store'
+import { mine, timeline, toastError } from '../store'
 import { cls, duration, firstLine } from '../util'
 import { t, ts } from '../i18n'
 import { IBolt, IBot, IChevron, IList, ITerminal, IX } from './icons'
@@ -171,9 +171,11 @@ export function TasksBar({ s }: { s: Session }) {
                       {task.summary && <div class="task-sum">{task.summary}</div>}
                     </div>
                     <span class="tasks-time">{elapsed(now, task)}</span>
-                    <button class="icon-btn task-stop" onClick={() => stop(task, title)} disabled={stopping === task.id} aria-label={t('Stop task')} title={t('Stop task')}>
-                      <IX size={14} />
-                    </button>
+                    {mine(s) && (
+                      <button class="icon-btn task-stop" onClick={() => stop(task, title)} disabled={stopping === task.id} aria-label={t('Stop task')} title={t('Stop task')}>
+                        <IX size={14} />
+                      </button>
+                    )}
                   </div>
                   {showing && <TaskOutput sid={s.id} task={task} />}
                 </li>

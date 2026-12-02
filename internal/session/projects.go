@@ -289,7 +289,7 @@ func (m *Manager) DeleteProject(a Actor, id string) error {
 }
 
 func (m *Manager) deleteProject(id string) {
-	_ = m.stopProject(id, true, "")
+	_ = m.stopProject(id, "", true, "", "")
 	for _, s := range m.st.Sessions() {
 		if s.ProjectID == id {
 			_ = m.deleteSession(s.ID, true)
@@ -455,7 +455,7 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 		if moved {
 			why = whyRuntime
 		}
-		if err := m.stopProject(id, false, why); err != nil {
+		if err := m.stopProject(id, "", false, why, a.ID); err != nil {
 			log.Printf("stop project %s: %v", id, err)
 		}
 	}
@@ -512,24 +512,45 @@ func (m *Manager) NetworkLog(a Actor, id string) ([]egress.Entry, error) {
 	return m.sb.NetworkLog(id), nil
 }
 
-// ProjectEnv returns the project's container environment file contents.
-func (m *Manager) ProjectEnv(a Actor, id string) (string, error) {
+// ProjectEnv returns the project's secrets as a sees them (see
+// ProjectSecrets).
+func (m *Manager) ProjectEnv(a Actor, id string) (ProjectSecrets, error) {
 	p, err := m.visibleProject(a.ID, id)
 	if err != nil || m.sb == nil {
-		return "", ErrNotFound
+		return ProjectSecrets{}, ErrNotFound
+	}
+	var out ProjectSecrets
+	out.Keys, out.Ignored = m.sb.ProjectEnvKeys(id, a.ID)
+	if out.Keys == nil {
+		out.Keys = []string{}
 	}
 	if !m.ProjectManageable(a.ID, p) {
-		return "", ErrForbidden
+		return out, nil // the names only: the values are the managers'
 	}
+	out.Manage = true
 	b, err := os.ReadFile(m.sb.ProjectEnvPath(id))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return out, err
 	}
-	return string(b), err
+	out.Env = string(b)
+	return out, nil
+}
+
+// ProjectSecrets is a project's secrets as one member sees them: every
+// member sees the names their agents get, whoever manages the project the
+// values too, and the keys nobody's agents get (Ignored, see
+// sandbox.ReservedProjectKey).
+type ProjectSecrets struct {
+	Env     string   `json:"env"`
+	Keys    []string `json:"keys"`
+	Ignored []string `json:"ignored,omitempty"`
+	Manage  bool     `json:"manage"`
 }
 
 // SetProjectEnv replaces the project's container environment file. It
-// applies when the containers are next (re)created.
+// applies to agents and shells started afterwards. Keys that would steer
+// every member's agent (its account, its traffic, code it loads) are
+// refused.
 func (m *Manager) SetProjectEnv(a Actor, id, content string) error {
 	p, err := m.visibleProject(a.ID, id)
 	if err != nil || m.sb == nil {
@@ -537,6 +558,12 @@ func (m *Manager) SetProjectEnv(a Actor, id, content string) error {
 	}
 	if !m.ProjectManageable(a.ID, p) {
 		return ErrForbidden
+	}
+	if err := validateEnv(content); err != nil {
+		return err
+	}
+	if keys := sandbox.ReservedProjectKeys(content); len(keys) > 0 {
+		return fmt.Errorf("project secrets can't set %s: they change which account an agent uses, where its traffic goes or what it runs, for every member. Each member sets those in their own account settings", strings.Join(keys, ", "))
 	}
 	return writeEnvFile(m.sb.ProjectEnvPath(id), content)
 }

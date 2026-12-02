@@ -553,8 +553,8 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
           <Toggle
             checked={shared}
             onChange={setShared}
-            label={groupById.value.get(project.ownerGroup)?.name ? t('Share with {name}', { name: groupById.value.get(project.ownerGroup)!.name }) : t('Share with the group')}
-            hint={t('Members can follow and drive its sessions. The schedule itself stays yours.')}
+            label={groupById.value.get(project.ownerGroup)?.name ? t('Members of {name} can view', { name: groupById.value.get(project.ownerGroup)!.name }) : t('Members of the group can view')}
+            hint={t('Members can view its sessions; only you instruct them. The schedule itself stays yours.')}
           />
         </div>
       )}

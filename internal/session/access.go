@@ -17,9 +17,15 @@ import (
 //   - A group project (OwnerGroup) is visible to the group's members; group
 //     owners manage it (rename, secrets, delete).
 //   - A session is visible to the user who started it and — if it belongs
-//     to a group project and is Shared — to every member of the group, who
-//     can also drive it (send, approve, interrupt). Its agent always runs
-//     with the starter's agent accounts.
+//     to a group project and is Shared — to every member of the group. Its
+//     agent always runs with the starter's agent accounts and environment,
+//     so only the starter acts on it (sends, answers, interrupts, stops,
+//     changes, archives, deletes, writes into its folder): for everyone
+//     else it is view-only, group owners and admins included (ownSession).
+//     Others continue its committed work in a session of their own
+//     (ContinueSession).
+//   - Stopping or restarting every member's containers of a project is
+//     for whoever manages it, and admins; a member stops their own.
 //   - Admins manage users, groups and the server (containers, global
 //     profile) but do not see other people's projects or conversations.
 //
@@ -111,13 +117,21 @@ func (m *Manager) SessionVisible(uid string, s model.Session) bool {
 	return s.Owner == uid || (p.OwnerGroup != "" && s.Shared)
 }
 
-// sessionAdmin: settings, stop, delete — the starter, or a group owner.
-func (m *Manager) sessionAdmin(uid string, s model.Session) bool {
-	if s.Owner == uid {
-		return true
+// ErrViewOnly: someone acted on a session they didn't start. Its agent
+// runs with its starter's accounts and tokens, which nobody else may use.
+var ErrViewOnly = fmt.Errorf("%w: this session was started by someone else, so it is view-only for you: its agent runs with their accounts and tokens. To work on it, continue it as your own session", ErrForbidden)
+
+// ownSession returns the session uid acts on: one they see (else
+// ErrNotFound) and started (else ErrViewOnly).
+func (m *Manager) ownSession(uid, sid string) (model.Session, error) {
+	s, err := m.visibleSession(uid, sid)
+	if err != nil {
+		return s, err
 	}
-	p, ok := m.st.Project(s.ProjectID)
-	return ok && p.OwnerGroup != "" && m.role(p.OwnerGroup, uid) == "owner" && m.SessionVisible(uid, s)
+	if s.Owner != uid {
+		return s, ErrViewOnly
+	}
+	return s, nil
 }
 
 // sessionDrivable: the session's agent identity is still valid — its

@@ -44,7 +44,7 @@ var errHostFiles = fmt.Errorf("%w: this project runs directly on the server, so 
 var errFolderGone = errors.New("this folder is no longer on the server")
 
 // SessionWorkDir opens the folder session sid works in for a, who must be
-// able to see it.
+// able to see it, and must have started it to add files.
 func (m *Manager) SessionWorkDir(a Actor, sid string) (*WorkDir, error) {
 	s, err := m.visibleSession(a.ID, sid)
 	if err != nil {
@@ -58,7 +58,13 @@ func (m *Manager) SessionWorkDir(a Actor, sid string) (*WorkDir, error) {
 	if s.Worktree {
 		name += "-" + strings.TrimPrefix(s.Branch, "collie/")
 	}
-	return m.openWorkDir(a, p, s.Cwd, name)
+	d, err := m.openWorkDir(a, p, s.Cwd, name)
+	if err == nil && s.Owner != a.ID {
+		// What is added there, the session's agent picks up and runs with
+		// its starter's accounts: other people's sessions are view-only.
+		d.Writable, d.whyNot = false, ErrViewOnly
+	}
+	return d, err
 }
 
 // ProjectWorkDir opens a project's folder for a, who must be able to see

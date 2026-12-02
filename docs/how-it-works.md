@@ -86,7 +86,8 @@ New projects run in an **Isolated container** by default. You can change this in
 - Memory, CPU and process limits apply. The defaults are 4 GB, half the cores and 4096 processes, and admins can change them per project. There is no swap: when the processes in a container need more memory than its limit, the kernel kills one, often the agent itself. The session then says so, with the limit, and admins get a link to raise it. Builds, test runs and browsers running side by side are the usual cause.
 - Changes to a project's limits, its image (or an update of the image) and **Allow containers inside** reach a container when it restarts. While it is in use (an agent at work, waiting for you or with work in the background, or a terminal open), it keeps running as it is, and Project → Settings and the project's sessions say so. Once nothing is at work in it, Collie restarts it by itself. Agents that are only idle stop with it and resume on your next message, and servers your agents left running in it stop too. **Restart now** does it at once: agents at work stop, and terminals close.
 - If an agent runs away, **Kill now** stops the whole container. The conversation resumes on the next message.
-- When Collie stops or restarts a container while an agent is at work in it (**Restart now**, **Stop everything**, **Kill now**, a change of the network setting), or restarts itself (an update, say), the session says why and shows under **Needs you**. You are notified as for an error, and so is a Home that watches it.
+- In a group project, only the group's owners and admins can stop or restart every member's containers. Other members stop or restart only their own (**Stop mine**, **Kill mine now**, **Kill my container** in a session's menu).
+- When Collie stops or restarts a container while an agent is at work in it (**Restart now**, **Stop everything**, **Kill now**, a change of the network setting), or restarts itself (an update, say), the session says why, and who did it, and shows under **Needs you**. You are notified as for an error, and so is a Home that watches it.
 - A project's owner can choose where its containers may connect in Project → Settings → **Network**. With **Allowlist only**, they reach only the listed hosts and Claude's and Codex's own services. Tools that use `HTTPS_PROXY` work as usual, including git over `https://`, but SSH and other direct connections can't get out, so use `https://` remotes with a [GitHub connection](setup.md#github) or a `GH_TOKEN`. Hosts that were blocked show up under **Recent connections**, where one tap allows them. Edits to the list apply at once, also to connections already open: removing a host ends them within a few seconds. Switching between Internet and an allowlist restarts the project's containers, terminals included. Containers started inside such a project (with **Allow containers inside**) have no internet of their own.
 - Since the agent is boxed in, letting it run without approvals (Claude's **Bypass**, Codex's **Full access**) is easier to justify. You can switch the mode at any time from the chip in the message box.
 - An admin can turn on **Allow containers inside (Podman)** for a project, to run a `docker compose` setup or develop Collie itself there (see [Containers inside](#containers-inside)). Changes apply when the containers restart, and the first start after updating Collie rebuilds the agent image.
@@ -117,8 +118,11 @@ Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Playwrig
 ## Users and groups
 
 - Personal projects and conversations are visible only to their owner. Admins can't see them either.
-- In a **group project**, all members share the files and Changes. Sessions are shared with the group by default (you can choose **Make private**), so members can watch, instruct, approve and interrupt. **Make private** hides the conversation, not its files: every member's container sees all sessions' worktrees.
-- An agent always runs on the account of the person who **started** the session (the Claude account they chose for that project), not the person sending the message.
+- In a **group project**, all members share the files and Changes. Sessions are shared with the group by default (you can choose **Make private**), so members can read them. **Make private** hides the conversation, not its files: every member's container sees all sessions' worktrees.
+- An agent always runs with the accounts and environment of the person who **started** the session (the Claude account they chose for that project, their `GH_TOKEN`, and so on). So only that person can send it messages, answer its approvals and questions, interrupt or stop it, change its mode, model or title, archive or delete it, add files to its folder, or open its terminal and servers. For everyone else, including the group's owners and admins, someone else's session is view-only. Their approvals and questions don't show up in your **Needs you** or notifications.
+- To take over someone else's work, use **Continue as my own session** in their session. It starts a session of yours in the same project, on a new branch from their branch (or from the commit the project folder is at, for a session without a branch of its own), with your accounts and in your container. Your agent gets their conversation as a file to refer to, not as instructions. Changes they haven't committed aren't carried over.
+- A group project's secrets (Project → Settings) go to every member's agents and take the place of their own variables of the same name. Every member sees their names in Project → Settings, and only the group's owners see and change the values (with a fresh passkey check). Keep personal tokens in your [GitHub connection](setup.md#github) or Account → **My environment**. Collie warns when a project secret looks like a personal token.
+- Project secrets can't decide which Claude or Codex account an agent uses or where its traffic goes (see [Security](security.md#who-can-see-what)). The Claude account each member chose always wins over them, and a member who reaches Claude through Bedrock doesn't get the project's `AWS_*` variables.
 - A terminal is visible only to the person who opened it.
 - Admins invite and manage users, edit the global skills, MCP and environment variables, and manage host-run projects, existing folders and resource limits.
 
@@ -129,7 +133,7 @@ There are two layers, and they are combined when an agent starts:
 - **Global**, edited by admins in Admin → Global skills & MCP
 - **Personal**, edited by each user in Account → My skills & MCP
 
-Personal settings win when names clash. The repository's own `.claude/`, `.mcp.json` and `AGENTS.md` apply on top. Environment variables override in the order global < personal < project. Playwright MCP is enabled from the start.
+Personal settings win when names clash. The repository's own `.claude/`, `.mcp.json` and `AGENTS.md` apply on top. Environment variables override in the order global < personal < project < the Claude account you chose for the project. Playwright MCP is enabled from the start.
 
 Claude's auto memory is shared across your sessions in a project. In a group project, it is shared by all members.
 
@@ -163,7 +167,7 @@ Project → Settings shows which plugins your agents get there and which level d
 **Home**, at the top of the sidebar, is a conversation that belongs to no project. You can ask it anything, including work that spans projects:
 
 - "What did I do this week?" or "How does auth work in sample2?" It reads your projects, session history and code to answer.
-- "Start a session in sample2 to fix the tests." It can start sessions and send instructions to existing ones.
+- "Start a session in sample2 to fix the tests." It can start sessions and send instructions to your existing ones.
 - "Every Friday at 18:00, sum up what was merged this week." It can create, list and delete your schedules.
 - "Tell me when it's done, and check the diff first." Home follows the sessions it starts. When one finishes its turn, waits for you, or fails, Collie wakes Home with a short notification. Home then reads the session and its changes and takes the work forward. It can also stop and archive your sessions.
 
@@ -178,4 +182,4 @@ When Home follows sessions:
 - Each notification starts a Home turn, which uses your plan like a message would. To stop the notifications about a session, use **Stop watching** on a notification, **Stop Home from watching** in the session's menu, or ask Home.
 - A notification waits until Home's current turn is over, and changes that come close together arrive as one. After 30 notifications about the same session, Collie stops watching it.
 - When a session finishes its turn with work still running in the background (CI, a build, a sub-agent), Collie doesn't tell Home yet. The session picks up again when that work ends, and Home hears about the turn after that. If the work is still running 10 minutes later (a dev server, say), Home is told once. Approvals, questions and errors are told right away.
-- Home stops and archives only sessions you started (not other members', even in a group you own). It never removes a worktree or branch.
+- Home instructs, stops and archives only sessions you started (not other members', even in a group you own). It can read, watch and diff other members' shared sessions, but it isn't told when they wait for their owner. It never removes a worktree or branch.

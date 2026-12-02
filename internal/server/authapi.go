@@ -896,7 +896,7 @@ func (s *Server) killContainer(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, err.Error())
 		return
 	}
-	if err := s.m.KillContainer(req.ProjectID, req.UserID); err != nil {
+	if err := s.m.KillContainer(req.ProjectID, req.UserID, current(r).ID); err != nil {
 		fail(w, err)
 		return
 	}

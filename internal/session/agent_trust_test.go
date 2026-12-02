@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -340,11 +341,16 @@ func TestDisabledOwnersSessionsAreReadOnly(t *testing.T) {
 	m.st.PutSession(model.Session{ID: "s", ProjectID: "pt", Owner: "alice", Agent: "claude", Shared: true})
 	m.UserActive = func(uid string) bool { return uid != "alice" }
 	bob := Actor{ID: "bob"}
-	if err := m.Send(bob, "s", "hi", nil, nil); err != errOwnerGone {
+	if err := m.Send(bob, "s", "hi", nil, nil); !errors.Is(err, ErrViewOnly) {
 		t.Errorf("send: %v", err)
 	}
-	if err := m.Reply(bob, "s", "ask-1", agent.Reply{Option: "allow"}); err != errOwnerGone {
+	if err := m.Reply(bob, "s", "ask-1", agent.Reply{Option: "allow"}); !errors.Is(err, ErrViewOnly) {
 		t.Errorf("reply: %v", err)
+	}
+	// Its owner can't either, should they get in somehow (a Home tool
+	// call in flight, say).
+	if err := m.Send(Actor{ID: "alice"}, "s", "hi", nil, nil); err != errOwnerGone {
+		t.Errorf("send as the disabled owner: %v", err)
 	}
 	r, _ := m.runtime("s")
 	if _, err := r.startDriver(false); err == nil || !strings.Contains(err.Error(), "read-only") {

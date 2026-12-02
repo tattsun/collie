@@ -28,6 +28,14 @@ export const IImage = (p: P) =>
 export const IClip = (p: P) =>
   svg(<path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />, p)
 export const ITerminal = (p: P) => svg(<path d="M4 17l6-6-6-6M12 19h8" />, p)
+export const IEye = (p: P) =>
+  svg(
+    <>
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>,
+    p,
+  )
 export const IFile = (p: P) =>
   svg(
     <>

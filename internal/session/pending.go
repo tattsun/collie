@@ -23,8 +23,9 @@ import (
 // agent processes that are only idle (they resume on the next message),
 // and the next agent or terminal gets a container that matches. Until
 // then the container is pending (model.Project.Pending), which the
-// project's settings and its sessions show, and anyone in the project can
-// restart it at once (RestartContainers), stopping what runs in it.
+// project's settings and its sessions show, and its user, whoever manages
+// the project or an admin can restart it at once (RestartContainers),
+// stopping what runs in it.
 //
 // A change of what the containers can reach (the network setting) and a
 // move between a container and the server can't wait: they restart the
@@ -113,7 +114,7 @@ func (m *Manager) applyPending(p model.Project, uid string) {
 		if m.atWork(p.ID, uid) {
 			return false
 		}
-		m.stopAgents(p.ID, uid, "") // only idle ones: nothing to tell
+		m.stopAgents(p.ID, uid, "", "") // only idle ones: nothing to tell
 		return true
 	}) {
 	case sandbox.Pending:
@@ -237,13 +238,16 @@ func (m *Manager) forgetContainer(projectID, uid string) {
 // RestartContainers restarts the project's pending containers (only the
 // user's with uid) to apply what they wait for, stopping the agents,
 // terminals and anything else running in them. The agents' sessions say
-// so; they resume on their next message, in a new container. It returns
-// whose containers it restarted. Anyone in the project may do this, as
-// they may stop it.
+// so, and who did it; they resume on their next message, in a new
+// container. It returns whose containers it restarted. Who may do this is
+// who may stop them (see StopProject).
 func (m *Manager) RestartContainers(a Actor, projectID, uid string) ([]string, error) {
 	p, ok := m.st.Project(projectID)
 	if !ok || (!m.ProjectVisible(a.ID, p) && !a.Admin) {
 		return nil, ErrNotFound
+	}
+	if uid != a.ID && !m.mayStopAll(a, p) {
+		return nil, errStopOthers
 	}
 	var users []string
 	for _, u := range p.Pending {
@@ -255,7 +259,7 @@ func (m *Manager) RestartContainers(a Actor, projectID, uid string) ([]string, e
 		if m.CloseTerms != nil {
 			m.CloseTerms(p.ID, u)
 		}
-		m.stopAgents(p.ID, u, whyApply)
+		m.stopAgents(p.ID, u, whyApply, a.ID)
 		if m.sb != nil {
 			if err := m.sb.Stop(p.ID, u, false); err != nil {
 				return users, fmt.Errorf("stop the container: %w", err)
@@ -268,8 +272,9 @@ func (m *Manager) RestartContainers(a Actor, projectID, uid string) ([]string, e
 
 // stopAgents stops the agents of the user's sessions in the project (all
 // users' with uid ""), and waits for them. With why, sessions at work get
-// a record of it (see interruptedText); without, only idle ones stop.
-func (m *Manager) stopAgents(projectID, uid, why string) {
+// a record of it (see interruptedText), saying who had it done (by);
+// without, only idle ones stop.
+func (m *Manager) stopAgents(projectID, uid, why, by string) {
 	var wg sync.WaitGroup
 	for _, r := range m.projectRuntimes(projectID) {
 		s, ok := m.st.Session(r.id)
@@ -277,7 +282,7 @@ func (m *Manager) stopAgents(projectID, uid, why string) {
 			continue
 		}
 		wg.Add(1)
-		go func() { defer wg.Done(); r.interrupt(why) }()
+		go func() { defer wg.Done(); r.interrupt(why, by) }()
 	}
 	wg.Wait()
 }

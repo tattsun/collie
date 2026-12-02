@@ -65,7 +65,7 @@ const ja: Record<string, string> = {
   'Your default ({value})': 'あなたの既定（{value}）',
   "Agent's default": 'エージェントのデフォルト',
   'Your default follows what you set for new sessions, at each run.': '「あなたの既定」は、実行のたびに新しいセッションの既定値の設定に従います。',
-  'Members can follow and drive its sessions. The schedule itself stays yours.': 'メンバーも起動したセッションを見て操作できます。定期実行の設定はあなただけのものです。',
+  'Members can view its sessions; only you instruct them. The schedule itself stays yours.': 'メンバーも起動したセッションを閲覧できます（指示できるのはあなただけです）。定期実行の設定はあなただけのものです。',
   // ---- describing the timing (schedule.ts)
   'Every day at {time}': '毎日 {time}',
   'Weekdays at {time}': '平日 {time}',

@@ -18,8 +18,7 @@ import (
 // choose otherwise, i.e. a model and reasoning effort per agent, and
 // instructions for every agent. They belong to that user alone: kept in
 // their data directory, shown only to them, and given only to the agents of
-// the sessions they started (in a shared group session too, whoever else
-// drives it: its agent runs for the member who started it).
+// the sessions they started (only they act on those, see access.go).
 
 // AgentDefaults is the model and reasoning effort a user's new sessions of
 // one agent start with ("" = the agent's own default).

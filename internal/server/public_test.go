@@ -239,6 +239,7 @@ func TestSensitiveChangesNeedARecentPasskeyCheck(t *testing.T) {
 		{"PATCH", "/api/admin/users/" + s.owner, `{"displayName":"x"}`},
 		{"POST", "/api/admin/users/" + s.owner + "/link", ""},
 		{"PUT", "/api/shared/env", `{"env":"A=1"}`},
+		{"PUT", "/api/projects/p1/env", `{"env":"A=1"}`}, // reaches every member's agents
 		{"POST", "/api/projects", `{"kind":"existing","path":"/tmp"}`},
 	} {
 		if w := s.do(c.method, c.path, c.body, me); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"reauth":true`) {

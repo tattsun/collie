@@ -311,35 +311,54 @@ func (m *Manager) projectRuntimes(projectID string) []*Runtime {
 	return out
 }
 
-// StopProject stops every agent of the project (all users). With kill, an
-// isolated project's containers are killed outright (the emergency stop).
-// Any member of the project — or an admin — may do this.
-func (m *Manager) StopProject(a Actor, projectID string, kill bool) error {
+// StopProject stops the agents of the project and its containers: only
+// user's with user, everyone's with "". With kill, an isolated project's
+// containers are killed outright (the emergency stop). Members stop their
+// own; everyone's is for whoever manages the project, and admins (see
+// mayStopAll). The sessions at work say who did it.
+func (m *Manager) StopProject(a Actor, projectID, user string, kill bool) error {
 	p, ok := m.st.Project(projectID)
 	if !ok || (!m.ProjectVisible(a.ID, p) && !a.Admin) {
 		return ErrNotFound
+	}
+	if user != a.ID && !m.mayStopAll(a, p) {
+		return errStopOthers
 	}
 	why := whyStop
 	if kill {
 		why = whyKill
 	}
-	return m.stopProject(projectID, kill, why)
+	return m.stopProject(projectID, user, kill, why, a.ID)
 }
 
-// stopProject stops the project's agents and containers; with why, the
-// sessions at work get a record of it (see interruptedText).
-func (m *Manager) stopProject(projectID string, kill bool, why string) error {
+// mayStopAll: a may stop or restart every member's containers of p (and
+// so one of another member's): they manage p, or they are an admin.
+func (m *Manager) mayStopAll(a Actor, p model.Project) bool {
+	return a.Admin || m.ProjectManageable(a.ID, p)
+}
+
+var errStopOthers = fmt.Errorf("%w: only the project's owner (for a group project, the group's owners) or an admin can stop or restart other members' containers; you can stop or restart your own", ErrForbidden)
+
+// stopProject stops the project's agents and containers (only user's
+// with user); with why, the sessions at work get a record of it, saying
+// who did it with by (see interruptedText).
+func (m *Manager) stopProject(projectID, user string, kill bool, why, by string) error {
 	p, ok := m.st.Project(projectID)
 	if !ok {
 		return ErrNotFound
 	}
-	rts := m.projectRuntimes(projectID)
+	var rts []*Runtime
+	for _, r := range m.projectRuntimes(projectID) {
+		if s, ok := m.st.Session(r.id); ok && (user == "" || s.Owner == user) {
+			rts = append(rts, r)
+		}
+	}
 	for _, r := range rts {
-		r.markStopping(why)
+		r.markStopping(why, by)
 	}
 	var err error
 	if p.Isolated() && m.sb != nil && kill {
-		err = m.sb.Stop(projectID, "", true)
+		err = m.sb.Stop(projectID, user, true)
 	}
 	var wg sync.WaitGroup
 	for _, r := range rts {
@@ -348,17 +367,17 @@ func (m *Manager) stopProject(projectID string, kill bool, why string) error {
 	}
 	wg.Wait()
 	if p.Isolated() && m.sb != nil && !kill {
-		err = m.sb.Stop(projectID, "", false)
+		err = m.sb.Stop(projectID, user, false)
 	}
-	m.forgetContainer(projectID, "")
+	m.forgetContainer(projectID, user)
 	return err
 }
 
-// KillContainer is the admin's emergency stop for one container.
-func (m *Manager) KillContainer(projectID, uid string) error {
+// KillContainer is the admin's (by's) emergency stop for one container.
+func (m *Manager) KillContainer(projectID, uid, by string) error {
 	for _, r := range m.projectRuntimes(projectID) {
 		if s, ok := m.st.Session(r.id); ok && s.Owner == uid {
-			r.markStopping(whyAdmin)
+			r.markStopping(whyAdmin, by)
 		}
 	}
 	if m.sb == nil {
@@ -464,6 +483,9 @@ type CreateSessionReq struct {
 	Worktree  bool     `json:"worktree"`
 	// Set by schedules: the new session's id, and the schedule starting it.
 	id, schedule string
+	// Set by ContinueSession: the session continued, and the revision its
+	// worktree branches from.
+	from, fromRev string
 }
 
 func (m *Manager) CreateSession(a Actor, req CreateSessionReq) (model.Session, error) {
@@ -502,7 +524,7 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		ID: sid, ProjectID: p.ID, Agent: req.Agent, Mode: req.Mode,
 		Model: strings.TrimSpace(req.Model), Effort: req.Effort,
 		Cwd: p.Path, Status: model.StatusStopped, CreatedAt: now, UpdatedAt: now,
-		Title: strings.TrimSpace(req.Title), Owner: a.ID, Schedule: req.schedule,
+		Title: strings.TrimSpace(req.Title), Owner: a.ID, Schedule: req.schedule, From: req.from,
 	}
 	if p.OwnerGroup != "" {
 		s.Shared = req.Shared == nil || *req.Shared
@@ -518,7 +540,12 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 			return model.Session{}, err
 		}
 		branch := "collie/" + sid[:8]
-		base, err := m.git(p, a.ID, true).NewWorktree(p.Path, wt, branch, m.initialAuthor(a, p))
+		var base string
+		if req.fromRev != "" {
+			base, err = m.git(p, a.ID, true).BranchWorktree(p.Path, wt, branch, req.fromRev)
+		} else {
+			base, err = m.git(p, a.ID, true).NewWorktree(p.Path, wt, branch, m.initialAuthor(a, p))
+		}
 		if err != nil {
 			return model.Session{}, err
 		}
@@ -606,7 +633,7 @@ func (m *Manager) Send(a Actor, sid, text string, imageIDs, fileIDs []string) er
 }
 
 func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, via string) error {
-	sess, err := m.visibleSession(a.ID, sid)
+	sess, err := m.ownSession(a.ID, sid)
 	if err != nil {
 		return err
 	}
@@ -670,7 +697,7 @@ func (m *Manager) hostCheck(a Actor, s model.Session) error {
 var errOwnerGone = errors.New("the person who started this session no longer has access to the project (or their account is disabled), so it is read-only")
 
 func (m *Manager) Interrupt(a Actor, sid string) error {
-	if _, err := m.visibleSession(a.ID, sid); err != nil {
+	if _, err := m.ownSession(a.ID, sid); err != nil {
 		return err
 	}
 	r, err := m.runtime(sid)
@@ -686,7 +713,7 @@ func (m *Manager) Interrupt(a Actor, sid string) error {
 
 // StopTask stops one of the agent's background tasks.
 func (m *Manager) StopTask(a Actor, sid, taskID string) error {
-	if _, err := m.visibleSession(a.ID, sid); err != nil {
+	if _, err := m.ownSession(a.ID, sid); err != nil {
 		return err
 	}
 	r, err := m.runtime(sid)
@@ -701,7 +728,7 @@ func (m *Manager) StopTask(a Actor, sid, taskID string) error {
 }
 
 func (m *Manager) Reply(a Actor, sid, askID string, rep agent.Reply) error {
-	sess, err := m.visibleSession(a.ID, sid)
+	sess, err := m.ownSession(a.ID, sid)
 	if err != nil {
 		return err
 	}
@@ -724,7 +751,11 @@ func (m *Manager) Reply(a Actor, sid, askID string, rep agent.Reply) error {
 	if !ok {
 		return errors.New("this request is no longer pending")
 	}
-	return d.Reply(id, rep)
+	if err := d.Reply(id, rep); err != nil {
+		return err
+	}
+	r.answeredBy(askID, a.ID)
+	return nil
 }
 
 type PatchSessionReq struct {
@@ -738,20 +769,14 @@ type PatchSessionReq struct {
 type modelSetter interface{ SetModel(string) error }
 
 func (m *Manager) Patch(a Actor, sid string, req PatchSessionReq) (model.Session, error) {
-	s, err := m.visibleSession(a.ID, sid)
+	s, err := m.ownSession(a.ID, sid)
 	if err != nil {
 		return s, err
-	}
-	if !m.sessionAdmin(a.ID, s) {
-		return s, ErrForbidden
 	}
 	if req.Shared != nil {
 		p, _ := m.st.Project(s.ProjectID)
 		if p.OwnerGroup == "" {
 			return s, errors.New("only sessions in group projects can be shared")
-		}
-		if s.Owner != a.ID {
-			return s, errors.New("only the person who started the session can change who sees it")
 		}
 	}
 	r, err := m.runtime(sid)
@@ -795,19 +820,16 @@ func (m *Manager) Patch(a Actor, sid string, req PatchSessionReq) (model.Session
 	return s, nil
 }
 
+// Seen: the session's owner read it (what others read doesn't count).
 func (m *Manager) Seen(a Actor, sid string) {
-	if s, err := m.visibleSession(a.ID, sid); err == nil && s.Unread {
+	if s, err := m.ownSession(a.ID, sid); err == nil && s.Unread {
 		m.updateSession(sid, func(x *model.Session) { x.Unread = false })
 	}
 }
 
 func (m *Manager) Stop(a Actor, sid string) error {
-	s, err := m.visibleSession(a.ID, sid)
-	if err != nil {
+	if _, err := m.ownSession(a.ID, sid); err != nil {
 		return err
-	}
-	if !m.sessionAdmin(a.ID, s) {
-		return ErrForbidden
 	}
 	r, err := m.runtime(sid)
 	if err != nil {
@@ -818,12 +840,8 @@ func (m *Manager) Stop(a Actor, sid string) error {
 }
 
 func (m *Manager) DeleteSession(a Actor, sid string, removeWorktree bool) error {
-	s, err := m.visibleSession(a.ID, sid)
-	if err != nil {
+	if _, err := m.ownSession(a.ID, sid); err != nil {
 		return err
-	}
-	if !m.sessionAdmin(a.ID, s) {
-		return ErrForbidden
 	}
 	return m.deleteSession(sid, removeWorktree)
 }
@@ -1044,7 +1062,7 @@ func (m *Manager) reapContainers() {
 			continue
 		}
 		pid, uid, _ := strings.Cut(id, "/")
-		m.stopAgents(pid, uid, whyIdle) // none, unless one got in just now
+		m.stopAgents(pid, uid, whyIdle, "") // none, unless one got in just now
 		if err := m.sb.Stop(pid, uid, false); err != nil {
 			log.Printf("stop idle container %s: %v", id, err)
 		}

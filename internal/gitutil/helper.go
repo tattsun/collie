@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -90,6 +91,23 @@ func (h Helper) NewWorktree(repo, path, branch string, author Author) (string, e
 	return resp.Base, nil
 }
 
+// BranchWorktree runs without the user's tokens: nothing is fetched. A
+// helper from before it, in a container kept through an update of Collie,
+// doesn't know the operation and says so.
+func (h Helper) BranchWorktree(repo, path, branch, from string) (string, error) {
+	resp, err := h.call(5*time.Minute, helperReq{Op: "branch-worktree", Repo: repo, Path: path, Branch: branch, Base: from})
+	if err != nil && strings.Contains(err.Error(), `unknown operation "branch-worktree"`) {
+		return "", errors.New("your container for this project runs an older Collie: stop it (Project → Settings → Containers) and try again")
+	}
+	if err != nil {
+		return "", err
+	}
+	if !isCommitID(resp.Base) {
+		return "", fmt.Errorf("git in the project's container reported %q as the base commit", resp.Base)
+	}
+	return resp.Base, nil
+}
+
 func (h Helper) RemoveWorktree(repo, path string) error {
 	_, err := h.call(2*time.Minute, helperReq{Op: "remove-worktree", Repo: repo, Path: path})
 	return err
@@ -144,6 +162,8 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 		err = l.CheckWorktrees(req.Repo)
 	case "new-worktree":
 		resp.Base, err = l.NewWorktree(req.Repo, req.Path, req.Branch, req.Author)
+	case "branch-worktree":
+		resp.Base, err = l.BranchWorktree(req.Repo, req.Path, req.Branch, req.Base)
 	case "remove-worktree":
 		err = l.RemoveWorktree(req.Repo, req.Path)
 	case "diff":

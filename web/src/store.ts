@@ -1,7 +1,7 @@
 import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { AgentUsage, Caps, GroupInfo, Item, ModeInfo, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, UpdateStatus, UserInfo } from './types'
+import type { AgentUsage, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 
 // ---------------------------------------------------------------- state
@@ -33,6 +33,7 @@ export const rootBase = signal('')
 export const version = signal('')
 /** New releases and updating to them (admins only; null for others). */
 export const updateStatus = signal<UpdateStatus | null>(null)
+export const opsStatus = signal<OpsStatus>({ diskFull: false })
 export const me = signal<UserInfo | null>(null)
 export const users = signal<UserInfo[]>([])
 export const groups = signal<GroupInfo[]>([])
@@ -489,6 +490,7 @@ export function applyState(d: any) {
     rootBase.value = d.rootBase || ''
     version.value = d.version || ''
     updateStatus.value = d.update || null
+    opsStatus.value = d.ops || { diskFull: false }
   })
 }
 
@@ -572,6 +574,9 @@ function onMessage(m: any) {
       break
     case 'update':
       updateStatus.value = m.update || null
+      break
+    case 'ops':
+      opsStatus.value = m.ops || { diskFull: false }
       break
     case 'snap': {
       pending.delete(m.sid)

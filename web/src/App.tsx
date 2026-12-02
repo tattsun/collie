@@ -15,6 +15,7 @@ import { GroupsPage } from './components/Groups'
 import { AdminPage } from './components/Admin'
 import { SchedulesPage } from './components/Schedules'
 import { GitHubReturnPage, gitHubReturn } from './components/GitHub'
+import { OpsBanner } from './components/Ops'
 
 function Main() {
   const r = route.value
@@ -60,6 +61,7 @@ export function App() {
       <Sidebar />
       <main class="main">
         <PasskeyBanner />
+        <OpsBanner />
         <Main />
       </main>
       {conn.value === 'offline' && <div class="offline">{t('Reconnecting…')}</div>}

@@ -463,3 +463,32 @@ export interface CatalogPlugin {
   name: string
   description?: string
 }
+
+/** Something admins should know about the server (Go: ops.Event). */
+export interface OpsEvent {
+  id: string
+  at: number
+  kind: string
+  level: 'info' | 'warn' | 'error'
+  actor?: string
+  text: string
+  attrs?: Record<string, string | number | boolean>
+  alert?: boolean
+}
+
+export interface DiskUsage {
+  paths: string[]
+  total: number
+  free: number
+  used: number
+  pct: number
+  level: 'ok' | 'warn' | 'full'
+  error?: string
+}
+
+/** The server's state a page shows: alerts and disks for admins. */
+export interface OpsStatus {
+  diskFull: boolean
+  alerts?: OpsEvent[]
+  disks?: DiskUsage[]
+}

@@ -284,10 +284,11 @@ func (m *Manager) scanStorage(ctx context.Context) StorageReport {
 		}
 		cancel()
 	}
+	for _, uid := range subdirs(filepath.Join(data, "users")) {
+		user(uid)
+	}
 	for uid, u := range users {
-		if m.sb != nil {
-			u.Profile = size(m.sb.UserDir(uid))
-		}
+		u.Profile = size(filepath.Join(data, "users", uid))
 		u.Total = u.Homes + u.Containers + u.Nested + u.Sessions + u.Profile
 	}
 	for _, ps := range byProject {

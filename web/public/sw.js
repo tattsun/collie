@@ -27,15 +27,52 @@ const TEXTS = {
   },
 }
 
-// The server sends only {sid, project, title, status, lang}: never what was
-// said in the session (for aws-signin, the title is the account's name).
-// Every push shows a notification (browsers require it).
+// What a push about the server says (status "system"), by its kind (see
+// package ops); {n} is the number it carries. Admins get these.
+const SYSTEM = {
+  en: {
+    'disk.warn': 'The server’s disk is {n}% full.',
+    'disk.full': 'The server’s disk is {n}% full: new sessions and containers don’t start.',
+    'state.save_failed': 'Collie can’t save its data. Check the server’s disk.',
+    'state.restored': 'Collie started from the previous version of its data. Check that nothing is missing.',
+    'auth.restored': 'Collie started from the previous version of its users and passkeys.',
+    _: 'Something on the server needs an admin. Open Collie to see what.',
+  },
+  ja: {
+    'disk.warn': 'サーバのディスクの使用率が {n}% です。',
+    'disk.full': 'サーバのディスクの使用率が {n}% です。新しいセッションやコンテナは開始されません。',
+    'state.save_failed': 'Collie のデータを保存できません。サーバのディスクを確認してください。',
+    'state.restored': 'Collie のデータをひとつ前の版から読み込んで起動しました。抜けがないか確認してください。',
+    'auth.restored': 'ユーザーとパスキーのデータをひとつ前の版から読み込んで起動しました。',
+    _: 'サーバで管理者の対応が必要なことがあります。Collie を開いて確認してください。',
+  },
+}
+
+// The server sends only {sid, project, title, status, lang} (and for the
+// server's own news {status: "system", kind, n}): never what was said in
+// the session (for aws-signin, the title is the account's name). Every
+// push shows a notification (browsers require it).
 self.addEventListener('push', (e) => {
   let d = {}
   try {
     d = (e.data && e.data.json()) || {}
   } catch (_) {
     /* not JSON: show the generic text */
+  }
+  if (d.status === 'system') {
+    const sys = SYSTEM[d.lang] || SYSTEM.en
+    const kind = String(d.kind || '')
+    const body = (sys[kind] || sys._).replace('{n}', String(Number(d.n) || 0))
+    e.waitUntil(
+      self.registration.showNotification('Collie', {
+        body,
+        tag: 'collie-' + kind,
+        renotify: true,
+        icon: '/icon-192.png',
+        data: { url: kind.startsWith('disk.') ? '/#/admin/storage' : '/' },
+      }),
+    )
+    return
   }
   const texts = TEXTS[d.lang] || TEXTS.en
   // reason, if any, says more than status (an error that is the plan's usage limit).

@@ -18,7 +18,7 @@ A **project** is a folder on the server. You can create a new one, clone a repos
 - Messages you send while the agent is running reach it as extra instructions. A message typed while an approval is waiting denies the request and passes your text along with the denial.
 - The cost shown for a session (in the meter next to Send) is Claude Code's estimate at API prices. On a subscription you aren't billed for it; with an API key or Bedrock, your provider's bill is what counts.
 - **Archive** (swipe a session's row left on a phone, or use the button on the row with a mouse or keyboard) only takes the session out of the list. Its agent is not stopped: a working one carries on, and you are still notified when it finishes or needs you. Sending it a message brings it back to the list.
-- Deleting a session asks first and offers Archive instead. For a session with a copy of its own, it says how many files with uncommitted changes would be lost with that copy, and asks you to confirm when there are any; the branch and its commits stay.
+- Deleting a session asks first and offers Archive instead. For a session with a copy of its own, it says how many files with uncommitted changes would be lost with that copy, and asks you to confirm when there are any. The branch and its commits stay, unless the default branch already has all of them: then the branch goes too.
 - Deleting a session also deletes, from the server, the images and files in it: what was attached, the agent's screenshots and what it showed you, and the copies Collie gave the agent. Copies the agent made itself, for example into the project, stay.
 
 ## Schedules
@@ -26,6 +26,7 @@ A **project** is a folder on the server. You can create a new one, clone a repos
 **Schedules** (in the sidebar) start a session with the same instructions at set times: every day, on weekdays, on chosen days of the week, monthly, hourly, or any cron expression, in the time zone you pick. "Run now" starts one right away.
 
 - Each run is a new session, marked with a clock in the session list. It runs with your agent accounts and your instructions for all sessions, and only you see or change the schedule.
+- The sessions of the latest 10 runs are kept (admins can change the number). Older ones are deleted with their worktrees, unless you continued them by sending a message, their agent is at work, or their worktree has uncommitted changes.
 - A model or effort left at "Your default" uses your defaults for new sessions as they are at each run.
 - Runs never overlap. A planned time is skipped (and noted in the history) while the previous run is still working, waiting for you, or has background work left.
 - If Collie is not running at a planned time (stopped, restarting for an update), it runs once when it starts again, however many times were missed.

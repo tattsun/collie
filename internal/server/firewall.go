@@ -75,7 +75,7 @@ func (s *Server) StartFirewallCheck(mode string) {
 	// /healthz fails while an agent is known to get through (package ops
 	// tells admins, and an uptime monitor sees it).
 	ops.RegisterCheck("firewall", func(context.Context) error {
-		if st := s.firewall.state(); st.State == sandbox.FirewallExposed {
+		if st := s.firewall.Load().state(); st.State == sandbox.FirewallExposed {
 			return errors.New("agents can get through the firewall: " + strings.Join(st.Problems, "; "))
 		}
 		return nil
@@ -98,15 +98,16 @@ func (s *Server) StartFirewallCheckWith(mode string, check func(context.Context)
 			}
 		}
 	}
-	s.firewall = f
-	s.applyFirewallBlock()
-	go s.firewallLoop()
+	// (A test starts it again to play a restart: the loop before keeps
+	// to its own check.)
+	s.firewall.Store(f)
+	s.applyFirewallBlock(f)
+	go s.firewallLoop(f)
 }
 
 // applyFirewallBlock keeps isolated projects from starting while the check
 // says an agent could get through (in enforce mode).
-func (s *Server) applyFirewallBlock() {
-	f := s.firewall
+func (s *Server) applyFirewallBlock(f *firewallCheck) {
 	f.mu.Lock()
 	f.st.Blocking = f.st.State == sandbox.FirewallExposed && f.mode == FirewallEnforce
 	st := f.st
@@ -121,14 +122,14 @@ func (s *Server) applyFirewallBlock() {
 	}
 }
 
-func (s *Server) firewallLoop() {
+func (s *Server) firewallLoop(f *firewallCheck) {
 	next := time.Duration(0)
 	for {
 		select {
 		case <-time.After(next):
-		case <-s.firewall.kick:
+		case <-f.kick:
 		}
-		if s.runFirewallCheck() {
+		if s.runFirewallCheck(f) {
 			next = time.Hour
 		} else {
 			next = 5 * time.Minute // e.g. the agent image is still being built
@@ -137,8 +138,7 @@ func (s *Server) firewallLoop() {
 }
 
 // runFirewallCheck runs one check; false when it couldn't be made yet.
-func (s *Server) runFirewallCheck() bool {
-	f := s.firewall
+func (s *Server) runFirewallCheck(f *firewallCheck) bool {
 	f.mu.Lock()
 	f.running = true
 	prev := f.st
@@ -163,7 +163,7 @@ func (s *Server) runFirewallCheck() bool {
 	f.mu.Lock()
 	f.st, f.running = st, false
 	f.mu.Unlock()
-	s.applyFirewallBlock()
+	s.applyFirewallBlock(f)
 	st = f.state()
 	if checked && st.State != prev.State {
 		e := ops.Event{Kind: "firewall." + st.State, Level: ops.Warn, Text: "firewall check: " + strings.Join(st.Problems, "; ")}
@@ -190,12 +190,13 @@ func (s *Server) checkFirewallNow(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
 	}
-	if s.firewall == nil {
+	f := s.firewall.Load()
+	if f == nil {
 		httpError(w, http.StatusBadRequest, "the firewall check is off on this server")
 		return
 	}
 	select {
-	case s.firewall.kick <- struct{}{}:
+	case f.kick <- struct{}{}:
 	default:
 	}
 	ok(w)

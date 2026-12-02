@@ -221,7 +221,7 @@ export function AdminPage() {
                     </span>
                   </span>
                   <select
-                    class="select tiny"
+                    class="select tiny user-actions"
                     value=""
                     disabled={!!busy}
                     onChange={(e) => {

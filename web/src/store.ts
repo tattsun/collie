@@ -582,6 +582,7 @@ function onMessage(m: any) {
       break
     case 'ops':
       opsStatus.value = m.ops || { diskFull: false }
+      break
     case 'security':
       security.value = m.security || { notices: [] }
       break

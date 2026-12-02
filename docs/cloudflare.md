@@ -55,10 +55,9 @@ Leave the additional settings, such as **HTTP Host Header**, as they are: Collie
 
 ## 2. The server (EC2)
 
-- Use Ubuntu 26.04 (x86_64 or arm64), with 2 GB of memory or more (t3.small and up; 4 GB or more if several people run agents) and 30 GB of disk or more. The agent image alone takes about 5 GB.
+- Set the instance up as in [Running on AWS EC2](setup.md#running-on-aws-ec2): Ubuntu 26.04 (x86_64 or arm64), its size, a volume of its own for `/home/collie` mounted before the install, and the instance metadata service.
 - Close every inbound port in the security group: cloudflared builds the tunnel with outbound connections. Leave outbound at its default (all). If you restrict it, keep 443/TCP (packages, GitHub, Claude and Codex) and Cloudflare Tunnel's 7844/TCP and UDP open.
 - For SSH during setup, use EC2 Instance Connect Endpoint (no inbound from the internet), or allow port 22 from your own IP for the time being and remove the rule afterwards.
-- Make instance metadata **IMDSv2 only** (Metadata version: V2 only) with a hop limit of 1.
 - Attach no IAM role. If you need one (for Session Manager, say), give it only that policy (`AmazonSSMManagedInstanceCore`). The agents and cloudflared can't reach the metadata service, but anything running as root or `ubuntu` on the server can take a role's credentials.
 
 ## 3. Install

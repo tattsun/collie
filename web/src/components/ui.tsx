@@ -98,8 +98,14 @@ export function Popover({ trigger, children, up, align = 'left', label, title }:
  *  leaves the screen rather than stepping back through its tabs. A click
  *  with a modifier key still opens it in a new tab. */
 export function TabLink({ href, on, children }: { href: string; on: boolean; children: ComponentChildren }) {
+  // On a phone the tabs scroll sideways: keep the open one in sight.
+  const ref = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    if (on) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [on])
   return (
     <a
+      ref={ref}
       href={href}
       class={cls('tab', on && 'on')}
       onClick={(e) => {

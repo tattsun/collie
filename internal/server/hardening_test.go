@@ -461,9 +461,9 @@ func TestFirewallCheck(t *testing.T) {
 	bob, _ := s.users.CreateUser("bob", "", false)
 	member := s.signIn(t, bob.ID)
 	rep := sandbox.FirewallReport{State: sandbox.FirewallExposed, Problems: []string{"agents can reach the cloud's instance metadata"}}
-	s.firewall = &firewallCheck{mode: FirewallEnforce, kick: make(chan struct{}, 1),
-		check: func(context.Context) sandbox.FirewallReport { return rep }}
-	s.runFirewallCheck()
+	s.firewall.Store(&firewallCheck{mode: FirewallEnforce, kick: make(chan struct{}, 1),
+		check: func(context.Context) sandbox.FirewallReport { return rep }})
+	s.runFirewallCheck(s.firewall.Load())
 	fw := s.security(t, root).Firewall
 	if fw == nil || fw.State != sandbox.FirewallExposed || !fw.Blocking || len(fw.Problems) != 1 {
 		t.Fatalf("admin's alert: %+v", fw)
@@ -480,7 +480,7 @@ func TestFirewallCheck(t *testing.T) {
 	}
 	// Fixed: everything starts again.
 	rep = sandbox.FirewallReport{State: sandbox.FirewallOK}
-	s.runFirewallCheck()
+	s.runFirewallCheck(s.firewall.Load())
 	if fw := s.security(t, root).Firewall; fw.State != sandbox.FirewallOK || fw.Blocking {
 		t.Fatalf("after the fix: %+v", fw)
 	}
@@ -489,20 +489,20 @@ func TestFirewallCheck(t *testing.T) {
 	}
 	// Only doubts: a warning, no block.
 	rep = sandbox.FirewallReport{State: sandbox.FirewallUnverified, Problems: []string{"x wasn't turned away"}}
-	s.runFirewallCheck()
+	s.runFirewallCheck(s.firewall.Load())
 	if fw := s.security(t, root).Firewall; fw.State != sandbox.FirewallUnverified || fw.Blocking {
 		t.Fatalf("unverified: %+v", fw)
 	}
 	// With --firewall-check warn, not even a proven way out blocks.
-	s.firewall.mode = FirewallWarn
+	s.firewall.Load().mode = FirewallWarn
 	rep = sandbox.FirewallReport{State: sandbox.FirewallExposed}
-	s.runFirewallCheck()
+	s.runFirewallCheck(s.firewall.Load())
 	if fw := s.security(t, root).Firewall; fw.Blocking {
 		t.Fatalf("warn mode blocks: %+v", fw)
 	}
 	// Not checked yet (no image): what was known stays.
 	rep = sandbox.FirewallReport{Error: sandbox.ErrNoProbeImage.Error()}
-	if s.runFirewallCheck() {
+	if s.runFirewallCheck(s.firewall.Load()) {
 		t.Error("reported as checked")
 	}
 	if fw := s.security(t, root).Firewall; fw.State != sandbox.FirewallExposed {
@@ -576,8 +576,8 @@ func TestFirewallCheckFailsClosed(t *testing.T) {
 	root := s.signIn(t, s.owner)
 	rep := sandbox.FirewallReport{State: sandbox.FirewallExposed, Problems: []string{"agents can reach the cloud's instance metadata"}}
 	check := func(context.Context) sandbox.FirewallReport { return rep }
-	s.firewall = &firewallCheck{mode: FirewallEnforce, kick: make(chan struct{}, 1), check: check}
-	s.runFirewallCheck()
+	s.firewall.Store(&firewallCheck{mode: FirewallEnforce, kick: make(chan struct{}, 1), check: check})
+	s.runFirewallCheck(s.firewall.Load())
 	blocked := func() bool {
 		err := s.m.Sandbox().Ensure(sandbox.Spec{Project: model.Project{ID: "p"}, UserID: s.owner}, false)
 		return err != nil && strings.Contains(err.Error(), "firewall")
@@ -586,7 +586,7 @@ func TestFirewallCheckFailsClosed(t *testing.T) {
 		t.Fatal("not blocked")
 	}
 	rep = sandbox.FirewallReport{State: sandbox.FirewallError, Error: "podman run: timed out"}
-	s.runFirewallCheck()
+	s.runFirewallCheck(s.firewall.Load())
 	if !blocked() {
 		t.Fatal("a failed check let projects start")
 	}
@@ -596,7 +596,7 @@ func TestFirewallCheckFailsClosed(t *testing.T) {
 	// After a restart (a new check, the sandbox's block gone with the old
 	// process), the last recorded state holds until the first check.
 	s.m.Sandbox().BlockStarts(nil)
-	s.firewall = nil
+	s.firewall.Store(nil)
 	s.StartFirewallCheckWith(FirewallEnforce, func(context.Context) sandbox.FirewallReport {
 		select {} // (the first check never ends here)
 	})

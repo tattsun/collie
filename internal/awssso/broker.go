@@ -229,8 +229,11 @@ type SignIn struct {
 	Device   Device
 }
 
-// Begin starts signing an account in with its stored settings (reusing
-// Collie's registration with Identity Center while it is valid).
+// Begin starts signing an account in with its stored settings. Each
+// sign-in registers Collie with Identity Center anew: refresh tokens are
+// bound to the registration, which lasts about 90 days, as long as the
+// longest session. The registration is stored only with the token it got,
+// so a sign-in that goes no further leaves the current one as it is.
 func (b *Broker) Begin(ctx context.Context, uid, id string) (*SignIn, error) {
 	l := b.lock(uid, id)
 	l.Lock()
@@ -242,26 +245,15 @@ func (b *Broker) Begin(ctx context.Context, uid, id string) (*SignIn, error) {
 	if _, err := st.Config.Normalize(); err != nil {
 		return nil, err
 	}
-	reg := st.Registration
-	if !reg.Usable(st.Region, b.clock()) {
-		r, err := b.Client.Register(ctx, st.Region, clientName(b.clock()))
-		if err != nil {
-			return nil, err
-		}
-		reg = &r
-		// Kept for the next try even if this one goes no further.
-		l.Lock()
-		if cur, err := b.Store.LoadSSO(uid, id); err == nil && cur.Region == r.Region {
-			cur.Registration = &r
-			_ = b.Store.SaveSSO(uid, id, cur)
-		}
-		l.Unlock()
-	}
-	d, err := b.Client.StartDevice(ctx, *reg, st.StartURL)
+	reg, err := b.Client.Register(ctx, st.Region, clientName(b.clock()))
 	if err != nil {
 		return nil, err
 	}
-	return &SignIn{b: b, uid: uid, id: id, startURL: st.StartURL, reg: *reg, Device: d}, nil
+	d, err := b.Client.StartDevice(ctx, reg, st.StartURL)
+	if err != nil {
+		return nil, err
+	}
+	return &SignIn{b: b, uid: uid, id: id, startURL: st.StartURL, reg: reg, Device: d}, nil
 }
 
 // Wait waits for the approval and stores the new sign-in. The settings

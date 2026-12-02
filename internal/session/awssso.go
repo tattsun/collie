@@ -76,9 +76,10 @@ func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''
 
 // renewForAWS reports whether the agent is to be restarted before the next
 // message: a turn failed for want of AWS credentials, and the account is
-// signed in again. Claude Code keeps a failed awsCredentialExport for up
-// to an hour, so the running process would go on failing. Not while
-// background tasks run, which would end with it.
+// signed in again. Claude Code may keep a failed awsCredentialExport for
+// up to an hour (a credential error from the API usually clears it), so
+// a fresh process makes sure. Not while background tasks run, which would
+// end with it.
 func (r *Runtime) renewForAWS() bool {
 	r.mu.Lock()
 	stale := r.awsStale

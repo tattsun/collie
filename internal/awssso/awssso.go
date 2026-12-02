@@ -217,19 +217,13 @@ func errorCode(header string, body []byte) string {
 	return code
 }
 
-// Registration is Collie's client registration with Identity Center (valid
-// for about 90 days; reused across sign-ins).
+// Registration is Collie's client registration with Identity Center, made
+// for each sign-in (valid for about 90 days).
 type Registration struct {
 	Region       string    `json:"region"`
 	ClientID     string    `json:"clientId"`
 	ClientSecret string    `json:"clientSecret"`
 	ExpiresAt    time.Time `json:"expiresAt"`
-}
-
-// Usable reports whether the registration is for region and still valid
-// for a while.
-func (r *Registration) Usable(region string, now time.Time) bool {
-	return r != nil && r.Region == region && r.ClientID != "" && r.ClientSecret != "" && r.ExpiresAt.After(now.Add(24*time.Hour))
 }
 
 // Scope that lets a token get account and role credentials (and makes

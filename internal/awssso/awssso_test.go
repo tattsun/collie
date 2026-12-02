@@ -122,11 +122,6 @@ func TestDeviceFlowSignsInAndGetsRoleCredentials(t *testing.T) {
 	if _, err := time.Parse(time.RFC3339, ex["Expiration"].(string)); err != nil {
 		t.Fatal(err)
 	}
-	// A second sign-in reuses Collie's registration.
-	signIn(t, b)
-	if f.Count("register") != 1 {
-		t.Errorf("registered %d times", f.Count("register"))
-	}
 }
 
 func TestDeviceFlowDeniedOrExpired(t *testing.T) {
@@ -167,16 +162,38 @@ func TestDeviceFlowGivesUpWhenTheCodeRunsOut(t *testing.T) {
 	}
 }
 
-func TestRegistrationIsKeptWhenTheSignInGoesNoFurther(t *testing.T) {
-	b, _, f := newTestBroker(t)
-	f.RefuseStart = true
-	for range 2 {
-		if _, err := b.Begin(context.Background(), "u1", "a1"); err == nil {
-			t.Fatal("began")
-		}
+// Refresh tokens belong to the registration they were issued with. A new
+// sign-in that goes no further (cancelled, refused) must leave the current
+// one working, and one that completes brings its own registration.
+func TestAbandonedSignInLeavesTheCurrentOne(t *testing.T) {
+	b, store, f := newTestBroker(t)
+	f.AccessTTL = 10 * time.Minute // refreshed on the next use
+	signIn(t, b)
+	before, _ := store.LoadSSO("u1", "a1")
+	if _, err := b.Begin(context.Background(), "u1", "a1"); err != nil {
+		t.Fatal(err)
 	}
-	if f.Count("register") != 1 {
-		t.Fatalf("registered %d times", f.Count("register"))
+	f.RefuseStart = true
+	if _, err := b.Begin(context.Background(), "u1", "a1"); err == nil {
+		t.Fatal("began")
+	}
+	if st, _ := store.LoadSSO("u1", "a1"); st.Registration.ClientID != before.Registration.ClientID {
+		t.Fatal("an unfinished sign-in replaced the registration")
+	}
+	b.now = func() time.Time { return time.Now().Add(9 * time.Minute) }
+	if _, err := b.Credentials(context.Background(), "u1", "a1"); err != nil || f.Count("token:refresh") != 1 {
+		t.Fatalf("refresh with the current registration: %v", err)
+	}
+	b.now = nil
+	f.RefuseStart = false
+	signIn(t, b)
+	if st, _ := store.LoadSSO("u1", "a1"); st.Registration.ClientID == before.Registration.ClientID || f.Count("register") != 4 {
+		t.Fatalf("a new sign-in registers anew: %d", f.Count("register"))
+	}
+	b.Forget("u1", "a1")
+	b.now = func() time.Time { return time.Now().Add(9 * time.Minute) }
+	if _, err := b.Credentials(context.Background(), "u1", "a1"); err != nil {
+		t.Fatalf("refresh with the new registration: %v", err)
 	}
 }
 

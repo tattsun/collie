@@ -35,8 +35,8 @@ type Fake struct {
 	Calls     map[string]int // register, device, token:device, token:refresh, creds
 	Requests  []map[string]any
 	n         int
-	access    map[string]bool // valid access tokens
-	refresh   map[string]bool // valid refresh tokens
+	access    map[string]bool   // valid access tokens
+	refresh   map[string]string // valid refresh tokens → their client
 	devices   map[string]bool
 	clientIDs map[string]string // id → secret
 }
@@ -47,7 +47,7 @@ const Region = "eu-west-1"
 // New starts a fake that lets account 123456789012 use role BedrockUser.
 func New(t *testing.T) *Fake {
 	f := &Fake{Roles: map[string]bool{"123456789012/BedrockUser": true}, Calls: map[string]int{},
-		access: map[string]bool{}, refresh: map[string]bool{}, devices: map[string]bool{}, clientIDs: map[string]string{}}
+		access: map[string]bool{}, refresh: map[string]string{}, devices: map[string]bool{}, clientIDs: map[string]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
 	f.URL = srv.URL
@@ -127,7 +127,7 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		out := map[string]any{"accessToken": at, "tokenType": "Bearer", "expiresIn": int64(ttl(f.AccessTTL) / time.Second)}
 		if !f.NoRefresh {
 			rt := f.next("rt")
-			f.refresh[rt] = true
+			f.refresh[rt] = str("clientId")
 			out["refreshToken"] = rt
 		}
 		ok(out)
@@ -185,7 +185,7 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case f.RefreshDown:
 				f.fail(w, 500, "server_error", "InternalServerException")
-			case f.RefreshEnded || !f.refresh[str("refreshToken")]:
+			case f.RefreshEnded || f.refresh[str("refreshToken")] != str("clientId"):
 				f.fail(w, 400, "invalid_grant", "InvalidGrantException")
 			default:
 				delete(f.refresh, str("refreshToken")) // single use

@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -157,11 +159,29 @@ func TestAWSClaudeSettings(t *testing.T) {
 	if s, err := m.awsClaudeSettings(pt, "bob", "/c", args); s != nil || err != nil {
 		t.Fatalf("api key account: %v %v", s, err)
 	}
-	// The settings reach Claude Code next to the user's own.
+	// The settings reach Claude Code next to the user's own, in a file of
+	// the profile (not on the command line, where ps shows them).
+	if err := m.sb.BuildEffective("alice"); err != nil {
+		t.Fatal(err)
+	}
+	personal := filepath.Join(m.sb.PersonalDir("alice"), "claude", "settings.json")
+	_ = os.MkdirAll(filepath.Dir(personal), 0o700)
+	if err := os.WriteFile(personal, []byte(`{"env":{"MY_SECRET":"s3cret"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = m.sb.BuildEffective("alice")
 	cli := m.sb.ClaudeArgsWith("alice", map[string]any{"awsCredentialExport": "x"})
 	i := len(cli) - 2
-	if i < 0 || cli[i] != "--settings" || !strings.Contains(cli[i+1], `"awsCredentialExport":"x"`) {
+	if i < 0 || cli[i] != "--settings" || cli[i+1] != sandbox.ProfileDir+"/claude/settings-collie.json" || strings.Contains(strings.Join(cli, " "), "s3cret") {
 		t.Fatalf("args: %v", cli)
+	}
+	b, _ := os.ReadFile(filepath.Join(m.sb.EffectiveDir("alice"), "claude", "settings-collie.json"))
+	var merged map[string]any
+	if json.Unmarshal(b, &merged) != nil || merged["awsCredentialExport"] != "x" || merged["env"] == nil {
+		t.Fatalf("merged settings: %s", b)
+	}
+	if got := m.sb.ClaudeArgs("alice"); slices.Contains(got, sandbox.ProfileDir+"/claude/settings-collie.json") {
+		t.Fatalf("other accounts keep the plain settings: %v", got)
 	}
 }
 

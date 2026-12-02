@@ -251,7 +251,7 @@ Collie は `~/.bashrc` を読みません。そこで export したトークン�
 
   空のフォルダは `setup-host.sh` が `collie` ユーザーのものにします。
 - **IAM ロールは付けない**か、インスタンスメタデータサービスを止めます（`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`）。エージェントはこのインスタンスでコードを実行します。Collie のファイアウォールで `collie` ユーザーは `169.254.169.254` に接続できませんが、ロールの認証情報があると、ホスト実行のプロジェクトや、あとから足したサービスなど、1 つの設定ミスでエージェントの手に渡ります。ロールが必要な Systems Manager を使うなら、そのロールにはほかの権限を付けないでください。
-- **セキュリティグループのインバウンドは空**にします。Collie には Tailscale（かんたんインストールの Tailscale、または `--serve`）か Cloudflare Tunnel でつなぎます。どちらも外向きの接続しか使いません。22 番ポートを開ける代わりに、Tailscale SSH か Session Manager を使ってください。
+- **セキュリティグループのインバウンドは空**にします。Collie には Tailscale（かんたんインストールの Tailscale、または `--serve`）か [Cloudflare Tunnel と Access](cloudflare.ja.md) でつなぎます。どちらも外向きの接続しか使いません。22 番ポートを開ける代わりに、Tailscale SSH か Session Manager を使ってください。
 - **Collie はループバックで待ち受け**: Tailscale やトンネルの場合、Collie は `127.0.0.1:7878` でだけ待ち受けます。`ss -ltn` で確認できます。すべてのアドレスで待ち受ける、プレーンな HTTP の選択肢は使わないでください。
 - **タイムゾーン**: サーバのタイムゾーンを設定します（`sudo timedatectl set-timezone Asia/Tokyo`）。ログや、タイムゾーンを持たないものが自分の時刻になります。定期実行は、各ユーザーのブラウザのタイムゾーンを使います。
 - **メモリの上限**: `setup-host.sh` が、`collie` ユーザーの使えるメモリをインスタンスのメモリから 2GB を引いた量に制限します（[1. ホストの準備](#1-ホストの準備初回のみsudo-で)）。`systemctl show user@$(id -u collie).service -p MemoryMax` で確認できます。インスタンスのサイズを変えたら、`setup-host.sh` をもう一度実行してください。

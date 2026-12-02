@@ -69,6 +69,6 @@ Collie はプロジェクト・セッション・定期実行・設定を `~/.co
 - コンテナの中のプロセスがメモリ不足で終了させられた
 - ヘルスチェックが失敗している
 
-`/healthz` は、ログインなしで `ok`（200）か `not ok`（503）を返します。死活監視に使ってください。Podman が応答するか、データフォルダに書き込めるか、ディスクがいっぱいでないかを確認します。Tailscale なら、tailnet にいる監視サービスから `https://<マシン>.<tailnet>.ts.net/healthz` を見てください。
+`/healthz` は、ログインなしで `ok`（200）か `not ok`（503）を返します。死活監視に使ってください。Podman が応答するか、データフォルダに書き込めるか、ディスクがいっぱいでないかを確認します。Tailscale なら、tailnet にいる監視サービスから `https://<マシン>.<tailnet>.ts.net/healthz` を見てください。Cloudflare Access の後ろでは、監視サービスに Access のサービストークンが必要です。サーバ自身からなら不要です（`curl http://127.0.0.1:7878/healthz`）。
 
 これらの出来事と、管理者の変更（設定、削除したフォルダ、ユーザー）は、Collie のログにも `event` で始まる 1 行ずつ残ります: `journalctl --user -u collie | grep ' event '`

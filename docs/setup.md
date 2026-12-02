@@ -251,7 +251,7 @@ For a team of a few people on one instance:
 
   `setup-host.sh` makes the empty folder the `collie` user's.
 - **No IAM role**, or turn the instance metadata service off (`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`). Agents run code on this instance. Collie's firewall keeps the `collie` user away from `169.254.169.254`, but a role's credentials would be one mistake away from them: a host-run project, or another service you add later. If you use Systems Manager, which needs a role, give that role nothing else.
-- **Security group without inbound rules.** Reach Collie over Tailscale (the quick install's Tailscale choice, or `--serve`) or through a Cloudflare Tunnel; both only make outbound connections. Use Tailscale SSH or Session Manager instead of opening port 22.
+- **Security group without inbound rules.** Reach Collie over Tailscale (the quick install's Tailscale choice, or `--serve`) or through [Cloudflare Tunnel and Access](cloudflare.md); both only make outbound connections. Use Tailscale SSH or Session Manager instead of opening port 22.
 - **Collie on loopback**: with Tailscale or a tunnel, Collie listens on `127.0.0.1:7878` only. Check with `ss -ltn`. Don't use the plain HTTP choice there: it listens on every address.
 - **Time zone**: set the server's (`sudo timedatectl set-timezone Asia/Tokyo`), so logs and anything without a time zone of its own use yours. Schedules use each person's own time zone, from their browser.
 - **Memory cap**: `setup-host.sh` caps what `collie` runs at the instance's memory minus 2 GB (see [step 1](#1-prepare-the-host-once-with-sudo)). Check it with `systemctl show user@$(id -u collie).service -p MemoryMax`. After resizing the instance, run `setup-host.sh` again.

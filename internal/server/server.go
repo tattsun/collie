@@ -329,6 +329,12 @@ var publicAPI = map[string]bool{
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/healthz" && s.opt.Access != nil && direct(r) {
+		// A monitor on this machine, behind Cloudflare Access: it says only
+		// ok or not ok (others go through Access, with a service token).
+		s.healthz(w, r)
+		return
+	}
 	r, done, ok := s.throughAccess(w, r)
 	if !ok {
 		return

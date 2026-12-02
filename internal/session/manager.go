@@ -965,6 +965,46 @@ func (m *Manager) Changes(a Actor, sid string) (*gitutil.Changes, error) {
 // Upstream). A session from before Collie recorded where it began, or
 // whose start commit is gone (history rewritten), gets its uncommitted
 // changes.
+// WorktreeStatus is what removing a session's worktree (deleting the
+// session) would affect: uncommitted files are lost; the branch, with the
+// session's commits (pushed or not), stays.
+type WorktreeStatus struct {
+	Worktree    bool   `json:"worktree"`
+	Branch      string `json:"branch,omitempty"`
+	Uncommitted int    `json:"uncommitted"`
+	Commits     int    `json:"commits"`
+	Unpushed    int    `json:"unpushed"`
+}
+
+// WorktreeStatus says what deleting the session would lose, for the
+// question asked before.
+func (m *Manager) WorktreeStatus(a Actor, sid string) (WorktreeStatus, error) {
+	s, err := m.visibleSession(a.ID, sid)
+	if err != nil {
+		return WorktreeStatus{}, err
+	}
+	if !s.Worktree {
+		return WorktreeStatus{}, nil
+	}
+	p, ok := m.st.Project(s.ProjectID)
+	if !ok {
+		return WorktreeStatus{}, ErrNotFound
+	}
+	out := WorktreeStatus{Worktree: true, Branch: s.Branch}
+	ops := m.git(p, a.ID, true)
+	ch, err := ops.Diff(s.Cwd, gitutil.DiffOpts{})
+	if err != nil {
+		return out, err
+	}
+	out.Uncommitted = len(ch.Files)
+	if s.Base != "" {
+		if ch, err := ops.Diff(s.Cwd, gitutil.DiffOpts{Base: s.Base, Upstream: true}); err == nil {
+			out.Commits, out.Unpushed = len(ch.Commits), ch.Unpushed
+		}
+	}
+	return out, nil
+}
+
 func (m *Manager) sessionChanges(a Actor, s model.Session, p model.Project, o gitutil.DiffOpts) (*gitutil.Changes, error) {
 	ops := m.git(p, a.ID, true)
 	if o != (gitutil.DiffOpts{}) {

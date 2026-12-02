@@ -331,6 +331,16 @@ type Option struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 	Style string `json:"style,omitempty"` // primary | danger
+	// Adds is what choosing it allows from then on ("Allow for this
+	// session"), as the agent proposed it.
+	Adds []PermAdd `json:"adds,omitempty"`
+}
+
+// PermAdd is one permission an option adds: a rule ("Bash(npm test:*)",
+// or a bare tool name), a directory the agent may work in, or a mode.
+type PermAdd struct {
+	Kind  string `json:"kind"` // rule | dir | mode
+	Value string `json:"value"`
 }
 
 type Question struct {

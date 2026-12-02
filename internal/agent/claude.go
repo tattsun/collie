@@ -821,7 +821,7 @@ func (c *Claude) onControlRequest(o map[string]any) {
 		}
 		ask.Options = []model.Option{{ID: "allow", Label: "Allow", Style: "primary"}}
 		if len(a.suggestions) > 0 {
-			ask.Options = append(ask.Options, model.Option{ID: "always", Label: "Allow for this session"})
+			ask.Options = append(ask.Options, model.Option{ID: "always", Label: "Allow for this session", Adds: permAdds(a.suggestions)})
 		}
 		ask.Options = append(ask.Options, model.Option{ID: "deny", Label: "Deny", Style: "danger"})
 	}
@@ -834,6 +834,47 @@ func (c *Claude) onControlRequest(o map[string]any) {
 }
 
 // ---- helpers ----
+
+// permAdds says what Claude Code's permission suggestions would allow from
+// then on, if taken ("Allow for this session"): rules, directories and
+// modes. Suggestions of other kinds are left out.
+func permAdds(suggestions []any) []model.PermAdd {
+	var out []model.PermAdd
+	for _, x := range suggestions {
+		s, ok := x.(map[string]any)
+		if !ok {
+			continue
+		}
+		switch str(s, "type") {
+		case "addRules", "replaceRules":
+			if str(s, "behavior") != "" && str(s, "behavior") != "allow" {
+				continue
+			}
+			for _, y := range arr(s, "rules") {
+				r, ok := y.(map[string]any)
+				if !ok || str(r, "toolName") == "" {
+					continue
+				}
+				v := str(r, "toolName")
+				if c := str(r, "ruleContent"); c != "" {
+					v += "(" + c + ")"
+				}
+				out = append(out, model.PermAdd{Kind: "rule", Value: v})
+			}
+		case "addDirectories":
+			for _, y := range arr(s, "directories") {
+				if d, ok := y.(string); ok && d != "" {
+					out = append(out, model.PermAdd{Kind: "dir", Value: d})
+				}
+			}
+		case "setMode":
+			if m := str(s, "mode"); m != "" {
+				out = append(out, model.PermAdd{Kind: "mode", Value: m})
+			}
+		}
+	}
+	return out
+}
 
 func stringifyContent(v any) string {
 	switch x := v.(type) {

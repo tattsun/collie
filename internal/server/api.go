@@ -50,6 +50,7 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/sessions/{id}/asks/{ask}", s.reply)
 	mx.HandleFunc("GET /api/sessions/{id}/items", s.items)
 	mx.HandleFunc("GET /api/sessions/{id}/changes", s.sessionChanges)
+	mx.HandleFunc("GET /api/sessions/{id}/worktree-status", s.worktreeStatus)
 	mx.HandleFunc("PATCH /api/me/session-prefs", s.patchSessionPrefs)
 
 	mx.HandleFunc("POST /api/uploads", s.upload)
@@ -434,6 +435,21 @@ func (s *Server) sessionChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, ch)
+}
+
+// worktreeStatus says what deleting the session would lose (asked before
+// deleting).
+func (s *Server) worktreeStatus(w http.ResponseWriter, r *http.Request) {
+	st, err := s.m.WorktreeStatus(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !st.Worktree {
+		writeJSON(w, map[string]any{"worktree": false})
+		return
+	}
+	writeJSON(w, st)
 }
 
 // ---- uploads ----

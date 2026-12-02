@@ -7,6 +7,7 @@ import { ago, copyText } from '../util'
 import { lang, setLang, t, type Lang } from '../i18n'
 import { passkeyError, passkeysSupported } from '../webauthn'
 import { ClaudeAccountsCard } from './ClaudeAccounts'
+import { GitHubCard } from './GitHub'
 import { EnvEditor, ProfileEditor } from './Editors'
 import { NotificationsCard } from './Notifications'
 import { PluginsEditor } from './Plugins'
@@ -249,6 +250,7 @@ export function AccountPage() {
               {rich(t('Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.'), { cmd: <code>codex login --device-auth</code> })}
             </p>
           </section>
+          <GitHubCard />
           <SessionPrefsCard />
           <section class="card col gap">
             <h3>{t('My environment')}</h3>

@@ -65,7 +65,7 @@ func checkCloneURL(raw string, isolated bool) error {
 		return errors.New("only remote repository URLs can be cloned (https://, ssh://, git:// or user@host:path)")
 	}
 	if isolated && !strings.HasPrefix(raw, "https://") {
-		return errors.New("use an https:// URL (private GitHub repositories work with GH_TOKEN in your account environment)")
+		return errors.New("use an https:// URL (private GitHub repositories work with your GitHub connection or a GH_TOKEN)")
 	}
 	return nil
 }

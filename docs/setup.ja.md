@@ -104,6 +104,7 @@ Cloudflare Tunnel なら、公開するホスト名の転送先を `http://local
 2. **Create passkey** を押します。あなたが最初の管理者になり、以後のログインはパスキーだけになります。トークンは使えなくなります。
 3. Account → **Agent accounts** で自分の Claude Code / Codex をつなぎます。手順は画面に表示されます。Claude のアカウントは複数登録でき（サブスク・Amazon Bedrock・API キー・カスタム設定）、Project → Settings → **Claude account** でプロジェクトごとに選べます。
 4. ほかの人は Admin → Users → **Invite** から招待します。エージェントは各自のアカウントで動くので、利用料もそれぞれの負担です。
+5. トークンを配る代わりに各自が GitHub にサインインできるように、Collie の GitHub App を作ります。[GitHub](#github) を見てください。
 
 ## プレビュー
 
@@ -139,6 +140,24 @@ Cloudflare Tunnel なら、公開するホスト名の転送先を `http://local
 - サーバには `localhost:<ポート>` へのリクエストとして届くので、Vite や webpack などの開発サーバのホスト名チェックはそのまま通ります。
 - プレビューでは Service Worker は動きません。
 - `--preview-addr off` でプレビューを止められます。
+
+## GitHub
+
+エージェントは、各自の GitHub アカウントとして GitHub のリポジトリを扱えます（clone、push、プルリクエストの作成）。管理者がこの Collie 用の GitHub App を一度作り、各自が自分のアカウントを接続して、使わせるリポジトリを選びます。自分の環境変数やプロジェクトのシークレットの `GH_TOKEN` もこれまでどおり使え、設定されていればそちらが使われます。全体共通の環境変数の `GH_TOKEN` は、接続した人には使われません。
+
+アプリを作るには、みんなが Collie を開くアドレスで Admin → **GitHub** を開き、**GitHub App を作成**、続けて **GitHub で続ける** を押します。GitHub のフォームが入力済みで開くので、名前（GitHub 全体で重複できません）を確認して、GitHub の **Create GitHub App** を押します。自分のアカウントではなく Organization の持ち物にするときは、先にその Organization を入力してください。その Organization のオーナーである必要があります。
+
+- アプリは、作ったときのアドレスに戻ってきます。[別のアドレスに移した](#別のアドレスに移す)ら、GitHub のアプリの設定で **Callback URL** と **Setup URL** を新しいアドレスに変えてください（パスはそのままです）。
+- 各自が自分のアカウントにインストールできるように、公開アプリとして作ります。誰が何をできるかは[セキュリティ](security.ja.md#github)にあります。
+- ワークフローの実行や変更はできません。`.github/workflows/` を変更する push は拒否されます。権限は GitHub のアプリの設定で追加でき、インストール先のアカウントごとに承認が必要です。追加する前に[セキュリティ](security.ja.md#github)を読んでください。
+- Collie から外すと、Collie での全員の接続が解除されます。GitHub 上のアプリも、その設定画面から削除してください。
+
+そのあと各自が Account → **エージェントのアカウント** → **GitHub** で **GitHub に接続**、**GitHub で続ける** を押し、アプリを承認します。**リポジトリを選ぶ** で、自分のアカウント（または自分がオーナーの Organization）に、全リポジトリか一部のリポジトリを選んでインストールします。Organization のオーナーが Organization 全体に一度インストールすれば、メンバーは接続するだけで済みます。
+
+- iPhone のホーム画面のアプリからだと、GitHub は Safari で開き、Safari では Collie にログインしていません。そのときは GitHub から戻ったページにコードが出るので、コピーして Collie に戻り、貼り付けてください。
+- コンテナでもホスト実行のプロジェクトでも、`gh` と `https://` の git はこの接続を使います。トークンが必要なほかのツールには、そのつど `gh auth token` で渡してください。トークンは数時間ごとに変わり、Collie が新しくするのは Collie が動いている間だけです。
+- 接続したときにすでに動いていたエージェントとターミナルは、次に起動したときから接続を使います。
+- 接続している間は、コンテナの中で `gh auth login` と `gh config set` は使えません。そこでの gh の設定は Collie が管理しているためです。
 
 ## アップデート
 
@@ -185,7 +204,7 @@ codex login --device-auth
 
 `allow_builds=true` は外さないでください。付けないと mise が Claude Code のインストールスクリプトを実行せず、`claude` が `native binary not installed` で起動しません。付けずに入れてしまった場合は、`~/.config/mise/config.toml` の該当行に `allow_builds = true` を足して `mise install -f npm:@anthropic-ai/claude-code` を実行します。
 
-コンテナと同じく、そこでのエージェント・ターミナル・clone には、Collie から起動した人の Claude のアカウントと環境変数が渡ります。Account → **エージェントのアカウント**（または Project → Settings）で選んだアカウント、グローバルの環境変数、自分の環境変数、プロジェクトのシークレットです。エージェントのアカウントがなければ、Claude Code は `collie` ユーザー自身のログインを使います（`claude` を一度起動してログイン）。そこに `GH_TOKEN` があれば、`https://github.com` への git の認証にも使われます（`collie` ユーザーが credential helper を設定していれば、そちらが先です）。ほかのホストや SSH の URL は、`collie` ユーザーで git を設定してください。
+コンテナと同じく、そこでのエージェント・ターミナル・clone には、Collie から起動した人の Claude のアカウントと環境変数が渡ります。Account → **エージェントのアカウント**（または Project → Settings）で選んだアカウント、グローバルの環境変数、自分の環境変数、プロジェクトのシークレットです。エージェントのアカウントがなければ、Claude Code は `collie` ユーザー自身のログインを使います（`claude` を一度起動してログイン）。そこに `GH_TOKEN` があれば（なければその人の [GitHub の接続](#github)が）、`https://github.com` への git の認証にも使われます（`collie` ユーザーが credential helper を設定していれば、そちらが先です）。ほかのホストや SSH の URL は、`collie` ユーザーで git を設定してください。
 
 Collie は `~/.bashrc` を読みません。そこで export したトークンは、ターミナルでは使えてもエージェントには渡りません。Collie の側に入れてください。サービスはインストール時の `PATH` を使います（mise の shims が先頭）。`PATH` を変えたら、もう一度インストールしてください（かんたんインストールか `mise run install`）。
 

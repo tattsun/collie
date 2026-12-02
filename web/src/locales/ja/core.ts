@@ -168,7 +168,8 @@ const ja: Record<string, string> = {
   'this project runs directly on the server; only admins can run or instruct its agents': 'このプロジェクトはサーバ上で直接動きます。エージェントを動かしたり指示したりできるのは管理者だけです',
   'group projects always run isolated': 'グループのプロジェクトは常に隔離コンテナで動きます',
   'only remote repository URLs can be cloned (https://, ssh://, git:// or user@host:path)': 'clone できるのはリモートリポジトリの URL（https://、ssh://、git://、user@host:path）だけです',
-  'use an https:// URL (private GitHub repositories work with GH_TOKEN in your account environment)': 'https:// の URL を指定してください（private な GitHub リポジトリは、アカウントの環境変数に GH_TOKEN を入れると使えます）',
+  'use an https:// URL (private GitHub repositories work with your GitHub connection or a GH_TOKEN)':
+    'https:// の URL を指定してください（private な GitHub リポジトリは、GitHub の接続か GH_TOKEN があれば使えます）',
   'cloning needs the isolated runtime (podman) on the server': 'clone にはサーバの隔離実行環境（podman）が必要です',
   'repository URL is required': 'リポジトリの URL を入力してください',
   'invalid project name (letters, digits, . _ -)': 'プロジェクト名が正しくありません（英数字・. _ -）',
@@ -229,6 +230,11 @@ export default ja
 
 // Server messages with variable parts: [pattern, Japanese ($1… = captures)].
 export const patterns: [RegExp, string][] = [
+  // GitHub
+  [/^GitHub didn't finish creating the app: ([\s\S]*)$/, 'GitHub でアプリを作成できませんでした: $1'],
+  [/^couldn't read your GitHub account: ([\s\S]*)$/, 'GitHub アカウントを読み取れませんでした: $1'],
+  [/^"(.*)" isn't a GitHub organization name$/, '「$1」は GitHub の Organization 名ではありません'],
+  [/^can't tell Collie's address \((.*)\)$/, 'Collie のアドレスがわかりません（$1）'],
   // notifications
   [/^push service (\S+) answered ([\s\S]*)$/, 'プッシュ通知サービス $1 が拒否しました: $2'],
   // updates

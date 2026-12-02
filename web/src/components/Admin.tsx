@@ -9,6 +9,7 @@ import { EnvEditor, ProfileEditor } from './Editors'
 import { PluginsEditor } from './Plugins'
 import { AgentImages } from './Images'
 import { UpdatesPanel } from './Updates'
+import { GitHubAdmin } from './GitHub'
 import { IBack, IPlus, IRefresh, ITrash, Spinner } from './icons'
 
 interface Overview {
@@ -64,6 +65,7 @@ export function AdminPage() {
           ['profile', t('Global skills & MCP')],
           ['plugins', t('Global plugins')],
           ['env', t('Global environment')],
+          ['github', 'GitHub'],
           ['updates', t('Updates')],
         ].map(([k, label]) => (
           <TabLink key={k} href={`#/admin/${k}`} on={tab === k}>
@@ -71,7 +73,7 @@ export function AdminPage() {
           </TabLink>
         ))}
       </nav>
-      {!d && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'updates' && <Spinner />}
+      {!d && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'github' && tab !== 'updates' && <Spinner />}
 
       {d && tab === 'users' && (
         <div class="col gap-l">
@@ -204,6 +206,7 @@ export function AdminPage() {
           <EnvEditor url="/api/shared/env" note={t('Saved — applies to agents and shells started from now on')} />
         </section>
       )}
+      {tab === 'github' && <GitHubAdmin />}
       {tab === 'updates' && <UpdatesPanel />}
     </div>
   )

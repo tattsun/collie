@@ -14,6 +14,7 @@ import { AccountPage } from './components/Account'
 import { GroupsPage } from './components/Groups'
 import { AdminPage } from './components/Admin'
 import { SchedulesPage } from './components/Schedules'
+import { GitHubReturnPage, gitHubReturn } from './components/GitHub'
 
 function Main() {
   const r = route.value
@@ -38,6 +39,13 @@ function Main() {
 }
 
 export function App() {
+  if (gitHubReturn.value)
+    return (
+      <>
+        <GitHubReturnPage />
+        <Toasts />
+      </>
+    )
   if (authed.value === null)
     return (
       <div class="login">

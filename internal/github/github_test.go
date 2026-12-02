@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -24,17 +25,16 @@ type fakeGitHub struct {
 	t  *testing.T
 	mu sync.Mutex
 
-	challenge  string // the PKCE challenge the browser took to GitHub
-	codes      map[string]bool
-	refresh    map[string]bool // refresh tokens GitHub still accepts
-	refreshErr bool            // answer refreshes with 502
+	codes      map[string]string // code → the PKCE challenge it was issued for
+	refresh    map[string]bool   // refresh tokens GitHub still accepts
+	refreshErr bool              // answer refreshes with 502
 	issued     int
 	revoked    []string
 	conversion map[string]any
 }
 
 func newFake(t *testing.T) (*fakeGitHub, *httptest.Server) {
-	f := &fakeGitHub{t: t, codes: map[string]bool{}, refresh: map[string]bool{}}
+	f := &fakeGitHub{t: t, codes: map[string]string{}, refresh: map[string]bool{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
 	return f, srv
@@ -72,7 +72,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		default:
 			code := r.Form.Get("code")
 			sum := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
-			if !f.codes[code] || base64.RawURLEncoding.EncodeToString(sum[:]) != f.challenge {
+			if ch, ok := f.codes[code]; !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != ch {
 				js(map[string]string{"error": "bad_verification_code"})
 				return
 			}
@@ -114,6 +114,29 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// authorize plays the user approving on GitHub: a code for the sign-in
+// that authorizeURL started (its PKCE challenge).
+func (f *fakeGitHub) authorize(authorizeURL, code string) (state string) {
+	u, _ := url.Parse(authorizeURL)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.codes[code] = u.Query().Get("code_challenge")
+	return u.Query().Get("state")
+}
+
+// echo makes the app GitHub creates carry the manifest's description.
+func (f *fakeGitHub) echo(t *testing.T, manifest string) {
+	var m struct {
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal([]byte(manifest), &m); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.conversion["description"] = m.Description
+}
+
 type published struct {
 	mu   sync.Mutex
 	last map[string]string // uid → token ("" = taken away)
@@ -148,12 +171,13 @@ func setUpApp(t *testing.T, s *Service, f *fakeGitHub) App {
 	f.conversion = map[string]any{"id": 7, "slug": "collie-box", "name": "Collie (box)", "html_url": "https://github.com/apps/collie-box",
 		"client_id": "Iv1.client", "client_secret": "secret", "pem": "-----BEGIN RSA PRIVATE KEY-----", "webhook_secret": "whsec",
 		"owner": map[string]any{"login": "admin", "type": "User"}}
-	action, _, err := s.Manifest("root", "https://box.example.com", "")
+	action, manifest, err := s.Manifest("root", "s-root", "https://box.example.com", "")
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.echo(t, manifest)
 	u, _ := url.Parse(action)
-	a, err := s.CreateApp(context.Background(), "root", "mcode", u.Query().Get("state"))
+	a, err := s.CreateApp(context.Background(), "root", "s-root", "mcode", u.Query().Get("state"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +187,7 @@ func setUpApp(t *testing.T, s *Service, f *fakeGitHub) App {
 // connect signs alice in through the browser's round trip.
 func connect(t *testing.T, s *Service, f *fakeGitHub, uid string) Conn {
 	t.Helper()
-	au, err := s.AuthorizeURL(uid)
+	au, err := s.AuthorizeURL(uid, "s-"+uid)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,11 +198,8 @@ func connect(t *testing.T, s *Service, f *fakeGitHub, uid string) Conn {
 	if q.Get("code_challenge_method") != "S256" || q.Has("redirect_uri") || q.Get("client_id") != "Iv1.client" {
 		t.Fatalf("authorize URL: %s", au)
 	}
-	f.mu.Lock()
-	f.challenge = q.Get("code_challenge")
-	f.codes["ucode"] = true
-	f.mu.Unlock()
-	c, err := s.Finish(context.Background(), uid, "ucode", q.Get("state"))
+	f.authorize(au, "ucode")
+	c, err := s.Finish(context.Background(), uid, "s-"+uid, "ucode", q.Get("state"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +211,7 @@ func TestManifest(t *testing.T) {
 	_, srv := newFake(t)
 	s, _ := newService(t, srv, &now)
 
-	action, manifest, err := s.Manifest("root", "https://collie.example.com", "")
+	action, manifest, err := s.Manifest("root", "s-root", "https://collie.example.com", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,12 +245,12 @@ func TestManifest(t *testing.T) {
 		}
 	}
 
-	action, _, err = s.Manifest("root", "https://collie.example.com", "@acme")
+	action, _, err = s.Manifest("root", "s-root", "https://collie.example.com", "@acme")
 	if err != nil || !strings.HasPrefix(action, srv.URL+"/organizations/acme/settings/apps/new?state=") {
 		t.Errorf("org: %s %v", action, err)
 	}
 	for _, bad := range [][2]string{{"https://collie.example.com", "a/b"}, {"https://collie.example.com/x", ""}, {"javascript:alert(1)", ""}, {"", ""}} {
-		if _, _, err := s.Manifest("root", bad[0], bad[1]); err == nil {
+		if _, _, err := s.Manifest("root", "s-root", bad[0], bad[1]); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
 	}
@@ -247,31 +268,46 @@ func TestCreateApp(t *testing.T) {
 	f.conversion = map[string]any{"id": 7, "slug": "collie-box", "name": "Collie (box)", "html_url": "https://github.com/apps/collie-box",
 		"client_id": "Iv1.client", "client_secret": "secret", "pem": "PRIVATE KEY", "webhook_secret": "whsec",
 		"owner": map[string]any{"login": "acme", "type": "Organization"}}
-	action, _, err := s.Manifest("root", "https://box.example.com", "acme")
+	action, manifest, err := s.Manifest("root", "s-root", "https://box.example.com", "acme")
 	if err != nil {
 		t.Fatal(err)
 	}
 	u, _ := url.Parse(action)
 	state := u.Query().Get("state")
 
-	// Only the admin who started it, with the state they got. Someone
-	// else presenting it ends it.
-	if _, err := s.CreateApp(context.Background(), "mallory", "mcode", state); !errors.Is(err, ErrBadState) {
+	// Only in the sign-in that started it, with the state it got. Someone
+	// else presenting it ends it; another sign-in of the same admin is told
+	// to paste the code where it started.
+	if _, err := s.CreateApp(context.Background(), "root", "s-root-phone", "mcode", state); !errors.Is(err, ErrOtherSignIn) {
+		t.Errorf("another sign-in of the admin: %v", err)
+	}
+	if _, err := s.CreateApp(context.Background(), "mallory", "s-mallory", "mcode", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("another user: %v", err)
 	}
-	if _, err := s.CreateApp(context.Background(), "root", "mcode", state); !errors.Is(err, ErrBadState) {
+	if _, err := s.CreateApp(context.Background(), "root", "s-root", "mcode", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("after another user presented it: %v", err)
 	}
-	if _, err := s.CreateApp(context.Background(), "root", "mcode", "guess"); !errors.Is(err, ErrBadState) {
+	if _, err := s.CreateApp(context.Background(), "root", "s-root", "mcode", "guess"); !errors.Is(err, ErrBadState) {
 		t.Errorf("unknown state: %v", err)
 	}
-	action, _, err = s.Manifest("root", "https://box.example.com", "acme")
+
+	// A code for an app made from someone else's form (pasted where this
+	// one waits) is refused: the app doesn't carry this form's nonce.
+	action, manifest, err = s.Manifest("root", "s-root", "https://box.example.com", "acme")
 	if err != nil {
 		t.Fatal(err)
 	}
 	u, _ = url.Parse(action)
 	state = u.Query().Get("state")
-	a, err := s.CreateApp(context.Background(), "root", "mcode", state)
+	f.conversion["description"] = "Lets the agents of https://box.example.com work with the repositories their users choose. (Collie setup 0123456789abcdef)"
+	if _, err := s.CreateApp(context.Background(), "root", "s-root", "mcode", state); !errors.Is(err, ErrNotOurApp) {
+		t.Errorf("someone else's app: %v", err)
+	}
+	if _, ok := s.App(); ok {
+		t.Fatal("someone else's app was kept")
+	}
+	f.echo(t, manifest)
+	a, err := s.CreateApp(context.Background(), "root", "s-root", "mcode", state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +318,7 @@ func TestCreateApp(t *testing.T) {
 		t.Errorf("urls: %s %s", a.SettingsURL(srv.URL), a.InstallURL())
 	}
 	// The state is spent.
-	if _, err := s.CreateApp(context.Background(), "root", "mcode", state); err == nil {
+	if _, err := s.CreateApp(context.Background(), "root", "s-root", "mcode", state); err == nil {
 		t.Error("state used twice")
 	}
 	// The private key and webhook secret aren't kept.
@@ -293,7 +329,7 @@ func TestCreateApp(t *testing.T) {
 	if fi, _ := os.Stat(s.appPath()); fi.Mode().Perm() != 0o600 {
 		t.Errorf("app.json mode %v", fi.Mode())
 	}
-	if _, _, err := s.Manifest("root", "https://box.example.com", ""); !errors.Is(err, ErrAppExists) {
+	if _, _, err := s.Manifest("root", "s-root", "https://box.example.com", ""); !errors.Is(err, ErrAppExists) {
 		t.Errorf("second app: %v", err)
 	}
 }
@@ -302,41 +338,64 @@ func TestConnectRefreshDisconnect(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	f, srv := newFake(t)
 	s, pub := newService(t, srv, &now)
-	if _, err := s.AuthorizeURL("alice"); !errors.Is(err, ErrNoApp) {
+	if _, err := s.AuthorizeURL("alice", "s-alice"); !errors.Is(err, ErrNoApp) {
 		t.Errorf("no app: %v", err)
 	}
 	setUpApp(t, s, f)
 
 	// A code comes back for the user who started, and only with their
 	// state. Someone else presenting it ends it: it may be a lure.
-	au, _ := s.AuthorizeURL("alice")
-	u, _ := url.Parse(au)
-	if _, err := s.Finish(context.Background(), "bob", "ucode", u.Query().Get("state")); !errors.Is(err, ErrBadState) {
+	au, _ := s.AuthorizeURL("alice", "s-alice")
+	state := f.authorize(au, "ucode")
+	if _, err := s.Finish(context.Background(), "bob", "s-bob", "ucode", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("bob finished alice's sign-in: %v", err)
 	}
-	f.mu.Lock()
-	f.challenge = u.Query().Get("code_challenge")
-	f.codes["ucode"] = true
-	f.mu.Unlock()
-	if _, err := s.Finish(context.Background(), "alice", "ucode", u.Query().Get("state")); !errors.Is(err, ErrBadState) {
+	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("a sign-in someone else presented still works: %v", err)
 	}
-	// A wrong code doesn't use the sign-in up.
-	au, _ = s.AuthorizeURL("alice")
-	u, _ = url.Parse(au)
-	f.mu.Lock()
-	f.challenge = u.Query().Get("code_challenge")
-	f.mu.Unlock()
-	if _, err := s.Finish(context.Background(), "alice", "typo", u.Query().Get("state")); err == nil || errors.Is(err, ErrBadState) {
+	// Alice's other sign-in (Safari next to the Home Screen app) can't
+	// finish it either, but doesn't end it: the code is pasted where it
+	// started.
+	au, _ = s.AuthorizeURL("alice", "s-alice")
+	state = f.authorize(au, "ucode")
+	if _, err := s.Finish(context.Background(), "alice", "s-alice-safari", "ucode", state); !errors.Is(err, ErrOtherSignIn) {
+		t.Errorf("another sign-in of alice: %v", err)
+	}
+	// A code issued for someone else's sign-in doesn't work here, even
+	// pasted into one's own: GitHub ties it to the other's PKCE challenge.
+	bobURL, _ := s.AuthorizeURL("bob", "s-bob")
+	f.authorize(bobURL, "bobs-code")
+	if _, err := s.Finish(context.Background(), "alice", "s-alice", "bobs-code", state); err == nil {
+		t.Error("alice redeemed a code from bob's sign-in")
+	}
+	// A wrong code doesn't use the sign-in up...
+	if _, err := s.Finish(context.Background(), "alice", "s-alice", "typo", state); err == nil || errors.Is(err, ErrBadState) {
 		t.Errorf("wrong code: %v", err)
 	}
-	if _, err := s.Finish(context.Background(), "alice", "ucode", u.Query().Get("state")); err != nil {
+	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode", state); err != nil {
 		t.Errorf("after a wrong code: %v", err)
 	}
 	// ...but a finished one can't be used again.
-	if _, err := s.Finish(context.Background(), "alice", "ucode", u.Query().Get("state")); !errors.Is(err, ErrBadState) {
+	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("finished twice: %v", err)
 	}
+	// Five wrong codes end it; so does time.
+	au, _ = s.AuthorizeURL("alice", "s-alice")
+	state = f.authorize(au, "ucode2")
+	for range maxTries {
+		_, _ = s.Finish(context.Background(), "alice", "s-alice", "typo", state)
+	}
+	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode2", state); !errors.Is(err, ErrBadState) {
+		t.Errorf("after %d wrong codes: %v", maxTries, err)
+	}
+	au, _ = s.AuthorizeURL("alice", "s-alice")
+	state = f.authorize(au, "ucode3")
+	saved := now
+	now = now.Add(pendingTTL + time.Second)
+	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode3", state); !errors.Is(err, ErrBadState) {
+		t.Errorf("expired: %v", err)
+	}
+	now = saved
 	if _, err := s.Disconnect(context.Background(), "alice"); err != nil {
 		t.Fatal(err)
 	}
@@ -470,5 +529,52 @@ func TestConnectionOfAnotherApp(t *testing.T) {
 	s.RefreshDue(context.Background())
 	if pub.get("alice") != "" {
 		t.Error("another app's token handed out")
+	}
+}
+
+// A disabled or deleted user's connection ends at once: the token leaves
+// their containers and is revoked at GitHub, and nothing is renewed.
+func TestInactiveUser(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	f, srv := newFake(t)
+	s, pub := newService(t, srv, &now)
+	var mu sync.Mutex
+	disabled := map[string]bool{}
+	s.cfg.Active = func(uid string) bool { mu.Lock(); defer mu.Unlock(); return !disabled[uid] }
+	setUpApp(t, s, f)
+	c := connect(t, s, f, "alice")
+	connect(t, s, f, "bob")
+
+	mu.Lock()
+	disabled["alice"] = true
+	mu.Unlock()
+	s.EnforceAccess()
+	if _, ok := s.Status("alice"); ok || pub.get("alice") != "" {
+		t.Error("a disabled user's connection was kept")
+	}
+	if _, err := os.Stat(s.connPath("alice")); !os.IsNotExist(err) {
+		t.Errorf("the refresh token was kept: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		f.mu.Lock()
+		got := slices.Contains(f.revoked, c.AccessToken)
+		f.mu.Unlock()
+		if got || time.Now().After(deadline) {
+			if !got {
+				t.Error("not revoked at GitHub")
+			}
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, ok := s.Status("bob"); !ok || pub.get("bob") == "" {
+		t.Error("bob's connection went too")
+	}
+
+	// Revoke (what deleting a user calls) does the same.
+	s.Revoke("bob")
+	if _, ok := s.Status("bob"); ok || pub.get("bob") != "" {
+		t.Error("bob's connection was kept")
 	}
 }

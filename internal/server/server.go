@@ -150,6 +150,9 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		m.Revalidate(s.stateForID)
 		s.closeLostTerms()
 		m.EnforceAccess()
+		if opt.GitHub != nil {
+			opt.GitHub.EnforceAccess() // GitHub tokens of disabled or deleted users
+		}
 	}
 	go m.EnforceAccess() // what was lost while Collie wasn't running
 	s.routes()

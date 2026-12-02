@@ -69,14 +69,20 @@ const (
 // refresher runs every few minutes, so agents always find one that works.
 const refreshMargin = time.Hour
 
-// pendingTTL is how long a started sign-in or app creation may take.
-const pendingTTL = 30 * time.Minute
+// pendingTTL is how long a started sign-in or app creation may take, and
+// maxTries how many codes it may be tried with.
+const (
+	pendingTTL = 15 * time.Minute
+	maxTries   = 5
+)
 
 var (
 	ErrNoApp        = errors.New("GitHub isn't set up on this Collie yet: an admin can do it in Admin → GitHub")
 	ErrAppExists    = errors.New("this Collie already has a GitHub App: remove it first")
 	ErrNotLinked    = errors.New("not connected to GitHub")
 	ErrBadState     = errors.New("this GitHub sign-in has expired or was started elsewhere: start it again from Collie")
+	ErrOtherSignIn  = errors.New("this GitHub sign-in was started on another device or browser: paste the code there")
+	ErrNotOurApp    = errors.New("the app GitHub created isn't the one Collie's form described: start again from Admin → GitHub")
 	ErrDisconnected = errors.New("GitHub no longer accepts this connection: connect again")
 )
 
@@ -130,6 +136,9 @@ type Config struct {
 	// Publish hands a user's current token to their agents; token "" takes
 	// it away.
 	Publish func(uid, login, token string) error
+	// Active reports whether a user may still use Collie (not disabled or
+	// deleted); nil: everyone.
+	Active func(uid string) bool
 	// Web and API are GitHub's addresses (tests point them elsewhere).
 	Web, API string
 	Client   *http.Client
@@ -145,10 +154,15 @@ type Service struct {
 	locks   map[string]*sync.Mutex
 }
 
+// pending is a sign-in or app creation in progress. It belongs to the
+// Collie sign-in (session) that started it.
 type pending struct {
 	uid      string
+	sess     string
 	kind     string // "app" or "user"
 	verifier string // PKCE, for "user"
+	nonce    string // in the manifest's description, for "app"
+	tries    int
 	exp      time.Time
 }
 
@@ -210,8 +224,9 @@ var loginRe = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 // form field "manifest") to action, on GitHub, and GitHub sends it back to
 // origin+AppPath with a code for CreateApp. org, if set, is the
 // organization that will own the app (the admin must be one of its
-// owners); otherwise it is the admin's own account.
-func (s *Service) Manifest(uid, origin, org string) (action, manifest string, err error) {
+// owners); otherwise it is the admin's own account. sess is the admin's
+// Collie sign-in, which alone can finish it.
+func (s *Service) Manifest(uid, sess, origin, org string) (action, manifest string, err error) {
 	if _, ok := s.App(); ok {
 		return "", "", ErrAppExists
 	}
@@ -224,10 +239,14 @@ func (s *Service) Manifest(uid, origin, org string) (action, manifest string, er
 	if org != "" && !loginRe.MatchString(org) {
 		return "", "", fmt.Errorf("%q isn't a GitHub organization name", org)
 	}
+	// The nonce comes back with the app GitHub makes, which shows it was
+	// made from this form: a code for someone else's app, pasted where this
+	// one waits, is refused.
+	nonce := randomString(8)
 	m := map[string]any{
 		"name":        appName(o.Hostname()),
 		"url":         "https://github.com/tattsun/collie",
-		"description": "Lets the agents of " + origin + " work with the repositories their users choose.",
+		"description": "Lets the agents of " + origin + " work with the repositories their users choose. (Collie setup " + nonce + ")",
 		"public":      true,
 		// Webhooks aren't used; GitHub wants an address all the same.
 		"hook_attributes":          map[string]any{"url": origin + "/github/webhook", "active": false},
@@ -240,7 +259,7 @@ func (s *Service) Manifest(uid, origin, org string) (action, manifest string, er
 		"default_events":           []string{},
 	}
 	b, _ := json.Marshal(m)
-	state, err := s.begin(pending{uid: uid, kind: "app"})
+	state, err := s.begin(pending{uid: uid, sess: sess, kind: "app", nonce: nonce})
 	if err != nil {
 		return "", "", err
 	}
@@ -265,10 +284,12 @@ func appName(host string) string {
 	return n
 }
 
-// CreateApp finishes creating the app with the code GitHub sent back.
-func (s *Service) CreateApp(ctx context.Context, uid, code, state string) (App, error) {
-	if _, ok := s.take(state, uid, "app"); !ok {
-		return App{}, ErrBadState
+// CreateApp finishes creating the app with the code GitHub sent back, in
+// the sign-in that started it.
+func (s *Service) CreateApp(ctx context.Context, uid, sess, code, state string) (App, error) {
+	p, err := s.take(state, uid, sess, "app")
+	if err != nil {
+		return App{}, err
 	}
 	if _, ok := s.App(); ok {
 		return App{}, ErrAppExists
@@ -280,6 +301,7 @@ func (s *Service) CreateApp(ctx context.Context, uid, code, state string) (App, 
 		ID           int64  `json:"id"`
 		Slug         string `json:"slug"`
 		Name         string `json:"name"`
+		Description  string `json:"description"`
 		HTMLURL      string `json:"html_url"`
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`
@@ -289,7 +311,12 @@ func (s *Service) CreateApp(ctx context.Context, uid, code, state string) (App, 
 		} `json:"owner"`
 	}
 	if err := s.apiCall(ctx, "POST", "/app-manifests/"+url.PathEscape(code)+"/conversions", "", nil, &r); err != nil {
+		s.failed(state)
 		return App{}, fmt.Errorf("GitHub didn't finish creating the app: %w", err)
+	}
+	if !strings.Contains(r.Description, "(Collie setup "+p.nonce+")") {
+		s.failed(state)
+		return App{}, ErrNotOurApp
 	}
 	if r.ClientID == "" || r.ClientSecret == "" || r.Slug == "" {
 		return App{}, errors.New("GitHub's answer has no client ID or secret")
@@ -304,15 +331,12 @@ func (s *Service) CreateApp(ctx context.Context, uid, code, state string) (App, 
 	return a, nil
 }
 
-// RemoveApp forgets the app and every user's connection to it. The app
-// stays on GitHub until its owner deletes it there (which also revokes
-// every token it gave).
+// RemoveApp forgets the app and every user's connection to it, and
+// revokes their tokens at GitHub (in the background). The app stays on
+// GitHub until its owner deletes it there.
 func (s *Service) RemoveApp() error {
 	for _, uid := range s.connectedUsers() {
-		l := s.userLock(uid)
-		l.Lock()
-		s.forget(uid)
-		l.Unlock()
+		s.Revoke(uid)
 	}
 	if err := os.Remove(s.appPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -325,14 +349,15 @@ func (s *Service) RemoveApp() error {
 // AuthorizeURL starts a user's sign-in: the browser goes there, and GitHub
 // sends it back to the app's callback with a code for Finish. That is the
 // callback URL in the app's settings on GitHub (no redirect_uri), so an
-// admin who moves Collie changes it there.
-func (s *Service) AuthorizeURL(uid string) (string, error) {
+// admin who moves Collie changes it there. sess is the user's Collie
+// sign-in, which alone can finish it.
+func (s *Service) AuthorizeURL(uid, sess string) (string, error) {
 	a, ok := s.App()
 	if !ok {
 		return "", ErrNoApp
 	}
 	verifier := randomString(32)
-	state, err := s.begin(pending{uid: uid, kind: "user", verifier: verifier})
+	state, err := s.begin(pending{uid: uid, sess: sess, kind: "user", verifier: verifier})
 	if err != nil {
 		return "", err
 	}
@@ -346,11 +371,13 @@ func (s *Service) AuthorizeURL(uid string) (string, error) {
 	return s.cfg.Web + "/login/oauth/authorize?" + q.Encode(), nil
 }
 
-// Finish completes a user's sign-in with the code GitHub sent back.
-func (s *Service) Finish(ctx context.Context, uid, code, state string) (Conn, error) {
-	p, ok := s.take(state, uid, "user")
-	if !ok {
-		return Conn{}, ErrBadState
+// Finish completes a user's sign-in with the code GitHub sent back, in the
+// sign-in that started it. The code works only with the PKCE verifier kept
+// for that sign-in, so a code from anyone else's is refused by GitHub.
+func (s *Service) Finish(ctx context.Context, uid, sess, code, state string) (Conn, error) {
+	p, err := s.take(state, uid, sess, "user")
+	if err != nil {
+		return Conn{}, err
 	}
 	a, ok := s.App()
 	if !ok {
@@ -361,6 +388,7 @@ func (s *Service) Finish(ctx context.Context, uid, code, state string) (Conn, er
 	}
 	t, err := s.token(ctx, a, url.Values{"code": {code}, "code_verifier": {p.verifier}})
 	if err != nil {
+		s.failed(state)
 		return Conn{}, err
 	}
 	var u struct {
@@ -439,6 +467,37 @@ func (s *Service) Disconnect(ctx context.Context, uid string) (revoked bool, err
 	s.forget(uid)
 	return revoked, nil
 }
+
+// Revoke ends a user's connection at once (its token leaves their
+// containers) and revokes the token at GitHub in the background: for a
+// user who was disabled or deleted, or an app that is removed.
+func (s *Service) Revoke(uid string) {
+	l := s.userLock(uid)
+	l.Lock()
+	defer l.Unlock()
+	c, found := s.load(uid)
+	a, ok := s.App()
+	s.forget(uid)
+	if found && ok && c.ClientID == a.ClientID && c.AccessToken != "" {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			s.revoke(ctx, a, c.AccessToken)
+		}()
+	}
+}
+
+// EnforceAccess revokes the connections of users who may no longer use
+// Collie (disabled or deleted). Collie then renews nothing for them.
+func (s *Service) EnforceAccess() {
+	for _, uid := range s.connectedUsers() {
+		if !s.active(uid) {
+			s.Revoke(uid)
+		}
+	}
+}
+
+func (s *Service) active(uid string) bool { return s.cfg.Active == nil || s.cfg.Active(uid) }
 
 // revoke takes back a token on GitHub. Only that one: the same GitHub
 // account may be connected to other Collie users too.
@@ -579,6 +638,9 @@ func (s *Service) Token(ctx context.Context, uid string) (string, error) {
 	if c.Broken != "" {
 		return "", errors.New(c.Broken)
 	}
+	if !s.active(uid) {
+		return "", ErrNotLinked
+	}
 	if c.Expires != 0 && s.cfg.Now().Add(5*time.Minute).Unix() > c.Expires {
 		if c.RefreshToken == "" {
 			return "", ErrDisconnected
@@ -595,6 +657,10 @@ func (s *Service) Token(ctx context.Context, uid string) (string, error) {
 func (s *Service) RefreshDue(ctx context.Context) {
 	a, ok := s.App()
 	for _, uid := range s.connectedUsers() {
+		if !s.active(uid) {
+			s.Revoke(uid)
+			continue
+		}
 		func() {
 			l := s.userLock(uid)
 			l.Lock()
@@ -782,22 +848,37 @@ func (s *Service) begin(p pending) (string, error) {
 	return state, nil
 }
 
-// take finds a pending sign-in, which must be the user's own and of kind.
-// It stays until done, so a code mistyped or refused can be tried again.
-// Someone else's is dropped: it may be a link sent to lure them into
-// connecting their GitHub account to the sender's Collie account.
-func (s *Service) take(state, uid, kind string) (pending, bool) {
+// take finds a pending sign-in, which must be the user's own and of kind,
+// and is finished only in the sign-in (sess) that started it: elsewhere
+// the user pastes the code there. It stays until done, so a code mistyped
+// or refused can be tried again (up to maxTries). Someone else's is
+// dropped: it may be a link sent to lure them into connecting their
+// GitHub account to the sender's Collie account.
+func (s *Service) take(state, uid, sess, kind string) (pending, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, ok := s.pending[state]
-	if !ok || s.cfg.Now().After(p.exp) {
-		return pending{}, false
-	}
-	if p.uid != uid || p.kind != kind {
+	if !ok || s.cfg.Now().After(p.exp) || p.uid != uid || p.kind != kind {
 		delete(s.pending, state)
-		return pending{}, false
+		return pending{}, ErrBadState
 	}
-	return p, true
+	if p.sess != sess {
+		return pending{}, ErrOtherSignIn
+	}
+	return p, nil
+}
+
+// failed counts a code that didn't work for a pending sign-in.
+func (s *Service) failed(state string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.pending[state]; ok {
+		if p.tries++; p.tries >= maxTries {
+			delete(s.pending, state)
+		} else {
+			s.pending[state] = p
+		}
+	}
 }
 
 // done ends a pending sign-in.

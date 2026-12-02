@@ -154,10 +154,12 @@ export function GitHubReturnPage() {
         ? api<{ app: AppView }>('POST', '/api/admin/github/app', { code: r.code, state: r.state }).then((x) => t('Created {name}.', { name: x.app.name }))
         : api<{ login: string }>('POST', '/api/me/github/finish', { code: r.code, state: r.state }).then((x) => t('Connected as @{login}.', { login: x.login }))
     call.then(done).catch((e) => {
-      // Not signed in here (another browser): it can still be finished
-      // where it started. Signed in as someone else, it can't: the server
-      // has just ended it, as such a link may be a lure.
-      if (e instanceof ApiError && e.status === 401) {
+      // Not signed in here, or with another sign-in of the same person (an
+      // iPhone's Safari next to its Home Screen app): it can only be
+      // finished where it started, with the code. Signed in as someone
+      // else, it can't at all: the server has just ended it, as such a
+      // link may be a lure.
+      if (e instanceof ApiError && (e.status === 401 || e.status === 409)) {
         setPhase('paste')
         return
       }
@@ -199,13 +201,13 @@ export function GitHubReturnPage() {
 }
 
 // A sign-in in progress outlives a reload (an iPhone may reload Collie
-// while GitHub is open in Safari): its state is useless to anyone else, and
-// the server forgets it after half an hour anyway.
+// while GitHub is open in Safari): its state works only in this sign-in,
+// and the server forgets it after 15 minutes anyway.
 function usePending<T extends object>(key: string): [T | null, (v: T | null) => void] {
   const [v, setV] = useState<T | null>(() => {
     try {
       const s = JSON.parse(localStorage.getItem(key) || 'null')
-      return s && Date.now() - s.at < 25 * 60_000 ? (s.v as T) : null
+      return s && Date.now() - s.at < 15 * 60_000 ? (s.v as T) : null
     } catch {
       return null
     }

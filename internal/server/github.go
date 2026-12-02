@@ -61,9 +61,31 @@ func (s *Server) adminGitHub(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// origin is the address the browser reached Collie by (it was checked to
+// sessionHash is the Collie sign-in a request came with ("" before the
+// first passkey, when the setup token signs the owner in).
+func sessionHash(r *http.Request) string {
+	h, _ := r.Context().Value(sessKey).(string)
+	return h
+}
+
+// gitHubFail answers a failed sign-in step: 409 when it has to be finished
+// in the sign-in that started it (the page then shows the code to paste
+// there).
+func gitHubFail(w http.ResponseWriter, err error) {
+	if errors.Is(err, github.ErrOtherSignIn) {
+		httpError(w, http.StatusConflict, err.Error())
+		return
+	}
+	fail(w, err)
+}
+
+// origin is Collie's address for GitHub to send people back to: the public
+// URL if it is set, else the one the browser reached Collie by (checked to
 // be one of Collie's own before the request got here).
 func (s *Server) origin(r *http.Request) string {
+	if u, err := url.Parse(s.opt.PublicURL); err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http") {
+		return u.Scheme + "://" + u.Host
+	}
 	if o := r.Header.Get("Origin"); o != "" {
 		return o
 	}
@@ -86,7 +108,7 @@ func (s *Server) gitHubManifest(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	action, manifest, err := g.Manifest(current(r).ID, s.origin(r), req.Org)
+	action, manifest, err := g.Manifest(current(r).ID, sessionHash(r), s.origin(r), req.Org)
 	if err != nil {
 		fail(w, err)
 		return
@@ -107,12 +129,12 @@ func (s *Server) gitHubCreateApp(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	// The state ties the code to the admin who started (with a fresh
-	// passkey check) and to this Collie; no second check here, as the
-	// browser has just come back from GitHub.
-	a, err := g.CreateApp(r.Context(), current(r).ID, req.Code, req.State)
+	// The state ties the code to the sign-in that started (with a fresh
+	// passkey check); no second check here, as the browser has just come
+	// back from GitHub.
+	a, err := g.CreateApp(r.Context(), current(r).ID, sessionHash(r), req.Code, req.State)
 	if err != nil {
-		fail(w, err)
+		gitHubFail(w, err)
 		return
 	}
 	writeJSON(w, map[string]any{"app": appView(g, a)})
@@ -150,7 +172,7 @@ func (s *Server) gitHubConnect(w http.ResponseWriter, r *http.Request) {
 	if !found {
 		return
 	}
-	u, err := g.AuthorizeURL(current(r).ID)
+	u, err := g.AuthorizeURL(current(r).ID, sessionHash(r))
 	if err != nil {
 		fail(w, err)
 		return
@@ -171,9 +193,9 @@ func (s *Server) gitHubFinish(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	c, err := g.Finish(r.Context(), current(r).ID, req.Code, req.State)
+	c, err := g.Finish(r.Context(), current(r).ID, sessionHash(r), req.Code, req.State)
 	if err != nil {
-		fail(w, err)
+		gitHubFail(w, err)
 		return
 	}
 	st, _ := g.Status(current(r).ID)

@@ -224,7 +224,8 @@ func main() {
 	})
 	// COLLIE_GITHUB_URL / COLLIE_GITHUB_API_URL: a stand-in GitHub, for testing.
 	gh := github.New(github.Config{DataDir: *dataDir, UserDir: sb.UserDir, Publish: sb.PublishGitHub,
-		Web: os.Getenv("COLLIE_GITHUB_URL"), API: os.Getenv("COLLIE_GITHUB_API_URL")})
+		Active: func(uid string) bool { u, ok := users.User(uid); return ok && !u.Disabled },
+		Web:    os.Getenv("COLLIE_GITHUB_URL"), API: os.Getenv("COLLIE_GITHUB_API_URL")})
 	go gh.Run(context.Background(), 10*time.Minute)
 	pushSvc, err := push.Open(*dataDir)
 	if err != nil {

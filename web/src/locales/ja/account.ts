@@ -359,6 +359,8 @@ const ja: Record<string, string> = {
   'GitHub no longer accepts this connection: connect again': 'GitHub がこの接続を受け付けなくなりました。もう一度接続してください',
   'too many GitHub sign-ins started: try again in a while': 'GitHub のサインインを始めた回数が多すぎます。しばらくしてからもう一度お試しください',
   'GitHub sent no code back': 'GitHub からコードが返ってきませんでした',
+  'this GitHub sign-in was started on another device or browser: paste the code there': 'この GitHub のサインインは、ほかの端末かブラウザで始めたものです。コードをそちらに貼り付けてください',
+  "the app GitHub created isn't the one Collie's form described: start again from Admin → GitHub": 'GitHub が作ったアプリは、Collie のフォームのものではありません。「管理 → GitHub」からやり直してください',
   // SessionPrefs.tsx
   'New sessions': '新しいセッション',
   'What the sessions you start get unless you choose otherwise, from New session or through your Home agent. Default leaves the choice to the agent.':

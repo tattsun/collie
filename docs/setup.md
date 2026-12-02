@@ -143,18 +143,18 @@ Notes:
 
 ## GitHub
 
-Agents can work in GitHub repositories as each person's own GitHub account: clone, push, open pull requests. An admin creates a GitHub App for this Collie once, then everyone connects their account and chooses which repositories it reaches. A `GH_TOKEN` in My environment or in a project's secrets still works, and is used instead. One in the global environment isn't, for people who connected.
+Agents can work in GitHub repositories as each person's own GitHub account: clone, push, open pull requests. An admin creates a GitHub App for this Collie once, then everyone connects their account and chooses which repositories it reaches. A `GH_TOKEN` in My environment or in a project's secrets still works, and is used instead (in a group project, one in its secrets for every member). One in the global environment isn't, for people who connected.
 
 To create the app, open Admin → **GitHub** at the address people use for Collie and press **Create GitHub App**, then **Continue on GitHub**. GitHub shows its form already filled in. Check the name, which has to be unique on GitHub, and press **Create GitHub App** there. For an app owned by an organization rather than your own account, enter the organization first; you have to be one of its owners.
 
-- The app sends people back to the address you created it from. After [moving to another address](#moving-to-another-address), change its **Callback URL** and **Setup URL** in the app's settings on GitHub to the new address, keeping their paths.
+- The app sends people back to the address you created it from, or to `--public-url` if Collie has one. After [moving to another address](#moving-to-another-address), change its **Callback URL** and **Setup URL** in the app's settings on GitHub to the new address, keeping their paths.
 - The app is public, so that people can install it on their own accounts. Who can do what with it is in [Security](security.md#github).
 - It can't run or change workflows: a push that touches `.github/workflows/` is refused. Permissions can be added in the app's settings on GitHub, and each account it is installed on has to accept them. Read [Security](security.md#github) first.
 - Removing it in Collie ends everyone's connection here. Delete it on GitHub too, from its settings.
 
 Then each person opens Account → **Agent accounts** → **GitHub**, presses **Connect GitHub** and **Continue on GitHub**, and authorizes the app. **Choose repositories** installs it on their account, or on an organization they own, for all or some of its repositories. An organization's owner can install it once for the whole organization; its members then only connect.
 
-- In an iPhone Home Screen app, GitHub opens in Safari, which isn't signed in to Collie. The page GitHub returns to then shows a code. Copy it, go back to Collie and paste it there.
+- In an iPhone Home Screen app, GitHub opens in Safari, which isn't signed in to Collie, or is signed in separately. The page GitHub returns to then shows a code. Copy it, go back to Collie and paste it there within 15 minutes of starting. Creating the app works the same way.
 - `gh` and git over `https://` use the connection, in containers and in host-run projects. Other tools that need a token can take it from `gh auth token` each time: it changes every few hours, and Collie keeps it fresh only while Collie runs.
 - Agents and terminals that were already running when someone connects get the connection when they next start.
 - While you are connected, `gh auth login` and `gh config set` don't work in containers, because Collie owns gh's configuration there.

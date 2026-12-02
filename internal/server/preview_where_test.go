@@ -34,7 +34,7 @@ func TestHelperListen(t *testing.T) {
 	if err != nil {
 		os.Exit(1)
 	}
-	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("helper")) }))
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<title>Helper app</title>helper")) }))
 	os.Stdout.WriteString(strconv.Itoa(ln.Addr().(*net.TCPAddr).Port) + "\n")
 	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 	os.Exit(0)
@@ -162,6 +162,9 @@ func TestHostRunSessionsSeeOnlyTheirOwnServers(t *testing.T) {
 				slices.Sort(p.Sessions)
 				if !slices.Equal(p.Sessions, c.sessions) || p.Folder != c.folder {
 					t.Errorf("%s: port %d told as %v %q, want %v %q", c.sid, port, p.Sessions, p.Folder, c.sessions, c.folder)
+				}
+				if p.Title != "Helper app" {
+					t.Errorf("%s: port %d titled %q", c.sid, port, p.Title)
 				}
 			}
 		}

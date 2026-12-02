@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tattsun/collie/internal/model"
@@ -429,7 +430,7 @@ func (s *Server) hostFolders() ([]preview.Folder, map[string]bool) {
 	return folders(projects, sessions)
 }
 
-// portInfo is a listening port as the Ports tab shows it.
+// portInfo is a listening port as the Preview tab shows it.
 type portInfo struct {
 	Port    int    `json:"port"`
 	Addr    string `json:"addr"`
@@ -440,6 +441,8 @@ type portInfo struct {
 	// Folder is "worktree" or "project" (the project's folder), "" when
 	// not known.
 	Folder string `json:"folder,omitempty"`
+	// Title is the <title> of the page served at /, if any.
+	Title string `json:"title,omitempty"`
 }
 
 // sessionPorts lists what listens in the session's container (or, for a
@@ -477,11 +480,45 @@ func (s *Server) sessionPorts(w http.ResponseWriter, r *http.Request) {
 	} else {
 		fs, project = s.hostFolders()
 	}
-	out["ports"] = describePorts(ports, fs, project, func(id string) bool {
+	list := describePorts(ports, fs, project, func(id string) bool {
 		x, ok := s.m.Store().Session(id)
 		return ok && x.Owner == a.ID
 	})
+	pageTitles(r.Context(), t.Upstream, list)
+	out["ports"] = list
 	writeJSON(w, out)
+}
+
+// pageTitles names the servers by their pages' titles, giving up on those
+// that take too long (asked again some seconds later: see Upstream.Title).
+func pageTitles(ctx context.Context, up *preview.Upstream, list []portInfo) {
+	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	defer cancel()
+	var mu sync.Mutex
+	titles := make([]string, len(list))
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	for i, p := range list {
+		wg.Go(func() {
+			t := up.Title(ctx, p.Port)
+			mu.Lock()
+			titles[i] = t
+			mu.Unlock()
+		})
+	}
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for i := range list {
+		list[i].Title = titles[i]
+	}
 }
 
 // describePorts says for each port which of the user's sessions (mine)

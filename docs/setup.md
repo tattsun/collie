@@ -110,7 +110,7 @@ The first time, `--funnel` prints a link to allow Funnel on your tailnet. To tak
 
 ## Previews
 
-In a session, the **Ports** tab lists the servers its agent has started, such as `npm run dev`, in the project's container (or on the server, for a host-run project). Tapping one opens it in a new tab through Collie, hot reload included.
+In a session, the **Preview** tab lists the servers its agent has started, such as `npm run dev`, in the project's container (or on the server, for a host-run project). Tapping one opens it in a new tab through Collie, hot reload included.
 
 - The tab tells which session a server belongs to by the folder it runs in, or else the folder of the shell that started it. This session's servers come first, then your other sessions' in the same container, then those it can't tell. Sessions without a worktree share the project's folder, so they share its servers too.
 - In a host-run project, every host-run agent works on the server as the same user. There a session lists and opens only the servers working in its own folder.

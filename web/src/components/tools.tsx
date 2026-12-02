@@ -63,9 +63,71 @@ export function describeTool(name: string, input: any, cwd?: string): ToolView {
   }
   if (name.startsWith('mcp__')) {
     const [, server, ...rest] = name.split('__')
-    return { icon: IPlug, label: `${server} · ${rest.join('__')}`, detail: firstString(i) }
+    const action = rest.join('__')
+    const known = MCP_ACTIONS[action]
+    return { icon: known ? IGlobe : IPlug, label: known ? t(known) : `${server} · ${action.replace(/_/g, ' ')}`, detail: firstString(i) }
   }
   return { icon: IBolt, label: name, detail: firstString(i) }
+}
+
+/** What the browser tools (Playwright's MCP server) do, in words. */
+const MCP_ACTIONS: Record<string, string> = {
+  browser_navigate: 'Open a page in the browser',
+  browser_navigate_back: 'Go back in the browser',
+  browser_take_screenshot: 'Take a screenshot',
+  browser_snapshot: 'Read the page',
+  browser_click: 'Click in the browser',
+  browser_type: 'Type in the browser',
+  browser_fill_form: 'Fill in a form',
+  browser_select_option: 'Choose an option in the browser',
+  browser_press_key: 'Press a key in the browser',
+  browser_wait_for: 'Wait for the page',
+  browser_evaluate: 'Run script in the page',
+  browser_close: 'Close the browser',
+  browser_resize: 'Resize the browser',
+  browser_tabs: 'Switch browser tabs',
+}
+
+/** Simple warnings for an approval: what kind of thing the agent asks to do. */
+export function riskTags(name: string, input: any, cwd?: string): string[] {
+  const i = input && typeof input === 'object' ? input : {}
+  const cmd = name === 'Bash' ? s(i.command) : ''
+  const tags: string[] = []
+  // git's own options may come before its command: git -C dir push.
+  const git = (sub: string) => new RegExp(`\\bgit(\\s+(-[cC]\\s+\\S+|-\\S+))*\\s+(${sub})\\b`).test(cmd)
+  const net =
+    name === 'WebFetch' ||
+    name === 'WebSearch' ||
+    /^mcp__.*browser_navigate$/.test(name) ||
+    /\b(curl|wget|ssh|scp|rsync|nc|telnet|ftp)\b|https?:\/\/|\b(npm|pnpm|yarn|bun)\s+(i|install|add|publish)\b|\bpip3?\s+install\b|\b(gem|cargo|go)\s+(install|get)\b|\b(apt|apt-get|brew|apk)\s+(install|add)\b|\bgh\s/.test(cmd) ||
+    git('clone|fetch|pull|push|ls-remote')
+  if (net) tags.push(t('Network'))
+  if (git('push')) tags.push('git push')
+  if (/(^|[\s;&|(])(rm|rmdir|unlink|shred)\s|\bgit\s+(clean|reset\s+--hard|branch\s+-D|checkout\s+--\s|restore\s)|\bgit\s+push\s+[^;&|]*(--force|\s-f\b|--delete)|\bdrop\s+(table|database|schema)\b|\btruncate\s+table\b/i.test(cmd))
+    tags.push(t('Deletes'))
+  if (outside(name, i, cmd, cwd)) tags.push(t('Outside the folder'))
+  return tags
+}
+
+/** Whether the tool reaches beyond the session's folder (a path elsewhere, or ../ out of it). */
+function outside(name: string, i: Record<string, unknown>, cmd: string, cwd?: string): boolean {
+  if (!cwd) return false
+  const under = (p: string) => p === cwd || p.startsWith(cwd.replace(/\/$/, '') + '/')
+  const harmless = (p: string) => /^\/(tmp(\/|$)|dev\/(null|stdout|stderr|stdin)$|usr\/|bin\/|proc\/self\/)/.test(p)
+  for (const k of ['file_path', 'path', 'notebook_path']) {
+    const p = s(i[k])
+    if (p.startsWith('/') && !under(p) && !harmless(p)) return true
+    if (/(^|\/)\.\.(\/|$)/.test(p)) return true
+  }
+  if (name === 'Bash') {
+    // Unquoted words only: quoted ones are mostly patterns ("/api/", '/a/,/b/p').
+    for (const p of cmd.replace(/'[^']*'|"[^"]*"/g, ' ').split(/[\s;&|<>()=]+/)) {
+      if (/^~(\/|$)/.test(p) || /^\.\.(\/|$)/.test(p) || /\/\.\.(\/|$)/.test(p)) return true
+      // A path from the top of the file system, where people's and the system's files are.
+      if (/^\/(home|root|etc|var|opt|srv|mnt|media|Users|boot|data|workspaces?|projects)(\/|$)/.test(p) && !under(p)) return true
+    }
+  }
+  return false
 }
 
 function firstString(i: Record<string, unknown>): string {

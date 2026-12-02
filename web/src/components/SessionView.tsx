@@ -13,7 +13,7 @@ import { AgentBadge, Menu, Modal, StatusPill, TabLink, Toggle } from './ui'
 import { SessionMeter } from './Usage'
 import { PendingBanner } from './Pending'
 import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IEye, IFolder, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
-import { home, money, shortMode } from '../util'
+import { cls, home, money, shortMode } from '../util'
 import { t } from '../i18n'
 
 const TerminalView = lazy(() => import('./Terminal').then((m) => ({ default: m.TerminalView })))
@@ -122,11 +122,131 @@ function ContinueModal({ s, project, onClose }: { s: Session; project?: Project;
   )
 }
 
+interface WorktreeStatus {
+  worktree: boolean
+  branch?: string
+  uncommitted?: number
+  commits?: number
+  unpushed?: number
+}
+
+/** Delete, with Archive offered first: and, for a session with its own
+ *  working copy, what removing that copy would lose. */
+function DeleteModal({ s, onClose }: { s: Session; onClose: () => void }) {
+  const [st, setSt] = useState<WorktreeStatus | null>(s.worktree ? null : { worktree: false })
+  const [failed, setFailed] = useState(false)
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState('')
+  useEffect(() => {
+    if (!s.worktree) return
+    let done = false
+    const unknown = () => {
+      if (done) return
+      done = true
+      setFailed(true)
+      setSt({ worktree: true })
+    }
+    api<WorktreeStatus>('GET', `/api/sessions/${s.id}/worktree-status`)
+      .then((x) => {
+        if (done) return
+        done = true
+        setSt(x)
+      })
+      .catch(unknown)
+    // A container may have to start first: don't hold Delete up for long.
+    const timer = setTimeout(unknown, 6000)
+    return () => {
+      done = true
+      clearTimeout(timer)
+    }
+  }, [s.id])
+  const lose = !!st?.worktree && ((st.uncommitted || 0) > 0 || failed)
+  const branch = (st?.branch || s.branch || '').replace(/^refs\/heads\//, '')
+  const run = (key: string, fn: () => Promise<unknown>) => async () => {
+    setBusy(key)
+    try {
+      await fn()
+    } catch (e) {
+      toastError(e)
+      setBusy('')
+    }
+  }
+  // Where Back leads, found while the session is still known.
+  const parent = parentOf(route.value)
+  return (
+    <Modal title={t('Delete “{title}”?', { title: s.title })} onClose={onClose}>
+      <div class="col gap">
+        <p class="small">{t('The conversation is deleted for everyone and can’t be brought back. To only take it out of the list, archive it: the conversation and its work stay.')}</p>
+        {s.worktree && !st && (
+          <p class="small dim">
+            <Spinner size={12} /> {t('Checking for work that isn’t saved…')}
+          </p>
+        )}
+        {st?.worktree && (
+          <div class={cls('delete-loss', lose && 'bad')}>
+            {failed ? (
+              <p>{t('Couldn’t check its working copy for changes. Anything not committed there is lost.')}</p>
+            ) : (st.uncommitted || 0) > 0 ? (
+              <p>
+                <b>{t('{n} files with changes that aren’t committed will be lost.', { n: st.uncommitted })}</b>
+              </p>
+            ) : (
+              <p>{t('Its working copy has no uncommitted changes.')}</p>
+            )}
+            {(st.unpushed || 0) > 0 ? (
+              <p>{t('{n} commits not pushed yet stay only on the branch {branch}, on this server.', { n: st.unpushed, branch })}</p>
+            ) : (st.commits || 0) > 0 ? (
+              <p class="dim">{t('Its commits stay on the branch {branch}.', { branch })}</p>
+            ) : null}
+          </div>
+        )}
+        {lose && (
+          <label class="row gap small delete-sure">
+            <input type="checkbox" checked={sure} onChange={(e) => setSure((e.target as HTMLInputElement).checked)} />
+            <span>{t('I understand that these changes will be lost')}</span>
+          </label>
+        )}
+        <div class="modal-actions">
+          <button class="btn" onClick={onClose}>
+            {t('Cancel')}
+          </button>
+          {!s.archived && (
+            <button
+              class="btn primary"
+              disabled={!!busy}
+              onClick={run('archive', async () => {
+                await api('PATCH', `/api/sessions/${s.id}`, { archived: true })
+                onClose()
+              })}
+            >
+              {busy === 'archive' && <Spinner size={12} />} {t('Archive')}
+            </button>
+          )}
+          <button
+            class="btn danger"
+            disabled={!!busy || !st || (lose && !sure)}
+            onClick={run('delete', async () => {
+              await api('DELETE', `/api/sessions/${s.id}`)
+              back(parent)
+            })}
+          >
+            {busy === 'delete' && <Spinner size={12} />} {t('Delete')}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 function SettingsModal({ s, onClose }: { s: Session; onClose: () => void }) {
   const [title, setTitle] = useState(s.title)
   const [model, setModel] = useState(s.model || '')
   const caps = timeline(s.id).caps.value
-  const models = caps.models?.length ? caps.models : agentCaps.value[s.agent]?.models || []
+  const models = (caps.models?.length ? caps.models : agentCaps.value[s.agent]?.models || []).filter((m) => m.id !== 'default')
+  // The one in use stays a choice, even when the agent names it differently.
+  if (s.model && !models.some((m) => m.id === s.model)) models.push({ id: s.model, label: s.model })
+  // A model id to type in (one the agent didn't offer).
+  const [other, setOther] = useState(false)
   const save = async () => {
     try {
       await api('PATCH', `/api/sessions/${s.id}`, { title, model: model === s.model ? undefined : model })
@@ -143,14 +263,26 @@ function SettingsModal({ s, onClose }: { s: Session; onClose: () => void }) {
       </label>
       <label class="field">
         <span class="field-l">{t('Model')}</span>
-        <input class="input" list="model-list" value={model} placeholder={t('default')} onInput={(e) => setModel((e.target as HTMLInputElement).value)} />
-        <datalist id="model-list">
+        <select
+          class="select"
+          value={other ? '\u0000other' : model}
+          onChange={(e) => {
+            const v = (e.target as HTMLSelectElement).value
+            setOther(v === '\u0000other')
+            if (v !== '\u0000other') setModel(v)
+          }}
+        >
+          <option value="">{t('Default')}</option>
           {models.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.label}
+              {m.label || m.id}
             </option>
           ))}
-        </datalist>
+          <option value={'\u0000other'}>{t('Other…')}</option>
+        </select>
+        {other && (
+          <input class="input mono" value={model} placeholder={t('Model id, e.g. claude-opus-5-5')} onInput={(e) => setModel((e.target as HTMLInputElement).value)} />
+        )}
         <span class="field-h">{t('Takes effect on the next message.')}</span>
       </label>
       <div class="kv">
@@ -168,10 +300,12 @@ function SettingsModal({ s, onClose }: { s: Session; onClose: () => void }) {
             <span class="mono small">{s.agentRef}</span>
           </>
         )}
-        {!!s.costUsd && (
+        {!!s.costUsd && (!s.owner || s.owner === me.value?.id) && (
           <>
-            <span>{t('Cost')}</span>
-            <span>{money(s.costUsd)}</span>
+            <span>{t('Cost estimate')}</span>
+            <span>
+              {money(s.costUsd)} <span class="dim small">{t('at API prices; not billed on a subscription')}</span>
+            </span>
           </>
         )}
       </div>
@@ -194,6 +328,7 @@ export function SessionView({ id }: { id: string }) {
   const visible = useVisible()
   const [settings, setSettings] = useState(false)
   const [cont, setCont] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     subscribe(id)
@@ -236,18 +371,7 @@ export function SessionView({ id }: { id: string }) {
   }
   // Home conversations that Collie tells about this session.
   const watchers = sessions.value.filter((h) => h.projectId === homeProject.value?.id && h.watching?.includes(id))
-  const del = async () => {
-    const wt = s.worktree ? '\n\n' + t('Its worktree checkout will be removed (the branch is kept).') : ''
-    if (!confirm(t('Delete “{title}”?', { title: s.title }) + wt)) return
-    // Where Back leads, found while the session is still known.
-    const parent = parentOf(route.value)
-    try {
-      await api('DELETE', `/api/sessions/${id}`)
-      back(parent)
-    } catch (e) {
-      toastError(e)
-    }
-  }
+  const del = () => setDeleting(true)
 
   return (
     <div class="session">
@@ -363,14 +487,14 @@ export function SessionView({ id }: { id: string }) {
           )}
           {own && (
             <TabLink href={`#/s/${id}/ports`} on={tab === 'ports'}>
-              <IGlobe size={14} /> {t('Ports')}
+              <IGlobe size={14} /> {t('Preview')}
             </TabLink>
           )}
         </div>
         <span class="grow" />
         {modeLabel && tab !== 'chat' && <span class="dim small tab-note">{modeLabel}</span>}
         {/* the composer shows it in the chat */}
-        {tab !== 'chat' && <SessionMeter s={s} />}
+        {tab !== 'chat' && <SessionMeter s={s} compact />}
       </nav>
       {project?.runtime === 'container' && (own || killAll) && <PendingBanner p={project} user={s.owner} />}
       {tab === 'chat' && (
@@ -403,6 +527,7 @@ export function SessionView({ id }: { id: string }) {
       {tab === 'term' && !own && <p class="pad dim">{t('Only {name} can open terminals in this session.', { name: userName(s.owner) })}</p>}
       {settings && own && <SettingsModal s={s} onClose={() => setSettings(false)} />}
       {cont && !own && <ContinueModal s={s} project={project} onClose={() => setCont(false)} />}
+      {deleting && own && <DeleteModal s={s} onClose={() => setDeleting(false)} />}
     </div>
   )
 }

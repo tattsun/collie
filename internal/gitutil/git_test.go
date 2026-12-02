@@ -73,6 +73,12 @@ func TestWorktreeDiffAgainstBase(t *testing.T) {
 	if len(ch.Commits) != 1 || !strings.Contains(ch.Commits[0], "add b") {
 		t.Fatalf("commits = %v", ch.Commits)
 	}
+	if ch.Unpushed != 1 { // no remote at all
+		t.Fatalf("unpushed = %d", ch.Unpushed)
+	}
+	if ch, _ := Diff(wt, DiffOpts{}); ch.Unpushed != 0 {
+		t.Fatalf("unpushed without a base = %d", ch.Unpushed)
+	}
 	if err := RemoveWorktree(repo, wt); err != nil {
 		t.Fatal(err)
 	}

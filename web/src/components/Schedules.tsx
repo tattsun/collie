@@ -8,7 +8,7 @@ import { t, ts } from '../i18n'
 import { IBack, IBranch, IChevron, IClock, IEdit, IHome, IPause, IPlay, IPlus, ITrash, Spinner } from './icons'
 import { AgentBadge, Segmented, StatusDot, Toggle } from './ui'
 import { projectGroups } from './NewSession'
-import { modelOptions } from './SessionPrefs'
+import { effortLabel, modelOptions } from './SessionPrefs'
 
 /** Schedules: #/schedules (list), #/schedules/new, #/schedules/<id>. */
 export function SchedulesPage({ id }: { id?: string }) {
@@ -219,7 +219,7 @@ function ScheduleDetail({ id }: { id: string }) {
               <AgentBadge agent={s.agent} small />
               <span class="chip">{shortMode(s.mode)}</span>
               {s.model && <span class="chip">{s.model}</span>}
-              {s.effort && <span class="chip">{s.effort}</span>}
+              {s.effort && <span class="chip">{s.effort === 'default' ? t("Agent's default") : effortLabel(s.effort)}</span>}
               {s.worktree && (
                 <span class="chip">
                   <IBranch size={11} /> {t('worktree')}
@@ -287,7 +287,8 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
   const [mode, setMode] = useState(sc?.mode || '')
   const [model, setModel] = useState(sc?.model || '')
   const [effort, setEffort] = useState(sc?.effort || '')
-  const [worktree, setWorktree] = useState(!!sc?.worktree)
+  // New schedules work in a copy of their own, as new sessions do.
+  const [worktree, setWorktree] = useState(sc ? !!sc.worktree : true)
   const [shared, setShared] = useState(sc ? !!sc.shared : true)
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState<{ times?: number[]; error?: string }>({})
@@ -522,13 +523,13 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
             </select>
           </label>
           <label class="field">
-            <span class="field-l">{t('Effort')}</span>
+            <span class="field-l">{t('How long it thinks')}</span>
             <select class="select" value={effort} onChange={(e) => setEffort((e.target as HTMLSelectElement).value)}>
-              <option value="">{yours(mine.effort)}</option>
+              <option value="">{yours(mine.effort && effortLabel(mine.effort))}</option>
               <option value="default">{t("Agent's default")}</option>
               {(efforts.value[agent] || []).map((x) => (
                 <option key={x} value={x}>
-                  {x}
+                  {effortLabel(x)}
                 </option>
               ))}
             </select>
@@ -544,8 +545,8 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
           checked={worktree && !!project?.git}
           disabled={!project?.git}
           onChange={setWorktree}
-          label={t('Isolated worktree')}
-          hint={project?.git ? t('Each run works on a new branch in its own checkout.') : t('Requires a git repository.')}
+          label={t('Work in a copy of its own (doesn’t collide with other sessions)')}
+          hint={project?.git ? t('Each run works on a new branch in a copy of its own.') : t('Requires a git repository.')}
         />
       </div>
       {project?.ownerGroup && (

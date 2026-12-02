@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -293,6 +294,9 @@ type Changes struct {
 	Commits []string     `json:"commits,omitempty"`
 	// MoreCommits: there were more commits than Commits lists.
 	MoreCommits bool `json:"moreCommits,omitempty"`
+	// Unpushed counts the commits since Base (up to HEAD) that are on no
+	// remote.
+	Unpushed int `json:"unpushed,omitempty"`
 	// Base is the commit compared with (NullCommit: none, the empty
 	// tree), To the commit compared to ("": the working tree).
 	Base string `json:"base,omitempty"`
@@ -620,6 +624,17 @@ func Diff(dir string, o DiffOpts) (*Changes, error) {
 		}
 		if len(res.Commits) > maxCommits {
 			res.Commits, res.MoreCommits = res.Commits[:maxCommits], true
+		}
+		// Since a base, up to HEAD: how many of those commits are on no
+		// remote (not pushed anywhere).
+		if to == "" && len(res.Commits) > 0 {
+			args := []string{"rev-list", "--count", "HEAD"}
+			if logFrom != "" {
+				args[2] = logFrom + "..HEAD"
+			}
+			if out, err := g.run(c, dir, append(args, "--not", "--remotes")...); err == nil {
+				res.Unpushed, _ = strconv.Atoi(strings.TrimSpace(out))
+			}
 		}
 	}
 	return res, nil

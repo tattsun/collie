@@ -16,6 +16,9 @@ type Upstream struct {
 	check func(port int) error // nil: any port may be asked for
 	stop  func()
 	tr    *http.Transport // HTTP/1.1 to the servers, over dial
+
+	tmu    sync.Mutex
+	titles map[int]titleEntry // see Title
 }
 
 func newUpstream(dial func(context.Context, int) (net.Conn, error), ports func(context.Context) ([]Port, error), stop func()) *Upstream {

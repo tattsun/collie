@@ -169,6 +169,9 @@ type Settings struct {
 	// ArchiveDays: archived sessions are deleted this many days after
 	// their last activity (0: never).
 	ArchiveDays int `json:"archiveDays,omitempty"`
+	// MaxContainers is how many project containers one person may have
+	// running at once, their Home's aside (0: no limit).
+	MaxContainers int `json:"maxContainers,omitempty"`
 }
 
 // DefaultKeepScheduleRuns is Settings.KeepScheduleRuns's default.

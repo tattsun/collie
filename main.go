@@ -128,7 +128,7 @@ func main() {
 	claudeBin := flag.String("claude", env("COLLIE_CLAUDE", "claude"), "Claude Code executable")
 	codexBin := flag.String("codex", env("COLLIE_CODEX", "codex"), "Codex executable")
 	podmanBin := flag.String("podman", env("COLLIE_PODMAN", "podman"), "Podman executable (for isolated projects)")
-	ctrMemory := flag.String("container-memory", env("COLLIE_CONTAINER_MEMORY", "4g"), "default memory limit per project container")
+	ctrMemory := flag.String("container-memory", env("COLLIE_CONTAINER_MEMORY", defaultMemory(hostMemory())), "default memory limit per project container (default: half of the server's memory beyond 2 GB, from 2 to 6 GB)")
 	ctrCPUs := flag.String("container-cpus", env("COLLIE_CONTAINER_CPUS", defaultCPUs()), "default CPU limit per project container")
 	ctrPids := flag.Int("container-pids", 4096, "default process limit per project container")
 	_ = flag.Int("trusted-proxy-uid", 0, "deprecated and ignored: Tailscale identity no longer signs anyone in")
@@ -254,7 +254,9 @@ func main() {
 		Repo: updateRepo(*repo), DataDir: *dataDir, Current: version.Version, Keys: update.Keys(), Podman: podman,
 		// What a restart would interrupt: agents at work (or asking something
 		// in the last day) and terminals in use in the last half hour.
-		Busy: func() int { return mgr.BusySessions(24*time.Hour) + terms.Active(30*time.Minute) },
+		Busy: func() int {
+			return mgr.BusySessions(24*time.Hour) + terms.Active(30*time.Minute) + mgr.PreviewsInUse(10*time.Minute)
+		},
 	})
 	// COLLIE_GITHUB_URL / COLLIE_GITHUB_API_URL: a stand-in GitHub, for testing.
 	gh := github.New(github.Config{DataDir: *dataDir, UserDir: sb.UserDir, Publish: sb.PublishGitHub,
@@ -265,6 +267,23 @@ func main() {
 	disk := &ops.DiskWatch{Paths: []string{*dataDir, absRoot, sandbox.StoragePath()}}
 	disk.Check()
 	mgr.DiskFull = disk.FullErr
+	// /healthz: what must work for Collie to do its job. (Other parts, such
+	// as a firewall self-check, add theirs with ops.RegisterCheck.)
+	ops.RegisterCheck("disk", func(context.Context) error { return disk.FullErr() })
+	ops.RegisterCheck("data", func(context.Context) error {
+		if err := st.SaveError(); err != nil {
+			return err
+		}
+		f, err := os.CreateTemp(*dataDir, ".healthz-*")
+		if err != nil {
+			return err
+		}
+		f.Close()
+		return os.Remove(f.Name())
+	})
+	if sb.Available() {
+		ops.RegisterCheck("podman", sb.Ping)
+	}
 	go func() {
 		for {
 			time.Sleep(time.Minute)
@@ -414,6 +433,10 @@ func main() {
 	if err := update.MarkRunning(*dataDir, version.Version); err != nil {
 		log.Printf("update marker: %v", err)
 	}
+	// Says so if the previous run didn't end with a clean shutdown.
+	if err := ops.MarkStarted(*dataDir, version.Version); err != nil {
+		log.Printf("run marker: %v", err)
+	}
 	upd.Start()
 	go func() {
 		sb.PruneImages()
@@ -433,6 +456,7 @@ func main() {
 	terms.CloseAll()
 	mgr.Shutdown()
 	users.Flush()
+	ops.MarkStopped(*dataDir)
 }
 
 // accessSetup makes the Cloudflare Access check from the flags (nil when
@@ -747,6 +771,37 @@ func loadToken(path string) (string, error) {
 	}
 	t := hex.EncodeToString(b[:])
 	return t, fsutil.WriteFile(path, []byte(t+"\n"), 0o600)
+}
+
+// hostMemory is the server's memory in bytes (0 if unknown).
+func hostMemory() int64 {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if rest, ok := strings.CutPrefix(l, "MemTotal:"); ok {
+			f := strings.Fields(rest)
+			if len(f) > 0 {
+				kb, _ := strconv.ParseInt(f[0], 10, 64)
+				return kb << 10
+			}
+		}
+	}
+	return 0
+}
+
+// defaultMemory is a project container's memory limit unless set: half of
+// what the server has beyond 2 GB for itself, from 2 to 6 GB (4 GB when
+// the server's memory is unknown). A server's other limit, on everything
+// Collie's user runs together, comes from setup-host.sh.
+func defaultMemory(total int64) string {
+	const gib = 1 << 30
+	if total <= 0 {
+		return "4g"
+	}
+	m := min(max((total-2*gib)/2, 2*gib), 6*gib)
+	return fmt.Sprintf("%dm", m>>20/512*512)
 }
 
 // defaultCPUs gives each project container half the machine (at least 1).

@@ -62,10 +62,14 @@ export interface UpdateStatus {
   auto: boolean
   checkedAt?: number
   checkError?: string
-  phase?: '' | 'downloading' | 'preparing' | 'waiting' | 'restarting'
+  phase?: '' | 'downloading' | 'preparing' | 'waiting' | 'scheduled' | 'restarting'
+  /** The update in progress: now, later (announced) or quiet; '' automatic. */
+  when?: '' | 'now' | 'later' | 'quiet'
+  /** scheduled: when Collie restarts (ms). */
+  restartAt?: number
   error?: string
   busy: number
-  last?: { from: string; to: string; ok: boolean; error?: string; at: number }
+  last?: { from: string; to: string; ok: boolean; error?: string; at: number; rollback?: boolean }
 }
 
 export interface SandboxStatus {
@@ -491,4 +495,6 @@ export interface OpsStatus {
   diskFull: boolean
   alerts?: OpsEvent[]
   disks?: DiskUsage[]
+  /** A coming restart for an update, shown to everyone. */
+  restart?: { phase: 'scheduled' | 'restarting'; at?: number; version?: string }
 }

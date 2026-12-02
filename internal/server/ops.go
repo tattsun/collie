@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/session"
+	"github.com/tattsun/collie/internal/update"
 )
 
 // What admins hear about the server (package ops): alerts show as a
@@ -136,11 +138,66 @@ func (s *Server) pushTo(u auth.User, msg push.Message, payload func(lang string)
 	}
 }
 
+// restartInfo is what everyone is told of a coming restart for an
+// update: its phase (scheduled: at a set time; restarting: now) and, when
+// scheduled, the time (nil: none coming).
+func (s *Server) restartInfo() map[string]any {
+	up := s.opt.Updater
+	if up == nil {
+		return nil
+	}
+	st := up.Status()
+	switch st.Phase {
+	case update.PhaseScheduled:
+		return map[string]any{"phase": st.Phase, "at": st.RestartAt, "version": st.Latest}
+	case update.PhaseRestarting:
+		return map[string]any{"phase": st.Phase, "version": st.Latest}
+	}
+	return nil
+}
+
+// announceRestart tells everyone, on open pages and with a push, when
+// Collie restarts for an update an admin scheduled; and shows them the
+// restart itself.
+func (s *Server) announceRestart() {
+	info := s.restartInfo()
+	key := ""
+	if info != nil {
+		key = fmt.Sprint(info["phase"], info["at"])
+	}
+	s.restartMu.Lock()
+	changed := key != s.restartSeen
+	s.restartSeen = key
+	s.restartMu.Unlock()
+	if !changed {
+		return
+	}
+	s.pushAlerts()
+	if info == nil || info["phase"] != update.PhaseScheduled {
+		return
+	}
+	at, _ := info["at"].(int64)
+	mins := max(1, int((time.Until(time.UnixMilli(at))+30*time.Second)/time.Minute))
+	ops.Emit(ops.Event{Kind: "update.scheduled", Attrs: map[string]any{"at": at, "version": info["version"]},
+		Text: fmt.Sprintf("Collie restarts for an update in %d minutes", mins)})
+	for _, u := range s.users.Users() {
+		if u.Disabled {
+			continue
+		}
+		s.pushTo(u, push.Message{TTL: 10 * time.Minute, Urgency: "high", Topic: "collie-restart"}, func(lang string) []byte {
+			return mustJSON(pushPayload{Status: "system", Kind: "update.scheduled", N: mins, Lang: lang})
+		})
+	}
+}
+
 // opsStatus is the server's state a user's page shows: for admins the
 // alerts and the disks, for everyone whether the disk is too full to
-// start anything.
+// start anything and a coming restart.
 func (s *Server) opsStatus(admin bool) map[string]any {
 	out := map[string]any{"diskFull": s.opt.Disk.FullErr() != nil}
+	if r := s.restartInfo(); r != nil {
+		out["restart"] = r
+	}
 	if admin {
 		out["alerts"] = s.alerts.current()
 		if s.opt.Disk != nil {
@@ -234,7 +291,7 @@ func (s *Server) deleteLeftover(w http.ResponseWriter, r *http.Request) {
 func (s *Server) settingsView() map[string]any {
 	st := s.m.Store().Settings()
 	return map[string]any{"keepScheduleRuns": st.ScheduleRunsKept(), "archiveDays": st.ArchiveDays,
-		"defaultKeepScheduleRuns": model.DefaultKeepScheduleRuns}
+		"defaultKeepScheduleRuns": model.DefaultKeepScheduleRuns, "maxContainers": st.MaxContainers}
 }
 
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -255,6 +312,8 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		// KeepScheduleRuns: how many runs keep their sessions (0: all).
 		KeepScheduleRuns *int `json:"keepScheduleRuns"`
 		ArchiveDays      *int `json:"archiveDays"` // 0: never
+		// MaxContainers: running project containers per person (0: no limit).
+		MaxContainers *int `json:"maxContainers"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
@@ -268,6 +327,10 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "give a number of days between 1 and 3650, or 0 for never")
 		return
 	}
+	if req.MaxContainers != nil && (*req.MaxContainers < 0 || *req.MaxContainers > 100) {
+		httpError(w, http.StatusBadRequest, "allow between 1 and 100 containers per person, or 0 for no limit")
+		return
+	}
 	before := s.m.Store().Settings()
 	after := s.m.Store().UpdateSettings(func(x *model.Settings) {
 		if req.KeepScheduleRuns != nil {
@@ -279,11 +342,14 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		if req.ArchiveDays != nil {
 			x.ArchiveDays = *req.ArchiveDays
 		}
+		if req.MaxContainers != nil {
+			x.MaxContainers = *req.MaxContainers
+		}
 	})
 	if after != before {
 		ops.Emit(ops.Event{Kind: "settings.changed", Actor: current(r).ID,
-			Attrs: map[string]any{"keepScheduleRuns": after.ScheduleRunsKept(), "archiveDays": after.ArchiveDays},
-			Text:  "Changed the clean-up settings"})
+			Attrs: map[string]any{"keepScheduleRuns": after.ScheduleRunsKept(), "archiveDays": after.ArchiveDays, "maxContainers": after.MaxContainers},
+			Text:  "Changed the server settings"})
 	}
 	writeJSON(w, s.settingsView())
 }

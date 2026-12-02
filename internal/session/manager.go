@@ -60,6 +60,12 @@ type Manager struct {
 	ctrMu      sync.Mutex
 	ctrActive  map[string]time.Time // "project/user" containers started by this process
 	ctrEnsured map[string]time.Time // ...and when an agent or terminal last started one
+	// previewUsed is when someone last used a preview of a container's (or
+	// host-run project's) servers, by "project/user".
+	previewUsed map[string]time.Time
+	// oomSeen is the OOM kill count last reported per container (it
+	// starts at 0 with each container this process starts).
+	oomSeen map[string]int64
 	// Sessions Collie's last restart cut off, to be told (ReportRestart).
 	restartMu sync.Mutex
 	restarted []string
@@ -197,6 +203,41 @@ func (m *Manager) migrateUnread() {
 	}
 }
 
+// mayStart says why the user's container for the project may not start
+// now, if it isn't running: the disk is full, or they have as many running
+// as an admin allows (MaxContainers).
+func (m *Manager) mayStart(p model.Project, uid string) error {
+	full := m.diskFull()
+	limit := m.st.Settings().MaxContainers
+	if p.Home {
+		limit = 0
+	}
+	if (full == nil && limit <= 0) || m.sb.Running(p.ID, uid) {
+		return nil
+	}
+	if full != nil {
+		return full
+	}
+	n := 0
+	for _, c := range m.sb.List() {
+		if !c.Running || c.UserID != uid || c.ProjectID == p.ID {
+			continue
+		}
+		if cp, ok := m.st.Project(c.ProjectID); ok && cp.Home {
+			continue
+		}
+		n++
+	}
+	if n >= limit {
+		idle := ""
+		if m.cfg.IdleTimeout > 0 {
+			idle = fmt.Sprintf(", or wait: containers stop by themselves after %d minutes without use", int(m.cfg.IdleTimeout.Minutes()))
+		}
+		return fmt.Errorf("you already have %d project containers running, the most an admin allows per person. Stop one first (Project → Settings → Stop mine)%s", n, idle)
+	}
+	return nil
+}
+
 func (m *Manager) diskFull() error {
 	if m.DiskFull == nil {
 		return nil
@@ -250,7 +291,7 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 	if err := folderThere(p); err != nil {
 		return err
 	}
-	if err := m.diskFull(); err != nil && !m.sb.Running(p.ID, uid) {
+	if err := m.mayStart(p, uid); err != nil {
 		return err
 	}
 	var onBuild func()
@@ -1113,19 +1154,34 @@ func (m *Manager) Shutdown() {
 }
 
 // BusySessions counts the sessions a restart would interrupt: agents that
-// are starting or working, and those waiting for an answer — unless the
+// are starting or working, those with work running in the background (a
+// dev server, a build), and those waiting for an answer — unless the
 // question has gone unanswered for longer than staleWaiting.
 func (m *Manager) BusySessions(staleWaiting time.Duration) int {
 	cutoff := model.NowMs() - staleWaiting.Milliseconds()
 	n := 0
 	for _, s := range m.st.Sessions() {
-		switch s.Status {
-		case model.StatusStarting, model.StatusRunning:
+		switch {
+		case s.Status == model.StatusStarting, s.Status == model.StatusRunning:
 			n++
-		case model.StatusWaiting:
-			if s.UpdatedAt >= cutoff {
-				n++
-			}
+		case s.Status == model.StatusWaiting && s.UpdatedAt >= cutoff:
+			n++
+		case len(s.Tasks) > 0 && s.Status != model.StatusStopped && s.Status != model.StatusError:
+			n++ // background work dies with the agent process
+		}
+	}
+	return n
+}
+
+// PreviewsInUse counts the containers (and host-run sessions' owners)
+// whose dev servers someone had open in a preview within the last d.
+func (m *Manager) PreviewsInUse(d time.Duration) int {
+	m.ctrMu.Lock()
+	defer m.ctrMu.Unlock()
+	n := 0
+	for _, at := range m.previewUsed {
+		if time.Since(at) < d {
+			n++
 		}
 	}
 	return n
@@ -1135,7 +1191,11 @@ func (m *Manager) BusySessions(staleWaiting time.Duration) int {
 func (m *Manager) reaper() {
 	t := time.NewTicker(time.Minute)
 	var swept time.Time
+	tick := 0
 	for range t.C {
+		if tick++; tick%2 == 0 {
+			m.checkOOM()
+		}
 		if time.Since(swept) > time.Hour {
 			m.sweepAttachments()
 			m.cleanMu.Lock()

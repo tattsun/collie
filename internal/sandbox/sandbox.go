@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/egress"
+	"github.com/tattsun/collie/internal/ops"
 )
 
 //go:embed image
@@ -262,7 +263,9 @@ func (m *Manager) Build(refresh bool) error {
 		m.building = false
 		if err != nil {
 			m.buildErr = err.Error()
-			log.Printf("agent image build failed: %v", err)
+			ops.Emit(ops.Event{Kind: "image.build_failed", Level: ops.Error, Alert: true,
+				Attrs: map[string]any{"image": m.tag, "error": clipErr(err)},
+				Text:  "Building Collie's agent image failed (Admin → Containers shows the log): " + clipErr(err)})
 		}
 		close(done)
 		m.mu.Unlock()
@@ -272,6 +275,15 @@ func (m *Manager) Build(refresh bool) error {
 		}
 	})
 	return nil
+}
+
+// clipErr is an error's first line, at most 300 characters.
+func clipErr(err error) string {
+	msg, _, _ := strings.Cut(strings.TrimSpace(err.Error()), "\n")
+	if r := []rune(msg); len(r) > 300 {
+		msg = string(r[:299]) + "…"
+	}
+	return msg
 }
 
 // background runs fn in a goroutine that Wait waits for.

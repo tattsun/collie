@@ -99,6 +99,9 @@ type Server struct {
 	hostFilter  preview.Filter // which servers on this machine host-run previews reach
 	formTargets string         // where forms may go besides Collie (CSP form-action)
 	alerts      alerts         // for admins' banner (ops.go)
+	health      health         // /healthz (health.go)
+	restartMu   sync.Mutex
+	restartSeen string // the restart everyone was last told about (ops.go)
 
 	// cmTimer: a claudeMissing refresh is due (see claudeMissingSoon).
 	cmMu    sync.Mutex
@@ -176,6 +179,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 	go m.EnforceAccess() // what was lost while Collie wasn't running
 	s.watchOps()
 	s.watchDisk()
+	go s.watchHealth()
 	s.routes()
 	go func() {
 		for range time.Tick(5 * time.Minute) {
@@ -764,6 +768,7 @@ func (s *Server) pushUpdate() {
 			c.Enqueue(msg)
 		}
 	})
+	s.announceRestart()
 }
 
 // stateForID is used when re-sending state after users/groups changed;
@@ -924,6 +929,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) routes() {
 	mx := s.mux
+	mx.HandleFunc("GET /healthz", s.healthz)
 	mx.HandleFunc("GET /api/state", s.state)
 	mx.HandleFunc("GET /api/ws", s.ws)
 	s.authRoutes()

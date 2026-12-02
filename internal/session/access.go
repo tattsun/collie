@@ -306,9 +306,19 @@ var errNotOwner = fmt.Errorf("%w: only the session's owner can open its servers"
 // (a preview in use), so it isn't stopped as idle.
 func (m *Manager) TouchContainer(projectID, uid string) {
 	k := projectID + "/" + uid
+	now := time.Now()
 	m.ctrMu.Lock()
 	if _, ok := m.ctrActive[k]; ok {
-		m.ctrActive[k] = time.Now()
+		m.ctrActive[k] = now
 	}
+	if m.previewUsed == nil {
+		m.previewUsed = map[string]time.Time{}
+	}
+	for key, at := range m.previewUsed {
+		if now.Sub(at) > time.Hour {
+			delete(m.previewUsed, key)
+		}
+	}
+	m.previewUsed[k] = now
 	m.ctrMu.Unlock()
 }

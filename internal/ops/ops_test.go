@@ -61,3 +61,21 @@ func TestChecks(t *testing.T) {
 		t.Fatalf("failures %v", fails)
 	}
 }
+
+func TestRunMarker(t *testing.T) {
+	dir := t.TempDir()
+	b := NewBus()
+	b.SetLog(nil)
+	var kinds []string
+	b.Subscribe(func(e Event) { kinds = append(kinds, e.Kind) })
+	if err := markStarted(dir, "1.0.0", "boot-a", b); err != nil {
+		t.Fatal(err)
+	}
+	MarkStopped(dir)
+	_ = markStarted(dir, "1.0.0", "boot-a", b) // after a clean stop: nothing to say
+	_ = markStarted(dir, "1.0.0", "boot-a", b) // not stopped: crashed
+	_ = markStarted(dir, "1.0.0", "boot-b", b) // the machine went down under it
+	if strings.Join(kinds, ",") != "collie.crashed,collie.unclean_reboot" {
+		t.Fatalf("events %v", kinds)
+	}
+}

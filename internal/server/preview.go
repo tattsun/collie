@@ -336,6 +336,8 @@ func (s *Server) previewTarget(uid, sid string) (preview.Target, error) {
 		pid, owner := p.ID, sess.Owner
 		t.Touch = func() { s.m.TouchContainer(pid, owner) }
 	} else {
+		pid, owner := p.ID, sess.Owner
+		t.Touch = func() { s.m.TouchContainer(pid, owner) } // (no container: counts the preview as in use)
 		// On the host every user's agents of every host-run project run
 		// as the same user: a session reaches only the servers working in
 		// its own folder, checked again for every connection.

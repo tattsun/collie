@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"sort"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/update"
@@ -1127,11 +1129,28 @@ func (s *Server) updateApply(w http.ResponseWriter, r *http.Request) {
 	if up == nil {
 		return
 	}
-	if err := up.Apply(false); err != nil {
+	var req struct {
+		// When: now, later (announced to everyone, a few minutes ahead)
+		// or quiet (once nothing is busy); "" is now.
+		When string `json:"when"`
+	}
+	if r.ContentLength != 0 {
+		if err := decode(r, &req); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+	}
+	if req.When == "" {
+		req.When = update.WhenNow
+	}
+	if err := up.ApplyWhen(req.When); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, up.Status())
+	st := up.Status()
+	ops.Emit(ops.Event{Kind: "update.started", Actor: current(r).ID, Attrs: map[string]any{"to": st.Latest, "when": req.When},
+		Text: fmt.Sprintf("Started the update to %s (%s)", st.Latest, req.When)})
+	writeJSON(w, st)
 }
 
 func (s *Server) updateCancel(w http.ResponseWriter, r *http.Request) {

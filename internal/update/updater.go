@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/fsutil"
+	"github.com/tattsun/collie/internal/ops"
 )
 
 const (
@@ -43,8 +44,16 @@ func AssetName() string { return "collie-linux-" + runtime.GOARCH }
 const (
 	PhaseDownloading = "downloading"
 	PhasePreparing   = "preparing"  // building the new version's agent image
-	PhaseWaiting     = "waiting"    // automatic: waiting until nothing is running
+	PhaseWaiting     = "waiting"    // waiting until nothing is running
+	PhaseScheduled   = "scheduled"  // announced: restarts at Status.RestartAt
 	PhaseRestarting  = "restarting" // handed over to the apply step
+)
+
+// When an update an admin starts restarts Collie (ApplyWhen).
+const (
+	WhenNow   = "now"   // as soon as the new version is ready
+	WhenLater = "later" // Config.Notice after it is ready, announced to everyone
+	WhenQuiet = "quiet" // once nothing has been busy for Config.Quiet
 )
 
 type Config struct {
@@ -66,8 +75,11 @@ type Config struct {
 	Launch func(args []string) error // starts the apply step outside Collie's unit
 
 	Interval time.Duration // between checks (default 6h)
-	Quiet    time.Duration // automatic updates: how long nothing must be busy (default 10m)
-	Poll     time.Duration // automatic updates: how often to look (default 30s)
+	Quiet    time.Duration // how long nothing must be busy (default 10m)
+	Poll     time.Duration // how often to look (default 30s)
+	// Notice is how long before the restart everyone is told, for an
+	// update an admin starts "later" (default 5m).
+	Notice time.Duration
 }
 
 // Status is what admins see.
@@ -87,18 +99,23 @@ type Status struct {
 	CheckedAt  int64   `json:"checkedAt,omitempty"`
 	CheckError string  `json:"checkError,omitempty"`
 	Phase      string  `json:"phase,omitempty"`
+	When       string  `json:"when,omitempty"`      // the update in progress: WhenNow, WhenLater, WhenQuiet ("" automatic)
+	RestartAt  int64   `json:"restartAt,omitempty"` // PhaseScheduled: when Collie restarts (unix ms)
 	Error      string  `json:"error,omitempty"`
 	Busy       int     `json:"busy"`
 	Last       *Result `json:"last,omitempty"` // outcome of the last update
 }
 
-// Result is the outcome of an update, written by the apply step.
+// Result is the outcome of an update, written by the apply step (or of a
+// rollback by hand, `collie update --rollback`: then From is the version
+// rolled back from, and To the one now running).
 type Result struct {
-	From  string `json:"from"`
-	To    string `json:"to"`
-	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty"`
-	At    int64  `json:"at"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	OK       bool   `json:"ok"`
+	Error    string `json:"error,omitempty"`
+	At       int64  `json:"at"`
+	Rollback bool   `json:"rollback,omitempty"`
 }
 
 type settings struct {
@@ -119,7 +136,9 @@ type Updater struct {
 	err      string
 	last     *Result
 	cancel   context.CancelFunc
-	now      chan struct{} // skip the wait for a quiet moment
+	now      chan struct{} // skip the wait (for a quiet moment, or the announced time)
+	when     string        // of the update in progress ("" automatic)
+	at       time.Time     // PhaseScheduled: when it restarts
 
 	// OnChange is called when the status changes.
 	OnChange func()
@@ -134,6 +153,9 @@ func New(cfg Config) *Updater {
 	}
 	if cfg.Poll <= 0 {
 		cfg.Poll = 30 * time.Second
+	}
+	if cfg.Notice <= 0 {
+		cfg.Notice = 5 * time.Minute
 	}
 	if cfg.Exe == "" {
 		if exe, err := os.Executable(); err == nil {
@@ -222,6 +244,7 @@ func (u *Updater) watchResult(window, every time.Duration) {
 		}
 		u.mu.Unlock()
 		if fresh {
+			reportResult(*r)
 			u.changed()
 		}
 	}
@@ -251,9 +274,28 @@ func (u *Updater) maybeAuto() {
 }
 
 // failedLocked reports whether updating to tag was already tried and
-// rolled back (automatic updates do not try it again).
+// rolled back, or rolled back by hand (automatic updates do not try it
+// again).
 func (u *Updater) failedLocked(tag string) bool {
-	return u.last != nil && !u.last.OK && u.last.To == strings.TrimPrefix(tag, "v")
+	v := strings.TrimPrefix(tag, "v")
+	return u.last != nil && (!u.last.OK && u.last.To == v || u.last.Rollback && u.last.From == v)
+}
+
+// reportResult tells admins how the update that started this process
+// went (once it is known, see watchResult).
+func reportResult(r Result) {
+	attrs := map[string]any{"from": r.From, "to": r.To}
+	switch {
+	case r.Rollback:
+		ops.Emit(ops.Event{Kind: "update.rolled_back", Level: ops.Warn, Attrs: attrs,
+			Text: fmt.Sprintf("Collie was rolled back by hand from %s to %s", r.From, r.To)})
+	case r.OK:
+		ops.Emit(ops.Event{Kind: "update.done", Attrs: attrs, Text: fmt.Sprintf("Updated Collie from %s to %s", r.From, r.To)})
+	default:
+		attrs["error"] = r.Error
+		ops.Emit(ops.Event{Kind: "update.rolled_back", Level: ops.Error, Alert: true, Attrs: attrs,
+			Text: fmt.Sprintf("The update from %s to %s failed: %s", r.From, r.To, r.Error)})
+	}
 }
 
 func (u *Updater) Status() Status {
@@ -268,6 +310,12 @@ func (u *Updater) Status() Status {
 		CanApply: u.why == "", Why: u.why, DevBuild: !parseVersion(u.cfg.Current).release(),
 		Auto: u.set.Auto, CheckError: u.checkErr,
 		Phase: u.phase, Error: u.err, Busy: busy, Last: u.last,
+	}
+	if u.phase != "" {
+		st.When = u.when
+	}
+	if u.phase == PhaseScheduled && !u.at.IsZero() {
+		st.RestartAt = u.at.UnixMilli()
 	}
 	if !u.checked.IsZero() {
 		st.CheckedAt = u.checked.UnixMilli()
@@ -335,14 +383,32 @@ func (u *Updater) Cancel() {
 // agent image, then restart into it. With wait (automatic updates) the
 // restart waits until nothing has been busy for a while; otherwise it
 // happens as soon as the new version is ready. Calling Apply(false) while
-// an automatic update waits restarts right away.
+// an update waits restarts right away.
 func (u *Updater) Apply(wait bool) error {
+	if wait {
+		return u.apply("")
+	}
+	return u.apply(WhenNow)
+}
+
+// ApplyWhen is Apply for an update an admin starts: when says when it
+// restarts (WhenNow, WhenLater, WhenQuiet). Asked for WhenNow while an
+// update waits, it restarts right away.
+func (u *Updater) ApplyWhen(when string) error {
+	switch when {
+	case WhenNow, WhenLater, WhenQuiet:
+		return u.apply(when)
+	}
+	return fmt.Errorf("unknown time %q: now, later or quiet", when)
+}
+
+func (u *Updater) apply(when string) error {
 	u.mu.Lock()
 	switch {
 	case u.why != "":
 		u.mu.Unlock()
 		return errors.New(u.why)
-	case u.phase == PhaseWaiting && !wait:
+	case (u.phase == PhaseWaiting || u.phase == PhaseScheduled) && when == WhenNow:
 		select {
 		case u.now <- struct{}{}:
 		default:
@@ -359,20 +425,22 @@ func (u *Updater) Apply(wait bool) error {
 	rel := *u.latest
 	ctx, cancel := context.WithCancel(context.Background())
 	u.cancel, u.now = cancel, make(chan struct{}, 1)
-	u.phase, u.err = PhaseDownloading, ""
+	u.phase, u.err, u.when, u.at = PhaseDownloading, "", when, time.Time{}
 	u.mu.Unlock()
 	u.changed()
 
 	go func() {
-		err := u.run(ctx, rel, wait)
+		err := u.run(ctx, rel, when)
 		cancel()
 		u.mu.Lock()
 		u.cancel = nil
 		if err != nil {
-			u.phase = ""
+			u.phase, u.at = "", time.Time{}
 			if !errors.Is(err, context.Canceled) {
 				u.err = err.Error()
-				log.Printf("update to %s failed: %v", rel.Tag, err)
+				ops.Emit(ops.Event{Kind: "update.failed", Level: ops.Error, Alert: true,
+					Attrs: map[string]any{"from": u.cfg.Current, "to": strings.TrimPrefix(rel.Tag, "v"), "error": err.Error()},
+					Text:  fmt.Sprintf("The update to %s failed before Collie restarted: %v", rel.Tag, err)})
 			}
 		}
 		// On success the phase stays "restarting" until this process stops.
@@ -389,7 +457,7 @@ func (u *Updater) setPhase(p string) {
 	u.changed()
 }
 
-func (u *Updater) run(ctx context.Context, rel release, wait bool) error {
+func (u *Updater) run(ctx context.Context, rel release, when string) error {
 	to := strings.TrimPrefix(rel.Tag, "v")
 	staged, sum, err := u.download(ctx, rel)
 	if err != nil {
@@ -404,10 +472,24 @@ func (u *Updater) run(ctx context.Context, rel release, wait bool) error {
 			return err
 		}
 	}
-	if wait {
+	switch when {
+	case "", WhenQuiet:
 		u.setPhase(PhaseWaiting)
-		if err := u.waitQuiet(ctx); err != nil {
+		if err := u.waitQuiet(ctx, when == ""); err != nil {
 			return err
+		}
+	case WhenLater:
+		at := time.Now().Add(u.cfg.Notice)
+		u.mu.Lock()
+		u.phase, u.at = PhaseScheduled, at
+		now := u.now
+		u.mu.Unlock()
+		u.changed()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-now:
+		case <-time.After(time.Until(at)):
 		}
 	}
 	u.setPhase(PhaseRestarting)
@@ -533,17 +615,17 @@ func (u *Updater) prepareImage(ctx context.Context, bin string) error {
 }
 
 // waitQuiet returns once nothing has been busy for Config.Quiet, when an
-// admin says "update now", or with an error when automatic updates are
-// turned off meanwhile.
-func (u *Updater) waitQuiet(ctx context.Context) error {
+// admin says "update now", or, for an automatic update (auto), with an
+// error when automatic updates are turned off meanwhile.
+func (u *Updater) waitQuiet(ctx context.Context, auto bool) error {
 	var quietSince time.Time
 	t := time.NewTicker(u.cfg.Poll)
 	defer t.Stop()
 	for {
 		u.mu.Lock()
-		auto, now := u.set.Auto, u.now
+		on, now := u.set.Auto, u.now
 		u.mu.Unlock()
-		if !auto {
+		if auto && !on {
 			return context.Canceled
 		}
 		switch {

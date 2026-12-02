@@ -431,3 +431,82 @@ func TestResultWrittenAfterStartIsPickedUp(t *testing.T) {
 		t.Errorf("last = %+v", l)
 	}
 }
+
+// "In a few minutes": the restart is announced once the new version is
+// ready, and comes at the announced time (or earlier, with "now").
+func TestUpdateLaterAnnouncesTheRestart(t *testing.T) {
+	f := newFakeRelease(t, "v0.3.0")
+	launched := make(chan []string, 1)
+	u := newTestUpdater(t, f, func(args []string) error { launched <- args; return nil })
+	u.cfg.Notice = 300 * time.Millisecond
+	_ = u.Check(t.Context())
+	start := time.Now()
+	if err := u.ApplyWhen(WhenLater); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "scheduled", func() bool { return u.Status().Phase == PhaseScheduled })
+	st := u.Status()
+	if st.When != WhenLater || st.RestartAt < start.Add(250*time.Millisecond).UnixMilli() {
+		t.Fatalf("status %+v", st)
+	}
+	select {
+	case <-launched:
+		if time.Since(start) < 250*time.Millisecond {
+			t.Fatal("restarted before the announced time")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("never restarted")
+	}
+
+	// Called off before the time: no restart.
+	u2 := newTestUpdater(t, f, func([]string) error { t.Error("launched"); return nil })
+	u2.cfg.Notice = time.Hour
+	_ = u2.Check(t.Context())
+	_ = u2.ApplyWhen(WhenLater)
+	waitFor(t, "scheduled", func() bool { return u2.Status().Phase == PhaseScheduled })
+	u2.Cancel()
+	waitFor(t, "called off", func() bool { st := u2.Status(); return st.Phase == "" && st.Error == "" })
+
+	// "Now" while it waits.
+	u3 := newTestUpdater(t, f, func(args []string) error { launched <- args; return nil })
+	u3.cfg.Notice = time.Hour
+	_ = u3.Check(t.Context())
+	_ = u3.ApplyWhen(WhenLater)
+	waitFor(t, "scheduled", func() bool { return u3.Status().Phase == PhaseScheduled })
+	_ = u3.ApplyWhen(WhenNow)
+	select {
+	case <-launched:
+	case <-time.After(5 * time.Second):
+		t.Fatal("now did not restart")
+	}
+}
+
+// "When quiet" by hand waits like an automatic update, with automatic
+// updates off.
+func TestUpdateWhenQuietByHand(t *testing.T) {
+	f := newFakeRelease(t, "v0.3.0")
+	launched := make(chan []string, 1)
+	u := newTestUpdater(t, f, func(args []string) error { launched <- args; return nil })
+	var busy atomic.Int32
+	busy.Store(1)
+	u.cfg.Busy = func() int { return int(busy.Load()) }
+	_ = u.Check(t.Context())
+	if err := u.ApplyWhen(WhenQuiet); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "waiting", func() bool { return u.Status().Phase == PhaseWaiting })
+	select {
+	case <-launched:
+		t.Fatal("restarted while busy")
+	case <-time.After(150 * time.Millisecond):
+	}
+	busy.Store(0)
+	select {
+	case <-launched:
+	case <-time.After(5 * time.Second):
+		t.Fatal("not launched once quiet")
+	}
+	if err := u.ApplyWhen("tomorrow"); err == nil {
+		t.Fatal("accepted an unknown time")
+	}
+}

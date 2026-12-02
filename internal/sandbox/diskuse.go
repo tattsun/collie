@@ -128,3 +128,12 @@ func StoragePath() string {
 	}
 	return p
 }
+
+// Ping checks that Podman answers.
+func (m *Manager) Ping(ctx context.Context) error {
+	if !m.available {
+		return ErrUnavailable
+	}
+	_, err := m.podman(ctx, "version", "--format", "{{.Client.Version}}")
+	return err
+}

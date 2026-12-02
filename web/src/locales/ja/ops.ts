@@ -74,6 +74,39 @@ const ja: Record<string, string> = {
   'not a project (any more)': 'プロジェクトではありません',
   'Collie’s data of something deleted': '削除済みのものの Collie のデータ',
   'changed {time}': '{time}に変更',
+  'Collie stopped unexpectedly (it crashed or was killed) and has started again. Agents that were working stopped; `journalctl --user -u collie` shows why.':
+    'Collie が予期せず止まり（クラッシュまたは強制終了）、起動し直しました。作業中だったエージェントは止まっています。原因は `journalctl --user -u collie` で確認できます。',
+  'The server restarted without stopping Collie first (a crash, a power cut or a forced reboot). Agents that were working stopped.':
+    'Collie を止めないままサーバが再起動しました（クラッシュ、停電、強制的な再起動など）。作業中だったエージェントは止まっています。',
+  'Building the agent image {name} failed. Projects keep the image they run; Admin → Containers shows the log.':
+    'エージェント用イメージ {name} の作成に失敗しました。プロジェクトは今のイメージのまま動きます。ログは 管理 → コンテナ で確認できます。',
+  'The update to v{to} failed before Collie restarted: {error}': 'v{to} へのアップデートが、再起動の前に失敗しました: {error}',
+  'The update to v{to} failed and Collie went back to v{from}: {error}': 'v{to} へのアップデートに失敗し、v{from} に戻しました: {error}',
+  'A process in {user}’s container for {project} ran out of memory and was killed. If it keeps happening, raise the project’s memory limit or run fewer memory-hungry jobs at once.':
+    '{user} の {project} のコンテナで、メモリ不足のためプロセスが強制終了されました。繰り返すようなら、プロジェクトのメモリ上限を上げるか、メモリを多く使う処理を同時に動かさないようにしてください。',
+  'Health check “{check}” fails: {error}': 'ヘルスチェック「{check}」が失敗しています: {error}',
+  'Collie restarts for an update in {n} min. Running agents and terminals stop then; conversations resume with your next message.':
+    '{n} 分後に、アップデートのため Collie が再起動します。そのとき動いているエージェントとターミナルは止まります。会話は次のメッセージで再開できます。',
+  'Collie is restarting for an update. This page reloads by itself.': 'アップデートのため Collie を再起動しています。このページは自動で読み込み直します。',
+  'Running containers per person': '1 人が同時に動かせるコンテナ',
+  'No limit': '制限なし',
+  'Each project someone works in runs a container of theirs. Over the limit, starting another one asks them to stop one first; their Home doesn’t count. Idle containers stop by themselves after 30 minutes.':
+    'プロジェクトで作業すると、その人のコンテナがプロジェクトごとに動きます。上限を超えて開こうとすると、先にどれかを止めるよう案内します。Home は数えません。使われていないコンテナは 30 分で自動的に止まります。',
+  'Everyone was told; Collie restarts at the announced time': '全員に知らせました。予告した時刻に再起動します',
+  '{n} running session(s), terminal(s) or preview(s) will be interrupted (conversations resume with the next message). Restart now?':
+    '動いているセッション・ターミナル・プレビュー（{n} 件）が中断されます（会話は次のメッセージで再開できます）。今すぐ再起動しますか？',
+  'Collie restarts for a moment. Restart now?': 'Collie が少しの間再起動します。今すぐ再起動しますか？',
+  'Rolled back by hand from v{from} to v{to} · {time}': 'v{from} から v{to} に手動で戻しました · {time}',
+  'Collie restarts to update. {n} session(s), terminal(s) or preview(s) in use now would be interrupted (conversations resume with the next message). When?':
+    'アップデートのため Collie が再起動します。今使われているセッション・ターミナル・プレビュー（{n} 件）は中断されます（会話は次のメッセージで再開できます）。いつ再起動しますか？',
+  'Collie restarts to update. Nothing is in use right now. When?': 'アップデートのため Collie が再起動します。今は何も使われていません。いつ再起動しますか？',
+  'In 5 minutes, telling everyone': '5 分後（全員に予告）',
+  'When nothing is in use': '何も使われていないとき',
+  Now: '今すぐ',
+  'The new version is downloaded and prepared first. “In 5 minutes” then shows everyone a banner and sends a notification; “when nothing is in use” waits until no agent, terminal or preview has been in use for 10 minutes.':
+    'どれを選んでも、先に新しいバージョンをダウンロードして準備します。「5 分後」は、そのあと全員にバナーと通知で予告します。「何も使われていないとき」は、エージェント・ターミナル・プレビューが 10 分間使われていない状態になるまで待ちます。',
+  '{n} session(s), terminal(s) or preview(s) in use right now.': '今使われているセッション・ターミナル・プレビュー: {n} 件',
+  'Restarts at {time}.': '{time} に再起動します。',
 }
 
 export const patterns: [RegExp, string][] = [
@@ -89,6 +122,15 @@ export const patterns: [RegExp, string][] = [
   [/^that is not a leftover folder \(any more\): scan again$/, 'そのフォルダは削除対象ではありません。もう一度集計してください'],
   [/^keep between 1 and 1000 runs, or 0 for all of them$/, '残す数は 1〜1000 にするか、すべて残すなら 0 にしてください'],
   [/^give a number of days between 1 and 3650, or 0 for never$/, '日数は 1〜3650 にするか、削除しないなら 0 にしてください'],
+  [/^allow between 1 and 100 containers per person, or 0 for no limit$/, '1 人あたり 1〜100 にするか、制限しないなら 0 にしてください'],
+  [
+    /^you already have (\d+) project containers running, the most an admin allows per person\. Stop one first \(Project → Settings → Stop mine\), or wait: containers stop by themselves after (\d+) minutes without use$/,
+    'すでにプロジェクトのコンテナが $1 個動いていて、管理者が決めた 1 人あたりの上限です。先にどれかを止めてください（プロジェクト → 設定 → 自分の分を停止）。使われていないコンテナは $2 分で自動的に止まります。',
+  ],
+  [
+    /^you already have (\d+) project containers running, the most an admin allows per person\. Stop one first \(Project → Settings → Stop mine\)$/,
+    'すでにプロジェクトのコンテナが $1 個動いていて、管理者が決めた 1 人あたりの上限です。先にどれかを止めてください（プロジェクト → 設定 → 自分の分を停止）。',
+  ],
 ]
 
 export default ja

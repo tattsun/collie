@@ -38,6 +38,11 @@ type Claude struct {
 	sawCtx     bool      // a reply has reported the context size
 	planAt     time.Time // last get_usage request
 	noPlan     bool      // get_usage has no plan limits for this login
+	// limited: the latest rate_limit_event of this turn said the plan's
+	// usage limit was hit (rejected), until limitResets (unix ms; 0 if
+	// not known).
+	limited     bool
+	limitResets int64
 }
 
 type streamBlock struct {
@@ -424,7 +429,12 @@ func (c *Claude) onLine(line []byte) {
 	case "result":
 		c.onResult(o)
 	case "rate_limit_event":
-		if u, ok := claudeRateLimit(obj(o, "rate_limit_info"), model.NowMs()); ok {
+		info := obj(o, "rate_limit_info")
+		limited, resets := claudeRejected(info)
+		c.mu.Lock()
+		c.limited, c.limitResets = limited, resets
+		c.mu.Unlock()
+		if u, ok := claudeRateLimit(info, model.NowMs()); ok {
 			c.sink.Usage(u)
 		}
 	case "control_request":
@@ -686,6 +696,8 @@ func (c *Claude) onResult(o map[string]any) {
 	}
 	c.lastCost = total
 	c.busy = false
+	limited, limitResets := c.limited, c.limitResets
+	c.limited, c.limitResets = false, 0
 	clear(c.blocks)
 	clear(c.curMsg)
 	clear(c.byIdx)
@@ -709,6 +721,9 @@ func (c *Claude) onResult(o map[string]any) {
 		Turns:      int(num(o, "num_turns")),
 		IsError:    isErr,
 		Status:     sub,
+	}
+	if isErr {
+		res.Limit, res.ResetsAt = claudeUsageLimit(o, limited, limitResets)
 	}
 	it := &model.Item{ID: "res-" + model.NewID(), Kind: model.KindResult, TS: model.NowMs(), Done: true, Result: res}
 	note := ""

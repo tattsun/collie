@@ -103,7 +103,7 @@ func TestOthersSessionsAreViewOnly(t *testing.T) {
 	}
 	after, _ := m.st.Session("s")
 	if after.Title != before.Title || after.Mode != before.Mode || after.Model != before.Model || after.Archived || !after.Shared ||
-		!after.Unread || after.Status != model.StatusWaiting {
+		!after.UnreadFor("bob") || after.Status != model.StatusWaiting {
 		t.Errorf("the session changed: %+v", after)
 	}
 	r, _ := m.runtime("s")
@@ -126,7 +126,7 @@ func TestOthersSessionsAreViewOnly(t *testing.T) {
 		t.Error(err)
 	}
 	m.Seen(bob, "s")
-	if s, _ := m.st.Session("s"); s.Unread || s.Title != "renamed" {
+	if s, _ := m.st.Session("s"); s.UnreadFor("bob") || s.Title != "renamed" {
 		t.Errorf("bob's changes: %+v", s)
 	}
 	if err := m.Send(bob, "s", "go on", nil, nil); err != nil {

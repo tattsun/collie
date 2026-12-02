@@ -14,6 +14,7 @@ const TEXTS = {
     error: 'Stopped with an error',
     'aws-signin': 'AWS sign-in ended. Sign in again under Account → Agent accounts.',
     test: 'Test notification: this device gets notifications from Collie.',
+    limit: 'Hit your plan’s usage limit',
   },
   ja: {
     approval: '承認待ちです',
@@ -22,6 +23,7 @@ const TEXTS = {
     error: 'エラーで停止しました',
     'aws-signin': 'AWS のサインインが切れました。アカウント → エージェントのアカウント でサインインし直してください。',
     test: 'テスト通知です。この端末で Collie の通知を受け取れます。',
+    limit: 'プランの使用上限に達しました',
   },
 }
 
@@ -36,7 +38,8 @@ self.addEventListener('push', (e) => {
     /* not JSON: show the generic text */
   }
   const texts = TEXTS[d.lang] || TEXTS.en
-  const state = texts[d.status] || texts.done
+  // reason, if any, says more than status (an error that is the plan's usage limit).
+  const state = (d.reason && texts[d.reason]) || texts[d.status] || texts.done
   const title = d.status === 'test' ? 'Collie' : d.title || 'Collie'
   e.waitUntil(
     self.registration.showNotification(title, {

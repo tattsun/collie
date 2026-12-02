@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"mime"
 	"net"
 	"os"
@@ -109,6 +110,10 @@ type Manager struct {
 	// fails ("error"), to tell its owner on devices where Collie is closed
 	// (set by the server, which sends Web Push).
 	Notify func(s model.Session, event string)
+	// ProjectsChanged, if set, hears that a project was made, changed or
+	// removed (the server then works out claudeMissing again). It must not
+	// block.
+	ProjectsChanged func()
 }
 
 func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Manager {
@@ -123,6 +128,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	if cfg.HostOwner != "" {
 		m.AdoptOrphans(cfg.HostOwner)
 	}
+	m.migrateUnread()
 	// Nothing is running after a restart: sessions that were at work say
 	// why they stopped.
 	m.restarted = m.interruptedByRestart()
@@ -156,6 +162,22 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 }
 
 func (m *Manager) Sandbox() *sandbox.Manager { return m.sb }
+
+// migrateUnread turns the one read flag sessions had (Unread, for
+// everyone) into per-user read state: unread for all.
+func (m *Manager) migrateUnread() {
+	for _, s := range m.st.Sessions() {
+		if s.Unread {
+			m.st.UpdateSession(s.ID, func(x *model.Session) {
+				x.Unread = false
+				if x.UnreadAt == 0 {
+					x.UnreadAt = max(x.UpdatedAt, 1)
+					x.SeenBy = nil
+				}
+			})
+		}
+	}
+}
 
 // stopStaleContainers stops project containers left running by a previous
 // collie process: nothing in them is attached any more, and the next start
@@ -423,23 +445,49 @@ func (m *Manager) updateSession(sid string, fn func(*model.Session)) (model.Sess
 	return s, ok
 }
 
-func (m *Manager) setStatus(sid, status string) {
+func (m *Manager) setStatus(sid, status string) { m.setStatusOutcome(sid, status, turnFail{}) }
+
+// turnFail is how a turn that just ended failed (see turnFailure).
+type turnFail struct {
+	kind     string // "" (it didn't), "error" or "limit"
+	resetsAt int64
+}
+
+// setStatusOutcome is setStatus for the end of a turn, with how it ended.
+func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 	var prev string
 	s, ok := m.updateSession(sid, func(s *model.Session) {
 		prev = s.Status
 		s.Status = status
-		if status == model.StatusIdle && (prev == model.StatusRunning || prev == model.StatusWaiting) {
-			s.Unread = true
+		switch status {
+		case model.StatusIdle:
+			if prev == model.StatusRunning || prev == model.StatusWaiting {
+				markUnread(s)
+				s.UpdatedAt = model.NowMs()
+				s.Failed, s.ResetsAt = f.kind, f.resetsAt
+			}
+		case model.StatusWaiting:
+			markUnread(s)
 			s.UpdatedAt = model.NowMs()
-		}
-		if status == model.StatusWaiting {
-			s.Unread = true
-			s.UpdatedAt = model.NowMs()
+			s.Failed, s.ResetsAt = "", 0
+		case model.StatusStarting, model.StatusRunning:
+			s.Failed, s.ResetsAt = "", 0
 		}
 	})
-	if ev := statusEvent(prev, status); ok && ev != "" && m.Notify != nil {
+	ev := statusEvent(prev, status)
+	if ev == "done" && s.Failed != "" {
+		ev = "error" // the turn ended, but with an error
+	}
+	if ok && ev != "" && m.Notify != nil {
 		go m.notifyStatus(s, ev)
 	}
+}
+
+// markUnread makes the session unread for everyone: nobody has seen it
+// since now.
+func markUnread(s *model.Session) {
+	s.UnreadAt = max(model.NowMs(), s.UnreadAt+1)
+	s.SeenBy = nil
 }
 
 // statusEvent names the status changes a session's owner is told about.
@@ -823,11 +871,22 @@ func (m *Manager) Patch(a Actor, sid string, req PatchSessionReq) (model.Session
 	return s, nil
 }
 
-// Seen: the session's owner read it (what others read doesn't count).
+// Seen marks the session read for the user (only them: the others who
+// see it keep their own read state).
 func (m *Manager) Seen(a Actor, sid string) {
-	if s, err := m.ownSession(a.ID, sid); err == nil && s.Unread {
-		m.updateSession(sid, func(x *model.Session) { x.Unread = false })
+	if s, err := m.visibleSession(a.ID, sid); err != nil || !s.UnreadFor(a.ID) {
+		return
 	}
+	m.updateSession(sid, func(x *model.Session) {
+		if !x.UnreadFor(a.ID) {
+			return
+		}
+		// A new map: copies handed out earlier share the old one.
+		seen := make(map[string]int64, len(x.SeenBy)+1)
+		maps.Copy(seen, x.SeenBy)
+		seen[a.ID] = x.UnreadAt
+		x.SeenBy = seen
+	})
 }
 
 func (m *Manager) Stop(a Actor, sid string) error {

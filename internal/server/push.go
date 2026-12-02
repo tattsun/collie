@@ -35,6 +35,9 @@ type pushPayload struct {
 	// Status: approval | question | done | error, aws-signin (an
 	// account's AWS sign-in ended; Title is the account's name), or test.
 	Status string `json:"status"`
+	// Reason says more about an error: "limit" when the turn failed on
+	// the plan's usage limit.
+	Reason string `json:"reason,omitempty"`
 	Lang   string `json:"lang,omitempty"`
 }
 
@@ -163,8 +166,11 @@ func (s *Server) pushTest(w http.ResponseWriter, r *http.Request) {
 }
 
 func sessionPayload(sess model.Session, project, event, lang string) []byte {
-	return mustJSON(pushPayload{SID: sess.ID, Project: clipRunes(project, 80), Title: clipRunes(sess.Title, 120),
-		Status: event, Lang: lang})
+	p := pushPayload{SID: sess.ID, Project: clipRunes(project, 80), Title: clipRunes(sess.Title, 120), Status: event, Lang: lang}
+	if event == "error" && sess.Status == model.StatusIdle && sess.Failed == "limit" {
+		p.Reason = "limit"
+	}
+	return mustJSON(p)
 }
 
 // notifySession tells a session's owner about it on each of their

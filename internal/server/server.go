@@ -95,6 +95,10 @@ type Server struct {
 	upstreams   preview.Upstreams
 	hostFilter  preview.Filter // which servers on this machine host-run previews reach
 	formTargets string         // where forms may go besides Collie (CSP form-action)
+
+	// cmTimer: a claudeMissing refresh is due (see claudeMissingSoon).
+	cmMu    sync.Mutex
+	cmTimer *time.Timer
 }
 
 func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options) *Server {
@@ -119,6 +123,8 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 	}
 	terms.OnChange = func() {
 		s.pushTerms()
+		// A login made in a terminal (claude, /login) may be all an agent needed.
+		s.claudeMissingSoon()
 		m.ApplyPending() // a closed terminal may have been all that was at work
 	}
 	m.TermsInUse = terms.InUse
@@ -136,6 +142,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		return ok && !u.Disabled
 	}
 	m.Notify = s.notifySession
+	m.ProjectsChanged = s.claudeMissingSoon
 	if b := m.AWSSSO(); b != nil {
 		b.OnEnded = s.notifyAWSSignIn
 	}
@@ -729,6 +736,8 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"legacy":    legacy,
 		"passkeys":  len(u.Passkeys),
 		"update":    s.updateStatus(u.Admin),
+		// Projects where the user's Claude sessions would have no account.
+		"claudeMissing": s.claudeMissing(u.ID),
 	}
 }
 

@@ -196,7 +196,7 @@ function DiskBar({ d }: { d: DiskUsage }) {
 const parts = (p: ProjectStorage) =>
   [
     [t('folder'), p.files],
-    [t('worktrees'), p.worktrees],
+    [t('work copies'), p.worktrees],
     [t('agent homes'), p.homes],
     [t('containers'), p.containers],
     [t('containers inside'), p.nested],
@@ -278,7 +278,7 @@ export function StoragePanel() {
             <option value="0">{t('All')}</option>
           </select>
         </label>
-        <p class="dim small">{t('Older runs’ sessions are deleted with their worktrees, except sessions someone continued, sessions still at work and worktrees with uncommitted changes.')}</p>
+        <p class="dim small">{t('Older runs’ sessions are deleted with their work copies, except sessions someone continued, sessions still at work and work copies with uncommitted changes.')}</p>
         <label class="row gap wrap small">
           <span class="grow">{t('Delete archived sessions')}</span>
           <select
@@ -298,7 +298,7 @@ export function StoragePanel() {
               ))}
           </select>
         </label>
-        <p class="dim small">{t('Counted from a session’s last activity. Worktrees with uncommitted changes are kept. A branch is deleted only when the default branch has all its commits.')}</p>
+        <p class="dim small">{t('Counted from a session’s last activity. Work copies with uncommitted changes are kept. A branch is deleted only when the default branch has all its commits.')}</p>
       </section>
 
       <section class="card col gap">
@@ -308,7 +308,7 @@ export function StoragePanel() {
             {v.running ? <Spinner size={12} /> : <IRefresh size={14} />} {v.running ? t('Scanning…') : r ? t('Scan again') : t('Scan')}
           </button>
         </div>
-        {!r && !v.running && <p class="dim small">{t('Scanning measures every project, worktree and container folder. It can take a few minutes on a big server.')}</p>}
+        {!r && !v.running && <p class="dim small">{t('Scanning measures every project, work copy and container folder. It can take a few minutes on a big server.')}</p>}
         {r && (
           <>
             <p class="dim small">{t('Scanned {time}, in {secs} s. Sizes are what the files take on disk.', { time: ago(r.at), secs: Math.max(1, Math.round(r.took / 1000)) })}</p>
@@ -328,7 +328,7 @@ export function StoragePanel() {
             </div>
 
             <h4>{t('By user')}</h4>
-            <p class="dim small">{t('Their containers’ home folders and storage, and the sessions they started (worktrees, timelines, attachments). Personal projects’ folders are counted under projects.')}</p>
+            <p class="dim small">{t('Their containers’ home folders and storage, and the sessions they started (work copies, timelines, attachments). Personal projects’ folders are counted under projects.')}</p>
             <div class="table">
               {r.users.map((u) => (
                 <div key={u.id} class="row gap list-row small">
@@ -364,7 +364,7 @@ export function StoragePanel() {
                     <span class="dim"> · {ago(s.updatedAt)}</span>
                     <div class="dim">
                       {[
-                        [t('worktree'), s.worktree],
+                        [t('work copy'), s.worktree],
                         [t('timeline'), s.log],
                         [t('attachments'), s.attachments],
                       ]

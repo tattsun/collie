@@ -19,7 +19,8 @@ const ja: Record<string, string> = {
   'Dismiss all': 'すべて閉じる',
   '{pct}% used · {free} free of {total}': '{pct}% 使用中・空き {free}（全体 {total}）',
   folder: 'フォルダ',
-  worktrees: 'ワークツリー',
+  'work copies': '作業コピー',
+  'work copy': '作業コピー',
   'agent homes': 'エージェントのホーム',
   containers: 'コンテナ',
   'containers inside': '内側のコンテナ',
@@ -32,25 +33,25 @@ const ja: Record<string, string> = {
   'Clean-up': '自動削除',
   'Sessions kept per schedule (the latest runs)': '定期実行ごとに残すセッション（新しい実行から）',
   All: 'すべて',
-  'Older runs’ sessions are deleted with their worktrees, except sessions someone continued, sessions still at work and worktrees with uncommitted changes.':
-    'それより古い実行のセッションは、ワークツリーごと削除します。続けて使ったセッション、作業中のセッション、コミットしていない変更があるワークツリーは残します。',
+  'Older runs’ sessions are deleted with their work copies, except sessions someone continued, sessions still at work and work copies with uncommitted changes.':
+    'それより古い実行のセッションは、作業コピーごと削除します。続けて使ったセッション、作業中のセッション、コミットしていない変更がある作業コピーは残します。',
   'Delete archived sessions': 'アーカイブしたセッションを削除',
   Never: 'しない',
   'after {n} days': '{n} 日後',
-  'Counted from a session’s last activity. Worktrees with uncommitted changes are kept. A branch is deleted only when the default branch has all its commits.':
-    'セッションの最後の動きから数えます。コミットしていない変更があるワークツリーは残します。ブランチは、そのコミットがすべてデフォルトブランチに入っているときだけ削除します。',
+  'Counted from a session’s last activity. Work copies with uncommitted changes are kept. A branch is deleted only when the default branch has all its commits.':
+    'セッションの最後の動きから数えます。コミットしていない変更がある作業コピーは残します。ブランチは、そのコミットがすべてデフォルトブランチに入っているときだけ削除します。',
   'Scanning…': '集計中…',
   'Scan again': 'もう一度集計',
   Scan: '集計',
-  'Scanning measures every project, worktree and container folder. It can take a few minutes on a big server.':
-    'すべてのプロジェクト・ワークツリー・コンテナのフォルダを調べます。大きなサーバでは数分かかることがあります。',
+  'Scanning measures every project, work copy and container folder. It can take a few minutes on a big server.':
+    'すべてのプロジェクト・作業コピー・コンテナのフォルダを調べます。大きなサーバでは数分かかることがあります。',
   'Scanned {time}, in {secs} s. Sizes are what the files take on disk.': '{time}に集計（{secs} 秒）。サイズはディスク上の使用量です。',
   'Some folders couldn’t be read completely; their sizes are too low: {list}': '一部のフォルダを読みきれなかったため、サイズが実際より小さくなっています: {list}',
   'By project': 'プロジェクト別',
   'group {name}': 'グループ {name}',
   'By user': 'ユーザー別',
-  'Their containers’ home folders and storage, and the sessions they started (worktrees, timelines, attachments). Personal projects’ folders are counted under projects.':
-    'コンテナのホームフォルダとストレージ、そのユーザーが始めたセッション（ワークツリー・履歴・添付）の合計です。個人プロジェクトのフォルダはプロジェクト別に数えます。',
+  'Their containers’ home folders and storage, and the sessions they started (work copies, timelines, attachments). Personal projects’ folders are counted under projects.':
+    'コンテナのホームフォルダとストレージ、そのユーザーが始めたセッション（作業コピー・履歴・添付）の合計です。個人プロジェクトのフォルダはプロジェクト別に数えます。',
   sessions: 'セッション',
   'settings & Home': '設定と Home',
   'Largest sessions': '大きいセッション',

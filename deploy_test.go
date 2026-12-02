@@ -87,8 +87,8 @@ func TestSetupHostRefreshScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(b)
-	start := strings.Index(src, "# Fills the onlink sets")
-	end := strings.Index(src, `onlink_start="ExecStartPost=`)
+	start := strings.Index(src, "# Keeps the onlink and DNS sets up to date")
+	end := strings.Index(src, "# Reloading replaces the rules in one nft transaction")
 	if start < 0 || end < 0 {
 		t.Fatal("the refresh script's part of setup-host.sh moved")
 	}
@@ -100,34 +100,26 @@ func TestSetupHostRefreshScript(t *testing.T) {
 		"resolved.conf": "nameserver 172.31.0.2\nnameserver 100.100.100.100\nnameserver fd00::2\n",
 		"nft":           "#!/bin/sh\ncat >> " + filepath.Join(dir, "nft.log") + "\n",
 		"ip":            "#!/bin/sh\ncase \"$*\" in *-4*) echo '172.31.0.0/16 dev ens5 proto kernel scope link src 172.31.5.5' ;; *) ;; esac\n",
+		"dns":           "",
 	})
 	_ = os.Chmod(filepath.Join(dir, "nft"), 0o755)
 	_ = os.Chmod(filepath.Join(dir, "ip"), 0o755)
-	part := src[start:end]
-	for from, to := range map[string]string{
-		"/etc/collie":                           etc,
-		`"$(command -v nft)"`:                   `"` + filepath.Join(dir, "nft") + `"`,
-		`"$(command -v ip || true)"`:            `"` + filepath.Join(dir, "ip") + `"`,
+	paths := map[string]string{
+		"/etc/collie/":                          etc + "/",
 		"/etc/resolv.conf":                      filepath.Join(dir, "resolv.conf"),
 		"/run/systemd/resolve/resolv.conf":      filepath.Join(dir, "resolved.conf"),
 		"/etc/resolv.pre-tailscale-backup.conf": filepath.Join(dir, "none"),
-	} {
-		part = strings.ReplaceAll(part, from, to)
 	}
-	fn := src[strings.Index(src, "collie_dns() {"):strings.Index(src, "# Sourced (by tests)")]
-	for from, to := range map[string]string{
-		"/etc/resolv.conf":                 filepath.Join(dir, "resolv.conf"),
-		"/run/systemd/resolve/resolv.conf": filepath.Join(dir, "resolved.conf"),
-	} {
-		fn = strings.ReplaceAll(fn, from, to)
+	fns := src[strings.Index(src, "collie_dns() {"):strings.Index(src, "# Sourced (by tests)")]
+	part := src[start:end]
+	for from, to := range paths {
+		fns, part = strings.ReplaceAll(fns, from, to), strings.ReplaceAll(part, from, to)
 	}
-	gen := "set -euo pipefail\n" + fn + "\ndns=()\nallow=(192.168.1.20/32 10.9.0.0/16)\n" + part
-	out, err := exec.Command("bash", "-c", gen).CombinedOutput()
-	if err != nil {
+	gen := "set -euo pipefail\n" + fns + "\nip=" + filepath.Join(dir, "ip") + "\nnft=" + filepath.Join(dir, "nft") +
+		"\nallow_json='\"192.168.1.20/32\",\"10.9.0.0/16\"'\n" + part
+	_ = os.WriteFile(filepath.Join(etc, "dns"), nil, 0o644)
+	if out, err := exec.Command("bash", "-c", gen).CombinedOutput(); err != nil {
 		t.Fatalf("generating: %v %s", err, out)
-	}
-	if !strings.Contains(string(out), "containers resolve names with 172.31.0.2") {
-		t.Errorf("setup said: %s", out)
 	}
 	if out, err := exec.Command(filepath.Join(etc, "onlink.sh")).CombinedOutput(); err != nil {
 		t.Fatalf("running the refresh script: %v %s", err, out)
@@ -156,5 +148,28 @@ func TestSetupHostRefreshScript(t *testing.T) {
 	}
 	if st, _ := os.Stat(filepath.Join(etc, "firewall.json")); st.Mode().Perm() != 0o644 {
 		t.Errorf("firewall.json mode %v: Collie's user must read it", st.Mode())
+	}
+}
+
+// The ruleset starts with its sets filled, and replaces the table in one
+// transaction (tools/firewall-check loads it into a real kernel).
+func TestSetupHostRuleset(t *testing.T) {
+	needBash4(t)
+	out, err := exec.Command("bash", "-c", `source deploy/setup-host.sh && collie_ruleset collie "1001, 200000-265535" "7878, 7879-7882" `+
+		`"192.168.1.20/32" "172.31.0.2" "fd00::2" "172.31.0.0/16" ""`).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	r := string(out)
+	for _, want := range []string{"table inet collie\ndelete table inet collie\ntable inet collie {",
+		"elements = { 172.31.0.2 }", "elements = { fd00::2 }", "elements = { 172.31.0.0/16 }", "elements = { 192.168.1.20/32 }",
+		"meta skuid != { 1001, 200000-265535 } accept", "tcp dport { 7878, 7879-7882 } reject",
+		"meta l4proto { tcp, udp } th dport 53 reject"} {
+		if !strings.Contains(r, want) {
+			t.Errorf("no %q in:\n%s", want, r)
+		}
+	}
+	if strings.Count(r, "elements = {") != 6 { // lan4, lan6 and the four filled ones (onlink6 is empty)
+		t.Errorf("sets: %d filled:\n%s", strings.Count(r, "elements = {"), r)
 	}
 }

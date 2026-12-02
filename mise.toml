@@ -74,6 +74,10 @@ run = [
   "cd web && node scripts/button-check.mjs",
 ]
 
+[tasks.firewall-check]
+description = "Load deploy/setup-host.sh's firewall into a real kernel in a throwaway container and check what it lets through, also against the previous ruleset (needs Podman and the internet)"
+run = "tools/firewall-check/run.sh"
+
 [tasks.install]
 description = "Build and install as a systemd user service (--domain NAME: HTTPS on the internet; --proxy URL, --serve, --funnel: see --help)"
 depends = ["build"]

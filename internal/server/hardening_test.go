@@ -606,3 +606,63 @@ func TestFirewallCheckFailsClosed(t *testing.T) {
 		t.Fatalf("recorded %d times", len(got))
 	}
 }
+
+// The first start after updating a server whose firewall comes from the
+// previous setup-host.sh: nothing is blocked while the check runs (there
+// is no earlier result), and its outcome, the "older setup-host.sh"
+// warning, blocks nothing either: no project's container, no Home.
+func TestUpdateWithTheOlderFirewallBlocksNothing(t *testing.T) {
+	s := newAuditedServer(t, Options{})
+	root := s.signIn(t, s.owner)
+	release := make(chan sandbox.FirewallReport)
+	done := make(chan struct{})
+	s.StartFirewallCheckWith(FirewallEnforce, func(context.Context) sandbox.FirewallReport {
+		rep := <-release
+		return rep
+	})
+	blocked := func(p model.Project) error {
+		err := s.m.Sandbox().Ensure(sandbox.Spec{Project: p, UserID: s.owner}, false)
+		if err != nil && strings.Contains(err.Error(), "firewall") {
+			return err
+		}
+		return nil // (ErrUnavailable: this test server has no Podman)
+	}
+	home := model.Project{ID: "home-admin", Name: "Home", Home: true, Runtime: "container", OwnerUser: s.owner}
+	project := model.Project{ID: "p1", Name: "web", Runtime: "container", OwnerUser: s.owner}
+	for _, p := range []model.Project{home, project} {
+		if err := blocked(p); err != nil {
+			t.Fatalf("%s blocked while the first check runs: %v", p.Name, err)
+		}
+	}
+	// What CheckFirewall reports for the older ruleset (see the sandbox's
+	// TestOlderFirewallOnlyWarns).
+	go func() {
+		release <- sandbox.FirewallReport{State: sandbox.FirewallUnverified,
+			Problems: []string{"the firewall is from an older setup-host.sh, which lets agents use DNS on any address: run it again"}}
+		close(done)
+	}()
+	<-done
+	for range 100 {
+		if fw := s.security(t, root).Firewall; fw != nil && fw.State == sandbox.FirewallUnverified && !fw.Running {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	fw := s.security(t, root).Firewall
+	if fw == nil || fw.State != sandbox.FirewallUnverified || fw.Blocking {
+		t.Fatalf("after the check: %+v", fw)
+	}
+	for _, p := range []model.Project{home, project} {
+		if err := blocked(p); err != nil {
+			t.Fatalf("%s blocked by the older-firewall warning: %v", p.Name, err)
+		}
+	}
+	// A restart now starts with that result: still nothing blocked.
+	s.m.Sandbox().BlockStarts(nil)
+	s.StartFirewallCheckWith(FirewallEnforce, func(context.Context) sandbox.FirewallReport { select {} })
+	for _, p := range []model.Project{home, project} {
+		if err := blocked(p); err != nil {
+			t.Fatalf("%s blocked after a restart: %v", p.Name, err)
+		}
+	}
+}

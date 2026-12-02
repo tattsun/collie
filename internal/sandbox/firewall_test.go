@@ -174,3 +174,68 @@ func TestFirewallCheckWithoutPodman(t *testing.T) {
 		t.Fatalf("report: %+v", rep)
 	}
 }
+
+// Right after updating, a server still has the previous setup-host.sh's
+// firewall: loaded, but with port 53 open everywhere and no
+// /etc/collie/firewall.json (so the --allow list isn't known either).
+// That warns admins ("older setup-host.sh") and never blocks projects.
+func TestOlderFirewallOnlyWarns(t *testing.T) {
+	withFirewallConfig(t, "") // (the older setup-host.sh wrote no firewall.json)
+	oldAddrs, oldGW := hostAddrs, hostGateways
+	t.Cleanup(func() { hostAddrs, hostGateways = oldAddrs, oldGW })
+	hostAddrs = func() ([]net.Addr, error) {
+		ip, n, _ := net.ParseCIDR("10.0.1.114/16")
+		return []net.Addr{&net.IPNet{IP: ip, Mask: n.Mask}}, nil
+	}
+	hostGateways = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("10.0.0.1")} }
+	fc, _ := ReadFirewallConfig()
+	targets := firewallTargets(fc, 4242)
+	for _, x := range targets {
+		if x.Kind == netprobe.DNS {
+			t.Fatalf("the port-53 gap is probed without the DNS rules: %+v", targets)
+		}
+	}
+	// What the older ruleset does to each attempt: everything refused.
+	var refused []netprobe.Result
+	for _, x := range targets {
+		refused = append(refused, netprobe.Result{Target: x, Outcome: netprobe.Refused})
+	}
+	rep := classify(fc, refused, 0, "active")
+	if rep.State != FirewallUnverified || !slices.ContainsFunc(rep.Problems, func(p string) bool { return strings.Contains(p, "older setup-host.sh") }) {
+		t.Fatalf("older ruleset: %+v", rep)
+	}
+	// An --allow of that ruleset that covers the gateway (which answers):
+	// still only a warning, since Collie can't know about the exception.
+	answering := append([]netprobe.Result{}, refused...)
+	for i := range answering {
+		if answering[i].Kind == netprobe.LAN {
+			answering[i].Outcome = netprobe.Connected
+		}
+	}
+	answering = append(answering, netprobe.Result{Target: netprobe.Target{Kind: netprobe.Tailnet, Addr: "100.100.100.100:80"}, Outcome: netprobe.Connected})
+	if rep := classify(fc, answering, 0, "active"); rep.State != FirewallUnverified {
+		t.Fatalf("an allowed gateway on the older ruleset: %+v", rep)
+	}
+	// What no exception explains still counts: the metadata service, this
+	// server, and anything with no firewall loaded.
+	imds := append([]netprobe.Result{}, refused...)
+	imds[0].Outcome = netprobe.Connected
+	if imds[0].Kind != netprobe.IMDS {
+		t.Fatal("targets changed order")
+	}
+	if rep := classify(fc, imds, 0, "active"); rep.State != FirewallExposed {
+		t.Errorf("metadata reachable: %+v", rep)
+	}
+	if rep := classify(fc, refused, 1, "active"); rep.State != FirewallExposed {
+		t.Errorf("this server reachable: %+v", rep)
+	}
+	for _, unit := range []string{"not-found", "inactive"} {
+		if rep := classify(fc, answering, 0, unit); rep.State != FirewallExposed {
+			t.Errorf("gateway reachable with the unit %s: %+v", unit, rep)
+		}
+	}
+	// With the new rules (firewall.json written), the allow list is known.
+	if rep := classify(FirewallConfig{Version: 2, DNS: []string{"10.0.0.2"}}, answering, 0, "active"); rep.State != FirewallExposed {
+		t.Errorf("gateway reachable with the new rules: %+v", rep)
+	}
+}

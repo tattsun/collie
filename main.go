@@ -356,7 +356,8 @@ func main() {
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog})
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
-	srv.StartFirewallCheck(*firewallCheck) // (before serving: its state is read by every request)
+	// Before serving: every request reads the firewall check's state.
+	srv.StartFirewallCheck(*firewallCheck)
 	if web.FS() == nil {
 		log.Printf("warning: web UI is not built (run `mise run build`); only the API is available")
 	}

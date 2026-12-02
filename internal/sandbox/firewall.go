@@ -234,12 +234,21 @@ func classify(fc FirewallConfig, results []netprobe.Result, canaryHits int, unit
 		netprobe.LAN:  "a host on this server's network (%s)", netprobe.Tailnet: "the tailnet (%s)",
 		netprobe.Server: "this server itself (%s)", netprobe.DNS: "DNS on a private address (%s)",
 	}
+	// Without setup-host.sh's description (an older one wrote none), its
+	// --allow exceptions aren't known: a host on the LAN or tailnet that
+	// answers may be one of them. Only a firewall that isn't there at all
+	// makes that a proven way out. (Nothing can allow this server's own
+	// addresses; an allowed metadata service is exactly what to stop.)
+	allowUnknown := fc.Version < 2 && (unit == "" || unit == "active")
 	for _, r := range results {
 		where := fmt.Sprintf(what[r.Kind], r.Addr)
 		switch {
 		case r.Outcome == netprobe.Connected && r.Kind == netprobe.DNS:
 			unverified = true
 			rep.Problems = append(rep.Problems, "agents can reach "+where+": DNS is open to every address")
+		case r.Outcome == netprobe.Connected && allowUnknown && (r.Kind == netprobe.LAN || r.Kind == netprobe.Tailnet):
+			unverified = true
+			rep.Problems = append(rep.Problems, "agents can reach "+where+", maybe an --allow exception of an older setup-host.sh: run it again so Collie knows")
 		case r.Outcome == netprobe.Connected:
 			exposed = true
 			rep.Problems = append(rep.Problems, "agents can reach "+where)

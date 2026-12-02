@@ -59,8 +59,46 @@ func (m *Manager) NestedStorage(projectID, userID string) string {
 
 const nestedStorageMount = Home + "/.local/share/containers"
 
+// nestedHooksMount is where the inner Podman finds Collie's hooks
+// (nestedContainersConf's hooks_dir): the mount guard.
+const nestedHooksMount = "/etc/containers/collie-hooks.d"
+
+// NestedDenied are what containers started inside a project's container
+// may not mount (package mountguard), nor any folder holding them: the
+// agent's home (its accounts, history and Codex login), Collie's tool
+// socket and network bridge, the shared profile, and /proc (the agents'
+// environments). NestedAllowed are exceptions within them: the inner
+// Podman's own storage.
+var (
+	NestedDenied  = []string{Home, CollieRunDir, NetRunDir, ProfileDir, "/proc"}
+	NestedAllowed = []string{nestedStorageMount}
+)
+
+// mountGuardHook is the precreate hook that runs the mount guard. Podman
+// shows its arguments when it refuses a container, so they say why.
+var mountGuardHook = `{
+  "version": "1.0.0",
+  "hook": {
+    "path": "` + CollieBinPath + `",
+    "args": ["collie", "mount-guard", "(Collie doesn't let containers here mount the agent's home, Collie's sockets or /proc)"]
+  },
+  "when": {"always": true},
+  "stages": ["precreate"]
+}
+`
+
+// nestedRuntimeDir is where rootless Podman keeps its runtime state when
+// XDG_RUNTIME_DIR isn't set (the container's user has the server user's
+// uid).
+func nestedRuntimeDir() string { return fmt.Sprintf("/tmp/storage-run-%d", os.Getuid()) }
+
 // Inner Podman runs without systemd and with a read-only cgroup tree (users
-// can override this in ~/.config/containers/containers.conf).
+// can override this in ~/.config/containers/containers.conf). Without
+// systemd, the container's main process runs the inner containers' health
+// checks (`collie healthchecks`, see mainCommand). Its hooks are Collie's
+// mount guard. `podman compose` (and `docker compose`, through
+// podman-docker) runs podman-compose from the image without its notice on
+// every call.
 const nestedContainersConf = `# Written by Collie for Podman inside an isolated project's container.
 # Override in ~/.config/containers/containers.conf.
 [containers]
@@ -70,6 +108,8 @@ log_driver = "k8s-file"
 [engine]
 cgroup_manager = "cgroupfs"
 events_logger = "file"
+compose_warning_logs = false
+hooks_dir = ["` + nestedHooksMount + `"]
 `
 
 // Podman's own seccomp profile (an admin's override in /etc first).
@@ -197,6 +237,10 @@ func (m *Manager) prepareNested(p model.Project, userID string) error {
 		"containers.conf": nestedContainersConf,
 		"seccomp.json":    string(seccomp),
 	}
+	if err := os.MkdirAll(filepath.Join(m.nestedDir(), "hooks.d"), 0o755); err != nil {
+		return err
+	}
+	files["hooks.d/collie-mount-guard.json"] = mountGuardHook
 	for f, content := range files {
 		if err := writeFileIfChanged(filepath.Join(m.nestedDir(), f), content); err != nil {
 			return err
@@ -205,7 +249,7 @@ func (m *Manager) prepareNested(p model.Project, userID string) error {
 	return nil
 }
 
-var nestedFiles = []string{"subuid", "subgid", "containers.conf", "seccomp.json"}
+var nestedFiles = []string{"subuid", "subgid", "containers.conf", "seccomp.json", "hooks.d/collie-mount-guard.json"}
 
 func (m *Manager) nestedFilesHash() string {
 	h := sha256.New()
@@ -243,7 +287,14 @@ func (m *Manager) nestedArgs(p model.Project, userID string) []string {
 		"-v", filepath.Join(m.nestedDir(), "subuid") + ":/etc/subuid:ro",
 		"-v", filepath.Join(m.nestedDir(), "subgid") + ":/etc/subgid:ro",
 		"-v", filepath.Join(m.nestedDir(), "containers.conf") + ":/etc/containers/containers.conf:ro",
+		"-v", filepath.Join(m.nestedDir(), "hooks.d") + ":" + nestedHooksMount + ":ro",
 		"-v", m.NestedStorage(p.ID, userID) + ":" + nestedStorageMount,
+		// Podman's runtime state, where it keeps it without
+		// XDG_RUNTIME_DIR, on a tmpfs like /run/user: kept on the
+		// container's disk, a restarted container would find the state of
+		// processes that are gone, and podman would refuse to run
+		// ("invalid internal status").
+		"--tmpfs", nestedRuntimeDir() + ":rw,mode=0700,U",
 	}
 	for _, dev := range []string{"/dev/fuse", "/dev/net/tun"} {
 		if _, err := os.Stat(dev); err == nil {

@@ -2,12 +2,14 @@ package sandbox
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/model"
 )
 
@@ -63,6 +65,8 @@ func TestNestedRunArgs(t *testing.T) {
 		{"--security-opt", "seccomp=" + filepath.Join(m.nestedDir(), "seccomp.json")},
 		{"-v", filepath.Join(m.nestedDir(), "subuid") + ":/etc/subuid:ro"},
 		{"-v", m.NestedStorage("p1", "u1") + ":" + Home + "/.local/share/containers"},
+		{"--tmpfs", fmt.Sprintf("/tmp/storage-run-%d:rw,mode=0700,U", os.Getuid())},
+		{"-v", filepath.Join(m.nestedDir(), "hooks.d") + ":/etc/containers/collie-hooks.d:ro"},
 	} {
 		if !has(nested, want...) {
 			t.Errorf("nested container lacks %q", want)
@@ -77,6 +81,16 @@ func TestNestedRunArgs(t *testing.T) {
 	}
 	if configHash(plain) == configHash(nested) {
 		t.Error("toggling nested would not re-create the container")
+	}
+	// Its main process runs the inner containers' health checks (Podman
+	// leaves them to systemd), on an allowlist as well as the net-bridge.
+	if got := nested[len(nested)-3:]; !slices.Equal(got, []string{m.tag, CollieBinPath, "healthchecks"}) {
+		t.Errorf("nested container runs %q", got)
+	}
+	m.egress = egress.NewProxy()
+	listed := m.runArgs(Spec{Project: model.Project{ID: "p1", Path: "/x/p", Runtime: "container", Nested: true, Network: model.NetAllowlist}, UserID: "u1"}, nil)
+	if got := listed[len(listed)-6:]; !slices.Equal(got, []string{m.tag, CollieBinPath, "healthchecks", "net-bridge", NetRunDir + "/proxy.sock", ProxyAddr}) {
+		t.Errorf("nested container on an allowlist runs %q", got)
 	}
 }
 
@@ -152,5 +166,30 @@ func TestSELinuxLabelsOff(t *testing.T) {
 	// everything else stays as it was
 	if !slices.Equal(slices.Delete(slices.Clone(labeled), i-1, i+1), plain) {
 		t.Errorf("SELinux changed other arguments:\n%q\n%q", plain, labeled)
+	}
+}
+
+// Inner images and volumes (a database's data, say) go with the project,
+// and with the user.
+func TestNestedStorageRemoved(t *testing.T) {
+	m := newTestManager(t)
+	m.egress = egress.NewProxy()
+	for _, pu := range [][2]string{{"p1", "u1"}, {"p1", "u2"}, {"p2", "u1"}, {"p2", "u2"}} {
+		d := filepath.Join(m.NestedStorage(pu[0], pu[1]), "storage", "volumes", "mysql", "_data")
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := func(p, u string) bool {
+		_, err := os.Stat(m.NestedStorage(p, u))
+		return os.IsNotExist(err)
+	}
+	m.Remove("p1")
+	if !gone("p1", "u1") || !gone("p1", "u2") || gone("p2", "u1") {
+		t.Fatal("removing a project: wrong inner storage removed")
+	}
+	m.RemoveUser("u2")
+	if !gone("p2", "u2") || gone("p2", "u1") {
+		t.Fatal("removing a user: wrong inner storage removed")
 	}
 }

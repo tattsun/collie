@@ -15,6 +15,10 @@ const TEXTS = {
     'aws-signin': 'AWS sign-in ended. Sign in again under Account → Agent accounts.',
     test: 'Test notification: this device gets notifications from Collie.',
     limit: 'Hit your plan’s usage limit',
+    'recovery-approval': 'A passkey recovery link is waiting for your approval.',
+    'recovery-link': 'An admin made a link that adds a passkey to your account.',
+    'recovery-used': 'A passkey was added to your account with a recovery link.',
+    firewall: 'The firewall that keeps agents off your network needs attention.',
   },
   ja: {
     approval: '承認待ちです',
@@ -24,6 +28,10 @@ const TEXTS = {
     'aws-signin': 'AWS のサインインが切れました。アカウント → エージェントのアカウント でサインインし直してください。',
     test: 'テスト通知です。この端末で Collie の通知を受け取れます。',
     limit: 'プランの使用上限に達しました',
+    'recovery-approval': 'パスキー復旧リンクがあなたの承認を待っています。',
+    'recovery-link': '管理者が、あなたのアカウントにパスキーを追加するリンクを作りました。',
+    'recovery-used': '復旧リンクで、あなたのアカウントにパスキーが追加されました。',
+    firewall: 'エージェントをネットワークから隔てるファイアウォールを確認してください。',
   },
 }
 
@@ -77,6 +85,16 @@ const SCHEDULE = {
   },
 }
 
+// Notifications about the user's account or the server open the page that
+// explains them.
+const PAGES = {
+  'aws-signin': '/#/account/agents',
+  'recovery-approval': '/#/admin/users',
+  'recovery-link': '/#/account',
+  'recovery-used': '/#/account',
+  firewall: '/#/admin/users',
+}
+
 // The server sends only {sid, project, title, status, lang} (for the
 // server's own news {status: "system", kind, n}, for a schedule {status:
 // "schedule", kind, schedule, title}): never what was said in a session
@@ -122,7 +140,7 @@ self.addEventListener('push', (e) => {
   const texts = TEXTS[d.lang] || TEXTS.en
   // reason, if any, says more than status (an error that is the plan's usage limit).
   const state = (d.reason && texts[d.reason]) || texts[d.status] || texts.done
-  const title = d.status === 'test' ? 'Collie' : d.title || 'Collie'
+  const title = d.status === 'test' || (PAGES[d.status] && d.status !== 'aws-signin') ? 'Collie' : d.title || 'Collie'
   e.waitUntil(
     self.registration.showNotification(title, {
       body: d.project ? `${d.project} · ${state}` : state,
@@ -130,7 +148,7 @@ self.addEventListener('push', (e) => {
       tag: d.sid || 'collie-' + (d.status || 'push'),
       renotify: true,
       icon: '/icon-192.png',
-      data: { url: d.sid ? `/#/s/${d.sid}` : d.status === 'aws-signin' ? '/#/account/agents' : '/' },
+      data: { url: d.sid ? `/#/s/${d.sid}` : PAGES[d.status] || '/' },
     }),
   )
 })

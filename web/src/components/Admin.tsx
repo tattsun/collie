@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { ContainerUsage, Modal, Segmented, TabLink } from './ui'
 import { api } from '../api'
 import { t } from '../i18n'
-import { back, groups, me, route, toast, toastError } from '../store'
+import { back, groups, me, route, security, toast, toastError } from '../store'
 import { ago, cls, until } from '../util'
 import { LinkBox } from './Account'
 import { EnvEditor, ProfileEditor } from './Editors'
@@ -89,6 +89,44 @@ interface Overview {
   users: { id: string; name: string; displayName: string; admin?: boolean; disabled?: boolean; passkeys: number; createdAt: number; lastSeen?: number }[]
   invites: { hash: string; admin?: boolean; userId?: string; note?: string; groups?: Record<string, Role>; expiresAt: number }[]
   containers: { projectId: string; userId: string; project: string; user: string; running: boolean; outdated?: boolean; mem?: string; cpu?: string; pids?: string; limitsEnforced?: boolean }[]
+  settings: { adminGroups?: boolean }
+}
+
+/** Recovery links waiting for a second admin: approve (you get the link), decline, or withdraw your own. */
+function RecoveryRequests({ run, setLink }: { run: (key: string, fn: () => Promise<unknown>) => () => Promise<void>; setLink: (u: string) => void }) {
+  const list = security.value.recoveries || []
+  if (list.length === 0) return null
+  return (
+    <section class="card col gap">
+      <h3>{t('Recovery links waiting for approval')}</h3>
+      <p class="dim small">{t('A recovery link lets whoever opens it sign in as that person. Approve only if they asked for it, for example by phone.')}</p>
+      {list.map((x) => {
+        const mine = x.requestedBy === me.value?.id
+        return (
+          <div key={x.id} class="row gap list-row">
+            <span class="grow small">
+              {t('{who} asks for a link for {user}', { who: x.requestedByName, user: x.userName })}
+              <span class="dim">{' · ' + ago(x.createdAt)}</span>
+            </span>
+            {!mine && x.user !== me.value?.id && (
+              <button
+                class="btn small primary"
+                onClick={run('ap', async () => {
+                  const r = await api<{ url: string }>('POST', `/api/admin/recoveries/${x.id}/approve`)
+                  setLink(r.url)
+                })}
+              >
+                {t('Approve')}
+              </button>
+            )}
+            <button class="btn small" onClick={run('dc', () => api('DELETE', `/api/admin/recoveries/${x.id}`))}>
+              {mine ? t('Withdraw') : t('Decline')}
+            </button>
+          </div>
+        )
+      })}
+    </section>
+  )
 }
 
 export function AdminPage() {
@@ -189,10 +227,11 @@ export function AdminPage() {
                       ;(e.target as HTMLSelectElement).value = ''
                       if (v === 'admin') run('u', () => api('PATCH', `/api/admin/users/${u.id}`, { admin: !u.admin }))()
                       if (v === 'disable') run('u', () => api('PATCH', `/api/admin/users/${u.id}`, { disabled: !u.disabled }))()
-                      if (v === 'link')
+                      if (v === 'link' && confirm(t('Make a link that adds a passkey to {name}’s account? Whoever opens it can sign in as them. They are told about it.', { name: u.name })))
                         run('u', async () => {
-                          const r = await api<{ url: string }>('POST', `/api/admin/users/${u.id}/link`)
-                          setLink(r.url)
+                          const r = await api<{ url?: string; pending?: boolean; approvers?: string[] }>('POST', `/api/admin/users/${u.id}/link`)
+                          if (r.url) setLink(r.url)
+                          else toast(t('Another admin has to approve it: {names}. The one who approves gets the link.', { names: (r.approvers || []).join(', ') }))
                         })()
                       if (v === 'transfer') setMoving(u)
                       if (v === 'delete') setLeaving(u)
@@ -224,6 +263,20 @@ export function AdminPage() {
             />
           )}
           {moving && <TransferDialog user={moving} users={d.users} onClose={() => setMoving(null)} onDone={load} />}
+          <RecoveryRequests run={run} setLink={setLink} />
+          <section class="card col gap">
+            <h3>{t('Groups')}</h3>
+            <label class="row gap">
+              <input
+                type="checkbox"
+                checked={!!d.settings?.adminGroups}
+                disabled={!!busy}
+                onChange={(e) => run('set', () => api('PATCH', '/api/admin/settings', { adminGroups: (e.target as HTMLInputElement).checked }))()}
+              />
+              <span>{t('Only admins can create groups')}</span>
+            </label>
+            <p class="dim small">{t('A group’s owners can add anyone to it. Its plugins and its projects’ repository hooks run in every member’s containers with that member’s accounts and tokens, so make only people you trust owners.')}</p>
+          </section>
           {d.invites.length > 0 && (
             <section class="card col gap">
               <h3>{t('Open invitations & links')}</h3>

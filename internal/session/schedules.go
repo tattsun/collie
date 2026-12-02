@@ -7,11 +7,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 	_ "time/tzdata" // schedules name time zones; don't depend on the server having them
 
 	"github.com/tattsun/collie/internal/agent"
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/cron"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/ops"
@@ -129,7 +131,23 @@ func (m *Manager) CreateSchedule(a Actor, req ScheduleReq) (model.Schedule, erro
 	}
 	m.st.PutSchedule(sc)
 	m.pushSchedule(sc)
+	m.record(a, audit.Entry{Action: audit.ScheduleCreate, Scope: audit.ScopePersonal, Target: "schedule:" + sc.ID,
+		Detail: map[string]any{"project": sc.ProjectID, "agent": sc.Agent, "mode": sc.Mode, "cron": sc.Cron, "paused": sc.Paused}})
 	return sc, nil
+}
+
+// changed names the fields a schedule change sets (for the audit log: what
+// changed, not what it now says).
+func (req ScheduleReq) changed() []string {
+	var out []string
+	v := reflect.ValueOf(req)
+	for i := range v.NumField() {
+		f := v.Type().Field(i)
+		if tag := strings.Split(f.Tag.Get("json"), ",")[0]; tag != "" && tag != "-" && v.Field(i).Kind() == reflect.Pointer && !v.Field(i).IsNil() {
+			out = append(out, tag)
+		}
+	}
+	return out
 }
 
 func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Schedule, error) {
@@ -159,6 +177,14 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 		return true
 	})
 	m.pushSchedule(sc)
+	detail := map[string]any{"project": sc.ProjectID, "changed": req.changed()}
+	if req.Mode != nil {
+		detail["mode"] = sc.Mode
+	}
+	if req.Paused != nil {
+		detail["paused"] = sc.Paused
+	}
+	m.record(a, audit.Entry{Action: audit.ScheduleChange, Scope: audit.ScopePersonal, Target: "schedule:" + sc.ID, Detail: detail})
 	return sc, nil
 }
 
@@ -170,6 +196,8 @@ func (m *Manager) DeleteSchedule(a Actor, id string) error {
 		return err
 	}
 	m.deleteSchedule(sc)
+	m.record(a, audit.Entry{Action: audit.ScheduleDelete, Scope: audit.ScopePersonal, Target: "schedule:" + sc.ID,
+		Detail: map[string]any{"project": sc.ProjectID}})
 	return nil
 }
 

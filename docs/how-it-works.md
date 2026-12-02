@@ -131,6 +131,7 @@ Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Playwrig
 - A terminal is visible only to the person who opened it.
 - Admins invite and manage users, edit the global skills, MCP and environment variables, and manage host-run projects, existing folders and resource limits.
 - When someone leaves, their shared sessions in group projects stay as read-only history, and their personal projects and schedules can be moved to someone else first. See [Offboarding](operations.md#offboarding).
+- Anyone can create a group and add people to it, unless an admin keeps that to admins in Admin → Users. A group's owners choose what runs in every member's containers, so pick them with care ([Security](security.md#who-can-see-what)).
 
 ## Skills, MCP and instructions
 

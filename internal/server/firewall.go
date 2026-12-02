@@ -1,0 +1,202 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tattsun/collie/internal/audit"
+	"github.com/tattsun/collie/internal/ops"
+	"github.com/tattsun/collie/internal/sandbox"
+)
+
+// The firewall check (see sandbox.CheckFirewall) runs at start-up and every
+// hour. When it fails, admins see a warning until it passes, get a
+// notification, and the log says why. When it proves that an agent can
+// reach a place it must not (it got a connection through), isolated
+// projects don't start, unless Collie runs with --firewall-check warn:
+// on a cloud server that would hand any agent the server's cloud
+// credentials. A check that only couldn't prove the firewall is there
+// (nothing answered, the unit isn't running) warns without stopping
+// anyone's work.
+
+// Firewall check modes (--firewall-check).
+const (
+	FirewallEnforce = "enforce"
+	FirewallWarn    = "warn"
+	FirewallOff     = "off"
+)
+
+type firewallState struct {
+	Checked  bool     `json:"checked"`
+	State    string   `json:"state"`
+	At       int64    `json:"at"`
+	Problems []string `json:"problems,omitempty"`
+	Error    string   `json:"error,omitempty"`
+	// Blocking: isolated projects don't start until it passes.
+	Blocking bool `json:"blocking,omitempty"`
+	Direct   bool `json:"direct,omitempty"`
+	Running  bool `json:"running,omitempty"`
+}
+
+type firewallCheck struct {
+	mu      sync.Mutex
+	st      firewallState
+	mode    string
+	running bool
+	kick    chan struct{}
+	check   func(context.Context) sandbox.FirewallReport
+}
+
+func (f *firewallCheck) state() firewallState {
+	if f == nil {
+		return firewallState{}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.st
+	st.Running = f.running
+	return st
+}
+
+// StartFirewallCheck checks the agents' firewall now and every hour (mode:
+// enforce, warn or off). Call it before serving. Until the first check is
+// done, what the last one before a restart found still holds (a block
+// too).
+func (s *Server) StartFirewallCheck(mode string) {
+	if mode == FirewallOff || !sandbox.Supported() {
+		return
+	}
+	s.StartFirewallCheckWith(mode, s.m.Sandbox().CheckFirewall)
+	// /healthz fails while an agent is known to get through (package ops
+	// tells admins, and an uptime monitor sees it).
+	ops.RegisterCheck("firewall", func(context.Context) error {
+		if st := s.firewall.state(); st.State == sandbox.FirewallExposed {
+			return errors.New("agents can get through the firewall: " + strings.Join(st.Problems, "; "))
+		}
+		return nil
+	})
+}
+
+// StartFirewallCheckWith is StartFirewallCheck with a check of its own
+// (tests).
+func (s *Server) StartFirewallCheckWith(mode string, check func(context.Context) sandbox.FirewallReport) {
+	f := &firewallCheck{mode: mode, kick: make(chan struct{}, 1), check: check}
+	if last, _ := s.opt.Audit.Query(audit.Filter{Actions: []string{audit.Firewall}, Limit: 1}); len(last) == 1 {
+		d := last[0].Detail
+		st, _ := d["state"].(string)
+		f.st = firewallState{Checked: st != "", State: st, At: last[0].Time}
+		if ps, ok := d["problems"].([]any); ok {
+			for _, p := range ps {
+				if p, ok := p.(string); ok {
+					f.st.Problems = append(f.st.Problems, p)
+				}
+			}
+		}
+	}
+	s.firewall = f
+	s.applyFirewallBlock()
+	go s.firewallLoop()
+}
+
+// applyFirewallBlock keeps isolated projects from starting while the check
+// says an agent could get through (in enforce mode).
+func (s *Server) applyFirewallBlock() {
+	f := s.firewall
+	f.mu.Lock()
+	f.st.Blocking = f.st.State == sandbox.FirewallExposed && f.mode == FirewallEnforce
+	st := f.st
+	f.mu.Unlock()
+	if sb := s.m.Sandbox(); sb != nil {
+		var err error
+		if st.Blocking {
+			err = errors.New("isolated projects don't start: Collie's firewall for agents isn't working on this server (" +
+				strings.Join(st.Problems, "; ") + "). An admin can see what to do in Collie")
+		}
+		sb.BlockStarts(err)
+	}
+}
+
+func (s *Server) firewallLoop() {
+	next := time.Duration(0)
+	for {
+		select {
+		case <-time.After(next):
+		case <-s.firewall.kick:
+		}
+		if s.runFirewallCheck() {
+			next = time.Hour
+		} else {
+			next = 5 * time.Minute // e.g. the agent image is still being built
+		}
+	}
+}
+
+// runFirewallCheck runs one check; false when it couldn't be made yet.
+func (s *Server) runFirewallCheck() bool {
+	f := s.firewall
+	f.mu.Lock()
+	f.running = true
+	prev := f.st
+	f.mu.Unlock()
+	s.pushSecurity()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	rep := f.check(ctx)
+	cancel()
+	st := firewallState{Checked: rep.State != "", State: rep.State, At: time.Now().UnixMilli(), Problems: rep.Problems,
+		Error: rep.Error, Direct: rep.Direct}
+	checked := st.Checked
+	switch {
+	case !checked:
+		st = prev // not checked yet: keep what was known
+	case st.State == sandbox.FirewallError && prev.Checked && prev.State != sandbox.FirewallError:
+		// The check itself failed: what the last one found still holds, a
+		// block included (a broken check must not let projects start).
+		failed := st.Error
+		st = prev
+		st.Error, st.At = failed, time.Now().UnixMilli()
+	}
+	f.mu.Lock()
+	f.st, f.running = st, false
+	f.mu.Unlock()
+	s.applyFirewallBlock()
+	st = f.state()
+	if checked && st.State != prev.State {
+		e := ops.Event{Kind: "firewall." + st.State, Level: ops.Warn, Text: "firewall check: " + strings.Join(st.Problems, "; ")}
+		if st.State == sandbox.FirewallOK {
+			e.Level, e.Text = ops.Info, "firewall check: agents are kept off the instance metadata, the LAN, the tailnet and this server"
+		}
+		ops.Emit(e) // (the log line; the banner and push are the firewall's own, below)
+		// (prev is the last recorded state, also after a restart: only a
+		// change is news.)
+		if st.State != sandbox.FirewallOK && (st.State != sandbox.FirewallError || prev.State != "") {
+			s.pushAdmins("firewall")
+		}
+		s.opt.Audit.Record(audit.Entry{Action: audit.Firewall, Scope: audit.ScopeSystem,
+			Detail: map[string]any{"state": st.State, "problems": st.Problems, "blocking": st.Blocking}})
+	} else if checked && st.Error != "" && st.Error != prev.Error {
+		log.Printf("firewall check failed: %s", st.Error)
+	}
+	s.pushSecurity()
+	return checked
+}
+
+// checkFirewallNow runs the check again (an admin's "Check again").
+func (s *Server) checkFirewallNow(w http.ResponseWriter, r *http.Request) {
+	if !requireAdmin(w, r) {
+		return
+	}
+	if s.firewall == nil {
+		httpError(w, http.StatusBadRequest, "the firewall check is off on this server")
+		return
+	}
+	select {
+	case s.firewall.kick <- struct{}{}:
+	default:
+	}
+	ok(w)
+}

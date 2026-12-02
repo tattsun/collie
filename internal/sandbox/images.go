@@ -532,17 +532,16 @@ func (m *Manager) buildCustom(ctx context.Context, id string, noCache bool, w io
 	return d, want, nil
 }
 
-// buildEnv is the environment for image builds and pulls, with a
-// containers.conf written into dir (not a build context): RUN steps get the
-// agents' network, without the host's loopback or the alias for its
-// address.
-func buildEnv(dir string) []string {
-	conf := filepath.Join(dir, "containers.conf")
-	const net = "[network]\npasta_options = [\"--map-host-loopback\", \"none\", \"--map-guest-addr\", \"none\"]\n"
-	if os.WriteFile(conf, []byte(net), 0o644) != nil {
-		return nil
+// buildArgs gives a build's RUN steps the agents' network: rootless
+// podman otherwise runs them in Collie's own network namespace, where they
+// reach the server's loopback (and anything else Collie's user can), and a
+// containers.conf setting for pasta doesn't apply to them.
+func buildArgs(args []string) []string {
+	if len(args) == 0 || args[0] != "build" {
+		return args
 	}
-	return append(os.Environ(), "CONTAINERS_CONF_OVERRIDE="+conf)
+	out := append([]string{"build"}, pastaNetwork()...)
+	return append(out, args[1:]...)
 }
 
 // imageNeeds is what a container image must have to run Collie's agents.

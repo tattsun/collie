@@ -48,6 +48,8 @@ Without questions (from cloud-init, say), choose how Collie is reached:
 
   --yes             don't ask before installing
   --allow CIDR      let the agents reach this LAN range, e.g. a NAS (repeatable)
+  --dns IP          the resolver agents' containers use, e.g. 1.1.1.1 (repeatable;
+                    default: the one this server asks, never Tailscale's)
   --memory-max SIZE most memory Collie and its containers use together, e.g. 12G
                     (default: the server's memory minus 2 GB; off for no cap)
   --preview-url U   where previews of the agents' servers open (docs/setup.md#previews)
@@ -196,6 +198,7 @@ main() {
       --http) mode=http; shift ;;
       --yes|-y) assume_yes=1; shift ;;
       --allow) allow+=("--allow" "${2:?--allow needs an address range, e.g. 192.168.1.20/32}"); shift 2 ;;
+      --dns) allow+=("--dns" "${2:?--dns needs the IP address of a resolver, e.g. 1.1.1.1}"); shift 2 ;;
       --memory-max) memory=("--memory-max" "${2:?--memory-max needs a size such as 12G, or off}"); shift 2 ;;
       --preview-url) preview_url="${2:?--preview-url needs :PORT or a URL, e.g. https://*.preview.example.com}"; shift 2 ;;
       --version) tag="${2:?--version needs a release tag, e.g. v0.6.3}"; shift 2 ;;

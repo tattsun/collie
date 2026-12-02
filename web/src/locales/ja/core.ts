@@ -146,7 +146,10 @@ const ja: Record<string, string> = {
   'the sign-in attempt expired; try again': 'ログインの手続きが時間切れになりました。もう一度お試しください',
   'unknown passkey': '登録されていないパスキーです',
   'this passkey looks cloned (signature counter went backwards); sign-in refused': 'このパスキーは複製された可能性があるため（署名カウンタが巻き戻りました）、ログインを拒否しました',
-  'this is the last passkey of the last admin; add another one first': '最後の管理者の最後のパスキーです。先に別のパスキーを追加してください',
+  'this is your last passkey: add another one first, then remove this one': '最後のパスキーです。先に別のパスキーを追加してから削除してください',
+  'only admins can create groups on this server': 'このサーバーでは、グループを作れるのは管理者だけです',
+  'another admin has to approve this': '別の管理者の承認が必要です',
+  'for yourself, use Account → Add another device, or run `collie link` on the server': '自分の分は、アカウント画面の「別の端末を追加」か、サーバー上の `collie link` で作ってください',
   'passkeys need HTTPS: open Collie at its https:// address (served with --domain, tailscale serve or a reverse proxy)':
     'パスキーには HTTPS が必要です。Collie を https:// のアドレス（--domain・tailscale serve・リバースプロキシのいずれかで公開）で開いてください',
   "confirm it's you with your passkey to make this change": 'この変更にはパスキーでの本人確認が必要です',
@@ -276,6 +279,15 @@ export const patterns: [RegExp, string][] = [
   [/^the group "(.+)" exists$/, '「$1」というグループは既にあります'],
   [/^passkeys are registered for (.+) — open Collie there$/, 'パスキーは $1 に登録されています。そちらで Collie を開いてください'],
   [/^passkey check failed: (.*)$/, 'パスキーの確認に失敗しました: $1'],
+  [
+    /^a recovery link for an admin needs another admin to approve it, and there is none: make it on the server with `collie link --user (.+)`$/,
+    '管理者の復旧リンクには別の管理者の承認が必要ですが、承認できる管理者がいません。サーバー上で `collie link --user $1` を実行して作ってください',
+  ],
+  [/^isolated projects don't start: (.*)$/, '隔離実行のプロジェクトは起動しません: $1'],
+  [
+    /^another admin was demoted in the last 7 days, so a recovery link needs a second admin, and there is none: make it on the server with `collie link --user (.+)`$/,
+    'この 7 日間にほかの管理者の権限が外されたため、復旧リンクには 2 人目の管理者の承認が必要ですが、承認できる管理者がいません。サーバー上で `collie link --user $1` を実行して作ってください',
+  ],
   [/^too many attempts; try again in (\d+) seconds$/, '試行回数が多すぎます。$1 秒後にもう一度お試しください'],
   [/^line (\d+): expected KEY=VALUE$/, '$1 行目: KEY=VALUE の形式で書いてください'],
   [/^invalid JSON: (.*)$/, 'JSON が正しくありません: $1'],

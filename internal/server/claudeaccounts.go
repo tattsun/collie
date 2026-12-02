@@ -2,9 +2,11 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/term"
 )
@@ -38,10 +40,16 @@ func (s *Server) listClaudeAccounts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, v)
 }
 
+// Adding or changing a Claude account needs a recent passkey check: its
+// variables (a base URL, keys) reach every agent that uses it, and would
+// keep working for whoever set them after their device is signed out.
 func (s *Server) saveClaudeAccount(w http.ResponseWriter, r *http.Request) {
 	sb := s.m.Sandbox()
 	if sb == nil {
 		httpError(w, 400, "isolation is not available")
+		return
+	}
+	if !s.verified(w, r) {
 		return
 	}
 	var in sandbox.AccountInput
@@ -56,6 +64,14 @@ func (s *Server) saveClaudeAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushClaudeMissing(current(r).ID)
+	keys := []string{}
+	for k := range in.Values {
+		keys = append(keys, k)
+	}
+	keys = append(keys, envKeys(in.Raw)...)
+	slices.Sort(keys)
+	s.record(r, audit.Entry{Action: audit.ClaudeAccount, Scope: audit.ScopePersonal, Target: "account:" + id,
+		TargetName: in.Name, Detail: map[string]any{"kind": in.Kind, "keys": keys, "cleared": in.Clear, "new": in.ID == ""}})
 	writeJSON(w, map[string]any{"ok": true, "id": id})
 }
 
@@ -73,6 +89,7 @@ func (s *Server) deleteClaudeAccount(w http.ResponseWriter, r *http.Request) {
 		b.Forget(current(r).ID, r.PathValue("id"))
 	}
 	s.pushClaudeMissing(current(r).ID)
+	s.record(r, audit.Entry{Action: audit.ClaudeAccountDelete, Scope: audit.ScopePersonal, Target: "account:" + r.PathValue("id")})
 	ok(w)
 }
 
@@ -122,12 +139,17 @@ func (s *Server) saveClaudeToken(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "bad request")
 		return
 	}
+	if !s.verified(w, r) {
+		return
+	}
 	id, err := sb.SaveSubscriptionToken(current(r).ID, req.ID, req.Name, req.Token)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	s.pushClaudeMissing(current(r).ID)
+	s.record(r, audit.Entry{Action: audit.ClaudeAccount, Scope: audit.ScopePersonal, Target: "account:" + id,
+		Detail: map[string]any{"kind": sandbox.KindSubscription, "keys": []string{sandbox.EnvOAuthToken}, "new": req.ID == ""}})
 	writeJSON(w, map[string]any{"ok": true, "id": id})
 }
 
@@ -146,6 +168,9 @@ func (s *Server) startClaudeLogin(w http.ResponseWriter, r *http.Request) {
 	sb := s.m.Sandbox()
 	if sb == nil {
 		httpError(w, 400, "isolation is not available")
+		return
+	}
+	if !s.verified(w, r) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -170,6 +195,9 @@ func (s *Server) startClaudeLogin(w http.ResponseWriter, r *http.Request) {
 		id, err := sb.SaveSubscriptionToken(a.ID, req.ID, name, token)
 		if err == nil {
 			s.pushClaudeMissing(a.ID)
+			s.opt.Audit.Record(audit.Entry{Action: audit.ClaudeAccount, Scope: audit.ScopePersonal, Actor: a.ID, ActorName: a.Name,
+				IP: a.IP, Device: a.Device, Agent: a.Agent, Target: "account:" + id,
+				Detail: map[string]any{"kind": sandbox.KindSubscription, "keys": []string{sandbox.EnvOAuthToken}, "new": req.ID == ""}})
 		}
 		return id, err
 	})

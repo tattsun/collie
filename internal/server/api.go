@@ -454,8 +454,10 @@ func (s *Server) worktreeStatus(w http.ResponseWriter, r *http.Request) {
 
 // ---- uploads ----
 
-// Upload names carry 128 random bits; any signed-in user may fetch one by
-// name (that is how images in shared sessions reach the other members).
+// Uploads and attached files are fetched by their random names, but only
+// by those who may see them: in a session they can see (shared sessions'
+// members), or, until it is sent, the one who uploaded it. Anyone else
+// gets 404, as if it didn't exist.
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 25<<20)
 	f, _, err := r.FormFile("file")
@@ -469,7 +471,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, err.Error())
 		return
 	}
-	name, err := s.m.SaveUpload(data)
+	name, err := s.m.SaveUploadBy(current(r).ID, data)
 	if err != nil {
 		httpError(w, 400, err.Error())
 		return
@@ -498,7 +500,7 @@ const (
 func (s *Server) getUpload(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	p, ok := s.m.UploadPath(name)
-	if !ok {
+	if !ok || !s.m.UploadVisible(current(r).ID, name) {
 		httpError(w, 404, "not found")
 		return
 	}
@@ -519,8 +521,8 @@ func (s *Server) getUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 // Attached files are any other file a user attaches to a message. Like
-// uploads, any signed-in user may fetch one by its random id. They are
-// only ever downloaded, never shown as a page of Collie's origin.
+// uploads, only those who may see them fetch them. They are only ever
+// downloaded, never shown as a page of Collie's origin.
 func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, session.MaxFile+1<<20)
 	mr, err := r.MultipartReader()
@@ -543,7 +545,7 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 			part.Close()
 			continue
 		}
-		f, err := s.m.SaveFile(part.FileName(), part)
+		f, err := s.m.SaveFileBy(current(r).ID, part.FileName(), part)
 		part.Close()
 		var tooBig *http.MaxBytesError
 		switch {
@@ -560,7 +562,7 @@ func (s *Server) uploadFile(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getFile(w http.ResponseWriter, r *http.Request) {
 	p, f, ok := s.m.AttachedFile(r.PathValue("id"))
-	if !ok {
+	if !ok || !s.m.FileVisible(current(r).ID, f.ID) {
 		httpError(w, 404, "not found")
 		return
 	}

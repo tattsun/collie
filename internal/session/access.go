@@ -42,6 +42,10 @@ type Actor struct {
 	ID    string
 	Name  string // login name (also their project folder)
 	Admin bool
+	// Where the request came from, for the audit log: the client address,
+	// the sign-in (its short id and kind of device), or "home" when the
+	// user's Home agent acts with its tools.
+	IP, Device, Agent, Via string
 }
 
 // Access answers questions about users and groups (implemented by the
@@ -66,7 +70,10 @@ var errHostOnly = errors.New("this project runs directly on the server; only adm
 // the server itself. (A host-run Home, on a server without Podman, runs
 // there anyway.)
 func (m *Manager) toolActor(uid string) Actor {
-	a := Actor{ID: uid, Admin: m.isAdmin(uid)}
+	a := Actor{ID: uid, Admin: m.isAdmin(uid), Via: "home"}
+	if m.acc != nil {
+		a.Name = m.acc.UserName(uid)
+	}
 	if h, ok := m.homeOf(uid); !ok || h.Isolated() {
 		a.Admin = false
 	}

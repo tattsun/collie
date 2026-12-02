@@ -1,7 +1,7 @@
 import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { AgentUsage, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, UpdateStatus, UserInfo } from './types'
+import type { AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 
 // ---------------------------------------------------------------- state
@@ -38,6 +38,9 @@ export const me = signal<UserInfo | null>(null)
 export const users = signal<UserInfo[]>([])
 export const groups = signal<GroupInfo[]>([])
 // signed in with the legacy token (no passkey yet): prompt to add one
+export const security = signal<SecurityAlerts>({ notices: [] })
+/** Whether this user may create groups (admins can keep that to themselves). */
+export const canCreateGroups = signal(true)
 export const legacyLogin = signal(false)
 export const passkeyCount = signal(0)
 /** Projects (Home too) where my Claude Code agents would find no account to
@@ -491,6 +494,8 @@ export function applyState(d: any) {
     version.value = d.version || ''
     updateStatus.value = d.update || null
     opsStatus.value = d.ops || { diskFull: false }
+    security.value = d.security || { notices: [] }
+    canCreateGroups.value = d.canCreateGroups !== false
   })
 }
 
@@ -577,6 +582,8 @@ function onMessage(m: any) {
       break
     case 'ops':
       opsStatus.value = m.ops || { diskFull: false }
+    case 'security':
+      security.value = m.security || { notices: [] }
       break
     case 'snap': {
       pending.delete(m.sid)

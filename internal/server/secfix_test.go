@@ -15,6 +15,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/term"
 )
@@ -69,33 +70,45 @@ func setCookies(w *httptest.ResponseRecorder) map[string]*http.Cookie {
 	return out
 }
 
-// Over HTTPS a sign-in made with the plain cookie moves to the __Host-
-// one, for the same session; over plain HTTP it stays.
-func TestSessionCookieMovesToHostPrefix(t *testing.T) {
+// Over HTTPS only the __Host- cookie signs anyone in: a page on another
+// port of Collie's name can set the plain one, also after the __Host- one
+// has lapsed. Over plain HTTP the plain one does, unless the sign-in was
+// given as a __Host- one.
+func TestPlainCookieNeverCountsOverHTTPS(t *testing.T) {
 	s := newTestServer(t, Options{})
-	victim, _ := usersWithPasskeys(t, s)
-	w := s.do("GET", "/api/state", "", cookie(sessionCookie, victim), overHTTPS)
-	cs := setCookies(w)
-	hc, old := cs[hostSessionCookie], cs[sessionCookie]
-	if w.Code != 200 || hc == nil || hc.Value != victim || !hc.Secure || !hc.HttpOnly || hc.Path != "/" || hc.Domain != "" {
-		t.Fatalf("no __Host- cookie for the session: %d %+v", w.Code, hc)
+	victim, mallory := usersWithPasskeys(t, s)
+	// Mallory's own sign-in, planted by the plain name in the victim's
+	// browser whose __Host- cookie has lapsed: nobody is signed in, and
+	// nothing moves it to the __Host- name.
+	w := s.do("GET", "/api/state", "", cookie(sessionCookie, mallory), overHTTPS)
+	if w.Code != http.StatusUnauthorized || setCookies(w)[hostSessionCookie] != nil {
+		t.Fatalf("planted plain cookie over HTTPS: %d %v", w.Code, w.Header()["Set-Cookie"])
 	}
-	if old == nil || old.MaxAge >= 0 {
-		t.Fatalf("plain cookie not expired: %+v", old)
+	// Over plain HTTP (a trial on the LAN) the plain name is the cookie.
+	if w := s.do("GET", "/api/state", "", cookie(sessionCookie, victim)); w.Code != http.StatusOK {
+		t.Fatalf("plain HTTP: %d", w.Code)
 	}
-	if w := s.do("GET", "/api/state", "", cookie(hostSessionCookie, victim), overHTTPS); len(setCookies(w)) != 0 {
-		t.Fatalf("cookies set again: %v", w.Header()["Set-Cookie"])
+	// A sign-in made over HTTPS never counts by the plain name, not even
+	// over plain HTTP.
+	v, _ := s.users.UserByName("victim")
+	https, _ := s.users.NewSignIn(v.ID, "iPhone", "", true)
+	if w := s.do("GET", "/api/state", "", cookie(sessionCookie, https)); w.Code != http.StatusUnauthorized {
+		t.Fatalf("__Host- sign-in by the plain name: %d", w.Code)
 	}
-	if w := s.do("GET", "/api/state", "", cookie(sessionCookie, victim)); len(setCookies(w)) != 0 {
-		t.Fatalf("plain HTTP got: %v", w.Header()["Set-Cookie"])
+	if w := s.do("GET", "/api/state", "", cookie(hostSessionCookie, https), overHTTPS); w.Code != http.StatusOK {
+		t.Fatalf("__Host- sign-in: %d", w.Code)
+	}
+	// Signing in over HTTPS records it.
+	if _, sess, _ := s.users.LookupSession(https); !sess.HostCookie {
+		t.Fatal("not marked")
 	}
 	// Signing out ends the session and clears both names.
-	w = s.do("POST", "/api/auth/logout", "", cookie(hostSessionCookie, victim), overHTTPS)
-	cs = setCookies(w)
+	w = s.do("POST", "/api/auth/logout", "", cookie(hostSessionCookie, https), overHTTPS)
+	cs := setCookies(w)
 	if hc := cs[hostSessionCookie]; hc == nil || hc.Value != signedOutValue || hc.MaxAge <= 0 || !hc.Secure || !hc.HttpOnly || cs[sessionCookie] == nil || cs[sessionCookie].MaxAge >= 0 {
 		t.Fatalf("logout cookies: %v", w.Header()["Set-Cookie"])
 	}
-	if w := s.do("GET", "/api/state", "", cookie(hostSessionCookie, victim)); w.Code != http.StatusUnauthorized {
+	if w := s.do("GET", "/api/state", "", cookie(hostSessionCookie, https), overHTTPS); w.Code != http.StatusUnauthorized {
 		t.Fatalf("after logout: %d", w.Code)
 	}
 	// The deleting cookies are Secure over HTTPS, and not over plain HTTP,
@@ -107,6 +120,50 @@ func TestSessionCookieMovesToHostPrefix(t *testing.T) {
 	cs = setCookies(w)
 	if w.Code != 200 || cs[sessionCookie] == nil || cs[sessionCookie].Secure || cs[legacyCookie] == nil || cs[legacyCookie].Secure || cs[legacyCookie].MaxAge >= 0 {
 		t.Errorf("deleting cookies over plain HTTP: %d %v", w.Code, w.Header()["Set-Cookie"])
+	}
+}
+
+// The cookie gets the sign-in's new lifetime whenever the server pushes the
+// sign-in out, so it doesn't lapse 30 days after signing in while in use.
+func TestCookieRenewedAsTheSignInSlides(t *testing.T) {
+	s := newTestServer(t, Options{Web: fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}})
+	_ = s.users.AddPasskey(s.owner, webauthn.Credential{ID: []byte("c0")}, "")
+	secret, _ := s.users.NewSignIn(s.owner, "iPhone", "", true)
+	me := cookie(hostSessionCookie, secret)
+	// Just signed in: nothing to renew.
+	if w := s.do("GET", "/api/state", "", me, overHTTPS); w.Code != 200 || len(setCookies(w)) != 0 {
+		t.Fatalf("fresh: %d %v", w.Code, w.Header()["Set-Cookie"])
+	}
+	age := func() {
+		s.users.Flush()
+		p := filepath.Join(s.data, "auth.json")
+		b, _ := os.ReadFile(p)
+		var d map[string]any
+		_ = json.Unmarshal(b, &d)
+		for _, x := range d["sessions"].([]any) {
+			x.(map[string]any)["lastSeen"] = time.Now().Add(-25 * 24 * time.Hour).UnixMilli()
+			x.(map[string]any)["expiresAt"] = time.Now().Add(5 * 24 * time.Hour).UnixMilli()
+		}
+		b, _ = json.Marshal(d)
+		_ = os.WriteFile(p, b, 0o600)
+		later := time.Now().Add(time.Second)
+		_ = os.Chtimes(p, later, later)
+	}
+	for _, path := range []string{"/api/state", "/"} {
+		age()
+		w := s.do("GET", path, "", me, overHTTPS)
+		hc := setCookies(w)[hostSessionCookie]
+		if hc == nil || hc.Value != secret || hc.MaxAge < int(auth.SessionTTL.Seconds())-60 || !hc.Secure || !hc.HttpOnly || hc.Path != "/" {
+			t.Fatalf("%s: cookie not renewed: %v", path, w.Header()["Set-Cookie"])
+		}
+		_, sess, _ := s.users.LookupSession(secret)
+		if time.Until(time.UnixMilli(sess.ExpiresAt)) < auth.SessionTTL-time.Hour {
+			t.Fatalf("%s: session not pushed out", path)
+		}
+		// Within the hour: not again.
+		if w := s.do("GET", path, "", me, overHTTPS); setCookies(w)[hostSessionCookie] != nil {
+			t.Fatalf("%s: renewed twice: %v", path, w.Header()["Set-Cookie"])
+		}
 	}
 }
 
@@ -253,7 +310,7 @@ func TestCeremonyFloodBlocksNobody(t *testing.T) {
 	if w := s.do("POST", "/api/auth/login/begin", "", header("X-Forwarded-For", "198.51.100.77"), overHTTPS); w.Code != 200 {
 		t.Fatalf("a sign-in after the flood: %d %s", w.Code, w.Body.String())
 	}
-	if w := s.do("POST", "/api/auth/verify/begin", "", cookie(sessionCookie, secret), header("X-Forwarded-For", "198.51.100.78"), overHTTPS); w.Code != 200 {
+	if w := s.do("POST", "/api/auth/verify/begin", "", cookie(hostSessionCookie, secret), header("X-Forwarded-For", "198.51.100.78"), overHTTPS); w.Code != 200 {
 		t.Fatalf("a passkey check after the flood: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -264,7 +321,12 @@ func TestOriginSchemeCounts(t *testing.T) {
 	s := newTestServer(t, Options{})
 	_ = s.users.AddPasskey(s.owner, webauthn.Credential{ID: []byte("c1")}, "")
 	secret, _ := s.users.NewSession(s.owner, "test", "")
-	me := cookie(sessionCookie, secret)
+	// The browser's cookie by both names: __Host- over HTTPS, the plain one
+	// over plain HTTP (where only that one is sent).
+	me := func(r *http.Request) {
+		r.AddCookie(&http.Cookie{Name: hostSessionCookie, Value: secret})
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: secret})
+	}
 	for o, want := range map[string]int{
 		"https://collie.example.com":      200,
 		"https://collie.example.com:443":  200,
@@ -298,6 +360,7 @@ func TestUploadedPagesRunScriptsOnlyInTheFrame(t *testing.T) {
 	if err := os.WriteFile(p, []byte("<script>1</script>"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	_ = os.WriteFile(p+".owner", []byte(s.owner), 0o600) // (uploaded by the owner, not sent yet)
 	get := func(opts ...reqOpt) string {
 		w := s.do("GET", "/api/uploads/"+name+"?js=1", "", append(opts, cookie(sessionCookie, secret))...)
 		if w.Code != 200 || !strings.Contains(w.Header().Get("Vary"), "Sec-Fetch-Dest") {
@@ -438,13 +501,13 @@ func TestRemovedMemberLosesGroupShell(t *testing.T) {
 func TestSignedOutBrowserCantBeSignedInAsSomeoneElse(t *testing.T) {
 	s := newTestServer(t, Options{Web: fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}})
 	victim, mallory := usersWithPasskeys(t, s)
-	// A browser opening Collie gets the placeholder, unless it has a
-	// sign-in of the plain name (which the API moves instead).
+	// A browser opening Collie gets the placeholder, also when it has a
+	// sign-in of the plain name: over HTTPS that one never counts.
 	if hc := setCookies(s.do("GET", "/", "", overHTTPS))[hostSessionCookie]; hc == nil || hc.Value != signedOutValue || !hc.HttpOnly {
 		t.Fatalf("no placeholder: %+v", hc)
 	}
-	if hc := setCookies(s.do("GET", "/", "", cookie(sessionCookie, victim), overHTTPS))[hostSessionCookie]; hc != nil {
-		t.Fatalf("placeholder over a plain sign-in: %+v", hc)
+	if hc := setCookies(s.do("GET", "/", "", cookie(sessionCookie, victim), overHTTPS))[hostSessionCookie]; hc == nil || hc.Value != signedOutValue {
+		t.Fatalf("no placeholder over a plain sign-in: %+v", hc)
 	}
 	if cs := setCookies(s.do("GET", "/", "")); len(cs) != 0 {
 		t.Fatalf("plain HTTP got cookies: %v", cs)

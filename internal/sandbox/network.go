@@ -45,13 +45,11 @@ func networkMode(p model.Project) string {
 // networkArgs are the run options for the project's network.
 func (m *Manager) networkArgs(p model.Project, uid string) []string {
 	if !p.Allowlisted() {
-		return []string{
-			// No shortcuts to the host: neither its loopback nor the
-			// host.containers.internal alias is mapped into the container.
-			// (The host's other addresses are blocked by
-			// deploy/setup-host.sh's firewall.)
-			"--network", "pasta:--map-host-loopback,none,--map-guest-addr,none",
-		}
+		// No shortcuts to the host: neither its loopback nor the
+		// host.containers.internal alias is mapped into the container.
+		// (The host's other addresses are blocked by deploy/setup-host.sh's
+		// firewall, which also says which resolvers to use: dnsOptions.)
+		return pastaNetwork()
 	}
 	proxy := "http://" + ProxyAddr
 	noProxy := "localhost,127.0.0.1,::1"

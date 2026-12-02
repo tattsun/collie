@@ -70,7 +70,7 @@ func TestWebPush(t *testing.T) {
 	}
 	phone, _ := s.users.NewSession(s.owner, "iPhone", "")
 	_, phoneSess, _ := s.users.SessionUser(phone, "")
-	me := cookie(sessionCookie, phone)
+	me := cookie(hostSessionCookie, phone)
 	origin := func(r *http.Request) {
 		r.Header.Set("Origin", "https://collie.example.com")
 		r.Header.Set("X-Forwarded-Proto", "https")
@@ -167,7 +167,7 @@ func TestWebPush(t *testing.T) {
 
 	// Unsubscribing.
 	laptop, _ := s.users.NewSession(s.owner, "Mac", "")
-	lc := cookie(sessionCookie, laptop)
+	lc := cookie(hostSessionCookie, laptop)
 	ep2 := "https://updates.push.services.mozilla.com/wpush/v2/laptop"
 	if w := s.do("POST", "/api/push/subscriptions", `{"endpoint":"`+ep2+`","keys":`+browserKeys(t)+`}`, lc, origin); w.Code != http.StatusOK {
 		t.Fatalf("subscribe: %d %s", w.Code, w.Body.String())

@@ -1,0 +1,96 @@
+package audit
+
+// Actions. The web UI words them (web/src/components/Activity.tsx); keep
+// the two in step.
+const (
+	SignIn       = "signin"
+	SignInFailed = "signin.failed"
+	SignOut      = "signout"
+	// SignOutDevice: a user signed one of their devices out (detail:
+	// device); SignOutOthers: all but the one they used.
+	SignOutDevice = "signout.device"
+	SignOutOthers = "signout.others"
+
+	PasskeyAdd    = "passkey.add" // detail: name, via (recovery / server / invite / device / account)
+	PasskeyRemove = "passkey.remove"
+
+	DeviceLink       = "link.device"       // a user made a link to add a device
+	RecoveryRequest  = "recovery.request"  // an admin asked for a recovery link; another must approve
+	RecoveryApprove  = "recovery.approve"  // … and one did (the link is made)
+	RecoveryDecline  = "recovery.decline"  // … or one declined (or the asker withdrew it)
+	RecoveryLink     = "recovery.link"     // a recovery link was made (detail: approvedBy)
+	RecoveryNoticeOK = "recovery.noticeok" // the user acknowledged a passkey a recovery link added
+	InviteCreate     = "invite.create"     // detail: admin
+	InviteUse        = "invite.use"        // a new user joined with an invitation
+	InviteRevoke     = "invite.revoke"     // detail: kind
+
+	UserAdmin   = "user.admin" // detail: admin true/false
+	UserDisable = "user.disable"
+	UserEnable  = "user.enable"
+	UserDelete  = "user.delete"
+	UserRename  = "user.rename"
+
+	GroupCreate       = "group.create"
+	GroupDelete       = "group.delete"
+	GroupMember       = "group.member"        // added, or role changed (detail: role, asAdmin)
+	GroupMemberRemove = "group.member.remove" // removed, or left (detail: left)
+
+	EnvGlobal   = "env.global"   // detail: keys
+	EnvPersonal = "env.personal" // detail: keys
+	EnvProject  = "env.project"  // detail: keys
+
+	SettingsGlobal   = "settings.global"   // the global skills & MCP (detail: path, deleted)
+	SettingsPersonal = "settings.personal" // the user's own (detail: path, deleted)
+	SettingsServer   = "settings.server"   // admin settings (detail: what changed)
+
+	PluginsGlobal   = "plugins.global" // detail: plugins
+	PluginsPersonal = "plugins.personal"
+	PluginsGroup    = "plugins.group"
+	PluginsProject  = "plugins.project"
+
+	ClaudeAccount       = "account.claude"        // a Claude account added or changed (detail: kind, keys)
+	ClaudeAccountDelete = "account.claude.delete" // detail: kind
+	CodexSignOut        = "account.codex.signout"
+
+	ImagePut     = "image.put"
+	ImageDelete  = "image.delete"
+	ImageDefault = "image.default"
+	ImageBuild   = "image.build"
+
+	ProjectCreate  = "project.create" // detail: runtime, kind
+	ProjectDelete  = "project.delete"
+	ProjectRuntime = "project.runtime" // host or container
+	ProjectNetwork = "project.network" // detail: mode, hosts
+
+	SessionDelete  = "session.delete"
+	SessionArchive = "session.archive" // detail: archived
+	SessionMode    = "session.mode"    // detail: mode
+	SessionModel   = "session.model"   // detail: model
+	Approval       = "approval"        // detail: tool, answer (allow / always / deny / answer)
+
+	ContainerStop = "container.stop" // a project's agents and containers (detail: kill)
+	ContainerKill = "container.kill" // an admin's emergency stop of one user's container
+
+	ScheduleCreate = "schedule.create"
+	ScheduleChange = "schedule.change" // detail: what changed (paused, prompt, when, …)
+	ScheduleDelete = "schedule.delete"
+
+	UpdateApply    = "update.apply" // detail: version
+	UpdateSettings = "update.settings"
+
+	Firewall = "firewall" // the check of the agents' firewall changed state (detail: state)
+
+	// LeftOut: entries of an actor (or, for nobody signed in, of an action)
+	// that were left out to keep the log from being flooded (detail:
+	// leftOut, action).
+	LeftOut = "audit.leftout"
+)
+
+// SecurityActions are the changes a user should look over after signing
+// out a device they lost: what could keep working for someone after that.
+var SecurityActions = []string{
+	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
+	EnvPersonal, SettingsPersonal, PluginsPersonal,
+	ClaudeAccount, ClaudeAccountDelete,
+	"schedule.",
+}

@@ -80,7 +80,7 @@ type listed struct {
 
 func (f *previewFixture) ports(t *testing.T, sess, sid string) (int, listed) {
 	t.Helper()
-	w := f.do("GET", "/api/sessions/"+sid+"/ports", "", cookie(sessionCookie, sess))
+	w := f.do("GET", "/api/sessions/"+sid+"/ports", "", cookie(hostSessionCookie, sess))
 	var out listed
 	_ = json.Unmarshal(w.Body.Bytes(), &out)
 	return w.Code, out
@@ -170,7 +170,7 @@ func TestHostRunSessionsSeeOnlyTheirOwnServers(t *testing.T) {
 		}
 		// Opening: only its own, typed in or not.
 		for _, port := range all {
-			w := f.do("POST", "/api/sessions/"+c.sid+"/preview", fmt.Sprintf(`{"port":%d}`, port), cookie(sessionCookie, c.sess),
+			w := f.do("POST", "/api/sessions/"+c.sid+"/preview", fmt.Sprintf(`{"port":%d}`, port), cookie(hostSessionCookie, c.sess),
 				header("Origin", "https://collie.example.com"), header("X-Forwarded-Proto", "https"))
 			if (w.Code == http.StatusOK) != (port == c.see) {
 				t.Errorf("%s: opening port %d: %d", c.sid, port, w.Code)
@@ -212,7 +212,7 @@ func TestPreviewSlots(t *testing.T) {
 	f.opt.PublicURL = "https://collie.example.com"
 	other := newDevServer(t)
 	at := func(sess string, port int) (string, string) {
-		w := f.do("POST", "/api/sessions/"+f.sessionID+"/preview", fmt.Sprintf(`{"port":%d}`, port), cookie(sessionCookie, sess),
+		w := f.do("POST", "/api/sessions/"+f.sessionID+"/preview", fmt.Sprintf(`{"port":%d}`, port), cookie(hostSessionCookie, sess),
 			header("Origin", "https://collie.example.com"), header("X-Forwarded-Proto", "https"))
 		var out struct{ URL string }
 		_ = json.Unmarshal(w.Body.Bytes(), &out)
@@ -228,12 +228,12 @@ func TestPreviewSlots(t *testing.T) {
 		t.Errorf("two servers at once: ports %s and %s", p1, p2)
 	}
 	// Spent on its own port (slot 0) it opens; the same server goes back there.
-	w := f.onPreview("GET", preview.OpenPath+"?t="+t1, cookie(sessionCookie, f.ownerSess))
+	w := f.onPreview("GET", preview.OpenPath+"?t="+t1, cookie(hostSessionCookie, f.ownerSess))
 	c := previewCookie(t, w)
 	if c == "" {
 		t.Fatalf("open: %d", w.Code)
 	}
-	w = f.do("POST", "/api/sessions/"+f.sessionID+"/preview", fmt.Sprintf(`{"port":%d}`, f.dev.port), cookie(sessionCookie, f.ownerSess),
+	w = f.do("POST", "/api/sessions/"+f.sessionID+"/preview", fmt.Sprintf(`{"port":%d}`, f.dev.port), cookie(hostSessionCookie, f.ownerSess),
 		cookie(preview.CookieName(0), c), header("Origin", "https://collie.example.com"), header("X-Forwarded-Proto", "https"))
 	if !strings.Contains(w.Body.String(), ":8443/") {
 		t.Errorf("the same server again: %s", w.Body.String())

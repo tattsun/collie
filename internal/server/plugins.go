@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 )
@@ -59,7 +60,7 @@ func decodePlugins(w http.ResponseWriter, r *http.Request) (sandbox.PluginSet, b
 	return req.Plugins, true
 }
 
-func writePlugins(w http.ResponseWriter, r *http.Request, path string) {
+func (s *Server) writePlugins(w http.ResponseWriter, r *http.Request, path string, e audit.Entry) {
 	set, found := decodePlugins(w, r)
 	if !found {
 		return
@@ -68,6 +69,12 @@ func writePlugins(w http.ResponseWriter, r *http.Request, path string) {
 		fail(w, err)
 		return
 	}
+	d := pluginNames(set)
+	for k, v := range e.Detail {
+		d[k] = v
+	}
+	e.Detail = d
+	s.record(r, e)
 	ok(w)
 }
 
@@ -99,7 +106,7 @@ func (s *Server) putSharedPlugins(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sb := s.sandboxOr400(w); sb != nil {
-		writePlugins(w, r, sb.GlobalPluginsPath())
+		s.writePlugins(w, r, sb.GlobalPluginsPath(), audit.Entry{Action: audit.PluginsGlobal, Scope: audit.ScopeSystem})
 	}
 }
 
@@ -109,9 +116,15 @@ func (s *Server) getMyPlugins(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// putMyPlugins needs a recent passkey check: plugins run in all of the
+// user's containers with their accounts, also after the device that
+// added them is signed out.
 func (s *Server) putMyPlugins(w http.ResponseWriter, r *http.Request) {
+	if !s.verified(w, r) {
+		return
+	}
 	if sb := s.sandboxOr400(w); sb != nil {
-		writePlugins(w, r, sb.PersonalPluginsPath(current(r).ID))
+		s.writePlugins(w, r, sb.PersonalPluginsPath(current(r).ID), audit.Entry{Action: audit.PluginsPersonal, Scope: audit.ScopePersonal})
 	}
 }
 
@@ -152,7 +165,11 @@ func (s *Server) putGroupPlugins(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sb := s.sandboxOr400(w); sb != nil {
-		writePlugins(w, r, sb.GroupPluginsPath(gid))
+		e := s.groupEntry(gid, audit.Entry{Action: audit.PluginsGroup})
+		if s.asAdmin(r, gid) {
+			e.Detail = map[string]any{"asAdmin": true}
+		}
+		s.writePlugins(w, r, sb.GroupPluginsPath(gid), e)
 	}
 }
 

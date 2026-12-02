@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/cfaccess"
 	"github.com/tattsun/collie/internal/github"
@@ -78,6 +79,8 @@ type Options struct {
 	Access *cfaccess.Verifier
 	// Disk watches the free space (nil: not watched).
 	Disk *ops.DiskWatch
+	// Audit records who did what (nil: nothing is recorded).
+	Audit *audit.Log
 }
 
 type Server struct {
@@ -104,8 +107,9 @@ type Server struct {
 	restartSeen string // the restart everyone was last told about (ops.go)
 
 	// cmTimer: a claudeMissing refresh is due (see claudeMissingSoon).
-	cmMu    sync.Mutex
-	cmTimer *time.Timer
+	cmMu     sync.Mutex
+	cmTimer  *time.Timer
+	firewall *firewallCheck // nil: not checked (see firewall.go)
 }
 
 func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options) *Server {
@@ -159,6 +163,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		b.OnEnded = s.notifyAWSSignIn
 	}
 	m.NotifySchedule = s.notifySchedule
+	m.Audit = opt.Audit
 	m.ReportRestart()
 	if sb := m.Sandbox(); sb != nil {
 		sb.OnChange = func() {
@@ -190,6 +195,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 	go func() {
 		for range time.Tick(5 * time.Minute) {
 			users.Flush()
+			opt.Audit.Flush()
 		}
 	}()
 	// What `collie disable` and the like change in auth.json takes effect
@@ -229,12 +235,12 @@ const (
 	legacyCookie  = "collie_auth"
 )
 
-// sessionCookies returns the sign-in cookies a request carries. Once it
-// has a __Host- one, cookies of the plain name don't count: anything on
-// this host name can set those. plain reports that they came by the plain
-// name.
-func sessionCookies(r *http.Request) (cs []*http.Cookie, plain bool) {
-	if cs := r.CookiesNamed(hostSessionCookie); len(cs) > 0 {
+// sessionCookies returns the sign-in cookies a request carries. Over
+// HTTPS only __Host- ones count: anything on this host name (a preview on
+// another port) can set the plain name, also once the __Host- cookie has
+// lapsed. plain reports that they came by the plain name.
+func (s *Server) sessionCookies(r *http.Request) (cs []*http.Cookie, plain bool) {
+	if cs := r.CookiesNamed(hostSessionCookie); len(cs) > 0 || s.secureCookies(r) {
 		return cs, false
 	}
 	return r.CookiesNamed(sessionCookie), true
@@ -244,42 +250,44 @@ func sessionCookies(r *http.Request) (cs []*http.Cookie, plain bool) {
 // more than one login (a page planted a cookie of someone else's account
 // next to the user's own), nobody is signed in: the user's requests must
 // never quietly go to another account. secret is the cookie that signed in.
-func (s *Server) signedInWith(r *http.Request) (u auth.User, sess auth.Session, secret string, plain, ok bool) {
-	cs, plain := sessionCookies(r)
+// A sign-in that was given as a __Host- cookie never counts by the plain
+// name.
+func (s *Server) signedInWith(r *http.Request) (u auth.User, sess auth.Session, secret string, ok bool) {
+	cs, plain := s.sessionCookies(r)
 	for _, c := range cs {
-		_, x, valid := s.users.SessionUser(c.Value, "")
-		if !valid {
+		_, x, valid := s.users.LookupSession(c.Value)
+		if !valid || (plain && x.HostCookie) {
 			continue
 		}
 		if secret != "" && x.Hash != sess.Hash {
-			return auth.User{}, auth.Session{}, "", false, false
+			return auth.User{}, auth.Session{}, "", false
 		}
 		sess, secret = x, c.Value
 	}
 	if secret == "" {
-		return auth.User{}, auth.Session{}, "", false, false
+		return auth.User{}, auth.Session{}, "", false
 	}
 	u, sess, ok = s.users.SessionUser(secret, clientIP(r))
-	return u, sess, secret, plain, ok
+	return u, sess, secret, ok
 }
 
 // identify resolves the signed-in user. Until the first passkey exists the
 // setup token signs the owner in; after that only passkey sessions count.
 // Nothing about the network a request came from (tailnet, LAN, a proxy's
-// headers) signs anyone in.
-func (s *Server) identify(r *http.Request) (u auth.User, sess auth.Session, legacy bool, ok bool) {
+// headers) signs anyone in. secret is the sign-in cookie, if any.
+func (s *Server) identify(r *http.Request) (u auth.User, sess auth.Session, secret string, legacy bool, ok bool) {
 	if s.opt.NoAuth {
 		u, ok = s.users.User(s.opt.Owner)
-		return u, auth.Session{}, true, ok
+		return u, auth.Session{}, "", true, ok
 	}
 	// Every cookie of the name counts: a page on another port of this host
 	// name (a preview) can set one for a narrower path, which the browser
 	// sends first.
-	if u, sess, _, _, ok := s.signedInWith(r); ok {
-		return u, sess, false, true
+	if u, sess, secret, ok := s.signedInWith(r); ok {
+		return u, sess, secret, false, true
 	}
 	if s.users.PasskeysExist() {
-		return auth.User{}, auth.Session{}, false, false
+		return auth.User{}, auth.Session{}, "", false, false
 	}
 	legacyOK := false
 	for _, c := range r.CookiesNamed(legacyCookie) {
@@ -289,10 +297,10 @@ func (s *Server) identify(r *http.Request) (u auth.User, sess auth.Session, lega
 		legacyOK = true
 	}
 	if !legacyOK {
-		return auth.User{}, auth.Session{}, false, false
+		return auth.User{}, auth.Session{}, "", false, false
 	}
 	u, ok = s.users.User(s.opt.Owner)
-	return u, auth.Session{}, true, ok
+	return u, auth.Session{}, "", true, ok
 }
 
 // verified checks that a sensitive change (adding a way to sign in,
@@ -308,8 +316,11 @@ func (s *Server) verified(w http.ResponseWriter, r *http.Request) bool {
 	if legacy, _ := r.Context().Value(legacyKey).(bool); legacy {
 		return true // setup: no passkey exists yet, the setup token is the only key
 	}
+	// (A signed-in user always has a passkey: the last one can't be
+	// removed. Without one there would be nothing to check, so nothing
+	// passes after the check made by signing in has gone stale.)
 	sess, _ := r.Context().Value(sessionKey).(auth.Session)
-	if sess.Verified() || len(current(r).Passkeys) == 0 {
+	if sess.Verified() {
 		return true
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -325,7 +336,44 @@ func current(r *http.Request) auth.User {
 
 func actor(r *http.Request) session.Actor {
 	u := current(r)
-	return session.Actor{ID: u.ID, Name: u.Name, Admin: u.Admin}
+	sess, _ := r.Context().Value(sessionKey).(auth.Session)
+	a := session.Actor{ID: u.ID, Name: u.Name, Admin: u.Admin, IP: clientIP(r), Agent: sess.Agent}
+	if sess.Hash != "" {
+		a.Device = sess.ID()
+	}
+	return a
+}
+
+// record writes what the signed-in user did to the audit log, with where
+// it came from.
+func (s *Server) record(r *http.Request, e audit.Entry) {
+	if s.opt.Audit == nil {
+		return
+	}
+	a := actor(r)
+	e.Actor, e.ActorName, e.IP, e.Device, e.Agent = a.ID, a.Name, a.IP, a.Device, a.Agent
+	s.opt.Audit.Record(e)
+}
+
+// userEntry is an entry about another user (by id), with their name.
+func (s *Server) userEntry(uid string, e audit.Entry) audit.Entry {
+	e.User = uid
+	if u, ok := s.users.User(uid); ok {
+		e.UserName = u.Name
+	}
+	return e
+}
+
+// groupEntry is an entry about a group, with its name.
+func (s *Server) groupEntry(gid string, e audit.Entry) audit.Entry {
+	e.Group = gid
+	if e.Scope == "" {
+		e.Scope = audit.ScopeGroups
+	}
+	if g, ok := s.users.Group(gid); ok {
+		e.GroupName = g.Name
+	}
+	return e
 }
 
 // public endpoints (no signed-in user required)
@@ -384,13 +432,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		u, sess, legacy, ok := s.identify(r)
+		u, sess, secret, legacy, ok := s.identify(r)
 		if !ok && !publicAPI[r.URL.Path] {
 			httpError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		if ok && !legacy && !s.opt.NoAuth {
-			s.upgradeCookie(w, r)
+		if ok && sess.Renewed {
+			// The sign-in was pushed out on the server: so is the cookie,
+			// or it would lapse in the middle of using Collie.
+			s.setSessionCookie(w, r, secret)
 		}
 		if ok {
 			ctx := context.WithValue(r.Context(), userKey, u)
@@ -632,17 +682,6 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, secret
 	http.SetCookie(w, &http.Cookie{Name: legacyCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure})
 }
 
-// upgradeCookie moves a sign-in made before the __Host- cookie (or over
-// plain HTTP, then opened over HTTPS) to the __Host- name.
-func (s *Server) upgradeCookie(w http.ResponseWriter, r *http.Request) {
-	if _, plain := sessionCookies(r); !plain || !s.secureCookies(r) {
-		return
-	}
-	if _, _, secret, plain, ok := s.signedInWith(r); ok && plain {
-		s.setSessionCookie(w, r, secret)
-	}
-}
-
 // clearSessionCookies expires every sign-in cookie (over HTTPS, the
 // __Host- one becomes the signed-out placeholder).
 //
@@ -671,16 +710,21 @@ func setSignedOut(w http.ResponseWriter) {
 }
 
 // holdSignInCookie gives a browser that opens Collie over HTTPS signed out
-// the placeholder (a plain-named sign-in from before is moved by the API
-// instead, see upgradeCookie).
+// the placeholder, and a signed-in one whose sign-in was just pushed out
+// its cookie again.
 func (s *Server) holdSignInCookie(w http.ResponseWriter, r *http.Request) {
-	if s.opt.NoAuth || !s.secureCookies(r) || len(r.CookiesNamed(hostSessionCookie)) > 0 {
+	if s.opt.NoAuth {
 		return
 	}
-	if _, _, _, _, ok := s.signedInWith(r); ok {
+	if _, sess, secret, ok := s.signedInWith(r); ok {
+		if sess.Renewed {
+			s.setSessionCookie(w, r, secret)
+		}
 		return
 	}
-	setSignedOut(w)
+	if s.secureCookies(r) && len(r.CookiesNamed(hostSessionCookie)) == 0 {
+		setSignedOut(w)
+	}
 }
 
 // ---- state & websocket ----
@@ -768,6 +812,9 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		// Projects where the user's Claude sessions would have no account.
 		"claudeMissing": s.claudeMissing(u.ID),
 		"ops":           s.opsStatus(u.Admin),
+		"security":      s.securityFor(u),
+		// What the user may do that the server's settings decide.
+		"canCreateGroups": s.canCreateGroups(u),
 	}
 }
 
@@ -951,6 +998,7 @@ func (s *Server) routes() {
 	mx.HandleFunc("GET /healthz", s.healthz)
 	mx.HandleFunc("GET /api/state", s.state)
 	mx.HandleFunc("GET /api/ws", s.ws)
+	mx.HandleFunc("POST /api/admin/firewall/check", s.checkFirewallNow)
 	s.authRoutes()
 	s.apiRoutes()
 	s.workFilesRoutes()
@@ -960,6 +1008,7 @@ func (s *Server) routes() {
 	s.gitHubRoutes()
 	s.previewRoutes()
 	s.opsRoutes()
+	s.auditRoutes()
 	mx.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { httpError(w, 404, "not found") })
 	mx.HandleFunc("/", s.static)
 }

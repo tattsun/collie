@@ -260,10 +260,6 @@ func (s *Server) previewOrigin(r *http.Request, slot int) (origin, label string,
 	return scheme + "://" + h, "", true
 }
 
-// bindCookies are the names Collie's sign-in cookie may have (over HTTPS
-// it is a __Host- cookie, which pages can't shadow by path).
-var bindCookies = []string{sessionCookie, "__Host-" + sessionCookie}
-
 // bindPreview checks, on the shared preview origin, that a link is opened
 // in the browser it was made for. That origin is another port of Collie's
 // host name, so the browser sends Collie's cookies along; the one it is
@@ -276,11 +272,16 @@ func (s *Server) bindPreview(r *http.Request, g preview.Grant) bool {
 	case s.opt.NoAuth:
 		return true
 	case g.Login != "":
-		for _, name := range bindCookies {
-			for _, c := range r.CookiesNamed(name) {
-				if _, sess, ok := s.users.SessionUser(c.Value, ""); ok && sess.Hash == g.Login {
-					return true
-				}
+		// By either name of Collie's sign-in cookie, but a sign-in given
+		// as a __Host- one only by that name (like on Collie's origin).
+		for _, c := range r.CookiesNamed(hostSessionCookie) {
+			if _, sess, ok := s.users.LookupSession(c.Value); ok && sess.Hash == g.Login {
+				return true
+			}
+		}
+		for _, c := range r.CookiesNamed(sessionCookie) {
+			if _, sess, ok := s.users.LookupSession(c.Value); ok && sess.Hash == g.Login && !sess.HostCookie {
+				return true
 			}
 		}
 	case g.Legacy:

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/agent"
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
@@ -139,6 +140,8 @@ type Manager struct {
 	// start ("failed": no session tells them) or that the schedule paused
 	// itself after failing again and again ("paused").
 	NotifySchedule func(sc model.Schedule, event string)
+	// Audit records who did what (nil: nothing is recorded).
+	Audit *audit.Log
 }
 
 func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Manager {
@@ -796,6 +799,9 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 	text = strings.TrimRight(text, " \t\r\n")
 	if text == "" && len(imgs) == 0 && len(files) == 0 {
 		return errors.New("empty message")
+	}
+	if err := m.ownUnsent(a.ID, imageIDs, files); err != nil {
+		return err
 	}
 	if err := m.claimSent(sid, imageIDs, files); err != nil {
 		return err

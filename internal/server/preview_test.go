@@ -127,9 +127,10 @@ func newPreviewFixture(t *testing.T) *previewFixture {
 	if err := s.users.SetMember(g.ID, carol.ID, "member"); err != nil {
 		t.Fatal(err)
 	}
-	f.ownerSess, _ = s.users.NewSession(s.owner, "test", "")
-	f.bobSess, _ = s.users.NewSession(bob.ID, "test", "")
-	f.carolSess, _ = s.users.NewSession(carol.ID, "test", "")
+	// Signed in over HTTPS: with __Host- cookies.
+	f.ownerSess, _ = s.users.NewSignIn(s.owner, "test", "", true)
+	f.bobSess, _ = s.users.NewSignIn(bob.ID, "test", "", true)
+	f.carolSess, _ = s.users.NewSignIn(carol.ID, "test", "", true)
 
 	st := s.m.Store()
 	st.PutProject(model.Project{ID: "p1", Name: "web", Path: t.TempDir(), OwnerUser: s.owner, Runtime: "host"})
@@ -146,7 +147,7 @@ func newPreviewFixture(t *testing.T) *previewFixture {
 // user signed in with sess.
 func (f *previewFixture) mint(t *testing.T, sess, sid string, port int) (*httptest.ResponseRecorder, string) {
 	t.Helper()
-	w := f.do("POST", "/api/sessions/"+sid+"/preview", fmt.Sprintf(`{"port":%d}`, port), cookie(sessionCookie, sess),
+	w := f.do("POST", "/api/sessions/"+sid+"/preview", fmt.Sprintf(`{"port":%d}`, port), cookie(hostSessionCookie, sess),
 		header("Origin", "https://collie.example.com"), header("X-Forwarded-Proto", "https"))
 	if w.Code != http.StatusOK {
 		return w, ""
@@ -180,7 +181,7 @@ func (f *previewFixture) onPreview(method, path string, opts ...reqOpt) *httptes
 func inBrowser(c, sess string) reqOpt {
 	return func(r *http.Request) {
 		r.AddCookie(&http.Cookie{Name: preview.CookieName(0), Value: c})
-		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: sess})
+		r.AddCookie(&http.Cookie{Name: hostSessionCookie, Value: sess})
 	}
 }
 
@@ -201,7 +202,7 @@ func previewCookie(t *testing.T, w *httptest.ResponseRecorder) string {
 // Collie with sess, and returns the cookie.
 func (f *previewFixture) open(t *testing.T, tok, sess string) string {
 	t.Helper()
-	w := f.onPreview("GET", preview.OpenPath+"?t="+tok, cookie(sessionCookie, sess))
+	w := f.onPreview("GET", preview.OpenPath+"?t="+tok, cookie(hostSessionCookie, sess))
 	switch {
 	case w.Code == http.StatusSeeOther && w.Header().Get("Location") == "/":
 	case w.Code == http.StatusOK && w.Header().Get("Clear-Site-Data") == `"cache", "storage"`:
@@ -226,14 +227,14 @@ func TestPreviewOnlyForTheSessionsOwner(t *testing.T) {
 	if w, _ := f.mint(t, f.bobSess, f.sessionID, port); w.Code != http.StatusNotFound {
 		t.Errorf("another user minted a link for someone else's session: %d", w.Code)
 	}
-	if w := f.do("GET", "/api/sessions/"+f.sessionID+"/ports", "", cookie(sessionCookie, f.bobSess)); w.Code != http.StatusNotFound {
+	if w := f.do("GET", "/api/sessions/"+f.sessionID+"/ports", "", cookie(hostSessionCookie, f.bobSess)); w.Code != http.StatusNotFound {
 		t.Errorf("another user listed someone else's ports: %d", w.Code)
 	}
 	// Carol sees the shared group session, but it isn't hers.
 	if w, _ := f.mint(t, f.carolSess, f.sharedID, port); w.Code != http.StatusForbidden {
 		t.Errorf("a group member opened the owner's shared session: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("GET", "/api/sessions/"+f.sharedID+"/ports", "", cookie(sessionCookie, f.carolSess)); w.Code != http.StatusForbidden {
+	if w := f.do("GET", "/api/sessions/"+f.sharedID+"/ports", "", cookie(hostSessionCookie, f.carolSess)); w.Code != http.StatusForbidden {
 		t.Errorf("a group member listed the owner's ports: %d", w.Code)
 	}
 	// Not signed in at all.
@@ -245,7 +246,7 @@ func TestPreviewOnlyForTheSessionsOwner(t *testing.T) {
 	if tok == "" {
 		t.Fatalf("owner: %d %s", w.Code, w.Body.String())
 	}
-	w = f.do("GET", "/api/sessions/"+f.sessionID+"/ports", "", cookie(sessionCookie, f.ownerSess))
+	w = f.do("GET", "/api/sessions/"+f.sessionID+"/ports", "", cookie(hostSessionCookie, f.ownerSess))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), fmt.Sprintf(`"port":%d`, port)) {
 		t.Errorf("owner's ports: %d %s", w.Code, w.Body.String())
 	}
@@ -302,7 +303,7 @@ func TestPreviewIgnoresCollieSignIn(t *testing.T) {
 	f := newPreviewFixture(t)
 	// Previews on another port of Collie's host get Collie's cookie from
 	// the browser too: it must not open anything.
-	w := f.onPreview("GET", "/", cookie(sessionCookie, f.ownerSess))
+	w := f.onPreview("GET", "/", cookie(hostSessionCookie, f.ownerSess))
 	if w.Code != http.StatusUnauthorized || f.dev.lastRequest() != nil {
 		t.Errorf("Collie's sign-in cookie opened a preview: %d", w.Code)
 	}
@@ -317,7 +318,7 @@ func TestPreviewKeepsCollieCookiesFromTheServer(t *testing.T) {
 	f := newPreviewFixture(t)
 	_, tok := f.mint(t, f.ownerSess, f.sessionID, f.dev.port)
 	c := f.open(t, tok, f.ownerSess)
-	w := f.onPreview("GET", "/page?q=1", cookie(preview.CookieName(0), c), cookie(sessionCookie, f.ownerSess),
+	w := f.onPreview("GET", "/page?q=1", cookie(preview.CookieName(0), c), cookie(hostSessionCookie, f.ownerSess),
 		cookie(legacyCookie, "the-setup-token"), cookie("app", "mine"),
 		header("Origin", previewOrigin), header("Referer", previewOrigin+"/from?x=1"),
 		header("Tailscale-User-Login", "alice@example.com"), header("X-Forwarded-For", "198.51.100.1"),
@@ -393,7 +394,7 @@ func TestPreviewEndsWithTheSignIn(t *testing.T) {
 	_, tok2 := f.mint(t, sess2, f.sessionID, f.dev.port)
 	_, s2, _ := f.users.SessionUser(sess2, "")
 	f.users.DeleteSession(s2.Hash)
-	if w := f.onPreview("GET", preview.OpenPath+"?t="+tok2, cookie(sessionCookie, sess2)); w.Code != http.StatusForbidden || previewCookie(t, w) != "" {
+	if w := f.onPreview("GET", preview.OpenPath+"?t="+tok2, cookie(hostSessionCookie, sess2)); w.Code != http.StatusForbidden || previewCookie(t, w) != "" {
 		t.Errorf("token of a signed-out session: %d", w.Code)
 	}
 }
@@ -415,7 +416,7 @@ func TestPreviewReplacesTheOneOpenBefore(t *testing.T) {
 	c1 := f.open(t, tok, f.ownerSess)
 	other := newDevServer(t)
 	_, tok2 := f.mint(t, f.ownerSess, f.sessionID, other.port)
-	w := f.onPreview("GET", preview.OpenPath+"?t="+tok2, cookie(preview.CookieName(0), c1), cookie(sessionCookie, f.ownerSess))
+	w := f.onPreview("GET", preview.OpenPath+"?t="+tok2, cookie(preview.CookieName(0), c1), cookie(hostSessionCookie, f.ownerSess))
 	c2 := previewCookie(t, w)
 	if c2 == "" || c2 == c1 {
 		t.Fatal("no new cookie")
@@ -473,7 +474,7 @@ func TestPreviewWebSocketsCloseWithTheSignIn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	h := http.Header{}
-	h.Set("Cookie", preview.CookieName(0)+"="+c+"; "+sessionCookie+"="+f.ownerSess)
+	h.Set("Cookie", preview.CookieName(0)+"="+c+"; "+hostSessionCookie+"="+f.ownerSess)
 	h.Set("Origin", previewOrigin)
 	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws", &websocket.DialOptions{HTTPHeader: h})
 	if err != nil {
@@ -502,19 +503,19 @@ func TestPreviewWebSocketsCloseWithTheSignIn(t *testing.T) {
 func TestAPIRefusesSameSitePages(t *testing.T) {
 	f := newPreviewFixture(t)
 	for _, site := range []string{"same-site", "cross-site"} {
-		w := f.do("GET", "/api/state", "", cookie(sessionCookie, f.ownerSess), header("Sec-Fetch-Site", site))
+		w := f.do("GET", "/api/state", "", cookie(hostSessionCookie, f.ownerSess), header("Sec-Fetch-Site", site))
 		if w.Code != http.StatusForbidden {
 			t.Errorf("Sec-Fetch-Site %s: %d", site, w.Code)
 		}
 	}
 	for _, site := range []string{"same-origin", "none", ""} {
-		w := f.do("GET", "/api/state", "", cookie(sessionCookie, f.ownerSess), header("Sec-Fetch-Site", site))
+		w := f.do("GET", "/api/state", "", cookie(hostSessionCookie, f.ownerSess), header("Sec-Fetch-Site", site))
 		if w.Code != http.StatusOK {
 			t.Errorf("Sec-Fetch-Site %q: %d", site, w.Code)
 		}
 	}
 	// A page on a preview port posting to Collie.
-	w := f.do("POST", "/api/sessions/"+f.sessionID+"/preview", `{"port":80}`, cookie(sessionCookie, f.ownerSess),
+	w := f.do("POST", "/api/sessions/"+f.sessionID+"/preview", `{"port":80}`, cookie(hostSessionCookie, f.ownerSess),
 		header("Origin", "https://collie.example.com:8443"))
 	if w.Code != http.StatusForbidden {
 		t.Errorf("mint from the preview port: %d", w.Code)
@@ -563,7 +564,7 @@ func TestPreviewLinkOpensOnlyInItsBrowser(t *testing.T) {
 	f := newPreviewFixture(t)
 	_, bobTok := f.mint(t, f.bobSess, f.bobSession, f.dev.port)
 	for name, opts := range map[string][]reqOpt{
-		"the owner's browser": {cookie(sessionCookie, f.ownerSess)},
+		"the owner's browser": {cookie(hostSessionCookie, f.ownerSess)},
 		"no Collie sign-in":   {},
 		"a forged sign-in":    {cookie(sessionCookie, "made-up")},
 	} {
@@ -575,7 +576,7 @@ func TestPreviewLinkOpensOnlyInItsBrowser(t *testing.T) {
 	}
 	// In bob's own browser it opens, even with a cookie a page planted for
 	// a narrower path in front of the real one.
-	w := f.onPreview("GET", preview.OpenPath+"?t="+bobTok, cookie(sessionCookie, "planted"), cookie(sessionCookie, f.bobSess))
+	w := f.onPreview("GET", preview.OpenPath+"?t="+bobTok, cookie(sessionCookie, "planted"), cookie(hostSessionCookie, f.bobSess))
 	if previewCookie(t, w) == "" {
 		t.Errorf("bob's link in bob's browser: %d %s", w.Code, w.Body.String())
 	}
@@ -597,7 +598,7 @@ func TestPreviewSharedOriginIsNotCached(t *testing.T) {
 // sends first: it must not lock the user out of Collie.
 func TestSignInSurvivesPlantedCookies(t *testing.T) {
 	f := newPreviewFixture(t)
-	w := f.do("GET", "/api/state", "", cookie(sessionCookie, "planted"), cookie(sessionCookie, f.ownerSess))
+	w := f.do("GET", "/api/state", "", cookie(sessionCookie, "planted"), cookie(hostSessionCookie, f.ownerSess))
 	if w.Code != http.StatusOK {
 		t.Errorf("signed out by a planted cookie: %d", w.Code)
 	}
@@ -609,7 +610,7 @@ func TestPreviewOriginPerContainer(t *testing.T) {
 	f.opt.PreviewURL = "https://*.preview.example.com"
 	label := previewLabel("host:" + f.owner) // the owner's host-run sessions' target
 	own := label + ".preview.example.com"
-	w := f.do("POST", "/api/sessions/"+f.sessionID+"/preview", fmt.Sprintf(`{"port":%d}`, f.dev.port), cookie(sessionCookie, f.ownerSess))
+	w := f.do("POST", "/api/sessions/"+f.sessionID+"/preview", fmt.Sprintf(`{"port":%d}`, f.dev.port), cookie(hostSessionCookie, f.ownerSess))
 	var out struct{ URL string }
 	_ = json.Unmarshal(w.Body.Bytes(), &out)
 	u, err := url.Parse(out.URL)
@@ -624,7 +625,7 @@ func TestPreviewOriginPerContainer(t *testing.T) {
 	if w := f.onPreview("GET", preview.OpenPath+"?t="+tok, at(other)); w.Code != http.StatusForbidden || previewCookie(t, w) != "" {
 		t.Errorf("link opened on another container's origin: %d", w.Code)
 	}
-	w = f.do("POST", "/api/sessions/"+f.sessionID+"/preview", fmt.Sprintf(`{"port":%d}`, f.dev.port), cookie(sessionCookie, f.ownerSess))
+	w = f.do("POST", "/api/sessions/"+f.sessionID+"/preview", fmt.Sprintf(`{"port":%d}`, f.dev.port), cookie(hostSessionCookie, f.ownerSess))
 	_ = json.Unmarshal(w.Body.Bytes(), &out)
 	u, _ = url.Parse(out.URL)
 	// Its own origin needs no Collie cookie (there is none on that name),
@@ -658,7 +659,7 @@ func TestPreviewOriginPerContainer(t *testing.T) {
 // cookie of the same name in front of it (and so the previews made from it).
 func TestSignOutEndsTheRealSignIn(t *testing.T) {
 	f := newPreviewFixture(t)
-	w := f.do("POST", "/api/auth/logout", "", cookie(sessionCookie, "planted"), cookie(sessionCookie, f.ownerSess),
+	w := f.do("POST", "/api/auth/logout", "", cookie(sessionCookie, "planted"), cookie(hostSessionCookie, f.ownerSess),
 		header("Origin", "https://collie.example.com"), header("X-Forwarded-Proto", "https"))
 	if w.Code != http.StatusOK {
 		t.Fatalf("logout: %d", w.Code)

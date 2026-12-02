@@ -21,13 +21,14 @@ type Helper struct {
 }
 
 type helperReq struct {
-	Op     string `json:"op"`
-	Repo   string `json:"repo,omitempty"`
-	Path   string `json:"path,omitempty"`
-	Branch string `json:"branch,omitempty"`
-	Base   string `json:"base,omitempty"`
-	To     string `json:"to,omitempty"`
-	Author Author `json:"author"`
+	Op       string `json:"op"`
+	Repo     string `json:"repo,omitempty"`
+	Path     string `json:"path,omitempty"`
+	Branch   string `json:"branch,omitempty"`
+	Base     string `json:"base,omitempty"`
+	To       string `json:"to,omitempty"`
+	Upstream bool   `json:"upstream,omitempty"`
+	Author   Author `json:"author"`
 }
 
 type helperResp struct {
@@ -95,7 +96,7 @@ func (h Helper) RemoveWorktree(repo, path string) error {
 }
 
 func (h Helper) Diff(dir string, o DiffOpts) (*Changes, error) {
-	resp, err := h.call(2*time.Minute, helperReq{Op: "diff", Repo: dir, Base: o.Base, To: o.To})
+	resp, err := h.call(2*time.Minute, helperReq{Op: "diff", Repo: dir, Base: o.Base, To: o.To, Upstream: o.Upstream})
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +147,7 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 	case "remove-worktree":
 		err = l.RemoveWorktree(req.Repo, req.Path)
 	case "diff":
-		resp.Changes, err = l.Diff(req.Repo, DiffOpts{Base: req.Base, To: req.To})
+		resp.Changes, err = l.Diff(req.Repo, DiffOpts{Base: req.Base, To: req.To, Upstream: req.Upstream})
 	default:
 		err = fmt.Errorf("unknown operation %q", req.Op)
 	}

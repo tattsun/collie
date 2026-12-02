@@ -300,6 +300,13 @@ type Changes struct {
 	// Since says, for a session's changes, what Base is: "branch" (where
 	// its worktree branch was made) or "start" (HEAD when it started).
 	Since string `json:"since,omitempty"`
+	// With DiffOpts.Upstream: Upstream is the remote's default branch
+	// (origin/main), and MovedFrom the Base asked for when Base was moved
+	// up to where HEAD meets Upstream. InUpstream is where they meet when
+	// Base was not moved because the work is on that branch itself.
+	Upstream   string `json:"upstream,omitempty"`
+	MovedFrom  string `json:"movedFrom,omitempty"`
+	InUpstream string `json:"inUpstream,omitempty"`
 }
 
 // DiffOpts says what Diff compares.
@@ -314,6 +321,11 @@ type DiffOpts struct {
 	// uncommitted work out. Without a Base, To is compared with its
 	// (first) parent: that commit's own changes.
 	To string `json:"to,omitempty"`
+	// Upstream leaves out what the remote's default branch (origin/HEAD,
+	// else origin/main or origin/master) already has: when Base is behind
+	// it, the comparison starts where HEAD meets it, as a pull request's
+	// would (see Diff). Not with To.
+	Upstream bool `json:"upstream,omitempty"`
 }
 
 // NullCommit stands for "no commit": a repository's state before its
@@ -354,6 +366,112 @@ func (g guarded) resolve(c context.Context, dir, rev string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("%w: %q", ErrUnknownCommit, rev)
+}
+
+// upstream finds the remote's default branch: where origin/HEAD points,
+// else origin/main or origin/master. It returns its short name
+// (origin/main) and its tip, or "" when there is none. Nothing is
+// fetched: this is the branch as the repository last saw it.
+func (g guarded) upstream(c context.Context, dir string) (name, tip string) {
+	var refs []string
+	if out, err := g.run(c, dir, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"); err == nil {
+		refs = append(refs, strings.TrimSpace(out))
+	}
+	refs = append(refs, "refs/remotes/origin/main", "refs/remotes/origin/master")
+	for _, ref := range refs {
+		if !strings.HasPrefix(ref, "refs/remotes/") || !validRev(ref) {
+			continue
+		}
+		if out, err := g.run(c, dir, "rev-parse", "--verify", "-q", ref+"^{commit}"); err == nil {
+			return strings.TrimPrefix(ref, "refs/remotes/"), strings.TrimSpace(out)
+		}
+	}
+	return "", ""
+}
+
+func (g guarded) isAncestor(c context.Context, dir, a, b string) bool {
+	_, err := g.run(c, dir, "merge-base", "--is-ancestor", a, b)
+	return err == nil
+}
+
+// meetsUpstream is where head meets up, the remote's default branch, as a
+// pull request from head would be compared: their merge base. When up
+// has merged head already, it is the merge base from before that merge
+// ("" when that can't be told, as for commits pushed onto up itself).
+func (g guarded) meetsUpstream(c context.Context, dir, head, up string) string {
+	out, err := g.run(c, dir, "merge-base", head, up)
+	if err != nil {
+		return ""
+	}
+	if mb := strings.TrimSpace(out); mb != head {
+		return mb
+	}
+	// The oldest commit on up's first-parent line that has head in it.
+	line, err := g.run(c, dir, "rev-list", "--first-parent", head+".."+up)
+	if err != nil {
+		return ""
+	}
+	desc, err := g.run(c, dir, "rev-list", "--ancestry-path", head+".."+up)
+	if err != nil {
+		return ""
+	}
+	after := map[string]bool{}
+	for _, id := range strings.Fields(desc) {
+		after[id] = true
+	}
+	ids := strings.Fields(line)
+	merge := ""
+	for i := len(ids) - 1; i >= 0 && merge == ""; i-- {
+		if after[ids[i]] {
+			merge = ids[i]
+		}
+	}
+	if merge == "" {
+		return ""
+	}
+	p, err := g.run(c, dir, "rev-parse", "--verify", "-q", merge+"^1")
+	if p = strings.TrimSpace(p); err != nil || p == head {
+		return "" // head is on up's own line: pushed there, not merged
+	}
+	out, err = g.run(c, dir, "merge-base", head, p)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+// sinceUpstream moves res.Base up to where HEAD meets the remote's default
+// branch, when that is past res.Base and res.Base is on that branch: the
+// commits between are the branch's, not the session's (a worktree made
+// from an old checkout, upstream merged in). It returns the new base, or
+// "". On the default branch itself, where those commits may be the
+// session's own pushes, it only notes where they meet (res.InUpstream).
+func (g guarded) sinceUpstream(c context.Context, dir string, res *Changes) string {
+	name, up := g.upstream(c, dir)
+	if up == "" {
+		return ""
+	}
+	base, head := res.Base, ""
+	if out, err := g.run(c, dir, "rev-parse", "--verify", "-q", "HEAD^{commit}"); err == nil {
+		head = strings.TrimSpace(out)
+	}
+	if head == "" || (!isNull(base) && !g.isAncestor(c, dir, base, up)) {
+		return ""
+	}
+	mb := g.meetsUpstream(c, dir, head, up)
+	if mb == "" || mb == base || (!isNull(base) && !g.isAncestor(c, dir, base, mb)) {
+		return ""
+	}
+	res.Upstream = name
+	// The default branch checked out (main for origin/main). Which branch
+	// another one tracks says nothing: a session's branch made from
+	// origin/main tracks it, and is pushed elsewhere.
+	if _, short, _ := strings.Cut(name, "/"); res.Branch == short {
+		res.InUpstream = mb
+		return ""
+	}
+	res.MovedFrom, res.Base = base, mb
+	return mb
 }
 
 // emptyTree is the id of the empty tree in the repository's hash.
@@ -413,6 +531,12 @@ func Diff(dir string, o DiffOpts) (*Changes, error) {
 			if from, err = g.emptyTree(c, dir); err != nil {
 				return nil, err
 			}
+		}
+	}
+
+	if o.Upstream && to == "" && hasHead && res.Base != "" {
+		if mb := g.sinceUpstream(c, dir, res); mb != "" {
+			from, logFrom = mb, mb
 		}
 	}
 

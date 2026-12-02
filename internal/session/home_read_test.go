@@ -25,14 +25,14 @@ func report(paras int) string {
 func TestReadSessionShowsTheLatestMessageWhole(t *testing.T) {
 	m := homeFixture(t)
 	r, _ := m.runtime("a1")
-	old := report(150) // ~15 KB each
+	old := report(150) // about 6,000 tokens each
 	r.sinkPut(&model.Item{ID: "u1", Kind: model.KindUser, Text: "fix the login", Done: true})
 	for i := range 4 {
 		r.sinkPut(&model.Item{ID: fmt.Sprintf("t%d", i), Kind: model.KindText, Text: fmt.Sprintf("OLD-%d ", i) + old, Done: true})
 		r.sinkPut(&model.Item{ID: fmt.Sprintf("b%d", i), Kind: model.KindTool, Done: true,
 			Tool: &model.Tool{Name: "Bash", Status: "ok", Input: json.RawMessage(`{"command":"go test ./... && echo <done>"}`), Output: strings.Repeat("ok  pkg\n", 2000) + "OUTPUT-END"}})
 	}
-	final := report(400) // ~40 KB: more than the whole default budget
+	final := report(400) // about 16,000 tokens: more than the whole default budget
 	r.sinkPut(&model.Item{ID: "fin", Kind: model.KindText, Text: final, Done: true})
 	r.sinkPut(&model.Item{ID: "res", Kind: model.KindResult, Result: &model.Result{}, Done: true})
 
@@ -53,8 +53,8 @@ func TestReadSessionShowsTheLatestMessageWhole(t *testing.T) {
 	if !strings.Contains(text, "[… shortened:") || !strings.Contains(text, "Read it whole with entry=") {
 		t.Errorf("older messages neither whole nor marked as shortened:\n%s", head(text))
 	}
-	if len(text) > readDefault+len(final) {
-		t.Errorf("answer is %d bytes", len(text))
+	if n := estTokens(text); n > maxToolTokens {
+		t.Errorf("answer is about %d tokens", n)
 	}
 
 	// One entry, whole: an older message, a tool call's whole input and output.
@@ -87,13 +87,13 @@ func TestReadSessionShowsTheLatestMessageWhole(t *testing.T) {
 func TestReadSessionContinuesAnOversizedEntry(t *testing.T) {
 	m := homeFixture(t)
 	r, _ := m.runtime("a1")
-	huge := report(900) // ~90 KB: more than any answer
+	huge := report(900) // about 36,000 tokens: more than any answer
 	r.sinkPut(&model.Item{ID: "fin", Kind: model.KindText, Text: huge, Done: true})
 	alice := homeConn("alice", "h1")
 
 	text, _ := callOn(t, m, alice, "read_session", map[string]any{"session": "a1"})
-	if len(text) > readMax+1000 || !strings.Contains(text, "[… continues: read the rest with entry=1, offset=") {
-		t.Fatalf("oversized message: %d bytes\n%s", len(text), tail(text))
+	if n := estTokens(text); n > maxToolTokens || !strings.Contains(text, "[… continues: read the rest with entry=1, offset=") {
+		t.Fatalf("oversized message: about %d tokens\n%s", n, tail(text))
 	}
 	// Reading on from where each answer stops gives back the whole entry.
 	var got strings.Builder
@@ -123,21 +123,6 @@ func TestReadSessionContinuesAnOversizedEntry(t *testing.T) {
 	}
 	if want := "### #1 assistant\n" + huge + "\n"; got.String() != want {
 		t.Errorf("pieces add up to %d characters, want %d", utf8.RuneCountInString(got.String()), utf8.RuneCountInString(want))
-	}
-}
-
-func TestCutTextKeepsCharactersWhole(t *testing.T) {
-	s := strings.Repeat("日本語", 100)
-	for n := range 40 {
-		if c := cutText(s, n); !utf8.ValidString(c) || len(c) > n {
-			t.Fatalf("cutText(%d) = %q", n, c)
-		}
-	}
-	if c := cutText("aaaa\nbbbbbbbbbbbbbbbbbbbb", 12); c != "aaaa\nbbbbbbb" {
-		t.Errorf("a line end early on cut too much: %q", c)
-	}
-	if c := cutText("aaaaaaaaaa\nbb", 12); c != "aaaaaaaaaa\n" {
-		t.Errorf("not at the line end: %q", c)
 	}
 }
 

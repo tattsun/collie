@@ -942,6 +942,54 @@ func TestReadDiffShowsWhatASessionCommittedInTheFolder(t *testing.T) {
 	}
 }
 
+// A worktree branch made from an old checkout and then moved onto
+// origin/main: read_diff shows what it adds to origin/main, not the
+// upstream commits in between, and says so first.
+func TestReadDiffLeavesOutWhatOriginHas(t *testing.T) {
+	m := homeFixture(t)
+	gitInProcess(m)
+	repo := t.TempDir()
+	commit := func(dir, name string) string {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, dir, "add", name)
+		gitIn(t, dir, "commit", "-qm", "add "+name)
+		return gitutil.HeadCommit(dir)
+	}
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	old := commit(repo, "a.txt")
+	gitIn(t, repo, "checkout", "-q", "-b", "upstream-work")
+	commit(repo, "merged-elsewhere-1.txt")
+	up := commit(repo, "merged-elsewhere-2.txt")
+	gitIn(t, repo, "update-ref", "refs/remotes/origin/main", up)
+	wt := filepath.Join(t.TempDir(), "wt")
+	gitIn(t, repo, "worktree", "add", "-q", "-b", "collie/w1", wt, old)
+	gitIn(t, wt, "reset", "-q", "--hard", "origin/main")
+	commit(wt, "mine.txt")
+	m.st.PutProject(model.Project{ID: "pa", Name: "alpha", Path: repo, OwnerUser: "alice", Runtime: "container", Git: true})
+	m.st.PutSession(model.Session{ID: "w1", ProjectID: "pa", Owner: "alice", Title: "moved", Cwd: wt, Base: old, Worktree: true, Branch: "collie/w1"})
+
+	text, isErr := callOn(t, m, homeConn("alice", "h1"), "read_diff", map[string]any{"session": "w1"})
+	first, _, _ := strings.Cut(text, "\n")
+	if isErr || !strings.HasPrefix(first, "Compared from where this branch meets origin/main ("+up[:10]+")") || !strings.Contains(first, "made from "+old[:10]) {
+		t.Errorf("first line: %s", first)
+	}
+	if !strings.Contains(text, "A  mine.txt") || strings.Contains(text, "merged-elsewhere") || !strings.Contains(text, "Files (1)") {
+		t.Errorf("read_diff:\n%s", text)
+	}
+	// The Changes tab: the same.
+	ch, err := m.Changes(Actor{ID: "alice"}, "w1")
+	if err != nil || ch.MovedFrom != old || ch.Upstream != "origin/main" || len(ch.Files) != 1 || len(ch.Commits) != 1 {
+		t.Errorf("Changes: %v %+v", err, ch)
+	}
+	// base still shows it all.
+	text, _ = callOn(t, m, homeConn("alice", "h1"), "read_diff", map[string]any{"session": "w1", "base": old})
+	if !strings.Contains(text, "merged-elsewhere-1.txt") || strings.HasPrefix(text, "Compared from") {
+		t.Errorf("with base:\n%s", text)
+	}
+}
+
 // A session that starts before the project's first commit shows every
 // commit it makes.
 func TestSessionStartedBeforeTheFirstCommit(t *testing.T) {
@@ -978,11 +1026,11 @@ func TestReadDiffCutsLongDiffsShort(t *testing.T) {
 		big("package-lock.json", 5000), big("a.go", 10), big("b.go", 400), big("c.go", 400), {Path: "logo.png", Status: "M", Binary: true},
 	}}
 	s := model.Session{ID: "s1", Title: "t"}
-	out := formatDiff(s, "proj", ch, diffReq{MaxChars: 6000})
-	if len(out) > 6600 {
-		t.Errorf("answer is %d characters, asked for about 6000", len(out))
+	out := formatDiff(s, "proj", ch, diffReq{MaxTokens: 2000})
+	if n := estTokens(out); n > 2000 {
+		t.Errorf("answer is about %d tokens, asked for about 2000", n)
 	}
-	for _, want := range []string{"M  package-lock.json  +5000 -0", "logo.png  (binary)", "+line 9 of a.go", "Cut short", "Shortened: package-lock.json", "Left out:", "c.go", "`files`"} {
+	for _, want := range []string{"M  package-lock.json  +5000 -0", "logo.png  (binary)", "+line 9 of a.go", "Cut short", "Shortened: package-lock.json, b.go, c.go.", "+line 20 of c.go", "`files`"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}
@@ -990,12 +1038,49 @@ func TestReadDiffCutsLongDiffsShort(t *testing.T) {
 	if strings.Contains(out, "line 4999 of package-lock.json") {
 		t.Error("a long file's diff was not shortened")
 	}
+	// Too many for the room: some are left out, and said so.
+	var many []gitutil.FileChange
+	for i := range 12 {
+		many = append(many, big(fmt.Sprintf("f%02d.go", i), 400))
+	}
+	out = formatDiff(s, "proj", &gitutil.Changes{Repo: true, Files: many}, diffReq{MaxTokens: 1000})
+	if n := estTokens(out); n > 1100 || !strings.Contains(out, "Left out: f00.go") || !strings.Contains(out, "Shortened: f11.go") {
+		t.Errorf("many files, about %d tokens:\n%s", n, out[max(0, len(out)-400):])
+	}
 	// Everything fits: nothing is said to be cut.
 	if out := formatDiff(s, "proj", &gitutil.Changes{Repo: true, Files: []gitutil.FileChange{big("a.go", 10)}}, diffReq{}); strings.Contains(out, "Cut short") {
 		t.Errorf("small diff said to be cut:\n%s", out)
 	}
 	if out := formatDiff(s, "proj", &gitutil.Changes{}, diffReq{}); !strings.Contains(out, "not a git repository") {
 		t.Errorf("no repo: %s", out)
+	}
+}
+
+// A diff of Go code like the one Claude Code refused (60,339 characters,
+// over 25,000 tokens) comes within the limit, at the largest max_tokens.
+func TestReadDiffStaysWithinTheTokenLimit(t *testing.T) {
+	var files []gitutil.FileChange
+	for _, name := range []string{"home_follow.go", "home.go", "manager.go", "home_read.go", "home_mounts.go"} {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := "diff --git a/" + name + " b/" + name + "\n@@ -0,0 +1 @@\n+" + strings.ReplaceAll(string(src), "\n", "\n+")
+		files = append(files, gitutil.FileChange{Path: name, Status: "A", Diff: d})
+	}
+	out := formatDiff(model.Session{ID: "s1", Title: "t"}, "proj", &gitutil.Changes{Repo: true, Files: files}, diffReq{MaxTokens: 1 << 20})
+	if n := estTokens(out); n > maxToolTokens || len(out) > 50000 {
+		t.Errorf("answer is %d characters, about %d tokens", len(out), n)
+	}
+	if !strings.Contains(out, "Cut short to about 20000 tokens") {
+		t.Errorf("not said to be cut: %s", out[len(out)-300:])
+	}
+	// One long file asked for alone gets the whole answer, not a third.
+	long := gitutil.FileChange{Path: "long.go", Status: "A", Diff: files[0].Diff + files[1].Diff + files[2].Diff}
+	ch := &gitutil.Changes{Repo: true, Files: append(files, long)}
+	one := formatDiff(model.Session{ID: "s1", Title: "t"}, "proj", ch, diffReq{MaxTokens: 1 << 20, Files: []string{"long.go"}})
+	if n := estTokens(one); n > maxToolTokens || n < maxToolTokens*3/4 || !strings.Contains(one, "Shortened: long.go") {
+		t.Errorf("one long file: about %d tokens", n)
 	}
 }
 

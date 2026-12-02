@@ -880,9 +880,11 @@ func (m *Manager) Changes(a Actor, sid string) (*gitutil.Changes, error) {
 }
 
 // sessionChanges diffs the session's folder as o says, by default from
-// where the session began (see Changes). A session from before Collie
-// recorded that, or whose start commit is gone (history rewritten), gets
-// its uncommitted changes.
+// where the session began (see Changes), or from where its branch meets
+// the remote's default branch when that is later (gitutil.DiffOpts.
+// Upstream). A session from before Collie recorded where it began, or
+// whose start commit is gone (history rewritten), gets its uncommitted
+// changes.
 func (m *Manager) sessionChanges(a Actor, s model.Session, p model.Project, o gitutil.DiffOpts) (*gitutil.Changes, error) {
 	ops := m.git(p, a.ID, true)
 	if o != (gitutil.DiffOpts{}) {
@@ -895,7 +897,9 @@ func (m *Manager) sessionChanges(a Actor, s model.Session, p model.Project, o gi
 	if base == "" {
 		return ops.Diff(s.Cwd, o)
 	}
-	ch, err := ops.Diff(s.Cwd, gitutil.DiffOpts{Base: base})
+	// What the remote's default branch had already is not the session's
+	// work: compared from where they meet, as a pull request would be.
+	ch, err := ops.Diff(s.Cwd, gitutil.DiffOpts{Base: base, Upstream: true})
 	if errors.Is(err, gitutil.ErrUnknownCommit) {
 		return ops.Diff(s.Cwd, gitutil.DiffOpts{})
 	}

@@ -394,6 +394,11 @@ export interface Changes {
   // A session's changes: since its worktree branch was made ("branch"), or
   // since it started in the project folder ("start").
   since?: 'branch' | 'start'
+  // Compared from where the branch meets upstream (origin/main) rather
+  // than from movedFrom, which upstream already has.
+  upstream?: string
+  movedFrom?: string
+  inUpstream?: string
 }
 
 export interface UserInfo {

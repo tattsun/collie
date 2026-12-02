@@ -140,7 +140,7 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 - ` + "`list_projects`, `list_sessions`, `read_session`" + `: the user's projects, what each session is doing, and what was said in it. ` + "`list_sessions` and `read_session`" + ` also reach the user's Home conversations, this one included (marked ` + "`home`" + `; the one you are in is marked ` + "`thisConversation`" + `). ` + "`read_session`" + ` numbers the entries; when it shortens an older message, read it whole with ` + "`entry`" + `.
 - ` + "`start_session`" + `: start an agent in a project with your instructions. It runs with the user's default model and reasoning effort for that agent unless you pass ` + "`model` / `effort`" + `; the effort cannot be changed once it runs.
 - ` + "`send_message`" + `: give an existing session more instructions.
-- ` + "`read_diff`" + `: what a session changed since it began, committed or not, with its commits — the same diff as its Changes tab. ` + "`base` and `commits`" + ` compare other commits.
+- ` + "`read_diff`" + `: what a session changed since it began, committed or not, with its commits, leaving out what origin/main already has, as a pull request would — the same diff as its Changes tab. ` + "`base` and `commits`" + ` compare other commits.
 - ` + "`watch_session`, `unwatch_session`" + `: follow a session's progress (the ones you start are followed already), or stop.
 - ` + "`stop_session`, `archive_session`" + `: stop a session's agent; archive a finished session (or bring it back). Only the user's own sessions; worktrees and branches stay. ` + "`archive_session`" + ` also archives the user's other Home conversations, never the one you are in.
 - Other Home conversations can only be listed, read and archived: you cannot message, stop or watch them (nor can they this one), so Home conversations never set each other going.
@@ -380,14 +380,14 @@ var homeToolDefs = []map[string]any{
 		"name": "read_session",
 		"description": "Read a session's conversation, or one of the user's Home conversations: messages, tool calls, pending approvals and results, as numbered entries (#1 is the first). " +
 			"By default the latest entries, with messages whole (the latest assistant message always). When the answer would get too long, older messages are shortened to their start, marked as shortened, and the oldest entries are left out; the answer says which. " +
-			"`entry` reads one entry whole: a message, or a tool call with its whole input and output. `before` pages back to earlier entries.",
+			"`entry` reads one entry whole: a message, or a tool call with its whole input and output. `before` pages back to earlier entries. Answers stay within about 20,000 tokens.",
 		"inputSchema": obj(map[string]any{
-			"session":   prop("string", "Session id"),
-			"last":      prop("integer", "How many entries to read, back from the latest (or from `before`) (default 40, at most 200)"),
-			"before":    prop("integer", "Read the entries before this entry number, to page back"),
-			"entry":     prop("integer", "Read only this entry, whole (its number from an earlier answer)"),
-			"offset":    prop("integer", "With `entry`: go on from this character, for an entry too long for one answer (the answer says where)"),
-			"max_chars": prop("integer", "About how long the answer may be (default 40000, at most 60000); the latest assistant message is shown whole regardless"),
+			"session":    prop("string", "Session id"),
+			"last":       prop("integer", "How many entries to read, back from the latest (or from `before`) (default 40, at most 200)"),
+			"before":     prop("integer", "Read the entries before this entry number, to page back"),
+			"entry":      prop("integer", "Read only this entry, whole (its number from an earlier answer)"),
+			"offset":     prop("integer", "With `entry`: go on from this character, for an entry too long for one answer (the answer says where)"),
+			"max_tokens": prop("integer", "About how many tokens the answer may take (default 12000, at most 20000: Claude Code refuses tool results over 25,000). Japanese text and code take more tokens per character than English. The latest assistant message is shown whole within the 20000"),
 		}, "session"),
 	},
 	{

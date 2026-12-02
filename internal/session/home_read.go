@@ -15,26 +15,29 @@ import (
 // they first appeared (the store keeps that order), so a number read once
 // keeps naming the same entry.
 
+// Sizes in (estimated) tokens: see maxToolTokens.
 const (
-	readDefault = 40000 // about how long an answer is (in bytes: close to tokens for English and Japanese alike)
-	readMax     = 60000 // and at most (an MCP client may cut longer tool results)
-	readShort   = 600   // how much of an older message is kept when it doesn't fit whole
+	readDefault = 12000               // about how long an answer is
+	readMax     = maxToolTokens - 500 // and at most, the lines above the entries aside
+	readShort   = 150                 // what is kept of an older message that doesn't fit whole
 )
 
 type readReq struct {
-	Session  string `json:"session"`
-	Last     int    `json:"last"`
-	Before   int    `json:"before"`
-	Entry    int    `json:"entry"`
-	Offset   int    `json:"offset"`
-	MaxChars int    `json:"max_chars"`
+	Session   string `json:"session"`
+	Last      int    `json:"last"`
+	Before    int    `json:"before"`
+	Entry     int    `json:"entry"`
+	Offset    int    `json:"offset"`
+	MaxTokens int    `json:"max_tokens"`
 }
 
-func readBudget(n int) int {
+// readBudget is about how many tokens the entries may take: n if given,
+// else def, never more than readMax.
+func readBudget(n, def int) int {
 	if n <= 0 {
-		return readDefault
+		return def
 	}
-	return min(max(n, 2000), readMax)
+	return min(max(n, 1000), readMax)
 }
 
 func (m *Manager) toolReadSession(a Actor, here string, req readReq) (string, error) {
@@ -99,34 +102,37 @@ func (m *Manager) toolReadSession(a Actor, here string, req readReq) (string, er
 	// The newest entries first, whole while they fit; then older messages
 	// shortened to their start; then the rest is left out. The latest
 	// assistant message counts for at most 3/4 of the budget, so what led
-	// up to it gets some room.
-	budget := readBudget(req.MaxChars)
+	// up to it gets some room, and the whole answer stays within readMax.
+	budget := readBudget(req.MaxTokens, readDefault)
 	shown := make([]string, len(parts))
 	var shortened []string
-	size, from := 0, len(parts)
+	size, all, from := 0, 0, len(parts) // size counts against budget, all against readMax
 	for from > 0 {
 		pt := parts[from-1]
 		t := pt.text
+		cost := estTokens(t)
 		switch {
 		case from-1 == latest:
-			if len(t) > readMax { // too long for any answer
-				t = cutText(t, readMax)
-				t += fmt.Sprintf("\n[… continues: read the rest with entry=%d, offset=%d]\n", pt.n, utf8.RuneCountInString(t))
+			if room := max(readMax-all-100, 1000); cost > room { // too long for any answer
+				t = cutTokens(t, room)
+				t += fmt.Sprintf("\n[… continues: read the rest with entry=%d, offset=%d]\n", pt.n, runes(t))
+				cost = estTokens(t)
 			}
-		case size+len(t) <= budget:
+		case size+cost <= budget && all+cost <= readMax:
 		default:
 			short, ok := shortItem(pt.it, pt.n)
-			if !ok || size+len(short) > budget {
+			if cost = estTokens(short); !ok || size+cost > budget || all+cost > readMax {
 				goto done
 			}
 			t = short
 			shortened = append(shortened, fmt.Sprintf("#%d", pt.n))
 		}
 		shown[from-1] = t
+		all += cost
 		if from-1 == latest {
-			size += min(len(t), budget*3/4)
+			size += min(cost, budget*3/4)
 		} else {
-			size += len(t)
+			size += cost
 		}
 		from--
 	}
@@ -175,7 +181,7 @@ func (m *Manager) readEntry(a Actor, s model.Session, total int, req readReq, b 
 		_, w := utf8.DecodeRuneInString(rest)
 		rest = rest[w:]
 	}
-	chunk := cutText(rest, readBudget(req.MaxChars))
+	chunk := cutTokens(rest, readBudget(req.MaxTokens, readMax))
 	end := off + utf8.RuneCountInString(chunk)
 	switch {
 	case off == 0 && end == runes:
@@ -189,21 +195,6 @@ func (m *Manager) readEntry(a Actor, s model.Session, total int, req readReq, b 
 	}
 	b.WriteString(chunk)
 	return b.String(), nil
-}
-
-// cutText shortens s to at most n bytes, at a line end in its last
-// quarter if there is one, and never inside a UTF-8 character.
-func cutText(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	if i := strings.LastIndexByte(s[:n], '\n'); i >= n*3/4 {
-		return s[:i+1]
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
 }
 
 // who says who wrote a user entry.
@@ -247,10 +238,10 @@ func shortItem(it *model.Item, n int) (string, bool) {
 	default:
 		return "", false
 	}
-	if len(it.Text) <= 2*readShort {
+	if estTokens(it.Text) <= 2*readShort {
 		return "", false
 	}
-	start := cutText(it.Text, readShort)
+	start := cutTokens(it.Text, readShort)
 	return fmt.Sprintf("%s%s\n[… shortened: %d of %d characters shown. Read it whole with entry=%d]%s\n",
 		head, strings.TrimRight(start, "\n"), utf8.RuneCountInString(start), utf8.RuneCountInString(it.Text), n, attachments(it)), true
 }

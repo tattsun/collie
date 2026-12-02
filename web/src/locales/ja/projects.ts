@@ -109,6 +109,9 @@ const ja: Record<string, string> = {
   'Repository URL': 'リポジトリの URL',
   "Cloned on the server with the server user's git setup and your environment, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.":
     'サーバ上で、サーバのユーザーの git の設定と自分の環境変数を使って clone します。private な GitHub リポジトリには、自分の GitHub の接続（アカウント → エージェントのアカウント）か GH_TOKEN が使われます。',
+  'GitHub account': 'GitHub アカウント',
+  'Clones with this account, which your agents then use in the project. Change it later in the project’s Settings.':
+    'このアカウントで clone し、このプロジェクトのエージェントもこのアカウントを使います。あとからプロジェクトの設定で変えられます。',
   'https:// only. Cloned inside your container for the project, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.':
     'https:// のみ対応です。clone はこのプロジェクトの自分のコンテナの中で行い、private な GitHub リポジトリには、自分の GitHub の接続（アカウント → エージェントのアカウント）か GH_TOKEN が使われます。',
   'Path on the server': 'サーバ上のパス',

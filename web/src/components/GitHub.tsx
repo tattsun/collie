@@ -4,7 +4,7 @@ import { api, ApiError } from '../api'
 import { t, ts } from '../i18n'
 import { authed, go, me, toast, toastError } from '../store'
 import { copyText } from '../util'
-import { ICheck, IExternal, Spinner } from './icons'
+import { ICheck, IExternal, IPlus, ITrash, Spinner } from './icons'
 import { rich } from './ui'
 
 // Connecting GitHub (package github on the server): an admin creates this
@@ -33,16 +33,34 @@ interface AdminGitHub {
   connected?: number
   permissions: Record<string, string>
 }
-interface Conn {
+export interface Conn {
+  id: string
+  label: string
   login: string
   name?: string
   connectedAt: number
   broken?: string
 }
-interface MyGitHub {
+export interface MyGitHub {
   app?: { name: string; url: string; installUrl: string }
-  conn?: Conn
+  conns?: Conn[]
+  /** The connection of projects without a choice ("" = none). */
+  default?: string
+  /** Project id → connection id, or "none". */
+  projects?: Record<string, string>
 }
+
+export const loadMyGitHub = () => api<MyGitHub>('GET', '/api/me/github')
+
+/** How a connection is named in a list: its name, and the account. */
+export const connName = (c: Conn) => (c.label && c.label !== c.login ? `${c.label} (@${c.login})` : `@${c.login}`)
+
+/** What GitHub said it connected. updated: that account was connected
+ *  already (its connection is renewed, not added). */
+const connectedText = (login: string, updated: boolean) =>
+  updated
+    ? t('@{login} was already connected, so its connection was renewed. To add another account, switch to it on GitHub first.', { login })
+    : t('Connected @{login}.', { login })
 interface Installation {
   account: string
   type: string
@@ -152,7 +170,7 @@ export function GitHubReturnPage() {
     const call =
       r.kind === 'app'
         ? api<{ app: AppView }>('POST', '/api/admin/github/app', { code: r.code, state: r.state }).then((x) => t('Created {name}.', { name: x.app.name }))
-        : api<{ login: string }>('POST', '/api/me/github/finish', { code: r.code, state: r.state }).then((x) => t('Connected as @{login}.', { login: x.login }))
+        : api<{ login: string; updated: boolean }>('POST', '/api/me/github/finish', { code: r.code, state: r.state }).then((x) => connectedText(x.login, x.updated))
     call.then(done).catch((e) => {
       // Not signed in here, or with another sign-in of the same person (an
       // iPhone's Safari next to its Home Screen app): it can only be
@@ -263,27 +281,125 @@ function Waiting({ onCode, onCancel }: { onCode: (code: string) => Promise<void>
 
 // ---- Account → Agent accounts ----
 
+/** Where one connection reaches (the installations its account sees). */
+function ConnRepos({ c, installUrl }: { c: Conn; installUrl: string }) {
+  const [repos, setRepos] = useState<Installation[] | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setRepos(null)
+    setErr('')
+    if (c.broken) return
+    api<{ installations: Installation[] }>('GET', `/api/me/github/conns/${c.id}/repos`)
+      .then((r) => setRepos(r.installations))
+      .catch((e) => setErr(ts(e.message)))
+  }, [c.id, c.connectedAt, c.broken])
+  if (c.broken) return <div class="err small">{ts(c.broken)}</div>
+  return (
+    <>
+      {repos === null && !err && <Spinner size={14} />}
+      {err && <div class="err small">{err}</div>}
+      {repos && repos.length === 0 && <div class="warn small">{t('No repositories yet: choose the ones your agents may use.')}</div>}
+      {repos && repos.length > 0 && (
+        <ul class="gh-repos small">
+          {repos.map((i) => (
+            <li key={i.account}>
+              <b>{i.account}</b>
+              {': '}
+              {i.all ? t('all repositories') : (i.repos || []).map((r) => r.replace(i.account + '/', '')).join(', ')}
+              {!!i.more && ' ' + t('and {n} more', { n: i.more })}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div>
+        <a class="btn small" href={installUrl} target="_blank" rel="noopener">
+          {t('Choose repositories')} <IExternal size={12} />
+        </a>
+      </div>
+    </>
+  )
+}
+
+/** One connection: its name (editable), account, default mark, and where
+ *  it reaches. */
+function ConnRow({ c, isDefault, installUrl, onChanged }: { c: Conn; isDefault: boolean; installUrl: string; onChanged: () => void }) {
+  const [editing, setEditing] = useState(false)
+  const [label, setLabel] = useState(c.label)
+  const rename = async (e: Event) => {
+    e.preventDefault()
+    try {
+      await api('PATCH', `/api/me/github/conns/${c.id}`, { label })
+      setEditing(false)
+      onChanged()
+    } catch (err) {
+      toastError(err)
+    }
+  }
+  const disconnect = async () => {
+    if (!confirm(t('Disconnect @{login}? Projects that use it get no GitHub connection until you choose another.', { login: c.login }))) return
+    try {
+      const r = await api<{ revoked: boolean }>('DELETE', `/api/me/github/conns/${c.id}`)
+      toast(r.revoked ? t('Disconnected') : t('Disconnected here, but GitHub didn’t confirm it: revoke Collie under GitHub → Settings → Applications.'))
+      onChanged()
+    } catch (err) {
+      toastError(err)
+    }
+  }
+  return (
+    <div class="list-row col gap gh-conn">
+      {editing ? (
+        <form class="row gap" onSubmit={rename}>
+          <input class="input grow" value={label} maxLength={60} autoFocus placeholder={c.login} aria-label={t('Name')} onInput={(e) => setLabel((e.target as HTMLInputElement).value)} />
+          <button class="btn small primary" type="submit">
+            {t('Save')}
+          </button>
+          <button class="btn small ghost" type="button" onClick={() => (setEditing(false), setLabel(c.label))}>
+            {t('Cancel')}
+          </button>
+        </form>
+      ) : (
+        <div class="row gap">
+          <span class="grow gh-conn-name">
+            {c.label !== c.login ? (
+              <>
+                <b>{c.label}</b> <span class="dim">@{c.login}</span>
+              </>
+            ) : (
+              <b>@{c.login}</b>
+            )}
+            {isDefault && (
+              <span class="chip ok-chip">
+                <ICheck size={11} /> {t('default')}
+              </span>
+            )}
+            {c.broken && <span class="chip">{t('needs connecting again')}</span>}
+          </span>
+          <button class="icon-btn" aria-label={t('Rename')} title={t('Rename')} onClick={() => setEditing(true)}>
+            ✎
+          </button>
+          <button class="icon-btn" aria-label={t('Disconnect')} title={t('Disconnect')} onClick={disconnect}>
+            <ITrash size={14} />
+          </button>
+        </div>
+      )}
+      <ConnRepos c={c} installUrl={installUrl} />
+    </div>
+  )
+}
+
 export function GitHubCard() {
   const [d, setD] = useState<MyGitHub | null>(null)
-  const [repos, setRepos] = useState<Installation[] | null>(null)
-  const [reposErr, setReposErr] = useState('')
-  // A sign-in in progress: its authorize URL, and the connection time it
-  // replaces (to tell when it is done).
-  const [pending, setPending] = usePending<{ url: string; state: string; prev: number }>('collie.github.connect')
+  // A sign-in in progress: its authorize URL, and when each connection was
+  // made before it (to tell when it is done, and which one it was).
+  const [pending, setPending] = usePending<{ url: string; state: string; prev: Record<string, number>; another: boolean }>('collie.github.connect2')
+  // What the last sign-in connected: GitHub picks the account signed in
+  // there, which may not be the one meant.
+  const [result, setResult] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const loadRepos = () =>
-    api<{ installations: Installation[] }>('GET', '/api/me/github/repos')
-      .then((r) => {
-        setRepos(r.installations)
-        setReposErr('')
-      })
-      .catch((e) => setReposErr(ts(e.message)))
   const load = async () => {
-    const g = await api<MyGitHub>('GET', '/api/me/github')
+    const g = await loadMyGitHub()
     setD(g)
-    if (g.conn && !g.conn.broken) loadRepos()
-    else setRepos(null)
     return g
   }
   useEffect(() => {
@@ -294,19 +410,27 @@ export function GitHubCard() {
     if (!pending) return
     const id = setInterval(async () => {
       const g = await load().catch(() => null)
-      if (g?.conn && !g.conn.broken && g.conn.connectedAt !== pending.prev) {
+      const c = g?.conns?.find((x) => !x.broken && x.connectedAt !== pending.prev[x.id])
+      if (c) {
         setPending(null)
-        toast(t('Connected as @{login}. Agents and terminals started from now on use it.', { login: g.conn.login }))
+        setResult(connectedText(c.login, c.id in pending.prev))
       }
     }, 3000)
     return () => clearInterval(id)
   }, [pending])
 
+  const conns = d?.conns || []
   const start = async () => {
     setBusy(true)
+    setResult('')
     try {
       const r = await api<{ url: string }>('POST', '/api/me/github/connect')
-      setPending({ url: r.url, state: new URL(r.url).searchParams.get('state') || '', prev: d?.conn?.connectedAt || 0 })
+      setPending({
+        url: r.url,
+        state: new URL(r.url).searchParams.get('state') || '',
+        prev: Object.fromEntries(conns.map((c) => [c.id, c.connectedAt])),
+        another: conns.length > 0,
+      })
     } catch (e) {
       toastError(e)
     } finally {
@@ -314,31 +438,29 @@ export function GitHubCard() {
     }
   }
   const finish = async (code: string) => {
-    const r = await api<{ login: string }>('POST', '/api/me/github/finish', { code, state: pending!.state })
+    const r = await api<{ login: string; updated: boolean }>('POST', '/api/me/github/finish', { code, state: pending!.state })
     setPending(null)
-    toast(t('Connected as @{login}. Agents and terminals started from now on use it.', { login: r.login }))
+    setResult(connectedText(r.login, r.updated))
     load()
   }
-  const disconnect = async () => {
-    if (!confirm(t('Disconnect GitHub? Your agents lose access to your repositories through it.'))) return
+  const setDefault = async (id: string) => {
     try {
-      const r = await api<{ revoked: boolean }>('DELETE', '/api/me/github')
-      toast(r.revoked ? t('Disconnected') : t('Disconnected here, but GitHub didn’t confirm it: revoke Collie under GitHub → Settings → Applications.'))
+      await api('PUT', '/api/me/github/default', { id })
+      toast(t('Saved — applies to agents and shells started from now on'))
       load()
     } catch (e) {
       toastError(e)
     }
   }
 
-  const conn = d?.conn
-  const ok = !!conn && !conn.broken
+  const working = conns.filter((c) => !c.broken)
   return (
     <section class="card col gap">
       <h3>
         GitHub{' '}
-        {ok ? (
+        {working.length > 0 ? (
           <span class="chip ok-chip">
-            <ICheck size={11} /> @{conn!.login}
+            <ICheck size={11} /> {working.length === 1 ? '@' + working[0].login : t('{n} accounts', { n: working.length })}
           </span>
         ) : (
           d && <span class="chip">{t('not connected')}</span>
@@ -352,60 +474,128 @@ export function GitHubCard() {
             : rich(t('GitHub isn’t set up on this Collie yet. Ask an admin, or put a {var} in My environment below.'), { var: <code>GH_TOKEN</code> })}
         </p>
       )}
-      {d?.app && !ok && !pending && (
-        <>
-          {conn?.broken && <div class="err small">{ts(conn.broken)}</div>}
-          <p class="dim small">{t('Lets your agents clone, push and open pull requests in the repositories you choose. You sign in on GitHub; there is no token to copy.')}</p>
-          <div>
-            <button class="btn primary small" onClick={start} disabled={busy}>
-              {busy && <Spinner size={12} />} {t('Connect GitHub')}
-            </button>
-          </div>
-        </>
-      )}
-      {pending && (
-        <>
-          <div>
-            <a class="btn primary small" href={pending.url} target="_blank" rel="noopener">
-              {t('Continue on GitHub')} <IExternal size={12} />
-            </a>
-          </div>
-          <Waiting onCode={finish} onCancel={() => setPending(null)} />
-        </>
-      )}
-      {ok && d?.app && (
-        <>
-          <p class="dim small">{t('Your agents reach these through {app}:', { app: d.app.name })}</p>
-          {repos === null && !reposErr && <Spinner size={14} />}
-          {reposErr && <div class="err small">{reposErr}</div>}
-          {repos && repos.length === 0 && <div class="warn small">{t('No repositories yet: choose the ones your agents may use.')}</div>}
-          {repos && repos.length > 0 && (
-            <ul class="gh-repos small">
-              {repos.map((i) => (
-                <li key={i.account}>
-                  <b>{i.account}</b>
-                  {': '}
-                  {i.all ? t('all repositories') : (i.repos || []).map((r) => r.replace(i.account + '/', '')).join(', ')}
-                  {!!i.more && ' ' + t('and {n} more', { n: i.more })}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div class="row gap wrap">
-            <a class="btn small" href={d.app.installUrl} target="_blank" rel="noopener">
-              {t('Choose repositories')} <IExternal size={12} />
-            </a>
-            <button class="btn small" onClick={disconnect}>
-              {t('Disconnect')}
-            </button>
-          </div>
-        </>
-      )}
       {d?.app && (
-        <p class="dim small">
-          {rich(t('A {var} in My environment or in a project’s secrets is used instead of this.'), { var: <code>GH_TOKEN</code> })}
-        </p>
+        <>
+          <p class="dim small">
+            {conns.length === 0
+              ? t('Lets your agents clone, push and open pull requests in the repositories you choose. You sign in on GitHub; there is no token to copy.')
+              : t('Each project’s agents get one of these: the default, unless you choose another one, or none, in the project’s Settings. Connect a personal and a work account to keep them apart.')}
+          </p>
+          {conns.map((c) => (
+            <ConnRow key={c.id} c={c} isDefault={c.id === d.default} installUrl={d.app!.installUrl} onChanged={() => load().catch(toastError)} />
+          ))}
+          {conns.length > 1 && <p class="dim small">{t('Choose repositories, too, applies to the account signed in on github.com: switch to the matching one there first.')}</p>}
+          {conns.length > 0 && (
+            <label class="field">
+              <span class="field-l">{t('Default')}</span>
+              <select class="select" value={d.default || 'none'} onChange={(e) => setDefault((e.target as HTMLSelectElement).value)}>
+                {conns.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {connName(c)}
+                  </option>
+                ))}
+                <option value="none">{t('Don’t use GitHub')}</option>
+              </select>
+              <span class="field-h">{t('For projects without a choice of their own, and Home.')}</span>
+            </label>
+          )}
+          {result && (
+            <div class="gh-note small row gap">
+              <span class="grow">{result}</span>
+              <button class="link-btn" onClick={() => setResult('')}>
+                {t('Close')}
+              </button>
+            </div>
+          )}
+          {!pending && (
+            <div>
+              <button class={conns.length === 0 ? 'btn primary small' : 'btn small'} onClick={start} disabled={busy}>
+                {busy ? <Spinner size={12} /> : conns.length > 0 && <IPlus size={12} />} {conns.length === 0 ? t('Connect GitHub') : t('Connect another account')}
+              </button>
+            </div>
+          )}
+          {pending && (
+            <>
+              {pending.another && (
+                <p class="gh-note small">
+                  {t('GitHub connects the account you are signed in to on github.com in this browser. To connect another account, switch to it there first (your profile picture → Switch account, or sign out and in again), then continue.')}
+                </p>
+              )}
+              <div>
+                <a class="btn primary small" href={pending.url} target="_blank" rel="noopener">
+                  {t('Continue on GitHub')} <IExternal size={12} />
+                </a>
+              </div>
+              <Waiting onCode={finish} onCancel={() => setPending(null)} />
+            </>
+          )}
+          <p class="dim small">
+            {rich(conns.length > 1 ? t('A {var} in My environment or in a project’s secrets is used instead of these.') : t('A {var} in My environment or in a project’s secrets is used instead of this.'), { var: <code>GH_TOKEN</code> })}
+          </p>
+        </>
       )}
+    </section>
+  )
+}
+
+/** The choice of a GitHub connection for a project: "" = the default. */
+export function ConnSelect({ d, value, onChange, id }: { d: MyGitHub; value: string; onChange: (v: string) => void; id?: string }) {
+  const conns = d.conns || []
+  const def = conns.find((c) => c.id === d.default)
+  // A connection the project chose that is gone: shown as none, as it is.
+  const v = value && value !== 'none' && !conns.some((c) => c.id === value) ? 'none' : value
+  return (
+    <select class="select" id={id} value={v} onChange={(e) => onChange((e.target as HTMLSelectElement).value)}>
+      <option value="">{t('Default: {name}', { name: def ? connName(def) : t('none') })}</option>
+      {conns.map((c) => (
+        <option key={c.id} value={c.id}>
+          {connName(c)}
+        </option>
+      ))}
+      <option value="none">{t('Don’t use GitHub')}</option>
+    </select>
+  )
+}
+
+/** Per-project connection choice (Project → Settings). */
+export function ProjectGitHub({ projectId, isolated }: { projectId: string; isolated: boolean }) {
+  const [d, setD] = useState<MyGitHub | null>(null)
+  useEffect(() => {
+    loadMyGitHub().then(setD).catch(() => {})
+  }, [projectId])
+  if (!d?.app) return null
+  const conns = d.conns || []
+  const chosen = d.projects?.[projectId] || ''
+  const pick = async (id: string) => {
+    try {
+      await api('PUT', `/api/me/github/projects/${projectId}`, { id })
+      setD({ ...d, projects: { ...(d.projects || {}), [projectId]: id } })
+      toast(t('Saved — applies to agents and shells started from now on'))
+    } catch (e) {
+      toastError(e)
+    }
+  }
+  const effective = chosen === '' ? d.default || 'none' : chosen
+  return (
+    <section class="card col gap">
+      <h3>GitHub</h3>
+      <p class="dim small">
+        {t('Which of your GitHub connections agents use in this project. Other members of a group project choose their own.')}
+        {isolated && ' ' + t('Your container here has only this connection’s token.')}
+      </p>
+      {conns.length === 0 ? (
+        <p class="warn small">
+          {t('Not connected to GitHub.')} <a href="#/account/agents">{t('Connect')}</a>
+        </p>
+      ) : (
+        <>
+          <ConnSelect d={d} value={chosen} onChange={pick} />
+          {(effective === 'none' || !conns.some((c) => c.id === effective)) && <p class="dim small">{t('Agents here get no GitHub token from Collie.')}</p>}
+        </>
+      )}
+      <p class="dim small">
+        {rich(t('A {var} in My environment or in this project’s secrets is used instead.'), { var: <code>GH_TOKEN</code> })}
+      </p>
     </section>
   )
 }

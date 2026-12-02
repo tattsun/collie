@@ -14,10 +14,12 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/tattsun/collie/internal/github"
+	"github.com/tattsun/collie/internal/model"
 )
 
 // fakeGH creates the app (carrying the description of the manifest it
-// was given) and signs anyone in as "alice".
+// was given) and signs in "alice" (code "ucode") or "alice-corp" (code
+// "corpcode").
 type fakeGH struct {
 	*httptest.Server
 	mu          sync.Mutex
@@ -42,8 +44,17 @@ func fakeGitHubServer(t *testing.T) *fakeGH {
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 7, "slug": "collie-box", "name": "Collie (box)", "html_url": "https://github.com/apps/collie-box",
 				"description": f.description, "client_id": "Iv1.client", "client_secret": "secret", "pem": "KEY", "owner": map[string]string{"login": "admin", "type": "User"}})
 		case "/login/oauth/access_token":
-			_, _ = w.Write([]byte(`{"access_token":"ghu_0123456789abcdefghij0123456789","expires_in":28800,"refresh_token":"ghr_0123456789abcdefghij0123456789"}`))
+			_ = r.ParseForm()
+			if r.Form.Get("code") == "corpcode" {
+				_, _ = w.Write([]byte(`{"access_token":"` + corpToken + `","expires_in":28800,"refresh_token":"ghr_corp456789abcdefghij0123456789"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"access_token":"` + aliceToken + `","expires_in":28800,"refresh_token":"ghr_0123456789abcdefghij0123456789"}`))
 		case "/user":
+			if r.Header.Get("Authorization") == "Bearer "+corpToken {
+				_, _ = w.Write([]byte(`{"login":"alice-corp","id":4242}`))
+				return
+			}
 			_, _ = w.Write([]byte(`{"login":"alice","id":42}`))
 		case "/applications/Iv1.client/token":
 			var b struct {
@@ -60,28 +71,32 @@ func fakeGitHubServer(t *testing.T) *fakeGH {
 	return f
 }
 
+const (
+	aliceToken = "ghu_0123456789abcdefghij0123456789"
+	corpToken  = "ghu_corp456789abcdefghij0123456789"
+)
+
 func TestGitHubConnection(t *testing.T) {
 	gh := fakeGitHubServer(t)
 	data := t.TempDir()
+	var s *testServer
+	var svc *github.Service
+	// What the sandbox would hand a project of the user's (it asks when
+	// told of a change).
 	var pmu sync.Mutex
-	var published []string
+	published := map[string]string{}
 	lastPublished := func(uid string) (string, bool) {
 		pmu.Lock()
 		defer pmu.Unlock()
-		for i := len(published) - 1; i >= 0; i-- {
-			if u, tok, _ := strings.Cut(published[i], ":"); u == uid {
-				return tok, true
-			}
-		}
-		return "", false
+		tok, ok := published[uid]
+		return tok, ok
 	}
-	var s *testServer
-	svc := github.New(github.Config{DataDir: data, UserDir: func(uid string) string { return filepath.Join(data, "users", uid) },
-		Publish: func(uid, login, token string) error {
+	svc = github.New(github.Config{DataDir: data, UserDir: func(uid string) string { return filepath.Join(data, "users", uid) },
+		Changed: func(uid string) {
+			_, tok := svc.ForProject(uid, "any")
 			pmu.Lock()
 			defer pmu.Unlock()
-			published = append(published, uid+":"+token)
-			return nil
+			published[uid] = tok
 		},
 		Active: func(uid string) bool { u, ok := s.users.User(uid); return ok && !u.Disabled },
 		Web:    gh.URL, API: gh.URL, Client: gh.Client()})
@@ -185,7 +200,7 @@ func TestGitHubConnection(t *testing.T) {
 	if w := s.do("POST", "/api/me/github/finish", finish, me, app); w.Code != 200 || !strings.Contains(w.Body.String(), `"login":"alice"`) {
 		t.Fatalf("finish: %d %s", w.Code, w.Body.String())
 	}
-	if tok, _ := lastPublished(member.ID); tok != "ghu_0123456789abcdefghij0123456789" {
+	if tok, _ := lastPublished(member.ID); tok != aliceToken {
 		t.Errorf("published: %q", published)
 	}
 	w = s.do("GET", "/api/me/github", "", me, app)
@@ -204,6 +219,119 @@ func TestGitHubConnection(t *testing.T) {
 		t.Errorf("app.json: %v %v", fi, err)
 	}
 
+	// A second account: GitHub is asked for its account picker, and the
+	// answer says which account was connected.
+	w = s.do("POST", "/api/me/github/connect", "", me, app)
+	_ = json.Unmarshal(w.Body.Bytes(), &c)
+	cu, _ = url.Parse(c.URL)
+	if cu.Query().Get("prompt") != "select_account" {
+		t.Errorf("connecting another account: %s", c.URL)
+	}
+	finish = `{"code":"corpcode","state":"` + cu.Query().Get("state") + `"}`
+	w = s.do("POST", "/api/me/github/finish", finish, me, app)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"login":"alice-corp"`) || !strings.Contains(w.Body.String(), `"updated":false`) || strings.Contains(w.Body.String(), "ghu_") {
+		t.Fatalf("finish the second: %d %s", w.Code, w.Body.String())
+	}
+	var mine struct {
+		Conns []struct {
+			ID, Label, Login string
+		}
+		Default  string
+		Projects map[string]string
+		Conn     struct{ Login string }
+	}
+	readMine := func() {
+		t.Helper()
+		mine.Projects = nil
+		w := s.do("GET", "/api/me/github", "", me, app)
+		if err := json.Unmarshal(w.Body.Bytes(), &mine); err != nil || strings.Contains(w.Body.String(), "ghu_") || strings.Contains(w.Body.String(), "ghr_") {
+			t.Fatalf("my GitHub: %s", w.Body.String())
+		}
+	}
+	readMine()
+	if len(mine.Conns) != 2 || mine.Default != "42" || mine.Conns[1].ID != "4242" || mine.Conns[1].Label != "alice-corp" || mine.Conn.Login != "alice" {
+		t.Fatalf("two connections: %+v", mine)
+	}
+	// Connecting the same account again renews it.
+	w = s.do("POST", "/api/me/github/connect", "", me, app)
+	_ = json.Unmarshal(w.Body.Bytes(), &c)
+	cu, _ = url.Parse(c.URL)
+	w = s.do("POST", "/api/me/github/finish", `{"code":"corpcode","state":"`+cu.Query().Get("state")+`"}`, me, app)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"updated":true`) {
+		t.Fatalf("connect again: %d %s", w.Code, w.Body.String())
+	}
+	if readMine(); len(mine.Conns) != 2 {
+		t.Fatalf("connecting again added one: %+v", mine)
+	}
+	if w := s.do("PATCH", "/api/me/github/conns/4242", `{"label":"会社"}`, me, app); w.Code != 200 {
+		t.Fatalf("rename: %d %s", w.Code, w.Body.String())
+	}
+	if w := s.do("PATCH", "/api/me/github/conns/9", `{"label":"x"}`, me, app); w.Code != http.StatusNotFound {
+		t.Errorf("rename no connection: %d", w.Code)
+	}
+
+	// The member chooses per project: their own, and a group's they are in;
+	// not one they can't see.
+	g, err := s.users.CreateGroup("team", s.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.users.SetMember(g.ID, member.ID, "member"); err != nil {
+		t.Fatal(err)
+	}
+	st := s.m.Store()
+	st.PutProject(model.Project{ID: "pm", Name: "mine", Path: t.TempDir(), OwnerUser: member.ID, Runtime: "container"})
+	st.PutProject(model.Project{ID: "pt", Name: "team", Path: t.TempDir(), OwnerGroup: g.ID, Runtime: "container"})
+	st.PutProject(model.Project{ID: "po", Name: "theirs", Path: t.TempDir(), OwnerUser: other.ID, Runtime: "container"})
+	if w := s.do("PUT", "/api/me/github/projects/pt", `{"id":"4242"}`, me, app); w.Code != 200 {
+		t.Fatalf("choose for the group's project: %d %s", w.Code, w.Body.String())
+	}
+	if w := s.do("PUT", "/api/me/github/projects/pm", `{"id":"none"}`, me, app); w.Code != 200 {
+		t.Fatalf("choose none: %d %s", w.Code, w.Body.String())
+	}
+	if w := s.do("PUT", "/api/me/github/projects/po", `{"id":"4242"}`, me, app); w.Code != http.StatusNotFound {
+		t.Errorf("chose for someone else's project: %d", w.Code)
+	}
+	if w := s.do("PUT", "/api/me/github/projects/pt", `{"id":"9"}`, me, app); w.Code != http.StatusNotFound {
+		t.Errorf("chose no connection: %d", w.Code)
+	}
+	if readMine(); mine.Projects["pt"] != "4242" || mine.Projects["pm"] != "none" || len(mine.Projects) != 2 {
+		t.Errorf("choices: %+v", mine.Projects)
+	}
+	tokenIn := func(uid, pid string) string { _, tok := svc.ForProject(uid, pid); return tok }
+	if tokenIn(member.ID, "pt") != corpToken || tokenIn(member.ID, "pm") != "" || tokenIn(member.ID, "other") != aliceToken {
+		t.Errorf("tokens: pt %q, pm %q, the rest %q", tokenIn(member.ID, "pt"), tokenIn(member.ID, "pm"), tokenIn(member.ID, "other"))
+	}
+	// Each member chooses for themselves: the admin's choice there is theirs.
+	if tokenIn(s.owner, "pt") != "" {
+		t.Error("the member's choice reached another member")
+	}
+	if w := s.do("PUT", "/api/me/github/default", `{"id":"none"}`, me, app); w.Code != 200 {
+		t.Fatalf("default none: %d %s", w.Code, w.Body.String())
+	}
+	if readMine(); mine.Default != "" || tokenIn(member.ID, "other") != "" || mine.Conn.Login != "alice" {
+		t.Errorf("default none: %+v", mine)
+	}
+	if w := s.do("PUT", "/api/me/github/default", `{"id":"4242"}`, me, app); w.Code != 200 || tokenIn(member.ID, "other") != corpToken {
+		t.Errorf("default corp: %d %s", w.Code, w.Body.String())
+	}
+	// Disconnecting one revokes it; its projects get none.
+	if w := s.do("DELETE", "/api/me/github/conns/4242", "", me, app); w.Code != 200 || !strings.Contains(w.Body.String(), `"revoked":true`) {
+		t.Fatalf("disconnect one: %d %s", w.Code, w.Body.String())
+	}
+	if tokenIn(member.ID, "pt") != "" || tokenIn(member.ID, "other") != "" || gh.wasRevoked() != 2 {
+		t.Errorf("after disconnecting: pt %q, the rest %q, revoked %d", tokenIn(member.ID, "pt"), tokenIn(member.ID, "other"), gh.wasRevoked())
+	}
+	if w := s.do("DELETE", "/api/me/github/conns/4242", "", me, app); w.Code != http.StatusNotFound {
+		t.Errorf("disconnect it again: %d", w.Code)
+	}
+	if w := s.do("PUT", "/api/me/github/default", `{"id":"42"}`, me, app); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	gh.mu.Lock()
+	gh.revoked = nil // the replaced and the disconnected one
+	gh.mu.Unlock()
+
 	// Disabling the member ends their connection: the token leaves their
 	// containers and is revoked at GitHub.
 	if _, err := s.users.UpdateUser(member.ID, nil, nil, ptr(true)); err != nil {
@@ -218,7 +346,7 @@ func TestGitHubConnection(t *testing.T) {
 	}
 	memberSess, _ = s.users.NewSession(member.ID, "iPhone", "") // disabling signed them out
 	me = cookie(sessionCookie, memberSess)
-	if w := s.do("GET", "/api/me/github", "", me, app); strings.Contains(w.Body.String(), "conn") {
+	if w := s.do("GET", "/api/me/github", "", me, app); strings.Contains(w.Body.String(), `"conn"`) || strings.Contains(w.Body.String(), "alice") {
 		t.Errorf("re-enabled, still connected: %s", w.Body.String())
 	}
 

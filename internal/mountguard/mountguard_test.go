@@ -18,6 +18,7 @@ const mountinfo = `1 0 0:50 / / rw - overlay overlay rw
 6 1 8:1 /srv/projects/users/u/p1 /srv/projects/users/u/p1 rw - ext4 /dev/sda1 rw
 7 1 0:30 /collie/p1 /run/collie ro - tmpfs tmpfs rw
 8 1 8:1 /srv/collie/users/u1/effective /opt/collie/profile ro - ext4 /dev/sda1 rw
+13 1 8:1 /srv/collie/users/u1/github/p1 /opt/collie/github ro - ext4 /dev/sda1 rw
 9 2 0:6 /null /proc/kcore rw - devtmpfs udev rw
 10 5 8:1 /srv/collie/homes/p1/u1/.claude /home/agent/.local/share/containers/storage/volumes/creds/_data rw - ext4 /dev/sda1 rw
 11 5 8:1 /srv/projects/users/u/p1/data /home/agent/.local/share/containers/storage/volumes/data/_data rw - ext4 /dev/sda1 rw
@@ -25,7 +26,7 @@ const mountinfo = `1 0 0:50 / / rw - overlay overlay rw
 `
 
 var (
-	deny  = []string{"/home/agent", "/run/collie", "/run/collie-net", "/opt/collie/profile", "/proc"}
+	deny  = []string{"/home/agent", "/run/collie", "/run/collie-net", "/opt/collie/profile", "/opt/collie/github", "/proc"}
 	allow = []string{"/home/agent/.local/share/containers"}
 )
 
@@ -55,7 +56,9 @@ func TestRefuse(t *testing.T) {
 		{"/run/collie/tools.sock", false},
 		{"/run/collie-net", false},
 		{"/opt/collie/profile", false},
-		{"/opt/collie/profile/github/token", false}, // the GitHub sign-in
+		{"/opt/collie/github", false},
+		{"/opt/collie/github/token", false}, // the project's GitHub connection
+		{"/opt/collie/github/hosts.yml", false},
 		{"/proc", false},
 		{"/proc/1/environ", false},
 		{"/", false},

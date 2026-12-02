@@ -66,11 +66,11 @@ const nestedHooksMount = "/etc/containers/collie-hooks.d"
 // NestedDenied are what containers started inside a project's container
 // may not mount (package mountguard), nor any folder holding them: the
 // agent's home (its accounts, history and Codex login), Collie's tool
-// socket and network bridge, the shared profile, and /proc (the agents'
-// environments). NestedAllowed are exceptions within them: the inner
-// Podman's own storage.
+// socket and network bridge, the shared profile, the GitHub connection's
+// token, and /proc (the agents' environments). NestedAllowed are
+// exceptions within them: the inner Podman's own storage.
 var (
-	NestedDenied  = []string{Home, CollieRunDir, NetRunDir, ProfileDir, "/proc"}
+	NestedDenied  = []string{Home, CollieRunDir, NetRunDir, ProfileDir, gitHubMount, "/proc"}
 	NestedAllowed = []string{nestedStorageMount}
 )
 

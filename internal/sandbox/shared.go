@@ -173,6 +173,8 @@ func (m *Manager) BuildEffective(userID string) error {
 		return err
 	}
 	g, u, e := m.SharedPath(), m.PersonalDir(userID), m.EffectiveDir(userID)
+	// Where the GitHub token was before each project got its own (github.go).
+	_ = os.RemoveAll(filepath.Join(e, "github"))
 	for _, d := range []string{"claude/skills", "claude/agents", "claude/commands", "codex/skills"} {
 		if err := os.MkdirAll(filepath.Join(e, d), 0o755); err != nil {
 			return err

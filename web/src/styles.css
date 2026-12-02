@@ -4304,6 +4304,22 @@ a.cn-title:hover {
   gap: 2px;
   overflow-wrap: anywhere;
 }
+/* one of a user's GitHub connections */
+.gh-conn-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gh-conn-name .chip {
+  margin-left: 6px;
+}
+/* what to know before and after going to GitHub to connect */
+.gh-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg2);
+  overflow-wrap: anywhere;
+}
 /* the code GitHub's return page asks to paste where the sign-in started */
 .gh-code {
   font-size: 17px;

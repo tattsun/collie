@@ -451,43 +451,46 @@ func (m *Manager) DeleteLeftover(a Actor, path, confirm string) error {
 	if !a.Admin {
 		return ErrForbidden
 	}
-	path = filepath.Clean(path)
-	var found *Leftover
+	// Only a folder found on the server now is deleted, by the name the
+	// server found it under: the request only picks one of them.
+	asked := filepath.Clean(path)
+	var found Leftover
 	for _, l := range m.leftovers(nil) {
-		if l.Path == path {
-			found = &l
+		if l.Path == asked {
+			found = l
 			break
 		}
 	}
-	if found == nil {
+	target := found.Path
+	if target == "" {
 		return errNotLeftover
 	}
-	if strings.TrimSpace(confirm) != filepath.Base(path) {
-		return fmt.Errorf("type the folder's name (%s) to delete it", filepath.Base(path))
+	if strings.TrimSpace(confirm) != filepath.Base(target) {
+		return fmt.Errorf("type the folder's name (%s) to delete it", filepath.Base(target))
 	}
 	var err error
 	if m.sb != nil {
-		err = m.sb.RemoveAll(path)
+		err = m.sb.RemoveAll(target)
 	} else {
-		err = os.RemoveAll(path)
+		err = os.RemoveAll(target)
 	}
-	attrs := map[string]any{"path": path, "kind": found.Kind}
+	attrs := map[string]any{"path": target, "kind": found.Kind}
 	if err != nil {
 		ops.Emit(ops.Event{Kind: "storage.leftover_delete_failed", Level: ops.Warn, Actor: a.ID, Attrs: attrs,
-			Text: fmt.Sprintf("Deleting the leftover folder %s failed: %v", path, err)})
+			Text: fmt.Sprintf("Deleting the leftover folder %s failed: %v", target, err)})
 		return err
 	}
-	if found.Kind == "data" && filepath.Base(filepath.Dir(filepath.Dir(path))) == "worktrees" {
-		m.markPrune(filepath.Base(filepath.Dir(path)))
+	if found.Kind == "data" && filepath.Base(filepath.Dir(filepath.Dir(target))) == "worktrees" {
+		m.markPrune(filepath.Base(filepath.Dir(target)))
 	}
 	ops.Emit(ops.Event{Kind: "storage.leftover_deleted", Actor: a.ID, Attrs: attrs,
-		Text: fmt.Sprintf("Deleted the leftover folder %s", path)})
+		Text: fmt.Sprintf("Deleted the leftover folder %s", target)})
 	m.storage.mu.Lock()
 	if r := m.storage.last; r != nil {
 		c := *r
 		c.Leftovers = nil
 		for _, l := range r.Leftovers {
-			if l.Path != path {
+			if l.Path != target {
 				c.Leftovers = append(c.Leftovers, l)
 			}
 		}

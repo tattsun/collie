@@ -156,6 +156,35 @@ func TestPluginsAndMembershipNeedRecentPasskey(t *testing.T) {
 	}
 }
 
+// Turning on containers inside (more of the kernel within reach) needs a
+// recent passkey check; saving a project that has them already doesn't.
+func TestContainersInsideNeedRecentPasskey(t *testing.T) {
+	s := newTestServer(t, Options{})
+	_ = s.users.AddPasskey(s.owner, webauthn.Credential{ID: []byte("c0")}, "")
+	s.m.Store().PutProject(model.Project{ID: "plain", Name: "plain", Path: t.TempDir(), OwnerUser: s.owner, Runtime: "container"})
+	s.m.Store().PutProject(model.Project{ID: "nested", Name: "nested", Path: t.TempDir(), OwnerUser: s.owner, Runtime: "container", Nested: true})
+	secret, _ := s.users.NewSession(s.owner, "x", "")
+	s.stalePasskeyCheck(t)
+	me := cookie(sessionCookie, secret)
+	w := s.do("PATCH", "/api/projects/plain", `{"runtime":"container","nested":true}`, me)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "reauth") {
+		t.Fatalf("turning on containers inside: %d %s", w.Code, w.Body.String())
+	}
+	if p, _ := s.m.Store().Project("plain"); p.Nested {
+		t.Fatal("turned on without a passkey check")
+	}
+	for _, body := range []string{`{"runtime":"container","nested":true,"memory":"8g"}`, `{"runtime":"container","nested":false}`} {
+		if w := s.do("PATCH", "/api/projects/nested", body, me); strings.Contains(w.Body.String(), "reauth") {
+			t.Errorf("%s on a project with containers inside asked for a passkey: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	// (Without podman here, it fails further on.)
+	verified, _ := s.users.NewSession(s.owner, "x", "")
+	if w := s.do("PATCH", "/api/projects/plain", `{"runtime":"container","nested":true}`, cookie(sessionCookie, verified)); strings.Contains(w.Body.String(), "reauth") {
+		t.Fatalf("after a passkey check: %d %s", w.Code, w.Body.String())
+	}
+}
+
 // On a server without podman a project that names no runtime runs on the
 // host, so it needs the same passkey check as asking for the host; and an
 // admin's clone of a local path (another user's project) is refused.

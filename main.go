@@ -29,6 +29,8 @@ import (
 	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/gitutil"
+	"github.com/tattsun/collie/internal/healthcheck"
+	"github.com/tattsun/collie/internal/mountguard"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/sandbox"
@@ -71,6 +73,17 @@ func main() {
 		err := egress.Bridge(os.Args[2], os.Args[3])
 		fmt.Fprintln(os.Stderr, "collie net-bridge:", err)
 		os.Exit(1)
+	}
+	// The main process of a container that runs containers itself (Allow
+	// containers inside): runs their health checks, which Podman leaves to
+	// systemd, and on an allowlist also the net-bridge.
+	if len(os.Args) > 1 && os.Args[1] == "healthchecks" {
+		os.Exit(healthchecks(os.Args[2:]))
+	}
+	// Run by Podman inside such a container (a precreate hook) for every
+	// container it creates: refuses mounts of what the agent has.
+	if len(os.Args) > 1 && os.Args[1] == "mount-guard" {
+		os.Exit(mountguard.Run(os.Stdin, os.Stdout, os.Stderr, sandbox.NestedDenied, sandbox.NestedAllowed))
 	}
 	// Run by Collie in a container (podman exec): carries Collie's
 	// connections to the servers listening there (package preview).
@@ -615,6 +628,24 @@ func portBridge(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// healthchecks is `collie healthchecks [net-bridge SOCK ADDR]`, the main
+// process of a container with Allow containers inside. It doesn't end by
+// itself.
+func healthchecks(args []string) int {
+	switch {
+	case len(args) == 0:
+		healthcheck.Run(context.Background())
+		return 0
+	case len(args) == 3 && args[0] == "net-bridge":
+		go healthcheck.Run(context.Background())
+		err := egress.Bridge(args[1], args[2])
+		fmt.Fprintln(os.Stderr, "collie net-bridge:", err)
+		return 1
+	}
+	fmt.Fprintln(os.Stderr, "usage: collie healthchecks [net-bridge SOCK ADDR]")
+	return 2
 }
 
 // quietHandshakes drops "TLS handshake error" lines from the server log.

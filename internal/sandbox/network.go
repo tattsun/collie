@@ -69,10 +69,18 @@ func (m *Manager) networkArgs(p model.Project, uid string) []string {
 }
 
 // mainCommand is what the container runs: on an allowlist the bridge to
-// the proxy, otherwise nothing but a placeholder.
+// the proxy; with containers inside, their health checks (which Podman
+// leaves to systemd, and there is none in there); otherwise nothing but a
+// placeholder.
 func mainCommand(p model.Project) []string {
-	if p.Allowlisted() {
-		return []string{CollieBinPath, "net-bridge", NetRunDir + "/" + proxySock, ProxyAddr}
+	bridge := []string{"net-bridge", NetRunDir + "/" + proxySock, ProxyAddr}
+	switch {
+	case p.Nested && p.Allowlisted():
+		return append([]string{CollieBinPath, "healthchecks"}, bridge...)
+	case p.Nested:
+		return []string{CollieBinPath, "healthchecks"}
+	case p.Allowlisted():
+		return append([]string{CollieBinPath}, bridge...)
 	}
 	return []string{"sleep", "infinity"}
 }

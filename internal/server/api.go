@@ -142,6 +142,13 @@ func (s *Server) patchProject(w http.ResponseWriter, r *http.Request) {
 	if req.Runtime != nil && *req.Runtime == "host" && actor(r).Admin && !s.verified(w, r) {
 		return
 	}
+	// Containers inside reach more of the kernel: turning them on needs
+	// the passkey too (saving a project that has them already doesn't).
+	if req.Nested != nil && *req.Nested && actor(r).Admin {
+		if p, ok := s.m.Store().Project(r.PathValue("id")); ok && !p.Nested && !s.verified(w, r) {
+			return
+		}
+	}
 	p, err := s.m.PatchProject(actor(r), r.PathValue("id"), req)
 	if err != nil {
 		fail(w, err)

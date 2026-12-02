@@ -22,6 +22,7 @@ These need a passkey check from the last 15 minutes. Signing in counts. If yours
 - the global skills, MCP, plugins and environment, the plugins of a group or a group project, and the agent images, which reach everyone's agents
 - creating and removing Collie's GitHub App
 - registering an existing server folder and running a project's agents on the host (on a server without Podman, that is every new project)
+- turning on **Allow containers inside** for a project
 
 So someone using a stolen or left-open session can't lock you out, let themselves back in later, or reach beyond your own projects through these. They can still do everything else you can do until that session is signed out, including schedules that keep running your agents afterwards: check **Schedules** after signing out a device you don't trust.
 
@@ -63,6 +64,8 @@ This assumes the configuration from the [setup guide](setup.md): a dedicated `co
 - With SELinux on (Fedora, RHEL and the like), the containers run without SELinux labels, because they share the project's files with the host. Their other walls stay: their own user namespace, no capabilities, seccomp, and only their own mounts.
 - A project on an allowlist (Project → Settings → **Network**) gives its containers no network of their own. Their only way out is Collie's proxy, which checks every connection against the list as it is at that moment. It never connects to the loopback or this server's addresses, even when they are listed. A private address, such as a NAS, gets through only when it is listed by IP and the firewall allows it (`--allow`).
 - Only the project's owner can change its network setting (for a group project, the group's owners). Members and agents can't loosen it.
+- Containers that agents start inside a project's container (**Allow containers inside**) go out through the same firewall, so they can't reach your LAN, your tailnet, this server or a cloud's metadata address (`169.254.169.254`) either. On an allowlist they have no network of their own, and only Collie's proxy, with the project's list, if they share the container's network.
+- Collie doesn't create such containers when they would mount the agent's home (its Claude and Codex logins, history and settings), Collie's tool socket, the profile Collie shares with the agent (with the GitHub sign-in) or `/proc` (where the agents' environments are), nor a folder that holds any of them, also through a link or a volume. A compose file can't hand these to an image that way.
 
 ## GitHub
 
@@ -92,7 +95,10 @@ What [connecting GitHub](setup.md#github) gives Collie and its agents:
 - Previews on ports of Collie's address reuse each port. A page that you keep open on one can read whatever you open on that port next. The browser also sends it the cookies of other apps on that host name, and it can overwrite or pile up cookies for Collie (signing you out, or keeping Collie from loading until you clear its site data). Names per project on another domain avoid most of this; there, pages of one project can still set cookies for the others' names (see [Setup](setup.md#previews)).
 - A preview of a project on an allowlist may load and send only to its own origin and the listed hosts, and the reports a server asks browsers to send are dropped. But it runs in your browser: by navigating away, a page can still carry data out, and in browsers that don't support blocking WebRTC (Chromium-based ones, as of this writing) it can reach any host over WebRTC.
 - On a Mac there are no containers and no firewall. Agents run as you, with everything your account can reach: your files, your LAN, and Collie's own data.
-- In a project with **Allow containers inside**, the container keeps running as the `collie` user's own ids, with the same files and network. But its processes can switch between the container's own ids and reach more of the kernel (FUSE, tun devices, nested namespaces that mount their own `/proc` or set their own hostname), so a kernel bug is easier to reach from there. Turn it on only for projects whose agents you trust.
+- In a project with **Allow containers inside**, the container keeps running as the `collie` user's own ids, with the same files and network. But its processes can switch between the container's own ids and reach more of the kernel (FUSE, tun devices, nested namespaces that mount their own `/proc` or set their own hostname), so a kernel bug is easier to reach from there. Such a bug would reach past every container on the server: on a server several people use, one project's agent, or an image it runs, could then get to everyone's projects, accounts and tokens. Turn it on only for projects whose agents and images you trust, and keep the server's kernel up to date.
+- Collie's check of what those containers mount is about what images are given, not about the agent: the agent can read the same files and pass them on itself, a build's context can be any folder the agent can read, and the agent can turn the check off in its own Podman settings.
+- Whatever is passed to those containers reaches the images' code: compose's `environment:` and `env_file:`, including values taken from the agent's environment such as `${GH_TOKEN}`. Images from Docker Hub and the like are other people's code. Give them only what they need.
+- Their images and volumes have no size limit. Like project files, they can fill the server's disk for everyone.
 - An agent image an admin adds runs whatever its definition installs, in every project that uses it, and its build steps run as root in a build container that can reach the internet. Agents still run as the `collie` user, with the same files, network and limits. Only admins can add or change images.
 
 ## Updates

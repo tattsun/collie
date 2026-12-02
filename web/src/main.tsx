@@ -1,5 +1,6 @@
 import { render } from 'preact'
 import './styles.css'
+import './themes.css'
 import { App } from './App'
 import { start } from './boot'
 

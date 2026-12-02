@@ -4,6 +4,7 @@ import { api, saveClaudeToken } from '../api'
 import { terms, toast, toastError } from '../store'
 import { cls, copyText, isTouch } from '../util'
 import { t } from '../i18n'
+import { shownTheme } from '../theme'
 import { IPlus, IX, Spinner } from './icons'
 import { Modal } from './ui'
 
@@ -18,6 +19,29 @@ function loadXterm() {
     )
   }
   return xtermPromise
+}
+
+/** The terminal's colors and contrast floor: the theme's --term-* and --ansi tokens. */
+function termColors(el: Element) {
+  const css = getComputedStyle(el)
+  const v = (name: string) => css.getPropertyValue(name).trim()
+  const [black, red, green, yellow, blue, magenta, cyan, white] = v('--ansi').split(/\s+/)
+  const [brightBlack, brightRed, brightGreen, brightYellow, brightBlue, brightMagenta, brightCyan, brightWhite] = v('--ansi-bright').split(/\s+/)
+  return {
+    theme: {
+      background: v('--term-bg'),
+      foreground: v('--term-fg'),
+      cursor: v('--term-cursor'),
+      cursorAccent: v('--term-bg'),
+      selectionBackground: v('--term-sel'),
+      selectionForeground: v('--term-fg'),
+      black, red, green, yellow, blue, magenta, cyan, white,
+      brightBlack, brightRed, brightGreen, brightYellow, brightBlue, brightMagenta, brightCyan, brightWhite,
+    },
+    // xterm lightens or darkens what programs print in colors too close to
+    // the background
+    minimumContrastRatio: Number(v('--term-min-contrast')) || 1,
+  }
 }
 
 const KEYS: { label: string; seq: string }[] = [
@@ -163,19 +187,20 @@ function TermPane({ info }: { info: TermInfo }) {
     let ro: ResizeObserver | null = null
     let retry: number | undefined
     let fitFn = () => {}
+    let unTheme = () => {}
     loadXterm().then(([{ Terminal }, { FitAddon }]) => {
       if (disposed || !host.current) return
-      const dark = matchMedia('(prefers-color-scheme: dark)').matches
+      const el = host.current
       const term = new Terminal({
         fontFamily: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace',
         fontSize: isTouch ? 12 : 13,
         cursorBlink: true,
         scrollback: 5000,
         allowProposedApi: true,
-        theme: dark
-          ? { background: '#0c0d0f', foreground: '#e6e6e6', cursor: '#e3a857', selectionBackground: '#3a3d45' }
-          : { background: '#ffffff', foreground: '#1d1d1f', cursor: '#b8741a', selectionBackground: '#cfd6e4' },
+        ...termColors(el),
       })
+      // follow a change of theme (or of the device's light/dark mode)
+      unTheme = shownTheme.subscribe(() => Object.assign(term.options, termColors(el)))
       const fit = new FitAddon()
       term.loadAddon(fit)
       term.attachCustomKeyEventHandler((ev) => clipboardKey(term, ev))
@@ -243,6 +268,7 @@ function TermPane({ info }: { info: TermInfo }) {
     document.addEventListener('visibilitychange', onVis)
     return () => {
       disposed = true
+      unTheme()
       clearTimeout(retry)
       ro?.disconnect()
       document.removeEventListener('visibilitychange', onVis)

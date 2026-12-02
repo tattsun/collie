@@ -6,6 +6,7 @@ import { back, me, route, sandbox, toast, toastError } from '../store'
 import { ago, copyText } from '../util'
 import { lang, setLang, t, type Lang } from '../i18n'
 import { passkeyError, passkeysSupported } from '../webauthn'
+import { AppearanceCard } from './Appearance'
 import { ClaudeAccountsCard } from './ClaudeAccounts'
 import { GitHubCard } from './GitHub'
 import { EnvEditor, ProfileEditor } from './Editors'
@@ -141,6 +142,8 @@ export function AccountPage() {
               </select>
             </label>
           </section>
+
+          <AppearanceCard />
 
           <NotificationsCard />
 

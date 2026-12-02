@@ -1,5 +1,10 @@
 /* ---------------------------------------------------------------- tokens */
-:root {
+/* Colors come from the theme on <html data-theme> (public/theme-init.js sets
+   it before the first paint; "System" picks light or dark). Dark and Light
+   are here, the others in themes.css. Every theme sets every color token:
+   the theme picker previews a theme by putting data-theme on a swatch. */
+:root,
+[data-theme='dark'] {
   color-scheme: dark;
   --bg: #111214;
   --bg2: #15161a;
@@ -10,7 +15,7 @@
   --border2: #363940;
   --text: #e9e9eb;
   --dim: #a3a5ad;
-  --faint: #6f727b;
+  --faint: #888b94;
   --accent: #e3a857;
   --accent-ink: #1d1406;
   --blue: #5aa2ff;
@@ -24,6 +29,36 @@
   --del-bg: rgba(242, 109, 109, 0.12);
   --del: #ffa3a3;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  --amber-ink: #1d1406;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --swipe: #2f6fd0;
+  --swipe-armed: #2b64c0;
+  --swipe-ink: #ffffff;
+  --knob: #ffffff;
+  /* syntax highlighting, after VS Code's Dark+ */
+  --hl-keyword: #c586c0;
+  --hl-literal: #569cd6;
+  --hl-string: #ce9178;
+  --hl-number: #b5cea8;
+  --hl-regexp: #d16969;
+  --hl-comment: #6a9955;
+  --hl-function: #dcdcaa;
+  --hl-type: #4ec9b0;
+  --hl-variable: #9cdcfe;
+  --hl-tag: #569cd6;
+  --hl-selector: #d7ba7d;
+  --hl-bullet: #6796e6;
+  --term-bg: #0c0d0f;
+  --term-fg: #e6e6e6;
+  --term-cursor: #e3a857;
+  --term-sel: #3a3d45;
+  --term-min-contrast: 4.5;
+  --ansi: #2b2d33 #f26d6d #4fc35f #e3b341 #5aa2ff #cf8be6 #3fc5d3 #c9cbd1;
+  --ansi-bright: #7a7d86 #ff8f8f #8fe39c #f5d06a #8cbcff #e3aef5 #7fdde6 #f4f4f6;
+  --viewer-bg: #0a0a0c;
+  --viewer-fg: #eeeeee;
+  --viewer-dim: #a3a3a3;
+  --viewer-nav: rgba(30, 30, 34, 0.6);
   --radius: 12px;
   --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Noto Sans', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Cascadia Code', Menlo, Consolas, 'Noto Sans Mono CJK JP', monospace;
@@ -31,33 +66,61 @@
   --content: 820px;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --bg: #f7f7f5;
-    --bg2: #efefec;
-    --panel: #ffffff;
-    --elev: #f0f0ed;
-    --hover: #e8e8e4;
-    --border: #e2e2de;
-    --border2: #d3d3ce;
-    --text: #1c1c1e;
-    --dim: #5f6168;
-    --faint: #93959c;
-    --accent: #c98a2e;
-    --accent-ink: #ffffff;
-    --blue: #2f7bea;
-    --green: #22973a;
-    --amber: #c27a0e;
-    --red: #d64545;
-    --claude: #c2603e;
-    --codex: #0e9a76;
-    --add-bg: rgba(34, 151, 58, 0.1);
-    --add: #19692b;
-    --del-bg: rgba(214, 69, 69, 0.09);
-    --del: #a72b2b;
-    --shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
-  }
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f7f7f5;
+  --bg2: #efefec;
+  --panel: #ffffff;
+  --elev: #f0f0ed;
+  --hover: #e8e8e4;
+  --border: #e2e2de;
+  --border2: #d3d3ce;
+  --text: #1c1c1e;
+  --dim: #52545b;
+  --faint: #696b72;
+  --accent: #956000;
+  --accent-ink: #ffffff;
+  --blue: #095dca;
+  --green: #057c27;
+  --amber: #8d5704;
+  --red: #b9272d;
+  --claude: #a54523;
+  --codex: #047055;
+  --add-bg: rgba(34, 151, 58, 0.1);
+  --add: #19692b;
+  --del-bg: rgba(214, 69, 69, 0.09);
+  --del: #a72b2b;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
+  --amber-ink: #ffffff;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --swipe: #2f6fd0;
+  --swipe-armed: #2b64c0;
+  --swipe-ink: #ffffff;
+  --knob: #ffffff;
+  /* syntax highlighting, after VS Code's Light+ */
+  --hl-keyword: #af00db;
+  --hl-literal: #0000ff;
+  --hl-string: #a31515;
+  --hl-number: #098658;
+  --hl-regexp: #811f3f;
+  --hl-comment: #008000;
+  --hl-function: #795e26;
+  --hl-type: #267f99;
+  --hl-variable: #001080;
+  --hl-tag: #800000;
+  --hl-selector: #800000;
+  --hl-bullet: #0451a5;
+  --term-bg: #ffffff;
+  --term-fg: #1d1d1f;
+  --term-cursor: #956000;
+  --term-sel: #cfd6e4;
+  --term-min-contrast: 4.5;
+  --ansi: #1d1d1f #c62f2f #1d7a2e #8a6400 #1f63c9 #9b3fb0 #0b7a85 #8a8d94;
+  --ansi-bright: #6f727a #d63738 #208437 #956d05 #2b70dc #aa49c1 #04808b #b4b7bd;
+  --viewer-bg: #0a0a0c;
+  --viewer-fg: #eeeeee;
+  --viewer-dim: #a3a3a3;
+  --viewer-nav: rgba(30, 30, 34, 0.6);
 }
 
 /* ---------------------------------------------------------------- base */
@@ -480,7 +543,7 @@ button.chip {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--knob);
   transition: transform 0.15s;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
@@ -678,7 +741,7 @@ button.chip {
 }
 .badge {
   background: var(--amber);
-  color: #1d1406;
+  color: var(--amber-ink);
   border-radius: 99px;
   font-size: 10.5px;
   font-weight: 700;
@@ -873,8 +936,8 @@ button.chip {
   border: 0;
   /* only where the row has moved away: under the row, its color would
      fringe the row's rounded corners */
-  background: #2f6fd0;
-  color: #fff;
+  background: var(--swipe);
+  color: var(--swipe-ink);
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1.25;
@@ -888,7 +951,7 @@ button.chip {
 }
 /* past the point where letting go archives */
 .sw-under.armed .sw-act {
-  background: #2b64c0;
+  background: var(--swipe-armed);
   align-items: flex-start;
   padding-left: 22px;
 }
@@ -1291,7 +1354,7 @@ button.chip {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--scrim);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -1819,7 +1882,7 @@ pre.out.error-box {
 .todos li.completed .box {
   background: var(--green);
   border-color: var(--green);
-  color: #fff;
+  color: var(--bg);
 }
 .todos li.inProgress {
   color: var(--text);
@@ -2850,37 +2913,7 @@ pre.out.error-box {
   color: var(--faint);
   user-select: none;
 }
-/* syntax highlighting (highlight.js classes), after VS Code's Dark+ and Light+ */
-.file-text {
-  --hl-keyword: #c586c0;
-  --hl-literal: #569cd6;
-  --hl-string: #ce9178;
-  --hl-number: #b5cea8;
-  --hl-regexp: #d16969;
-  --hl-comment: #6a9955;
-  --hl-function: #dcdcaa;
-  --hl-type: #4ec9b0;
-  --hl-variable: #9cdcfe;
-  --hl-tag: #569cd6;
-  --hl-selector: #d7ba7d;
-  --hl-bullet: #6796e6;
-}
-@media (prefers-color-scheme: light) {
-  .file-text {
-    --hl-keyword: #af00db;
-    --hl-literal: #0000ff;
-    --hl-string: #a31515;
-    --hl-number: #098658;
-    --hl-regexp: #811f3f;
-    --hl-comment: #008000;
-    --hl-function: #795e26;
-    --hl-type: #267f99;
-    --hl-variable: #001080;
-    --hl-tag: #800000;
-    --hl-selector: #800000;
-    --hl-bullet: #0451a5;
-  }
-}
+/* syntax highlighting (highlight.js classes): --hl-* come from the theme */
 .file-text .hljs-keyword,
 .file-text .hljs-meta {
   color: var(--hl-keyword);
@@ -3018,12 +3051,7 @@ pre.out.error-box {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: #0c0d0f;
-}
-@media (prefers-color-scheme: light) {
-  .term-pane {
-    background: #fff;
-  }
+  background: var(--term-bg);
 }
 .term-host {
   flex: 1;
@@ -3903,8 +3931,8 @@ a.cn-title:hover {
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  background: #0a0a0c;
-  color: #eee;
+  background: var(--viewer-bg);
+  color: var(--viewer-fg);
 }
 .viewer-bar {
   display: flex;
@@ -3914,15 +3942,15 @@ a.cn-title:hover {
   min-height: 50px;
 }
 .viewer-bar .icon-btn {
-  color: #ddd;
+  color: var(--viewer-fg);
 }
 .viewer-bar .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  background: color-mix(in srgb, var(--viewer-fg) 10%, transparent);
+  color: var(--viewer-fg);
 }
 .viewer-count {
   font-size: 13px;
-  color: #aaa;
+  color: var(--viewer-dim);
   flex: none;
 }
 .viewer-name {
@@ -3939,7 +3967,7 @@ a.cn-title:hover {
 }
 .viewer-name .mono {
   font-size: 11.5px;
-  color: #999;
+  color: var(--viewer-dim);
 }
 .viewer-bar .btn.small {
   flex: none;
@@ -3979,8 +4007,8 @@ a.cn-title:hover {
   place-items: center;
   border: 0;
   border-radius: 10px;
-  background: rgba(30, 30, 34, 0.6);
-  color: #fff;
+  background: var(--viewer-nav);
+  color: var(--viewer-fg);
   cursor: pointer;
 }
 .viewer-nav.prev {
@@ -3997,7 +4025,7 @@ a.cn-title:hover {
 }
 .viewer-note {
   font-size: 12px;
-  color: #9a9a9a;
+  color: var(--viewer-dim);
   text-align: center;
   padding: 6px 12px max(6px, env(safe-area-inset-bottom));
 }

@@ -901,6 +901,7 @@ func usage() {
   collie enable NAME             enable a disabled user again
   collie reset-passkeys --yes    forget every passkey and sign-in (to move Collie to a new address)
   collie update                  show the running and the latest release
+  collie update --rollback       go back to the version before the last update (see docs/setup.md)
   collie backup DIR              copy Collie's state files into a new folder in DIR (see docs/operations.md)
 
 Flags:

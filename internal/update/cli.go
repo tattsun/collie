@@ -23,6 +23,7 @@ func Main(args []string, current, defaultRepo, defaultData string) int {
 	fs := flag.NewFlagSet("update", flag.ExitOnError)
 	data := fs.String("data", defaultData, "data directory")
 	repo := fs.String("update-repo", defaultRepo, "GitHub repository (owner/name) releases come from")
+	_ = fs.Bool("rollback", false, "go back to the version before the last update (its options: collie update --rollback --help)")
 	_ = fs.Parse(args)
 	u := New(Config{Repo: *repo, DataDir: *data, Current: current, Keys: Keys()})
 	fmt.Printf("collie %s\n", current)

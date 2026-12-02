@@ -87,7 +87,7 @@ export function LoginPage() {
       </p>
       <form class="col gap" onSubmit={tokenLogin}>
         <input class="input mono" type="password" autoComplete="current-password" value={token} placeholder={t('Access token')} onInput={(e) => setToken((e.target as HTMLInputElement).value)} autoFocus />
-        <button class="btn primary big" disabled={!token || busy}>
+        <button type="submit" class="btn primary big" disabled={!token || busy}>
           {busy && <Spinner size={12} />} {t('Sign in')}
         </button>
       </form>
@@ -199,7 +199,7 @@ export function InvitePage() {
             </>
           )}
           {st?.rpError && <div class="err small">{ts(st.rpError)}</div>}
-          <button class="btn primary big" disabled={busy || (info.kind === 'new' && !name.trim()) || !!st?.rpError}>
+          <button type="submit" class="btn primary big" disabled={busy || (info.kind === 'new' && !name.trim()) || !!st?.rpError}>
             {busy ? <Spinner size={12} /> : <IShield size={16} />} {t('Create passkey')}
           </button>
           {err && <div class="err small">{ts(err)}</div>}

@@ -282,7 +282,7 @@ const ja: Record<string, string> = {
   'Building the agent container image (first time only — this takes a few minutes)…':
     'エージェントのコンテナイメージをビルドしています（初回のみ。数分かかります）…',
   'Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key); if you already did, check which account this project uses in Project → Settings.':
-    'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加してください（Claude でサインイン / Bedrock / API キー）。追加済みなら、プロジェクトの Settings でこのプロジェクトが使うアカウントを確認してください。',
+    'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加してください（Claude でサインイン / Bedrock / API キー）。追加済みなら、プロジェクトの設定でこのプロジェクトが使うアカウントを確認してください。',
   'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts.':
     'Claude のトークンが拒否されました。失効している可能性があります。アカウント → エージェントのアカウント で該当アカウントの「再サインイン」を実行してください。',
   "Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key), or sign in as the server user by running claude once. Collie's agents don't read ~/.bashrc.":

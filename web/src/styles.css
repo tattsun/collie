@@ -487,6 +487,9 @@ button.chip {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  /* Japanese labels wrap between words, not inside one (キ|ー) */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .seg-btn.on {
   background: var(--elev);
@@ -3517,6 +3520,12 @@ a.cn-title:hover {
   width: auto;
   padding: 4px 26px 4px 8px;
   font-size: 12.5px;
+}
+/* (sized like its label, not its longest option, so the user's details
+   keep the room on a phone) */
+.select.user-actions {
+  flex: none;
+  max-width: 9em;
 }
 .icon-btn.tiny {
   width: 26px;

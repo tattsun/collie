@@ -487,7 +487,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
         {kind === 'bedrock' && (
           <>
             <p class="dim small">{t('Runs Claude Code on Amazon Bedrock with your AWS credentials. Billing goes to your AWS account.')}</p>
-            <Field label="AWS region" hint={auth === 'sso' ? t('Where Claude Code calls Bedrock (the profile’s region).') : undefined}>
+            <Field label={t('AWS region')} hint={auth === 'sso' ? t('Where Claude Code calls Bedrock (the profile’s region).') : undefined}>
               {input('AWS_REGION', 'us-east-1')}
             </Field>
             <Segmented

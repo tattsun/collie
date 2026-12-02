@@ -55,10 +55,9 @@ Networks → Tunnels → **Create a tunnel** → **Cloudflared** を選び、名
 
 ## 2. サーバ（EC2）の準備
 
-- AMI は Ubuntu 26.04（x86_64 か arm64）です。メモリは 2GB 以上（t3.small 以上。エージェントを何人かで動かすなら 4GB 以上）、ディスクは 30GB 以上にします。エージェント用イメージだけで約 5GB あります。
+- インスタンスは [AWS EC2 で動かす](setup.ja.md#aws-ec2-で動かす) のとおりに用意します（Ubuntu 26.04 の x86_64 か arm64、サイズ、インストール前にマウントする `/home/collie` 用の専用ボリューム、インスタンスメタデータサービス）。
 - セキュリティグループのインバウンドは、すべて閉じます。cloudflared は外向きの接続でトンネルを張ります。アウトバウンドは既定（すべて許可）のままにします。絞る場合も、443/TCP（パッケージ、GitHub、Claude・Codex）と、Cloudflare Tunnel の 7844/TCP・UDP は通してください。
 - セットアップ中の SSH には、EC2 Instance Connect Endpoint を使う（インターネットからのインバウンドは不要）か、自分の IP からの 22 番を一時的に許可して、終わったら外します。
-- インスタンスメタデータは **IMDSv2 必須**（Metadata version: V2 only）にし、ホップ数の上限は 1 にします。
 - IAM ロールは付けません。Session Manager を使うなどで必要なら、そのためのポリシー（`AmazonSSMManagedInstanceCore` など）だけにします。エージェントと cloudflared はメタデータサービスに届きませんが、サーバ上で root や `ubuntu` として動くものは、ロールの認証情報を取り出せます。
 
 ## 3. インストール

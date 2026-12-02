@@ -19,6 +19,8 @@ Choose before you create the first passkey. Passkeys work only on the address th
 
 For a team, use one of these. Plain HTTP (the quick install's "just try it", or `collie` run without `--addr`) listens on port 7878 on every address of the server, which is for trying Collie out on a network you trust. With `--proxy`, `--cloudflare`, `--serve` and `--funnel`, Collie listens on `127.0.0.1` only; with `--domain`, on ports 80 and 443 (and 8443–8446 for [previews](#previews)). Open only those in your cloud provider's firewall or security group, never 7878–7882. If you start `collie` yourself behind a proxy or Tailscale, give it `--addr 127.0.0.1:7878` (or the server's tailnet address).
 
+On AWS EC2, read [Running on AWS EC2](#running-on-aws-ec2) first: the security group and IAM role are chosen when you launch the instance, and the volume for `/home/collie` is mounted before the install.
+
 ## Quick install
 
 On the server, as a user who can use sudo:
@@ -39,7 +41,7 @@ To set it up by hand, or to run a build of your own, follow the steps below.
 ## 1. Prepare the host (once, with sudo)
 
 ```bash
-sudo ./deploy/setup-host.sh            # add --public for your own domain
+sudo ./deploy/setup-host.sh            # add --public for your own domain, --cloudflared for Cloudflare Tunnel
 ```
 
 This installs Podman and creates a `collie` user that runs Collie and every agent, so agents can't touch your own `~/.ssh` or personal files. It also adds a firewall rule: that user's processes can reach the internet, but not your LAN, your tailnet or this server. That includes the networks the server is directly attached to, even ones with public addresses (an IPv6 home network, say). Further out, it assumes your LAN uses private addresses. To let agents reach something like a NAS, pass `--allow 192.168.1.20/32`; it never opens this server's own addresses. See `--help` for all options. If the server was set up with an older `setup-host.sh`, run it again to get these rules. Running it again replaces the rules in one step: nft checks the new ones first, and if they don't load, the ones in force stay.
@@ -270,7 +272,7 @@ For a team of a few people on one instance:
 
   `setup-host.sh` makes the empty folder the `collie` user's.
 - **No IAM role**, or turn the instance metadata service off (`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`). Agents run code on this instance. Collie's firewall keeps the `collie` user away from `169.254.169.254`, but a role's credentials would be one mistake away from them: a host-run project, or another service you add later. If you use Systems Manager, which needs a role, give that role nothing else. Requiring IMDSv2 with a hop limit of 1 isn't enough: containers' connections leave from a process on the instance. Collie checks every hour that the firewall turns agents away from the metadata service ([Security](security.md#firewall-check)).
-- **Security group without inbound rules.** Reach Collie over Tailscale (the quick install's Tailscale choice, or `--serve`) or through [Cloudflare Tunnel and Access](cloudflare.md); both only make outbound connections. Use Tailscale SSH or Session Manager instead of opening port 22.
+- **Security group without inbound rules.** Reach Collie over Tailscale (the quick install's Tailscale choice, or `--serve`) or through [Cloudflare Tunnel and Access](cloudflare.md); both only make outbound connections. Use Tailscale SSH, Session Manager or EC2 Instance Connect Endpoint instead of opening port 22.
 - **Collie on loopback**: with Tailscale or a tunnel, Collie listens on `127.0.0.1:7878` only. Check with `ss -ltn`. Don't use the plain HTTP choice there: it listens on every address.
 - **Time zone**: set the server's (`sudo timedatectl set-timezone Asia/Tokyo`), so logs and anything without a time zone of its own use yours. Schedules use each person's own time zone, from their browser.
 - **Memory cap**: `setup-host.sh` caps what `collie` runs at the instance's memory minus 2 GB (see [step 1](#1-prepare-the-host-once-with-sudo)). Check it with `systemctl show user@$(id -u collie).service -p MemoryMax`. After resizing the instance, run `setup-host.sh` again.

@@ -97,6 +97,10 @@ type Session struct {
 	Worktree  bool   `json:"worktree,omitempty"`
 	Branch    string `json:"branch,omitempty"`
 	Base      string `json:"base,omitempty"` // commit the worktree branch was created from
+	// StartCommit (sessions without a worktree) is the project folder's
+	// HEAD when the session was created, gitutil.NullCommit if it had no
+	// commits yet: its changes are shown from there, commits included.
+	StartCommit string `json:"startCommit,omitempty"`
 	// AgentRef is the agent-native conversation id (Claude session uuid or
 	// Codex thread id) used to resume after the process is restarted.
 	AgentRef  string  `json:"agentRef,omitempty"`

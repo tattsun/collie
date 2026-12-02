@@ -1,6 +1,8 @@
 package session
 
 import (
+	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/tattsun/collie/internal/model"
@@ -67,22 +69,23 @@ func (m *Manager) EnforceAccess() {
 }
 
 // homeReadsLost reports whether the user's Home container still mounts a
-// project the user may no longer see.
+// project, or an owner's folder, the user may no longer see (all of).
 func (m *Manager) homeReadsLost(uid string, home model.Project) bool {
-	have, err := m.sb.ReadOnlyMounts(home.ID, uid)
+	have, err := m.readOnlyMounts(home.ID, uid)
 	if err != nil {
 		return false
 	}
-	want := map[string]bool{}
-	for _, d := range m.homeMounts(uid) {
-		want[d] = true
-	}
+	want := m.homeMounts(uid, false)
 	projects := map[string]bool{}
 	for _, p := range m.st.Projects() {
 		projects[p.Path] = true
 	}
+	owners := []string{filepath.Join(m.cfg.ProjectRoot, "users"), filepath.Join(m.cfg.ProjectRoot, "groups")}
 	for _, d := range have {
-		if projects[d] && !want[d] {
+		if !projects[d] && !slices.Contains(owners, filepath.Dir(d)) {
+			continue // not a project's or an owner's folder
+		}
+		if !slices.ContainsFunc(want, func(w string) bool { return within(d, w) }) {
 			return true
 		}
 	}

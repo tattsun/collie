@@ -75,14 +75,18 @@ export function ChangesView({ url, refreshKey }: { url: string; refreshKey?: unk
       </div>
       {err && <div class="error-box">{ts(err)}</div>}
       {data && !data.repo && <div class="dim pad">{t('Not a git repository.')}</div>}
+      {data?.movedFrom && data.upstream && (
+        <div class="dim small pad">{t('Compared from where it meets {ref}, as a pull request would be. Commits {ref} already has are left out.', { ref: data.upstream })}</div>
+      )}
       {data?.commits && data.commits.length > 0 && (
         <div class="commits">
-          <div class="group-h">{t('Commits on this branch')}</div>
+          <div class="group-h">{data.since === 'start' ? t('Commits since this session started') : t('Commits on this branch')}</div>
           {data.commits.map((c) => (
             <div key={c} class="commit mono small">
               {c}
             </div>
           ))}
+          {data.moreCommits && <div class="dim small">{t('… and older ones')}</div>}
         </div>
       )}
       {data?.repo && data.files.length === 0 && <div class="dim pad">{t('Working tree clean.')}</div>}

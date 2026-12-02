@@ -8,6 +8,7 @@ import (
 	"log"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -530,12 +531,16 @@ func homeFollowTool(name string) bool {
 var homeFollowToolDefs = []map[string]any{
 	{
 		"name": "read_diff",
-		"description": "Read what a session changed, as its Changes tab shows it: for a session on its own branch (worktree), everything since the branch was made, committed or not; " +
-			"otherwise the uncommitted changes in the project folder. New untracked files are included. Long diffs are cut short, and the answer says what was left out: narrow it with `files`.",
+		"description": "Read what a session changed, as its Changes tab shows it: everything since the session began, committed or not. For a session on its own branch (worktree), since the branch was made; " +
+			"otherwise since the commit the project folder was at when the session started (other sessions working in that folder change it too, so check the commits listed). " +
+			"What the remote's default branch (origin/main) already has is left out: the comparison then starts where the branch meets it, as a pull request's would, and the answer says so first (not for work on that default branch itself, where such commits may be the session's own pushes). New untracked files are included. " +
+			"`base` compares with another commit instead; `commits` shows only what some commits changed. Long diffs are cut short, and the answer says what was left out: narrow it with `files`.",
 		"inputSchema": obj(map[string]any{
-			"session":   prop("string", "Session id"),
-			"files":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only these files: paths, folders (web/src/) or glob patterns (*.go, internal/**/*_test.go)"},
-			"max_chars": prop("integer", "About how long the answer may be (default 30000, at most 60000)"),
+			"session":    prop("string", "Session id"),
+			"files":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only these files: paths, folders (web/src/) or glob patterns (*.go, internal/**/*_test.go)"},
+			"base":       prop("string", `Compare with this commit instead of where the session began: a commit id or revision (main, origin/main, HEAD~3…). Shows the commits from it to HEAD and the uncommitted work; "HEAD" shows the uncommitted work only`),
+			"commits":    prop("string", "Only what these commits changed, uncommitted work left out: a range (a1b2c3d..HEAD, main..HEAD) or one commit id"),
+			"max_tokens": prop("integer", "About how many tokens the answer may take (default 10000, at most 20000: Claude Code refuses tool results over 25,000). Code takes 2 to 3 characters a token"),
 		}, "session"),
 	},
 	{
@@ -590,12 +595,14 @@ func (l *stringList) UnmarshalJSON(b []byte) error {
 func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage) (string, error) {
 	a := m.toolActor(tc.scope.uid)
 	var p struct {
-		Session  string     `json:"session"`
-		All      bool       `json:"all"`
-		Archived *bool      `json:"archived"`
-		Watch    *bool      `json:"watch"`
-		Files    stringList `json:"files"`
-		MaxChars int        `json:"max_chars"`
+		Session   string     `json:"session"`
+		All       bool       `json:"all"`
+		Archived  *bool      `json:"archived"`
+		Watch     *bool      `json:"watch"`
+		Files     stringList `json:"files"`
+		MaxTokens int        `json:"max_tokens"`
+		Base      string     `json:"base"`
+		Commits   string     `json:"commits"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return "", err
@@ -608,7 +615,7 @@ func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage)
 		}
 		return m.watchStarted(tc.session, text), nil
 	case "read_diff":
-		return m.toolReadDiff(a, p.Session, p.Files, p.MaxChars)
+		return m.toolReadDiff(a, p.Session, diffReq{Files: p.Files, MaxTokens: p.MaxTokens, Base: p.Base, Commits: p.Commits})
 	case "stop_session":
 		return m.toolStopSession(a, p.Session)
 	case "archive_session":
@@ -797,48 +804,144 @@ func (m *Manager) watchList(a Actor, home string) string {
 
 // ---- read_diff ----
 
-func (m *Manager) toolReadDiff(a Actor, sid string, files []string, maxChars int) (string, error) {
+// diffReq is what read_diff was asked for.
+type diffReq struct {
+	Files     []string
+	MaxTokens int
+	Base      string // a revision to compare with
+	Commits   string // a range, or one commit
+}
+
+// opts turns base and commits into what gitutil.Diff takes (zero: the
+// session's own changes).
+func (r diffReq) opts() (gitutil.DiffOpts, error) {
+	base, commits := strings.TrimSpace(r.Base), strings.TrimSpace(r.Commits)
+	switch {
+	case base != "" && commits != "":
+		return gitutil.DiffOpts{}, errors.New("give base or commits, not both")
+	case base != "":
+		return gitutil.DiffOpts{Base: base}, nil
+	case commits == "":
+		return gitutil.DiffOpts{}, nil
+	case strings.Contains(commits, "..."):
+		return gitutil.DiffOpts{}, errors.New("commits takes a range with two dots (a..b), or one commit")
+	}
+	from, to, isRange := strings.Cut(commits, "..")
+	if !isRange {
+		return gitutil.DiffOpts{To: commits}, nil
+	}
+	if from == "" {
+		return gitutil.DiffOpts{}, errors.New("say where the range starts: a..b, or a.. for up to HEAD")
+	}
+	return gitutil.DiffOpts{Base: from, To: cmp.Or(to, "HEAD")}, nil
+}
+
+func (m *Manager) toolReadDiff(a Actor, sid string, req diffReq) (string, error) {
 	s, p, err := m.workSession(a.ID, sid)
 	if err != nil {
 		return "", err
 	}
-	ch, err := m.Changes(a, s.ID)
+	o, err := req.opts()
 	if err != nil {
 		return "", err
 	}
-	return formatDiff(s, p.Name, ch, files, maxChars), nil
+	ch, err := m.sessionChanges(a, s, p, o)
+	if errors.Is(err, gitutil.ErrUnknownCommit) {
+		return "", fmt.Errorf("%v: git does not know it in the folder of %q (see the commits read_diff lists)", err, s.Title)
+	}
+	if err != nil {
+		return "", err
+	}
+	return formatDiff(s, p.Name, ch, req), nil
 }
 
 const (
-	diffDefault = 30000
-	diffMax     = 60000
-	diffFiles   = 200 // files listed at most
+	diffDefault = 10000         // about how many tokens an answer takes (see maxToolTokens)
+	diffMax     = maxToolTokens // and at most
+	diffFiles   = 200           // files listed at most
+	diffCommits = 30            // commits listed at most
 )
+
+func short(id string) string { return id[:min(len(id), 10)] }
 
 // formatDiff writes a session's changes for the Home agent: what they are
 // against, the commits, the files with their size, then the diffs within
-// about maxChars, saying what did not fit.
-func formatDiff(s model.Session, project string, ch *gitutil.Changes, files []string, maxChars int) string {
-	if maxChars <= 0 {
-		maxChars = diffDefault
+// about req.MaxTokens, saying what did not fit.
+func formatDiff(s model.Session, project string, ch *gitutil.Changes, req diffReq) string {
+	files, maxTokens := req.Files, req.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = diffDefault
 	}
-	maxChars = min(max(maxChars, 2000), diffMax)
+	maxTokens = min(max(maxTokens, 1000), diffMax)
 	var b strings.Builder
 	if !ch.Repo {
 		return fmt.Sprintf("%q works in %s, which is not a git repository: there is no diff to show.", s.Title, project)
 	}
-	if ch.Base != "" {
+	where := fmt.Sprintf("the folder of %s (branch %s), where %q (%s) works", project, cmp.Or(ch.Branch, "none"), s.Title, s.ID)
+	if s.Worktree {
+		where = fmt.Sprintf("the branch %s of %q (%s) in %s", cmp.Or(ch.Branch, s.Branch), s.Title, s.ID, project)
+	}
+	null := ch.Base == gitutil.NullCommit
+	if ch.MovedFrom != "" {
+		began := "the branch was made from " + short(ch.MovedFrom)
+		if ch.Since == "start" {
+			began = "the session started at " + short(ch.MovedFrom)
+		}
+		if ch.MovedFrom == gitutil.NullCommit {
+			began = "the session started before the first commit"
+		}
+		fmt.Fprintf(&b, "Compared from where this branch meets %s (%s), as a pull request would be: %s, and the commits between are already on %s, so they are left out (pass `base` to see them).\n",
+			ch.Upstream, short(ch.Base), began, ch.Upstream)
+	}
+	switch {
+	case ch.MovedFrom != "":
+		fmt.Fprintf(&b, "Changes in %s since then: its commits and uncommitted work.", where)
+		if !s.Worktree {
+			b.WriteString(" Other sessions working in that folder (not on their own branch) change it too: the commits say whose work is whose.")
+		}
+		b.WriteString("\n")
+	case ch.To != "" && null:
+		fmt.Fprintf(&b, "What the first commit %s changed in %s. Uncommitted work is left out.\n", short(ch.To), where)
+	case ch.To != "":
+		fmt.Fprintf(&b, "What the commits %s..%s changed in %s. Uncommitted work is left out.\n", short(ch.Base), short(ch.To), where)
+	case strings.TrimSpace(req.Base) != "" && null:
+		fmt.Fprintf(&b, "Changes in %s, since before its first commit: all commits and the uncommitted work.\n", where)
+	case strings.TrimSpace(req.Base) != "":
+		fmt.Fprintf(&b, "Changes in %s, since %s (%s): commits since then and the uncommitted work.\n", where, strings.TrimSpace(req.Base), short(ch.Base))
+	case ch.Since == "branch":
 		fmt.Fprintf(&b, "Changes of %q (%s) in %s, on its branch %s since it was made from %s: its commits and uncommitted work.\n",
-			s.Title, s.ID, project, ch.Branch, ch.Base[:min(len(ch.Base), 10)])
-	} else {
-		fmt.Fprintf(&b, "Uncommitted changes in the folder of %s (branch %s), where %q works. Other sessions working in that folder (not on their own branch) change it too.\n",
-			project, cmp.Or(ch.Branch, "none"), s.Title)
+			s.Title, s.ID, project, ch.Branch, short(ch.Base))
+	case ch.Since == "start" && null:
+		fmt.Fprintf(&b, "Changes in %s, since the session started, when the repository had no commits yet: all commits and the uncommitted work.\n", where)
+	case ch.Since == "start":
+		fmt.Fprintf(&b, "Changes in %s, since the session started at commit %s: commits made since then and the uncommitted work. "+
+			"Other sessions working in that folder (not on their own branch) change it too: the commits say whose work is whose.\n", where, short(ch.Base))
+	default:
+		fmt.Fprintf(&b, "Uncommitted changes in %s.", where)
+		if !s.Worktree {
+			b.WriteString(" Other sessions working in that folder (not on their own branch) change it too.")
+		}
+		b.WriteString("\n")
+		switch rec := cmp.Or(s.Base, s.StartCommit); {
+		case rec != "":
+			fmt.Fprintf(&b, "The commit this session began from (%s) is no longer in the repository, so its commits are not shown: pass `base` to compare with another one.\n", short(rec))
+		case !s.Worktree:
+			b.WriteString("Collie did not record where this session started (it began before Collie did that), so commits it made are not shown: pass `base` (a commit from before its work, see `git log`) to include them.\n")
+		}
+	}
+	if ch.InUpstream != "" {
+		fmt.Fprintf(&b, "Some of these commits are already on %s (up to %s): pulled into the folder, or pushed by the session. read_diff with base=%s leaves them out.\n",
+			ch.Upstream, short(ch.InUpstream), ch.InUpstream)
 	}
 	if len(ch.Commits) > 0 {
-		b.WriteString("Commits:\n")
+		b.WriteString("Commits (newest first):\n")
 		for i, c := range ch.Commits {
-			if i == 30 {
-				fmt.Fprintf(&b, "  … and %d more\n", len(ch.Commits)-i)
+			if i == diffCommits {
+				more := fmt.Sprintf("%d", len(ch.Commits)-i)
+				if ch.MoreCommits {
+					more += "+"
+				}
+				fmt.Fprintf(&b, "  … and %s more\n", more)
 				break
 			}
 			b.WriteString("  " + c + "\n")
@@ -889,9 +992,9 @@ func formatDiff(s model.Session, project string, ch *gitutil.Changes, files []st
 	}
 	b.WriteString("\n")
 
-	budget := maxChars - b.Len()
-	perFile := max(maxChars/3, 2000)
-	var left, cut []string
+	// The diffs to show, and what each may take of what is left.
+	var diffs []gitutil.FileChange
+	var costs []int
 	for _, f := range shown {
 		d := f.Diff
 		if f.Binary || d == "" {
@@ -903,29 +1006,35 @@ func formatDiff(s model.Session, project string, ch *gitutil.Changes, files []st
 		if !strings.HasSuffix(d, "\n") {
 			d += "\n"
 		}
-		short := len(d) > perFile
-		if short {
-			d = cutLines(d, perFile) + "… (the rest of this file's diff is left out)\n"
-		}
-		if len(d) > budget {
+		f.Diff = d
+		diffs = append(diffs, f)
+		costs = append(costs, estTokens(d))
+	}
+	shares := allot(costs, maxTokens-estTokens(b.String())-300) // and the note on what was cut
+	var left, cut []string
+	for i, f := range diffs {
+		d := f.Diff
+		switch share := shares[i]; {
+		case costs[i] <= share:
+		case share < diffMinShare:
 			left = append(left, f.Path)
 			continue
-		}
-		if short {
+		default:
+			const rest = "… (the rest of this file's diff is left out)\n"
+			d = cutLines(d, share-estTokens(rest)-1) + rest
 			cut = append(cut, f.Path)
 		}
 		b.WriteString(d)
-		budget -= len(d)
 	}
 	if len(left) > 0 || len(cut) > 0 {
-		fmt.Fprintf(&b, "\n[Cut short to about %d characters.", maxChars)
+		fmt.Fprintf(&b, "\n[Cut short to about %d tokens.", maxTokens)
 		if len(cut) > 0 {
 			fmt.Fprintf(&b, " Shortened: %s.", listPaths(cut))
 		}
 		if len(left) > 0 {
 			fmt.Fprintf(&b, " Left out: %s.", listPaths(left))
 		}
-		b.WriteString(" Read them with `files` (and a larger max_chars).]")
+		b.WriteString(" Read them with `files` (and a larger max_tokens).]")
 	}
 	return b.String()
 }
@@ -954,18 +1063,42 @@ func diffStat(d string) (add, del int) {
 	return add, del
 }
 
-// cutLines shortens s to at most n bytes, at a line end when there is one.
+// The least of a file's diff worth showing, in tokens: with less room,
+// it is left out.
+const diffMinShare = 300
+
+// allot shares budget among diffs that would take costs: smallest first,
+// each gets what it takes or an even share of what is left, so short
+// diffs come whole and the long ones split the rest. A share too small
+// to show (diffMinShare) is left to the others.
+func allot(costs []int, budget int) []int {
+	order := make([]int, len(costs))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return costs[order[a]] < costs[order[b]] })
+	shares := make([]int, len(costs))
+	for n, i := range order {
+		share := min(costs[i], max(budget, 0)/(len(order)-n))
+		if share < costs[i] && share < diffMinShare {
+			continue
+		}
+		shares[i] = share
+		budget -= share
+	}
+	return shares
+}
+
+// cutLines shortens s to about n tokens, at a line end when there is one.
 func cutLines(s string, n int) string {
-	if len(s) <= n {
-		return s
+	c := cutTokens(s, n)
+	if c == s || strings.HasSuffix(c, "\n") {
+		return c
 	}
-	if i := strings.LastIndexByte(s[:n], '\n'); i > 0 {
-		return s[:i+1]
+	if i := strings.LastIndexByte(c, '\n'); i > 0 {
+		return c[:i+1]
 	}
-	for n > 0 && n < len(s) && s[n]&0xc0 == 0x80 { // not inside a UTF-8 character
-		n--
-	}
-	return s[:n] + "\n"
+	return c + "\n"
 }
 
 // fileFilter matches paths against read_diff's files: paths, folders, and

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/url"
 	"os"
@@ -198,8 +199,18 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	if within(m.cfg.ProjectRoot, path) || path == filepath.Join(m.cfg.ProjectRoot, "groups") || path == filepath.Join(m.cfg.ProjectRoot, "users") {
 		return model.Project{}, errors.New("that folder holds other people's projects")
 	}
+	_, err = os.Lstat(root)
+	fresh := errors.Is(err, fs.ErrNotExist)
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return model.Project{}, err
+	}
+	if fresh {
+		// Made for this owner: their Home may mount it whole.
+		owner := "user:" + a.ID
+		if req.Group != "" {
+			owner = "group:" + req.Group
+		}
+		_ = markOwner(ownerFolder{root, owner})
 	}
 	p := model.Project{ID: model.NewID(), Name: name, Path: path, CreatedAt: model.NowMs(), CreatedBy: a.ID}
 	if req.Group != "" {
@@ -247,6 +258,12 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	}
 	m.st.PutProject(p)
 	m.pushProject(p)
+	if req.Kind == "existing" {
+		// It may lie in a folder some Home mounts whole, for people who
+		// don't see it (see homeFolderOK).
+		go m.EnforceAccess()
+	}
+	go m.homeMountsChanged(p)
 	if req.Kind == "clone" {
 		// Started once the project is stored, which records the outcome.
 		m.startClone(p.ID, a.ID, strings.TrimSpace(req.URL))
@@ -293,7 +310,7 @@ func (m *Manager) ProjectChanges(a Actor, id string) (*gitutil.Changes, error) {
 	if err != nil {
 		return nil, err
 	}
-	ch, err := m.git(p, a.ID, true).Diff(p.Path, "")
+	ch, err := m.git(p, a.ID, true).Diff(p.Path, gitutil.DiffOpts{})
 	if err == nil && ch.Repo != p.Git {
 		np, _ := m.st.UpdateProject(id, func(x *model.Project) { x.Git = ch.Repo })
 		m.pushProject(np)

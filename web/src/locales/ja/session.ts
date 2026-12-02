@@ -192,6 +192,10 @@ const ja: Record<string, string> = {
   Refresh: '更新',
   'Not a git repository.': 'git リポジトリではありません。',
   'Commits on this branch': 'このブランチのコミット',
+  'Commits since this session started': 'このセッションの開始後のコミット',
+  '… and older ones': '…ほかに古いコミットがあります',
+  'Compared from where it meets {ref}, as a pull request would be. Commits {ref} already has are left out.':
+    '{ref} との分岐点から比べています（プルリクエストと同じ範囲）。{ref} にすでにあるコミットは除いています。',
   'Working tree clean.': '変更はありません。',
 
   // ---- Files tab (Files.tsx), and its server messages

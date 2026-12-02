@@ -46,7 +46,7 @@ func (f fakeContainerGit) NewWorktree(_, path, _ string, a gitutil.Author) (stri
 	return strings.Repeat("a", 40), os.MkdirAll(path, 0o700)
 }
 func (f fakeContainerGit) RemoveWorktree(string, string) error { f.note("remove"); return nil }
-func (f fakeContainerGit) Diff(string, string) (*gitutil.Changes, error) {
+func (f fakeContainerGit) Diff(string, gitutil.DiffOpts) (*gitutil.Changes, error) {
 	f.note("diff")
 	return &gitutil.Changes{Repo: true, Files: []gitutil.FileChange{}}, nil
 }

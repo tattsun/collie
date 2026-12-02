@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/sandbox"
 )
@@ -136,7 +137,7 @@ func TestGitStartsTheContainer(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s,create=%v", c.state, c.create), func(t *testing.T) {
 			m, p, f := isolatedWithPodman(t, c.state)
-			ch, err := m.git(p, "alice", c.create).Diff(p.Path, "")
+			ch, err := m.git(p, "alice", c.create).Diff(p.Path, gitutil.DiffOpts{})
 			if c.ok && (err != nil || !ch.Repo) {
 				t.Fatalf("diff: %+v, %v", ch, err)
 			}
@@ -174,7 +175,7 @@ func TestGitTellsTheHelpersFailuresFromPodmans(t *testing.T) {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
 			m, p, f := isolatedWithPodman(t, "running")
 			f.set("inside", fmt.Sprintf("echo 'collie git-helper: unexpected EOF' >&2; exit %d", code))
-			_, err := m.git(p, "alice", true).Diff(p.Path, "")
+			_, err := m.git(p, "alice", true).Diff(p.Path, gitutil.DiffOpts{})
 			if err == nil || !strings.Contains(err.Error(), "collie git-helper: unexpected EOF") {
 				t.Fatalf("diff: %v", err)
 			}
@@ -191,7 +192,7 @@ func TestGitTellsTheHelpersFailuresFromPodmans(t *testing.T) {
 func TestGitRetriesInAContainerStartedMeanwhile(t *testing.T) {
 	m, p, f := isolatedWithPodman(t, "running")
 	f.set("refuse-once", "")
-	if _, err := m.git(p, "alice", true).Diff(p.Path, ""); err != nil {
+	if _, err := m.git(p, "alice", true).Diff(p.Path, gitutil.DiffOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if f.count("exec") != 2 || f.count("start")+f.count("run")+f.count("rm") != 0 {

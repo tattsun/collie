@@ -98,6 +98,9 @@ type Manager struct {
 	// gitHelper, if set, stands in for git in isolated projects' containers
 	// (tests).
 	gitHelper func(p model.Project, uid string) gitutil.Ops
+	// roMounts, if set, stands in for the read-only mounts of a user's
+	// container for a project (tests; see homeSees).
+	roMounts func(projectID, uid string) ([]string, error)
 
 	// Notify, if set, hears when a session starts waiting for an approval
 	// or answers ("approval" / "question"), finishes its turn ("done") or
@@ -524,8 +527,10 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		// Read rather than asked of git in the container, which the agent
 		// starts in afterwards, in the background.
 		s.Branch = gitutil.HeadBranch(p.Path)
+		s.StartCommit = gitutil.HeadCommitFile(p.Path)
 	} else {
 		s.Branch = gitutil.CurrentBranch(p.Path)
+		s.StartCommit = gitutil.StartCommit(p.Path)
 	}
 	if s.Agent == "claude" {
 		s.AgentRef = model.NewUUID()
@@ -859,6 +864,9 @@ func (m *Manager) Items(a Actor, sid string, before, limit int) ([]*model.Item, 
 	return items, start, nil
 }
 
+// Changes is what a session changed, for its Changes tab: since its
+// worktree branch was made, or since it started in the project folder
+// (commits and uncommitted work alike).
 func (m *Manager) Changes(a Actor, sid string) (*gitutil.Changes, error) {
 	s, err := m.visibleSession(a.ID, sid)
 	if err != nil {
@@ -868,7 +876,37 @@ func (m *Manager) Changes(a Actor, sid string) (*gitutil.Changes, error) {
 	if !ok {
 		return nil, ErrNotFound
 	}
-	return m.git(p, a.ID, true).Diff(s.Cwd, s.Base)
+	return m.sessionChanges(a, s, p, gitutil.DiffOpts{})
+}
+
+// sessionChanges diffs the session's folder as o says, by default from
+// where the session began (see Changes), or from where its branch meets
+// the remote's default branch when that is later (gitutil.DiffOpts.
+// Upstream). A session from before Collie recorded where it began, or
+// whose start commit is gone (history rewritten), gets its uncommitted
+// changes.
+func (m *Manager) sessionChanges(a Actor, s model.Session, p model.Project, o gitutil.DiffOpts) (*gitutil.Changes, error) {
+	ops := m.git(p, a.ID, true)
+	if o != (gitutil.DiffOpts{}) {
+		return ops.Diff(s.Cwd, o)
+	}
+	base, since := s.Base, "branch"
+	if base == "" {
+		base, since = s.StartCommit, "start"
+	}
+	if base == "" {
+		return ops.Diff(s.Cwd, o)
+	}
+	// What the remote's default branch had already is not the session's
+	// work: compared from where they meet, as a pull request would be.
+	ch, err := ops.Diff(s.Cwd, gitutil.DiffOpts{Base: base, Upstream: true})
+	if errors.Is(err, gitutil.ErrUnknownCommit) {
+		return ops.Diff(s.Cwd, gitutil.DiffOpts{})
+	}
+	if err == nil && ch.Base != "" {
+		ch.Since = since
+	}
+	return ch, err
 }
 
 // Subscribe registers the client for a session's live events and queues a

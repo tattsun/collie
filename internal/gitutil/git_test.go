@@ -1,9 +1,11 @@
 package gitutil
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -57,7 +59,7 @@ func TestWorktreeDiffAgainstBase(t *testing.T) {
 	os.WriteFile(filepath.Join(wt, "a.txt"), []byte("two\n"), 0o644)
 	os.WriteFile(filepath.Join(wt, "c.txt"), []byte("new\n"), 0o644)
 
-	ch, err := Diff(wt, base)
+	ch, err := Diff(wt, DiffOpts{Base: base})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,14 +237,14 @@ func TestReadsRunNothingFromTheRepository(t *testing.T) {
 	if !HasFiles(repo) {
 		t.Fatal("HasFiles = false")
 	}
-	ch, err := Diff(repo, "")
+	ch, err := Diff(repo, DiffOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(ch.Files) < 2 {
 		t.Fatalf("Diff found %d files", len(ch.Files))
 	}
-	if ch, err := Diff(wt, base); err != nil {
+	if ch, err := Diff(wt, DiffOpts{Base: base}); err != nil {
 		t.Fatal(err)
 	} else if len(ch.Commits) != 1 {
 		t.Fatalf("Diff listed commits %q", ch.Commits)
@@ -255,5 +257,298 @@ func TestReadsRunNothingFromTheRepository(t *testing.T) {
 	}
 	if b, err := os.ReadFile(marker); err == nil {
 		t.Fatalf("git ran what the repository names:\n%s", b)
+	}
+}
+
+func write(t *testing.T, dir, name, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func statuses(ch *Changes) map[string]string {
+	got := map[string]string{}
+	for _, f := range ch.Files {
+		got[f.Path] = f.Status
+	}
+	return got
+}
+
+// A session working in the project folder itself: what it committed
+// counts as much as what it didn't.
+func TestDiffSinceAStartCommit(t *testing.T) {
+	repo := t.TempDir()
+	git(t, repo, "init", "-q")
+	write(t, repo, "a.txt", "one\n")
+	write(t, repo, "keep.txt", "keep\n")
+	write(t, repo, "old.txt", strings.Repeat("a line that stays the same\n", 20))
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-qm", "init")
+	start := StartCommit(repo)
+	if start != HeadCommit(repo) || HeadCommitFile(repo) != start {
+		t.Fatalf("start %q, HEAD %q, from the files %q", start, HeadCommit(repo), HeadCommitFile(repo))
+	}
+
+	write(t, repo, "b.txt", "committed\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-qm", "add b")
+	first := HeadCommit(repo)
+	git(t, repo, "mv", "old.txt", "new.txt")
+	write(t, repo, "z.txt", "also committed\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-qm", "rename and add z")
+	write(t, repo, "a.txt", "two\n")
+	write(t, repo, "u.txt", "untracked\n")
+
+	// Uncommitted only, as before.
+	ch, err := Diff(repo, DiffOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := statuses(ch); len(got) != 2 || got["a.txt"] != "M" || got["u.txt"] != "?" || len(ch.Commits) != 0 || ch.Base != "" {
+		t.Fatalf("uncommitted: %v %v %q", got, ch.Commits, ch.Base)
+	}
+	// Since the start: both commits and the work on top. The rename
+	// doesn't hide the file listed after it.
+	ch, err = Diff(repo, DiffOpts{Base: start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := statuses(ch)
+	want := map[string]string{"a.txt": "M", "u.txt": "?", "b.txt": "A", "z.txt": "A", "new.txt": "R"}
+	for p, st := range want {
+		if got[p] != st {
+			t.Errorf("since start: %s is %q, want %q (all: %v)", p, got[p], st, got)
+		}
+	}
+	if _, ok := got["keep.txt"]; ok || len(ch.Commits) != 2 || ch.Base != start || ch.To != "" {
+		t.Errorf("since start: %v, commits %q, base %q", got, ch.Commits, ch.Base)
+	}
+	// A revision works as a base too.
+	if ch, err := Diff(repo, DiffOpts{Base: "HEAD~2"}); err != nil || ch.Base != start || len(ch.Commits) != 2 {
+		t.Errorf("HEAD~2: %v %+v", err, ch)
+	}
+	// A range: committed work only.
+	ch, err = Diff(repo, DiffOpts{Base: start, To: first})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := statuses(ch); len(got) != 1 || got["b.txt"] != "A" || len(ch.Commits) != 1 || !strings.Contains(ch.Commits[0], "add b") || ch.To != first {
+		t.Errorf("range: %v %q", got, ch.Commits)
+	}
+	// One commit: its own changes.
+	ch, err = Diff(repo, DiffOpts{To: "HEAD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := statuses(ch); len(got) != 2 || got["z.txt"] != "A" || got["new.txt"] != "R" || len(ch.Commits) != 1 || ch.Base != first {
+		t.Errorf("one commit: %v %q base %q", got, ch.Commits, ch.Base)
+	}
+	if !strings.Contains(ch.Files[0].Diff+ch.Files[1].Diff, "+also committed") {
+		t.Errorf("one commit's diff: %+v", ch.Files)
+	}
+	// The first commit: everything in it.
+	ch, err = Diff(repo, DiffOpts{To: start})
+	if err != nil || ch.Base != NullCommit || len(ch.Files) != 3 || len(ch.Commits) != 1 {
+		t.Errorf("first commit: %v %+v", err, ch)
+	}
+
+	for _, bad := range []DiffOpts{{Base: "nosuch"}, {Base: "--output=/tmp/x"}, {Base: "HEAD~1..HEAD"}, {To: "nosuch"}, {Base: "a b"}} {
+		if _, err := Diff(repo, bad); !errors.Is(err, ErrUnknownCommit) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+}
+
+// A session that started before the first commit: everything since.
+func TestDiffSinceNoCommits(t *testing.T) {
+	repo := t.TempDir()
+	git(t, repo, "init", "-q")
+	if got := StartCommit(repo); got != NullCommit {
+		t.Fatalf("StartCommit of an empty repository = %q", got)
+	}
+	if got := HeadCommitFile(repo); got != NullCommit {
+		t.Fatalf("HeadCommitFile of an empty repository = %q", got)
+	}
+	write(t, repo, "a.txt", "one\n")
+	// Still no commit: the staged and untracked work.
+	if ch, err := Diff(repo, DiffOpts{Base: NullCommit}); err != nil || statuses(ch)["a.txt"] != "?" {
+		t.Fatalf("no commits yet: %v %+v", err, ch)
+	}
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-qm", "first")
+	write(t, repo, "b.txt", "two\n")
+	ch, err := Diff(repo, DiffOpts{Base: NullCommit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := statuses(ch); got["a.txt"] != "A" || got["b.txt"] != "?" || len(ch.Commits) != 1 || ch.Base != NullCommit {
+		t.Errorf("since no commits: %v %q %q", got, ch.Commits, ch.Base)
+	}
+	if !strings.Contains(ch.Files[0].Diff+ch.Files[1].Diff, "+one") {
+		t.Errorf("diff: %+v", ch.Files)
+	}
+}
+
+func TestHeadCommitFile(t *testing.T) {
+	repo := t.TempDir()
+	git(t, repo, "init", "-q", "-b", "main")
+	write(t, repo, "a.txt", "one\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-qm", "init")
+	head := HeadCommit(repo)
+	if got := HeadCommitFile(repo); got != head {
+		t.Errorf("loose ref: %q, want %q", got, head)
+	}
+	git(t, repo, "pack-refs", "--all")
+	if _, err := os.Stat(filepath.Join(repo, ".git", "refs", "heads", "main")); err == nil {
+		t.Fatal("ref not packed")
+	}
+	if got := HeadCommitFile(repo); got != head {
+		t.Errorf("packed ref: %q, want %q", got, head)
+	}
+	git(t, repo, "checkout", "-q", "--detach")
+	if got := HeadCommitFile(repo); got != head {
+		t.Errorf("detached: %q, want %q", got, head)
+	}
+	git(t, repo, "checkout", "-q", "--orphan", "fresh")
+	if got := HeadCommitFile(repo); got != NullCommit {
+		t.Errorf("unborn branch: %q", got)
+	}
+	if got := HeadCommitFile(t.TempDir()); got != "" {
+		t.Errorf("no repository: %q", got)
+	}
+	// A ref that leads elsewhere is not followed.
+	odd := t.TempDir()
+	os.MkdirAll(filepath.Join(odd, ".git"), 0o755)
+	write(t, odd, ".git/HEAD", "ref: refs/heads/../../../etc/passwd\n")
+	if got := HeadCommitFile(odd); got != "" {
+		t.Errorf("odd ref: %q", got)
+	}
+	os.Symlink(filepath.Join(repo, ".git", "HEAD"), filepath.Join(odd, ".git", "HEAD2"))
+	os.Remove(filepath.Join(odd, ".git", "HEAD"))
+	os.Symlink("HEAD2", filepath.Join(odd, ".git", "HEAD"))
+	if got := HeadCommitFile(odd); got != "" {
+		t.Errorf("symlinked HEAD: %q", got)
+	}
+}
+
+// commitAs commits one new file in dir and returns the commit id.
+func commitAs(t *testing.T, dir, name string) string {
+	t.Helper()
+	write(t, dir, name, name+"\n")
+	git(t, dir, "add", name)
+	git(t, dir, "commit", "-qm", "add "+name)
+	return HeadCommit(dir)
+}
+
+func commitNames(ch *Changes) []string {
+	var out []string
+	for _, c := range ch.Commits {
+		_, msg, _ := strings.Cut(c, " ")
+		out = append(out, msg)
+	}
+	return out
+}
+
+// With Upstream, what the remote's default branch already has is left
+// out, as in a pull request.
+func TestDiffLeavesOutWhatUpstreamHas(t *testing.T) {
+	repo := t.TempDir()
+	git(t, repo, "init", "-q", "-b", "main")
+	start := commitAs(t, repo, "a.txt")
+	// The remote moves on (fetched, never pulled into main).
+	git(t, repo, "checkout", "-q", "-b", "elsewhere")
+	commitAs(t, repo, "u1.txt")
+	up := commitAs(t, repo, "u2.txt")
+	git(t, repo, "update-ref", "refs/remotes/origin/main", up)
+	git(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+
+	diff := func(dir, base string) *Changes {
+		t.Helper()
+		ch, err := Diff(dir, DiffOpts{Base: base, Upstream: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ch
+	}
+
+	// A session branch made from the old checkout, then moved onto
+	// origin/main, with one commit of its own.
+	wt := filepath.Join(t.TempDir(), "wt")
+	if err := AddWorktree(repo, wt, "collie/s1", start); err != nil {
+		t.Fatal(err)
+	}
+	git(t, wt, "reset", "-q", "--hard", "origin/main")
+	commitAs(t, wt, "s1.txt")
+	write(t, wt, "wip.txt", "uncommitted\n")
+	ch := diff(wt, start)
+	if got := statuses(ch); len(got) != 2 || got["s1.txt"] != "A" || got["wip.txt"] != "?" {
+		t.Errorf("moved onto origin/main: files %v", got)
+	}
+	if ch.Base != up || ch.MovedFrom != start || ch.Upstream != "origin/main" || !slices.Equal(commitNames(ch), []string{"add s1.txt"}) {
+		t.Errorf("moved onto origin/main: base %.7s from %.7s (%s), commits %q", ch.Base, ch.MovedFrom, ch.Upstream, ch.Commits)
+	}
+	// Without Upstream, as before: everything since start.
+	if ch, _ := Diff(wt, DiffOpts{Base: start}); len(ch.Commits) != 3 || ch.MovedFrom != "" {
+		t.Errorf("without Upstream: %q", ch.Commits)
+	}
+
+	// origin/main merged into a branch made from start.
+	wt2 := filepath.Join(t.TempDir(), "wt2")
+	if err := AddWorktree(repo, wt2, "collie/s2", start); err != nil {
+		t.Fatal(err)
+	}
+	commitAs(t, wt2, "s2.txt")
+	git(t, wt2, "merge", "-q", "--no-edit", "origin/main")
+	ch = diff(wt2, start)
+	if got := statuses(ch); len(got) != 1 || got["s2.txt"] != "A" || ch.Base != up {
+		t.Errorf("origin/main merged in: files %v, base %.7s", got, ch.Base)
+	}
+
+	// The branch is merged into origin/main (a merge commit), and
+	// origin/main fetched since: still what the branch brought.
+	git(t, repo, "checkout", "-q", "elsewhere")
+	git(t, repo, "merge", "-q", "--no-ff", "--no-edit", "collie/s1")
+	commitAs(t, repo, "u3.txt")
+	git(t, repo, "update-ref", "refs/remotes/origin/main", HeadCommit(repo))
+	ch = diff(wt, start)
+	if got := statuses(ch); len(got) != 2 || got["s1.txt"] != "A" || ch.Base != up || !slices.Equal(commitNames(ch), []string{"add s1.txt"}) {
+		t.Errorf("merged upstream: files %v, base %.7s, commits %q", got, ch.Base, ch.Commits)
+	}
+
+	// Working on main itself: commits already on origin/main may be the
+	// session's own pushes, so nothing is left out, only noted.
+	main := t.TempDir()
+	git(t, main, "init", "-q", "-b", "main")
+	s0 := commitAs(t, main, "a.txt")
+	pushed := commitAs(t, main, "pushed.txt")
+	git(t, main, "update-ref", "refs/remotes/origin/main", pushed)
+	commitAs(t, main, "local.txt")
+	ch = diff(main, s0)
+	if len(ch.Commits) != 2 || ch.MovedFrom != "" || ch.InUpstream != pushed || ch.Base != s0 {
+		t.Errorf("on main: commits %q, moved from %q, in upstream %.7s", ch.Commits, ch.MovedFrom, ch.InUpstream)
+	}
+
+	// A start with local commits origin/main doesn't have: kept.
+	local := t.TempDir()
+	git(t, local, "init", "-q", "-b", "main")
+	pub := commitAs(t, local, "a.txt")
+	git(t, local, "update-ref", "refs/remotes/origin/main", pub)
+	unpushed := commitAs(t, local, "unpushed.txt")
+	git(t, local, "checkout", "-q", "-b", "feature")
+	commitAs(t, local, "f.txt")
+	if ch := diff(local, unpushed); ch.Base != unpushed || ch.MovedFrom != "" || len(ch.Commits) != 1 {
+		t.Errorf("unpushed start: base %.7s, moved from %q, commits %q", ch.Base, ch.MovedFrom, ch.Commits)
+	}
+	// No remote: nothing changes.
+	bare := t.TempDir()
+	git(t, bare, "init", "-q", "-b", "main")
+	b0 := commitAs(t, bare, "a.txt")
+	git(t, bare, "checkout", "-q", "-b", "feature")
+	commitAs(t, bare, "b.txt")
+	if ch := diff(bare, b0); ch.MovedFrom != "" || ch.Upstream != "" || ch.Base != b0 || len(ch.Commits) != 1 {
+		t.Errorf("no remote: %+v", ch)
 	}
 }

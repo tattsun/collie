@@ -45,6 +45,7 @@ type Manager struct {
 	sb  *sandbox.Manager
 	aws *awssso.Broker // see awssso.go
 	acc Access
+	gh  GitHubChoices // which GitHub connection a user's agents use where (github.go)
 	// hostOwner owns the server user's own agent state (the first admin);
 	// only their isolated homes inherit it.
 	hostOwner string

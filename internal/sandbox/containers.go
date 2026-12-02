@@ -412,6 +412,9 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 		"-v", p.Path+":"+p.Path,
 		"-v", m.WorktreeRoot(p.ID)+":"+m.WorktreeRoot(p.ID),
 		"-v", eff+":"+ProfileDir+":ro",
+		// The token of the GitHub connection the user chose for the
+		// project, and only that one (github.go).
+		"-v", m.GitHubDir(p.ID, uid)+":"+gitHubMount+":ro",
 		"-w", p.Path,
 	)
 	args = append(args, m.nestedArgs(p, uid)...)
@@ -480,10 +483,10 @@ func (m *Manager) envFiles(projectID, userID string) []string {
 }
 
 // EnvValues lists the values the env files give the user's container for
-// the project (tokens, mostly), and their GitHub token, to keep them out of
-// messages that others may see: all of the project's secrets, those the
-// user doesn't get too. Each also comes without the quotes it may be
-// written in.
+// the project (tokens, mostly), and the tokens of all of their GitHub
+// connections, to keep them out of messages that others may see: all of
+// the project's secrets, those the user doesn't get too. Each also comes
+// without the quotes it may be written in.
 func (m *Manager) EnvValues(projectID, userID string) []string {
 	var out []string
 	files := m.envFiles(projectID, userID)
@@ -498,8 +501,11 @@ func (m *Manager) EnvValues(projectID, userID string) []string {
 			}
 		}
 	}
-	if t := m.gitHubToken(userID); t != "" {
+	if t := m.gitHubToken(projectID, userID); t != "" {
 		out = append(out, t)
+	}
+	if src := m.gitHubSource(); src != nil {
+		out = append(out, src.Tokens(userID)...)
 	}
 	return out
 }
@@ -518,8 +524,13 @@ func (m *Manager) EnvPairs(projectID, userID string) [][2]string {
 			out = append(out, [2]string{k, v})
 		}
 	}
-	if t := m.gitHubToken(userID); t != "" {
+	if t := m.gitHubToken(projectID, userID); t != "" {
 		out = append(out, [2]string{"GITHUB_CONNECTION_TOKEN", t})
+	}
+	if src := m.gitHubSource(); src != nil {
+		for _, t := range src.Tokens(userID) {
+			out = append(out, [2]string{"GITHUB_CONNECTION_TOKEN", t})
+		}
 	}
 	return out
 }
@@ -530,9 +541,9 @@ func (m *Manager) EnvPairs(projectID, userID string) [][2]string {
 // environment. A GH_TOKEN (or GITHUB_TOKEN) among them is also git's
 // credential for https://github.com there, as gh's credential helper makes
 // it in the containers: after the server user's own helpers, which come
-// first. Unless the user's own env files have one, their GitHub connection
-// is (gitHubEnv), ahead of a global GH_TOKEN or one the server itself was
-// started with.
+// first. Unless the user's own env files have one, the GitHub connection
+// they chose for the project is (gitHubEnv), ahead of a global GH_TOKEN or
+// one the server itself was started with.
 func (m *Manager) HostEnv(projectID, userID string) []string {
 	var out []string
 	for _, f := range m.envFiles(projectID, userID) {
@@ -543,9 +554,10 @@ func (m *Manager) HostEnv(projectID, userID string) []string {
 	}
 	own, all := m.envFileVars(projectID, userID, false), m.envFileVars(projectID, userID, true)
 	count := os.Getenv("GIT_CONFIG_COUNT")
+	m.syncGitHub(projectID, userID)
 	if !hasGitHubToken(own) {
 		server := append(slices.Clone(all), "GH_TOKEN="+os.Getenv("GH_TOKEN"), "GITHUB_TOKEN="+os.Getenv("GITHUB_TOKEN"))
-		if gh := m.gitHubEnv(userID, own, server, m.GitHubDir(userID), count); gh != nil {
+		if gh := m.gitHubEnv(projectID, userID, own, server, m.GitHubDir(projectID, userID), count); gh != nil {
 			return append(out, gh...)
 		}
 	}
@@ -652,6 +664,10 @@ func (m *Manager) prepare(sp Spec) error {
 	if err := m.BuildEffective(uid); err != nil {
 		return fmt.Errorf("build profile: %w", err)
 	}
+	if err := os.MkdirAll(m.GitHubDir(p.ID, uid), 0o700); err != nil {
+		return err
+	}
+	m.syncGitHub(p.ID, uid)
 	m.repairOwnership(home)
 	m.repairOwnership(codexAuth)
 	// Create every mount point ourselves (podman would create them as the
@@ -769,12 +785,13 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 		for _, f := range m.envFiles(projectID, userID) {
 			argv = append(argv, "--env-file", f)
 		}
-		// The user's GitHub connection (unless their own env files or env
-		// bring a token): a container has no GIT_CONFIG_* entries of its
-		// own to come after.
+		// The GitHub connection the user chose for the project (unless
+		// their own env files or env bring a token): a container has no
+		// GIT_CONFIG_* entries of its own to come after.
+		m.syncGitHub(projectID, userID)
 		own := append(m.envFileVars(projectID, userID, false), env...)
 		all := append(m.envFileVars(projectID, userID, true), env...)
-		for _, e := range m.gitHubEnv(userID, own, all, gitHubMount, "") {
+		for _, e := range m.gitHubEnv(projectID, userID, own, all, gitHubMount, "") {
 			argv = append(argv, "-e", e)
 		}
 	}
@@ -1029,6 +1046,7 @@ func (m *Manager) Remove(projectID string) {
 	m.removeNested(filepath.Join(m.nestedDir(), projectID))
 	m.egress.Close(projectID, "")
 	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "netsock", projectID))
+	m.removeGitHub(projectID)
 }
 
 // RemoveUser deletes a user's containers and data (not project files).

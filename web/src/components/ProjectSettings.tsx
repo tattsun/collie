@@ -3,6 +3,7 @@ import type { ContainerInfo, Project } from '../types'
 import { api } from '../api'
 import { mayStopAll, me, projectManager, sandbox, sessions, toast, toastError } from '../store'
 import { ProjectClaudeAccount } from './ClaudeAccounts'
+import { ProjectGitHub } from './GitHub'
 import { NetworkSettings } from './NetworkSettings'
 import { EnvEditor } from './Editors'
 import { EffectivePlugins, PluginsEditor } from './Plugins'
@@ -239,6 +240,8 @@ export function ProjectSettings({ p }: { p: Project }) {
       )}
 
       <ProjectClaudeAccount projectId={p.id} />
+
+      <ProjectGitHub projectId={p.id} isolated={isolated} />
 
       {!manager && <SecretNames p={p} />}
 

@@ -30,6 +30,9 @@ type CreateProjectReq struct {
 	Git     *bool  `json:"git"`     // for "empty": run git init (default true)
 	Runtime string `json:"runtime"` // container | host ("" = container when available)
 	Group   string `json:"group"`   // owning group id ("" = personal)
+	// GitHub is the creator's GitHub connection for the project (and its
+	// clone): a connection's id, "none", or "" for their default.
+	GitHub string `json:"github"`
 }
 
 // errNotInOwnerRoot: new folders are only ever created inside the owner's.
@@ -134,6 +137,9 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 			return model.Project{}, errors.New("only admins can run agents directly on the server")
 		}
 	}
+	if err := m.checkGitHub(a.ID, req.GitHub); err != nil {
+		return model.Project{}, err
+	}
 	// Decided first, so that every check below (and the caller's passkey
 	// check) sees the runtime the project really gets.
 	req.Runtime = m.RuntimeFor(a, req)
@@ -232,6 +238,10 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 		p.Runtime = "container"
 	default:
 		return model.Project{}, fmt.Errorf("unknown runtime %q", req.Runtime)
+	}
+	// Before the clone, which runs with it.
+	if err := m.chooseGitHub(a.ID, p.ID, req.GitHub); err != nil {
+		return model.Project{}, err
 	}
 	switch req.Kind {
 	case "existing":

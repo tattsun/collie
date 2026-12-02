@@ -20,8 +20,11 @@ func (s *Server) gitHubRoutes() {
 	mx.HandleFunc("GET /api/me/github", s.myGitHub)
 	mx.HandleFunc("POST /api/me/github/connect", s.gitHubConnect)
 	mx.HandleFunc("POST /api/me/github/finish", s.gitHubFinish)
-	mx.HandleFunc("GET /api/me/github/repos", s.gitHubRepos)
-	mx.HandleFunc("DELETE /api/me/github", s.gitHubDisconnect)
+	mx.HandleFunc("GET /api/me/github/conns/{id}/repos", s.gitHubRepos)
+	mx.HandleFunc("PATCH /api/me/github/conns/{id}", s.gitHubRename)
+	mx.HandleFunc("DELETE /api/me/github/conns/{id}", s.gitHubDisconnect)
+	mx.HandleFunc("PUT /api/me/github/default", s.gitHubDefault)
+	mx.HandleFunc("PUT /api/me/github/projects/{pid}", s.gitHubProject)
 }
 
 func (s *Server) gitHub(w http.ResponseWriter) (*github.Service, bool) {
@@ -152,6 +155,9 @@ func (s *Server) gitHubRemoveApp(w http.ResponseWriter, r *http.Request) {
 	ok(w)
 }
 
+// myGitHub is the user's connections and choices. conn is one that works
+// (the default, if it does), for pages that only ask whether there is
+// one.
 func (s *Server) myGitHub(w http.ResponseWriter, r *http.Request) {
 	g, found := s.gitHub(w)
 	if !found {
@@ -159,12 +165,42 @@ func (s *Server) myGitHub(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{}
 	if a, ok := g.App(); ok {
+		v := g.Connections(current(r).ID)
 		out["app"] = map[string]string{"name": a.Name, "url": a.HTMLURL, "installUrl": a.InstallURL()}
-		if st, ok := g.Status(current(r).ID); ok {
-			out["conn"] = st
+		out["conns"], out["default"], out["projects"] = v.Conns, v.Default, v.Projects
+		if c, ok := workingConn(v); ok {
+			out["conn"] = c
 		}
 	}
 	writeJSON(w, out)
+}
+
+func workingConn(v github.View) (github.ConnStatus, bool) {
+	var first *github.ConnStatus
+	for i, c := range v.Conns {
+		if c.Broken != "" {
+			continue
+		}
+		if c.ID == v.Default {
+			return c, true
+		}
+		if first == nil {
+			first = &v.Conns[i]
+		}
+	}
+	if first == nil {
+		return github.ConnStatus{}, false
+	}
+	return *first, true
+}
+
+// gitHubError answers a request about a connection.
+func gitHubError(w http.ResponseWriter, err error) {
+	if errors.Is(err, github.ErrUnknownConn) {
+		httpError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	fail(w, err)
 }
 
 func (s *Server) gitHubConnect(w http.ResponseWriter, r *http.Request) {
@@ -193,13 +229,14 @@ func (s *Server) gitHubFinish(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	c, err := g.Finish(r.Context(), current(r).ID, sessionHash(r), req.Code, req.State)
+	c, updated, err := g.Finish(r.Context(), current(r).ID, sessionHash(r), req.Code, req.State)
 	if err != nil {
 		gitHubFail(w, err)
 		return
 	}
-	st, _ := g.Status(current(r).ID)
-	writeJSON(w, map[string]any{"conn": st, "login": c.Login})
+	// Which account GitHub signed in: the one signed in on github.com in
+	// that browser, which may not be the one the user meant.
+	writeJSON(w, map[string]any{"conn": c.Status(), "login": c.Login, "updated": updated})
 }
 
 func (s *Server) gitHubRepos(w http.ResponseWriter, r *http.Request) {
@@ -207,8 +244,8 @@ func (s *Server) gitHubRepos(w http.ResponseWriter, r *http.Request) {
 	if !found {
 		return
 	}
-	list, err := g.Repos(r.Context(), current(r).ID)
-	if errors.Is(err, github.ErrNotLinked) || errors.Is(err, github.ErrNoApp) {
+	list, err := g.Repos(r.Context(), current(r).ID, r.PathValue("id"))
+	if errors.Is(err, github.ErrUnknownConn) || errors.Is(err, github.ErrNoApp) {
 		httpError(w, http.StatusNotFound, err.Error())
 		return
 	}
@@ -219,15 +256,75 @@ func (s *Server) gitHubRepos(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"installations": list})
 }
 
+func (s *Server) gitHubRename(w http.ResponseWriter, r *http.Request) {
+	g, found := s.gitHub(w)
+	if !found {
+		return
+	}
+	var req struct {
+		Label string `json:"label"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := g.Rename(current(r).ID, r.PathValue("id"), req.Label); err != nil {
+		gitHubError(w, err)
+		return
+	}
+	ok(w)
+}
+
 func (s *Server) gitHubDisconnect(w http.ResponseWriter, r *http.Request) {
 	g, found := s.gitHub(w)
 	if !found {
 		return
 	}
-	revoked, err := g.Disconnect(r.Context(), current(r).ID)
+	revoked, err := g.Disconnect(r.Context(), current(r).ID, r.PathValue("id"))
 	if err != nil {
-		fail(w, err)
+		gitHubError(w, err)
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true, "revoked": revoked})
+}
+
+// gitHubDefault chooses the connection of the user's projects without a
+// choice (id "none" or "": none).
+func (s *Server) gitHubDefault(w http.ResponseWriter, r *http.Request) {
+	g, found := s.gitHub(w)
+	if !found {
+		return
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := g.SetDefault(current(r).ID, req.ID); err != nil {
+		gitHubError(w, err)
+		return
+	}
+	ok(w)
+}
+
+// gitHubProject chooses the connection of the user's agents in a project
+// (id "none", or "" for the default).
+func (s *Server) gitHubProject(w http.ResponseWriter, r *http.Request) {
+	if _, found := s.gitHub(w); !found {
+		return
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.m.SetGitHubProject(current(r).ID, r.PathValue("pid"), req.ID); err != nil {
+		gitHubError(w, err)
+		return
+	}
+	ok(w)
 }

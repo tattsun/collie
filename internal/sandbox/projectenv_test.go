@@ -108,12 +108,19 @@ func TestProjectSecretsDontSteerMembersAgents(t *testing.T) {
 		t.Errorf("EnvValues: %q", vals)
 	}
 
-	// ...and the GitHub connection's token.
-	if err := m.PublishGitHub("alice", "alice", "ghu_connection0123456789abcdefghijklmn"); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(m.EnvPairs("p1", "alice"), func(kv [2]string) bool { return kv[1] == "ghu_connection0123456789abcdefghijklmn" }) {
-		t.Error("EnvPairs leaves out the GitHub connection's token")
+	// ...and the tokens of all of the user's GitHub connections, the one
+	// the project uses and the others.
+	src := newFakeTokens(m)
+	src.set(func() {
+		src.conns["personal"] = [2]string{"alice", "ghu_connection0123456789abcdefghijklmn"}
+		src.conns["corp"] = [2]string{"alice-corp", "ghu_corporation0123456789abcdefghijk"}
+		src.def["alice"] = "personal"
+	})
+	pairs := m.EnvPairs("p1", "alice")
+	for _, tok := range []string{"ghu_connection0123456789abcdefghijklmn", "ghu_corporation0123456789abcdefghijk"} {
+		if !slices.ContainsFunc(pairs, func(kv [2]string) bool { return kv[1] == tok }) {
+			t.Errorf("EnvPairs leaves out the GitHub connection token %s", tok)
+		}
 	}
 
 	// A project without such keys is passed as it is.

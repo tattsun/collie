@@ -259,10 +259,11 @@ func main() {
 		},
 	})
 	// COLLIE_GITHUB_URL / COLLIE_GITHUB_API_URL: a stand-in GitHub, for testing.
-	gh := github.New(github.Config{DataDir: *dataDir, UserDir: sb.UserDir, Publish: sb.PublishGitHub,
+	// The server hands it to the sandbox, which asks it for each project's
+	// token and is told when they change.
+	gh := github.New(github.Config{DataDir: *dataDir, UserDir: sb.UserDir, Changed: sb.SyncGitHub,
 		Active: func(uid string) bool { u, ok := users.User(uid); return ok && !u.Disabled },
 		Web:    os.Getenv("COLLIE_GITHUB_URL"), API: os.Getenv("COLLIE_GITHUB_API_URL")})
-	go gh.Run(context.Background(), 10*time.Minute)
 	// Free disk space: admins are warned at 85%; at 95% nothing new starts.
 	disk := &ops.DiskWatch{Paths: []string{*dataDir, absRoot, sandbox.StoragePath()}}
 	disk.Check()
@@ -332,6 +333,7 @@ func main() {
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: web.FS(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk})
+	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	if web.FS() == nil {
 		log.Printf("warning: web UI is not built (run `mise run build`); only the API is available")
 	}

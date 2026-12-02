@@ -40,13 +40,14 @@ export function Menu({ trigger, items, up, align = 'left', label }: { trigger: C
   const { open, setOpen, ref } = useDropdown()
   return (
     <div class="menu-wrap" ref={ref}>
-      <button class="menu-trigger" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={label}>
+      <button type="button" class="menu-trigger" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={label}>
         {trigger}
       </button>
       {open && (
         <div class={cls('menu', up && 'up', align)} role="menu">
           {items.map((it, i) => (
             <button
+              type="button"
               key={i}
               role="menuitem"
               class={cls('menu-item', it.danger && 'danger')}
@@ -81,7 +82,7 @@ export function Popover({ trigger, children, up, align = 'left', label, title }:
   }, [open])
   return (
     <div class="menu-wrap" ref={ref}>
-      <button class="menu-trigger" onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={title}>
+      <button type="button" class="menu-trigger" onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={title}>
         {trigger}
       </button>
       {open && (
@@ -123,7 +124,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
       <div class={cls('modal', wide && 'wide')} role="dialog" aria-label={title}>
         <div class="modal-head">
           <h2>{title}</h2>
-          <button class="icon-btn" onClick={onClose} aria-label={t('Close')}>
+          <button type="button" class="icon-btn" onClick={onClose} aria-label={t('Close')}>
             <IX size={18} />
           </button>
         </div>
@@ -144,6 +145,7 @@ export function Toasts() {
           </div>
           {x.action && (
             <button
+              type="button"
               class="toast-act"
               onClick={() => {
                 dismissToast(x.id)
@@ -207,6 +209,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
     <div class="seg" role="radiogroup">
       {options.map((o) => (
         <button
+          type="button"
           key={o.value}
           role="radio"
           aria-checked={o.value === value}

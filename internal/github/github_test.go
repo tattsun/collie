@@ -25,16 +25,32 @@ type fakeGitHub struct {
 	t  *testing.T
 	mu sync.Mutex
 
-	codes      map[string]string // code → the PKCE challenge it was issued for
-	refresh    map[string]bool   // refresh tokens GitHub still accepts
+	codes      map[string]string     // code → the PKCE challenge it was issued for
+	codeUser   map[string]fakeUser   // code → who signed in
+	refresh    map[string]bool       // refresh tokens GitHub still accepts
+	owners     map[string]fakeUser   // access and refresh tokens → whose
+	signedIn   fakeUser              // who is signed in on github.com (authorize)
+	prompts    []string              // the prompt parameter of each authorize URL
 	refreshErr bool              // answer refreshes with 502
 	issued     int
 	revoked    []string
 	conversion map[string]any
 }
 
+// fakeUser is a GitHub account.
+type fakeUser struct {
+	Login string
+	ID    int64
+}
+
+var (
+	alice     = fakeUser{"alice", 42}
+	aliceCorp = fakeUser{"alice-corp", 4242}
+)
+
 func newFake(t *testing.T) (*fakeGitHub, *httptest.Server) {
-	f := &fakeGitHub{t: t, codes: map[string]string{}, refresh: map[string]bool{}}
+	f := &fakeGitHub{t: t, codes: map[string]string{}, codeUser: map[string]fakeUser{}, refresh: map[string]bool{},
+		owners: map[string]fakeUser{}, signedIn: alice}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
 	return f, srv
@@ -57,6 +73,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			js(map[string]string{"error": "incorrect_client_credentials"})
 			return
 		}
+		var who fakeUser
 		switch {
 		case r.Form.Get("grant_type") == "refresh_token":
 			if f.refreshErr {
@@ -69,6 +86,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			delete(f.refresh, rt) // one use
+			who = f.owners[rt]
 		default:
 			code := r.Form.Get("code")
 			sum := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
@@ -77,18 +95,21 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			delete(f.codes, code)
+			who = f.codeUser[code]
 		}
 		f.issued++
-		rt := fmt.Sprintf("ghr_refresh%020d", f.issued)
+		rt, at := fmt.Sprintf("ghr_refresh%020d", f.issued), fmt.Sprintf("ghu_access%020d", f.issued)
 		f.refresh[rt] = true
-		js(map[string]any{"access_token": fmt.Sprintf("ghu_access%020d", f.issued), "expires_in": 28800,
+		f.owners[rt], f.owners[at] = who, who
+		js(map[string]any{"access_token": at, "expires_in": 28800,
 			"refresh_token": rt, "refresh_token_expires_in": 15897600, "token_type": "bearer"})
 	case r.Method == "GET" && r.URL.Path == "/user":
-		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ghu_") {
+		who, ok := f.owners[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+		if !ok {
 			http.Error(w, `{"message":"Bad credentials"}`, 401)
 			return
 		}
-		js(map[string]any{"login": "alice", "id": 42, "name": "Alice"})
+		js(map[string]any{"login": who.Login, "id": who.ID, "name": strings.ToUpper(who.Login[:1]) + who.Login[1:]})
 	case r.Method == "GET" && r.URL.Path == "/user/installations":
 		js(map[string]any{"installations": []any{
 			map[string]any{"id": 1, "account": map[string]any{"login": "alice", "type": "User"}, "repository_selection": "selected", "html_url": "https://github.com/settings/installations/1"},
@@ -114,14 +135,30 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// authorize plays the user approving on GitHub: a code for the sign-in
-// that authorizeURL started (its PKCE challenge).
+// authorize plays the user approving on GitHub, as whoever is signed in
+// there: a code for the sign-in that authorizeURL started (its PKCE
+// challenge).
 func (f *fakeGitHub) authorize(authorizeURL, code string) (state string) {
 	u, _ := url.Parse(authorizeURL)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.codes[code] = u.Query().Get("code_challenge")
+	f.codeUser[code] = f.signedIn
+	f.prompts = append(f.prompts, u.Query().Get("prompt"))
 	return u.Query().Get("state")
+}
+
+// signIn plays switching accounts on github.com.
+func (f *fakeGitHub) signIn(u fakeUser) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.signedIn = u
+}
+
+func (f *fakeGitHub) wasRevoked(token string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Contains(f.revoked, token)
 }
 
 // echo makes the app GitHub creates carry the manifest's description.
@@ -137,32 +174,46 @@ func (f *fakeGitHub) echo(t *testing.T, manifest string) {
 	f.conversion["description"] = m.Description
 }
 
+// published plays the sandbox: on Changed, it asks for the token of each
+// of the user's projects it knows, as the sandbox does for its folders.
 type published struct {
-	mu   sync.Mutex
-	last map[string]string // uid → token ("" = taken away)
+	s        *Service
+	mu       sync.Mutex
+	projects []string
+	last     map[string]string // uid/project → token ("" = none)
+	changes  map[string]int    // uid → times told
 }
 
-func (p *published) get(uid string) string {
+func (p *published) changed(uid string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.last[uid]
+	p.changes[uid]++
+	for _, pid := range p.projects {
+		_, tok := p.s.ForProject(uid, pid)
+		p.last[uid+"/"+pid] = tok
+	}
+}
+
+// get is the token the user's project p1 has.
+func (p *published) get(uid string) string { return p.in(uid, "p1") }
+
+func (p *published) in(uid, project string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.last[uid+"/"+project]
 }
 
 func newService(t *testing.T, srv *httptest.Server, now *time.Time) (*Service, *published) {
 	dir := t.TempDir()
-	pub := &published{last: map[string]string{}}
+	pub := &published{projects: []string{"p1", "p2", "p3"}, last: map[string]string{}, changes: map[string]int{}}
 	s := New(Config{
 		DataDir: dir,
 		UserDir: func(uid string) string { return filepath.Join(dir, "users", uid) },
-		Publish: func(uid, login, token string) error {
-			pub.mu.Lock()
-			defer pub.mu.Unlock()
-			pub.last[uid] = token
-			return nil
-		},
+		Changed: pub.changed,
 		Web: srv.URL, API: srv.URL, Client: srv.Client(),
 		Now: func() time.Time { return *now },
 	})
+	pub.s = s
 	return s, pub
 }
 
@@ -184,7 +235,8 @@ func setUpApp(t *testing.T, s *Service, f *fakeGitHub) App {
 	return a
 }
 
-// connect signs alice in through the browser's round trip.
+// connect signs uid in through the browser's round trip, as whoever is
+// signed in on GitHub.
 func connect(t *testing.T, s *Service, f *fakeGitHub, uid string) Conn {
 	t.Helper()
 	au, err := s.AuthorizeURL(uid, "s-"+uid)
@@ -199,7 +251,7 @@ func connect(t *testing.T, s *Service, f *fakeGitHub, uid string) Conn {
 		t.Fatalf("authorize URL: %s", au)
 	}
 	f.authorize(au, "ucode")
-	c, err := s.Finish(context.Background(), uid, "s-"+uid, "ucode", q.Get("state"))
+	c, _, err := s.Finish(context.Background(), uid, "s-"+uid, "ucode", q.Get("state"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,10 +399,10 @@ func TestConnectRefreshDisconnect(t *testing.T) {
 	// state. Someone else presenting it ends it: it may be a lure.
 	au, _ := s.AuthorizeURL("alice", "s-alice")
 	state := f.authorize(au, "ucode")
-	if _, err := s.Finish(context.Background(), "bob", "s-bob", "ucode", state); !errors.Is(err, ErrBadState) {
+	if _, _, err := s.Finish(context.Background(), "bob", "s-bob", "ucode", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("bob finished alice's sign-in: %v", err)
 	}
-	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode", state); !errors.Is(err, ErrBadState) {
+	if _, _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("a sign-in someone else presented still works: %v", err)
 	}
 	// Alice's other sign-in (Safari next to the Home Screen app) can't
@@ -358,57 +410,57 @@ func TestConnectRefreshDisconnect(t *testing.T) {
 	// started.
 	au, _ = s.AuthorizeURL("alice", "s-alice")
 	state = f.authorize(au, "ucode")
-	if _, err := s.Finish(context.Background(), "alice", "s-alice-safari", "ucode", state); !errors.Is(err, ErrOtherSignIn) {
+	if _, _, err := s.Finish(context.Background(), "alice", "s-alice-safari", "ucode", state); !errors.Is(err, ErrOtherSignIn) {
 		t.Errorf("another sign-in of alice: %v", err)
 	}
 	// A code issued for someone else's sign-in doesn't work here, even
 	// pasted into one's own: GitHub ties it to the other's PKCE challenge.
 	bobURL, _ := s.AuthorizeURL("bob", "s-bob")
 	f.authorize(bobURL, "bobs-code")
-	if _, err := s.Finish(context.Background(), "alice", "s-alice", "bobs-code", state); err == nil {
+	if _, _, err := s.Finish(context.Background(), "alice", "s-alice", "bobs-code", state); err == nil {
 		t.Error("alice redeemed a code from bob's sign-in")
 	}
 	// A wrong code doesn't use the sign-in up...
-	if _, err := s.Finish(context.Background(), "alice", "s-alice", "typo", state); err == nil || errors.Is(err, ErrBadState) {
+	if _, _, err := s.Finish(context.Background(), "alice", "s-alice", "typo", state); err == nil || errors.Is(err, ErrBadState) {
 		t.Errorf("wrong code: %v", err)
 	}
-	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode", state); err != nil {
+	if _, _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode", state); err != nil {
 		t.Errorf("after a wrong code: %v", err)
 	}
 	// ...but a finished one can't be used again.
-	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode", state); !errors.Is(err, ErrBadState) {
+	if _, _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("finished twice: %v", err)
 	}
 	// Five wrong codes end it; so does time.
 	au, _ = s.AuthorizeURL("alice", "s-alice")
 	state = f.authorize(au, "ucode2")
 	for range maxTries {
-		_, _ = s.Finish(context.Background(), "alice", "s-alice", "typo", state)
+		_, _, _ = s.Finish(context.Background(), "alice", "s-alice", "typo", state)
 	}
-	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode2", state); !errors.Is(err, ErrBadState) {
+	if _, _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode2", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("after %d wrong codes: %v", maxTries, err)
 	}
 	au, _ = s.AuthorizeURL("alice", "s-alice")
 	state = f.authorize(au, "ucode3")
 	saved := now
 	now = now.Add(pendingTTL + time.Second)
-	if _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode3", state); !errors.Is(err, ErrBadState) {
+	if _, _, err := s.Finish(context.Background(), "alice", "s-alice", "ucode3", state); !errors.Is(err, ErrBadState) {
 		t.Errorf("expired: %v", err)
 	}
 	now = saved
-	if _, err := s.Disconnect(context.Background(), "alice"); err != nil {
+	if _, err := s.Disconnect(context.Background(), "alice", connID(alice.ID)); err != nil {
 		t.Fatal(err)
 	}
 	f.revoked = nil
 
 	c := connect(t, s, f, "alice")
-	if c.Login != "alice" || c.GitHubID != 42 || c.Expires != now.Unix()+28800 || c.RefreshToken == "" {
+	if c.Login != "alice" || c.GitHubID != 42 || c.ID != "42" || c.Expires != now.Unix()+28800 || c.RefreshToken == "" {
 		t.Fatalf("conn: %+v", c)
 	}
 	if pub.get("alice") != c.AccessToken {
 		t.Errorf("published %q", pub.get("alice"))
 	}
-	if st, ok := s.Status("alice"); !ok || st.Login != "alice" {
+	if st, ok := firstConn(s, "alice"); !ok || st.Login != "alice" || st.Label != "alice" {
 		t.Errorf("status: %+v %v", st, ok)
 	}
 	if fi, _ := os.Stat(s.connPath("alice")); fi.Mode().Perm() != 0o600 {
@@ -420,13 +472,13 @@ func TestConnectRefreshDisconnect(t *testing.T) {
 
 	// Not due yet: nothing changes.
 	s.RefreshDue(context.Background())
-	if tok, _ := s.Token(context.Background(), "alice"); tok != c.AccessToken {
+	if tok, _ := s.Token(context.Background(), "alice", c.ID); tok != c.AccessToken {
 		t.Errorf("renewed early: %s", tok)
 	}
 	// Within the hour: renewed, and the new token handed out.
 	now = now.Add(7*time.Hour + 30*time.Minute)
 	s.RefreshDue(context.Background())
-	c2, _ := s.load("alice")
+	c2 := only(t, s, "alice")
 	if c2.AccessToken == c.AccessToken || c2.RefreshToken == c.RefreshToken || pub.get("alice") != c2.AccessToken {
 		t.Fatalf("not renewed: %+v (published %q)", c2, pub.get("alice"))
 	}
@@ -434,34 +486,59 @@ func TestConnectRefreshDisconnect(t *testing.T) {
 	f.refreshErr = true
 	now = now.Add(7*time.Hour + 30*time.Minute)
 	s.RefreshDue(context.Background())
-	if c3, _ := s.load("alice"); c3.AccessToken != c2.AccessToken || c3.Broken != "" {
+	if c3 := only(t, s, "alice"); c3.AccessToken != c2.AccessToken || c3.Broken != "" {
 		t.Errorf("transient error broke the connection: %+v", c3)
 	}
 	f.refreshErr = false
 
 	now = now.Add(26 * time.Minute)
-	repos, err := s.Repos(context.Background(), "alice") // renews first: about to expire
+	repos, err := s.Repos(context.Background(), "alice", c.ID) // renews first: about to expire
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(repos) != 2 || repos[0].All || strings.Join(repos[0].Repos, ",") != "alice/a,alice/b" || repos[0].More != 1 || !repos[1].All || repos[1].Account != "acme" {
 		t.Errorf("repos: %+v", repos)
 	}
-	c4, _ := s.load("alice")
-	if c4.AccessToken == c2.AccessToken {
-		t.Error("Repos used a token about to expire")
+	c4 := only(t, s, "alice")
+	if c4.AccessToken == c2.AccessToken || pub.get("alice") != c4.AccessToken {
+		t.Error("Repos used a token about to expire, or didn't hand out the renewed one")
+	}
+	if _, err := s.Repos(context.Background(), "alice", "7"); !errors.Is(err, ErrUnknownConn) {
+		t.Errorf("repos of no connection: %v", err)
 	}
 
-	revoked, err := s.Disconnect(context.Background(), "alice")
+	revoked, err := s.Disconnect(context.Background(), "alice", c.ID)
 	if err != nil || !revoked || len(f.revoked) != 1 || f.revoked[0] != c4.AccessToken {
 		t.Errorf("disconnect: %v %v %v", revoked, err, f.revoked)
 	}
-	if _, ok := s.Status("alice"); ok || pub.get("alice") != "" {
+	if _, ok := firstConn(s, "alice"); ok || pub.get("alice") != "" {
 		t.Error("still connected")
 	}
-	if _, err := s.Disconnect(context.Background(), "alice"); !errors.Is(err, ErrNotLinked) {
+	if _, err := os.Stat(s.connPath("alice")); !os.IsNotExist(err) {
+		t.Errorf("github.json kept with nothing in it: %v", err)
+	}
+	if _, err := s.Disconnect(context.Background(), "alice", c.ID); !errors.Is(err, ErrUnknownConn) {
 		t.Errorf("second disconnect: %v", err)
 	}
+}
+
+// only is the user's one connection.
+func only(t *testing.T, s *Service, uid string) Conn {
+	t.Helper()
+	acct, _ := s.load(uid)
+	if len(acct.Conns) != 1 {
+		t.Fatalf("%s's connections: %+v", uid, acct.Conns)
+	}
+	return acct.Conns[0]
+}
+
+// firstConn is the status of the user's first connection.
+func firstConn(s *Service, uid string) (ConnStatus, bool) {
+	v := s.Connections(uid)
+	if len(v.Conns) == 0 {
+		return ConnStatus{}, false
+	}
+	return v.Conns[0], true
 }
 
 // GitHub refusing the refresh token (the user revoked Collie, say) breaks
@@ -477,11 +554,11 @@ func TestRefreshRefused(t *testing.T) {
 	f.mu.Unlock()
 	now = now.Add(8 * time.Hour)
 	s.RefreshDue(context.Background())
-	st, ok := s.Status("alice")
+	st, ok := firstConn(s, "alice")
 	if !ok || st.Broken == "" || pub.get("alice") != "" {
 		t.Errorf("status %+v, published %q", st, pub.get("alice"))
 	}
-	if _, err := s.Token(context.Background(), "alice"); err == nil {
+	if _, err := s.Token(context.Background(), "alice", c.ID); err == nil {
 		t.Error("token from a broken connection")
 	}
 	if s.Connected() != 0 {
@@ -489,18 +566,20 @@ func TestRefreshRefused(t *testing.T) {
 	}
 	// Connecting again mends it.
 	connect(t, s, f, "alice")
-	if st, _ := s.Status("alice"); st.Broken != "" || pub.get("alice") == "" {
+	if st, _ := firstConn(s, "alice"); st.Broken != "" || pub.get("alice") == "" {
 		t.Errorf("after reconnecting: %+v", st)
 	}
 }
 
-// Removing the app forgets everyone's connection.
+// Removing the app forgets everyone's connections.
 func TestRemoveApp(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	f, srv := newFake(t)
 	s, pub := newService(t, srv, &now)
 	setUpApp(t, s, f)
-	connect(t, s, f, "alice")
+	a := connect(t, s, f, "alice")
+	f.signIn(aliceCorp)
+	b := connect(t, s, f, "alice")
 	if err := s.RemoveApp(); err != nil {
 		t.Fatal(err)
 	}
@@ -508,8 +587,9 @@ func TestRemoveApp(t *testing.T) {
 		t.Error("app kept")
 	}
 	if _, err := os.Stat(s.connPath("alice")); !os.IsNotExist(err) || pub.get("alice") != "" {
-		t.Errorf("alice's connection kept: %v %q", err, pub.get("alice"))
+		t.Errorf("alice's connections kept: %v %q", err, pub.get("alice"))
 	}
+	waitRevoked(t, f, a.AccessToken, b.AccessToken)
 }
 
 // A connection to an app that was replaced is ignored.
@@ -518,22 +598,31 @@ func TestConnectionOfAnotherApp(t *testing.T) {
 	f, srv := newFake(t)
 	s, pub := newService(t, srv, &now)
 	setUpApp(t, s, f)
-	c := connect(t, s, f, "alice")
-	c.ClientID = "Iv1.old"
-	if err := writeJSON(s.connPath("alice"), c); err != nil {
+	connect(t, s, f, "alice")
+	acct, _ := s.load("alice")
+	acct.Conns[0].ClientID = "Iv1.old"
+	if err := writeJSON(s.connPath("alice"), acct); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := s.Status("alice"); ok {
+	if _, ok := firstConn(s, "alice"); ok {
 		t.Error("status of another app's connection")
 	}
 	s.RefreshDue(context.Background())
 	if pub.get("alice") != "" {
 		t.Error("another app's token handed out")
 	}
+	if err := s.SetProject("alice", "p1", acct.Conns[0].ID); !errors.Is(err, ErrUnknownConn) {
+		t.Errorf("chose another app's connection: %v", err)
+	}
+	// Connecting the same account again replaces it.
+	connect(t, s, f, "alice")
+	if acct, _ := s.load("alice"); len(acct.Conns) != 1 || acct.Conns[0].ClientID != "Iv1.client" || pub.get("alice") == "" {
+		t.Errorf("after connecting again: %+v", acct)
+	}
 }
 
-// A disabled or deleted user's connection ends at once: the token leaves
-// their containers and is revoked at GitHub, and nothing is renewed.
+// A disabled or deleted user's connections end at once: the tokens leave
+// their containers and are revoked at GitHub, and nothing is renewed.
 func TestInactiveUser(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	f, srv := newFake(t)
@@ -543,38 +632,249 @@ func TestInactiveUser(t *testing.T) {
 	s.cfg.Active = func(uid string) bool { mu.Lock(); defer mu.Unlock(); return !disabled[uid] }
 	setUpApp(t, s, f)
 	c := connect(t, s, f, "alice")
+	f.signIn(aliceCorp)
+	corp := connect(t, s, f, "alice")
+	if err := s.SetProject("alice", "p2", corp.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.signIn(alice)
 	connect(t, s, f, "bob")
 
 	mu.Lock()
 	disabled["alice"] = true
 	mu.Unlock()
+	// Not handed out any more, even before Collie hears of it.
+	if _, tok := s.ForProject("alice", "p1"); tok != "" {
+		t.Error("a disabled user's token is handed out")
+	}
 	s.EnforceAccess()
-	if _, ok := s.Status("alice"); ok || pub.get("alice") != "" {
-		t.Error("a disabled user's connection was kept")
+	if v := s.Connections("alice"); len(v.Conns) != 0 || pub.get("alice") != "" || pub.in("alice", "p2") != "" {
+		t.Errorf("a disabled user's connections were kept: %+v", v)
 	}
 	if _, err := os.Stat(s.connPath("alice")); !os.IsNotExist(err) {
-		t.Errorf("the refresh token was kept: %v", err)
+		t.Errorf("the refresh tokens were kept: %v", err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		f.mu.Lock()
-		got := slices.Contains(f.revoked, c.AccessToken)
-		f.mu.Unlock()
-		if got || time.Now().After(deadline) {
-			if !got {
-				t.Error("not revoked at GitHub")
-			}
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if _, ok := s.Status("bob"); !ok || pub.get("bob") == "" {
+	waitRevoked(t, f, c.AccessToken, corp.AccessToken)
+	if _, ok := firstConn(s, "bob"); !ok || pub.get("bob") == "" {
 		t.Error("bob's connection went too")
 	}
 
 	// Revoke (what deleting a user calls) does the same.
 	s.Revoke("bob")
-	if _, ok := s.Status("bob"); ok || pub.get("bob") != "" {
+	if _, ok := firstConn(s, "bob"); ok || pub.get("bob") != "" {
 		t.Error("bob's connection was kept")
+	}
+}
+
+func waitRevoked(t *testing.T, f *fakeGitHub, tokens ...string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for _, tok := range tokens {
+		for !f.wasRevoked(tok) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s not revoked at GitHub", tok)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+// Several accounts: each a connection of its own, with a default for
+// projects without a choice, and a choice per project (or none). A project
+// gets only the token chosen there.
+func TestSeveralConnections(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	f, srv := newFake(t)
+	s, pub := newService(t, srv, &now)
+	setUpApp(t, s, f)
+	ctx := context.Background()
+
+	// The first connection becomes the default, for every project.
+	personal := connect(t, s, f, "alice")
+	if v := s.Connections("alice"); v.Default != personal.ID || len(v.Conns) != 1 {
+		t.Fatalf("after the first: %+v", v)
+	}
+	for _, p := range []string{"p1", "p2", "p3"} {
+		if pub.in("alice", p) != personal.AccessToken {
+			t.Errorf("%s: %q", p, pub.in("alice", p))
+		}
+	}
+
+	// Connecting another account: GitHub is asked for its account picker,
+	// and connects whoever is signed in there (switched beforehand).
+	f.signIn(aliceCorp)
+	corp := connect(t, s, f, "alice")
+	if got := f.prompts[len(f.prompts)-1]; got != "select_account" {
+		t.Errorf("second sign-in's prompt: %q (first: %q)", got, f.prompts[0])
+	}
+	if f.prompts[0] != "" {
+		t.Errorf("the first sign-in asked for the account picker: %q", f.prompts[0])
+	}
+	if corp.ID == personal.ID || corp.Login != "alice-corp" {
+		t.Fatalf("second connection: %+v", corp)
+	}
+	v := s.Connections("alice")
+	if len(v.Conns) != 2 || v.Default != personal.ID {
+		t.Fatalf("after the second: %+v", v)
+	}
+	// Nothing changes for projects until one is chosen.
+	if pub.in("alice", "p2") != personal.AccessToken {
+		t.Errorf("p2 changed by connecting another account: %q", pub.in("alice", "p2"))
+	}
+	if err := s.SetProject("alice", "p2", corp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetProject("alice", "p3", None); err != nil {
+		t.Fatal(err)
+	}
+	if pub.in("alice", "p1") != personal.AccessToken || pub.in("alice", "p2") != corp.AccessToken || pub.in("alice", "p3") != "" {
+		t.Errorf("per project: p1 %q, p2 %q, p3 %q", pub.in("alice", "p1"), pub.in("alice", "p2"), pub.in("alice", "p3"))
+	}
+	if login, _ := s.ForProject("alice", "p2"); login != "alice-corp" {
+		t.Errorf("p2's login: %s", login)
+	}
+	if v := s.Connections("alice"); v.Projects["p2"] != corp.ID || v.Projects["p3"] != None || len(v.Projects) != 2 {
+		t.Errorf("choices: %+v", v.Projects)
+	}
+	for _, bad := range []string{"7", "../x", "default"} {
+		if err := s.SetProject("alice", "p1", bad); !errors.Is(err, ErrUnknownConn) {
+			t.Errorf("chose %q: %v", bad, err)
+		}
+		if err := s.SetDefault("alice", bad); !errors.Is(err, ErrUnknownConn) {
+			t.Errorf("default %q: %v", bad, err)
+		}
+		if err := s.CheckChoice("alice", bad); !errors.Is(err, ErrUnknownConn) {
+			t.Errorf("checked %q: %v", bad, err)
+		}
+	}
+	// Bob can't choose Alice's connection.
+	if err := s.SetProject("bob", "p1", corp.ID); !errors.Is(err, ErrUnknownConn) {
+		t.Errorf("bob chose alice's connection: %v", err)
+	}
+	// The default may be none: then only chosen projects get a token.
+	if err := s.SetDefault("alice", None); err != nil {
+		t.Fatal(err)
+	}
+	if pub.in("alice", "p1") != "" || pub.in("alice", "p2") != corp.AccessToken {
+		t.Errorf("default none: p1 %q, p2 %q", pub.in("alice", "p1"), pub.in("alice", "p2"))
+	}
+	if err := s.SetDefault("alice", personal.ID); err != nil {
+		t.Fatal(err)
+	}
+	// "" goes back to the default.
+	if err := s.SetProject("alice", "p3", ""); err != nil || pub.in("alice", "p3") != personal.AccessToken {
+		t.Errorf("back to the default: %v %q", err, pub.in("alice", "p3"))
+	}
+
+	// Names.
+	if err := s.Rename("alice", corp.ID, " 会社 "); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Rename("alice", corp.ID, "a\nb"); err == nil {
+		t.Error("a name with a line break")
+	}
+	if err := s.Rename("alice", corp.ID, strings.Repeat("x", 61)); err == nil {
+		t.Error("a long name")
+	}
+
+	// Connecting an account that is connected renews its connection: no
+	// second one, the name and choices stay, and the old token is revoked.
+	f.signIn(aliceCorp)
+	au, _ := s.AuthorizeURL("alice", "s-alice")
+	state := f.authorize(au, "again")
+	again, updated, err := s.Finish(ctx, "alice", "s-alice", "again", state)
+	if err != nil || !updated || again.ID != corp.ID {
+		t.Fatalf("again: %+v %v %v", again, updated, err)
+	}
+	v = s.Connections("alice")
+	if len(v.Conns) != 2 || v.Conns[1].Label != "会社" || v.Projects["p2"] != corp.ID {
+		t.Errorf("after connecting again: %+v", v)
+	}
+	if pub.in("alice", "p2") != again.AccessToken || !f.wasRevoked(corp.AccessToken) {
+		t.Errorf("p2 has %q, old token revoked: %v", pub.in("alice", "p2"), f.wasRevoked(corp.AccessToken))
+	}
+	if toks := s.Tokens("alice"); !slices.Contains(toks, personal.AccessToken) || !slices.Contains(toks, again.AccessToken) || len(toks) != 2 {
+		t.Errorf("tokens: %q", toks)
+	}
+
+	// Disconnecting one revokes only its token. Projects that chose it get
+	// none, rather than the other account's.
+	f.revoked = nil
+	if revoked, err := s.Disconnect(ctx, "alice", corp.ID); err != nil || !revoked {
+		t.Fatalf("disconnect: %v %v", revoked, err)
+	}
+	if !slices.Equal(f.revoked, []string{again.AccessToken}) {
+		t.Errorf("revoked: %q", f.revoked)
+	}
+	if pub.in("alice", "p2") != "" || pub.in("alice", "p1") != personal.AccessToken {
+		t.Errorf("after disconnecting: p1 %q, p2 %q", pub.in("alice", "p1"), pub.in("alice", "p2"))
+	}
+	if v := s.Connections("alice"); v.Projects["p2"] != None || len(v.Conns) != 1 {
+		t.Errorf("after disconnecting: %+v", v)
+	}
+	// Disconnecting the default leaves none: no other account takes over.
+	f.signIn(aliceCorp)
+	corp = connect(t, s, f, "alice")
+	if v := s.Connections("alice"); v.Default != personal.ID {
+		t.Errorf("a second connection became the default: %+v", v)
+	}
+	if _, err := s.Disconnect(ctx, "alice", personal.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.Connections("alice"); v.Default != "" || pub.in("alice", "p1") != "" || pub.in("alice", "p3") != "" {
+		t.Errorf("after disconnecting the default: %+v, p1 %q", v, pub.in("alice", "p1"))
+	}
+}
+
+// A connection kept before there could be several becomes the first
+// connection and the default: nothing changes for projects.
+func TestMigrateOneConnection(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	f, srv := newFake(t)
+	s, pub := newService(t, srv, &now)
+	setUpApp(t, s, f)
+	old := `{
+  "login": "alice",
+  "githubId": 42,
+  "name": "Alice",
+  "clientId": "Iv1.client",
+  "accessToken": "ghu_old0123456789abcdefghijklmn",
+  "expires": ` + fmt.Sprint(now.Unix()+3*3600) + `,
+  "refreshToken": "ghr_old0123456789abcdefghijklmn",
+  "refreshExpires": ` + fmt.Sprint(now.Unix()+3600*24*180) + `,
+  "connectedAt": 1700000000
+}`
+	if err := os.MkdirAll(filepath.Dir(s.connPath("alice")), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.connPath("alice"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Read as it is, before anything is written.
+	v := s.Connections("alice")
+	if len(v.Conns) != 1 || v.Conns[0].ID != "42" || v.Conns[0].Login != "alice" || v.Default != "42" || v.Conns[0].ConnectedAt != 1700000000 {
+		t.Fatalf("migrated: %+v", v)
+	}
+	if _, tok := s.ForProject("alice", "any"); tok != "ghu_old0123456789abcdefghijklmn" {
+		t.Errorf("a project's token: %q", tok)
+	}
+	// The refresher (which runs when Collie starts) writes it anew, and
+	// tells the sandbox.
+	s.RefreshDue(context.Background())
+	b, _ := os.ReadFile(s.connPath("alice"))
+	var acct account
+	if err := json.Unmarshal(b, &acct); err != nil || len(acct.Conns) != 1 || acct.Default != "42" || acct.Conns[0].RefreshToken != "ghr_old0123456789abcdefghijklmn" {
+		t.Errorf("rewritten: %s", b)
+	}
+	if pub.get("alice") != "ghu_old0123456789abcdefghijklmn" || pub.changes["alice"] == 0 {
+		t.Errorf("published %q", pub.get("alice"))
+	}
+	// Connecting the same account again renews that connection.
+	c := connect(t, s, f, "alice")
+	if acct, _ := s.load("alice"); len(acct.Conns) != 1 || acct.Conns[0].AccessToken != c.AccessToken {
+		t.Errorf("after connecting again: %+v", acct)
+	}
+	if !f.wasRevoked("ghu_old0123456789abcdefghijklmn") {
+		t.Error("the replaced token wasn't revoked")
 	}
 }

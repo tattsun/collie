@@ -10,6 +10,7 @@ import { AgentBadge, Segmented, StatusDot, TabLink, Toggle } from './ui'
 import { Archivable } from './Archive'
 import { IBack, IBox, IClock, IDiff, IFolder, IHome, IList, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
 import { ProjectSettings } from './ProjectSettings'
+import { ConnSelect, loadMyGitHub, type MyGitHub } from './GitHub'
 import { t, ts } from '../i18n'
 
 const TerminalView = lazy(() => import('./Terminal').then((m) => ({ default: m.TerminalView })))
@@ -29,18 +30,31 @@ export function NewProjectForm({ onDone }: { onDone?: (p: Project) => void }) {
   const [isolated, setIsolated] = useState(sandbox.value.available)
   const [busy, setBusy] = useState(false)
   const [dirs, setDirs] = useState<string[]>([])
+  // Which GitHub connection clones (and the project then uses): "" = the default.
+  const [gh, setGh] = useState<MyGitHub | null>(null)
+  const [ghConn, setGhConn] = useState('')
   // Where a clone runs: in the user's container unless the project runs on the host.
   const inContainer = isolated || !admin
 
   useEffect(() => {
     if (kind === 'existing') api<{ dirs: string[] }>('GET', '/api/dirs').then((d) => setDirs(d.dirs)).catch(() => {})
+    if (kind === 'clone' && !gh) loadMyGitHub().then(setGh).catch(() => {})
   }, [kind])
 
   const submit = async (e: Event) => {
     e.preventDefault()
     setBusy(true)
     try {
-      const p = await api<Project>('POST', '/api/projects', { kind, name, url, path, git, group, runtime: isolated || !admin ? 'container' : 'host' })
+      const p = await api<Project>('POST', '/api/projects', {
+        kind,
+        name,
+        url,
+        path,
+        git,
+        group,
+        runtime: isolated || !admin ? 'container' : 'host',
+        github: kind === 'clone' ? ghConn : '',
+      })
       setName('')
       setUrl('')
       setPath('')
@@ -68,6 +82,13 @@ export function NewProjectForm({ onDone }: { onDone?: (p: Project) => void }) {
           <span class="field-l">{t('Repository URL')}</span>
           <input class="input mono" value={url} placeholder={inContainer ? 'https://github.com/you/repo.git' : 'git@github.com:you/repo.git'} autoCapitalize="off" autoCorrect="off" spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
           <span class="field-h">{inContainer ? t('https:// only. Cloned inside your container for the project, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.') : t("Cloned on the server with the server user's git setup and your environment, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.")}</span>
+        </label>
+      )}
+      {kind === 'clone' && gh?.app && (gh.conns?.length || 0) > 0 && (
+        <label class="field">
+          <span class="field-l">{t('GitHub account')}</span>
+          <ConnSelect d={gh} value={ghConn} onChange={setGhConn} />
+          <span class="field-h">{t('Clones with this account, which your agents then use in the project. Change it later in the project’s Settings.')}</span>
         </label>
       )}
       {kind === 'existing' ? (
@@ -349,10 +370,22 @@ function CloneFailed({ p }: { p: Project }) {
   const canRetry = projectManager(p) && (isolated || !!me.value?.admin)
   const [url, setUrl] = useState(p.cloneUrl || '')
   const [busy, setBusy] = useState(false)
+  // The GitHub connection to clone with: the project's choice.
+  const [gh, setGh] = useState<MyGitHub | null>(null)
+  const [ghConn, setGhConn] = useState('')
+  useEffect(() => {
+    loadMyGitHub()
+      .then((g) => {
+        setGh(g)
+        setGhConn(g.projects?.[p.id] || '')
+      })
+      .catch(() => {})
+  }, [p.id])
   const retry = async (e: Event) => {
     e.preventDefault()
     setBusy(true)
     try {
+      if (gh?.app && ghConn !== (gh.projects?.[p.id] || '')) await api('PUT', `/api/me/github/projects/${p.id}`, { id: ghConn })
       await api('POST', `/api/projects/${p.id}/clone`, { url })
     } catch (err) {
       toastError(err)
@@ -375,6 +408,12 @@ function CloneFailed({ p }: { p: Project }) {
             <span class="field-l">{t('Repository URL')}</span>
             <input class="input mono" value={url} autoCapitalize="off" autoCorrect="off" spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
           </label>
+          {gh?.app && (gh.conns?.length || 0) > 0 && (
+            <label class="field">
+              <span class="field-l">{t('GitHub account')}</span>
+              <ConnSelect d={gh} value={ghConn} onChange={setGhConn} />
+            </label>
+          )}
           <div class="modal-actions">
             <button class="btn primary" type="submit" disabled={busy || !url.trim()}>
               {busy && <Spinner size={12} />}

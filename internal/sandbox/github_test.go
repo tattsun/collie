@@ -6,50 +6,194 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/tattsun/collie/internal/model"
 )
 
-const testGitHubToken = "ghu_0123456789abcdefghijklmnopqrstuv"
+// fakeTokens plays package github: the tokens of a user's connections,
+// their default and their choice per project.
+type fakeTokens struct {
+	mu     sync.Mutex
+	conns  map[string][2]string // id → login, token
+	def    map[string]string    // uid → id
+	choice map[string]string    // uid/project → id ("none" = none)
+}
 
-// The token reaches the user's processes as files that gh and git read at
-// every call, rewritten whole when it changes, and goes away on
-// disconnecting.
-func TestPublishGitHub(t *testing.T) {
-	m := New(Config{DataDir: t.TempDir()})
-	if err := m.PublishGitHub("alice", "alice", testGitHubToken); err != nil {
+func newFakeTokens(m *Manager) *fakeTokens {
+	f := &fakeTokens{conns: map[string][2]string{}, def: map[string]string{}, choice: map[string]string{}}
+	m.SetGitHub(f)
+	return f
+}
+
+func (f *fakeTokens) ForProject(uid, projectID string) (string, string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id, ok := f.choice[uid+"/"+projectID]
+	if !ok {
+		id = f.def[uid]
+	}
+	c := f.conns[id]
+	return c[0], c[1]
+}
+
+func (f *fakeTokens) Tokens(string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, c := range f.conns {
+		out = append(out, c[1])
+	}
+	return out
+}
+
+func (f *fakeTokens) set(fn func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn()
+}
+
+const (
+	testGitHubToken = "ghu_0123456789abcdefghijklmnopqrstuv"
+	corpGitHubToken = "ghu_corp456789abcdefghijklmnopqrstuv"
+)
+
+// Each project's container gets the token of the connection chosen there,
+// in a folder of its own for the project and user, and nothing else
+// mounted there holds another connection's token. A new choice reaches the
+// next process without re-creating the container.
+func TestGitHubTokenPerProject(t *testing.T) {
+	m := newTestManager(t)
+	src := newFakeTokens(m)
+	src.conns["personal"] = [2]string{"alice", testGitHubToken}
+	src.conns["corp"] = [2]string{"alice-corp", corpGitHubToken}
+	src.def["u1"] = "personal"
+	src.choice["u1/p2"] = "corp"
+	src.choice["u1/p3"] = "none"
+	// Where the token was before projects could choose: every container
+	// had it.
+	legacy := filepath.Join(m.EffectiveDir("u1"), "github")
+	if err := os.MkdirAll(legacy, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	dir := m.GitHubDir("alice")
-	if !strings.HasPrefix(dir, m.EffectiveDir("alice")) {
-		t.Errorf("%s is outside the mounted profile", dir)
+	if err := os.WriteFile(filepath.Join(legacy, "token"), []byte(testGitHubToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	root := t.TempDir()
+	spec := func(id string) Spec {
+		return Spec{Project: model.Project{ID: id, Path: filepath.Join(root, id), Runtime: "container"}, UserID: "u1"}
+	}
+	for _, id := range []string{"p1", "p2", "p3"} {
+		if err := os.MkdirAll(filepath.Join(root, id), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.prepare(spec(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Errorf("the token is still in the profile every container mounts: %v", err)
+	}
+	if got := m.gitHubToken("p1", "u1"); got != testGitHubToken {
+		t.Errorf("p1 (the default): %q", got)
+	}
+	if got := m.gitHubToken("p2", "u1"); got != corpGitHubToken {
+		t.Errorf("p2 (chosen): %q", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(m.GitHubDir("p2", "u1"), "hosts.yml")); !strings.Contains(string(b), "user: alice-corp\n") {
+		t.Errorf("p2's hosts.yml: %s", b)
+	}
+	if _, err := os.Stat(filepath.Join(m.GitHubDir("p3", "u1"), "token")); !os.IsNotExist(err) {
+		t.Errorf("p3 (none) has a token: %v", err)
 	}
 	for _, f := range []string{"token", "hosts.yml", "config.yml"} {
-		fi, err := os.Stat(filepath.Join(dir, f))
-		if err != nil || fi.Mode().Perm() != 0o600 {
+		if fi, err := os.Stat(filepath.Join(m.GitHubDir("p1", "u1"), f)); err != nil || fi.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v %v", f, fi, err)
 		}
 	}
-	if got := m.gitHubToken("alice"); got != testGitHubToken {
-		t.Errorf("token %q", got)
+
+	// What each container mounts.
+	others := map[string][]string{"p1": {corpGitHubToken}, "p2": {testGitHubToken}, "p3": {testGitHubToken, corpGitHubToken}}
+	for id, forbidden := range others {
+		args := m.runArgs(spec(id), nil)
+		if !slices.Contains(args, m.GitHubDir(id, "u1")+":/opt/collie/github:ro") {
+			t.Errorf("%s: the project's GitHub folder isn't mounted read-only: %q", id, args)
+		}
+		for i, a := range args {
+			if a != "-v" {
+				continue
+			}
+			src, _, _ := strings.Cut(args[i+1], ":")
+			_ = filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return nil
+				}
+				b, _ := os.ReadFile(path)
+				for _, tok := range forbidden {
+					if strings.Contains(string(b), tok) {
+						t.Errorf("%s's container mounts %s, which holds another connection's token", id, path)
+					}
+				}
+				return nil
+			})
+		}
 	}
-	if !slices.Contains(m.EnvValues("p1", "alice"), testGitHubToken) {
-		t.Error("the token isn't among the values scrubbed from messages")
+	// Containers inside a project's container may not mount it.
+	if !slices.Contains(NestedDenied, gitHubMount) {
+		t.Errorf("NestedDenied lacks %s: %q", gitHubMount, NestedDenied)
 	}
+
+	// Every one of the user's tokens is kept out of messages, wherever.
+	if v := m.EnvValues("p3", "u1"); !slices.Contains(v, testGitHubToken) || !slices.Contains(v, corpGitHubToken) {
+		t.Errorf("values scrubbed from p3's messages: %q", v)
+	}
+
+	// Choosing another connection: the container stays as it is (its
+	// configuration doesn't change) and the next process gets the token.
+	before := configHash(m.runArgs(spec("p1"), nil))
+	src.set(func() { src.choice["u1/p1"] = "corp" })
+	if configHash(m.runArgs(spec("p1"), nil)) != before {
+		t.Error("a new choice would re-create the container")
+	}
+	m.cfg.Podman = "podman"
+	argv, _ := m.Exec("p1", "u1", "/work", "id1", false, nil, []string{"true"})
+	if got := m.gitHubToken("p1", "u1"); got != corpGitHubToken || !slices.Contains(argv, "GH_CONFIG_DIR=/opt/collie/github") {
+		t.Errorf("after choosing corp: %q %q", got, argv)
+	}
+	// What package github calls on a change takes it away at once.
+	src.set(func() { src.choice["u1/p1"] = "none" })
+	m.SyncGitHub("u1")
+	if got := m.gitHubToken("p1", "u1"); got != "" {
+		t.Errorf("after choosing none: %q", got)
+	}
+	argv, _ = m.Exec("p1", "u1", "/work", "id2", false, nil, []string{"true"})
+	if slices.ContainsFunc(argv, func(a string) bool { return strings.HasPrefix(a, "GH_CONFIG_DIR=") }) {
+		t.Errorf("with none: %q", argv)
+	}
+
 	// Nothing that could break out of the YAML.
-	if err := m.PublishGitHub("alice", "alice\n  x: y", testGitHubToken); err == nil {
+	src.set(func() { src.conns["corp"] = [2]string{"alice\n  x: y", corpGitHubToken} })
+	if m.syncGitHub("p2", "u1") != "" || m.gitHubToken("p2", "u1") != "" {
 		t.Error("odd login accepted")
 	}
-	if err := m.PublishGitHub("alice", "alice", "tok en"); err == nil {
+	src.set(func() { src.conns["corp"] = [2]string{"alice-corp", "tok en"} })
+	if m.syncGitHub("p2", "u1") != "" {
 		t.Error("odd token accepted")
 	}
-	if err := m.PublishGitHub("alice", "", ""); err != nil {
-		t.Fatal(err)
+
+	// A removed project's folders go.
+	m.removeGitHub("p1")
+	if _, err := os.Stat(m.GitHubDir("p1", "u1")); !os.IsNotExist(err) {
+		t.Errorf("p1's folder kept: %v", err)
 	}
-	if m.gitHubToken("alice") != "" || m.gitHubEnv("alice", nil, nil, dir, "") != nil {
-		t.Error("still published")
+	src.set(func() { src.choice["u1/../x"] = "personal" })
+	if m.syncGitHub("../x", "u1") != "" {
+		t.Error("synced a folder outside the user's")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "hosts.yml")); !os.IsNotExist(err) {
-		t.Errorf("hosts.yml kept: %v", err)
+	if _, err := os.Stat(filepath.Join(m.UserDir("u1"), "x")); !os.IsNotExist(err) {
+		t.Errorf("wrote outside the user's GitHub folders: %v", err)
 	}
 }
 
@@ -71,12 +215,14 @@ func TestExecPassesGitHubConnection(t *testing.T) {
 	if slices.ContainsFunc(envOf(argv), func(e string) bool { return strings.HasPrefix(e, "GH_CONFIG_DIR=") }) {
 		t.Fatalf("not connected, yet: %v", argv)
 	}
-	if err := m.PublishGitHub("u1", "alice", testGitHubToken); err != nil {
-		t.Fatal(err)
-	}
+	src := newFakeTokens(m)
+	src.set(func() {
+		src.conns["personal"] = [2]string{"alice", testGitHubToken}
+		src.def["u1"] = "personal"
+	})
 	argv, _ = m.Exec("p1", "u1", "/work", "id2", false, nil, []string{"true"})
 	env := envOf(argv)
-	if !slices.Contains(env, "GH_CONFIG_DIR=/opt/collie/profile/github") || !slices.Contains(env, "GIT_CONFIG_COUNT=1") ||
+	if !slices.Contains(env, "GH_CONFIG_DIR=/opt/collie/github") || !slices.Contains(env, "GIT_CONFIG_COUNT=1") ||
 		!slices.Contains(env, "GIT_CONFIG_KEY_0=credential.https://github.com.helper") {
 		t.Fatalf("env: %q", env)
 	}
@@ -94,7 +240,7 @@ func TestExecPassesGitHubConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv, _ = m.Exec("p1", "u1", "/work", "id3b", false, nil, []string{"true"})
-	if env := envOf(argv); !slices.Contains(env, "GH_CONFIG_DIR=/opt/collie/profile/github") || !slices.Contains(env, "GH_TOKEN=") {
+	if env := envOf(argv); !slices.Contains(env, "GH_CONFIG_DIR=/opt/collie/github") || !slices.Contains(env, "GH_TOKEN=") {
 		t.Errorf("with a global GH_TOKEN: %q", env)
 	}
 	if i, j := slices.Index(argv, m.SharedEnvPath()), slices.Index(argv, "GH_TOKEN="); i < 0 || j < i {
@@ -118,7 +264,7 @@ func TestExecPassesGitHubConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv, _ = m.Exec("p1", "u1", "/work", "id5", false, nil, []string{"true"})
-	if !slices.Contains(envOf(argv), "GH_CONFIG_DIR=/opt/collie/profile/github") {
+	if !slices.Contains(envOf(argv), "GH_CONFIG_DIR=/opt/collie/github") {
 		t.Errorf("with an empty GH_TOKEN: %v", argv)
 	}
 }
@@ -127,14 +273,16 @@ func TestExecPassesGitHubConnection(t *testing.T) {
 // of a GH_TOKEN the server itself runs with. What git and gh make of it.
 func TestHostEnvGitHubConnection(t *testing.T) {
 	m := New(Config{DataDir: t.TempDir()})
-	if err := m.PublishGitHub("alice", "alice", testGitHubToken); err != nil {
-		t.Fatal(err)
-	}
+	src := newFakeTokens(m)
+	src.set(func() {
+		src.conns["personal"] = [2]string{"alice", testGitHubToken}
+		src.def["alice"] = "personal"
+	})
 	t.Setenv("GIT_CONFIG_COUNT", "")
 	t.Setenv("GH_TOKEN", "server-token")
 	t.Setenv("GITHUB_TOKEN", "")
 	env := m.HostEnv("p1", "alice")
-	if !slices.Contains(env, "GH_CONFIG_DIR="+m.GitHubDir("alice")) || !slices.Contains(env, "GH_TOKEN=") || !slices.Contains(env, "GIT_CONFIG_COUNT=1") {
+	if !slices.Contains(env, "GH_CONFIG_DIR="+m.GitHubDir("p1", "alice")) || !slices.Contains(env, "GH_TOKEN=") || !slices.Contains(env, "GIT_CONFIG_COUNT=1") {
 		t.Fatalf("env: %q", env)
 	}
 	home := t.TempDir()
@@ -149,9 +297,8 @@ func TestHostEnvGitHubConnection(t *testing.T) {
 		}
 		// A renewed token is what the next call gets.
 		renewed := "ghu_renewed0123456789abcdefghijklmn"
-		if err := m.PublishGitHub("alice", "alice", renewed); err != nil {
-			t.Fatal(err)
-		}
+		src.set(func() { src.conns["personal"] = [2]string{"alice", renewed} })
+		m.SyncGitHub("alice") // what renewing it calls
 		cmd = exec.Command("git", "credential", "fill")
 		cmd.Env = append(base, env...)
 		cmd.Stdin = strings.NewReader("protocol=https\nhost=github.com\n\n")
@@ -159,14 +306,15 @@ func TestHostEnvGitHubConnection(t *testing.T) {
 		if !strings.Contains(string(out), "password="+renewed+"\n") {
 			t.Errorf("after renewing: %s", out)
 		}
-		_ = m.PublishGitHub("alice", "alice", testGitHubToken)
+		src.set(func() { src.conns["personal"] = [2]string{"alice", testGitHubToken} })
+		m.SyncGitHub("alice")
 	}
 	if _, err := exec.LookPath("gh"); err == nil {
 		// Read-only, as in a container.
-		if err := os.Chmod(m.GitHubDir("alice"), 0o500); err != nil {
+		if err := os.Chmod(m.GitHubDir("p1", "alice"), 0o500); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(m.GitHubDir("alice"), 0o700) })
+		t.Cleanup(func() { _ = os.Chmod(m.GitHubDir("p1", "alice"), 0o700) })
 		cmd := exec.Command("gh", "auth", "token")
 		cmd.Env = append(base, env...)
 		out, err := cmd.CombinedOutput()
@@ -188,7 +336,7 @@ func TestHostEnvGitHubConnection(t *testing.T) {
 			blank = i
 		}
 	}
-	if i := slices.Index(env, "GH_TOKEN=github_pat_bot"); i < 0 || blank < i || !slices.Contains(env, "GH_CONFIG_DIR="+m.GitHubDir("alice")) {
+	if i := slices.Index(env, "GH_TOKEN=github_pat_bot"); i < 0 || blank < i || !slices.Contains(env, "GH_CONFIG_DIR="+m.GitHubDir("p1", "alice")) {
 		t.Errorf("with a global GH_TOKEN: %q", env)
 	}
 	// A GH_TOKEN of the user's own wins.

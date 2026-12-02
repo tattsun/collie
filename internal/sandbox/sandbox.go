@@ -83,6 +83,7 @@ type Manager struct {
 	stale    map[string]bool      // containers left running with an older configuration
 	noTools  map[string]bool      // ...from before they had the mounts for Collie's tools
 	egress   *egress.Proxy        // for containers on an allowlist (network.go)
+	gh       GitHubTokens         // where GitHub tokens come from (github.go)
 	// held, while not nil, keeps Ensure from starting containers until it
 	// is closed (HoldStarts, ReleaseStarts).
 	held chan struct{}

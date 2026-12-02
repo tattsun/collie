@@ -3,6 +3,7 @@ package sandbox
 import (
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -11,34 +12,121 @@ import (
 	"strings"
 )
 
-// A user's GitHub connection (package github) reaches their agents as
-// files in their merged profile, which every container of theirs has
-// mounted (read-only) at ProfileDir:
+// A user may connect several GitHub accounts (package github) and choose
+// which one each project uses. The chosen connection's token reaches the
+// user's processes in a project as files in a folder of its own for that
+// project and user, which their container for the project has mounted
+// (read-only) at gitHubMount, and nothing else does:
 //
-//	github/config.yml, hosts.yml   gh's configuration, with the token
-//	github/token                   the bare token, for git's credential helper
+//	config.yml, hosts.yml   gh's configuration, with the token
+//	token                   the bare token, for git's credential helper
 //
 // Files rather than a GH_TOKEN variable, because the token lasts eight
 // hours and an agent may run for days: Collie rewrites them when it renews
-// the token, and gh and git read them at every call.
+// the token or the choice changes, and gh and git read them at every call.
+// No file at all when the project uses no connection.
 
-// gitHubMount is where the files are in a container.
-const gitHubMount = ProfileDir + "/github"
+// gitHubMount is where a container has its project's folder.
+const gitHubMount = "/opt/collie/github"
 
-// GitHubDir is where they are on this machine (what host-run processes use).
-func (m *Manager) GitHubDir(userID string) string {
-	return filepath.Join(m.EffectiveDir(userID), "github")
+// GitHubTokens is where the token for a user's project comes from
+// (package github).
+type GitHubTokens interface {
+	// ForProject is the login and current token of the connection the
+	// user's agents use in the project ("" for none).
+	ForProject(uid, projectID string) (login, token string)
+	// Tokens lists all of the user's tokens.
+	Tokens(uid string) []string
+}
+
+// SetGitHub tells the manager where GitHub tokens come from.
+func (m *Manager) SetGitHub(src GitHubTokens) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.gh = src
+}
+
+func (m *Manager) gitHubSource() GitHubTokens {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.gh
+}
+
+// gitHubRoot holds the user's folders, one per project.
+func (m *Manager) gitHubRoot(userID string) string {
+	return filepath.Join(m.UserDir(userID), "github")
+}
+
+// GitHubDir is the folder of the user's token for the project on this
+// machine (what host-run processes use, and containers mount).
+func (m *Manager) GitHubDir(projectID, userID string) string {
+	return filepath.Join(m.gitHubRoot(userID), projectID)
 }
 
 var (
 	ghLoginRe = regexp.MustCompile(`^[A-Za-z0-9-]{1,39}$`)
 	ghTokenRe = regexp.MustCompile(`^[A-Za-z0-9_]{20,255}$`)
+	// What a project's id looks like (model.NewID), to name a folder.
+	projectIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
-// PublishGitHub hands the user's current GitHub token to their agents, or
-// takes it away (token "").
-func (m *Manager) PublishGitHub(userID, login, token string) error {
-	dir := m.GitHubDir(userID)
+// syncGitHub writes the token of the connection the user chose for the
+// project into its folder, or takes it away when there is none, and
+// returns it.
+func (m *Manager) syncGitHub(projectID, userID string) string {
+	if !projectIDRe.MatchString(projectID) {
+		return ""
+	}
+	l := m.lock("github/" + projectID + "/" + userID)
+	l.Lock()
+	defer l.Unlock()
+	// Read with the lock held, so that the last of two syncs writes what
+	// was chosen last.
+	login, token := "", ""
+	if src := m.gitHubSource(); src != nil {
+		login, token = src.ForProject(userID, projectID)
+	}
+	if err := writeGitHub(m.GitHubDir(projectID, userID), login, token); err != nil {
+		log.Printf("github token for %s in %s: %v", userID, projectID, err)
+		_ = writeGitHub(m.GitHubDir(projectID, userID), "", "")
+		return ""
+	}
+	return token
+}
+
+// SyncGitHub has each of the user's projects get the token chosen there
+// again (package github calls it when anything changed), and removes the
+// token from where it was before projects could choose: the profile every
+// container of the user's mounts.
+func (m *Manager) SyncGitHub(userID string) {
+	_ = os.RemoveAll(filepath.Join(m.EffectiveDir(userID), "github"))
+	entries, _ := os.ReadDir(m.gitHubRoot(userID))
+	for _, e := range entries {
+		if e.IsDir() {
+			m.syncGitHub(e.Name(), userID)
+		}
+	}
+}
+
+// removeGitHub deletes the project's folders of every user.
+func (m *Manager) removeGitHub(projectID string) {
+	if !projectIDRe.MatchString(projectID) {
+		return
+	}
+	users, _ := os.ReadDir(filepath.Join(m.cfg.DataDir, "users"))
+	for _, u := range users {
+		if u.IsDir() {
+			l := m.lock("github/" + projectID + "/" + u.Name())
+			l.Lock()
+			_ = os.RemoveAll(m.GitHubDir(projectID, u.Name()))
+			l.Unlock()
+		}
+	}
+}
+
+// writeGitHub replaces the files in dir with login's token, or removes
+// them (token ""). Unchanged files are left alone.
+func writeGitHub(dir, login, token string) error {
 	if token == "" {
 		for _, f := range []string{"token", "hosts.yml", "config.yml"} {
 			if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -61,9 +149,12 @@ func (m *Manager) PublishGitHub(userID, login, token string) error {
 		{"token", token + "\n"},
 	}
 	for _, f := range files {
-		// Replaced whole (the directory is what containers have mounted),
-		// so nobody reads half a file.
 		p := filepath.Join(dir, f.name)
+		if b, err := os.ReadFile(p); err == nil && string(b) == f.content {
+			continue
+		}
+		// Replaced whole (the folder is what a container has mounted), so
+		// nobody reads half a file.
 		if err := os.WriteFile(p+".tmp", []byte(f.content), 0o600); err != nil {
 			return err
 		}
@@ -74,28 +165,28 @@ func (m *Manager) PublishGitHub(userID, login, token string) error {
 	return nil
 }
 
-// gitHubToken is the user's published token ("" if none).
-func (m *Manager) gitHubToken(userID string) string {
-	b, err := os.ReadFile(filepath.Join(m.GitHubDir(userID), "token"))
+// gitHubToken is the token published for the user's project ("" if none).
+func (m *Manager) gitHubToken(projectID, userID string) string {
+	b, err := os.ReadFile(filepath.Join(m.GitHubDir(projectID, userID), "token"))
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSpace(string(b))
 }
 
-// gitHubEnv is what points a process of the user's at their GitHub
-// connection: gh's configuration directory, and a credential helper for
-// https://github.com that reads the current token (after git's own
-// helpers; count is how many GIT_CONFIG_* entries the environment has
-// already). dir is where the files are for that process.
+// gitHubEnv is what points a process of the user's in the project at the
+// GitHub connection chosen there: gh's configuration directory, and a
+// credential helper for https://github.com that reads the current token
+// (after git's own helpers; count is how many GIT_CONFIG_* entries the
+// environment has already). dir is where the files are for that process.
 //
 // own is what the user's own env files give the process (My environment,
 // their Claude account, the project's secrets): a GH_TOKEN or GITHUB_TOKEN
 // there wins over the connection, as it always has. One that only all
 // has (the global environment, or the server's own) doesn't, and is
 // blanked, since gh would take it over its configuration.
-func (m *Manager) gitHubEnv(userID string, own, all []string, dir, count string) []string {
-	if m.gitHubToken(userID) == "" || hasGitHubToken(own) {
+func (m *Manager) gitHubEnv(projectID, userID string, own, all []string, dir, count string) []string {
+	if m.gitHubToken(projectID, userID) == "" || hasGitHubToken(own) {
 		return nil
 	}
 	out := []string{"GH_CONFIG_DIR=" + dir}

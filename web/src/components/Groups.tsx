@@ -40,7 +40,7 @@ export function GroupsPage() {
       <p class="dim small">{t('Members of a group share its projects and the sessions started in them (unless made private). Each member’s agents still run with their own accounts.')}</p>
       <form class="row gap form-inline" onSubmit={create}>
         <input class="input mono" value={name} placeholder={t('new group name (a-z, 0-9, -)')} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-        <button class="btn primary" disabled={!name.trim() || busy}>
+        <button type="submit" class="btn primary" disabled={!name.trim() || busy}>
           {busy ? <Spinner size={12} /> : <IPlus size={14} />} {t('Create')}
         </button>
       </form>

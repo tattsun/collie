@@ -7,8 +7,12 @@
 // each user then signs in to it. The token a user gets reaches only the
 // repositories they installed the app on (or that an organization did),
 // with the app's permissions, and lasts eight hours; Collie keeps it fresh
-// with the refresh token and hands the current one to the user's agents
-// through Publish.
+// with the refresh token.
+//
+// A user may connect several GitHub accounts (their own and their
+// company's, say), and choose which one each project uses, or none; the
+// default applies to the rest. A project's containers get only the token
+// of the connection chosen there (ForProject).
 //
 // Collie keeps neither the app's private key nor its webhook secret: it
 // never acts as the app itself, only as the users who connected.
@@ -32,10 +36,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -80,6 +88,7 @@ var (
 	ErrNoApp        = errors.New("GitHub isn't set up on this Collie yet: an admin can do it in Admin → GitHub")
 	ErrAppExists    = errors.New("this Collie already has a GitHub App: remove it first")
 	ErrNotLinked    = errors.New("not connected to GitHub")
+	ErrUnknownConn  = errors.New("you have no such GitHub connection (any more)")
 	ErrBadState     = errors.New("this GitHub sign-in has expired or was started elsewhere: start it again from Collie")
 	ErrOtherSignIn  = errors.New("this GitHub sign-in was started on another device or browser: paste the code there")
 	ErrNotOurApp    = errors.New("the app GitHub created isn't the one Collie's form described: start again from Admin → GitHub")
@@ -111,8 +120,14 @@ func (a App) SettingsURL(web string) string {
 	return web + "/settings/apps/" + url.PathEscape(a.Slug)
 }
 
-// Conn is a user's connection. Times are Unix seconds; 0 = never.
+// Conn is one of a user's connections: a GitHub account they signed in to.
+// Times are Unix seconds; 0 = never.
 type Conn struct {
+	// ID names the connection: the GitHub account's id, so that signing in
+	// to the same account again renews its connection instead of adding
+	// another.
+	ID             string `json:"id"`
+	Label          string `json:"label,omitempty"` // the user's name for it ("" = the login)
 	Login          string `json:"login"`
 	GitHubID       int64  `json:"githubId"`
 	Name           string `json:"name,omitempty"`
@@ -127,15 +142,36 @@ type Conn struct {
 	Broken string `json:"broken,omitempty"`
 }
 
+// None is the choice of no connection: for a project, or as the default.
+const None = "none"
+
+// account is what a user keeps (users/<id>/github.json): their
+// connections, and which one their agents use where.
+type account struct {
+	Conns []Conn `json:"conns"`
+	// Default is the connection of projects without a choice ("" = none).
+	Default string `json:"default,omitempty"`
+	// Projects maps a project's id to the connection chosen there, or None.
+	Projects map[string]string `json:"projects,omitempty"`
+}
+
+func (a account) find(id string) int {
+	if id == "" || id == None {
+		return -1
+	}
+	return slices.IndexFunc(a.Conns, func(c Conn) bool { return c.ID == id })
+}
+
 // Config wires the service to Collie.
 type Config struct {
 	DataDir string
-	// UserDir is where a user's connection is kept (their own folder,
+	// UserDir is where a user's connections are kept (their own folder,
 	// removed with them).
 	UserDir func(uid string) string
-	// Publish hands a user's current token to their agents; token "" takes
-	// it away.
-	Publish func(uid, login, token string) error
+	// Changed is told that what a user's agents get from GitHub may have
+	// changed (a token renewed or revoked, a choice made), so that each of
+	// their projects gets the token chosen there again (ForProject).
+	Changed func(uid string)
 	// Active reports whether a user may still use Collie (not disabled or
 	// deleted); nil: everyone.
 	Active func(uid string) bool
@@ -145,7 +181,7 @@ type Config struct {
 	Now      func() time.Time
 }
 
-// Service is the GitHub connection of every user.
+// Service is the GitHub connections of every user.
 type Service struct {
 	cfg Config
 
@@ -180,8 +216,8 @@ func New(cfg Config) *Service {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	if cfg.Publish == nil {
-		cfg.Publish = func(string, string, string) error { return nil }
+	if cfg.Changed == nil {
+		cfg.Changed = func(string) {}
 	}
 	return &Service{cfg: cfg, pending: map[string]pending{}, locks: map[string]*sync.Mutex{}}
 }
@@ -351,11 +387,17 @@ func (s *Service) RemoveApp() error {
 // callback URL in the app's settings on GitHub (no redirect_uri), so an
 // admin who moves Collie changes it there. sess is the user's Collie
 // sign-in, which alone can finish it.
+//
+// GitHub authorizes whichever account is signed in on github.com in that
+// browser. When the user has connected one already, GitHub is asked to
+// show its account picker (prompt=select_account), so that they can pick
+// another account they are signed in to there.
 func (s *Service) AuthorizeURL(uid, sess string) (string, error) {
 	a, ok := s.App()
 	if !ok {
 		return "", ErrNoApp
 	}
+	another := len(s.current(uid).Conns) > 0
 	verifier := randomString(32)
 	state, err := s.begin(pending{uid: uid, sess: sess, kind: "user", verifier: verifier})
 	if err != nil {
@@ -368,28 +410,35 @@ func (s *Service) AuthorizeURL(uid, sess string) (string, error) {
 		"code_challenge":        {base64.RawURLEncoding.EncodeToString(sum[:])},
 		"code_challenge_method": {"S256"},
 	}
+	if another {
+		q.Set("prompt", "select_account")
+	}
 	return s.cfg.Web + "/login/oauth/authorize?" + q.Encode(), nil
 }
 
 // Finish completes a user's sign-in with the code GitHub sent back, in the
 // sign-in that started it. The code works only with the PKCE verifier kept
 // for that sign-in, so a code from anyone else's is refused by GitHub.
-func (s *Service) Finish(ctx context.Context, uid, sess, code, state string) (Conn, error) {
+//
+// The GitHub account that signed in becomes a new connection, or renews
+// the user's connection to it (updated): its name and the projects that
+// chose it stay. The user's first connection becomes their default.
+func (s *Service) Finish(ctx context.Context, uid, sess, code, state string) (c Conn, updated bool, err error) {
 	p, err := s.take(state, uid, sess, "user")
 	if err != nil {
-		return Conn{}, err
+		return Conn{}, false, err
 	}
 	a, ok := s.App()
 	if !ok {
-		return Conn{}, ErrNoApp
+		return Conn{}, false, ErrNoApp
 	}
 	if code == "" {
-		return Conn{}, errors.New("GitHub sent no code back")
+		return Conn{}, false, errors.New("GitHub sent no code back")
 	}
 	t, err := s.token(ctx, a, url.Values{"code": {code}, "code_verifier": {p.verifier}})
 	if err != nil {
 		s.failed(state)
-		return Conn{}, err
+		return Conn{}, false, err
 	}
 	var u struct {
 		Login string `json:"login"`
@@ -397,92 +446,264 @@ func (s *Service) Finish(ctx context.Context, uid, sess, code, state string) (Co
 		Name  string `json:"name"`
 	}
 	if err := s.apiCall(ctx, "GET", "/user", t.AccessToken, nil, &u); err != nil {
-		return Conn{}, fmt.Errorf("couldn't read your GitHub account: %w", err)
+		return Conn{}, false, fmt.Errorf("couldn't read your GitHub account: %w", err)
 	}
-	if !loginRe.MatchString(u.Login) {
-		return Conn{}, fmt.Errorf("unexpected GitHub login %q", u.Login)
+	if !loginRe.MatchString(u.Login) || u.ID <= 0 {
+		return Conn{}, false, fmt.Errorf("unexpected GitHub account %q", u.Login)
 	}
 	now := s.cfg.Now()
-	c := Conn{Login: u.Login, GitHubID: u.ID, Name: u.Name, ClientID: a.ClientID, ConnectedAt: now.Unix()}
+	c = Conn{ID: connID(u.ID), Login: u.Login, GitHubID: u.ID, Name: u.Name, ClientID: a.ClientID, ConnectedAt: now.Unix()}
 	t.apply(&c, now)
-	l := s.userLock(uid)
-	l.Lock()
-	defer l.Unlock()
-	if old, ok := s.load(uid); ok && old.AccessToken != "" && old.ClientID == a.ClientID {
-		s.revoke(ctx, a, old.AccessToken) // replaced
-	}
-	if err := s.save(uid, c); err != nil {
-		return Conn{}, err
+	err = s.edit(uid, func(acct *account) error {
+		// Connections to an app that is gone are of no use any more.
+		acct.Conns = slices.DeleteFunc(acct.Conns, func(x Conn) bool { return x.ClientID != a.ClientID })
+		if i := acct.find(c.ID); i >= 0 {
+			old := acct.Conns[i]
+			if old.AccessToken != "" {
+				s.revoke(ctx, a, old.AccessToken) // replaced
+			}
+			c.Label = old.Label
+			acct.Conns[i] = c
+			updated = true
+			return nil
+		}
+		acct.Conns = append(acct.Conns, c)
+		if len(acct.Conns) == 1 {
+			acct.Default = c.ID
+		}
+		return nil
+	})
+	if err != nil {
+		return Conn{}, false, err
 	}
 	s.done(state)
-	return c, nil
+	return c, updated, nil
 }
 
-// Status is a user's connection without its tokens.
-type Status struct {
+// connID is the id of the connection to a GitHub account.
+func connID(githubID int64) string { return strconv.FormatInt(githubID, 10) }
+
+// ConnStatus is a connection without its tokens.
+type ConnStatus struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
 	Login       string `json:"login"`
 	Name        string `json:"name,omitempty"`
 	ConnectedAt int64  `json:"connectedAt"`
 	Broken      string `json:"broken,omitempty"`
 }
 
-// Status reports a user's connection to this Collie's app, if any.
-func (s *Service) Status(uid string) (Status, bool) {
-	c, ok := s.current(uid)
-	if !ok {
-		return Status{}, false
-	}
-	return Status{Login: c.Login, Name: c.Name, ConnectedAt: c.ConnectedAt, Broken: c.Broken}, true
+// Status is the connection without its tokens.
+func (c Conn) Status() ConnStatus {
+	return ConnStatus{ID: c.ID, Label: cmp.Or(c.Label, c.Login), Login: c.Login, Name: c.Name, ConnectedAt: c.ConnectedAt, Broken: c.Broken}
 }
 
-// current is the user's connection to the current app.
-func (s *Service) current(uid string) (Conn, bool) {
-	a, ok := s.App()
-	if !ok {
-		return Conn{}, false
-	}
-	c, ok := s.load(uid)
-	if !ok || c.ClientID != a.ClientID {
-		return Conn{}, false
-	}
-	return c, true
+// View is a user's connections to this Collie's app, and their choices.
+type View struct {
+	Conns []ConnStatus `json:"conns"`
+	// Default is the connection of projects without a choice ("" = none).
+	Default string `json:"default"`
+	// Projects maps a project's id to the connection chosen there, or None.
+	Projects map[string]string `json:"projects"`
 }
 
-// Disconnect ends a user's connection, on GitHub too (revoked reports
-// whether GitHub confirmed it).
-func (s *Service) Disconnect(ctx context.Context, uid string) (revoked bool, err error) {
-	l := s.userLock(uid)
-	l.Lock()
-	defer l.Unlock()
-	c, ok := s.load(uid)
-	if !ok {
-		return false, ErrNotLinked
+// Connections reports a user's connections to this Collie's app.
+func (s *Service) Connections(uid string) View {
+	acct := s.current(uid)
+	v := View{Conns: []ConnStatus{}, Projects: map[string]string{}}
+	for _, c := range acct.Conns {
+		v.Conns = append(v.Conns, c.Status())
 	}
-	if a, ok := s.App(); ok && c.ClientID == a.ClientID && c.Broken == "" {
-		if c.Expires != 0 && s.cfg.Now().Unix() > c.Expires-60 && c.RefreshToken != "" {
-			_ = s.refresh(ctx, uid, a, &c) // an expired token can't revoke
+	if acct.find(acct.Default) >= 0 {
+		v.Default = acct.Default
+	}
+	for p, id := range acct.Projects {
+		if acct.find(id) < 0 {
+			id = None
 		}
-		revoked = c.AccessToken != "" && s.revoke(ctx, a, c.AccessToken)
+		v.Projects[p] = id
 	}
-	s.forget(uid)
-	return revoked, nil
+	return v
 }
 
-// Revoke ends a user's connection at once (its token leaves their
-// containers) and revokes the token at GitHub in the background: for a
-// user who was disabled or deleted, or an app that is removed.
+// current is the user's account with only their connections to the
+// current app (none without an app).
+func (s *Service) current(uid string) account {
+	acct, _ := s.load(uid)
+	a, ok := s.App()
+	acct.Conns = slices.DeleteFunc(acct.Conns, func(c Conn) bool { return !ok || c.ClientID != a.ClientID })
+	return acct
+}
+
+// ForProject is the login and current token of the connection the user's
+// agents use in a project: the one chosen there, else the default. Both
+// are empty when that is none, when the connection is broken or gone, and
+// when the user may no longer use Collie. It reads without the user's
+// lock (the file is replaced whole), so Changed may call it.
+func (s *Service) ForProject(uid, projectID string) (login, token string) {
+	if !s.active(uid) {
+		return "", ""
+	}
+	acct := s.current(uid)
+	id, chosen := acct.Projects[projectID]
+	if !chosen {
+		id = acct.Default
+	}
+	if i := acct.find(id); i >= 0 {
+		if c := acct.Conns[i]; c.Broken == "" && c.AccessToken != "" {
+			return c.Login, c.AccessToken
+		}
+	}
+	return "", ""
+}
+
+// Tokens lists all of the user's current tokens (to keep them out of
+// messages others may see).
+func (s *Service) Tokens(uid string) []string {
+	acct, _ := s.load(uid)
+	var out []string
+	for _, c := range acct.Conns {
+		if c.AccessToken != "" {
+			out = append(out, c.AccessToken)
+		}
+	}
+	return out
+}
+
+// CheckChoice tells whether id is a choice the user can make for a
+// project: one of their connections, None, or "" (the default).
+func (s *Service) CheckChoice(uid, id string) error {
+	if id == "" || id == None || s.current(uid).find(id) >= 0 {
+		return nil
+	}
+	return ErrUnknownConn
+}
+
+// SetProject chooses the connection the user's agents use in a project:
+// id, None, or "" for the default.
+func (s *Service) SetProject(uid, projectID, id string) error {
+	if projectID == "" {
+		return errors.New("no project")
+	}
+	return s.edit(uid, func(acct *account) error {
+		if err := s.checkIn(*acct, id); err != nil {
+			return err
+		}
+		if id == "" {
+			delete(acct.Projects, projectID)
+			return nil
+		}
+		if acct.Projects == nil {
+			acct.Projects = map[string]string{}
+		}
+		acct.Projects[projectID] = id
+		return nil
+	})
+}
+
+// SetDefault chooses the connection of projects without a choice: id, or
+// None (or "").
+func (s *Service) SetDefault(uid, id string) error {
+	return s.edit(uid, func(acct *account) error {
+		if err := s.checkIn(*acct, id); err != nil {
+			return err
+		}
+		if id == None {
+			id = ""
+		}
+		acct.Default = id
+		return nil
+	})
+}
+
+// checkIn is CheckChoice on an account just loaded.
+func (s *Service) checkIn(acct account, id string) error {
+	if id == "" || id == None {
+		return nil
+	}
+	a, ok := s.App()
+	if i := acct.find(id); i >= 0 && ok && acct.Conns[i].ClientID == a.ClientID {
+		return nil
+	}
+	return ErrUnknownConn
+}
+
+// Rename names a connection ("" goes back to its login).
+func (s *Service) Rename(uid, id, label string) error {
+	label = strings.TrimSpace(label)
+	if utf8.RuneCountInString(label) > 60 || strings.ContainsFunc(label, unicode.IsControl) {
+		return errors.New("a connection's name is one line of up to 60 characters")
+	}
+	return s.edit(uid, func(acct *account) error {
+		i := acct.find(id)
+		if i < 0 {
+			return ErrUnknownConn
+		}
+		if label == acct.Conns[i].Login {
+			label = ""
+		}
+		acct.Conns[i].Label = label
+		return nil
+	})
+}
+
+// Disconnect ends one of a user's connections, on GitHub too (revoked
+// reports whether GitHub confirmed it). Projects that chose it get no
+// GitHub connection until the user chooses another, rather than another
+// account's: if it was the default, there is none.
+func (s *Service) Disconnect(ctx context.Context, uid, id string) (revoked bool, err error) {
+	err = s.edit(uid, func(acct *account) error {
+		i := acct.find(id)
+		if i < 0 {
+			return ErrUnknownConn
+		}
+		if a, ok := s.App(); ok && acct.Conns[i].ClientID == a.ClientID && acct.Conns[i].Broken == "" {
+			c := acct.Conns[i]
+			if c.Expires != 0 && s.cfg.Now().Unix() > c.Expires-60 && c.RefreshToken != "" {
+				_ = s.refresh(ctx, uid, a, acct, i) // an expired token can't revoke
+			}
+			revoked = acct.Conns[i].AccessToken != "" && s.revoke(ctx, a, acct.Conns[i].AccessToken)
+		}
+		acct.Conns = slices.Delete(acct.Conns, i, i+1)
+		if acct.Default == id {
+			acct.Default = ""
+		}
+		for p, x := range acct.Projects {
+			if x == id {
+				acct.Projects[p] = None
+			}
+		}
+		return nil
+	})
+	return revoked, err
+}
+
+// Revoke ends all of a user's connections at once (their tokens leave
+// their containers) and revokes the tokens at GitHub in the background:
+// for a user who was disabled or deleted, or an app that is removed.
 func (s *Service) Revoke(uid string) {
 	l := s.userLock(uid)
 	l.Lock()
-	defer l.Unlock()
-	c, found := s.load(uid)
+	acct, _ := s.load(uid)
 	a, ok := s.App()
-	s.forget(uid)
-	if found && ok && c.ClientID == a.ClientID && c.AccessToken != "" {
+	if err := os.Remove(s.connPath(uid)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("github: %s: %v", uid, err)
+	}
+	l.Unlock()
+	s.cfg.Changed(uid)
+	var tokens []string
+	for _, c := range acct.Conns {
+		if ok && c.ClientID == a.ClientID && c.AccessToken != "" {
+			tokens = append(tokens, c.AccessToken)
+		}
+	}
+	if len(tokens) > 0 {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
-			s.revoke(ctx, a, c.AccessToken)
+			for _, t := range tokens {
+				s.revoke(ctx, a, t)
+			}
 		}()
 	}
 }
@@ -521,16 +742,6 @@ func (s *Service) revoke(ctx context.Context, a App, token string) bool {
 		return false
 	}
 	return true
-}
-
-// forget removes a user's connection here (the caller holds their lock).
-func (s *Service) forget(uid string) {
-	if err := s.cfg.Publish(uid, "", ""); err != nil {
-		log.Printf("github: %s: %v", uid, err)
-	}
-	if err := os.Remove(s.connPath(uid)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("github: %s: %v", uid, err)
-	}
 }
 
 // ---- tokens ----
@@ -601,59 +812,73 @@ func (s *Service) token(ctx context.Context, a App, v url.Values) (tokenResponse
 	return t, nil
 }
 
-// refresh renews c's tokens and saves them (the caller holds the user's
-// lock). GitHub refusing the refresh token breaks the connection.
-func (s *Service) refresh(ctx context.Context, uid string, a App, c *Conn) error {
+// refresh renews the tokens of acct's connection i and saves acct (the
+// caller holds the user's lock, and tells Changed). GitHub refusing the
+// refresh token breaks the connection.
+func (s *Service) refresh(ctx context.Context, uid string, a App, acct *account, i int) error {
+	c := &acct.Conns[i]
 	t, err := s.token(ctx, a, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {c.RefreshToken}})
 	var oe *oauthError
 	if errors.As(err, &oe) {
 		log.Printf("github: %s (%s): %v", uid, c.Login, err)
 		c.AccessToken, c.RefreshToken, c.Expires, c.RefreshExpires = "", "", 0, 0
 		c.Broken = ErrDisconnected.Error()
-		_ = s.cfg.Publish(uid, "", "")
-		_ = writeJSON(s.connPath(uid), *c)
+		_ = s.save(uid, *acct)
 		return ErrDisconnected
 	}
 	if err != nil {
 		return err
 	}
 	t.apply(c, s.cfg.Now())
-	return s.save(uid, *c)
+	return s.save(uid, *acct)
 }
 
-// Token is the user's current token, renewed first if it is about to
-// expire.
-func (s *Service) Token(ctx context.Context, uid string) (string, error) {
-	l := s.userLock(uid)
-	l.Lock()
-	defer l.Unlock()
+// Token is the current token of one of the user's connections, renewed
+// first if it is about to expire.
+func (s *Service) Token(ctx context.Context, uid, id string) (string, error) {
 	a, ok := s.App()
 	if !ok {
 		return "", ErrNoApp
 	}
-	c, ok := s.load(uid)
-	if !ok || c.ClientID != a.ClientID {
-		return "", ErrNotLinked
-	}
-	if c.Broken != "" {
-		return "", errors.New(c.Broken)
-	}
 	if !s.active(uid) {
 		return "", ErrNotLinked
 	}
-	if c.Expires != 0 && s.cfg.Now().Add(5*time.Minute).Unix() > c.Expires {
-		if c.RefreshToken == "" {
-			return "", ErrDisconnected
-		}
-		if err := s.refresh(ctx, uid, a, &c); err != nil {
-			return "", err
-		}
+	l := s.userLock(uid)
+	l.Lock()
+	acct, _ := s.load(uid)
+	i := acct.find(id)
+	if i < 0 || acct.Conns[i].ClientID != a.ClientID {
+		l.Unlock()
+		return "", ErrUnknownConn
 	}
-	return c.AccessToken, nil
+	c := acct.Conns[i]
+	if c.Broken != "" {
+		l.Unlock()
+		return "", errors.New(c.Broken)
+	}
+	if c.Expires == 0 || s.cfg.Now().Add(5*time.Minute).Unix() <= c.Expires {
+		l.Unlock()
+		return c.AccessToken, nil
+	}
+	err := ErrDisconnected
+	if c.RefreshToken != "" {
+		err = s.refresh(ctx, uid, a, &acct, i)
+	}
+	l.Unlock()
+	if err != nil {
+		if errors.Is(err, ErrDisconnected) {
+			s.cfg.Changed(uid)
+		}
+		return "", err
+	}
+	s.cfg.Changed(uid)
+	return acct.Conns[i].AccessToken, nil
 }
 
-// RefreshDue renews the tokens that expire within the hour, and hands
-// every user's current one to their agents again.
+// RefreshDue renews the tokens that expire within the hour, and has every
+// user's projects get the token chosen there again (Changed). A
+// connection kept before there could be several is stored in the current
+// form on the way.
 func (s *Service) RefreshDue(ctx context.Context) {
 	a, ok := s.App()
 	for _, uid := range s.connectedUsers() {
@@ -665,28 +890,27 @@ func (s *Service) RefreshDue(ctx context.Context) {
 			l := s.userLock(uid)
 			l.Lock()
 			defer l.Unlock()
-			c, found := s.load(uid)
-			if !found {
-				return
-			}
-			if !ok || c.ClientID != a.ClientID {
-				// From an app that is gone: nothing to hand out.
-				_ = s.cfg.Publish(uid, "", "")
-				return
-			}
-			if c.Broken != "" || c.AccessToken == "" {
-				return
-			}
-			if c.Expires != 0 && s.cfg.Now().Add(refreshMargin).Unix() > c.Expires && c.RefreshToken != "" {
-				if err := s.refresh(ctx, uid, a, &c); err != nil {
-					log.Printf("github: renewing %s's token: %v", uid, err)
+			acct, legacy := s.load(uid)
+			if legacy {
+				if err := s.save(uid, acct); err != nil {
+					log.Printf("github: %s: %v", uid, err)
 				}
+			}
+			if !ok {
 				return
 			}
-			if err := s.cfg.Publish(uid, c.Login, c.AccessToken); err != nil {
-				log.Printf("github: %s: %v", uid, err)
+			for i, c := range acct.Conns {
+				if c.ClientID != a.ClientID || c.Broken != "" || c.AccessToken == "" {
+					continue
+				}
+				if c.Expires != 0 && s.cfg.Now().Add(refreshMargin).Unix() > c.Expires && c.RefreshToken != "" {
+					if err := s.refresh(ctx, uid, a, &acct, i); err != nil {
+						log.Printf("github: renewing %s's token for %s: %v", uid, c.Login, err)
+					}
+				}
 			}
 		}()
+		s.cfg.Changed(uid)
 	}
 }
 
@@ -718,9 +942,9 @@ type Installation struct {
 	Manage  string   `json:"manage,omitempty"`
 }
 
-// Repos lists where the user's token reaches.
-func (s *Service) Repos(ctx context.Context, uid string) ([]Installation, error) {
-	tok, err := s.Token(ctx, uid)
+// Repos lists where one of the user's connections reaches.
+func (s *Service) Repos(ctx context.Context, uid, id string) ([]Installation, error) {
+	tok, err := s.Token(ctx, uid, id)
 	if err != nil {
 		return nil, err
 	}
@@ -768,24 +992,55 @@ func (s *Service) Repos(ctx context.Context, uid string) ([]Installation, error)
 
 // ---- storage ----
 
-func (s *Service) load(uid string) (Conn, bool) {
-	var c Conn
+// load reads the user's account. legacy: the file holds the one
+// connection Collie kept before there could be several, which becomes
+// their first connection and the default (so every project goes on
+// using it).
+func (s *Service) load(uid string) (acct account, legacy bool) {
 	b, err := os.ReadFile(s.connPath(uid))
-	if err != nil || json.Unmarshal(b, &c) != nil || c.Login == "" {
-		return Conn{}, false
+	if err != nil || json.Unmarshal(b, &acct) != nil {
+		return account{}, false
 	}
-	return c, true
+	if len(acct.Conns) == 0 {
+		var c Conn
+		if json.Unmarshal(b, &c) == nil && c.Login != "" && c.ID == "" {
+			c.ID = connID(c.GitHubID)
+			return account{Conns: []Conn{c}, Default: c.ID}, true
+		}
+	}
+	acct.Conns = slices.DeleteFunc(acct.Conns, func(c Conn) bool { return c.ID == "" || c.ID == None || c.Login == "" })
+	return acct, false
 }
 
-// save keeps the connection and hands its token to the user's agents.
-func (s *Service) save(uid string, c Conn) error {
-	if err := writeJSON(s.connPath(uid), c); err != nil {
-		return err
+// save keeps the account (and drops the file once there is nothing in it).
+func (s *Service) save(uid string, acct account) error {
+	if len(acct.Conns) == 0 && acct.Default == "" && len(acct.Projects) == 0 {
+		if err := os.Remove(s.connPath(uid)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
 	}
-	return s.cfg.Publish(uid, c.Login, c.AccessToken)
+	return writeJSON(s.connPath(uid), acct)
 }
 
-// connectedUsers lists the users who have a connection file.
+// edit changes the user's account under their lock, saves it, and tells
+// Changed.
+func (s *Service) edit(uid string, fn func(*account) error) error {
+	l := s.userLock(uid)
+	l.Lock()
+	acct, _ := s.load(uid)
+	err := fn(&acct)
+	if err == nil {
+		err = s.save(uid, acct)
+	}
+	l.Unlock()
+	if err == nil {
+		s.cfg.Changed(uid)
+	}
+	return err
+}
+
+// connectedUsers lists the users who have a connections file.
 func (s *Service) connectedUsers() []string {
 	entries, _ := os.ReadDir(filepath.Dir(s.cfg.UserDir("x")))
 	var out []string
@@ -799,11 +1054,12 @@ func (s *Service) connectedUsers() []string {
 	return out
 }
 
-// Connected counts the users connected to the current app.
+// Connected counts the users with a working connection to the current
+// app.
 func (s *Service) Connected() int {
 	n := 0
 	for _, uid := range s.connectedUsers() {
-		if c, ok := s.current(uid); ok && c.Broken == "" {
+		if slices.ContainsFunc(s.current(uid).Conns, func(c Conn) bool { return c.Broken == "" }) {
 			n++
 		}
 	}

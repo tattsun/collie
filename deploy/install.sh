@@ -9,8 +9,14 @@
 #   mise run install --proxy URL        # on 127.0.0.1:7878 behind your own reverse proxy serving URL
 #   mise run install --serve            # on 127.0.0.1, published on your tailnet with `tailscale serve`
 #   mise run install --funnel           # like --serve, and on the internet with Tailscale Funnel
+#   mise run install --cloudflare URL --cf-access-team-domain TEAM --cf-access-aud TAG
+#                                       # on 127.0.0.1:7878 behind a Cloudflare Tunnel serving URL, which
+#                                       #   Cloudflare Access guards (setup-host.sh --cloudflared runs the tunnel)
 #   … --preview-url URL                 # where previews of the agents' servers open: :PORT, or https://*.preview.example.com
 #   … --preview-ports N                 # how many previews a browser can have open at once (default 4)
+#   … --cf-access-team-domain TEAM --cf-access-aud TAG
+#                                       # with --proxy too: refuse requests without a valid
+#                                       #   Cloudflare Access token for that Access application
 #
 # (or ./deploy/install.sh with the same options)
 # Env overrides: PREFIX (default ~/.local/bin), COLLIE_PORT (7878), COLLIE_ROOT, COLLIE_DATA
@@ -27,6 +33,9 @@ serve=0
 funnel=0
 domain=""
 proxy=""
+cloudflare=""
+cf_team=""
+cf_aud=""
 preview_url=""
 preview_ports=4
 while [[ $# -gt 0 ]]; do
@@ -35,14 +44,17 @@ while [[ $# -gt 0 ]]; do
     --funnel) serve=1; funnel=1; shift ;;
     --domain) domain="${2:?--domain needs a name, e.g. collie.example.com}"; shift 2 ;;
     --proxy) proxy="${2:?--proxy needs the URL users open, e.g. https://collie.example.com}"; shift 2 ;;
+    --cloudflare) cloudflare="${2:?--cloudflare needs the URL users open, e.g. https://collie.example.com}"; shift 2 ;;
+    --cf-access-team-domain) cf_team="${2:?--cf-access-team-domain needs your team domain, e.g. myteam.cloudflareaccess.com}"; shift 2 ;;
+    --cf-access-aud) cf_aud="${2:?--cf-access-aud needs the AUD tag of the Access application}"; shift 2 ;;
     --preview-url) preview_url="${2:?--preview-url needs :PORT or a URL, e.g. https://*.preview.example.com}"; shift 2 ;;
     --preview-ports) preview_ports="${2:?--preview-ports needs a number}"; shift 2 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
-if (( serve + (${#domain} > 0) + (${#proxy} > 0) > 1 )); then
-  echo "choose one of --serve / --funnel, --domain and --proxy" >&2
+if (( serve + (${#domain} > 0) + (${#proxy} > 0) + (${#cloudflare} > 0) > 1 )); then
+  echo "choose one of --serve / --funnel, --domain, --proxy and --cloudflare" >&2
   exit 2
 fi
 if ! [[ "$preview_ports" =~ ^[0-9]+$ ]] || (( preview_ports < 1 || preview_ports > 16 )); then
@@ -52,6 +64,37 @@ fi
 if [[ -n "$proxy" && "$proxy" != https://* ]]; then
   echo "--proxy: the URL must start with https:// (passkeys need HTTPS)" >&2
   exit 2
+fi
+if [[ -n "$cloudflare" ]]; then
+  if [[ "$cloudflare" != https://* ]]; then
+    echo "--cloudflare: the URL must start with https://" >&2
+    exit 2
+  fi
+  if [[ -z "$cf_team" || -z "$cf_aud" ]]; then
+    echo "--cloudflare: give the Access application with --cf-access-team-domain and --cf-access-aud (docs/cloudflare.md)" >&2
+    exit 2
+  fi
+  # Each preview needs a host name of its own: a tunnel can't tell ports apart.
+  case "$preview_url" in
+    ""|off|https://\*.*) ;;
+    *) echo "--preview-url: behind Cloudflare Tunnel, previews need names of their own, e.g. https://*.preview.example.com (docs/cloudflare.md)" >&2
+       exit 2 ;;
+  esac
+fi
+if [[ -n "$cf_team$cf_aud" ]]; then
+  if [[ -z "$cf_team" || -z "$cf_aud" ]]; then
+    echo "give both --cf-access-team-domain and --cf-access-aud" >&2
+    exit 2
+  fi
+  # (Collie then listens on loopback, where Cloudflare's tunnel reaches it.)
+  if [[ -z "$cloudflare$proxy" ]]; then
+    echo "--cf-access-*: go with --cloudflare or --proxy" >&2
+    exit 2
+  fi
+  if ! [[ "$cf_team" =~ ^(https://)?[A-Za-z0-9.-]+/?$ && "$cf_aud" =~ ^[A-Za-z0-9_-]+(,[A-Za-z0-9_-]+)*$ ]]; then
+    echo "--cf-access-team-domain / --cf-access-aud: give the team domain (myteam.cloudflareaccess.com) and the AUD tag as Cloudflare shows them" >&2
+    exit 2
+  fi
 fi
 
 case "$os" in
@@ -118,7 +161,7 @@ else
 fi
 
 addr=":$port"
-[[ $serve == 1 || -n "$proxy" ]] && addr="127.0.0.1:$port"
+[[ $serve == 1 || -n "$proxy" || -n "$cloudflare" ]] && addr="127.0.0.1:$port"
 # Previews of the agents' servers are served on the next ports, each an
 # origin of its own (docs/setup.md). Over Tailscale they get ports 8443 and
 # up of the machine's name; Funnel allows only 8443 and 10000 next to 443.
@@ -150,6 +193,8 @@ data=()
 listen=("--addr" "$addr")
 [[ -n "$domain" ]] && listen=("--domain" "$domain")      # :443 (and :80 for the redirect)
 [[ -n "$proxy" ]] && listen+=("--public-url" "$proxy")
+[[ -n "$cloudflare" ]] && listen+=("--public-url" "$cloudflare")
+[[ -n "$cf_team" ]] && listen+=("--cf-access-team-domain" "$cf_team" "--cf-access-aud" "$cf_aud")
 [[ -n "$preview_url" ]] && listen+=("--preview-url" "$preview_url")
 listen+=("--preview-ports" "$preview_ports")
 # (${data[@]+…}: bash 3.2 calls an empty array unbound)
@@ -321,6 +366,15 @@ elif [[ -n "$domain" ]]; then
   echo "The certificate is fetched on the first visit: $domain must already"
   echo "point at this server, and ports 443 and 80 must be open to the internet"
   echo "(and 8443-$((8443 + preview_ports - 1)), for previews of the agents' servers)."
+elif [[ -n "$cloudflare" ]]; then
+  url="${cloudflare%/}"
+  echo "Your tunnel's public hostname must lead to http://127.0.0.1:$port"
+  echo "(Cloudflare One → Networks → Connectors → Cloudflare Tunnels; docs/cloudflare.md)."
+  case "$preview_url" in
+    https://*) echo "Previews: the hostname ${preview_url#https://} must lead to http://127.0.0.1:$pport." ;;
+    off) ;;
+    *) echo "To open the agents' dev servers from a session (Ports), see docs/cloudflare.md#previews." ;;
+  esac
 elif [[ -n "$proxy" ]]; then
   url="${proxy%/}"
   echo "Point your reverse proxy at http://127.0.0.1:$port (see docs/setup.md)."

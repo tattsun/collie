@@ -28,6 +28,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/cfaccess"
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
@@ -71,6 +72,9 @@ type Options struct {
 	// OwnPorts are Collie's own listening ports, never opened as a
 	// host-run session's server.
 	OwnPorts []int
+	// Access, when set, refuses every request (previews too) without a
+	// valid Cloudflare Access token (see access.go).
+	Access *cfaccess.Verifier
 }
 
 type Server struct {
@@ -307,6 +311,11 @@ var publicAPI = map[string]bool{
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	r, done, ok := s.throughAccess(w, r)
+	if !ok {
+		return
+	}
+	defer done()
 	if s.opt.NoAuth && !direct(r) {
 		// Without sign-in, whoever reaches Collie controls the server: serve
 		// only this machine's own browser, never a proxy, another host or a
@@ -994,6 +1003,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 func httpError(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
+	// (A cache in front, such as Cloudflare's, keeps no answer of Collie's
+	// API for anyone else.)
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": msg})
 }

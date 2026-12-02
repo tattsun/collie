@@ -2,6 +2,7 @@ import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
 import type { AgentUsage, Caps, GroupInfo, Item, ModeInfo, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, UpdateStatus, UserInfo } from './types'
+import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 
 // ---------------------------------------------------------------- state
 
@@ -387,7 +388,11 @@ export function connect() {
     retryTimer = window.setTimeout(async () => {
       if (retry > 2) {
         // Maybe the cookie expired: check before hammering the socket.
-        const r = await fetch('/api/state', { credentials: 'same-origin' }).catch(() => null)
+        const r = await fetch('/api/state', { credentials: 'same-origin', redirect: 'manual', headers: { [XHR]: 'XMLHttpRequest' } }).catch(() => null)
+        // Or the sign-in of a proxy in front of Collie (Cloudflare Access)
+        // did: it answers with a redirect to its login page, or a 401 of
+        // its own. Reloading lets it ask.
+        if (r && (r.type === 'opaqueredirect' || frontDoorExpired(r.status, r.headers.get('Content-Type'))) && signInAtFrontDoor()) return
         if (r && r.status === 401) {
           authed.value = false
           return

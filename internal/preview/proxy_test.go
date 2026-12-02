@@ -434,3 +434,36 @@ func TestMintSlotAtOnce(t *testing.T) {
 		t.Errorf("slots %v", slots)
 	}
 }
+
+// A cache in front of Collie (Cloudflare's) must keep no preview's answer
+// for others: it would hand it out without a preview cookie.
+func TestPrivateCache(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                                       "private",
+		"public, max-age=31536000, immutable":    "private, max-age=31536000, immutable",
+		"max-age=31536000,immutable":             "private, max-age=31536000, immutable",
+		"no-cache":                               "private, no-cache",
+		"no-store":                               "private, no-store",
+		"public, s-maxage=600, proxy-revalidate": "private",
+		"private, max-age=60":                    "private, max-age=60",
+	} {
+		h := http.Header{}
+		if in != "" {
+			h.Set("Cache-Control", in)
+		}
+		privateCache(h)
+		if got := h.Get("Cache-Control"); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	h := http.Header{}
+	for _, k := range []string{"CDN-Cache-Control", "Cloudflare-CDN-Cache-Control", "Surrogate-Control"} {
+		h.Set(k, "max-age=86400")
+	}
+	cleanResponse(h, "https://x.preview.example.com", 3000, nil)
+	for k := range h {
+		if strings.Contains(strings.ToLower(k), "cdn") || k == "Surrogate-Control" {
+			t.Errorf("%s passed on", k)
+		}
+	}
+}

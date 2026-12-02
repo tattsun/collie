@@ -813,6 +813,8 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, g *grant, t Targ
 			if shared {
 				// Nothing of one target's may be kept to show for the next.
 				resp.Header.Set("Cache-Control", "no-store")
+			} else {
+				privateCache(resp.Header)
 			}
 			return nil
 		},
@@ -824,7 +826,7 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, g *grant, t Targ
 		},
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
-	tw := &trackWriter{ResponseWriter: w}
+	tw := &trackWriter{ResponseWriter: w, ws: strings.EqualFold(r.Header.Get("Upgrade"), "websocket")}
 	tw.hijacked = func(c net.Conn) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -842,6 +844,7 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, g *grant, t Targ
 type trackWriter struct {
 	http.ResponseWriter
 	hijacked func(net.Conn)
+	ws       bool // a WebSocket: kept alive (see keepalive)
 }
 
 func (t *trackWriter) WriteHeader(code int) {
@@ -853,10 +856,14 @@ func (t *trackWriter) WriteHeader(code int) {
 
 func (t *trackWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	c, brw, err := http.NewResponseController(t.ResponseWriter).Hijack()
-	if err == nil {
-		t.hijacked(c)
+	if err != nil {
+		return c, brw, err
 	}
-	return c, brw, err
+	t.hijacked(c)
+	if t.ws {
+		return newKeepalive(c), brw, nil
+	}
+	return c, brw, nil
 }
 
 func (t *trackWriter) Flush() { _ = http.NewResponseController(t.ResponseWriter).Flush() }
@@ -947,7 +954,30 @@ func filterCookies(h http.Header) {
 // later.
 var dropResponse = []string{"Clear-Site-Data", "Strict-Transport-Security", "Alt-Svc", "Public-Key-Pins",
 	"Public-Key-Pins-Report-Only", "Service-Worker-Allowed",
-	"Report-To", "Reporting-Endpoints", "NEL", "Content-Security-Policy-Report-Only"}
+	"Report-To", "Reporting-Endpoints", "NEL", "Content-Security-Policy-Report-Only",
+	// Caching instructions for a CDN in front (see privateCache).
+	"CDN-Cache-Control", "Cloudflare-CDN-Cache-Control", "Surrogate-Control", "Cache-Tag"}
+
+// privateCache keeps a preview's answers out of shared caches, such as
+// Cloudflare's in front of Collie: there the next one to ask for the same
+// URL would get them without a preview cookie of their own. (Cloudflare
+// caches scripts, styles and images by default, unless told they are
+// private.) The browser's own cache keeps working as the server said.
+func privateCache(h http.Header) {
+	var keep []string
+	for _, v := range h.Values("Cache-Control") {
+		for _, d := range strings.Split(v, ",") {
+			d = strings.TrimSpace(d)
+			name, _, _ := strings.Cut(strings.ToLower(d), "=")
+			switch name {
+			case "", "public", "private", "s-maxage", "proxy-revalidate":
+				continue
+			}
+			keep = append(keep, d)
+		}
+	}
+	h.Set("Cache-Control", strings.Join(append([]string{"private"}, keep...), ", "))
+}
 
 func cleanResponse(h http.Header, origin string, port int, allow []string) {
 	for _, k := range dropResponse {

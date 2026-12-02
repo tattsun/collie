@@ -635,7 +635,7 @@ func TestPreviewOriginPerContainer(t *testing.T) {
 		t.Fatalf("open on its own origin: %d %v", w.Code, w.Header())
 	}
 	w = f.onPreview("GET", "/", cookie(preview.CookieName(0), c), at(own), header("Origin", "https://"+own))
-	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "public, max-age=31536000" {
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "private, max-age=31536000" {
 		t.Errorf("preview on its own origin: %d %v", w.Code, w.Header())
 	}
 	// The cookie is only good on its own origin, and other names are no

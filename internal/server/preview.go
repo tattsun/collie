@@ -36,7 +36,7 @@ func (s *Server) previewRoutes() {
 
 // PreviewHandler serves one slot's preview port (the first for names of
 // their own).
-func (s *Server) PreviewHandler(slot int) http.Handler { return s.pv.Slot(slot) }
+func (s *Server) PreviewHandler(slot int) http.Handler { return s.accessGate(s.pv.Slot(slot)) }
 
 func (s *Server) previewEnabled() bool {
 	return s.opt.PreviewURL != "off" && (s.opt.PreviewURL != "" || len(s.opt.PreviewPorts) > 0)

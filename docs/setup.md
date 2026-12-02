@@ -11,7 +11,8 @@ First decide how people will reach it:
 | | People open | You need |
 |---|---|---|
 | **Your own domain** | `https://collie.example.com` from anywhere | A domain name and a server with ports 80 and 443 open to the internet. Collie gets its certificate from Let's Encrypt by itself |
-| **Your reverse proxy** | Whatever your Caddy, nginx or Cloudflare Tunnel serves | A proxy on the same machine that already serves HTTPS |
+| **Your reverse proxy** | Whatever your Caddy or nginx serves | A proxy on the same machine that already serves HTTPS |
+| **Cloudflare Tunnel** | `https://collie.example.com` from anywhere, with Cloudflare Access in front | A domain on Cloudflare. No ports open on the server ([Behind Cloudflare Tunnel and Access](cloudflare.md)) |
 | **Tailscale** | `https://<machine>.<tailnet>.ts.net` on your tailnet, and with Funnel from anywhere | Tailscale on the server and on every device (without Funnel) |
 
 Choose before you create the first passkey. Passkeys work only on the address they were created on (see [Moving to another address](#moving-to-another-address)).
@@ -59,6 +60,7 @@ mise run install --domain collie.example.com     # or one of the lines below
 | `--proxy https://collie.example.com` | Behind your reverse proxy, at that address |
 | `--serve` | Tailscale, tailnet only |
 | `--funnel` | Tailscale, tailnet and the internet |
+| `--cloudflare https://collie.example.com …` | Behind Cloudflare Tunnel and Access ([how](cloudflare.md)) |
 
 This builds Collie and the agent container image, then registers a systemd user service. The image's base (Ubuntu packages, Podman, mise) is downloaded ready-made from GHCR when one is published for your checkout, and built on the server otherwise. The first time takes a few minutes either way.
 
@@ -92,7 +94,7 @@ location / {
 }
 ```
 
-For Cloudflare Tunnel, point the public hostname at `http://localhost:7878`.
+For Cloudflare Tunnel, with Cloudflare Access in front, follow [Behind Cloudflare Tunnel and Access](cloudflare.md).
 
 ### Tailscale Funnel
 
@@ -120,6 +122,7 @@ Previews are served on origins of their own, so a page an agent wrote can't read
 | **Your own domain** | `https://collie.example.com:8443` to `:8446` | Open ports 8443–8446 too. `setup-host.sh --public` opens them in ufw or firewalld; open them in your cloud provider's firewall yourself |
 | **Your reverse proxy** | Other ports of its address | Serve `http://127.0.0.1:7879` to `:7882` on as many ports in a row, WebSockets included, and add `--preview-url :8443` (the first of them) to the installer's options |
 | **Tailscale** | `https://<machine>.<tailnet>.ts.net:8443` to `:8446` | Nothing: `--serve` and `--funnel` set them up. Funnel allows only ports 8443 and 10000 next to 443, so there you get 2 |
+| **Cloudflare Tunnel** | Not on ports: a tunnel can't tell them apart | Names per project, below ([on Cloudflare](cloudflare.md#previews)) |
 | Trying it out | `http://<server>:7879` to `:7882` | Nothing |
 
 Ports are the default because they work the same on your own domain, over Tailscale and on a LAN, with the certificate Collie already has and nothing to add to DNS. Tailscale's certificates cover only the machine's own name, so there ports are the only option. But a port doesn't separate cookies, and each port is reused:

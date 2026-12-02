@@ -48,6 +48,7 @@ Open the URL it prints, which includes a sign-in token. If Podman isn't installe
 ## Learn more
 
 - **[Setup](docs/setup.md)**: running it on a server (your own domain, a reverse proxy or Tailscale), becoming the first admin, updating
+- **[Behind Cloudflare Tunnel and Access](docs/cloudflare.md)**: publish Collie without opening any ports, with Cloudflare Access in front (an organization's server, say)
 - **[How it works](docs/how-it-works.md)**: projects and sessions, isolation, users and groups, skills & MCP, Home
 - **[Security](docs/security.md)**: signing in from the internet, what is isolated from what, and what isn't
 - **[Releasing](docs/releasing.md)**: publishing a signed release (maintainers)

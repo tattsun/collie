@@ -11,7 +11,8 @@ Linux サーバで、Collie を専用ユーザーの常駐サービスとして 
 | | 開くアドレス | 必要なもの |
 |---|---|---|
 | **独自ドメイン** | `https://collie.example.com`（どこからでも） | ドメインと、80・443 番ポートをインターネットに開けたサーバ。証明書は Collie が Let's Encrypt から自分で取ります |
-| **手持ちのリバースプロキシ** | Caddy・nginx・Cloudflare Tunnel などで公開しているアドレス | 同じマシン上で、すでに HTTPS を出しているプロキシ |
+| **手持ちのリバースプロキシ** | Caddy・nginx などで公開しているアドレス | 同じマシン上で、すでに HTTPS を出しているプロキシ |
+| **Cloudflare Tunnel** | `https://collie.example.com`（どこからでも。手前に Cloudflare Access） | Cloudflare で管理しているドメイン。サーバのポートは開けません（[Cloudflare Tunnel と Access](cloudflare.ja.md)） |
 | **Tailscale** | tailnet 内なら `https://<マシン名>.<tailnet>.ts.net`。Funnel を使えばどこからでも | サーバと、使うすべての端末に Tailscale（Funnel なしの場合） |
 
 最初のパスキーを作る前に決めてください。パスキーは作ったときのアドレスでしか使えません（[別のアドレスに移す](#別のアドレスに移す)）。
@@ -59,6 +60,7 @@ mise run install --domain collie.example.com     # または下の表のどれ�
 | `--proxy https://collie.example.com` | 手持ちのリバースプロキシの後ろ（そのアドレスで公開） |
 | `--serve` | Tailscale、tailnet 内だけ |
 | `--funnel` | Tailscale、tailnet とインターネット |
+| `--cloudflare https://collie.example.com …` | Cloudflare Tunnel と Access の後ろ（[手順](cloudflare.ja.md)） |
 
 Collie とエージェント用のコンテナイメージをビルドし、systemd ユーザーサービスとして登録します。イメージの土台（Ubuntu のパッケージ・Podman・mise）は、手元のソースに対応するものが GHCR に公開されていればそれをダウンロードし、なければサーバでビルドします。どちらの場合も初回は数分かかります。
 
@@ -92,7 +94,7 @@ location / {
 }
 ```
 
-Cloudflare Tunnel なら、公開するホスト名の転送先を `http://localhost:7878` にします。
+Cloudflare Tunnel は、手前に Cloudflare Access を置く専用の手順があります: [Cloudflare Tunnel と Access](cloudflare.ja.md)。
 
 ### Tailscale Funnel
 
@@ -120,6 +122,7 @@ Cloudflare Tunnel なら、公開するホスト名の転送先を `http://local
 | **独自ドメイン** | `https://collie.example.com:8443`〜`:8446` | 8443〜8446 番ポートも開けます。`setup-host.sh --public` が ufw・firewalld では開けます。クラウドのファイアウォールは自分で開けてください |
 | **手持ちのリバースプロキシ** | そのアドレスの別ポート | `http://127.0.0.1:7879`〜`:7882` を同じ数の連続したポートで（WebSocket も含めて）公開し、インストーラのオプションに `--preview-url :8443`（その最初のポート）を足します |
 | **Tailscale** | `https://<マシン名>.<tailnet>.ts.net:8443`〜`:8446` | 不要（`--serve`・`--funnel` が設定します）。Funnel で使えるのは 443 番のほか 8443 番と 10000 番だけなので、Funnel では 2 つです |
+| **Cloudflare Tunnel** | ポートでは使えません（トンネルはポートを区別できません） | 下のプロジェクトごとの名前を使います（[Cloudflare での設定](cloudflare.ja.md#プレビュー)） |
 | 試しに動かす | `http://<サーバ>:7879`〜`:7882` | 不要 |
 
 既定を別ポートにしているのは、独自ドメインでも Tailscale でも LAN でも同じように動き、Collie がすでに持っている証明書がそのまま使えて、DNS に何も足さなくてよいからです。Tailscale の証明書はマシン自身の名前にしか出ないので、Tailscale では別ポートしか選べません。ただし、ポートでは Cookie が分かれず、各ポートは使い回されます:

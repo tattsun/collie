@@ -2,6 +2,7 @@ import { signal } from '@preact/signals'
 import { Fragment } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api'
+import { XHR, frontDoorExpired, uploadError } from '../frontdoor'
 import { authed, back, go, route, toast, toastError } from '../store'
 import { t, ts } from '../i18n'
 import { ago, cls, copyText, isTouch } from '../util'
@@ -70,19 +71,23 @@ function put(url: string, file: File, onProgress: (n: number) => void, setAbort:
     const x = new XMLHttpRequest()
     x.open('PUT', url)
     x.setRequestHeader('Content-Type', 'application/octet-stream')
+    x.setRequestHeader(XHR, 'XMLHttpRequest')
     x.upload.onprogress = (e) => onProgress(e.loaded)
     x.onload = () => {
       if (x.status >= 200 && x.status < 300) return resolve()
-      if (x.status === 401) authed.value = false
+      if (x.status === 401 && !frontDoorExpired(x.status, x.getResponseHeader('Content-Type'))) authed.value = false
       let data: { error?: string; code?: string } = {}
       try {
         data = JSON.parse(x.responseText)
       } catch {
         /* not JSON */
       }
-      reject(new UploadError(data.error || x.statusText || t('Upload failed'), x.status, data.code))
+      const why = data.error || uploadError(x.status, x.getResponseHeader('Content-Type')) || x.statusText || t('Upload failed')
+      reject(new UploadError(why, x.status, data.code))
     }
-    x.onerror = () => reject(new UploadError(t('Upload failed'), 0))
+    // (A proxy that refuses a large file may cut the connection instead
+    // of answering.)
+    x.onerror = () => reject(new UploadError(file.size > 100e6 ? uploadError(413, null) : t('Upload failed'), 0))
     x.onabort = () => reject(new UploadError('aborted', 0, 'aborted'))
     setAbort(() => x.abort())
     x.send(file)

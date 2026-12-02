@@ -215,7 +215,7 @@ func (s *Server) securityFor(u auth.User) securityAlerts {
 				RequestedBy: x.RequestedBy, RequestedByName: s.userName(x.RequestedBy), CreatedAt: x.CreatedAt, ExpiresAt: x.ExpiresAt})
 		}
 		sort.Slice(out.Recoveries, func(i, j int) bool { return out.Recoveries[i].CreatedAt < out.Recoveries[j].CreatedAt })
-		if fw := s.firewall.state(); fw.Checked {
+		if fw := s.firewall.Load().state(); fw.Checked {
 			out.Firewall = &fw
 		}
 	}

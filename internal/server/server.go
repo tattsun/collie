@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -109,7 +110,7 @@ type Server struct {
 	// cmTimer: a claudeMissing refresh is due (see claudeMissingSoon).
 	cmMu     sync.Mutex
 	cmTimer  *time.Timer
-	firewall *firewallCheck // nil: not checked (see firewall.go)
+	firewall atomic.Pointer[firewallCheck] // nil: not checked (see firewall.go)
 }
 
 func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options) *Server {

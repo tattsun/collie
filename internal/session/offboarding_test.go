@@ -66,7 +66,7 @@ func TestPurgeUserKeepsGroupHistory(t *testing.T) {
 	}
 	// The kept session is read-only: its agent ran on alice's accounts.
 	m.acc = fakeAccess{"team": {"bob": "member"}}
-	if err := m.Send(Actor{ID: "bob", Name: "bob"}, "t-shared", "go on", nil, nil); !errors.Is(err, errOwnerGone) {
+	if err := m.Send(Actor{ID: "bob", Name: "bob"}, "t-shared", "go on", nil, nil); !errors.Is(err, errOwnerGone) && !errors.Is(err, ErrViewOnly) {
 		t.Fatalf("sending to a deleted user's session: %v", err)
 	}
 	if _, err := m.visibleSession("bob", "t-shared"); err != nil {

@@ -51,7 +51,7 @@ mise run build
 - **[Cloudflare Tunnel と Access](docs/cloudflare.ja.md)**: ポートを開けずに、Cloudflare Access を手前に置いて公開する（会社のサーバなど）
 - **[しくみ](docs/how-it-works.ja.md)**: プロジェクトとセッション、隔離、ユーザーとグループ、skill・MCP、Home
 - **[セキュリティ](docs/security.ja.md)**: インターネットからのログイン、何から何が隔離されているか、されていないか
-- **[チームで運用する](docs/operations.ja.md)**: バックアップ、ディスクの空き
+- **[チームで運用する](docs/operations.ja.md)**: バックアップ、ディスクの空き、メモリ、監視
 - **[リリースの作り方](docs/releasing.ja.md)**: 署名付きリリースを出す（メンテナ向け）
 - `collie --help`: フラグと管理用コマンド
 

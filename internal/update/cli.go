@@ -9,10 +9,16 @@ import (
 )
 
 // Main implements `collie update`: show the running and the latest
-// version. (`collie update apply` is the internal apply step.)
+// version, or with --rollback go back to the version before the last
+// update. (`collie update apply` is the internal apply step.)
 func Main(args []string, current, defaultRepo, defaultData string) int {
 	if len(args) > 0 && args[0] == "apply" {
 		return runApply(args[1:])
+	}
+	for _, a := range args {
+		if a == "--rollback" || a == "-rollback" {
+			return runRollback(args, current, defaultData)
+		}
 	}
 	fs := flag.NewFlagSet("update", flag.ExitOnError)
 	data := fs.String("data", defaultData, "data directory")

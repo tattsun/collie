@@ -145,6 +145,10 @@ const containerCreateTimeout = 20 * time.Minute
 
 var slowStartAfter = 15 * time.Second // a variable for tests
 
+// OOMScoreAdj is the containers' oom_score_adj: the kernel's OOM killer
+// picks their processes first.
+const OOMScoreAdj = 500
+
 // Where a container sees Collie's socket directory and binary.
 const (
 	CollieRunDir  = "/run/collie"
@@ -447,6 +451,10 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 	if pids > 0 {
 		args = append(args, "--pids-limit", strconv.Itoa(pids))
 	}
+	// When the server (or the cap on Collie's user, see setup-host.sh) runs
+	// out of memory, the kernel ends a container's processes before Collie
+	// itself, sshd or tailscaled. (Rootless Podman can only raise it.)
+	args = append(args, "--oom-score-adj", strconv.Itoa(OOMScoreAdj))
 	if tag := m.imageTag(sp); tag != m.tag {
 		// A custom image runs like the standard one: as the server user
 		// (keep-id alone would honor the image's USER) and Collie's command.

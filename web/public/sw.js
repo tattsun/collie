@@ -36,6 +36,14 @@ const SYSTEM = {
     'state.save_failed': 'Collie can’t save its data. Check the server’s disk.',
     'state.restored': 'Collie started from the previous version of its data. Check that nothing is missing.',
     'auth.restored': 'Collie started from the previous version of its users and passkeys.',
+    'collie.crashed': 'Collie stopped unexpectedly and has started again.',
+    'collie.unclean_reboot': 'The server restarted without stopping Collie first.',
+    'image.build_failed': 'Building an agent image failed.',
+    'update.failed': 'An update of Collie failed.',
+    'update.rolled_back': 'An update of Collie failed and it went back to the previous version.',
+    'container.oom': 'A container ran out of memory and a process in it was killed.',
+    'health.failed': 'A health check of the server fails.',
+    'update.scheduled': 'Collie restarts for an update in {n} min. Running agents and terminals stop then.',
     _: 'Something on the server needs an admin. Open Collie to see what.',
   },
   ja: {
@@ -44,14 +52,36 @@ const SYSTEM = {
     'state.save_failed': 'Collie のデータを保存できません。サーバのディスクを確認してください。',
     'state.restored': 'Collie のデータをひとつ前の版から読み込んで起動しました。抜けがないか確認してください。',
     'auth.restored': 'ユーザーとパスキーのデータをひとつ前の版から読み込んで起動しました。',
+    'collie.crashed': 'Collie が予期せず止まり、起動し直しました。',
+    'collie.unclean_reboot': 'Collie を止めないままサーバが再起動しました。',
+    'image.build_failed': 'エージェント用イメージの作成に失敗しました。',
+    'update.failed': 'Collie のアップデートに失敗しました。',
+    'update.rolled_back': 'Collie のアップデートに失敗し、前のバージョンに戻しました。',
+    'container.oom': 'コンテナでメモリが足りなくなり、プロセスが強制終了されました。',
+    'health.failed': 'サーバのヘルスチェックが失敗しています。',
+    'update.scheduled': '{n} 分後に、アップデートのため Collie が再起動します。そのとき動いているエージェントとターミナルは止まります。',
     _: 'サーバで管理者の対応が必要なことがあります。Collie を開いて確認してください。',
   },
 }
 
-// The server sends only {sid, project, title, status, lang} (and for the
-// server's own news {status: "system", kind, n}): never what was said in
-// the session (for aws-signin, the title is the account's name). Every
-// push shows a notification (browsers require it).
+// What a push about one of the user's schedules says (status "schedule"),
+// by its kind. The title is the schedule's.
+const SCHEDULE = {
+  en: {
+    failed: 'Scheduled run couldn’t start',
+    paused: 'Schedule paused after failing several times in a row',
+  },
+  ja: {
+    failed: '定期実行を開始できませんでした',
+    paused: '続けて失敗したため、定期実行を一時停止しました',
+  },
+}
+
+// The server sends only {sid, project, title, status, lang} (for the
+// server's own news {status: "system", kind, n}, for a schedule {status:
+// "schedule", kind, schedule, title}): never what was said in a session
+// or a schedule's instructions (for aws-signin, the title is the
+// account's name). Every push shows a notification (browsers require it).
 self.addEventListener('push', (e) => {
   let d = {}
   try {
@@ -70,6 +100,21 @@ self.addEventListener('push', (e) => {
         renotify: true,
         icon: '/icon-192.png',
         data: { url: kind.startsWith('disk.') ? '/#/admin/storage' : '/' },
+      }),
+    )
+    return
+  }
+  if (d.status === 'schedule') {
+    const st = SCHEDULE[d.lang] || SCHEDULE.en
+    const kind = d.kind === 'paused' ? 'paused' : 'failed'
+    const id = /^[0-9a-f]{1,64}$/.test(String(d.schedule || '')) ? d.schedule : ''
+    e.waitUntil(
+      self.registration.showNotification(d.title || 'Collie', {
+        body: st[kind],
+        tag: 'collie-schedule-' + id,
+        renotify: true,
+        icon: '/icon-192.png',
+        data: { url: id ? `/#/schedules/${id}` : '/#/schedules' },
       }),
     )
     return

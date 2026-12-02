@@ -169,6 +169,9 @@ type Settings struct {
 	// ArchiveDays: archived sessions are deleted this many days after
 	// their last activity (0: never).
 	ArchiveDays int `json:"archiveDays,omitempty"`
+	// MaxContainers is how many project containers one person may have
+	// running at once, their Home's aside (0: no limit).
+	MaxContainers int `json:"maxContainers,omitempty"`
 }
 
 // DefaultKeepScheduleRuns is Settings.KeepScheduleRuns's default.
@@ -204,9 +207,15 @@ type Schedule struct {
 	Cron      string `json:"cron"`             // five fields, see package cron
 	TZ        string `json:"tz"`               // IANA time zone the expression is read in
 	Paused    bool   `json:"paused,omitempty"`
-	NextAt    int64  `json:"nextAt,omitempty"` // next planned run (unix ms); 0 = none
-	CreatedAt int64  `json:"createdAt"`
-	UpdatedAt int64  `json:"updatedAt"`
+	// PausedWhy says why Collie paused the schedule ("" if its owner did,
+	// or it isn't paused). Cleared when the owner pauses or resumes it.
+	PausedWhy string `json:"pausedWhy,omitempty"`
+	// Failures counts the runs in a row that failed; enough of them pause
+	// the schedule. A run that succeeds, or resuming it, starts over.
+	Failures  int   `json:"failures,omitempty"`
+	NextAt    int64 `json:"nextAt,omitempty"` // next planned run (unix ms); 0 = none
+	CreatedAt int64 `json:"createdAt"`
+	UpdatedAt int64 `json:"updatedAt"`
 	// FromHome: the user's Home agent made it (its runs get no more say
 	// over host-run projects than Home itself).
 	FromHome bool `json:"fromHome,omitempty"`

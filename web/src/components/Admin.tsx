@@ -10,7 +10,7 @@ import { PluginsEditor } from './Plugins'
 import { AgentImages } from './Images'
 import { UpdatesPanel } from './Updates'
 import { GitHubAdmin } from './GitHub'
-import { StoragePanel } from './Ops'
+import { ContainerLimit, StoragePanel } from './Ops'
 import { IBack, IPlus, IRefresh, ITrash, Spinner } from './icons'
 
 type Role = 'member' | 'owner'
@@ -237,6 +237,7 @@ export function AdminPage() {
       {d && tab === 'containers' && (
         <div class="col gap-l">
           <AgentImages />
+          <ContainerLimit />
           <section class="card col gap">
             <h3>{t('Containers')}</h3>
             <p class="dim small">{t('Every (project, user) pair has its own container. Admins see usage, not content.')}</p>

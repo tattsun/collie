@@ -97,9 +97,23 @@ const ja: Record<string, string> = {
   'The session did not start.': 'セッションが始まりませんでした。',
   'Stopped before it finished.': '終わる前に停止されました。',
   'The turn ended with an error.': 'エラーで終了しました。',
+  'Paused: the project now runs directly on the server. Turn the schedule on again if it should run there.':
+    '一時停止しました: プロジェクトがサーバ上で直接動くようになりました。そこで動かしてよければ、定期実行をオンに戻してください。',
 }
 
 export const patterns: [RegExp, string][] = [
+  [
+    /^Paused after (\d+) failed runs in a row\. Check the latest one, then turn the schedule on again\.$/,
+    '$1 回続けて失敗したため一時停止しました。最新の実行を確認してから、定期実行をオンに戻してください。',
+  ],
+  [
+    /^Waited for you for over (\d+) hours, so later runs no longer wait for it\. The session still waits for your answer\.$/,
+    '$1 時間以上あなたの回答を待っていたため、次の実行からはこれを待たずに始めます。セッションはまだ回答を待っています。',
+  ],
+  [
+    /^This scheduled run waited for you for over (\d+) hours, so the schedule's later runs no longer wait for it\. You can still answer here\.$/,
+    'この定期実行は $1 時間以上あなたの回答を待っていたため、次の実行からはこれを待たずに始めます。ここではまだ回答できます。',
+  ],
   [/^invalid cron expression: it needs 5 fields \(minute hour day-of-month month day-of-week\)$/, 'cron 式が正しくありません: 「分 時 日 月 曜日」の 5 つが必要です'],
   [/^invalid cron expression: ([\s\S]*)$/, 'cron 式が正しくありません（$1）'],
   [/^unknown time zone "(.*)"$/, '不明なタイムゾーンです: $1'],

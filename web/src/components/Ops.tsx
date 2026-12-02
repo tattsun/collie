@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t, ts } from '../i18n'
-import { go, me, opsStatus, toastError } from '../store'
+import { clock, go, me, opsStatus, toastError } from '../store'
 import type { DiskUsage, OpsEvent } from '../types'
 import { ago, cls } from '../util'
 import { IAlert, IRefresh, ITrash, IX, Spinner } from './icons'
@@ -38,8 +38,30 @@ export function alertText(e: OpsEvent): string {
       return t('state.json could not be read, so Collie started from its previous version. Check that recent changes are there.')
     case 'auth.restored':
       return t('auth.json could not be read, so Collie started from its previous version. Check users and passkeys.')
+    case 'collie.crashed':
+      return t('Collie stopped unexpectedly (it crashed or was killed) and has started again. Agents that were working stopped; `journalctl --user -u collie` shows why.')
+    case 'collie.unclean_reboot':
+      return t('The server restarted without stopping Collie first (a crash, a power cut or a forced reboot). Agents that were working stopped.')
+    case 'image.build_failed':
+      return t('Building the agent image {name} failed. Projects keep the image they run; Admin → Containers shows the log.', { name: attr(e, 'name') || attr(e, 'image') })
+    case 'update.failed':
+      return t('The update to v{to} failed before Collie restarted: {error}', { to: attr(e, 'to'), error: ts(String(attr(e, 'error'))) })
+    case 'update.rolled_back':
+      return t('The update to v{to} failed and Collie went back to v{from}: {error}', { to: attr(e, 'to'), from: attr(e, 'from'), error: ts(String(attr(e, 'error'))) })
+    case 'container.oom':
+      return t('A process in {user}’s container for {project} ran out of memory and was killed. If it keeps happening, raise the project’s memory limit or run fewer memory-hungry jobs at once.', {
+        user: attr(e, 'user'),
+        project: attr(e, 'projectName'),
+      })
+    case 'health.failed':
+      return t('Health check “{check}” fails: {error}', { check: attr(e, 'check'), error: ts(String(attr(e, 'error'))) })
   }
   return ts(e.text)
+}
+
+/** "in 4 min" for a time a few minutes ahead. */
+function minutesLeft(at: number): number {
+  return Math.max(1, Math.round((at - Date.now()) / 60000))
 }
 
 /** Across the top: the server's alerts (admins) and a too-full disk (everyone). */
@@ -59,9 +81,23 @@ export function OpsBanner() {
     }
   }
   const fullDisk = st.diskFull && !alerts.some((a) => a.kind === 'disk.full')
-  if (!alerts.length && !fullDisk) return null
+  const restart = st.restart
+  void clock.value // the countdown
+  if (!alerts.length && !fullDisk && !restart) return null
   return (
     <div class="ops-banners">
+      {restart && (
+        <div class="banner warn">
+          <IAlert size={15} />
+          <span class="grow">
+            {restart.phase === 'scheduled' && restart.at
+              ? t('Collie restarts for an update in {n} min. Running agents and terminals stop then; conversations resume with your next message.', {
+                  n: minutesLeft(restart.at),
+                })
+              : t('Collie is restarting for an update. This page reloads by itself.')}
+          </span>
+        </div>
+      )}
       {fullDisk && (
         <div class="banner warn">
           <IAlert size={15} />
@@ -434,5 +470,47 @@ export function StoragePanel() {
         )}
       </section>
     </div>
+  )
+}
+
+/** Admin → Containers: how many project containers one person may run at once. */
+export function ContainerLimit() {
+  const [n, setN] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api<Settings & { maxContainers: number }>('GET', '/api/admin/settings')
+      .then((s) => setN(s.maxContainers || 0))
+      .catch(toastError)
+  }, [])
+  if (n === null) return null
+  const save = async (v: number) => {
+    setBusy(true)
+    try {
+      const s = await api<Settings & { maxContainers: number }>('PATCH', '/api/admin/settings', { maxContainers: v })
+      setN(s.maxContainers || 0)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section class="card col gap">
+      <label class="row gap wrap small">
+        <span class="grow">{t('Running containers per person')}</span>
+        <select class="select tiny" value={String(n)} disabled={busy} onChange={(e) => save(Number((e.target as HTMLSelectElement).value))}>
+          <option value="0">{t('No limit')}</option>
+          {[...new Set([1, 2, 3, 4, 5, 8, n])]
+            .filter((x) => x > 0)
+            .sort((a, b) => a - b)
+            .map((x) => (
+              <option key={x} value={String(x)}>
+                {x}
+              </option>
+            ))}
+        </select>
+      </label>
+      <p class="dim small">{t('Each project someone works in runs a container of theirs. Over the limit, starting another one asks them to stop one first; their Home doesn’t count. Idle containers stop by themselves after 30 minutes.')}</p>
+    </section>
   )
 }

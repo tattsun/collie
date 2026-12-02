@@ -115,3 +115,12 @@ func TestAccessSetup(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultMemory(t *testing.T) {
+	const gib = int64(1) << 30
+	for total, want := range map[int64]string{0: "4g", 2 * gib: "2048m", 4 * gib: "2048m", 8 * gib: "3072m", 9*gib + 300<<20: "3584m", 10 * gib: "4096m", 16 * gib: "6144m", 64 * gib: "6144m"} {
+		if got := defaultMemory(total); got != want {
+			t.Errorf("%d GiB: %s, want %s", total/gib, got, want)
+		}
+	}
+}

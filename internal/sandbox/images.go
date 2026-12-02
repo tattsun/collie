@@ -19,6 +19,7 @@ import (
 
 	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/ops"
 )
 
 // Custom agent images: an admin can define images of their own, Collie's
@@ -429,7 +430,15 @@ func (m *Manager) BuildImage(id string, force bool) error {
 			<-m.customSem
 		}
 		if err != nil {
-			log.Printf("agent image %s: %v", id, err)
+			name := id
+			m.mu.Lock()
+			if d, ok := m.defLocked(id); ok && d.Name != "" {
+				name = d.Name
+			}
+			m.mu.Unlock()
+			ops.Emit(ops.Event{Kind: "image.build_failed", Level: ops.Error, Alert: true,
+				Attrs: map[string]any{"image": id, "name": name, "error": clipErr(err)},
+				Text:  "Building the agent image " + name + " failed (Admin → Containers shows the log); projects keep the one they run: " + clipErr(err)})
 		}
 		m.refreshCustom(id)
 		m.mu.Lock()

@@ -12,6 +12,7 @@ import (
 
 	"github.com/tattsun/collie/internal/agent"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/sandbox"
 )
 
@@ -332,6 +333,7 @@ func (m *Manager) explainExit(sid string, err error, base oomBase, gen int) (str
 		}
 		if n, err := m.sb.OOMKills(p.ID, s.Owner); err == nil && n > before {
 			limit, _ := m.sb.MemoryLimit(p.ID, s.Owner)
+			m.noteOOM(p, s.Owner, n, limit)
 			return oomText(limit), "oom"
 		}
 	}
@@ -409,5 +411,62 @@ func (m *Manager) ReportRestart() {
 		if m.Notify != nil {
 			go m.Notify(s, "error")
 		}
+	}
+}
+
+// noteOOM tells admins when the kernel's OOM killer ended something in a
+// container: n is the container's count of such kills, reported once.
+func (m *Manager) noteOOM(p model.Project, uid string, n, limit int64) {
+	key := p.ID + "/" + uid
+	m.ctrMu.Lock()
+	if m.oomSeen == nil {
+		m.oomSeen = map[string]int64{}
+	}
+	before := m.oomSeen[key]
+	if n > before {
+		m.oomSeen[key] = n
+	}
+	m.ctrMu.Unlock()
+	if n <= before {
+		return
+	}
+	lim := "no limit of its own"
+	if limit > 0 {
+		lim = "limit " + formatBytes(limit)
+	}
+	owner, _ := m.ownerName(p)
+	ops.Emit(ops.Event{Kind: "container.oom", Level: ops.Warn, Alert: true,
+		Attrs: map[string]any{"project": p.ID, "projectName": p.Name, "owner": owner, "user": m.loginName(uid), "kills": n - before, "limit": limit},
+		Text: fmt.Sprintf("A process in %s's container for %s ran out of memory and was killed (%s). If it keeps happening, raise the project's memory limit (Project → Settings) or run fewer memory-hungry jobs at once.",
+			m.loginName(uid), p.Name, lim)})
+}
+
+// checkOOM looks at the OOM kill counts of the containers this process
+// started that are still in use, for kills no agent's exit explained (a
+// build in a terminal, a dev server).
+func (m *Manager) checkOOM() {
+	if m.sb == nil || !m.sb.Available() {
+		return
+	}
+	m.ctrMu.Lock()
+	keys := make([]string, 0, len(m.ctrActive))
+	for k, at := range m.ctrActive {
+		if time.Since(at) < 2*m.cfg.IdleTimeout || m.cfg.IdleTimeout <= 0 {
+			keys = append(keys, k)
+		}
+	}
+	m.ctrMu.Unlock()
+	for _, k := range keys {
+		pid, uid, _ := strings.Cut(k, "/")
+		p, ok := m.st.Project(pid)
+		if !ok || !p.Isolated() || !m.sb.Running(pid, uid) {
+			continue
+		}
+		n, err := m.sb.OOMKills(pid, uid)
+		if err != nil || n == 0 {
+			continue
+		}
+		limit, _ := m.sb.MemoryLimit(pid, uid)
+		m.noteOOM(p, uid, n, limit)
 	}
 }

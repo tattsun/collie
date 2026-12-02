@@ -22,6 +22,8 @@ function phaseText(phase?: string): string {
       return t('Building the new version’s agent image (can take several minutes)…')
     case 'waiting':
       return t('Will update once nothing is running')
+    case 'scheduled':
+      return t('Everyone was told; Collie restarts at the announced time')
     case 'restarting':
       return t('Restarting — this page reloads by itself')
   }
@@ -32,6 +34,7 @@ function phaseText(phase?: string): string {
 export function UpdatesPanel() {
   const u = updateStatus.value
   const [busy, setBusy] = useState('')
+  const [choosing, setChoosing] = useState(false)
   if (!u) return <div class="dim small">{t('Updates are not available on this server.')}</div>
 
   const run = (key: string, fn: () => Promise<UpdateStatus | void>) => async () => {
@@ -47,12 +50,16 @@ export function UpdatesPanel() {
   }
   const check = run('check', () => api<UpdateStatus>('POST', '/api/admin/update/check'))
   const cancel = run('cancel', async () => void (await api('POST', '/api/admin/update/cancel')))
-  const install = () => {
+  const install = (when: 'now' | 'later' | 'quiet') => {
+    setChoosing(false)
+    run('apply', () => api<UpdateStatus>('POST', '/api/admin/update/apply', { when }))()
+  }
+  const restartNow = () => {
     const msg =
       u.busy > 0
-        ? t('{n} running session(s) or terminal(s) will be interrupted (conversations resume with the next message). Update to v{version} now?', { n: u.busy, version: u.latest })
-        : t('Collie restarts for a moment. Update to v{version} now?', { version: u.latest })
-    if (confirm(msg)) run('apply', () => api<UpdateStatus>('POST', '/api/admin/update/apply'))()
+        ? t('{n} running session(s), terminal(s) or preview(s) will be interrupted (conversations resume with the next message). Restart now?', { n: u.busy })
+        : t('Collie restarts for a moment. Restart now?')
+    if (confirm(msg)) install('now')
   }
   const setAuto = (on: boolean) => run('auto', () => api<UpdateStatus>('PATCH', '/api/admin/update/settings', { auto: on }))()
   const inFlight = u.phase === 'downloading' || u.phase === 'preparing'
@@ -97,7 +104,9 @@ export function UpdatesPanel() {
         {u.checkError && <div class="error-box">{ts(u.checkError)}</div>}
         {u.last && (
           <p class={cls('small', u.last.ok ? 'ok' : 'err')}>
-            {u.last.ok
+            {u.last.rollback
+              ? t('Rolled back by hand from v{from} to v{to} · {time}', { from: u.last.from, to: u.last.to, time: ago(u.last.at) })
+              : u.last.ok
               ? t('Updated from v{from} to v{to} · {time}', { from: u.last.from, to: u.last.to, time: ago(u.last.at) })
               : t('The update to v{to} failed and Collie went back to v{from} · {time}: {error}', {
                   to: u.last.to,
@@ -113,17 +122,48 @@ export function UpdatesPanel() {
         <section class="card col gap">
           <div class="row gap wrap">
             <h3 class="grow">{t('v{version} is available', { version: u.latest })}</h3>
-            {(inFlight || u.phase === 'waiting') && (
+            {(inFlight || u.phase === 'waiting' || u.phase === 'scheduled') && (
               <button class="btn small" onClick={cancel} disabled={!!busy}>
                 {t('Cancel')}
               </button>
             )}
-            {u.canApply && (!u.phase || u.phase === 'waiting') && (
-              <button class="btn primary small" onClick={install} disabled={!!busy}>
-                {u.phase === 'waiting' ? t('Update now') : t('Update to v{version}', { version: u.latest })}
+            {u.canApply && (u.phase === 'waiting' || u.phase === 'scheduled') && (
+              <button class="btn primary small" onClick={restartNow} disabled={!!busy}>
+                {t('Update now')}
+              </button>
+            )}
+            {u.canApply && !u.phase && !choosing && (
+              <button class="btn primary small" onClick={() => setChoosing(true)} disabled={!!busy}>
+                {t('Update to v{version}', { version: u.latest })}
               </button>
             )}
           </div>
+          {choosing && !u.phase && (
+            <div class="col gap update-when">
+              <p class="small">
+                {u.busy > 0
+                  ? t('Collie restarts to update. {n} session(s), terminal(s) or preview(s) in use now would be interrupted (conversations resume with the next message). When?', { n: u.busy })
+                  : t('Collie restarts to update. Nothing is in use right now. When?')}
+              </p>
+              <div class="row gap wrap">
+                <button class="btn small" onClick={() => install('later')} disabled={!!busy}>
+                  {t('In 5 minutes, telling everyone')}
+                </button>
+                <button class="btn small" onClick={() => install('quiet')} disabled={!!busy}>
+                  {t('When nothing is in use')}
+                </button>
+                <button class="btn small danger" onClick={() => install('now')} disabled={!!busy}>
+                  {t('Now')}
+                </button>
+                <button class="btn small ghost" onClick={() => setChoosing(false)}>
+                  {t('Cancel')}
+                </button>
+              </div>
+              <p class="dim small">
+                {t('The new version is downloaded and prepared first. “In 5 minutes” then shows everyone a banner and sends a notification; “when nothing is in use” waits until no agent, terminal or preview has been in use for 10 minutes.')}
+              </p>
+            </div>
+          )}
           {u.phase && (
             <div class="row gap small">
               {u.phase !== 'waiting' && <Spinner size={12} />}
@@ -132,8 +172,11 @@ export function UpdatesPanel() {
           )}
           {u.phase === 'waiting' && (
             <p class="dim small">
-              {u.busy > 0 ? t('{n} session(s) or terminal(s) in use right now.', { n: u.busy }) : t('Nothing is running; the update starts within about 10 minutes.')}
+              {u.busy > 0 ? t('{n} session(s), terminal(s) or preview(s) in use right now.', { n: u.busy }) : t('Nothing is running; the update starts within about 10 minutes.')}
             </p>
+          )}
+          {u.phase === 'scheduled' && u.restartAt && (
+            <p class="dim small">{t('Restarts at {time}.', { time: new Date(u.restartAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</p>
           )}
           {u.error && <div class="error-box">{ts(u.error)}</div>}
           {!u.canApply && (
@@ -153,7 +196,7 @@ export function UpdatesPanel() {
           disabled={!!busy || !u.canApply}
           onChange={setAuto}
           label={t('Install updates automatically')}
-          hint={t('Off: admins are told about new releases and update with one tap. On: a new release installs itself once no agent has been working and no terminal has been used for 10 minutes.')}
+          hint={t('Off: admins are told about new releases and choose when to update. On: a new release installs itself once no agent, terminal, preview or background task has been in use for 10 minutes.')}
         />
         {u.auto && u.devBuild && <p class="warn small">{t('This server runs a development build, so releases are not installed automatically.')}</p>}
       </section>

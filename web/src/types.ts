@@ -13,6 +13,8 @@ export interface SessionPrefs {
   instructions?: string
   /** the web UI's color theme (none: follow the device) */
   theme?: string
+  /** my browser's time zone, as it last told the server */
+  timezone?: string
 }
 
 export interface Project {
@@ -62,10 +64,14 @@ export interface UpdateStatus {
   auto: boolean
   checkedAt?: number
   checkError?: string
-  phase?: '' | 'downloading' | 'preparing' | 'waiting' | 'restarting'
+  phase?: '' | 'downloading' | 'preparing' | 'waiting' | 'scheduled' | 'restarting'
+  /** The update in progress: now, later (announced) or quiet; '' automatic. */
+  when?: '' | 'now' | 'later' | 'quiet'
+  /** scheduled: when Collie restarts (ms). */
+  restartAt?: number
   error?: string
   busy: number
-  last?: { from: string; to: string; ok: boolean; error?: string; at: number }
+  last?: { from: string; to: string; ok: boolean; error?: string; at: number; rollback?: boolean }
 }
 
 export interface SandboxStatus {
@@ -191,6 +197,10 @@ export interface Schedule {
   cron: string
   tz: string
   paused?: boolean
+  /** why Collie paused it (not set when its owner did) */
+  pausedWhy?: string
+  /** runs in a row that failed */
+  failures?: number
   /** next planned run (unix ms) */
   nextAt?: number
   createdAt: number
@@ -491,4 +501,6 @@ export interface OpsStatus {
   diskFull: boolean
   alerts?: OpsEvent[]
   disks?: DiskUsage[]
+  /** A coming restart for an update, shown to everyone. */
+  restart?: { phase: 'scheduled' | 'restarting'; at?: number; version?: string }
 }

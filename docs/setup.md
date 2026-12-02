@@ -42,6 +42,8 @@ sudo ./deploy/setup-host.sh            # add --public for your own domain
 
 This installs Podman and creates a `collie` user that runs Collie and every agent, so agents can't touch your own `~/.ssh` or personal files. It also adds a firewall rule: that user's processes can reach the internet, but not your LAN, your tailnet or this server. That includes the networks the server is directly attached to, even ones with public addresses (an IPv6 home network, say). Further out, it assumes your LAN uses private addresses. To let agents reach something like a NAS, pass `--allow 192.168.1.20/32`; it never opens this server's own addresses. See `--help` for all options. If the server was set up with an older `setup-host.sh`, run it again to get these rules.
 
+It also caps the memory of everything the `collie` user runs together, Collie and every container, at the server's memory minus 2 GB (half of it on a small server; `--memory-max 12G` sets another size, `--memory-max off` none). A runaway build then can't take what SSH, Tailscale and the system need, and when memory runs out the kernel ends processes in containers before Collie itself. Each project's container also has a limit of its own: by default half of the server's memory beyond 2 GB, from 2 to 6 GB (`--container-memory`, or per project in Project → Settings).
+
 With `--public`, Collie may listen on ports 80 and 443 even though it doesn't run as root. This lets every user on the machine listen on ports from 80 up, so use it on a server that is there for Collie. It also opens 80, 443 and 8443–8446 (for [previews](#previews)) in ufw or firewalld if one is on. Open them in your cloud provider's firewall yourself.
 
 ## 2. Install Collie (as `collie`)
@@ -164,7 +166,13 @@ Then each person opens Account → **Agent accounts** → **GitHub**, presses **
 
 ## Update
 
-Collie checks GitHub for new releases. When one is out, admins see `vX → vY` at the bottom of the sidebar, and Admin → **Updates** installs it with one tap. If you turn on **Install updates automatically** there, a new release installs itself once no agent has been working and no terminal has been used for 10 minutes.
+Collie checks GitHub for new releases. When one is out, admins see `vX → vY` at the bottom of the sidebar, and Admin → **Updates** installs it. You choose when Collie restarts into it, once it is downloaded and ready:
+
+- **In 5 minutes**: everyone sees a banner with the time and gets a notification.
+- **When nothing is in use**: once no agent has been working and no terminal, preview or background task (a dev server, a build) has been in use for 10 minutes.
+- **Now**.
+
+If you turn on **Install updates automatically** there, a new release installs itself the second way.
 
 - The service restarts. Running agents stop and pick up again on the next message, and open browsers reload by themselves.
 - If the new version doesn't come up, Collie goes back to the previous version and its data, and the Updates screen says what happened. A version that failed is never retried automatically.
@@ -179,6 +187,22 @@ mise run install --domain collie.example.com    # with the same options you used
 ```
 
 To update only Claude Code / Codex in the image, use Admin → Containers → **Collie standard** → **Details** → **Rebuild**, or run `collie --build-image`. This reinstalls only the agents; the base stays as it is and is updated with Collie. Agent images that admins added are rebuilt on top of it. Each project's container switches to the new image the next time it restarts while nothing in it is in use. That first start on a new image can take a few minutes (Podman copies the image's files for the container's user IDs); the session shows a notice meanwhile.
+
+### Roll back an update
+
+If a new version misbehaves after it came up fine, go back to the one before it. As `collie` on the server:
+
+```bash
+collie update --rollback          # says what it will do
+collie update --rollback --yes
+```
+
+It stops Collie, puts back the binary the last update replaced and starts it. Automatic updates then skip the version you left; Admin → Updates still offers it. It can't undo everything:
+
+- What the newer version wrote stays. The older one keeps what it understands, and drops settings it doesn't know the next time it saves.
+- Changes the newer version made to files and folders (moving them to a new layout, say) stay as they are.
+- The older version's agent image may have to be built again, which takes a few minutes, and each container restarts on it.
+- With `--restore-data`, it also puts back `state.json` and `auth.json` as they were before that update. That loses everything since: new sessions, projects, users, passkeys and settings. Use it only if the newer version damaged them.
 
 ## Lost passkeys
 
@@ -210,6 +234,28 @@ Keep `allow_builds=true`. Without it, mise skips Claude Code's install script an
 As in a container, the agents, Terminal and clones there get the Claude account and environment of whoever starts them from Collie: the account chosen in Account → **Agent accounts** (or Project → Settings), the global environment, My environment and the project's secrets. Without an Agent account, Claude Code uses `collie`'s own login (run `claude` once to sign in). A `GH_TOKEN` there, or else the person's [GitHub connection](#github), is also git's credential for `https://github.com`, after any credential helpers `collie` has set up. For other hosts or SSH URLs, set git up as `collie`.
 
 Collie doesn't read `~/.bashrc`: a token exported there works in the Terminal but not for agents. Put it in Collie instead. The service keeps the `PATH` it had at install time, with mise shims first. If you change `PATH`, install again (the quick install, or `mise run install`).
+
+## Running on AWS EC2
+
+For a team of a few people on one instance:
+
+- **Image**: Ubuntu 26.04 LTS. Ubuntu 24.04 has Podman 4.9, and Collie's containers need Podman 5.
+- **Size**: memory matters more than CPU. Plan 4–6 GB for each person working at the same time, plus 2 GB for the system. For three people at once that is about 16–20 GB: an m7i.xlarge has 16 GB, an r7i.xlarge 32 GB, both with 4 vCPUs, which is plenty.
+- **Disk**: put `/home/collie` on a gp3 volume of its own, 100 GB or more. It holds the projects, worktrees, agent images and containers. Take scheduled snapshots of it with Amazon Data Lifecycle Manager (a policy for the volume's tag, daily, keeping two weeks or so); see [Backups](operations.md#backups). Mount it before the install:
+
+  ```bash
+  sudo mkfs.ext4 -L collie /dev/nvme1n1          # the new volume (see lsblk)
+  echo 'LABEL=collie /home/collie ext4 defaults,nofail 0 2' | sudo tee -a /etc/fstab
+  sudo mkdir -p /home/collie && sudo mount /home/collie
+  ```
+
+  `setup-host.sh` makes the empty folder the `collie` user's.
+- **No IAM role**, or turn the instance metadata service off (`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`). Agents run code on this instance. Collie's firewall keeps the `collie` user away from `169.254.169.254`, but a role's credentials would be one mistake away from them: a host-run project, or another service you add later. If you use Systems Manager, which needs a role, give that role nothing else.
+- **Security group without inbound rules.** Reach Collie over Tailscale (the quick install's Tailscale choice, or `--serve`) or through [Cloudflare Tunnel and Access](cloudflare.md); both only make outbound connections. Use Tailscale SSH or Session Manager instead of opening port 22.
+- **Collie on loopback**: with Tailscale or a tunnel, Collie listens on `127.0.0.1:7878` only. Check with `ss -ltn`. Don't use the plain HTTP choice there: it listens on every address.
+- **Time zone**: set the server's (`sudo timedatectl set-timezone Asia/Tokyo`), so logs and anything without a time zone of its own use yours. Schedules use each person's own time zone, from their browser.
+- **Memory cap**: `setup-host.sh` caps what `collie` runs at the instance's memory minus 2 GB (see [step 1](#1-prepare-the-host-once-with-sudo)). Check it with `systemctl show user@$(id -u collie).service -p MemoryMax`. After resizing the instance, run `setup-host.sh` again.
+- **Databases and VPC endpoints**: the firewall keeps agents away from private addresses, the VPC's included. To let them reach an RDS database or an interface endpoint, run `setup-host.sh` again with `--allow 10.0.12.34/32` for each address (IPv4 only). DNS works as it is, and gateway endpoints (S3, DynamoDB) need nothing.
 
 ## On a Mac
 

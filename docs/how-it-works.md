@@ -29,8 +29,10 @@ A **project** is a folder on the server. You can create a new one, clone a repos
 - The sessions of the latest 10 runs are kept (admins can change the number). Older ones are deleted with their worktrees, unless you continued them by sending a message, their agent is at work, or their worktree has uncommitted changes.
 - A model or effort left at "Your default" uses your defaults for new sessions as they are at each run.
 - Runs never overlap. A planned time is skipped (and noted in the history) while the previous run is still working, waiting for you, or has background work left.
-- If Collie is not running at a planned time (stopped, restarting for an update), it runs once when it starts again, however many times were missed.
-- Runs start while you may be away. With a permission mode that asks first, a run stops at the first approval and waits in **Needs you**, and the next planned times are skipped until it ends.
+- If Collie is not running at a planned time (stopped, restarting for an update), it runs once when it starts again, however many times were missed. These make-up runs start 30 seconds apart, not all at once.
+- Runs start while you may be away. With a permission mode that asks first, a run stops at the first approval and waits in **Needs you**, and the next planned times are skipped until it ends. After 6 hours of waiting, the next planned time runs anyway. The waiting session stays in **Needs you**, and you can still answer it.
+- After 3 failed runs in a row, the schedule pauses itself and you get a notification. A run that couldn't start at all (the project is gone, the server's disk is full …) counts too, and you are notified of each one. A run that you stopped doesn't count. Turning the schedule on again starts the count over.
+- Schedules that Home makes for you use your browser's time zone, unless you name another. Collie remembers the time zone of the browser you last opened it in.
 - A schedule runs at most every 5 minutes. Times that a daylight-saving change skips don't run that day; times it repeats run once.
 - Moving a project to the host (Project → Settings) pauses its schedules. Turn them back on in **Schedules** once you've checked them. Schedules that Home made never run there.
 

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # One-time host preparation for Collie. Run on the server with sudo:
 #
-#   sudo ./deploy/setup-host.sh [--user collie] [--port 7878] [--preview-ports 4] [--allow CIDR]... [--public] [--cloudflared]
+#   sudo ./deploy/setup-host.sh [--user collie] [--port 7878] [--preview-ports 4] [--allow CIDR]... [--public] [--cloudflared] [--memory-max SIZE|off]
 #
 # It works on systemd-based distributions with apt, dnf, zypper or pacman
 # (Debian, Ubuntu, Fedora, RHEL and its rebuilds, openSUSE, Arch …). It
 #   1. installs podman (rootless containers) and nftables,
 #   2. creates a dedicated user (default: collie) that will run Collie and all
 #      agents, with lingering so its services keep running, and makes sure
-#      its containers can get resource limits,
+#      its containers can get resource limits; everything that user runs
+#      together gets at most the server's memory minus 2 GB (--memory-max),
+#      so a runaway build can't starve sshd, tailscaled or the system,
 #   3. installs a firewall rule: every process of that user — including the
 #      project containers — may reach the internet but NOT your LAN (private
 #      addresses, and the networks this server is attached to), your tailnet,
@@ -34,6 +36,7 @@ preview_ports=4
 allow=()
 public=0
 cloudflared=0
+memory_max=auto
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --user) user="$2"; shift 2 ;;
@@ -42,7 +45,8 @@ while [[ $# -gt 0 ]]; do
     --allow) allow+=("$2"); shift 2 ;;
     --public) public=1; shift ;;
     --cloudflared) cloudflared=1; shift ;;
-    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+    --memory-max) memory_max="$2"; shift 2 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -123,6 +127,14 @@ if ! id "$user" >/dev/null 2>&1; then
   created=1
 fi
 uid="$(id -u "$user")"
+# A home folder that was there before the user (a volume mounted on it, as
+# docs/setup.md suggests on a cloud server) is made theirs while it is empty.
+home="$(getent passwd "$user" | cut -d: -f6)"
+if [[ -d $home && "$(stat -c %u "$home")" != "$uid" ]] &&
+  [[ -z "$(find "$home" -mindepth 1 -maxdepth 1 ! -name lost+found -print -quit)" ]]; then
+  chown "$user:" "$home"
+  chmod 750 "$home"
+fi
 grep -q "^$user:" /etc/subuid || usermod --add-subuids 200000-265535 "$user"
 grep -q "^$user:" /etc/subgid || usermod --add-subgids 200000-265535 "$user"
 loginctl enable-linger "$user"
@@ -151,6 +163,47 @@ elif [[ -r $controllers ]]; then
     fi
   fi
 fi
+# A cap on the memory of everything the user runs together (Collie, its
+# containers, what agents build there): the server's memory minus 2 GB
+# (half of it on a small server), so that sshd, tailscaled and the system
+# keep what they need. Collie's containers have each a limit of their own
+# too, and the kernel ends their processes before Collie's when memory runs
+# out (Collie raises their oom_score_adj).
+memory_dropin="/etc/systemd/system/user@$uid.service.d/50-collie-memory.conf"
+total_mb=$(( $(awk '/^MemTotal:/ { print $2 }' /proc/meminfo) / 1024 ))
+if [[ $memory_max == off ]]; then
+  max_mb=0
+elif [[ $memory_max == auto ]]; then
+  max_mb=$(( total_mb - 2048 ))
+  (( max_mb < total_mb / 2 )) && max_mb=$(( total_mb / 2 ))
+elif [[ $memory_max =~ ^([0-9]+)[Gg]$ ]]; then
+  max_mb=$(( BASH_REMATCH[1] * 1024 ))
+elif [[ $memory_max =~ ^([0-9]+)[Mm]$ ]]; then
+  max_mb=$(( BASH_REMATCH[1] ))
+else
+  echo "--memory-max: give a size such as 12G or 12000M, or off" >&2
+  exit 2
+fi
+if (( max_mb > 0 && max_mb < 1024 )); then
+  echo "--memory-max: give at least 1G" >&2
+  exit 2
+fi
+if (( max_mb == 0 )); then
+  rm -f "$memory_dropin"
+  systemctl daemon-reload
+  systemctl set-property --runtime "user@$uid.service" MemoryHigh=infinity MemoryMax=infinity 2>/dev/null || true
+  echo "no memory cap for $user's services"
+else
+  high_mb=$(( max_mb * 9 / 10 ))
+  mkdir -p "$(dirname "$memory_dropin")"
+  printf '# Managed by collie deploy/setup-host.sh (--memory-max): the memory of\n# everything %s runs together.\n[Service]\nMemoryHigh=%dM\nMemoryMax=%dM\n' \
+    "$user" "$high_mb" "$max_mb" > "$memory_dropin"
+  systemctl daemon-reload
+  # (and right away, without restarting the user's services)
+  systemctl set-property --runtime "user@$uid.service" "MemoryHigh=${high_mb}M" "MemoryMax=${max_mb}M" 2>/dev/null || true
+  echo "$user's services may use up to ${max_mb} MB of the server's ${total_mb} MB (slowed down from ${high_mb} MB)"
+fi
+
 if command -v tailscale >/dev/null 2>&1; then
   # lets the user run `tailscale serve` for Collie
   tailscale set --operator="$user" || true

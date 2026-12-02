@@ -48,6 +48,8 @@ Without questions (from cloud-init, say), choose how Collie is reached:
 
   --yes             don't ask before installing
   --allow CIDR      let the agents reach this LAN range, e.g. a NAS (repeatable)
+  --memory-max SIZE most memory Collie and its containers use together, e.g. 12G
+                    (default: the server's memory minus 2 GB; off for no cap)
   --preview-url U   where previews of the agents' servers open (docs/setup.md#previews)
   --version TAG     install this release instead of the latest, e.g. v0.6.3
 
@@ -179,7 +181,7 @@ verify() {
 }
 
 main() {
-  local mode="" domain="" proxy="" tag="" preview_url="" assume_yes=0 allow=()
+  local mode="" domain="" proxy="" tag="" preview_url="" assume_yes=0 allow=() memory=()
   local cf_url="" cf_team="" cf_aud="" token_file="" token="" have_token=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -194,6 +196,7 @@ main() {
       --http) mode=http; shift ;;
       --yes|-y) assume_yes=1; shift ;;
       --allow) allow+=("--allow" "${2:?--allow needs an address range, e.g. 192.168.1.20/32}"); shift 2 ;;
+      --memory-max) memory=("--memory-max" "${2:?--memory-max needs a size such as 12G, or off}"); shift 2 ;;
       --preview-url) preview_url="${2:?--preview-url needs :PORT or a URL, e.g. https://*.preview.example.com}"; shift 2 ;;
       --version) tag="${2:?--version needs a release tag, e.g. v0.6.3}"; shift 2 ;;
       -h|--help) usage; exit 0 ;;
@@ -559,7 +562,7 @@ main() {
   local host_args=()
   [[ $mode == domain ]] && host_args+=(--public)
   [[ $mode == cloudflare ]] && host_args+=(--cloudflared)
-  host_args+=(${allow[@]+"${allow[@]}"})
+  host_args+=(${allow[@]+"${allow[@]}"} ${memory[@]+"${memory[@]}"})
   # (setup-host.sh ends with the manual steps to install Collie; they follow
   # here, so they are left out, with blank lines. It reads the tunnel token
   # from stdin: empty keeps the current one.)

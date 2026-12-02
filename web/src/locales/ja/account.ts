@@ -236,8 +236,8 @@ const ja: Record<string, string> = {
   'This server cannot update itself: {why}': 'このサーバは自分で更新できません: {why}',
   'To update by hand, see “Update” in docs/setup.md.': '手動で更新する場合は docs/setup.ja.md の「アップデート」を参照してください。',
   'Install updates automatically': 'アップデートを自動でインストール',
-  'Off: admins are told about new releases and update with one tap. On: a new release installs itself once no agent has been working and no terminal has been used for 10 minutes.':
-    'オフ: 新しいリリースを管理者に知らせ、ワンタップで更新します。オン: エージェントが動いておらず、ターミナルも使われていない状態が 10 分続いたら自動でインストールします。',
+  'Off: admins are told about new releases and choose when to update. On: a new release installs itself once no agent, terminal, preview or background task has been in use for 10 minutes.':
+    'オフ: 新しいリリースが出ると管理者に知らせ、いつ更新するかを選べます。オン: エージェント・ターミナル・プレビュー・バックグラウンドの処理が 10 分間使われていないときに、自動でインストールします。',
   'This server runs a development build, so releases are not installed automatically.': 'このサーバは開発ビルドで動いているため、リリースは自動でインストールされません。',
   'A new version is available': '新しいバージョンがあります',
   'Updating…': '更新中…',

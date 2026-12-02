@@ -2,9 +2,9 @@ import { signal } from '@preact/signals'
 import { memo } from 'preact/compat'
 import { useMemo } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, conn, go, groupById, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, userName, version } from '../store'
+import { attention, conn, failed, go, groupById, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
-import { ago, cls, home } from '../util'
+import { ago, cls, home, clockTime } from '../util'
 import { IBell, IBox, IClock, IFolder, IHome, IPlus, IBranch, IUsers, Spinner } from './icons'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
@@ -14,24 +14,27 @@ import { VersionBadge } from './Updates'
 import { UsagePanel } from './Usage'
 import { t, ts } from '../i18n'
 import { fmtWhen } from '../schedule'
+import { Checklist, showChecklist } from './Checklist'
 
 export const listTab = signal<'sessions' | 'projects'>((localStorage.getItem('collie.tab') as any) || 'sessions')
 export const projectFilter = signal<string>(localStorage.getItem('collie.filter') || '')
+/** Whose sessions the list shows: 'mine', '' for everyone's, or a user id. */
+export const whoFilter = signal<string>(localStorage.getItem('collie.who') || '')
 const showArchived = signal(false)
 
 // Busy: its agent is working, in a turn or in the background.
 const busy = (s: Session) => s.status === 'running' || s.status === 'starting' || !!s.tasks?.length
 /** Needs me: my session waits for me or failed (other people's are theirs). */
-const needsMe = (s: Session) => mine(s) && (s.status === 'waiting' || s.status === 'error')
+const needsMe = (s: Session) => mine(s) && (s.status === 'waiting' || failed(s))
 const rank = (s: Session) => (needsMe(s) ? (s.status === 'waiting' ? 0 : 1) : busy(s) ? 2 : 3)
 
 const SessionRow = memo(function SessionRow({ s, active, project, keep }: { s: Session; active: boolean; project?: string; keep: boolean }) {
-  // Unread is its starter's.
-  const unread = s.unread && mine(s)
+  // Unread for me: each person has their own read state.
+  const unread = s.unread
   return (
     <Archivable s={s} keep={keep}>
       <a href={`#/s/${s.id}`} class={cls('srow', active && 'active', unread && 'unread', s.archived && 'archived')}>
-        <StatusDot status={s.status} unread={unread} bg={!!s.tasks?.length} />
+        <StatusDot status={s.status} unread={unread} bg={!!s.tasks?.length} failed={turnFailed(s)} />
         <div class="srow-main">
           <div class="srow-top">
             <span class="srow-title">{s.title}</span>
@@ -66,6 +69,8 @@ const SessionRow = memo(function SessionRow({ s, active, project, keep }: { s: S
             <div class="srow-preview warn">{t('Needs your input')}</div>
           ) : s.status === 'waiting' ? (
             <div class="srow-preview">{t('Waiting for {name}', { name: userName(s.owner) })}</div>
+          ) : turnFailed(s) ? (
+            <div class="srow-preview err">{failedText(s)}</div>
           ) : s.preview ? (
             <div class="srow-preview">{s.preview}</div>
           ) : null}
@@ -75,13 +80,29 @@ const SessionRow = memo(function SessionRow({ s, active, project, keep }: { s: S
   )
 })
 
+/** What a failed last turn says in the list. */
+export function failedText(s: Session): string {
+  if (turnFailed(s) !== 'limit') return t('Ended with an error')
+  return s.resetsAt && s.resetsAt > Date.now() ? t('Usage limit reached · resumes around {time}', { time: clockTime(s.resetsAt) }) : t('Usage limit reached')
+}
+
 function SessionList() {
   const r = route.value
   const pmap = projectById.value
   const filter = projectFilter.value
+  // The people whose sessions I can see, besides me.
+  const others = useMemo(() => {
+    const ids = new Set<string>()
+    for (const s of sessions.value) if (s.owner && s.owner !== me.value?.id) ids.add(s.owner)
+    return users.value.filter((u) => ids.has(u.id))
+  }, [sessions.value, users.value])
+  // A person who has no session in view any more: everyone's.
+  const who = whoFilter.value === 'mine' || others.some((u) => u.id === whoFilter.value) ? whoFilter.value : ''
   const { needs, rest, archivedCount } = useMemo(() => {
     let list = sessions.value
     if (filter) list = list.filter((s) => s.projectId === filter)
+    if (who === 'mine') list = list.filter(mine)
+    else if (who) list = list.filter((s) => s.owner === who)
     const archivedCount = list.filter((s) => s.archived).length
     if (!showArchived.value) list = list.filter((s) => !s.archived)
     const sorted = [...list].sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
@@ -90,27 +111,51 @@ function SessionList() {
       rest: sorted.filter((s) => !needsMe(s)),
       archivedCount,
     }
-  }, [sessions.value, filter, showArchived.value])
+  }, [sessions.value, filter, who, showArchived.value])
   const activeId = r.name === 'session' ? r.id : undefined
 
   return (
     <div class="slist">
-      {projects.value.length > 1 && (
-        <select
-          class="select filter"
-          value={filter}
-          onChange={(e) => {
-            projectFilter.value = (e.target as HTMLSelectElement).value
-            localStorage.setItem('collie.filter', projectFilter.value)
-          }}
-        >
-          <option value="">{t('All projects')}</option>
-          {projects.value.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+      {(projects.value.length > 1 || others.length > 0) && (
+        <div class="filters">
+          {others.length > 0 && (
+            <select
+              class="select filter"
+              value={who}
+              aria-label={t('Whose sessions')}
+              onChange={(e) => {
+                whoFilter.value = (e.target as HTMLSelectElement).value
+                localStorage.setItem('collie.who', whoFilter.value)
+              }}
+            >
+              <option value="">{t('Whole team')}</option>
+              <option value="mine">{t('Mine')}</option>
+              {others.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.displayName}
+                </option>
+              ))}
+            </select>
+          )}
+          {projects.value.length > 1 && (
+            <select
+              class="select filter"
+              value={filter}
+              aria-label={t('Project')}
+              onChange={(e) => {
+                projectFilter.value = (e.target as HTMLSelectElement).value
+                localStorage.setItem('collie.filter', projectFilter.value)
+              }}
+            >
+              <option value="">{t('All projects')}</option>
+              {projects.value.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       )}
       {needs.length > 0 && <div class="group-h warn">{t('Needs you · {n}', { n: needs.length })}</div>}
       {needs.map((s) => (
@@ -122,7 +167,7 @@ function SessionList() {
       ))}
       {needs.length + rest.length === 0 && (
         <div class="empty dim">
-          {projects.value.length === 0 ? t('Create a project to get started.') : t('No sessions yet.')}
+          {projects.value.length === 0 ? t('Create a project to get started.') : who === 'mine' || filter ? t('No sessions here.') : t('No sessions yet.')}
           <button class="btn primary" onClick={() => go(projects.value.length ? '#/new' : '#/projects?new=1')}>
             <IPlus size={15} /> {projects.value.length ? t('New session') : t('New project')}
           </button>
@@ -266,6 +311,7 @@ export function Sidebar() {
         </button>
       </div>
       <div class="side-scroll">
+        <Checklist />
         <HomeRow />
         <SchedulesRow />
         {tab === 'sessions' ? <SessionList /> : <ProjectList />}
@@ -276,13 +322,16 @@ export function Sidebar() {
           up
           label={t('Account menu')}
           trigger={
-            <span class="avatar" title={me.value?.displayName}>
-              {(me.value?.displayName || '?').slice(0, 1).toUpperCase()}
+            <span class="acct-trigger" title={me.value?.displayName}>
+              <span class="avatar">{(me.value?.displayName || '?').slice(0, 1).toUpperCase()}</span>
+              <span class="acct-label">{t('Account')}</span>
             </span>
           }
           items={[
             { label: t('{name} — account', { name: me.value?.displayName || '' }), onClick: () => go('#/account') },
+            { label: t('Agent accounts'), onClick: () => go('#/account/agents') },
             { label: t('Groups'), onClick: () => go('#/groups') },
+            { label: t('Getting started'), onClick: showChecklist },
             ...(me.value?.admin ? [{ label: t('Admin'), onClick: () => go('#/admin') }] : []),
             { label: t('Sign out'), onClick: signOut, danger: true },
           ]}

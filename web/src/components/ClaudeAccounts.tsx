@@ -461,7 +461,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
 
         {kind === 'subscription' && (
           <>
-            <p class="dim small">{t('Uses your Claude Pro / Max plan. Collie runs the sign-in for you — no terminal needed.')}</p>
+            <p class="dim small">{t('Uses a paid Claude plan: Pro, Max, Ultra, Team or Enterprise (on older Enterprise plans, a seat that includes Claude Code). The free plan can’t be used; without a paid plan, use an API key or Bedrock from your company. Collie runs the sign-in for you — no terminal needed.')}</p>
             <div class="row gap wrap">
               <button class="btn primary" disabled={busy} onClick={() => setSignIn(true)}>
                 {editing ? t('Sign in again') : t('Sign in with Claude')}

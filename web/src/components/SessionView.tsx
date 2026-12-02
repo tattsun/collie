@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import type { Project, Session } from '../types'
 import { api } from '../api'
-import { back, go, groupById, homeProject, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, userName } from '../store'
+import { back, go, groupById, homeProject, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, turnFailed, userName } from '../store'
 import { Timeline } from './Timeline'
 import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
@@ -200,11 +200,12 @@ export function SessionView({ id }: { id: string }) {
     return () => subscribe(null)
   }, [id])
 
-  // Unread is its starter's: it stays so until they read it.
+  // Mine: I drive it (other people's are view-only).
   const own = !!s && mine(s)
   useEffect(() => {
-    if (s?.unread && own && visible) markSeen(id)
-  }, [s?.unread, own, visible, id])
+    // Read state is each person's own: anyone looking marks it seen for them.
+    if (s?.unread && visible) markSeen(id)
+  }, [s?.unread, visible, id])
 
   if (!s) {
     return (
@@ -308,7 +309,7 @@ export function SessionView({ id }: { id: string }) {
             )}
           </div>
         </div>
-        <StatusPill status={s.status} bg={!!s.tasks?.length} />
+        <StatusPill status={s.status} bg={!!s.tasks?.length} failed={turnFailed(s)} />
         <Menu
           align="right"
           label={t('Session menu')}

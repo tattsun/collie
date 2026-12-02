@@ -39,6 +39,13 @@ export const groups = signal<GroupInfo[]>([])
 // signed in with the legacy token (no passkey yet): prompt to add one
 export const legacyLogin = signal(false)
 export const passkeyCount = signal(0)
+/** Projects (Home too) where my Claude Code agents would find no account to
+ *  use: sending there would only fail, so the UI asks for one first. */
+export const claudeMissing = signal<string[]>([])
+
+/** Whether a Claude message in this project would fail for want of an account. */
+export const needsClaudeAccount = (projectId: string | undefined, agent: string) =>
+  agent === 'claude' && !!projectId && claudeMissing.value.includes(projectId)
 
 export const userById = computed(() => new Map(users.value.map((u) => [u.id, u])))
 export const groupById = computed(() => new Map(groups.value.map((g) => [g.id, g])))
@@ -80,9 +87,14 @@ export const projectById = computed(() => {
 export const sessionById = computed(() => new Map(sessions.value.map((s) => [s.id, s])))
 export const scheduleById = computed(() => new Map(schedules.value.map((s) => [s.id, s])))
 
+/** How its last turn failed, while nothing new has started since. */
+export const turnFailed = (s: Session) => (s.status === 'idle' || s.status === 'stopped' ? s.failed : undefined)
+/** Stopped with an error: the agent itself, or its last turn (a usage limit…). */
+export const failed = (s: Session) => s.status === 'error' || !!turnFailed(s)
+
 /** My sessions that need me (other people's are theirs to answer). */
 export const attention = computed(() =>
-  sessions.value.filter((s) => mine(s) && !s.archived && (s.status === 'waiting' || s.status === 'error' || s.unread)),
+  sessions.value.filter((s) => mine(s) && !s.archived && (s.status === 'waiting' || failed(s) || s.unread)),
 )
 
 // ---------------------------------------------------------------- routing
@@ -472,6 +484,7 @@ export function applyState(d: any) {
     groups.value = d.groups || []
     legacyLogin.value = !!d.legacy
     passkeyCount.value = d.passkeys || 0
+    claudeMissing.value = d.claudeMissing || []
     root.value = d.root || ''
     rootBase.value = d.rootBase || ''
     version.value = d.version || ''
@@ -544,6 +557,9 @@ function onMessage(m: any) {
     case 'usage':
       usage.value = { ...usage.value, [m.agent]: m.usage }
       break
+    case 'claudeMissing':
+      claudeMissing.value = m.projects || []
+      break
     case 'sessionPrefs':
       sessionPrefs.value = m.prefs || { agents: {} }
       themeFromServer(m.prefs?.theme)
@@ -596,7 +612,8 @@ function maybeNotify(prev: Session | undefined, s: Session) {
   if (document.hidden && pushID.value) return
   let body = ''
   if (s.status === 'waiting') body = t('Needs your approval')
-  else if (s.status === 'idle' && (prev.status === 'running' || prev.status === 'waiting')) body = s.preview || t('Finished')
+  else if (s.status === 'idle' && (prev.status === 'running' || prev.status === 'waiting'))
+    body = s.failed === 'limit' ? t('Hit your plan’s usage limit') : s.failed ? t('Ended with an error') : s.preview || t('Finished')
   else if (s.status === 'error') body = t('Stopped with an error')
   if (!body) return
   if (notifyEnabled.value && 'Notification' in window && Notification.permission === 'granted') {

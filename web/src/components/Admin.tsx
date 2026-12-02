@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
-import { ContainerUsage, TabLink } from './ui'
+import { ContainerUsage, Modal, Segmented, TabLink } from './ui'
 import { api } from '../api'
 import { t } from '../i18n'
-import { back, me, route, toast, toastError } from '../store'
+import { back, groups, me, route, toast, toastError } from '../store'
 import { ago, cls, until } from '../util'
 import { LinkBox } from './Account'
 import { EnvEditor, ProfileEditor } from './Editors'
@@ -12,9 +12,80 @@ import { UpdatesPanel } from './Updates'
 import { GitHubAdmin } from './GitHub'
 import { IBack, IPlus, IRefresh, ITrash, Spinner } from './icons'
 
+type Role = 'member' | 'owner'
+
+/** A new member's invitation: who it is for, admin or not, and the groups
+ *  they join as they accept it. */
+function InviteModal({ onDone, onClose }: { onDone: (url: string) => void; onClose: () => void }) {
+  const [note, setNote] = useState('')
+  const [admin, setAdmin] = useState(false)
+  const [picked, setPicked] = useState<Record<string, Role | ''>>({})
+  const [busy, setBusy] = useState(false)
+  const create = async () => {
+    setBusy(true)
+    try {
+      const gs = Object.fromEntries(Object.entries(picked).filter(([, r]) => r)) as Record<string, Role>
+      const r = await api<{ url: string }>('POST', '/api/admin/invites', { admin, note: note.trim(), groups: gs })
+      onDone(r.url)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={t('Invite someone')} onClose={onClose}>
+      <div class="col gap">
+        <label class="field">
+          <span class="field-l">{t('Who is it for? (note)')}</span>
+          <input class="input" value={note} placeholder={t('e.g. Hanako (design)')} onInput={(e) => setNote((e.target as HTMLInputElement).value)} />
+        </label>
+        <div class="field">
+          <span class="field-l">{t('Role')}</span>
+          <Segmented<'member' | 'admin'>
+            value={admin ? 'admin' : 'member'}
+            onChange={(v) => setAdmin(v === 'admin')}
+            options={[
+              { value: 'member', label: t('Member') },
+              { value: 'admin', label: t('Admin') },
+            ]}
+          />
+          <span class="field-h">{admin ? t('Admins manage users, containers and settings for everyone.') : t('Members use their own and their groups’ projects.')}</span>
+        </div>
+        {groups.value.length > 0 && (
+          <div class="field">
+            <span class="field-l">{t('Groups to join')}</span>
+            <div class="invite-groups">
+              {groups.value.map((g) => (
+                <label key={g.id} class="row gap invite-group">
+                  <span class="grow">{g.name}</span>
+                  <select class="select tiny" value={picked[g.id] || ''} onChange={(e) => setPicked({ ...picked, [g.id]: (e.target as HTMLSelectElement).value as Role | '' })}>
+                    <option value="">{t('Not a member')}</option>
+                    <option value="member">{t('Member')}</option>
+                    <option value="owner">{t('Owner')}</option>
+                  </select>
+                </label>
+              ))}
+            </div>
+            <span class="field-h">{t('They join these groups when they accept the invitation, so their team’s projects are there from the start.')}</span>
+          </div>
+        )}
+        <div class="modal-actions">
+          <button class="btn" onClick={onClose}>
+            {t('Cancel')}
+          </button>
+          <button class="btn primary" disabled={busy} onClick={create}>
+            {busy && <Spinner size={12} />} {t('Create invitation link')}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 interface Overview {
   users: { id: string; name: string; displayName: string; admin?: boolean; disabled?: boolean; passkeys: number; createdAt: number; lastSeen?: number }[]
-  invites: { hash: string; admin?: boolean; userId?: string; note?: string; expiresAt: number }[]
+  invites: { hash: string; admin?: boolean; userId?: string; note?: string; groups?: Record<string, Role>; expiresAt: number }[]
   containers: { projectId: string; userId: string; project: string; user: string; running: boolean; outdated?: boolean; mem?: string; cpu?: string; pids?: string; limitsEnforced?: boolean }[]
 }
 
@@ -23,6 +94,7 @@ export function AdminPage() {
   const [d, setD] = useState<Overview | null>(null)
   const [busy, setBusy] = useState('')
   const [link, setLink] = useState('')
+  const [inviting, setInviting] = useState(false)
   const load = () => api<Overview>('GET', '/api/admin/overview').then(setD).catch(toastError)
   useEffect(() => {
     load()
@@ -39,12 +111,6 @@ export function AdminPage() {
       setBusy('')
     }
   }
-  const invite = (admin: boolean) =>
-    run('inv', async () => {
-      const note = prompt(admin ? t('Who is this admin invite for? (note)') : t('Who is this invite for? (note)')) ?? ''
-      const r = await api<{ url: string }>('POST', '/api/admin/invites', { admin, note })
-      setLink(r.url)
-    })
 
   return (
     <div class="page page-pad admin">
@@ -80,13 +146,20 @@ export function AdminPage() {
           <section class="card col gap">
             <div class="row gap wrap">
               <h3 class="grow">{t('Users')}</h3>
-              <button class="btn primary small" onClick={invite(false)} disabled={!!busy}>
-                <IPlus size={14} /> {t('Invite member')}
-              </button>
-              <button class="btn small" onClick={invite(true)} disabled={!!busy}>
-                <IPlus size={14} /> {t('Invite admin')}
+              <button class="btn primary small" onClick={() => setInviting(true)} disabled={!!busy}>
+                <IPlus size={14} /> {t('Invite…')}
               </button>
             </div>
+            {inviting && (
+              <InviteModal
+                onClose={() => setInviting(false)}
+                onDone={(url) => {
+                  setInviting(false)
+                  setLink(url)
+                  load()
+                }}
+              />
+            )}
             {link && <LinkBox url={link} onClose={() => setLink('')} />}
             <div class="table">
               {d.users.map((u) => (
@@ -136,7 +209,18 @@ export function AdminPage() {
                 <div key={i.hash} class="row gap list-row">
                   <span class="grow small">
                     {i.userId ? t('Device / recovery link') : i.admin ? t('Admin invite') : t('Member invite')}
-                    {i.note && ` · ${i.note}`} <span class="dim">· {t('expires in {time}', { time: until(i.expiresAt) })}</span>
+                    {i.note && ` · ${i.note}`}
+                    {i.groups && Object.keys(i.groups).length > 0 && (
+                      <span class="dim">
+                        {' · ' +
+                          t('joins {groups}', {
+                            groups: Object.entries(i.groups)
+                              .map(([g, r]) => (groups.value.find((x) => x.id === g)?.name || '?') + (r === 'owner' ? ` (${t('owner')})` : ''))
+                              .join(', '),
+                          })}
+                      </span>
+                    )}{' '}
+                    <span class="dim">· {t('expires in {time}', { time: until(i.expiresAt) })}</span>
                   </span>
                   <button class="icon-btn" aria-label={t('Revoke')} onClick={run('rv', () => api('DELETE', `/api/admin/invites/${i.hash}`))}>
                     <ITrash size={14} />

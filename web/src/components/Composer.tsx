@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Caps, Session } from '../types'
 import { api } from '../api'
-import { modes, toastError } from '../store'
+import { me, modes, needsClaudeAccount, toastError } from '../store'
 import { cls, isTouch, shortMode } from '../util'
 import { t, ts } from '../i18n'
 import { IClip, ISend, IStop, IShield, Spinner } from './icons'
 import { Menu } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { SessionMeter } from './Usage'
+import { ClaudeAccountNeeded } from './Checklist'
 
 const draftKey = (sid: string) => `collie.draft.${sid}`
 
@@ -47,7 +48,10 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
   }, [text, caps.commands])
 
   const running = session.status === 'running' || session.status === 'starting'
-  const canSend = (text.trim().length > 0 || atts.length > 0) && !uploading && !sending
+  // My agent would have no Claude account to run on (others' run on theirs).
+  const [anyway, setAnyway] = useState(false)
+  const noAccount = !anyway && (!session.owner || session.owner === me.value?.id) && needsClaudeAccount(session.projectId, session.agent)
+  const canSend = (text.trim().length > 0 || atts.length > 0) && !uploading && !sending && !noAccount
 
   const submit = async () => {
     if (!canSend) return
@@ -124,6 +128,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
           ))}
         </div>
       )}
+      {noAccount && <ClaudeAccountNeeded sendAnyway={() => setAnyway(true)} />}
       <div class="composer-box">
         <Thumbs atts={atts} remove={remove} />
         <textarea

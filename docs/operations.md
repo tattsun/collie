@@ -77,7 +77,7 @@ These events, and what admins change (settings, deleted folders, users), are als
 
 When someone leaves, do it in this order:
 
-1. **Disable** them (Admin → Users → Actions → Disable, or `collie disable NAME` on the server when the web UI can't be reached). This signs them out on every device and stops their agents, terminals and containers, within a few seconds when done from the command line. Nothing is deleted, and you can enable them again.
+1. **Disable** them (Admin → Users → Actions → Disable, or `collie disable NAME` on the server when the web UI can't be reached). This signs them out on every device and stops their agents, terminals and containers, within a few seconds when done from the command line. It also revokes all of their GitHub connections at GitHub. Nothing else is deleted: you can enable them again, and they then connect GitHub again.
 2. **Replace their tokens.** Agents read the tokens people put in project secrets (Project → Settings), the global environment (Admin) and their own environment. Disabling keeps their own environment out of every container, but a token of theirs in a project's secrets or the global environment still works for everyone, and so does a token that was ever visible to an agent. Revoke those at the provider (GitHub, cloud accounts …) and put new ones in.
 3. **Move their projects and schedules** (Actions → Move projects & schedules) to another person or a group, if they should stay:
    - Projects keep their folder on disk and their settings, project secrets included, which the new owner can then read.

@@ -7,12 +7,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/model"
 )
@@ -31,6 +33,22 @@ func (f *fakeGH) wasRevoked() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.revoked)
+}
+
+// revokedAll reports whether each of tokens was revoked, as often as it
+// is listed.
+func (f *fakeGH) revokedAll(tokens ...string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	left := append([]string(nil), f.revoked...)
+	for _, tok := range tokens {
+		i := slices.Index(left, tok)
+		if i < 0 {
+			return false
+		}
+		left = slices.Delete(left, i, i+1)
+	}
+	return true
 }
 
 func fakeGitHubServer(t *testing.T) *fakeGH {
@@ -332,15 +350,38 @@ func TestGitHubConnection(t *testing.T) {
 	gh.revoked = nil // the replaced and the disconnected one
 	gh.mu.Unlock()
 
-	// Disabling the member ends their connection: the token leaves their
-	// containers and is revoked at GitHub.
-	if _, err := s.users.UpdateUser(member.ID, nil, nil, ptr(true)); err != nil {
+	// Disabling the member ends all of their connections: the tokens leave
+	// their containers and are revoked at GitHub. Here with `collie
+	// disable`, which changes the users file from another process; the
+	// server notices it (CheckFile, every few seconds).
+	w = s.do("POST", "/api/me/github/connect", "", me, app)
+	_ = json.Unmarshal(w.Body.Bytes(), &c)
+	cu, _ = url.Parse(c.URL)
+	if w := s.do("POST", "/api/me/github/finish", `{"code":"corpcode","state":"`+cu.Query().Get("state")+`"}`, me, app); w.Code != 200 {
+		t.Fatalf("connect the second again: %d %s", w.Code, w.Body.String())
+	}
+	if readMine(); len(mine.Conns) != 2 || tokenIn(member.ID, "pt") != "" || tokenIn(member.ID, "other") != aliceToken {
+		t.Fatalf("before disabling: %+v", mine)
+	}
+	cli, err := auth.Open(s.data)
+	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the disabled member's token taken away", func() bool {
+	if _, err := cli.UpdateUser(member.ID, nil, nil, ptr(true)); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(2 * time.Second) // (file systems with coarse mtimes)
+	_ = os.Chtimes(filepath.Join(s.data, "auth.json"), later, later)
+	if !s.users.CheckFile() {
+		t.Fatal("the server didn't notice the command line's change")
+	}
+	waitFor(t, "the disabled member's tokens taken away", func() bool {
 		tok, _ := lastPublished(member.ID)
-		return tok == "" && gh.wasRevoked() == 1
+		return tok == "" && gh.revokedAll(aliceToken, corpToken)
 	})
+	if b, err := os.ReadFile(filepath.Join(data, "users", member.ID, "github.json")); err == nil {
+		t.Errorf("the disabled member's connections were kept: %s", b)
+	}
 	if _, err := s.users.UpdateUser(member.ID, nil, nil, ptr(false)); err != nil {
 		t.Fatal(err)
 	}
@@ -350,13 +391,19 @@ func TestGitHubConnection(t *testing.T) {
 		t.Errorf("re-enabled, still connected: %s", w.Body.String())
 	}
 
-	// Deleting a user does too, before their folder goes.
-	w = s.do("POST", "/api/me/github/connect", "", them, app)
-	_ = json.Unmarshal(w.Body.Bytes(), &c)
-	cu, _ = url.Parse(c.URL)
-	if w := s.do("POST", "/api/me/github/finish", `{"code":"ucode","state":"`+cu.Query().Get("state")+`"}`, them, app); w.Code != 200 {
-		t.Fatalf("other connects: %d %s", w.Code, w.Body.String())
+	// Deleting a user does too, for every connection, before their folder
+	// goes.
+	for _, code := range []string{"ucode", "corpcode"} {
+		w = s.do("POST", "/api/me/github/connect", "", them, app)
+		_ = json.Unmarshal(w.Body.Bytes(), &c)
+		cu, _ = url.Parse(c.URL)
+		if w := s.do("POST", "/api/me/github/finish", `{"code":"`+code+`","state":"`+cu.Query().Get("state")+`"}`, them, app); w.Code != 200 {
+			t.Fatalf("other connects: %d %s", w.Code, w.Body.String())
+		}
 	}
+	gh.mu.Lock()
+	gh.revoked = nil
+	gh.mu.Unlock()
 	_ = s.users.MarkVerified(sess.Hash)
 	if w := s.do("DELETE", "/api/admin/users/"+other.ID, "", admin, app); w.Code != 200 {
 		t.Fatalf("delete user: %d %s", w.Code, w.Body.String())
@@ -364,7 +411,7 @@ func TestGitHubConnection(t *testing.T) {
 	if tok, _ := lastPublished(other.ID); tok != "" {
 		t.Error("the deleted user's token was kept")
 	}
-	waitFor(t, "the deleted user's token revoked", func() bool { return gh.wasRevoked() == 2 })
+	waitFor(t, "the deleted user's tokens revoked", func() bool { return gh.revokedAll(aliceToken, corpToken) })
 
 	// Removing the app asks for the passkey too, and ends every connection.
 	s.stalePasskeyCheck(t)

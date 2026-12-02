@@ -962,10 +962,7 @@ func subcommand(name string, args []string) int {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if al, err := audit.Open(*dataDir); err == nil {
-			al.Record(audit.Entry{Action: audit.RecoveryLink, Scope: audit.ScopeUsers, User: target.ID, UserName: target.Name,
-				Via: "cli", ActorName: os.Getenv("USER")})
-		}
+		cliRecord(*dataDir, audit.Entry{Action: audit.RecoveryLink, Scope: audit.ScopeUsers, User: target.ID, UserName: target.Name})
 		_, origin := users.RP()
 		if origin == "" {
 			origin = "https://<your collie address>"
@@ -989,6 +986,8 @@ func subcommand(name string, args []string) int {
 		}
 		if !u.Admin {
 			cliEvent("user.admin_granted", "Made "+u.Name+" an admin", u)
+			cliRecord(*dataDir, audit.Entry{Action: audit.UserAdmin, Scope: audit.ScopeUsers, User: u.ID, UserName: u.Name,
+				Detail: map[string]any{"admin": true}})
 		}
 		fmt.Printf("%s is now an admin\n", u.Name)
 		return 0
@@ -1013,8 +1012,10 @@ func subcommand(name string, args []string) int {
 		switch {
 		case off && !u.Disabled:
 			cliEvent("user.disabled", "Disabled "+u.Name, u)
+			cliRecord(*dataDir, audit.Entry{Action: audit.UserDisable, Scope: audit.ScopeUsers, User: u.ID, UserName: u.Name})
 		case !off && u.Disabled:
 			cliEvent("user.enabled", "Enabled "+u.Name, u)
+			cliRecord(*dataDir, audit.Entry{Action: audit.UserEnable, Scope: audit.ScopeUsers, User: u.ID, UserName: u.Name})
 		}
 		if off {
 			fmt.Printf("%s is disabled: signed out everywhere, and a running Collie stops their agents and terminals within a few seconds\n", u.Name)
@@ -1034,12 +1035,24 @@ func subcommand(name string, args []string) int {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
+		cliRecord(*dataDir, audit.Entry{Action: audit.PasskeysReset, Scope: audit.ScopeUsers})
 		fmt.Println("Done. Open Collie at its new address, sign in with the setup token (`collie --print-token`) and create your passkey right away.\n" +
 			"Then give everyone else a link to add theirs: Admin → Users → Passkey recovery link.")
 		return 0
 	}
 	usage()
 	return 2
+}
+
+// cliRecord puts what a command run on the server did in the audit log.
+func cliRecord(dataDir string, e audit.Entry) {
+	al, err := audit.Open(dataDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "audit log:", err)
+		return
+	}
+	e.Via, e.ActorName = "cli", os.Getenv("USER")
+	al.Record(e)
 }
 
 // awsCredentials prints the credentials Collie hands out on the tools

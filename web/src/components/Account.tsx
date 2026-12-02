@@ -13,7 +13,7 @@ import { EnvEditor, ProfileEditor } from './Editors'
 import { NotificationsCard } from './Notifications'
 import { PluginsEditor } from './Plugins'
 import { SessionPrefsCard } from './SessionPrefs'
-import { RecentChangesCard } from './Activity'
+import { ActivityList, RecentChangesCard } from './Activity'
 import { IBack, ICheck, IPlus, IShield, ITrash, IX, Spinner } from './icons'
 
 interface MeInfo {
@@ -108,6 +108,9 @@ export function AccountPage() {
         </TabLink>
         <TabLink href="#/account/profile" on={tab === 'profile'}>
           {t('My skills & MCP')}
+        </TabLink>
+        <TabLink href="#/account/activity" on={tab === 'activity'}>
+          {t('Activity')}
         </TabLink>
         <TabLink href="#/account/plugins" on={tab === 'plugins'}>
           {t('My plugins')}
@@ -277,6 +280,8 @@ export function AccountPage() {
           </section>
         </div>
       )}
+
+      {tab === 'activity' && <ActivityList />}
 
       {tab === 'plugins' && (
         <section class="card col gap">

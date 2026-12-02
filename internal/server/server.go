@@ -164,6 +164,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 	}
 	m.NotifySchedule = s.notifySchedule
 	m.Audit = opt.Audit
+	s.recordOps()
 	m.ReportRestart()
 	if sb := m.Sandbox(); sb != nil {
 		sb.OnChange = func() {

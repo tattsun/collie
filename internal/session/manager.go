@@ -433,7 +433,15 @@ func (m *Manager) StopProject(a Actor, projectID, user string, kill bool) error 
 	if kill {
 		why = whyKill
 	}
-	return m.stopProject(projectID, user, kill, why, a.ID)
+	err := m.stopProject(projectID, user, kill, why, a.ID)
+	e := m.projectEntry(p, audit.Entry{Action: audit.ContainerStop, Detail: map[string]any{"kill": kill}})
+	if user != "" && user != a.ID {
+		e.Detail["of"] = m.userName(user)
+	} else if user == "" {
+		e.Detail["of"] = "everyone"
+	}
+	m.record(a, e)
+	return err
 }
 
 // mayStopAll: a may stop or restart every member's containers of p (and
@@ -892,7 +900,24 @@ func (m *Manager) Reply(a Actor, sid, askID string, rep agent.Reply) error {
 		return err
 	}
 	r.answeredBy(askID, a.ID)
+	// Who answered what, at the same point as the card's "answered by".
+	m.record(a, m.sessionEntry(sess, audit.Entry{Action: audit.Approval,
+		Detail: map[string]any{"tool": r.askTool(askID), "answer": answerKind(rep), "option": rep.Option}}))
 	return nil
+}
+
+// answerKind is what an answer to an agent's request amounts to: allow,
+// always (for the rest of the session), deny, or answer (to a question).
+func answerKind(rep agent.Reply) string {
+	switch rep.Option {
+	case "allow", "approve", "approve_accept", "turn":
+		return "allow"
+	case "always", "session":
+		return "always"
+	case "deny":
+		return "deny"
+	}
+	return "answer"
 }
 
 type PatchSessionReq struct {
@@ -937,6 +962,7 @@ func (m *Manager) Patch(a Actor, sid string, req PatchSessionReq) (model.Session
 			}
 		}
 	}
+	before := s
 	s, _ = m.updateSession(sid, func(x *model.Session) {
 		if req.Title != nil && strings.TrimSpace(*req.Title) != "" {
 			x.Title = strings.TrimSpace(*req.Title)
@@ -954,6 +980,20 @@ func (m *Manager) Patch(a Actor, sid string, req PatchSessionReq) (model.Session
 			x.Shared = *req.Shared
 		}
 	})
+	for _, c := range []struct {
+		changed bool
+		action  string
+		detail  map[string]any
+	}{
+		{req.Mode != nil && *req.Mode != before.Mode, audit.SessionMode, map[string]any{"mode": s.Mode, "was": before.Mode, "agent": s.Agent}},
+		{req.Model != nil && s.Model != before.Model, audit.SessionModel, map[string]any{"model": s.Model, "was": before.Model, "agent": s.Agent}},
+		{req.Archived != nil && *req.Archived != before.Archived, audit.SessionArchive, map[string]any{"archived": s.Archived}},
+		{req.Shared != nil && *req.Shared != before.Shared, audit.SessionShare, map[string]any{"shared": s.Shared}},
+	} {
+		if c.changed {
+			m.record(a, m.sessionEntry(s, audit.Entry{Action: c.action, Detail: c.detail}))
+		}
+	}
 	return s, nil
 }
 
@@ -988,10 +1028,15 @@ func (m *Manager) Stop(a Actor, sid string) error {
 }
 
 func (m *Manager) DeleteSession(a Actor, sid string, removeWorktree bool) error {
-	if _, err := m.ownSession(a.ID, sid); err != nil {
+	s, err := m.ownSession(a.ID, sid)
+	if err != nil {
 		return err
 	}
-	return m.deleteSession(sid, removeWorktree)
+	if err := m.deleteSession(sid, removeWorktree); err != nil {
+		return err
+	}
+	m.record(a, m.sessionEntry(s, audit.Entry{Action: audit.SessionDelete, Detail: map[string]any{"worktree": removeWorktree}}))
+	return nil
 }
 
 func (m *Manager) deleteSession(sid string, removeWorktree bool) error {

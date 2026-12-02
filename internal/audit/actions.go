@@ -13,6 +13,8 @@ const (
 
 	PasskeyAdd    = "passkey.add" // detail: name, via (recovery / server / invite / device / account)
 	PasskeyRemove = "passkey.remove"
+	// PasskeysReset: `collie reset-passkeys` removed everyone's passkeys.
+	PasskeysReset = "passkeys.reset"
 
 	DeviceLink       = "link.device"       // a user made a link to add a device
 	RecoveryRequest  = "recovery.request"  // an admin asked for a recovery link; another must approve
@@ -51,6 +53,9 @@ const (
 	ClaudeAccount       = "account.claude"        // a Claude account added or changed (detail: kind, keys)
 	ClaudeAccountDelete = "account.claude.delete" // detail: kind
 	CodexSignOut        = "account.codex.signout"
+	GitHubConnect       = "account.github"            // detail: login
+	GitHubDisconnect    = "account.github.disconnect" //
+	GitHubApp           = "github.app"                // Collie's GitHub App created or removed (detail: created)
 
 	ImagePut     = "image.put"
 	ImageDelete  = "image.delete"
@@ -61,11 +66,15 @@ const (
 	ProjectDelete  = "project.delete"
 	ProjectRuntime = "project.runtime" // host or container
 	ProjectNetwork = "project.network" // detail: mode, hosts
+	// ProjectSettings: its name, limits, containers inside or image
+	// (detail: changed).
+	ProjectSettings = "project.settings"
 
 	SessionDelete  = "session.delete"
 	SessionArchive = "session.archive" // detail: archived
 	SessionMode    = "session.mode"    // detail: mode
 	SessionModel   = "session.model"   // detail: model
+	SessionShare   = "session.share"   // detail: shared
 	Approval       = "approval"        // detail: tool, answer (allow / always / deny / answer)
 
 	ContainerStop = "container.stop" // a project's agents and containers (detail: kill)
@@ -75,8 +84,10 @@ const (
 	ScheduleChange = "schedule.change" // detail: what changed (paused, prompt, when, …)
 	ScheduleDelete = "schedule.delete"
 
-	UpdateApply    = "update.apply" // detail: version
 	UpdateSettings = "update.settings"
+	// Updates themselves are package ops's events: update.started (by an
+	// admin), update.scheduled, update.done, update.failed and
+	// update.rolled_back; so are Collie's own alerts (disk.*, state.*, …).
 
 	Firewall = "firewall" // the check of the agents' firewall changed state (detail: state)
 
@@ -91,6 +102,6 @@ const (
 var SecurityActions = []string{
 	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
 	EnvPersonal, SettingsPersonal, PluginsPersonal,
-	ClaudeAccount, ClaudeAccountDelete,
+	ClaudeAccount, ClaudeAccountDelete, GitHubConnect, GitHubDisconnect,
 	"schedule.",
 }

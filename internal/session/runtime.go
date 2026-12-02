@@ -653,6 +653,18 @@ func (r *Runtime) answeredBy(id, uid string) {
 	r.put(c)
 }
 
+// askTool is the tool a request on the timeline is about ("" for a
+// question).
+func (r *Runtime) askTool(id string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ensureLoaded()
+	if i, ok := r.idx[id]; ok && r.items[i].Ask != nil {
+		return r.items[i].Ask.Tool
+	}
+	return ""
+}
+
 // agentAskID is the id the running agent knows a timeline item by, if this
 // run of it made the item.
 func (r *Runtime) agentAskID(id string) (string, bool) {

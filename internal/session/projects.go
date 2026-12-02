@@ -10,9 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/gitutil"
@@ -282,6 +284,11 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 		// Started once the project is stored, which records the outcome.
 		m.startClone(p.ID, a.ID, strings.TrimSpace(req.URL))
 	}
+	kind := req.Kind
+	if kind == "" {
+		kind = "empty"
+	}
+	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectCreate, Detail: map[string]any{"kind": kind, "runtime": p.Runtime}}))
 	return p, nil
 }
 
@@ -313,6 +320,7 @@ func (m *Manager) DeleteProject(a Actor, id string) error {
 		return ErrForbidden
 	}
 	m.deleteProject(id)
+	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectDelete}))
 	return nil
 }
 
@@ -521,7 +529,45 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	if apply && !restart && np.Isolated() {
 		go m.applyPendingIn(id)
 	}
+	m.recordProjectPatch(a, p, np, req)
 	return np, nil
+}
+
+// recordProjectPatch puts what a project's settings change did in the
+// audit log: where its agents run, what they can reach, and the rest.
+func (m *Manager) recordProjectPatch(a Actor, was, p model.Project, req PatchProjectReq) {
+	if was.Runtime != p.Runtime {
+		m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectRuntime, Detail: map[string]any{"runtime": p.Runtime, "was": was.Runtime}}))
+	}
+	if was.Network != p.Network || !slices.Equal(was.NetAllow, p.NetAllow) {
+		mode := p.Network
+		if mode == "" {
+			mode = "internet"
+		}
+		m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectNetwork, Detail: map[string]any{"mode": mode, "hosts": p.NetAllow}}))
+	}
+	var changed []string
+	for _, c := range []struct {
+		name string
+		diff bool
+	}{
+		{"name", req.Name != nil && was.Name != p.Name}, {"memory", was.Memory != p.Memory}, {"cpus", was.CPUs != p.CPUs},
+		{"pids", was.Pids != p.Pids}, {"nested", was.Nested != p.Nested}, {"image", was.Image != p.Image},
+	} {
+		if c.diff {
+			changed = append(changed, c.name)
+		}
+	}
+	if len(changed) > 0 {
+		d := map[string]any{"changed": changed}
+		if was.Image != p.Image {
+			d["image"] = p.Image
+		}
+		if was.Nested != p.Nested {
+			d["nested"] = p.Nested
+		}
+		m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectSettings, Detail: d}))
+	}
 }
 
 // NetworkLog lists where the project's containers tried to connect since
@@ -593,7 +639,11 @@ func (m *Manager) SetProjectEnv(a Actor, id, content string) error {
 	if keys := sandbox.ReservedProjectKeys(content); len(keys) > 0 {
 		return fmt.Errorf("project secrets can't set %s: they change which account an agent uses, where its traffic goes or what it runs, for every member. Each member sets those in their own account settings", strings.Join(keys, ", "))
 	}
-	return writeEnvFile(m.sb.ProjectEnvPath(id), content)
+	if err := writeEnvFile(m.sb.ProjectEnvPath(id), content); err != nil {
+		return err
+	}
+	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.EnvProject, Detail: map[string]any{"keys": sandbox.EnvKeys(content)}}))
+	return nil
 }
 
 // DeleteImage removes a custom agent image (admins); the projects that

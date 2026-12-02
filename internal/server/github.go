@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/github"
 )
 
@@ -140,6 +141,7 @@ func (s *Server) gitHubCreateApp(w http.ResponseWriter, r *http.Request) {
 		gitHubFail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.GitHubApp, Scope: audit.ScopeSystem, Detail: map[string]any{"created": true}})
 	writeJSON(w, map[string]any{"app": appView(g, a)})
 }
 
@@ -152,6 +154,7 @@ func (s *Server) gitHubRemoveApp(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.GitHubApp, Scope: audit.ScopeSystem, Detail: map[string]any{"created": false}})
 	ok(w)
 }
 
@@ -234,6 +237,7 @@ func (s *Server) gitHubFinish(w http.ResponseWriter, r *http.Request) {
 		gitHubFail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.GitHubConnect, Scope: audit.ScopePersonal, Target: "github:" + c.ID, Detail: map[string]any{"login": c.Login, "updated": updated}})
 	// Which account GitHub signed in: the one signed in on github.com in
 	// that browser, which may not be the one the user meant.
 	writeJSON(w, map[string]any{"conn": c.Status(), "login": c.Login, "updated": updated})
@@ -285,6 +289,7 @@ func (s *Server) gitHubDisconnect(w http.ResponseWriter, r *http.Request) {
 		gitHubError(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.GitHubDisconnect, Scope: audit.ScopePersonal, Target: "github:" + r.PathValue("id")})
 	writeJSON(w, map[string]any{"ok": true, "revoked": revoked})
 }
 

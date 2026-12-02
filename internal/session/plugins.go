@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/sandbox"
 )
@@ -60,7 +61,11 @@ func (m *Manager) SetProjectPlugins(a Actor, id string, s sandbox.PluginSet) err
 	if !m.ProjectManageable(a.ID, p) {
 		return ErrForbidden
 	}
-	return sandbox.WritePluginSet(m.sb.ProjectPluginsPath(p.ID), s)
+	if err := sandbox.WritePluginSet(m.sb.ProjectPluginsPath(p.ID), s); err != nil {
+		return err
+	}
+	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.PluginsProject, Detail: s.Summary()}))
+	return nil
 }
 
 // GroupProject reports whether a sees the project and it is a group's

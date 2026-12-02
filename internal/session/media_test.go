@@ -166,8 +166,8 @@ func TestShowMedia(t *testing.T) {
 			t.Errorf("%s not stored: %v", f.ID, err)
 		}
 	}
-	if !strings.Contains(formatItem(it), "a.png (A: light)") {
-		t.Errorf("Home sees: %s", formatItem(it))
+	if !strings.Contains(formatItem(it, 1), "a.png (A: light)") {
+		t.Errorf("Home sees: %s", formatItem(it, 1))
 	}
 
 	for _, bad := range []string{"notes.txt", "missing.png", "out"} {

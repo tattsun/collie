@@ -88,36 +88,19 @@ func (m *Manager) ensureHome(a Actor) (model.Project, error) {
 	return p, nil
 }
 
-// homeMounts lists the project folders a user's Home sees (read-only).
-// Folders holding Collie's data (or inside it) are left out: they would
-// expose other users' secrets.
-func (m *Manager) homeMounts(uid string) []string {
-	data := m.st.Dir()
-	seen := map[string]bool{}
-	var out []string
-	for _, p := range m.VisibleProjects(uid) {
-		if p.Home || seen[p.Path] || within(data, p.Path) || within(p.Path, data) {
-			continue
-		}
-		if fi, err := os.Stat(p.Path); err != nil || !fi.IsDir() {
-			continue
-		}
-		seen[p.Path] = true
-		out = append(out, p.Path)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // homeSpec adds what a Home container needs: the projects, and the tools
 // socket with the binary that bridges to it.
 func (m *Manager) homeSpec(sp *sandbox.Spec, uid string) error {
-	sp.ReadOnly = m.homeMounts(uid)
+	sp.ReadOnly = m.homeMounts(uid, true)
 	return m.toolsSpec(sp, toolScope{uid: uid})
 }
 
 // homeSocket starts the user's Home tools socket.
 func (m *Manager) homeSocket(uid string) (string, error) { return m.toolSocket(toolScope{uid: uid}) }
+
+// homeUnreadNote is what list_projects says of a project Home can't read.
+const homeUnreadNote = "Not mounted in this Home conversation's container yet. Collie mounts it when the container restarts, once nothing runs in Home " +
+	"(after your turn, with no background work); the conversation goes on with the user's next message. Meanwhile, have a session in the project read it."
 
 // collieClaudeArgs adds Collie's tools to Claude Code's arguments (next to
 // any MCP config already given) and lets it use the allowed ones unasked.
@@ -154,10 +137,10 @@ const homeInstructions = `<!-- Managed by Collie: rewritten whenever a Home sess
 You are the user's **Home agent** in Collie, the web app where they run coding agents (Claude Code and Codex) in their projects, often from a phone. The user comes here to talk about anything — questions, ideas, planning, advice, everyday consultations — and to have you coordinate work across their projects.
 
 ## Your tools (the ` + "`collie`" + ` MCP server)
-- ` + "`list_projects`, `list_sessions`, `read_session`" + `: the user's projects, what each session is doing, and what was said in it. ` + "`list_sessions` and `read_session`" + ` also reach the user's Home conversations, this one included (marked ` + "`home`" + `; the one you are in is marked ` + "`thisConversation`" + `).
+- ` + "`list_projects`, `list_sessions`, `read_session`" + `: the user's projects, what each session is doing, and what was said in it. ` + "`list_sessions` and `read_session`" + ` also reach the user's Home conversations, this one included (marked ` + "`home`" + `; the one you are in is marked ` + "`thisConversation`" + `). ` + "`read_session`" + ` numbers the entries; when it shortens an older message, read it whole with ` + "`entry`" + `.
 - ` + "`start_session`" + `: start an agent in a project with your instructions. It runs with the user's default model and reasoning effort for that agent unless you pass ` + "`model` / `effort`" + `; the effort cannot be changed once it runs.
 - ` + "`send_message`" + `: give an existing session more instructions.
-- ` + "`read_diff`" + `: what a session changed — the same diff as its Changes tab.
+- ` + "`read_diff`" + `: what a session changed since it began, committed or not, with its commits — the same diff as its Changes tab. ` + "`base` and `commits`" + ` compare other commits.
 - ` + "`watch_session`, `unwatch_session`" + `: follow a session's progress (the ones you start are followed already), or stop.
 - ` + "`stop_session`, `archive_session`" + `: stop a session's agent; archive a finished session (or bring it back). Only the user's own sessions; worktrees and branches stay. ` + "`archive_session`" + ` also archives the user's other Home conversations, never the one you are in.
 - Other Home conversations can only be listed, read and archived: you cannot message, stop or watch them (nor can they this one), so Home conversations never set each other going.
@@ -174,7 +157,7 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 
 ## How to work
 - You are the coordinator. Changes to a project are made by a session in that project: start one (or instruct an existing one) with clear, self-contained instructions — that agent does not see this conversation.
-- The user's projects are mounted read-only at the paths ` + "`list_projects`" + ` shows. Read code there to answer questions or to write better instructions. You cannot edit them; this folder is your own writable workspace.
+- The user's projects are mounted read-only at the paths ` + "`list_projects`" + ` shows, including ones they create while you talk (` + "`list_projects`" + ` marks any you can't read yet). Read code there to answer questions or to write better instructions. You cannot edit them; this folder is your own writable workspace.
 - Sessions' permission prompts and questions go to the user (Collie shows them under "Needs you"); you cannot answer them. A message sent to a session that is waiting for an approval rejects the pending request with your text, so leave approvals to the user unless they ask otherwise.
 - Leave ` + "`model` and `effort`" + ` out unless the user asks for them or the task clearly calls for it (a higher effort for hard design or debugging work, a lower one for a quick lookup). ` + "`list_sessions` and `read_session`" + ` show what each session runs with.
 - The user's instructions for all sessions (set in Collie) reach every session they start, including yours and the ones you start, so don't repeat them in prompts.
@@ -376,8 +359,11 @@ var effortHelp = `Reasoning effort (default: the user's default for that agent; 
 
 var homeToolDefs = []map[string]any{
 	{
-		"name":        "list_projects",
-		"description": "List the user's projects: id, name, folder (mounted read-only here), session counts and last activity.",
+		"name": "list_projects",
+		"description": "List the user's projects: id, name, folder (mounted read-only here, at that path), session counts and last activity. " +
+			"Projects the user creates while you talk are readable at once. One marked `readable: false` isn't mounted here yet (an admin added it from another folder, say): " +
+			"Collie mounts it when this conversation's container restarts, which it does by itself once nothing runs in Home (after your turn ends, with no background work); the conversation then goes on with the user's next message. " +
+			"Until then, have a session in that project read what you need.",
 		"inputSchema": obj(map[string]any{}),
 	},
 	{
@@ -391,11 +377,17 @@ var homeToolDefs = []map[string]any{
 		}),
 	},
 	{
-		"name":        "read_session",
-		"description": "Read the latest part of a session's conversation, or of one of the user's Home conversations: messages, tool calls, pending approvals and results.",
+		"name": "read_session",
+		"description": "Read a session's conversation, or one of the user's Home conversations: messages, tool calls, pending approvals and results, as numbered entries (#1 is the first). " +
+			"By default the latest entries, with messages whole (the latest assistant message always). When the answer would get too long, older messages are shortened to their start, marked as shortened, and the oldest entries are left out; the answer says which. " +
+			"`entry` reads one entry whole: a message, or a tool call with its whole input and output. `before` pages back to earlier entries.",
 		"inputSchema": obj(map[string]any{
-			"session": prop("string", "Session id"),
-			"last":    prop("integer", "How many recent entries to read (default 40, at most 200)"),
+			"session":   prop("string", "Session id"),
+			"last":      prop("integer", "How many entries to read, back from the latest (or from `before`) (default 40, at most 200)"),
+			"before":    prop("integer", "Read the entries before this entry number, to page back"),
+			"entry":     prop("integer", "Read only this entry, whole (its number from an earlier answer)"),
+			"offset":    prop("integer", "With `entry`: go on from this character, for an entry too long for one answer (the answer says where)"),
+			"max_chars": prop("integer", "About how long the answer may be (default 40000, at most 60000); the latest assistant message is shown whole regardless"),
 		}, "session"),
 	},
 	{
@@ -478,14 +470,11 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 		}
 		return m.toolListSessions(a, tc.session, p.Project, p.Archived, p.Limit)
 	case "read_session":
-		var p struct {
-			Session string `json:"session"`
-			Last    int    `json:"last"`
-		}
+		var p readReq
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		return m.toolReadSession(a, tc.session, p.Session, p.Last)
+		return m.toolReadSession(a, tc.session, p)
 	case "start_session":
 		var p struct {
 			Project  string `json:"project"`
@@ -626,13 +615,21 @@ func (m *Manager) toolListProjects(a Actor) (string, error) {
 		Running      int    `json:"running,omitempty"`
 		NeedsUser    int    `json:"needsUser,omitempty"`
 		LastActivity string `json:"lastActivity,omitempty"`
+		// Readable is false for a folder this Home's container doesn't
+		// mount (yet), with Note saying what to do.
+		Readable *bool  `json:"readable,omitempty"`
+		Note     string `json:"note,omitempty"`
 	}
+	sees := m.homeSees(a.ID)
 	list := []out{}
 	for _, p := range m.VisibleProjects(a.ID) {
 		if p.Home {
 			continue
 		}
 		o := out{ID: p.ID, Name: p.Name, Path: p.Path, Runtime: p.Runtime, Git: p.Git, LastActivity: ago(last[p.ID])}
+		if sees != nil && !sees(p.Path) {
+			o.Readable, o.Note = new(false), homeUnreadNote
+		}
 		if o.Runtime == "" {
 			o.Runtime = "host"
 		}
@@ -717,152 +714,6 @@ func clip(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
-}
-
-func (m *Manager) toolReadSession(a Actor, here, sid string, last int) (string, error) {
-	s, p, err := m.viewSession(a.ID, sid)
-	if err != nil {
-		return "", err
-	}
-	if last <= 0 {
-		last = 40
-	}
-	last = min(last, 200)
-	items, start, err := m.Items(a, s.ID, 0, last)
-	if err != nil {
-		return "", err
-	}
-	var b strings.Builder
-	switch {
-	case p.Home && s.ID == here:
-		fmt.Fprintf(&b, "This Home conversation (the one you are in) %q (%s)", s.Title, s.ID)
-	case p.Home:
-		fmt.Fprintf(&b, "Home conversation %q (%s)", s.Title, s.ID)
-	default:
-		fmt.Fprintf(&b, "Session %q (%s) in project %s", s.Title, s.ID, p.Name)
-	}
-	fmt.Fprintf(&b, " — %s (model %s, effort %s), mode %s, status %s, updated %s.\n",
-		s.Agent, orDefault(s.Model), orDefault(s.Effort), s.Mode, s.Status, ago(s.UpdatedAt))
-	if start > 0 {
-		fmt.Fprintf(&b, "Showing the last %d entries; %d earlier ones are omitted.\n", len(items), start)
-	}
-	var parts []string
-	for _, it := range items {
-		if t := formatItem(it); t != "" {
-			parts = append(parts, t)
-		}
-	}
-	// Keep the newest entries within a reasonable size.
-	const budget = 40000
-	size := 0
-	from := len(parts)
-	for from > 0 && size+len(parts[from-1]) < budget {
-		from--
-		size += len(parts[from])
-	}
-	if from > 0 {
-		fmt.Fprintf(&b, "(%d more entries left out for length)\n", from)
-	}
-	b.WriteString("\n")
-	b.WriteString(strings.Join(parts[from:], "\n"))
-	return b.String(), nil
-}
-
-func formatItem(it *model.Item) string {
-	switch it.Kind {
-	case model.KindUser:
-		who := "user"
-		switch it.Via {
-		case "home":
-			who = "user (sent by you, the Home agent)"
-		case "schedule":
-			who = "user (sent by one of their schedules)"
-		case "collie":
-			who = "Collie (a notification about watched sessions, not from the user)"
-		}
-		text := clip(it.Text, 4000)
-		if len(it.Images) > 0 {
-			text += fmt.Sprintf(" [%d image(s)]", len(it.Images))
-		}
-		if len(it.Files) > 0 {
-			var names []string
-			for _, f := range it.Files {
-				names = append(names, clip(f.Name, 100))
-			}
-			text += " [attached: " + strings.Join(names, ", ") + "]"
-		}
-		return "### " + who + "\n" + text + "\n"
-	case model.KindText:
-		if strings.TrimSpace(it.Text) == "" {
-			return ""
-		}
-		return "### assistant\n" + clip(it.Text, 4000) + "\n"
-	case model.KindTool:
-		if it.Tool == nil {
-			return ""
-		}
-		line := fmt.Sprintf("- tool %s %s", it.Tool.Name, clip(string(it.Tool.Input), 200))
-		if it.Tool.Status != "" {
-			line += " → " + it.Tool.Status
-		}
-		if it.Tool.Status == "error" && it.Tool.Output != "" {
-			line += ": " + clip(it.Tool.Output, 300)
-		}
-		if len(it.Images) > 0 {
-			line += fmt.Sprintf(" [%d image(s)]", len(it.Images))
-		}
-		return line
-	case model.KindMedia:
-		var files []string
-		for _, f := range it.Media {
-			n := f.Name
-			if f.Caption != "" {
-				n += " (" + clip(f.Caption, 100) + ")"
-			}
-			files = append(files, n)
-		}
-		line := "- showed the user " + strings.Join(files, ", ")
-		if it.Text != "" {
-			line += ": " + clip(it.Text, 300)
-		}
-		return line
-	case model.KindApproval, model.KindQuestion:
-		if it.Ask == nil {
-			return ""
-		}
-		what := it.Ask.Title
-		if what == "" {
-			what = it.Ask.Tool
-		}
-		if it.Ask.State == "pending" {
-			return "- WAITING FOR THE USER: " + clip(what, 300)
-		}
-		return fmt.Sprintf("- asked the user: %s (%s %s)", clip(what, 200), it.Ask.State, clip(it.Ask.Answer, 100))
-	case model.KindPlan:
-		var b strings.Builder
-		b.WriteString("- plan:")
-		for _, st := range it.Plan {
-			fmt.Fprintf(&b, "\n  [%s] %s", st.Status, clip(st.Step, 200))
-		}
-		return b.String()
-	case model.KindNotice:
-		return "- notice: " + clip(it.Text, 500)
-	case model.KindError:
-		return "- error: " + clip(it.Text, 1000)
-	case model.KindResult:
-		if it.Result == nil {
-			return "- turn finished"
-		}
-		st := it.Result.Status
-		if st == "" {
-			st = "success"
-		}
-		if it.Result.IsError && it.Text != "" {
-			return "- turn failed: " + clip(it.Text, 500)
-		}
-		return "- turn finished (" + st + ")"
-	}
-	return ""
 }
 
 func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq) (string, error) {

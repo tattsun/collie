@@ -1,6 +1,7 @@
 package gitutil
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,7 @@ type helperReq struct {
 	Path   string `json:"path,omitempty"`
 	Branch string `json:"branch,omitempty"`
 	Base   string `json:"base,omitempty"`
+	To     string `json:"to,omitempty"`
 	Author Author `json:"author"`
 }
 
@@ -35,7 +37,17 @@ type helperResp struct {
 	Changes *Changes `json:"changes,omitempty"`
 }
 
-var errCodes = map[string]error{"no-repo": ErrNoRepo, "no-commits": ErrNoCommits}
+var errCodes = map[string]error{"no-repo": ErrNoRepo, "no-commits": ErrNoCommits, "unknown-commit": ErrUnknownCommit}
+
+// codedError is an error the helper reported with a code: it is the
+// error the code names, in the helper's words.
+type codedError struct {
+	msg string
+	err error
+}
+
+func (e codedError) Error() string { return e.msg }
+func (e codedError) Unwrap() error { return e.err }
 
 func (h Helper) call(timeout time.Duration, req helperReq) (helperResp, error) {
 	b, err := json.Marshal(req)
@@ -52,7 +64,7 @@ func (h Helper) call(timeout time.Duration, req helperReq) (helperResp, error) {
 		return helperResp{}, errors.New("git in the project's container gave no usable answer")
 	}
 	if e, ok := errCodes[resp.Code]; ok {
-		return resp, e
+		return resp, codedError{msg: cmp.Or(resp.Error, e.Error()), err: e}
 	}
 	if resp.Error != "" {
 		return resp, errors.New(resp.Error)
@@ -82,13 +94,18 @@ func (h Helper) RemoveWorktree(repo, path string) error {
 	return err
 }
 
-func (h Helper) Diff(dir, base string) (*Changes, error) {
-	resp, err := h.call(2*time.Minute, helperReq{Op: "diff", Repo: dir, Base: base})
+func (h Helper) Diff(dir string, o DiffOpts) (*Changes, error) {
+	resp, err := h.call(2*time.Minute, helperReq{Op: "diff", Repo: dir, Base: o.Base, To: o.To})
 	if err != nil {
 		return nil, err
 	}
 	if resp.Changes == nil {
 		return nil, errors.New("git in the project's container reported no changes")
+	}
+	if o.To != "" && resp.Changes.Repo && resp.Changes.To == "" {
+		// A helper from before To, whose container was kept through an
+		// update of Collie: it compared with the working tree instead.
+		return nil, errors.New("the project's container runs an older Collie that can't compare commits: restart the container and try again")
 	}
 	if resp.Changes.Files == nil {
 		resp.Changes.Files = []FileChange{}
@@ -129,7 +146,7 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 	case "remove-worktree":
 		err = l.RemoveWorktree(req.Repo, req.Path)
 	case "diff":
-		resp.Changes, err = l.Diff(req.Repo, req.Base)
+		resp.Changes, err = l.Diff(req.Repo, DiffOpts{Base: req.Base, To: req.To})
 	default:
 		err = fmt.Errorf("unknown operation %q", req.Op)
 	}

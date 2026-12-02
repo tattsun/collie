@@ -271,7 +271,7 @@ func TestHomeReachesOnlyTheUsersOwnHomeConversations(t *testing.T) {
 
 	// Reading.
 	text, isErr := callOn(t, m, alice, "read_session", map[string]any{"session": "h2"})
-	for _, want := range []string{`Home conversation "other chat" (h2)`, "### user\nplan my trip", "Here is the plan for the trip.", "### Collie (a notification"} {
+	for _, want := range []string{`Home conversation "other chat" (h2)`, "### #1 user\nplan my trip", "Here is the plan for the trip.", "### #3 Collie (a notification"} {
 		if isErr || !strings.Contains(text, want) {
 			t.Errorf("read_session h2 lacks %q: %s", want, text)
 		}
@@ -853,6 +853,118 @@ func TestReadDiffShowsTheChangesTab(t *testing.T) {
 	}
 }
 
+// A session working in the project folder itself (no worktree) that
+// commits its work: read_diff and the Changes tab show what it committed
+// since it started, not just what is left uncommitted.
+func TestReadDiffShowsWhatASessionCommittedInTheFolder(t *testing.T) {
+	m := homeFixture(t)
+	gitInProcess(m)
+	repo := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn(t, repo, "init", "-q")
+	write("a.txt", "one\n")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-qm", "before the session")
+	start := gitutil.HeadCommit(repo)
+	m.st.PutProject(model.Project{ID: "pa", Name: "alpha", Path: repo, OwnerUser: "alice", Runtime: "container", Git: true})
+	alice := Actor{ID: "alice", Name: "alice"}
+	s, err := m.CreateSession(alice, CreateSessionReq{ProjectID: "pa", Agent: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.StartCommit != start || s.Worktree {
+		t.Fatalf("start commit %q, want %q", s.StartCommit, start)
+	}
+	write("b.txt", "two\n")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-qm", "add b")
+	write("a.txt", "one more\n")
+
+	home := homeConn("alice", "h1")
+	read := func(args map[string]any) (string, bool) {
+		t.Helper()
+		args["session"] = s.ID
+		return callOn(t, m, home, "read_diff", args)
+	}
+	text, isErr := read(map[string]any{})
+	for _, want := range []string{"since the session started at commit " + start[:10], "add b", "A  b.txt", "M  a.txt", "+two", "+one more"} {
+		if isErr || !strings.Contains(text, want) {
+			t.Errorf("read_diff lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "before the session") || strings.Contains(text, "No changed files") {
+		t.Errorf("read_diff shows what came before:\n%s", text)
+	}
+	// The Changes tab: the same.
+	ch, err := m.Changes(alice, s.ID)
+	if err != nil || ch.Since != "start" || len(ch.Files) != 2 || len(ch.Commits) != 1 {
+		t.Errorf("Changes: %v %+v", err, ch)
+	}
+
+	// Choosing what to compare.
+	text, _ = read(map[string]any{"commits": "HEAD"})
+	if !strings.Contains(text, "What the commits "+start[:10]+"..") || !strings.Contains(text, "b.txt") || strings.Contains(text, "a.txt") {
+		t.Errorf("one commit:\n%s", text)
+	}
+	text, _ = read(map[string]any{"commits": start[:12] + ".."})
+	if !strings.Contains(text, "b.txt") || strings.Contains(text, "a.txt") || !strings.Contains(text, "add b") {
+		t.Errorf("a range to HEAD:\n%s", text)
+	}
+	text, _ = read(map[string]any{"base": "HEAD"})
+	if !strings.Contains(text, "a.txt") || strings.Contains(text, "b.txt") {
+		t.Errorf("uncommitted only:\n%s", text)
+	}
+	for _, bad := range []map[string]any{{"base": "nosuch"}, {"base": "HEAD", "commits": "HEAD"}, {"commits": "a...b"}, {"commits": "..HEAD"}, {"base": "--output=x"}} {
+		if text, isErr := read(bad); !isErr {
+			t.Errorf("%v: %s", bad, text)
+		}
+	}
+
+	// A session from before Collie recorded where it started: what is
+	// uncommitted, saying so.
+	m.st.UpdateSession(s.ID, func(x *model.Session) { x.StartCommit = "" })
+	text, _ = read(map[string]any{})
+	if !strings.Contains(text, "Uncommitted changes") || !strings.Contains(text, "did not record where this session started") || strings.Contains(text, "b.txt") {
+		t.Errorf("no start commit:\n%s", text)
+	}
+	// One whose start commit is gone (history rewritten and pruned).
+	m.st.UpdateSession(s.ID, func(x *model.Session) { x.StartCommit = strings.Repeat("1", 40) })
+	text, _ = read(map[string]any{})
+	if !strings.Contains(text, "no longer in the repository") || !strings.Contains(text, "a.txt") {
+		t.Errorf("lost start commit:\n%s", text)
+	}
+	if ch, err := m.Changes(alice, s.ID); err != nil || ch.Since != "" || len(ch.Files) != 1 {
+		t.Errorf("Changes with a lost start commit: %v %+v", err, ch)
+	}
+}
+
+// A session that starts before the project's first commit shows every
+// commit it makes.
+func TestSessionStartedBeforeTheFirstCommit(t *testing.T) {
+	m := homeFixture(t)
+	gitInProcess(m)
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q")
+	m.st.PutProject(model.Project{ID: "pa", Name: "alpha", Path: repo, OwnerUser: "alice", Runtime: "container", Git: true})
+	s, err := m.CreateSession(Actor{ID: "alice", Name: "alice"}, CreateSessionReq{ProjectID: "pa", Agent: "claude"})
+	if err != nil || s.StartCommit != gitutil.NullCommit {
+		t.Fatalf("%v: start commit %q", err, s.StartCommit)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-qm", "first")
+	text, isErr := callOn(t, m, homeConn("alice", "h1"), "read_diff", map[string]any{"session": s.ID})
+	if isErr || !strings.Contains(text, "when the repository had no commits yet") || !strings.Contains(text, "first") || !strings.Contains(text, "A  a.txt") {
+		t.Errorf("read_diff:\n%s", text)
+	}
+}
+
 func TestReadDiffCutsLongDiffsShort(t *testing.T) {
 	big := func(path string, lines int) gitutil.FileChange {
 		var b strings.Builder
@@ -866,7 +978,7 @@ func TestReadDiffCutsLongDiffsShort(t *testing.T) {
 		big("package-lock.json", 5000), big("a.go", 10), big("b.go", 400), big("c.go", 400), {Path: "logo.png", Status: "M", Binary: true},
 	}}
 	s := model.Session{ID: "s1", Title: "t"}
-	out := formatDiff(s, "proj", ch, nil, 6000)
+	out := formatDiff(s, "proj", ch, diffReq{MaxChars: 6000})
 	if len(out) > 6600 {
 		t.Errorf("answer is %d characters, asked for about 6000", len(out))
 	}
@@ -879,10 +991,10 @@ func TestReadDiffCutsLongDiffsShort(t *testing.T) {
 		t.Error("a long file's diff was not shortened")
 	}
 	// Everything fits: nothing is said to be cut.
-	if out := formatDiff(s, "proj", &gitutil.Changes{Repo: true, Files: []gitutil.FileChange{big("a.go", 10)}}, nil, 0); strings.Contains(out, "Cut short") {
+	if out := formatDiff(s, "proj", &gitutil.Changes{Repo: true, Files: []gitutil.FileChange{big("a.go", 10)}}, diffReq{}); strings.Contains(out, "Cut short") {
 		t.Errorf("small diff said to be cut:\n%s", out)
 	}
-	if out := formatDiff(s, "proj", &gitutil.Changes{}, nil, 0); !strings.Contains(out, "not a git repository") {
+	if out := formatDiff(s, "proj", &gitutil.Changes{}, diffReq{}); !strings.Contains(out, "not a git repository") {
 		t.Errorf("no repo: %s", out)
 	}
 }

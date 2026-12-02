@@ -17,6 +17,16 @@ type fakeAccess map[string]map[string]string // group -> user -> role
 func (f fakeAccess) Role(g, u string) string   { return f[g][u] }
 func (f fakeAccess) GroupName(g string) string { return g }
 func (f fakeAccess) IsAdmin(u string) bool     { return u == "root" }
+func (f fakeAccess) UserName(u string) string  { return u }
+func (f fakeAccess) GroupsOf(u string) map[string]string {
+	out := map[string]string{}
+	for g, members := range f {
+		if r := members[u]; r != "" {
+			out[g] = r
+		}
+	}
+	return out
+}
 
 func newTestManager(t *testing.T) (*Manager, fakeAccess) {
 	t.Helper()

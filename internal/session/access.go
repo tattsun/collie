@@ -44,6 +44,8 @@ type Access interface {
 	Role(groupID, userID string) string // "owner", "member" or ""
 	GroupName(groupID string) string
 	IsAdmin(userID string) bool
+	UserName(userID string) string            // login name, which names their folder ("" if unknown)
+	GroupsOf(userID string) map[string]string // group id -> role
 }
 
 func (m *Manager) isAdmin(uid string) bool { return m.acc != nil && m.acc.IsAdmin(uid) }

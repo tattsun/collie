@@ -1049,6 +1049,14 @@ func (s *Store) IsAdmin(id string) bool {
 	return ok && u.Admin && !u.Disabled
 }
 
+// UserName implements session.Access.
+func (s *Store) UserName(id string) string {
+	if u, ok := s.User(id); ok {
+		return u.Name
+	}
+	return ""
+}
+
 // GroupName implements session.Access.
 func (s *Store) GroupName(id string) string {
 	if g, ok := s.Group(id); ok {

@@ -154,7 +154,7 @@ func TestHomeMountsLeaveCollieDataOut(t *testing.T) {
 	m.st.PutProject(model.Project{ID: "p1", Path: work, OwnerUser: "root"})
 	m.st.PutProject(model.Project{ID: "p2", Path: filepath.Dir(m.st.Dir()), OwnerUser: "root"}) // contains the data dir
 	m.st.PutProject(model.Project{ID: "p3", Path: filepath.Join(work, "missing"), OwnerUser: "root"})
-	got := m.homeMounts("root")
+	got := m.homeMounts("root", false)
 	if !slices.Equal(got, []string{work}) {
 		t.Errorf("homeMounts = %v, want [%s]", got, work)
 	}

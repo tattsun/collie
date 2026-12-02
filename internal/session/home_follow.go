@@ -530,11 +530,14 @@ func homeFollowTool(name string) bool {
 var homeFollowToolDefs = []map[string]any{
 	{
 		"name": "read_diff",
-		"description": "Read what a session changed, as its Changes tab shows it: for a session on its own branch (worktree), everything since the branch was made, committed or not; " +
-			"otherwise the uncommitted changes in the project folder. New untracked files are included. Long diffs are cut short, and the answer says what was left out: narrow it with `files`.",
+		"description": "Read what a session changed, as its Changes tab shows it: everything since the session began, committed or not. For a session on its own branch (worktree), since the branch was made; " +
+			"otherwise since the commit the project folder was at when the session started (other sessions working in that folder change it too, so check the commits listed). New untracked files are included. " +
+			"`base` compares with another commit instead; `commits` shows only what some commits changed. Long diffs are cut short, and the answer says what was left out: narrow it with `files`.",
 		"inputSchema": obj(map[string]any{
 			"session":   prop("string", "Session id"),
 			"files":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only these files: paths, folders (web/src/) or glob patterns (*.go, internal/**/*_test.go)"},
+			"base":      prop("string", `Compare with this commit instead of where the session began: a commit id or revision (main, origin/main, HEAD~3…). Shows the commits from it to HEAD and the uncommitted work; "HEAD" shows the uncommitted work only`),
+			"commits":   prop("string", "Only what these commits changed, uncommitted work left out: a range (a1b2c3d..HEAD, main..HEAD) or one commit id"),
 			"max_chars": prop("integer", "About how long the answer may be (default 30000, at most 60000)"),
 		}, "session"),
 	},
@@ -596,6 +599,8 @@ func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage)
 		Watch    *bool      `json:"watch"`
 		Files    stringList `json:"files"`
 		MaxChars int        `json:"max_chars"`
+		Base     string     `json:"base"`
+		Commits  string     `json:"commits"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return "", err
@@ -608,7 +613,7 @@ func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage)
 		}
 		return m.watchStarted(tc.session, text), nil
 	case "read_diff":
-		return m.toolReadDiff(a, p.Session, p.Files, p.MaxChars)
+		return m.toolReadDiff(a, p.Session, diffReq{Files: p.Files, MaxChars: p.MaxChars, Base: p.Base, Commits: p.Commits})
 	case "stop_session":
 		return m.toolStopSession(a, p.Session)
 	case "archive_session":
@@ -797,28 +802,71 @@ func (m *Manager) watchList(a Actor, home string) string {
 
 // ---- read_diff ----
 
-func (m *Manager) toolReadDiff(a Actor, sid string, files []string, maxChars int) (string, error) {
+// diffReq is what read_diff was asked for.
+type diffReq struct {
+	Files    []string
+	MaxChars int
+	Base     string // a revision to compare with
+	Commits  string // a range, or one commit
+}
+
+// opts turns base and commits into what gitutil.Diff takes (zero: the
+// session's own changes).
+func (r diffReq) opts() (gitutil.DiffOpts, error) {
+	base, commits := strings.TrimSpace(r.Base), strings.TrimSpace(r.Commits)
+	switch {
+	case base != "" && commits != "":
+		return gitutil.DiffOpts{}, errors.New("give base or commits, not both")
+	case base != "":
+		return gitutil.DiffOpts{Base: base}, nil
+	case commits == "":
+		return gitutil.DiffOpts{}, nil
+	case strings.Contains(commits, "..."):
+		return gitutil.DiffOpts{}, errors.New("commits takes a range with two dots (a..b), or one commit")
+	}
+	from, to, isRange := strings.Cut(commits, "..")
+	if !isRange {
+		return gitutil.DiffOpts{To: commits}, nil
+	}
+	if from == "" {
+		return gitutil.DiffOpts{}, errors.New("say where the range starts: a..b, or a.. for up to HEAD")
+	}
+	return gitutil.DiffOpts{Base: from, To: cmp.Or(to, "HEAD")}, nil
+}
+
+func (m *Manager) toolReadDiff(a Actor, sid string, req diffReq) (string, error) {
 	s, p, err := m.workSession(a.ID, sid)
 	if err != nil {
 		return "", err
 	}
-	ch, err := m.Changes(a, s.ID)
+	o, err := req.opts()
 	if err != nil {
 		return "", err
 	}
-	return formatDiff(s, p.Name, ch, files, maxChars), nil
+	ch, err := m.sessionChanges(a, s, p, o)
+	if errors.Is(err, gitutil.ErrUnknownCommit) {
+		return "", fmt.Errorf("%v: git does not know it in the folder of %q (see the commits read_diff lists)", err, s.Title)
+	}
+	if err != nil {
+		return "", err
+	}
+	return formatDiff(s, p.Name, ch, req), nil
 }
 
 const (
 	diffDefault = 30000
 	diffMax     = 60000
 	diffFiles   = 200 // files listed at most
+	diffCommits = 30  // commits listed at most
 )
+
+func short(id string) string { return id[:min(len(id), 10)] }
 
 // formatDiff writes a session's changes for the Home agent: what they are
 // against, the commits, the files with their size, then the diffs within
-// about maxChars, saying what did not fit.
-func formatDiff(s model.Session, project string, ch *gitutil.Changes, files []string, maxChars int) string {
+// about req.MaxChars, saying what did not fit.
+func formatDiff(s model.Session, project string, ch *gitutil.Changes, req diffReq) string {
+	files, maxChars := req.Files, req.MaxChars
 	if maxChars <= 0 {
 		maxChars = diffDefault
 	}
@@ -827,18 +875,50 @@ func formatDiff(s model.Session, project string, ch *gitutil.Changes, files []st
 	if !ch.Repo {
 		return fmt.Sprintf("%q works in %s, which is not a git repository: there is no diff to show.", s.Title, project)
 	}
-	if ch.Base != "" {
+	where := fmt.Sprintf("the folder of %s (branch %s), where %q (%s) works", project, cmp.Or(ch.Branch, "none"), s.Title, s.ID)
+	if s.Worktree {
+		where = fmt.Sprintf("the branch %s of %q (%s) in %s", cmp.Or(ch.Branch, s.Branch), s.Title, s.ID, project)
+	}
+	null := ch.Base == gitutil.NullCommit
+	switch {
+	case ch.To != "" && null:
+		fmt.Fprintf(&b, "What the first commit %s changed in %s. Uncommitted work is left out.\n", short(ch.To), where)
+	case ch.To != "":
+		fmt.Fprintf(&b, "What the commits %s..%s changed in %s. Uncommitted work is left out.\n", short(ch.Base), short(ch.To), where)
+	case strings.TrimSpace(req.Base) != "" && null:
+		fmt.Fprintf(&b, "Changes in %s, since before its first commit: all commits and the uncommitted work.\n", where)
+	case strings.TrimSpace(req.Base) != "":
+		fmt.Fprintf(&b, "Changes in %s, since %s (%s): commits since then and the uncommitted work.\n", where, strings.TrimSpace(req.Base), short(ch.Base))
+	case ch.Since == "branch":
 		fmt.Fprintf(&b, "Changes of %q (%s) in %s, on its branch %s since it was made from %s: its commits and uncommitted work.\n",
-			s.Title, s.ID, project, ch.Branch, ch.Base[:min(len(ch.Base), 10)])
-	} else {
-		fmt.Fprintf(&b, "Uncommitted changes in the folder of %s (branch %s), where %q works. Other sessions working in that folder (not on their own branch) change it too.\n",
-			project, cmp.Or(ch.Branch, "none"), s.Title)
+			s.Title, s.ID, project, ch.Branch, short(ch.Base))
+	case ch.Since == "start" && null:
+		fmt.Fprintf(&b, "Changes in %s, since the session started, when the repository had no commits yet: all commits and the uncommitted work.\n", where)
+	case ch.Since == "start":
+		fmt.Fprintf(&b, "Changes in %s, since the session started at commit %s: commits made since then and the uncommitted work. "+
+			"Other sessions working in that folder (not on their own branch) change it too: the commits say whose work is whose.\n", where, short(ch.Base))
+	default:
+		fmt.Fprintf(&b, "Uncommitted changes in %s.", where)
+		if !s.Worktree {
+			b.WriteString(" Other sessions working in that folder (not on their own branch) change it too.")
+		}
+		b.WriteString("\n")
+		switch rec := cmp.Or(s.Base, s.StartCommit); {
+		case rec != "":
+			fmt.Fprintf(&b, "The commit this session began from (%s) is no longer in the repository, so its commits are not shown: pass `base` to compare with another one.\n", short(rec))
+		case !s.Worktree:
+			b.WriteString("Collie did not record where this session started (it began before Collie did that), so commits it made are not shown: pass `base` (a commit from before its work, see `git log`) to include them.\n")
+		}
 	}
 	if len(ch.Commits) > 0 {
-		b.WriteString("Commits:\n")
+		b.WriteString("Commits (newest first):\n")
 		for i, c := range ch.Commits {
-			if i == 30 {
-				fmt.Fprintf(&b, "  … and %d more\n", len(ch.Commits)-i)
+			if i == diffCommits {
+				more := fmt.Sprintf("%d", len(ch.Commits)-i)
+				if ch.MoreCommits {
+					more += "+"
+				}
+				fmt.Fprintf(&b, "  … and %s more\n", more)
 				break
 			}
 			b.WriteString("  " + c + "\n")

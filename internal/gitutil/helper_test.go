@@ -39,7 +39,7 @@ func TestHelperCredsOnlyToFetch(t *testing.T) {
 	_ = h.CheckWorktrees("/r")
 	_, _ = h.NewWorktree("/r", "/w", "b", Author{})
 	_ = h.RemoveWorktree("/r", "/w")
-	_, _ = h.Diff("/r", "")
+	_, _ = h.Diff("/r", DiffOpts{})
 	want := map[string]bool{"check-worktrees": false, "new-worktree": true, "remove-worktree": false, "diff": false}
 	if !maps.Equal(got, want) {
 		t.Fatalf("creds per operation = %v, want %v", got, want)
@@ -72,11 +72,11 @@ func TestHelperRoundTrip(t *testing.T) {
 		t.Fatalf("NewWorktree = %q, %v (head %s)", base, err, HeadCommit(repo))
 	}
 	os.WriteFile(filepath.Join(wt, "new.txt"), []byte("<b>hi</b>\n"), 0o644)
-	ch, err := h.Diff(wt, base)
+	ch, err := h.Diff(wt, DiffOpts{Base: base})
 	if err != nil || !ch.Repo || len(ch.Files) != 1 || ch.Files[0].Path != "new.txt" || !strings.Contains(ch.Files[0].Diff, "+<b>hi</b>") {
 		t.Fatalf("Diff = %+v, %v", ch, err)
 	}
-	if ch, err := h.Diff(plain, ""); err != nil || ch.Repo || ch.Files == nil {
+	if ch, err := h.Diff(plain, DiffOpts{}); err != nil || ch.Repo || ch.Files == nil {
 		t.Fatalf("Diff of a plain folder = %+v, %v", ch, err)
 	}
 	if err := h.RemoveWorktree(repo, wt); err != nil {
@@ -98,7 +98,7 @@ func TestHelperDistrustsAnswers(t *testing.T) {
 	if _, err := answer(`{"base":"`+strings.Repeat("a", 40)+`"}`).NewWorktree("/r", "/w", "b", Author{}); err != nil {
 		t.Error(err)
 	}
-	if _, err := answer(`not json`).Diff("/r", ""); err == nil {
+	if _, err := answer(`not json`).Diff("/r", DiffOpts{}); err == nil {
 		t.Error("garbage taken for changes")
 	}
 }
@@ -113,7 +113,7 @@ func TestDiffDoesNotFollowUntrackedSymlinks(t *testing.T) {
 	commitFile(t, repo, "a.txt")
 	os.Symlink(outside, filepath.Join(repo, "abs"))
 	os.Symlink("../../"+filepath.Base(filepath.Dir(outside))+"/secret", filepath.Join(repo, "rel"))
-	ch, err := Diff(repo, "")
+	ch, err := Diff(repo, DiffOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}

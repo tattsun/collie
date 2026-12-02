@@ -388,7 +388,12 @@ export interface Changes {
   branch?: string
   files: FileChange[]
   commits?: string[]
+  moreCommits?: boolean
   base?: string
+  to?: string
+  // A session's changes: since its worktree branch was made ("branch"), or
+  // since it started in the project folder ("start").
+  since?: 'branch' | 'start'
 }
 
 export interface UserInfo {

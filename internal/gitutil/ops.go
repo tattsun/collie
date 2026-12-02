@@ -3,8 +3,10 @@ package gitutil
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -25,7 +27,7 @@ type Ops interface {
 	// gets an empty one, authored by author. It returns the base.
 	NewWorktree(repo, path, branch string, author Author) (base string, err error)
 	RemoveWorktree(repo, path string) error
-	Diff(dir, base string) (*Changes, error)
+	Diff(dir string, o DiffOpts) (*Changes, error)
 }
 
 // Author authors the empty initial commit of NewWorktree: git's own
@@ -93,6 +95,91 @@ func HeadBranch(dir string) string {
 	return branch
 }
 
+// readGitFile reads a regular file under dir's .git, at most limit bytes,
+// without following a symlink or waiting on a FIFO.
+func readGitFile(root *os.Root, name string, limit int64) ([]byte, error) {
+	f, err := root.OpenFile(filepath.Join(".git", name), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > limit {
+		return nil, errors.New("not a file git would write")
+	}
+	return io.ReadAll(io.LimitReader(f, limit))
+}
+
+// branchRefRe is the branch ref HeadCommitFile follows.
+var branchRefRe = regexp.MustCompile(`^refs/heads/[^\x00-\x20\x7f~^:?*\[\\]+$`)
+
+// HeadCommitFile reads the commit checked out in dir from its .git,
+// without running git (see HasGitDir): the commit id, NullCommit if the
+// branch has no commits yet, "" if it can't tell (no .git directory, a
+// ref store it doesn't read, something odd).
+func HeadCommitFile(dir string) string {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return ""
+	}
+	defer root.Close()
+	b, err := readGitFile(root, "HEAD", 512)
+	if err != nil {
+		return ""
+	}
+	head := strings.TrimSpace(string(b))
+	if isCommitID(head) {
+		return head
+	}
+	ref, ok := strings.CutPrefix(head, "ref: ")
+	if !ok || !branchRefRe.MatchString(ref) || strings.Contains(ref, "..") || strings.Contains(ref, "/.") {
+		return ""
+	}
+	if _, err := root.Lstat(filepath.Join(".git", "reftable")); err == nil {
+		return "" // refs in reftable files
+	}
+	if b, err := readGitFile(root, ref, 128); err == nil {
+		if id := strings.TrimSpace(string(b)); isCommitID(id) {
+			return id
+		}
+		return ""
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	b, err = readGitFile(root, "packed-refs", 64<<20)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return ""
+	default:
+		for _, l := range strings.Split(string(b), "\n") {
+			if id, name, ok := strings.Cut(strings.TrimSpace(l), " "); ok && name == ref {
+				if isCommitID(id) {
+					return id
+				}
+				return ""
+			}
+		}
+	}
+	return NullCommit // an unborn branch
+}
+
+// StartCommit is what a session starting in dir records to show its
+// changes from later (see DiffOpts.Base): HEAD's commit, NullCommit if
+// there is none yet, "" if dir is no git repository.
+func StartCommit(dir string) string {
+	switch {
+	case !IsRepo(dir):
+		return ""
+	case !HasCommits(dir):
+		return NullCommit
+	}
+	return HeadCommit(dir)
+}
+
 // Local runs Ops with git on this machine. Env is added to the environment
 // of what reaches the network (NewWorktree's fetch): the credentials of
 // whoever the worktree is for.
@@ -117,5 +204,5 @@ func (l Local) NewWorktree(repo, path, branch string, author Author) (string, er
 	return base, AddWorktree(repo, path, branch, base)
 }
 
-func (Local) RemoveWorktree(repo, path string) error  { return RemoveWorktree(repo, path) }
-func (Local) Diff(dir, base string) (*Changes, error) { return Diff(dir, base) }
+func (Local) RemoveWorktree(repo, path string) error        { return RemoveWorktree(repo, path) }
+func (Local) Diff(dir string, o DiffOpts) (*Changes, error) { return Diff(dir, o) }

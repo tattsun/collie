@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/tattsun/collie/internal/agent"
+	"github.com/tattsun/collie/internal/fsutil"
 )
 
 // Session preferences: what the sessions a user starts get unless they
@@ -135,7 +136,7 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return SessionPrefs{}, err
 	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
+	if err := fsutil.WriteFile(path, b, 0o600); err != nil {
 		return SessionPrefs{}, err
 	}
 	m.hub.BroadcastWhere(map[string]any{"t": "sessionPrefs", "prefs": p}, func(id string) bool { return id == uid })

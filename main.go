@@ -30,6 +30,7 @@ import (
 	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/cfaccess"
 	"github.com/tattsun/collie/internal/egress"
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/healthcheck"
@@ -730,7 +731,7 @@ func loadToken(path string) (string, error) {
 		return "", err
 	}
 	t := hex.EncodeToString(b[:])
-	return t, os.WriteFile(path, []byte(t+"\n"), 0o600)
+	return t, fsutil.WriteFile(path, []byte(t+"\n"), 0o600)
 }
 
 // defaultCPUs gives each project container half the machine (at least 1).

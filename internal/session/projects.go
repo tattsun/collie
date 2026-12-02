@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/tattsun/collie/internal/egress"
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/sandbox"
@@ -631,7 +632,7 @@ func writeEnvFile(path, content string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(content), 0o600)
+	return fsutil.WriteFile(path, []byte(content), 0o600)
 }
 
 func validateEnv(content string) error {

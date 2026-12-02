@@ -7,22 +7,30 @@ package store
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/ops"
 )
 
 type state struct {
 	Projects  []*model.Project  `json:"projects"`
 	Sessions  []*model.Session  `json:"sessions"`
 	Schedules []*model.Schedule `json:"schedules,omitempty"`
+	Settings  *model.Settings   `json:"settings,omitempty"`
 	// Seen is each session's SeenBy, kept apart so that a session's JSON
 	// (as browsers get it) never carries who read it when.
 	Seen map[string]map[string]int64 `json:"seen,omitempty"`
@@ -31,15 +39,28 @@ type state struct {
 type Store struct {
 	dir string
 
+	// writeMu keeps writes of state.json in the order their contents were
+	// taken.
+	writeMu sync.Mutex
+
 	mu        sync.Mutex
 	projects  map[string]*model.Project
 	sessions  map[string]*model.Session
 	schedules map[string]*model.Schedule
+	settings  model.Settings
 	timer     *time.Timer
 	dirty     bool
+	// failures counts the writes of state.json that failed in a row (the
+	// changes stay pending and are tried again).
+	failures int
+	saveErr  error
 
 	logMu sync.Mutex
 }
+
+// StateFile is the name of the file that holds projects, sessions,
+// schedules and settings.
+const StateFile = "state.json"
 
 func Open(dir string) (*Store, error) {
 	for _, d := range []string{dir, filepath.Join(dir, "sessions"), filepath.Join(dir, "uploads"), filepath.Join(dir, "files"), filepath.Join(dir, "worktrees")} {
@@ -48,31 +69,106 @@ func Open(dir string) (*Store, error) {
 		}
 	}
 	s := &Store{dir: dir, projects: map[string]*model.Project{}, sessions: map[string]*model.Session{}, schedules: map[string]*model.Schedule{}}
-	b, err := os.ReadFile(filepath.Join(dir, "state.json"))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	st, err := loadState(dir)
+	if err != nil {
 		return nil, err
 	}
-	if len(b) > 0 {
-		var st state
-		if err := json.Unmarshal(b, &st); err != nil {
-			return nil, err
-		}
-		for _, p := range st.Projects {
-			s.projects[p.ID] = p
-		}
-		for _, x := range st.Sessions {
-			s.sessions[x.ID] = x
-		}
-		for id, seen := range st.Seen {
-			if x := s.sessions[id]; x != nil {
-				x.SeenBy = seen
-			}
-		}
-		for _, x := range st.Schedules {
-			s.schedules[x.ID] = x
+	for _, p := range st.Projects {
+		s.projects[p.ID] = p
+	}
+	for _, x := range st.Sessions {
+		s.sessions[x.ID] = x
+	}
+	for id, seen := range st.Seen {
+		if x := s.sessions[id]; x != nil {
+			x.SeenBy = seen
 		}
 	}
+	for _, x := range st.Schedules {
+		s.schedules[x.ID] = x
+	}
+	if st.Settings != nil {
+		s.settings = *st.Settings
+	}
 	return s, nil
+}
+
+// loadState reads state.json. If it is missing, empty or unreadable while
+// the data directory has sessions, it starts from the previous version
+// (state.json.1) instead, keeping the broken file aside; without one it
+// refuses to start: Collie would otherwise come up with no projects and
+// overwrite what is left.
+func loadState(dir string) (state, error) {
+	path := filepath.Join(dir, StateFile)
+	st, why, err := readState(path)
+	if err != nil {
+		return st, err
+	}
+	if why == "" {
+		return st, nil
+	}
+	if why == "missing" && !hasSessions(dir) {
+		return state{}, nil // a new data directory
+	}
+	prev := fsutil.PrevPath(path)
+	st, prevWhy, err := readState(prev)
+	if err == nil && prevWhy == "" {
+		aside := ""
+		if why != "missing" {
+			aside = path + ".broken-" + time.Now().Format("20060102-150405")
+			if err := os.Rename(path, aside); err != nil {
+				return state{}, fmt.Errorf("%s is %s; keep it aside: %w", path, why, err)
+			}
+		}
+		text := fmt.Sprintf("%s was %s, so Collie started from the previous version (%s)", path, why, prev)
+		if aside != "" {
+			text += "; the broken file is " + aside
+		}
+		ops.Emit(ops.Event{Kind: "state.restored", Level: ops.Error, Alert: true, Text: text,
+			Attrs: map[string]any{"path": path, "problem": why, "from": prev}})
+		return st, nil
+	}
+	if why == "empty" && !hasSessions(dir) {
+		return state{}, nil // made but never written to (nothing was there yet)
+	}
+	return state{}, fmt.Errorf("%s is %s, and there is no usable previous version (%s). "+
+		"Collie won't start: it would come up without projects and overwrite what is left. "+
+		"Restore %s from a backup (see docs/operations.md; an update also leaves a copy in %s), "+
+		"or, to really start over, move %s away",
+		path, why, prev, StateFile, filepath.Join(dir, "update", "backup"), filepath.Join(dir, "sessions"))
+}
+
+// readState reads a state file; why says what is wrong with it ("missing",
+// "empty", "unreadable: …"), "" if nothing is.
+func readState(path string) (st state, why string, err error) {
+	b, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return st, "missing", nil
+	case err != nil:
+		return st, "", err
+	case len(bytes.TrimSpace(b)) == 0:
+		return st, "empty", nil
+	}
+	if err := json.Unmarshal(b, &st); err != nil {
+		return state{}, "unreadable (" + err.Error() + ")", nil
+	}
+	return st, "", nil
+}
+
+// hasSessions reports whether the data directory holds any session's
+// timeline: then it is in use, and an empty state is a loss, not a start.
+func hasSessions(dir string) bool {
+	ents, err := os.ReadDir(filepath.Join(dir, "sessions"))
+	if err != nil {
+		return false
+	}
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), ".jsonl") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) Dir() string { return s.dir }
@@ -80,20 +176,49 @@ func (s *Store) Dir() string { return s.dir }
 func (s *Store) scheduleSave() {
 	s.dirty = true
 	if s.timer == nil {
-		s.timer = time.AfterFunc(250*time.Millisecond, func() { _ = s.Flush() })
+		s.timer = time.AfterFunc(250*time.Millisecond, s.flushLater)
 	}
 }
 
-// Flush writes state.json if there are pending changes.
-func (s *Store) Flush() error {
+func (s *Store) flushLater() { _ = s.Flush() }
+
+// writeState writes state.json (tests make it fail).
+var writeState = fsutil.WriteFileKeep
+
+// retryDelay is how long to wait before trying a failed write again.
+func retryDelay(failures int) time.Duration {
+	d := time.Second << min(failures-1, 6)
+	return min(d, time.Minute)
+}
+
+// SaveError is why the last write of state.json failed (nil if it worked):
+// the changes since are only in memory until a write works.
+func (s *Store) SaveError() error {
 	s.mu.Lock()
-	s.timer = nil
+	defer s.mu.Unlock()
+	return s.saveErr
+}
+
+// Flush writes state.json if there are pending changes. If that fails
+// (a full disk, say), they stay pending and are tried again shortly.
+func (s *Store) Flush() error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	s.mu.Lock()
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
 	if !s.dirty {
 		s.mu.Unlock()
 		return nil
 	}
 	s.dirty = false
 	st := state{}
+	if s.settings != (model.Settings{}) {
+		c := s.settings
+		st.Settings = &c
+	}
 	for _, p := range s.projects {
 		// A failed clone stays failed after a restart, and one that was
 		// running is marked failed then (session.NewManager).
@@ -121,14 +246,63 @@ func (s *Store) Flush() error {
 	sort.Slice(st.Sessions, func(i, j int) bool { return st.Sessions[i].CreatedAt < st.Sessions[j].CreatedAt })
 	sort.Slice(st.Schedules, func(i, j int) bool { return st.Schedules[i].CreatedAt < st.Schedules[j].CreatedAt })
 	b, err := json.MarshalIndent(st, "", " ")
-	if err != nil {
-		return err
+	if err == nil {
+		err = writeState(filepath.Join(s.dir, StateFile), b, 0o600)
 	}
-	tmp := filepath.Join(s.dir, "state.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
+	s.saved(err)
+	return err
+}
+
+// saved notes how a write of state.json went: after a failure the changes
+// are pending again, and a write is tried again later.
+func (s *Store) saved(err error) {
+	path := filepath.Join(s.dir, StateFile)
+	s.mu.Lock()
+	failures := s.failures
+	if err == nil {
+		s.failures, s.saveErr = 0, nil
+		s.mu.Unlock()
+		if failures > 0 {
+			ops.Emit(ops.Event{Kind: "state.saved", Text: fmt.Sprintf("Saved %s again after %d failed tries", path, failures),
+				Attrs: map[string]any{"path": path, "failures": failures}})
+		}
+		return
 	}
-	return os.Rename(tmp, filepath.Join(s.dir, "state.json"))
+	s.failures++
+	failures = s.failures
+	s.saveErr = err
+	s.dirty = true
+	delay := retryDelay(failures)
+	if s.timer == nil {
+		s.timer = time.AfterFunc(delay, s.flushLater)
+	} else {
+		s.timer.Reset(delay)
+	}
+	s.mu.Unlock()
+	if failures == 1 {
+		ops.Emit(ops.Event{Kind: "state.save_failed", Level: ops.Error, Alert: true,
+			Text:  fmt.Sprintf("Can't save %s: %v. Changes are kept in memory and saved once writing works again; if Collie stops before that, they are lost", path, err),
+			Attrs: map[string]any{"path": path, "error": err.Error()}})
+	} else {
+		log.Printf("state: saving %s failed again (%d times, next try in %s): %v", path, failures, delay, err)
+	}
+}
+
+// ---- settings ----
+
+// Settings are the server-wide settings admins change in Collie.
+func (s *Store) Settings() model.Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settings
+}
+
+func (s *Store) UpdateSettings(fn func(*model.Settings)) model.Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(&s.settings)
+	s.scheduleSave()
+	return s.settings
 }
 
 // ---- projects ----
@@ -400,6 +574,10 @@ func (s *Store) CompactItems(sid string, items []*model.Item) error {
 		}
 	}
 	if err := w.Flush(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
 		f.Close()
 		return err
 	}

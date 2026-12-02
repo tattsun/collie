@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -222,5 +224,38 @@ func TestGroups(t *testing.T) {
 	g2, _ := s.Group(g.ID)
 	if len(g2.Members) != 0 {
 		t.Fatalf("members after delete: %v", g2.Members)
+	}
+}
+
+func TestBrokenAuthFileRestoresThePreviousVersion(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EnsureBootstrapAdmin("owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateUser("bob", "Bob", false); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "auth.json")
+	for _, broken := range []string{"", `{"users": [`} {
+		if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s2, err := Open(dir)
+		if err != nil {
+			t.Fatalf("%q: %v", broken, err)
+		}
+		if _, ok := s2.UserByName("owner"); !ok {
+			t.Fatalf("%q: the previous version was not restored", broken)
+		}
+	}
+	// Without a previous version: no start.
+	_ = os.Remove(path + ".1")
+	_ = os.WriteFile(path, nil, 0o600)
+	if _, err := Open(dir); err == nil {
+		t.Fatal("opened an empty auth.json")
 	}
 }

@@ -26,6 +26,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tattsun/collie/internal/fsutil"
 )
 
 const (
@@ -628,11 +630,7 @@ func readResult(dir string) *Result {
 }
 
 func writeFileAtomic(path string, b []byte, mode os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fsutil.WriteFile(path, b, mode)
 }
 
 // tail keeps the last few KB written to it (command output for errors).

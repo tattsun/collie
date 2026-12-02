@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,8 +31,10 @@ type Runtime struct {
 	startGen int
 	closing  bool
 	// stopWhy is why Collie is stopping the agent with its container, for
-	// the session to tell if it was at work (see interruptedText).
+	// the session to tell if it was at work (see interruptedText), and
+	// stopBy who did it, if someone did.
 	stopWhy    string
+	stopBy     string
 	oom        oomBase // the container's OOM kill count when the agent started
 	lastActive time.Time
 	caps       model.Caps
@@ -59,6 +63,20 @@ func (r *Runtime) ensureLoaded() {
 	if err != nil {
 		log.Printf("session %s: load timeline: %v", r.id, err)
 	}
+	// Timelines from before Collie masked secrets, and secrets added
+	// since (see redact.go).
+	masked := false
+	if len(items) > 0 {
+		sess, _ := r.m.st.Session(r.id)
+		red := r.m.redactorFor(sess)
+		for i, it := range items {
+			c := it.Clone()
+			red.item(c)
+			if !reflect.DeepEqual(c, it) {
+				items[i], masked = c, true
+			}
+		}
+	}
 	r.items = items
 	r.idx = make(map[string]int, len(items))
 	for i, it := range items {
@@ -68,7 +86,7 @@ func (r *Runtime) ensureLoaded() {
 		}
 	}
 	r.loaded = true
-	if lines > 2*len(items)+64 {
+	if lines > 2*len(items)+64 || masked {
 		if err := r.m.st.CompactItems(r.id, items); err != nil {
 			log.Printf("session %s: compact: %v", r.id, err)
 		}
@@ -282,12 +300,16 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		}
 	}
 
+	// What it writes is masked with its starter's secrets as they are now
+	// (read before r.mu: files).
+	red := r.m.redactorFor(sess)
 	r.mu.Lock()
 	r.gen++
 	gen := r.gen
 	r.startGen = gen
-	r.closing, r.stopWhy = false, ""
+	r.closing, r.stopWhy, r.stopBy = false, "", ""
 	s := newSink(r, gen)
+	s.red = red
 	r.cur = s
 	if isolated {
 		sb := r.m.sb
@@ -383,24 +405,24 @@ func (r *Runtime) fail(err error) {
 }
 
 // stop closes the agent process (if any) and waits for it to exit.
-func (r *Runtime) stop() { r.interrupt("") }
+func (r *Runtime) stop() { r.interrupt("", "") }
 
 // markStopping says that Collie is about to stop the agent (why, if it
-// does so with the agent's container: see interruptedText), before its
-// process may be killed with the container.
-func (r *Runtime) markStopping(why string) {
+// does so with the agent's container: see interruptedText; by, the user
+// who had it done), before its process may be killed with the container.
+func (r *Runtime) markStopping(why, by string) {
 	r.mu.Lock()
 	r.closing = true
 	if r.drv != nil && why != "" {
-		r.stopWhy = why
+		r.stopWhy, r.stopBy = why, by
 	}
 	r.mu.Unlock()
 }
 
 // interrupt is stop for when Collie stops the agent's container: if the
-// session was at work, it then says why.
-func (r *Runtime) interrupt(why string) {
-	r.markStopping(why)
+// session was at work, it then says why (and who did it, by).
+func (r *Runtime) interrupt(why, by string) {
+	r.markStopping(why, by)
 	if d := r.driver(); d != nil {
 		d.Close()
 	}
@@ -421,14 +443,55 @@ func (r *Runtime) interrupt(why string) {
 type sink struct {
 	r   *Runtime
 	gen int
+	// red masks secrets in what the agent writes (see redact.go); nil
+	// masks tokens only.
+	red *redactor
 	// With r.mu held:
-	ids     map[string]string // driver's id → timeline id, where they differ
-	agentID map[string]string // the other way round
-	mine    map[string]string // timeline ids this run made → their kind
+	ids     map[string]string  // driver's id → timeline id, where they differ
+	agentID map[string]string  // the other way round
+	mine    map[string]string  // timeline ids this run made → their kind
+	streams map[string]*stream // fields being appended to, by timeline id + "\x00" + field
 }
 
 func newSink(r *Runtime, gen int) *sink {
-	return &sink{r: r, gen: gen, ids: map[string]string{}, agentID: map[string]string{}, mine: map[string]string{}}
+	return &sink{r: r, gen: gen, ids: map[string]string{}, agentID: map[string]string{}, mine: map[string]string{}, streams: map[string]*stream{}}
+}
+
+// flushStreams sends what the item's streamed fields still hold back
+// (all items' with id ""), with r.mu held. Into it, if given (an item
+// about to be put whole); else published as the fields change.
+func (s *sink) flushStreams(id string, into *model.Item) {
+	for key, st := range s.streams {
+		sid, field, _ := strings.Cut(key, "\x00")
+		if id != "" && sid != id {
+			continue
+		}
+		delete(s.streams, key)
+		target := into
+		if target == nil {
+			i, ok := s.r.idx[sid]
+			if !ok {
+				continue
+			}
+			target = s.r.items[i].Clone()
+		}
+		f := streamField(target, field)
+		if f == nil {
+			continue
+		}
+		out, whole := st.advance("", s.red, true)
+		if out == "" && !whole {
+			continue
+		}
+		if whole {
+			*f = out
+		} else {
+			*f += out
+		}
+		if into == nil {
+			s.r.put(target)
+		}
+	}
 }
 
 func (s *sink) lock() bool {
@@ -470,8 +533,9 @@ func (s *sink) Put(it *model.Item) {
 		log.Printf("session %s: ignored a %s item from the agent", s.r.id, it.Kind)
 		return
 	}
-	c := *it
+	c := it.Clone()
 	c.By, c.Via, c.Notes, c.Media, c.Code = "", "", nil, nil, ""
+	s.red.item(c)
 	agentID := c.ID
 	id := s.timelineID(agentID)
 	kind, mine := s.mine[id]
@@ -492,7 +556,10 @@ func (s *sink) Put(it *model.Item) {
 	}
 	c.ID = id
 	s.mine[id] = c.Kind
-	s.r.put(&c)
+	for _, f := range []string{"text", "output"} {
+		delete(s.streams, id+"\x00"+f) // replaced whole
+	}
+	s.r.put(c)
 }
 
 // Update changes an item this run made. For any other id it reports false,
@@ -507,6 +574,7 @@ func (s *sink) Update(id string, fn func(*model.Item)) bool {
 		return false
 	}
 	it := s.r.items[s.r.idx[id]].Clone()
+	s.flushStreams(id, it)
 	if it.Kind == model.KindTool && it.Tool == nil {
 		it.Tool = &model.Tool{Status: "running"}
 	}
@@ -519,6 +587,7 @@ func (s *sink) Update(id string, fn func(*model.Item)) bool {
 		return true
 	}
 	it.ID, it.Kind, it.Code = id, kind, ""
+	s.red.item(it)
 	s.r.put(it)
 	return true
 }
@@ -533,6 +602,24 @@ func applyUpdate(it *model.Item, fn func(*model.Item)) (err error) {
 	}()
 	fn(it)
 	return nil
+}
+
+// answeredBy notes on an approval or question that uid answered it.
+func (r *Runtime) answeredBy(id, uid string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ensureLoaded()
+	i, ok := r.idx[id]
+	if !ok {
+		return
+	}
+	it := r.items[i]
+	if it.Ask == nil || it.Ask.State == "pending" || it.By == uid {
+		return
+	}
+	c := it.Clone()
+	c.By = uid
+	r.put(c)
 }
 
 // agentAskID is the id the running agent knows a timeline item by, if this
@@ -564,21 +651,33 @@ func (s *sink) Append(id, field, text string) {
 	}
 	i := s.r.idx[id]
 	it := s.r.items[i].Clone()
-	switch field {
-	case "output":
-		if it.Tool == nil {
-			return
-		}
-		if len(it.Tool.Output) > 256<<10 {
-			return
-		}
-		it.Tool.Output += text
-	default:
-		it.Text += text
+	if field != "output" {
+		field = "text"
 	}
-	s.r.items[i] = it
+	f := streamField(it, field)
+	if f == nil || field == "output" && len(*f) > 256<<10 {
+		return
+	}
+	key := id + "\x00" + field
+	st := s.streams[key]
+	if st == nil {
+		st = &stream{base: *f}
+		s.streams[key] = st
+	}
 	s.r.lastActive = time.Now()
-	b, _ := json.Marshal(map[string]any{"t": "delta", "sid": s.r.id, "id": id, "f": field, "d": text})
+	out, whole := st.advance(text, s.red, false)
+	switch {
+	case whole:
+		// Masking changed what went out already: the field goes whole.
+		*f = out
+		s.r.put(it)
+		return
+	case out == "":
+		return // held back for now
+	}
+	*f += out
+	s.r.items[i] = it
+	b, _ := json.Marshal(map[string]any{"t": "delta", "sid": s.r.id, "id": id, "f": field, "d": out})
 	s.r.m.hub.publish(s.r.id, b)
 }
 
@@ -587,6 +686,7 @@ func (s *sink) Status(st string) {
 	ok := s.r.gen == s.gen
 	s.r.lastActive = time.Now()
 	if ok && st == model.StatusIdle && s.r.loaded {
+		s.flushStreams("", nil)
 		// The turn is over: anything still marked running was cut off
 		// (e.g. by an interrupt) and will never report back.
 		for i := len(s.r.items) - 1; i >= 0 && i >= len(s.r.items)-200; i-- {
@@ -672,12 +772,14 @@ func (s *sink) Exited(err error) {
 		r.mu.Unlock()
 		return
 	}
+	r.ensureLoaded()
+	s.flushStreams("", nil) // what it was still writing
 	r.drv = nil
 	r.gen++
 	duringStart = r.startGen == s.gen
 	closing = r.closing
-	why := r.stopWhy
-	r.stopWhy = ""
+	why, by := r.stopWhy, r.stopBy
+	r.stopWhy, r.stopBy = "", ""
 	r.ensureLoaded()
 	for _, it := range r.items {
 		if it.Done && (it.Ask == nil || it.Ask.State != "pending") && (it.Tool == nil || it.Tool.Status != "running") {
@@ -700,7 +802,7 @@ func (s *sink) Exited(err error) {
 	atWork := wasBusy || len(sess.Tasks) > 0
 	interrupted := closing && why != "" && atWork && !duringStart
 	if interrupted {
-		r.put(&model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: interruptedText(why), Code: "interrupted"})
+		r.put(&model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: interruptedText(why), Code: "interrupted", By: by})
 	}
 	if err != nil && !closing && !duringStart {
 		if msg == "" {

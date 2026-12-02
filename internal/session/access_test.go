@@ -75,8 +75,9 @@ func TestVisibility(t *testing.T) {
 	}
 
 	bobA := Actor{ID: "bob", Name: "bob"}
-	// bob can drive alice's shared session but not change or delete it
-	if _, err := m.Patch(bobA, "t-shared", PatchSessionReq{Shared: new(bool)}); !errors.Is(err, ErrForbidden) {
+	// bob sees alice's shared session but can't change it (see
+	// TestOthersSessionsAreViewOnly)
+	if _, err := m.Patch(bobA, "t-shared", PatchSessionReq{Shared: new(bool)}); !errors.Is(err, ErrViewOnly) {
 		t.Errorf("bob unsharing alice's session: %v", err)
 	}
 	if err := m.DeleteSession(bobA, "t-private", false); !errors.Is(err, ErrNotFound) {
@@ -103,7 +104,7 @@ func TestVisibility(t *testing.T) {
 	if !m.SessionVisible("alice", s) || m.sessionDrivable(s) {
 		t.Error("an ex-member's shared session should be visible but read-only")
 	}
-	if err := m.Send(Actor{ID: "alice"}, "t-bob", "hi", nil, nil); !errors.Is(err, errOwnerGone) {
+	if err := m.Send(Actor{ID: "alice"}, "t-bob", "hi", nil, nil); !errors.Is(err, ErrViewOnly) {
 		t.Errorf("driving an ex-member's session: %v", err)
 	}
 }
@@ -131,7 +132,7 @@ func TestHostProjectsAreAdminOnly(t *testing.T) {
 	m, _ := newTestManager(t)
 	// an admin turned a group project into a host project (legacy data)
 	m.st.PutProject(model.Project{ID: "ph", OwnerGroup: "team", Runtime: "host"})
-	m.st.PutSession(model.Session{ID: "hs", ProjectID: "ph", Owner: "alice", Shared: true})
+	m.st.PutSession(model.Session{ID: "hs", ProjectID: "ph", Owner: "bob", Shared: true}) // from before it moved
 	bob := Actor{ID: "bob", Name: "bob"}
 	if _, err := m.CreateSession(bob, CreateSessionReq{ProjectID: "ph", Agent: "claude"}); !errors.Is(err, errHostOnly) {
 		t.Errorf("member created a session in a host project: %v", err)

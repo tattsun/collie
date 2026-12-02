@@ -58,6 +58,18 @@ export function projectManager(p: Project): boolean {
   return p.ownerUser ? p.ownerUser === me.value?.id : groupById.value.get(p.ownerGroup || '')?.myRole === 'owner'
 }
 
+/** Whether I may stop or restart every member's containers of the project
+ *  (else only my own): I manage it, or I'm an admin. */
+export function mayStopAll(p: Project): boolean {
+  return projectManager(p) || !!me.value?.admin
+}
+
+/** Whether I started the session. Other people's sessions are view-only:
+ *  their agents run with their starters' accounts and tokens. */
+export function mine(s: Session): boolean {
+  return !s.owner || s.owner === me.value?.id
+}
+
 export const projectById = computed(() => {
   const m = new Map(projects.value.map((p) => [p.id, p]))
   if (homeProject.value) m.set(homeProject.value.id, homeProject.value)
@@ -66,8 +78,9 @@ export const projectById = computed(() => {
 export const sessionById = computed(() => new Map(sessions.value.map((s) => [s.id, s])))
 export const scheduleById = computed(() => new Map(schedules.value.map((s) => [s.id, s])))
 
+/** My sessions that need me (other people's are theirs to answer). */
 export const attention = computed(() =>
-  sessions.value.filter((s) => !s.archived && (s.status === 'waiting' || s.status === 'error' || s.unread)),
+  sessions.value.filter((s) => mine(s) && !s.archived && (s.status === 'waiting' || s.status === 'error' || s.unread)),
 )
 
 // ---------------------------------------------------------------- routing
@@ -567,12 +580,12 @@ export const pushID = signal('')
 pushID.subscribe(() => reportVisibility())
 
 function maybeNotify(prev: Session | undefined, s: Session) {
-  if (!prev || prev.status === s.status) return
+  if (!prev || prev.status === s.status || !mine(s)) return
   const viewing = route.value.name === 'session' && route.value.id === s.id && !document.hidden
   if (viewing) return
-  // In the background, Web Push brings the user's own sessions (with the
-  // same tag, so even a race shows them once).
-  if (document.hidden && pushID.value && s.owner === me.value?.id) return
+  // In the background, Web Push brings them (with the same tag, so even a
+  // race shows them once).
+  if (document.hidden && pushID.value) return
   let body = ''
   if (s.status === 'waiting') body = t('Needs your approval')
   else if (s.status === 'idle' && (prev.status === 'running' || prev.status === 'waiting')) body = s.preview || t('Finished')

@@ -40,6 +40,7 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/sessions", s.createSession)
 	mx.HandleFunc("PATCH /api/sessions/{id}", s.patchSession)
 	mx.HandleFunc("DELETE /api/sessions/{id}", s.deleteSession)
+	mx.HandleFunc("POST /api/sessions/{id}/continue", s.continueSession)
 	mx.HandleFunc("POST /api/sessions/{id}/messages", s.sendMessage)
 	mx.HandleFunc("POST /api/sessions/{id}/interrupt", s.interrupt)
 	mx.HandleFunc("POST /api/sessions/{id}/stop", s.stop)
@@ -157,23 +158,25 @@ func (s *Server) patchProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, p)
 }
 
-// stopProject stops all agents and shells of a project; with kill, its
-// containers are killed immediately (emergency stop).
+// stopProject stops all agents and shells of a project (only one member's,
+// with user); with kill, its containers are killed immediately (emergency
+// stop).
 func (s *Server) stopProject(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Kill bool `json:"kill"`
+		Kill bool   `json:"kill"`
+		User string `json:"user"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
 	id := r.PathValue("id")
-	if err := s.m.StopProject(actor(r), id, req.Kill); err != nil {
+	if err := s.m.StopProject(actor(r), id, req.User, req.Kill); err != nil {
 		fail(w, err)
 		return
 	}
 	for _, t := range s.terms.List() {
-		if t.Project == id {
+		if t.Project == id && (req.User == "" || t.User == req.User) {
 			if tt, ok := s.terms.Get(t.ID); ok {
 				tt.Close()
 			}
@@ -227,21 +230,28 @@ func (s *Server) projectContainer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, res)
 }
 
+// getProjectEnv: every member sees the names of the project's secrets
+// their agents get; whoever manages it, the values.
 func (s *Server) getProjectEnv(w http.ResponseWriter, r *http.Request) {
 	env, err := s.m.ProjectEnv(actor(r), r.PathValue("id"))
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"env": env})
+	writeJSON(w, env)
 }
 
+// putProjectEnv: the secrets reach every member's agents, so changing them
+// takes a recent passkey check.
 func (s *Server) putProjectEnv(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Env string `json:"env"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
+		return
+	}
+	if !s.verified(w, r) {
 		return
 	}
 	if err := s.m.SetProjectEnv(actor(r), r.PathValue("id"), req.Env); err != nil {
@@ -284,6 +294,22 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess, err := s.m.CreateSession(actor(r), req)
+	if err != nil && sess.ID == "" {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, sess)
+}
+
+// continueSession starts a session of the user's own that continues
+// someone else's (which is view-only for them).
+func (s *Server) continueSession(w http.ResponseWriter, r *http.Request) {
+	var req session.ContinueReq
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	sess, err := s.m.ContinueSession(actor(r), r.PathValue("id"), req)
 	if err != nil && sess.ID == "" {
 		fail(w, err)
 		return
@@ -571,6 +597,12 @@ func (s *Server) createTerm(w http.ResponseWriter, r *http.Request) {
 			fail(w, session.ErrNotFound)
 			return
 		}
+		// A session's terminal works in its folder, as its agent does:
+		// other people's sessions are view-only.
+		if sess.Owner != a.ID {
+			fail(w, session.ErrViewOnly)
+			return
+		}
 		sp.Cwd, sp.Title, sp.Owner = sess.Cwd, sess.Title, sess.ID
 		projectID = sess.ProjectID
 	}
@@ -627,7 +659,7 @@ func (s *Server) termAllowed(t term.Info) bool {
 	}
 	if t.Owner != "" && t.Owner != p.ID {
 		sess, ok := s.m.Store().Session(t.Owner)
-		if !ok || !s.m.SessionVisible(t.User, sess) {
+		if !ok || sess.Owner != t.User || !s.m.SessionVisible(t.User, sess) {
 			return false
 		}
 	}

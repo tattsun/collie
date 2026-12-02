@@ -206,7 +206,7 @@ func fakeAgent(t *testing.T, kind, log string) string {
 }
 
 // Each user's instructions reach only the agents of the sessions they
-// started, even in a group project where others can see and drive them.
+// started, even in a group project where others can see them.
 func TestInstructionsReachOnlyTheirOwnersAgents(t *testing.T) {
 	m := newHomeTestManager(t)
 	m.SetAccess(allAdmins{fakeAccess{"team": {"alice": "owner", "bob": "member", "carol": "member"}}})

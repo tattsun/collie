@@ -4,22 +4,51 @@ import { t } from '../i18n'
 import { toast, toastError } from '../store'
 import type { ProfileFile } from '../types'
 import { cls } from '../util'
-import { IFile, IFolder, IPlus, ITrash, Spinner } from './icons'
+import { IAlert, IFile, IFolder, IPlus, ITrash, Spinner } from './icons'
 
-/** KEY=VALUE editor backed by GET/PUT {url} → {env}. */
-export function EnvEditor({ url, placeholder, note }: { url: string; placeholder?: string; note?: string }) {
+// What looks like one person's own credentials (a group project's secrets
+// reach every member's agents, in place of their own).
+// (Agent account keys such as ANTHROPIC_API_KEY are refused there outright.)
+const PERSONAL_NAME = /^(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_PAT|AWS_(?!REGION$|DEFAULT_REGION$)\w+)$/
+const PERSONAL_VALUE = /(^|[^A-Za-z0-9])(ghp_|gho_|ghu_|github_pat_|sk-ant-)[A-Za-z0-9_]|(^|[^A-Z0-9])(AKIA|ASIA)[0-9A-Z]{16}/
+
+/** The names in KEY=VALUE lines whose name or value looks like a personal credential. */
+export function personalCredentials(env: string): string[] {
+  const out: string[] = []
+  for (const raw of env.split('\n')) {
+    const line = raw.trim().replace(/^export\s+/, '')
+    const i = line.indexOf('=')
+    if (line.startsWith('#') || i <= 0) continue
+    const key = line.slice(0, i).trim()
+    const value = line.slice(i + 1).trim()
+    if (value && value !== '""' && value !== "''" && (PERSONAL_NAME.test(key) || PERSONAL_VALUE.test(value)) && !out.includes(key)) out.push(key)
+  }
+  return out
+}
+
+/** KEY=VALUE editor backed by GET/PUT {url} → {env}. With everyone, the
+ *  values reach every member's agents: it warns about personal credentials. */
+export function EnvEditor({ url, placeholder, note, everyone }: { url: string; placeholder?: string; note?: string; everyone?: boolean }) {
   const [env, setEnv] = useState<string | null>(null)
+  // Keys the server leaves out (project secrets that an older version let in).
+  const [ignored, setIgnored] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const personal = useMemo(() => (everyone && env ? personalCredentials(env) : []), [everyone, env])
   useEffect(() => {
-    api<{ env: string }>('GET', url)
-      .then((r) => setEnv(r.env))
+    api<{ env: string; ignored?: string[] }>('GET', url)
+      .then((r) => {
+        setEnv(r.env || '')
+        setIgnored(r.ignored || [])
+      })
       .catch(() => setEnv(''))
   }, [url])
   const save = async () => {
     setBusy(true)
     try {
       await api('PUT', url, { env: env || '' })
-      toast(note || t('Saved'))
+      setIgnored([])
+      if (personal.length) toast(t('Saved — every member’s agents in this project now use {names}', { names: personal.join(', ') }), 'error')
+      else toast(note || t('Saved'))
     } catch (e) {
       toastError(e)
     } finally {
@@ -29,6 +58,18 @@ export function EnvEditor({ url, placeholder, note }: { url: string; placeholder
   return (
     <div class="col gap">
       <textarea class="input mono env-edit" rows={5} spellcheck={false} value={env ?? ''} placeholder={placeholder} onInput={(e) => setEnv((e.target as HTMLTextAreaElement).value)} />
+      {ignored.length > 0 && (
+        <p class="warn small">
+          <IAlert size={12} />{' '}
+          {t('Ignored: {names}. Project secrets can’t set an agent’s account, proxy, certificates or startup code; remove them to save.', { names: ignored.join(', ') })}
+        </p>
+      )}
+      {personal.length > 0 && (
+        <p class="warn small">
+          <IAlert size={12} />{' '}
+          {t('{names} looks like a personal credential. Every member’s agents in this project would use it, in place of their own, and could reveal it. Each member can set their own in Account → My environment instead.', { names: personal.join(', ') })}
+        </p>
+      )}
       <div class="modal-actions">
         <button class="btn" disabled={env === null || busy} onClick={save}>
           {busy && <Spinner size={12} />} {t('Save')}

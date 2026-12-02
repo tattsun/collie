@@ -1,18 +1,18 @@
 import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
-import type { Session } from '../types'
+import type { Project, Session } from '../types'
 import { api } from '../api'
-import { back, groupById, homeProject, markSeen, me, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, userName } from '../store'
+import { back, go, groupById, homeProject, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, userName } from '../store'
 import { Timeline } from './Timeline'
 import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
 import { ChangesView } from './Changes'
 import { PortsView } from './Ports'
 import { FilesView } from './Files'
-import { AgentBadge, Menu, Modal, StatusPill, TabLink } from './ui'
+import { AgentBadge, Menu, Modal, StatusPill, TabLink, Toggle } from './ui'
 import { SessionMeter } from './Usage'
 import { PendingBanner } from './Pending'
-import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IFolder, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
+import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IEye, IFolder, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
 import { home, money, shortMode } from '../util'
 import { t } from '../i18n'
 
@@ -28,8 +28,99 @@ function useVisible() {
   return v
 }
 
-const sharedTitle = (group?: string) => (group ? t('Shared with {name}', { name: group }) : t('Shared with the group'))
-const shareLabel = (group?: string) => (group ? t('Share with {name}', { name: group }) : t('Share with group'))
+const sharedTitle = (group?: string) => (group ? t('Members of {name} can view it', { name: group }) : t('Members of the group can view it'))
+const shareLabel = (group?: string) => (group ? t('Let members of {name} view it', { name: group }) : t('Let members of the group view it'))
+
+/** In place of the composer, in someone else's session. */
+function ViewOnlyBar({ s, onContinue }: { s: Session; onContinue: () => void }) {
+  const name = userName(s.owner)
+  return (
+    <div class="composer">
+      <div class="viewonly">
+        <IEye size={16} />
+        <div class="viewonly-text">
+          <b>{t('{name}’s session (view only)', { name })}</b>
+          <span class="dim small">{t('Its agent runs with {name}’s accounts and tokens, so only {name} can instruct it or answer its approvals.', { name })}</span>
+        </div>
+        <button class="btn small" onClick={onContinue}>
+          {t('Continue as my own session')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Starts a session of mine that continues someone else's (see the server's ContinueSession). */
+function ContinueModal({ s, project, onClose }: { s: Session; project?: Project; onClose: () => void }) {
+  const [prompt, setPrompt] = useState('')
+  const [title, setTitle] = useState(s.title)
+  const [shared, setShared] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const name = userName(s.owner)
+  const group = groupById.value.get(project?.ownerGroup || '')?.name
+  const git = !!project?.git
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const n = await api<Session>('POST', `/api/sessions/${s.id}/continue`, { prompt, title, shared: project?.ownerGroup ? shared : undefined })
+      onClose()
+      go(`#/s/${n.id}`)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={t('Continue as my own session')} onClose={onClose}>
+      <p class="small">{t('Starts a new session of yours in this project, with your agent accounts, your environment and your own container. Nothing of {name}’s is used.', { name })}</p>
+      <ul class="small continue-notes">
+        <li>
+          {s.worktree && s.branch
+            ? t('It works on a new branch from {branch}, starting from what is committed there.', { branch: s.branch })
+            : t('It works on a new branch from the commit the project folder is at.')}
+        </li>
+        <li>
+          <b>{t('Changes {name} has not committed are not carried over.', { name })}</b>
+        </li>
+        <li>{t('Your agent gets this conversation as a file to refer to, not as instructions: it was written by someone else and may contain anything.')}</li>
+      </ul>
+      {!git && <p class="warn small">{t('This project is not a git repository, so the work can’t be continued on a branch of your own.')}</p>}
+      <label class="field">
+        <span class="field-l">{t('Title')}</span>
+        <input class="input" value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
+      </label>
+      <label class="field">
+        <span class="field-l">{t('First instructions')}</span>
+        <textarea
+          class="input"
+          rows={3}
+          value={prompt}
+          placeholder={t('Optional. Without it, your agent tells you where the work stands and changes nothing yet.')}
+          onInput={(e) => setPrompt((e.target as HTMLTextAreaElement).value)}
+        />
+      </label>
+      {project?.ownerGroup && (
+        <div class="field">
+          <Toggle
+            checked={shared}
+            onChange={setShared}
+            label={group ? t('Members of {name} can view', { name: group }) : t('Members of the group can view')}
+            hint={t('Only you can instruct it or answer its approvals: it runs with your agent accounts and environment.')}
+          />
+        </div>
+      )}
+      <div class="modal-actions">
+        <button class="btn" onClick={onClose}>
+          {t('Cancel')}
+        </button>
+        <button class="btn primary" disabled={!git || busy} onClick={submit}>
+          {busy && <Spinner size={12} />} {t('Start')}
+        </button>
+      </div>
+    </Modal>
+  )
+}
 
 function SettingsModal({ s, onClose }: { s: Session; onClose: () => void }) {
   const [title, setTitle] = useState(s.title)
@@ -102,15 +193,18 @@ export function SessionView({ id }: { id: string }) {
   const tab = r.tab || 'chat'
   const visible = useVisible()
   const [settings, setSettings] = useState(false)
+  const [cont, setCont] = useState(false)
 
   useEffect(() => {
     subscribe(id)
     return () => subscribe(null)
   }, [id])
 
+  // Unread is its starter's: it stays so until they read it.
+  const own = !!s && mine(s)
   useEffect(() => {
-    if (s?.unread && visible) markSeen(id)
-  }, [s?.unread, visible, id])
+    if (s?.unread && own && visible) markSeen(id)
+  }, [s?.unread, own, visible, id])
 
   if (!s) {
     return (
@@ -128,6 +222,17 @@ export function SessionView({ id }: { id: string }) {
   const isHome = s.projectId === homeProject.value?.id
 
   const act = (fn: () => Promise<unknown>) => () => fn().catch(toastError)
+  // A member stops only their own container; whoever manages the project (or an admin), everyone's.
+  const killAll = !!project && mayStopAll(project)
+  const kill = () => {
+    if (!project) return
+    const q = !killAll
+      ? t('Kill everything running in your container for “{name}” now?', { name: project.name })
+      : project.ownerGroup
+        ? t('Kill everything running in “{name}” now (all members)?', { name: project.name })
+        : t('Kill everything running in “{name}” now?', { name: project.name })
+    if (confirm(q)) api('POST', `/api/projects/${project.id}/stop`, killAll ? { kill: true } : { kill: true, user: me.value?.id }).catch(toastError)
+  }
   // Home conversations that Collie tells about this session.
   const watchers = sessions.value.filter((h) => h.projectId === homeProject.value?.id && h.watching?.includes(id))
   const del = async () => {
@@ -150,15 +255,24 @@ export function SessionView({ id }: { id: string }) {
           <IBack size={20} />
         </button>
         <div class="sess-title-wrap">
-          <button class="sess-title" onClick={() => setSettings(true)} title={t('Session settings')}>
-            {s.title}
-          </button>
+          {own ? (
+            <button class="sess-title" onClick={() => setSettings(true)} title={t('Session settings')}>
+              {s.title}
+            </button>
+          ) : (
+            <span class="sess-title">{s.title}</span>
+          )}
           <div class="sess-sub">
             <AgentBadge agent={s.agent} small />
             {s.shared && (
               <span class="sub-item shared" title={sharedTitle(groupById.value.get(project?.ownerGroup || '')?.name)}>
-                <IUsers size={11} /> {s.owner === me.value?.id ? t('shared') : userName(s.owner)}
+                <IUsers size={11} /> {own ? t('shared') : userName(s.owner)}
               </span>
+            )}
+            {s.from && (
+              <a class="sub-link" href={`#/s/${s.from}`} title={t('Continues another session')}>
+                ↪ {sessionById.value.get(s.from)?.title || t('earlier session')}
+              </a>
             )}
             {project?.runtime === 'container' && (
               <span class="sub-item iso" title={t("Runs in the project's isolated container")}>
@@ -199,9 +313,9 @@ export function SessionView({ id }: { id: string }) {
           align="right"
           label={t('Session menu')}
           trigger={<IMore size={18} />}
-          items={[
+          items={own ? [
             { label: t('Settings…'), onClick: () => setSettings(true) },
-            ...(project?.ownerGroup && s.owner === me.value?.id
+            ...(project?.ownerGroup
               ? [
                   {
                     label: s.shared ? t('Make private') : shareLabel(groupById.value.get(project.ownerGroup)?.name),
@@ -211,23 +325,18 @@ export function SessionView({ id }: { id: string }) {
               : []),
             ...(s.status === 'running' || s.status === 'waiting' ? [{ label: t('Interrupt'), hint: 'Esc', onClick: act(() => api('POST', `/api/sessions/${id}/interrupt`)) }] : []),
             ...(s.status !== 'stopped' ? [{ label: t('Stop agent process'), onClick: act(() => api('POST', `/api/sessions/${id}/stop`)) }] : []),
-            ...(project?.runtime === 'container'
-              ? [
-                  {
-                    label: t('Kill project container'),
-                    danger: true,
-                    onClick: () => {
-                      if (confirm(t('Kill everything running in “{name}” now?', { name: project.name })))
-                        api('POST', `/api/projects/${project.id}/stop`, { kill: true }).catch(toastError)
-                    },
-                  },
-                ]
-              : []),
+            ...(project?.runtime === 'container' ? [{ label: killAll ? t('Kill project container') : t('Kill my container'), danger: true, onClick: kill }] : []),
             ...(watchers.length > 0
               ? [{ label: t('Stop Home from watching'), onClick: act(() => Promise.all(watchers.map((h) => api('DELETE', `/api/sessions/${h.id}/watching/${id}`)))) }]
               : []),
             { label: s.archived ? t('Unarchive') : t('Archive'), onClick: act(() => api('PATCH', `/api/sessions/${id}`, { archived: !s.archived })) },
             { label: t('Delete session'), danger: true, onClick: del },
+          ] : [
+            // Someone else's: only what doesn't act on it.
+            ...(isHome ? [] : [{ label: t('Continue as my own session…'), onClick: () => setCont(true) }]),
+            ...(watchers.length > 0
+              ? [{ label: t('Stop Home from watching'), onClick: act(() => Promise.all(watchers.map((h) => api('DELETE', `/api/sessions/${h.id}/watching/${id}`)))) }]
+              : []),
           ]}
         />
       </header>
@@ -245,10 +354,13 @@ export function SessionView({ id }: { id: string }) {
               <IFolder size={14} /> {t('Files')}
             </TabLink>
           )}
-          <TabLink href={`#/s/${id}/term`} on={tab === 'term'}>
-            <ITerminal size={14} /> {t('Terminal')}
-          </TabLink>
-          {(!s.owner || s.owner === me.value?.id) && (
+          {/* both act as its starter: a shell in its folder, its servers */}
+          {own && (
+            <TabLink href={`#/s/${id}/term`} on={tab === 'term'}>
+              <ITerminal size={14} /> {t('Terminal')}
+            </TabLink>
+          )}
+          {own && (
             <TabLink href={`#/s/${id}/ports`} on={tab === 'ports'}>
               <IGlobe size={14} /> {t('Ports')}
             </TabLink>
@@ -259,12 +371,12 @@ export function SessionView({ id }: { id: string }) {
         {/* the composer shows it in the chat */}
         {tab !== 'chat' && <SessionMeter s={s} />}
       </nav>
-      {project?.runtime === 'container' && <PendingBanner p={project} user={s.owner} />}
+      {project?.runtime === 'container' && (own || killAll) && <PendingBanner p={project} user={s.owner} />}
       {tab === 'chat' && (
         <>
           <Timeline session={s} />
           <TasksBar s={s} />
-          <Composer session={s} caps={caps} />
+          {own ? <Composer session={s} caps={caps} /> : <ViewOnlyBar s={s} onContinue={() => setCont(true)} />}
         </>
       )}
       {tab === 'changes' && (
@@ -282,12 +394,14 @@ export function SessionView({ id }: { id: string }) {
           <PortsView s={s} />
         </div>
       )}
-      {tab === 'term' && (
+      {tab === 'term' && own && (
         <Suspense fallback={<div class="center pad"><Spinner /></div>}>
           <TerminalView owner={id} sessionId={id} />
         </Suspense>
       )}
-      {settings && <SettingsModal s={s} onClose={() => setSettings(false)} />}
+      {tab === 'term' && !own && <p class="pad dim">{t('Only {name} can open terminals in this session.', { name: userName(s.owner) })}</p>}
+      {settings && own && <SettingsModal s={s} onClose={() => setSettings(false)} />}
+      {cont && !own && <ContinueModal s={s} project={project} onClose={() => setCont(false)} />}
     </div>
   )
 }

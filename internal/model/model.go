@@ -115,8 +115,8 @@ type Session struct {
 	CreatedAt int64   `json:"createdAt"`
 	UpdatedAt int64   `json:"updatedAt"`
 	// Owner started the session; its agent runs with the owner's agent
-	// accounts. In group projects a Shared session is visible to, and can
-	// be driven by, every member of the group.
+	// accounts, and only the owner acts on it. In group projects a Shared
+	// session is visible to every member of the group (view-only).
 	Owner  string `json:"owner,omitempty"`
 	Shared bool   `json:"shared,omitempty"`
 	// Tasks is the work the agent has running in the background (commands,
@@ -125,6 +125,9 @@ type Session struct {
 	Tasks []Task `json:"tasks,omitempty"`
 	// Schedule is the schedule that started the session, if one did.
 	Schedule string `json:"schedule,omitempty"`
+	// From is the session this one continues (another member's, see
+	// session.ContinueSession), if it does.
+	From string `json:"from,omitempty"`
 	// Watching (Home conversations only) lists the sessions whose changes
 	// Collie reports to this conversation's agent. Replaced as a whole,
 	// like Tasks.
@@ -234,8 +237,11 @@ type Item struct {
 	// spreadsheets…), which the agent gets as copies it can read.
 	Files []File  `json:"files,omitempty"`
 	Media []Media `json:"media,omitempty"`
-	By    string  `json:"by,omitempty"`  // user who sent a user message
-	Via   string  `json:"via,omitempty"` // "home": sent for the user by their Home agent, "schedule": by a schedule, "collie": Collie's notification to a Home agent
+	// By is the user who sent a user message, answered an approval or a
+	// question, or had Collie stop the agent's container (Code
+	// "interrupted").
+	By  string `json:"by,omitempty"`
+	Via string `json:"via,omitempty"` // "home": sent for the user by their Home agent, "schedule": by a schedule, "collie": Collie's notification to a Home agent
 	// Notes are what a Collie notification (Via "collie") reports.
 	Notes []Note `json:"notes,omitempty"`
 	// Code says what one of Collie's own errors is about: "oom" (the

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ContainerInfo, Project } from '../types'
 import { api } from '../api'
-import { me, projectManager, sandbox, sessions, toast, toastError } from '../store'
+import { mayStopAll, me, projectManager, sandbox, sessions, toast, toastError } from '../store'
 import { ProjectClaudeAccount } from './ClaudeAccounts'
 import { NetworkSettings } from './NetworkSettings'
 import { EnvEditor } from './Editors'
@@ -12,6 +12,30 @@ import { cls } from '../util'
 import { IAlert, IBox, Spinner } from './icons'
 import { Segmented, Toggle, rich, ContainerUsage } from './ui'
 import { t } from '../i18n'
+
+/** What a member's agents get from the project's secrets: the names only. */
+function SecretNames({ p }: { p: Project }) {
+  const [keys, setKeys] = useState<string[] | null>(null)
+  useEffect(() => {
+    api<{ keys: string[] }>('GET', `/api/projects/${p.id}/env`)
+      .then((r) => setKeys(r.keys || []))
+      .catch(() => setKeys(null))
+  }, [p.id])
+  if (!keys) return null
+  return (
+    <section class="card">
+      <h3>{t('Project secrets')}</h3>
+      {keys.length ? (
+        <p class="small">
+          {t('Your agents and terminals here also get these variables from the project’s secrets:')} <span class="mono">{keys.join(', ')}</span>
+        </p>
+      ) : (
+        <p class="dim small">{t('This project has no secrets for your agents.')}</p>
+      )}
+      <p class="dim small">{t('Only the project’s owner sees and changes their values. They never take the place of your own Claude account.')}</p>
+    </section>
+  )
+}
 
 export function ProjectSettings({ p }: { p: Project }) {
   const sb = sandbox.value
@@ -55,11 +79,17 @@ export function ProjectSettings({ p }: { p: Project }) {
       setBusy('')
     }
   }
+  // A member stops only their own container; whoever manages the project
+  // (or an admin), everyone's.
+  const all = mayStopAll(p)
   const stop = async (kill: boolean) => {
-    if (kill && !confirm(t('Kill everything running in “{name}” right now (all members)?\n\nAgents and shells are terminated immediately. Conversations can be resumed afterwards.', { name: p.name }))) return
+    const q = all
+      ? t('Kill everything running in “{name}” right now (all members)?\n\nAgents and shells are terminated immediately. Conversations can be resumed afterwards.', { name: p.name })
+      : t('Kill everything running in your container for “{name}” right now?\n\nYour agents and shells are terminated immediately. Conversations can be resumed afterwards.', { name: p.name })
+    if (kill && !confirm(q)) return
     setBusy(kill ? 'kill' : 'stop')
     try {
-      await api('POST', `/api/projects/${p.id}/stop`, { kill })
+      await api('POST', `/api/projects/${p.id}/stop`, all ? { kill } : { kill, user: me.value?.id })
       toast(kill ? t('Killed') : t('Stopped'))
       refresh()
     } catch (e) {
@@ -197,17 +227,20 @@ export function ProjectSettings({ p }: { p: Project }) {
           </div>
           <div class="ask-actions">
             <button class="btn" disabled={!!busy} onClick={() => stop(false)}>
-              {busy === 'stop' && <Spinner size={12} />} {t('Stop everything')}
+              {busy === 'stop' && <Spinner size={12} />} {all ? t('Stop everything') : t('Stop mine')}
             </button>
             <button class="btn danger" disabled={!!busy} onClick={() => stop(true)}>
-              {busy === 'kill' && <Spinner size={12} />} {t('Kill now')}
+              {busy === 'kill' && <Spinner size={12} />} {all ? t('Kill now') : t('Kill mine now')}
             </button>
           </div>
+          {!all && <p class="dim small">{t('These stop your own agents, shells and container. The project’s owner or an admin can stop everyone’s.')}</p>}
           <p class="dim small">{t('Containers also stop by themselves when nothing has used them for a while.')}</p>
         </section>
       )}
 
       <ProjectClaudeAccount projectId={p.id} />
+
+      {!manager && <SecretNames p={p} />}
 
       {manager && (
         <section class="card">
@@ -215,14 +248,15 @@ export function ProjectSettings({ p }: { p: Project }) {
           <p class="dim small">
             {rich(
               p.ownerGroup
-                ? t('KEY=VALUE lines exported in this project’s containers (for every member) — e.g. {code} scoped to this repository.')
+                ? t('KEY=VALUE lines exported in this project’s containers (for every member) — e.g. {code} scoped to this repository. Other members see their names, not their values.')
                 : isolated
                   ? t('KEY=VALUE lines exported in this project’s containers — e.g. {code} scoped to this repository.')
                   : t('KEY=VALUE lines exported to this project’s agents, shells and clones on the server — e.g. {code} scoped to this repository.'),
               { code: <code>GH_TOKEN</code> },
             )}
           </p>
-          <EnvEditor url={`/api/projects/${p.id}/env`} placeholder={'GH_TOKEN=github_pat_…'} note={t('Saved — applies to agents and shells started from now on')} />
+          <p class="dim small">{t('They can’t set what decides an agent’s account or traffic or what it runs (ANTHROPIC_*, CLAUDE_*, OPENAI_*, CODEX_*, proxies, certificates, NODE_OPTIONS, LD_*, PATH, git’s ssh and config…): each member’s own account settings win.')}</p>
+          <EnvEditor url={`/api/projects/${p.id}/env`} placeholder={'GH_TOKEN=github_pat_…'} note={t('Saved — applies to agents and shells started from now on')} everyone={!!p.ownerGroup} />
         </section>
       )}
 

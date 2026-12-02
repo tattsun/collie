@@ -15,7 +15,8 @@ import (
 )
 
 // The Files tab: what comes back is only ever downloaded (or shown in a
-// sandbox), and only those who see the session read or add files.
+// sandbox), only those who see the session read files, and only its
+// starter adds files to its folder (others' sessions are view-only).
 func TestWorkFiles(t *testing.T) {
 	s := newTestServer(t, Options{})
 	bob, _ := s.users.CreateUser("bob", "", false)
@@ -43,6 +44,7 @@ func TestWorkFiles(t *testing.T) {
 	s.m.Store().PutProject(model.Project{ID: "gp", Name: "app", Path: dir, OwnerGroup: g.ID, Runtime: "container"})
 	s.m.Store().PutSession(model.Session{ID: "s1", ProjectID: "gp", Owner: s.owner, Shared: true, Cwd: dir})
 	s.m.Store().PutSession(model.Session{ID: "s2", ProjectID: "gp", Owner: s.owner, Cwd: dir}) // private
+	s.m.Store().PutSession(model.Session{ID: "s3", ProjectID: "gp", Owner: bob.ID, Shared: true, Cwd: dir})
 	hostDir := t.TempDir()
 	s.m.Store().PutProject(model.Project{ID: "hp", Name: "srv", Path: hostDir, OwnerGroup: g.ID, Runtime: "host"})
 	as := func(uid string) reqOpt {
@@ -55,11 +57,12 @@ func TestWorkFiles(t *testing.T) {
 	asBob, asCarol, asOwner := as(bob.ID), as(carol.ID), as(s.owner)
 
 	// Listing.
-	w := s.do("GET", "/api/sessions/s1/files?path=", "", asBob)
+	w := s.do("GET", "/api/sessions/s3/files?path=", "", asBob)
 	var l struct {
 		Name     string
 		Path     string
 		Writable bool
+		ReadOnly string
 		Entries  []struct{ Name, Kind string }
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || w.Code != 200 {
@@ -67,6 +70,12 @@ func TestWorkFiles(t *testing.T) {
 	}
 	if l.Name != "app" || !l.Writable || len(l.Entries) != 8 || l.Entries[0].Name != ".git" {
 		t.Errorf("list: %+v", l)
+	}
+	// Someone else's session: read, but view-only.
+	w = s.do("GET", "/api/sessions/s1/files?path=", "", asBob)
+	l.Writable, l.ReadOnly = true, ""
+	if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || w.Code != 200 || l.Writable || !strings.Contains(l.ReadOnly, "view-only") {
+		t.Errorf("list someone else's session: %d %+v", w.Code, l)
 	}
 	for path, code := range map[string]int{
 		"/api/sessions/s2/files":             404, // private to its starter
@@ -145,7 +154,22 @@ func TestWorkFiles(t *testing.T) {
 
 	// Adding files.
 	put := func(path, body string, opts ...reqOpt) int {
-		return s.doBody("PUT", "/api/sessions/s1/files?path="+path, strings.NewReader(body), "application/octet-stream", opts...).Code
+		return s.doBody("PUT", "/api/sessions/s3/files?path="+path, strings.NewReader(body), "application/octet-stream", opts...).Code
+	}
+	for _, sess := range []string{"s1", "s3"} {
+		who := asBob
+		if sess == "s3" {
+			who = asOwner // an admin and the group's owner
+		}
+		if w := s.doBody("PUT", "/api/sessions/"+sess+"/files?path=planted.sh", strings.NewReader("x"), "application/octet-stream", who); w.Code != 403 {
+			t.Errorf("upload into someone else's session %s: %d", sess, w.Code)
+		}
+		if w := s.do("POST", "/api/sessions/"+sess+"/files/folder", `{"path":"planted"}`, who); w.Code != 403 {
+			t.Errorf("folder in someone else's session %s: %d", sess, w.Code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "planted.sh")); err == nil {
+		t.Error("a file was added to someone else's session")
 	}
 	if c := put("uploads/依頼書.docx", "brief", asBob); c != 200 {
 		t.Errorf("upload: %d", c)

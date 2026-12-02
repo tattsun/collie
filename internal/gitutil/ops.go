@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf8"
 )
 
@@ -26,6 +27,11 @@ type Ops interface {
 	// the freshest base (FreshBase). A repository without commits first
 	// gets an empty one, authored by author. It returns the base.
 	NewWorktree(repo, path, branch string, author Author) (base string, err error)
+	// BranchWorktree checks out a new branch in path for a session that
+	// continues another session's committed work: from the commit that
+	// from (a revision of repo) names, nothing fetched. It returns that
+	// commit.
+	BranchWorktree(repo, path, branch, from string) (base string, err error)
 	RemoveWorktree(repo, path string) error
 	Diff(dir string, o DiffOpts) (*Changes, error)
 }
@@ -201,6 +207,19 @@ func (l Local) NewWorktree(repo, path, branch string, author Author) (string, er
 		}
 	}
 	base := FreshBase(repo, l.Env)
+	return base, AddWorktree(repo, path, branch, base)
+}
+
+func (Local) BranchWorktree(repo, path, branch, from string) (string, error) {
+	if !IsRepo(repo) {
+		return "", ErrNoRepo
+	}
+	c, cancel := ctx(time.Minute)
+	defer cancel()
+	base, err := guard(c, repo).resolve(c, repo, from)
+	if err != nil {
+		return "", err
+	}
 	return base, AddWorktree(repo, path, branch, base)
 }
 

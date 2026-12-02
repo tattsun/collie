@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import { memo } from 'preact/compat'
 import { useMemo } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, conn, go, groupById, homeProject, me, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, userName, version } from '../store'
+import { attention, conn, go, groupById, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, userName, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home } from '../util'
 import { IBell, IBox, IClock, IFolder, IHome, IPlus, IBranch, IUsers, Spinner } from './icons'
@@ -21,13 +21,17 @@ const showArchived = signal(false)
 
 // Busy: its agent is working, in a turn or in the background.
 const busy = (s: Session) => s.status === 'running' || s.status === 'starting' || !!s.tasks?.length
-const rank = (s: Session) => (s.status === 'waiting' ? 0 : s.status === 'error' ? 1 : busy(s) ? 2 : 3)
+/** Needs me: my session waits for me or failed (other people's are theirs). */
+const needsMe = (s: Session) => mine(s) && (s.status === 'waiting' || s.status === 'error')
+const rank = (s: Session) => (needsMe(s) ? (s.status === 'waiting' ? 0 : 1) : busy(s) ? 2 : 3)
 
 const SessionRow = memo(function SessionRow({ s, active, project, keep }: { s: Session; active: boolean; project?: string; keep: boolean }) {
+  // Unread is its starter's.
+  const unread = s.unread && mine(s)
   return (
     <Archivable s={s} keep={keep}>
-      <a href={`#/s/${s.id}`} class={cls('srow', active && 'active', s.unread && 'unread', s.archived && 'archived')}>
-        <StatusDot status={s.status} unread={s.unread} bg={!!s.tasks?.length} />
+      <a href={`#/s/${s.id}`} class={cls('srow', active && 'active', unread && 'unread', s.archived && 'archived')}>
+        <StatusDot status={s.status} unread={unread} bg={!!s.tasks?.length} />
         <div class="srow-main">
           <div class="srow-top">
             <span class="srow-title">{s.title}</span>
@@ -58,8 +62,10 @@ const SessionRow = memo(function SessionRow({ s, active, project, keep }: { s: S
               </span>
             )}
           </div>
-          {s.status === 'waiting' ? (
+          {s.status === 'waiting' && mine(s) ? (
             <div class="srow-preview warn">{t('Needs your input')}</div>
+          ) : s.status === 'waiting' ? (
+            <div class="srow-preview">{t('Waiting for {name}', { name: userName(s.owner) })}</div>
           ) : s.preview ? (
             <div class="srow-preview">{s.preview}</div>
           ) : null}
@@ -80,8 +86,8 @@ function SessionList() {
     if (!showArchived.value) list = list.filter((s) => !s.archived)
     const sorted = [...list].sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
     return {
-      needs: sorted.filter((s) => s.status === 'waiting' || s.status === 'error'),
-      rest: sorted.filter((s) => s.status !== 'waiting' && s.status !== 'error'),
+      needs: sorted.filter(needsMe),
+      rest: sorted.filter((s) => !needsMe(s)),
       archivedCount,
     }
   }, [sessions.value, filter, showArchived.value])

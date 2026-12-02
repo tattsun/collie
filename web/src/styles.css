@@ -2230,6 +2230,54 @@ pre.out.error-box {
   box-shadow: var(--shadow);
   transition: border-color 0.12s;
 }
+/* in place of the composer, in someone else's session */
+.viewonly {
+  max-width: var(--content);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  background: var(--panel);
+  border: 1px dashed var(--border2);
+  border-radius: 18px;
+}
+.viewonly > .icon {
+  color: var(--faint);
+  flex: none;
+}
+.viewonly-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.viewonly .btn {
+  flex: none;
+}
+@media (max-width: 520px) {
+  .viewonly {
+    flex-wrap: wrap;
+  }
+  .viewonly-text {
+    flex-basis: calc(100% - 30px);
+  }
+  .viewonly .btn {
+    margin-left: 26px;
+  }
+}
+.continue-notes {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ask-done .by {
+  flex: none;
+  color: var(--faint);
+}
 .composer-box:focus-within {
   border-color: color-mix(in srgb, var(--accent) 70%, var(--border2));
 }

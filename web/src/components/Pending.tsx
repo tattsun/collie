@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { Project } from '../types'
 import { api } from '../api'
-import { me, toast, toastError, userName } from '../store'
+import { mayStopAll, me, toast, toastError, userName } from '../store'
 import { IAlert, Spinner } from './icons'
 import { t } from '../i18n'
 
@@ -12,6 +12,9 @@ import { t } from '../i18n'
  */
 export function PendingBanner({ p, user }: { p: Project; user?: string }) {
   const [busy, setBusy] = useState(false)
+  // A member restarts only their own container; whoever manages the
+  // project (or an admin), anyone's.
+  if (!user && !mayStopAll(p)) user = me.value?.id
   const pending = (p.pending || []).filter((u) => !user || u === user)
   if (!pending.length) return null
   const others = pending.filter((u) => u !== me.value?.id)

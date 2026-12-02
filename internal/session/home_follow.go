@@ -297,6 +297,9 @@ func (m *Manager) noteFor(uid, sid, ev string) (model.Note, bool) {
 	items, _ := r.page(0, 60)
 	switch s.Status {
 	case model.StatusWaiting:
+		if s.Owner != uid {
+			return model.Note{}, false // for the member who started it to answer
+		}
 		n.Event, n.Detail = pendingAsk(items)
 	case model.StatusError:
 		n.Event, n.Detail = "error", lastError(items)
@@ -504,12 +507,9 @@ func (m *Manager) unwatch(home string, drop func(string) bool) {
 // Unwatch stops a Home conversation's agent from being told about a
 // session: the user's way to do it, next to the agent's unwatch_session.
 func (m *Manager) Unwatch(a Actor, home, sid string) error {
-	h, err := m.visibleSession(a.ID, home)
+	h, err := m.ownSession(a.ID, home)
 	if err != nil {
 		return err
-	}
-	if !m.sessionAdmin(a.ID, h) {
-		return ErrForbidden
 	}
 	m.unwatch(h.ID, func(id string) bool { return id == sid })
 	return nil
@@ -547,7 +547,8 @@ var homeFollowToolDefs = []map[string]any{
 		"name": "watch_session",
 		"description": "Follow a session: when it finishes its turn, starts waiting for the user (an approval or a question) or fails, Collie tells you in this conversation, after your current turn. " +
 			"A turn that ends while its work goes on in the background (CI, a build, a sub-agent) is not told: the session picks up when that work ends, and you hear of the turn after that (or once, if the work is still running 10 minutes later). " +
-			"Sessions you start are watched already. Each notification costs you a turn: unwatch sessions you no longer need to follow. Without `session`, lists the sessions you watch.",
+			"Sessions you start are watched already. Each notification costs you a turn: unwatch sessions you no longer need to follow. Without `session`, lists the sessions you watch. " +
+			"For a session another member started, you are not told when it waits: that is theirs to answer.",
 		"inputSchema": obj(map[string]any{
 			"session": prop("string", "Session id; omit to list what you watch"),
 		}),
@@ -563,7 +564,7 @@ var homeFollowToolDefs = []map[string]any{
 	{
 		"name": "stop_session",
 		"description": "Stop a session's agent: this cuts off its current turn, cancels its pending approvals and ends work it left running in the background. " +
-			"The conversation is kept and a later message resumes it; its worktree and branch stay as they are. Only for sessions the user started.",
+			"The conversation is kept and a later message resumes it; its worktree and branch stay as they are. Only for sessions the user started (others' are view-only).",
 		"inputSchema": obj(map[string]any{
 			"session": prop("string", "Session id"),
 		}, "session"),
@@ -571,7 +572,7 @@ var homeFollowToolDefs = []map[string]any{
 	{
 		"name": "archive_session",
 		"description": "Archive a session whose work is done, so it leaves the user's session list (nothing is deleted: the conversation, worktree and branch stay), or bring it back with archived=false. " +
-			"Archiving does not stop a running agent (stop_session does). Only for sessions the user started. " +
+			"Archiving does not stop a running agent (stop_session does). Only for sessions the user started (others' are view-only). " +
 			"It also archives (or brings back) the user's other Home conversations, but not the one you are in.",
 		"inputSchema": obj(map[string]any{
 			"session":  prop("string", "Session id"),
@@ -654,11 +655,11 @@ func (m *Manager) watchStarted(home, result string) string {
 	return pretty(out)
 }
 
-// ownSession: Home stops and archives only the user's own sessions, even
-// where Collie lets them do it to other people's (a group's owners).
-func ownSession(a Actor, s model.Session) error {
+// usersOwn: Home instructs, stops and archives only the user's own
+// sessions. Other people's run with their accounts, and are view-only.
+func usersOwn(a Actor, s model.Session) error {
 	if s.Owner != a.ID {
-		return errors.New("that session was started by someone else; Home only stops or archives the user's own sessions")
+		return errors.New("that session was started by someone else, so it is view-only: Home can read, watch and diff it, but only instructs, stops or archives the user's own sessions. The user can continue it as their own session in Collie")
 	}
 	return nil
 }
@@ -668,7 +669,7 @@ func (m *Manager) toolStopSession(a Actor, sid string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := ownSession(a, s); err != nil {
+	if err := usersOwn(a, s); err != nil {
 		return "", err
 	}
 	if s.Status == model.StatusStopped || s.Status == model.StatusError {
@@ -693,7 +694,7 @@ func (m *Manager) toolArchiveSession(a Actor, home, sid string, archived bool) (
 	if err != nil {
 		return "", err
 	}
-	if err := ownSession(a, s); err != nil {
+	if err := usersOwn(a, s); err != nil {
 		return "", err
 	}
 	if p.Home {

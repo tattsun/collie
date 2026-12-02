@@ -48,8 +48,20 @@ func TestWorkDirAccess(t *testing.T) {
 		t.Cleanup(func() { d.Close() })
 		return d
 	}
-	if d := open(bob, "session", "shared"); !d.Writable || d.CheckWrite() != nil || d.Name != "app" {
-		t.Errorf("a member in an isolated project: %+v", d)
+	m.st.PutSession(model.Session{ID: "bobs", ProjectID: "iso", Owner: "bob", Shared: true, Cwd: iso})
+	if d := open(bob, "session", "bobs"); !d.Writable || d.CheckWrite() != nil || d.Name != "app" {
+		t.Errorf("a member in their own session: %+v", d)
+	}
+	// Someone else's session is view-only, for its group's owner and an
+	// admin too (alice is both).
+	if d := open(bob, "session", "shared"); d.Writable || !errors.Is(d.CheckWrite(), ErrViewOnly) {
+		t.Errorf("a member adds files to someone else's session: %+v", d)
+	}
+	if d := open(alice, "session", "bobs"); d.Writable || !errors.Is(d.CheckWrite(), ErrViewOnly) {
+		t.Errorf("an admin adds files to someone else's session: %+v", d)
+	}
+	if d := open(bob, "project", "iso"); !d.Writable {
+		t.Errorf("a member adds files to the project's folder: %+v", d)
 	}
 	if d := open(bob, "session", "hs"); d.Writable || !errors.Is(d.CheckWrite(), ErrForbidden) {
 		t.Errorf("a member adds files to a host-run project: %+v", d)

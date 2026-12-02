@@ -88,8 +88,8 @@ const ja: Record<string, string> = {
 
   // ---- ProjectSettings: secrets, skills & MCP
   'Project secrets': 'プロジェクトのシークレット',
-  'KEY=VALUE lines exported in this project’s containers (for every member) — e.g. {code} scoped to this repository.':
-    'このプロジェクトのコンテナで export される KEY=VALUE 形式の行です（全メンバー共通）。例: このリポジトリ専用の {code}。',
+  'KEY=VALUE lines exported in this project’s containers (for every member) — e.g. {code} scoped to this repository. Other members see their names, not their values.':
+    'このプロジェクトのコンテナで export される KEY=VALUE 形式の行です（全メンバー共通）。例: このリポジトリ専用の {code}。ほかのメンバーには名前だけが見え、値は見えません。',
   'KEY=VALUE lines exported in this project’s containers — e.g. {code} scoped to this repository.':
     'このプロジェクトのコンテナで export される KEY=VALUE 形式の行です。例: このリポジトリ専用の {code}。',
   'KEY=VALUE lines exported to this project’s agents, shells and clones on the server — e.g. {code} scoped to this repository.':
@@ -201,10 +201,6 @@ const ja: Record<string, string> = {
   'private address': 'プライベートアドレス',
   '{name} (cloning…)': '{name}（clone 中…）',
   '{name} (clone failed)': '{name}（clone 失敗）',
-  'Share with {name}': '{name} に共有',
-  'Share with the group': 'グループに共有',
-  'Members can follow and drive this session. It runs with your agent accounts.':
-    'メンバーがこのセッションを閲覧・操作できます。実行にはあなたのエージェントのアカウントが使われます。',
   Agent: 'エージェント',
   "`{agent}` was not found on the server's PATH.": 'サーバの PATH に `{agent}` が見つかりません。',
   Permissions: '権限モード',
@@ -255,5 +251,23 @@ const ja: Record<string, string> = {
   'Restarted — agents use the new settings from their next message': '再起動しました。エージェントは次のメッセージから新しい設定で動きます',
   'waiting to restart': '再起動待ち',
   'Raise the memory limit in the project’s settings': 'プロジェクトの設定でメモリの上限を上げる',
+  // ---- ProjectSettings: a member's own container; personal credentials in project secrets
+  'Stop mine': '自分の分を停止',
+  'Kill mine now': '自分の分を今すぐ強制停止',
+  'These stop your own agents, shells and container. The project’s owner or an admin can stop everyone’s.':
+    'これらが止めるのは、あなた自身のエージェント、シェル、コンテナだけです。全員の分を止められるのは、プロジェクトのオーナーか管理者です。',
+  'Kill everything running in your container for “{name}” right now?\n\nYour agents and shells are terminated immediately. Conversations can be resumed afterwards.':
+    '「{name}」のあなたのコンテナで実行中のものをすべて今すぐ強制停止しますか？\n\nあなたのエージェントとシェルは即座に終了します。会話は後から再開できます。',
+  '{names} looks like a personal credential. Every member’s agents in this project would use it, in place of their own, and could reveal it. Each member can set their own in Account → My environment instead.':
+    '{names} は個人の認証情報のようです。このプロジェクトでは全メンバーのエージェントが、各自のものの代わりにこれを使い、内容を漏らすこともありえます。各メンバーが「アカウント → 自分の環境変数」に自分のものを設定するほうが安全です。',
+  'Saved — every member’s agents in this project now use {names}': '保存しました。このプロジェクトでは全メンバーのエージェントが {names} を使います',
+  'They can’t set what decides an agent’s account or traffic or what it runs (ANTHROPIC_*, CLAUDE_*, OPENAI_*, CODEX_*, proxies, certificates, NODE_OPTIONS, LD_*, PATH, git’s ssh and config…): each member’s own account settings win.':
+    'エージェントのアカウント、通信先、実行するものを左右する変数（ANTHROPIC_*、CLAUDE_*、OPENAI_*、CODEX_*、プロキシ、証明書、NODE_OPTIONS、LD_*、PATH、git の ssh や設定など）は設定できません。各メンバー自身のアカウント設定が優先されます。',
+  'Ignored: {names}. Project secrets can’t set an agent’s account, proxy, certificates or startup code; remove them to save.':
+    '無視されています: {names}。プロジェクトのシークレットでは、エージェントのアカウント、プロキシ、証明書、起動時に読み込むコードは設定できません。保存するには削除してください。',
+  'Your agents and terminals here also get these variables from the project’s secrets:': 'このプロジェクトのあなたのエージェントとターミナルには、プロジェクトのシークレットから次の変数も渡されます:',
+  'This project has no secrets for your agents.': 'このプロジェクトには、あなたのエージェントに渡されるシークレットはありません。',
+  'Only the project’s owner sees and changes their values. They never take the place of your own Claude account.':
+    '値を見たり変えたりできるのはプロジェクトのオーナーだけです。あなた自身の Claude アカウントの代わりに使われることはありません。',
 }
 export default ja

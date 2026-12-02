@@ -369,6 +369,7 @@ var homeToolDefs = []map[string]any{
 	{
 		"name": "list_sessions",
 		"description": "List sessions (agent conversations), most recent first, with their model, reasoning effort and status: running, waiting (needs the user), idle, stopped or error. `background` lists work an agent left running after its turn (builds, tests, sub-agents); it reports back when that ends. " +
+			"Sessions other members of a group started (`viewOnly`) run with their accounts: you can read, watch and diff them, not instruct, stop or archive them, and their waiting is for them, not the user. " +
 			"The user's Home conversations are listed too, with project \"Home\" and `home: true`; the one you are in has `thisConversation: true`.",
 		"inputSchema": obj(map[string]any{
 			"project":          prop("string", `Project id or name, or "home" for the user's Home conversations only; omit for all projects and Home`),
@@ -409,7 +410,8 @@ var homeToolDefs = []map[string]any{
 	{
 		"name": "send_message",
 		"description": "Send more instructions to an existing session; it is queued if the agent is busy. " +
-			"If the session is waiting for an approval, the message rejects that request with your text as the reason.",
+			"If the session is waiting for an approval, the message rejects that request with your text as the reason. " +
+			"Only for sessions the user started: other members' sessions (`viewOnly` in list_sessions) run with their accounts and are view-only.",
 		"inputSchema": obj(map[string]any{
 			"session": prop("string", "Session id"),
 			"text":    prop("string", "The message"),
@@ -600,7 +602,9 @@ func (m *Manager) toolListProjects(a Actor) (string, error) {
 		case model.StatusRunning, model.StatusStarting:
 			c.active++
 		case model.StatusWaiting:
-			c.waiting++
+			if s.Owner == a.ID { // others' wait for them, not the user
+				c.waiting++
+			}
 		}
 		last[s.ProjectID] = max(last[s.ProjectID], s.UpdatedAt)
 	}
@@ -676,6 +680,8 @@ func (m *Manager) toolListSessions(a Actor, here, project string, archived bool,
 		Worktree bool   `json:"worktree,omitempty"`
 		Archived bool   `json:"archived,omitempty"`
 		Others   bool   `json:"startedByAnotherMember,omitempty"`
+		// Others' sessions run with their accounts: Home only reads them.
+		ViewOnly bool `json:"viewOnly,omitempty"`
 		// Background work the agent left running; it reports when it ends.
 		Background []string `json:"background,omitempty"`
 	}
@@ -696,7 +702,7 @@ func (m *Manager) toolListSessions(a Actor, here, project string, archived bool,
 		p, _ := m.st.Project(s.ProjectID)
 		o := out{ID: s.ID, Project: p.Name, Title: s.Title, Agent: s.Agent, Model: orDefault(s.Model), Effort: orDefault(s.Effort), Status: s.Status, Mode: s.Mode,
 			Updated: ago(s.UpdatedAt), Preview: s.Preview, Branch: s.Branch, Worktree: s.Worktree, Archived: s.Archived,
-			Others: s.Owner != a.ID}
+			Others: s.Owner != a.ID, ViewOnly: s.Owner != a.ID}
 		if p.Home {
 			o.Project, o.Home, o.This = "Home", true, s.ID == here
 		}
@@ -750,6 +756,9 @@ func orDefault(v string) string { return cmp.Or(v, "default") }
 func (m *Manager) toolSendMessage(a Actor, sid, text string) (string, error) {
 	s, p, err := m.workSession(a.ID, sid)
 	if err != nil {
+		return "", err
+	}
+	if err := usersOwn(a, s); err != nil {
 		return "", err
 	}
 	if !p.Isolated() && !a.Admin {

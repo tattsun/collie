@@ -161,6 +161,8 @@ export interface Session {
   tasks?: BgTask[]
   /** the schedule that started it */
   schedule?: string
+  /** the session (someone else's) it continues */
+  from?: string
   /** Home conversations: the sessions Collie tells its agent about */
   watching?: string[]
 }
@@ -297,6 +299,7 @@ export interface Item {
   /** other files attached to a user message (/api/files/<id>) */
   files?: AttachedFile[]
   media?: Media[]
+  /** who sent a user message, answered an approval or question, or had Collie stop the agent (code interrupted) */
   by?: string
   /** home: sent for the user by their Home agent; schedule: by one of their schedules; collie: Collie's notification to Home */
   via?: 'home' | 'schedule' | 'collie'

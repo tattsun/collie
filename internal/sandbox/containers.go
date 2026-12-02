@@ -458,11 +458,12 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 }
 
 // envFiles lists the env files for the user's container for the project.
-// Later files override earlier ones: global < user < the user's Claude
-// account for the project < project.
+// Later files override earlier ones: global < user < project < the user's
+// Claude account for the project, which the project's secrets can't
+// override (see projectenv.go).
 func (m *Manager) envFiles(projectID, userID string) []string {
 	var out []string
-	for _, f := range []string{m.SharedEnvPath(), m.UserEnvPath(userID), m.accountFile(projectID, userID), m.ProjectEnvPath(projectID)} {
+	for _, f := range []string{m.SharedEnvPath(), m.UserEnvPath(userID), m.projectEnvFile(projectID, userID), m.accountFile(projectID, userID)} {
 		if f != "" && fileNonEmpty(f) {
 			out = append(out, f)
 		}
@@ -472,11 +473,16 @@ func (m *Manager) envFiles(projectID, userID string) []string {
 
 // EnvValues lists the values the env files give the user's container for
 // the project (tokens, mostly), and their GitHub token, to keep them out of
-// messages that others may see. Each also comes without the quotes it may
-// be written in.
+// messages that others may see: all of the project's secrets, those the
+// user doesn't get too. Each also comes without the quotes it may be
+// written in.
 func (m *Manager) EnvValues(projectID, userID string) []string {
 	var out []string
-	for _, f := range m.envFiles(projectID, userID) {
+	files := m.envFiles(projectID, userID)
+	if p := m.ProjectEnvPath(projectID); fileNonEmpty(p) && !slices.Contains(files, p) {
+		files = append(files, p)
+	}
+	for _, f := range files {
 		for _, v := range readEnv(f) {
 			out = append(out, v)
 			if t := strings.Trim(strings.TrimSpace(v), `"'`); t != v {
@@ -486,6 +492,26 @@ func (m *Manager) EnvValues(projectID, userID string) []string {
 	}
 	if t := m.gitHubToken(userID); t != "" {
 		out = append(out, t)
+	}
+	return out
+}
+
+// EnvPairs lists the variables (key, value) of the files EnvValues reads,
+// to mask their values in what the user's agents print (see
+// session.redactor).
+func (m *Manager) EnvPairs(projectID, userID string) [][2]string {
+	var out [][2]string
+	files := m.envFiles(projectID, userID)
+	if p := m.ProjectEnvPath(projectID); fileNonEmpty(p) && !slices.Contains(files, p) {
+		files = append(files, p)
+	}
+	for _, f := range files {
+		for k, v := range readEnv(f) {
+			out = append(out, [2]string{k, v})
+		}
+	}
+	if t := m.gitHubToken(userID); t != "" {
+		out = append(out, [2]string{"GITHUB_CONNECTION_TOKEN", t})
 	}
 	return out
 }

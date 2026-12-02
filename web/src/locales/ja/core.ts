@@ -184,6 +184,18 @@ const ja: Record<string, string> = {
   'only sessions in group projects can be shared': '共有できるのはグループのプロジェクトのセッションだけです',
   'only the person who started the session can change who sees it': '公開範囲を変更できるのはセッションを始めた人だけです',
   'the person who started this session no longer has access to the project, so it is read-only': 'このセッションを始めた人がプロジェクトにアクセスできなくなったため、読み取り専用です',
+  'the person who started this session no longer has access to the project (or their account is disabled), so it is read-only':
+    'このセッションを始めた人がプロジェクトにアクセスできなくなった（またはアカウントが無効になった）ため、読み取り専用です',
+  'you are not allowed to do that: this session was started by someone else, so it is view-only for you: its agent runs with their accounts and tokens. To work on it, continue it as your own session':
+    'このセッションは他の人が始めたもので、あなたは閲覧のみです。エージェントはその人のアカウントとトークンで動きます。作業するには、自分のセッションとして続けてください',
+  "you are not allowed to do that: only the project's owner (for a group project, the group's owners) or an admin can stop or restart other members' containers; you can stop or restart your own":
+    'ほかのメンバーのコンテナを停止・再起動できるのは、プロジェクトのオーナー（グループのプロジェクトではグループのオーナー）か管理者だけです。自分のコンテナは停止・再起動できます',
+  'this is your own session: send it a message to go on': 'あなた自身のセッションです。メッセージを送れば続けられます',
+  'continuing a session takes its committed work to a new branch, so the project must be a git repository':
+    'セッションを続けるにはコミット済みの作業を新しいブランチに移すため、プロジェクトが git リポジトリである必要があります',
+  "that session's branch is not known, so its work can't be continued": 'そのセッションのブランチがわからないため、続けられません',
+  'your container for this project runs an older Collie: stop it (Project → Settings → Containers) and try again':
+    'このプロジェクトのあなたのコンテナでは古い Collie が動いています。停止して（プロジェクト → 設定 → コンテナ）からやり直してください',
   'the agent is not running anymore; send a message to resume': 'エージェントはもう動いていません。メッセージを送ると再開します',
   'the agent is not running anymore': 'エージェントはもう動いていません',
   // containers
@@ -314,6 +326,10 @@ export const patterns: [RegExp, string][] = [
   [/^agent process exited: ([\s\S]*)$/, 'エージェントのプロセスが終了しました: $1'],
   [/^agent process exited\n([\s\S]*)$/, 'エージェントのプロセスが終了しました\n$1'],
   [/^(\S+): timed out$/, '$1: 時間切れになりました'],
+  [/^project secrets can't set (.+): they change which account an agent uses, where its traffic goes or what it runs, for every member\. Each member sets those in their own account settings$/,
+    'プロジェクトのシークレットでは $1 を設定できません。全メンバーのエージェントが使うアカウント、通信先、実行するものが変わってしまうためです。これらは各メンバーが自分のアカウント設定で設定します'],
+  [/^that session's branch (\S+) is gone, so its work can't be continued$/, 'そのセッションのブランチ $1 がなくなっているため、続けられません'],
+  [/^save the earlier conversation: ([\s\S]*)$/, 'これまでの会話を保存できませんでした: $1'],
   // Codex approval options (also shown as the answer)
   [/^Always allow `([\s\S]*)`$/, '`$1` を常に許可'],
   [/^Allow network access to (.+)$/, '$1 へのネットワークアクセスを許可'],

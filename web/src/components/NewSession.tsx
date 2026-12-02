@@ -211,8 +211,8 @@ export function NewSession() {
               <Toggle
                 checked={shared}
                 onChange={setShared}
-                label={ownerGroupName ? t('Share with {name}', { name: ownerGroupName }) : t('Share with the group')}
-                hint={t('Members can follow and drive this session. It runs with your agent accounts.')}
+                label={ownerGroupName ? t('Members of {name} can view', { name: ownerGroupName }) : t('Members of the group can view')}
+                hint={t('Only you can instruct it or answer its approvals: it runs with your agent accounts and environment.')}
               />
             </div>
           )}

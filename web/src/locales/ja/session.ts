@@ -287,6 +287,12 @@ const ja: Record<string, string> = {
     'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加するか（Claude でサインイン / Bedrock / API キー）、サーバのユーザーで claude を一度起動してログインしてください。Collie のエージェントは ~/.bashrc を読みません。',
   'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts; without an account, sign in again as the server user (run claude, then /login).':
     'Claude のトークンが拒否されました。失効している可能性があります。アカウント → エージェントのアカウント で該当アカウントの「再サインイン」を実行してください。アカウントがない場合は、サーバのユーザーでログインし直してください（claude を起動して /login）。',
+  "The AWS sign-in of this project's Claude account has ended, so the agent can't use Amazon Bedrock. Sign in again under Account → Agent accounts.":
+    'このプロジェクトで使う Claude アカウントの AWS サインインが切れたため、エージェントが Amazon Bedrock を使えません。アカウント → エージェントのアカウント でサインインし直してください。',
+  "This project's Claude account uses AWS SSO but is not signed in. Sign in under Account → Agent accounts.":
+    'このプロジェクトで使う Claude アカウントは AWS SSO を使いますが、まだサインインしていません。アカウント → エージェントのアカウント でサインインしてください。',
+  "This project's container was started before it could get AWS credentials from Collie. Collie restarts it once nothing else runs in it (other sessions, terminals); then send your message again.":
+    'このプロジェクトのコンテナは、Collie から AWS の認証情報を受け取れるようになる前に起動したものです。ほかのセッションやターミナルが動いていない状態になると Collie が再起動するので、そのあとでもう一度メッセージを送ってください。',
   'An MCP server asked for input; collie declined it.': 'MCP サーバから入力を求められましたが、Collie が断りました。',
 
   // ---- Server texts: timeline errors

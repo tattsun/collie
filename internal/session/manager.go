@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/agent"
+	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/sandbox"
@@ -41,6 +42,7 @@ type Manager struct {
 	st  *store.Store
 	hub *Hub
 	sb  *sandbox.Manager
+	aws *awssso.Broker // see awssso.go
 	acc Access
 	// hostOwner owns the server user's own agent state (the first admin);
 	// only their isolated homes inherit it.
@@ -116,6 +118,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 		ctrActive: map[string]time.Time{}, ctrEnsured: map[string]time.Time{}, hostOwner: cfg.HostOwner, toolLn: map[string]net.Listener{}}
 	if sb != nil {
 		sb.SetNetRules(st.Project)
+		m.aws = &awssso.Broker{Client: &awssso.Client{}, Store: sb}
 	}
 	if cfg.HostOwner != "" {
 		m.AdoptOrphans(cfg.HostOwner)

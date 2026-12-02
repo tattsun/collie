@@ -12,6 +12,7 @@ const TEXTS = {
     question: 'Has a question for you',
     done: 'Finished',
     error: 'Stopped with an error',
+    'aws-signin': 'AWS sign-in ended. Sign in again under Account → Agent accounts.',
     test: 'Test notification: this device gets notifications from Collie.',
   },
   ja: {
@@ -19,12 +20,14 @@ const TEXTS = {
     question: '質問への回答を待っています',
     done: '完了しました',
     error: 'エラーで停止しました',
+    'aws-signin': 'AWS のサインインが切れました。アカウント → エージェントのアカウント でサインインし直してください。',
     test: 'テスト通知です。この端末で Collie の通知を受け取れます。',
   },
 }
 
 // The server sends only {sid, project, title, status, lang}: never what was
-// said in the session. Every push shows a notification (browsers require it).
+// said in the session (for aws-signin, the title is the account's name).
+// Every push shows a notification (browsers require it).
 self.addEventListener('push', (e) => {
   let d = {}
   try {
@@ -42,7 +45,7 @@ self.addEventListener('push', (e) => {
       tag: d.sid || 'collie-' + (d.status || 'push'),
       renotify: true,
       icon: '/icon-192.png',
-      data: { url: d.sid ? `/#/s/${d.sid}` : '/' },
+      data: { url: d.sid ? `/#/s/${d.sid}` : d.status === 'aws-signin' ? '/#/account/agents' : '/' },
     }),
   )
 })

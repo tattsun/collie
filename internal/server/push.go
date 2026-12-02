@@ -32,7 +32,8 @@ type pushPayload struct {
 	SID     string `json:"sid,omitempty"`
 	Project string `json:"project,omitempty"`
 	Title   string `json:"title,omitempty"`
-	// Status: approval | question | done | error, or test.
+	// Status: approval | question | done | error, aws-signin (an
+	// account's AWS sign-in ended; Title is the account's name), or test.
 	Status string `json:"status"`
 	Lang   string `json:"lang,omitempty"`
 }

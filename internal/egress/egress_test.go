@@ -353,3 +353,42 @@ func TestListenAgainAfterSocketRemoved(t *testing.T) {
 		c.Close()
 	}
 }
+
+// Extra lets one container reach what its user's account needs (Bedrock),
+// besides the project's list, and only while the project has a list.
+func TestProxyExtraHostsPerContainer(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "bedrock")
+	}))
+	defer backend.Close()
+	_, port, _ := net.SplitHostPort(backend.Listener.Addr().String())
+
+	p := NewProxy()
+	p.anyAddr = true
+	restricted := true
+	p.Rules = func(id string) ([]string, bool) { return []string{"example.com"}, restricted }
+	extra := map[string][]string{"p1/u1": {"localhost:" + port}}
+	p.Extra = func(pid, uid string) []string { return extra[pid+"/"+uid] }
+	c, _ := testProxy(t, p, "p1") // u1's container
+
+	get := func() int {
+		res, err := c.Get("http://localhost:" + port + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if got := get(); got != 200 {
+		t.Fatalf("u1's extra host: %d", got)
+	}
+	extra = map[string][]string{"p1/u2": {"localhost:" + port}} // another member's account
+	if got := get(); got != 403 {
+		t.Fatalf("another user's extra host: %d", got)
+	}
+	extra = map[string][]string{"p1/u1": {"localhost:" + port}}
+	restricted = false
+	if got := get(); got != 403 {
+		t.Fatalf("without a list nothing gets through the proxy: %d", got)
+	}
+}

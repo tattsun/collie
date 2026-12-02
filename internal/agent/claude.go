@@ -711,7 +711,11 @@ func (c *Claude) onResult(o map[string]any) {
 		Status:     sub,
 	}
 	it := &model.Item{ID: "res-" + model.NewID(), Kind: model.KindResult, TS: model.NowMs(), Done: true, Result: res}
-	if isErr || (sub != "" && sub != "success") {
+	note := ""
+	if isErr && c.cfg.AccountNotice != nil {
+		note = c.cfg.AccountNotice()
+	}
+	if (isErr || (sub != "" && sub != "success")) && note == "" {
 		text := str(o, "result")
 		if errs := arr(o, "errors"); len(errs) > 0 && text == "" {
 			var parts []string
@@ -724,7 +728,10 @@ func (c *Claude) onResult(o map[string]any) {
 	}
 	c.sink.Put(it)
 	if isErr {
-		if note := authNotice(str(o, "result"), c.cfg.Wrap == nil); note != "" {
+		if note == "" {
+			note = authNotice(str(o, "result"), c.cfg.Wrap == nil)
+		}
+		if note != "" {
 			c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindNotice, TS: model.NowMs(), Done: true, Text: note})
 		}
 	}

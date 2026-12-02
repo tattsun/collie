@@ -26,6 +26,11 @@ type Proxy struct {
 	// Rules returns a project's allowlist; ok is false when the project no
 	// longer has one (then nothing gets through).
 	Rules func(projectID string) (entries []string, ok bool)
+	// Extra, if set, lists what one of a project's containers may reach
+	// besides its list (like AgentHosts): the Amazon Bedrock endpoints its
+	// user's Claude account uses. Only consulted while the project has a
+	// list.
+	Extra func(projectID, userID string) []string
 
 	mu   sync.Mutex
 	srvs map[string]*listener // by project/user
@@ -175,6 +180,9 @@ func (p *Proxy) allowedBy(c *conn, lists map[string]*list) bool {
 	}
 	rl, ok := matchRule(entries, c.t)
 	if !ok {
+		rl, ok = p.matchExtra(c.key, c.t)
+	}
+	if !ok {
 		return false
 	}
 	if a := c.addr; a.IsValid() && !p.anyAddr {
@@ -301,6 +309,9 @@ func (p *Proxy) handler(projectID, key string) http.Handler {
 		if p.Rules != nil {
 			if entries, has := p.Rules(projectID); has {
 				rl, ok = matchRule(entries, t)
+				if !ok {
+					rl, ok = p.matchExtra(key, t)
+				}
 			}
 		}
 		if !ok {
@@ -328,6 +339,21 @@ func (p *Proxy) handler(projectID, key string) http.Handler {
 		})
 		fwd.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// matchExtra returns the rule of Extra that lets the container (by its
+// listener's key) reach t.
+func (p *Proxy) matchExtra(key string, t target) (rule, bool) {
+	if p.Extra == nil {
+		return rule{}, false
+	}
+	pid, uid, _ := cutLast(key, "/")
+	for _, r := range rules(p.Extra(pid, uid)) {
+		if r.match(t) {
+			return r, true
+		}
+	}
+	return rule{}, false
 }
 
 func urlPort(r *http.Request) int {

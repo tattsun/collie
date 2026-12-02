@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/model"
 )
 
@@ -22,6 +23,7 @@ import (
 //
 //	accounts.json   names, kinds, the default account, per-project choices
 //	<id>.env        the account's KEY=VALUE lines (0600)
+//	<id>.sso.json   a Bedrock account's AWS SSO settings and sign-in (sso.go)
 //
 // The chosen account's env file is passed to every agent / shell exec (see
 // envFiles), so a change reaches the next process without recreating the
@@ -88,6 +90,7 @@ type AccountView struct {
 	Values  map[string]string `json:"values,omitempty"`
 	Secrets map[string]bool   `json:"secrets,omitempty"`
 	Raw     string            `json:"raw,omitempty"`
+	SSO     *SSOView          `json:"sso,omitempty"` // a Bedrock account that signs in with AWS SSO
 }
 
 // AccountsView is everything the Claude accounts screen needs.
@@ -244,6 +247,11 @@ func (m *Manager) Accounts(uid string) (AccountsView, error) {
 					av.Values[k] = val
 				}
 			}
+			if a.Kind == KindBedrock {
+				if st, err := readSSO(m.AccountSSOPath(uid, a.ID)); err == nil {
+					av.SSO = ssoView(st)
+				}
+			}
 		}
 		v.Accounts = append(v.Accounts, av)
 	}
@@ -253,7 +261,8 @@ func (m *Manager) Accounts(uid string) (AccountsView, error) {
 // AccountInput creates (ID empty) or updates an account. For the built-in
 // kinds Values maps variable names to values: an empty value clears a plain
 // variable and keeps a secret one. Clear lists variables to drop outright.
-// Custom accounts take Raw instead.
+// Custom accounts take Raw instead. A Bedrock account signs in with AWS
+// SSO when SSO is set (and with the keys in Values when not).
 type AccountInput struct {
 	ID     string            `json:"id"`
 	Name   string            `json:"name"`
@@ -261,6 +270,7 @@ type AccountInput struct {
 	Values map[string]string `json:"values"`
 	Clear  []string          `json:"clear"`
 	Raw    string            `json:"raw"`
+	SSO    *awssso.Config    `json:"sso"`
 }
 
 var envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -303,6 +313,14 @@ func (m *Manager) SaveAccount(uid string, in AccountInput) (string, error) {
 		id = f.Accounts[idx].ID
 	}
 	path := m.AccountEnvPath(uid, id)
+	var sso *awssso.Config
+	if kind == KindBedrock && in.SSO != nil {
+		c, err := in.SSO.Normalize()
+		if err != nil {
+			return "", err
+		}
+		sso = &c
+	}
 	if kind == KindCustom {
 		if err := ValidateEnvText(in.Raw); err != nil {
 			return "", err
@@ -342,11 +360,23 @@ func (m *Manager) SaveAccount(uid string, in AccountInput) (string, error) {
 		for k, v := range sp.Fixed {
 			vals[k] = v
 		}
+		if sso != nil {
+			for _, k := range bedrockKeyVars {
+				delete(vals, k)
+			}
+		}
 		if idx < 0 && kind == KindSubscription && vals[EnvOAuthToken] == "" {
 			return "", errors.New("the token is required")
 		}
 		if err := writeEnv(path, vals, nil); err != nil {
 			return "", err
+		}
+		if sso != nil {
+			if err := m.saveSSOConfig(uid, id, *sso); err != nil {
+				return "", err
+			}
+		} else if kind == KindBedrock {
+			_ = os.Remove(m.AccountSSOPath(uid, id))
 		}
 	}
 	a := Account{ID: id, Name: name, Kind: kind}
@@ -419,6 +449,7 @@ func (m *Manager) DeleteAccount(uid, id string) error {
 		}
 	}
 	_ = os.Remove(m.AccountEnvPath(uid, id))
+	_ = os.Remove(m.AccountSSOPath(uid, id))
 	return m.saveAccounts(uid, f)
 }
 

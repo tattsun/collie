@@ -21,6 +21,7 @@ func (s *Server) claudeRoutes(mx *http.ServeMux) {
 	mx.HandleFunc("GET /api/me/claude/login/{id}", s.getClaudeLogin)
 	mx.HandleFunc("POST /api/me/claude/login/{id}/code", s.claudeLoginCode)
 	mx.HandleFunc("DELETE /api/me/claude/login/{id}", s.cancelClaudeLogin)
+	s.awsLoginRoutes(mx)
 }
 
 func (s *Server) listClaudeAccounts(w http.ResponseWriter, r *http.Request) {
@@ -66,6 +67,9 @@ func (s *Server) deleteClaudeAccount(w http.ResponseWriter, r *http.Request) {
 	if err := sb.DeleteAccount(current(r).ID, r.PathValue("id")); err != nil {
 		fail(w, err)
 		return
+	}
+	if b := s.m.AWSSSO(); b != nil {
+		b.Forget(current(r).ID, r.PathValue("id"))
 	}
 	ok(w)
 }

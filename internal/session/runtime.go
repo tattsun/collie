@@ -38,6 +38,8 @@ type Runtime struct {
 	oom        oomBase // the container's OOM kill count when the agent started
 	lastActive time.Time
 	caps       model.Caps
+	// awsStale: a turn failed for want of AWS credentials (see awssso.go).
+	awsStale bool
 
 	queue chan queued
 	once  sync.Once
@@ -204,7 +206,10 @@ func (r *Runtime) driver() agent.Driver {
 
 func (r *Runtime) ensureDriver() (agent.Driver, error) {
 	if d := r.driver(); d != nil {
-		return d, nil
+		if !r.renewForAWS() {
+			return d, nil
+		}
+		r.stop()
 	}
 	d, err := r.startDriver(false)
 	if err == nil {
@@ -300,6 +305,17 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		}
 	}
 
+	// An account that signs in with AWS SSO: Claude Code asks Collie for
+	// the role's credentials.
+	var awsSettings map[string]any
+	if sess.Agent != "codex" {
+		s, err := r.m.awsClaudeSettings(proj, sess.Owner, toolCmd, toolArgs)
+		if err != nil {
+			return nil, setupError{err}
+		}
+		awsSettings = s
+	}
+
 	// What it writes is masked with its starter's secrets as they are now
 	// (read before r.mu: files).
 	red := r.m.redactorFor(sess)
@@ -308,6 +324,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	gen := r.gen
 	r.startGen = gen
 	r.closing, r.stopWhy, r.stopBy = false, "", ""
+	r.awsStale = false
 	s := newSink(r, gen)
 	s.red = red
 	r.cur = s
@@ -340,7 +357,21 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		cfg.Bin = r.m.cfg.ClaudeBin
 		if isolated {
 			cfg.Bin = "claude"
-			cfg.ExtraArgs = r.m.sb.ClaudeArgs(sess.Owner)
+			cfg.ExtraArgs = r.m.sb.ClaudeArgsWith(sess.Owner, awsSettings)
+		} else if awsSettings != nil {
+			cfg.ExtraArgs = []string{"--settings", string(mustJSON(awsSettings))}
+		}
+		if awsSettings != nil {
+			pid, owner := proj.ID, sess.Owner
+			cfg.AccountNotice = func() string {
+				note := r.m.awsSignInNotice(pid, owner)
+				if note != "" {
+					r.mu.Lock()
+					r.awsStale = true
+					r.mu.Unlock()
+				}
+				return note
+			}
 		}
 		if toolCmd != "" {
 			cfg.ExtraArgs = collieClaudeArgs(cfg.ExtraArgs, toolCmd, toolArgs, allowed)

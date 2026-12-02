@@ -419,7 +419,11 @@ func mergeTOML(a, b string) string {
 
 // ClaudeArgs are extra command-line flags that load the user's effective
 // MCP servers and settings into Claude Code inside the container.
-func (m *Manager) ClaudeArgs(userID string) []string {
+func (m *Manager) ClaudeArgs(userID string) []string { return m.ClaudeArgsWith(userID, nil) }
+
+// ClaudeArgsWith is ClaudeArgs with settings of Collie's own over the
+// user's (passed as JSON, since Claude Code takes one --settings).
+func (m *Manager) ClaudeArgsWith(userID string, extra map[string]any) []string {
 	var args []string
 	e := m.EffectiveDir(userID)
 	if b, err := os.ReadFile(filepath.Join(e, "claude", "mcp.json")); err == nil {
@@ -430,11 +434,24 @@ func (m *Manager) ClaudeArgs(userID string) []string {
 			args = append(args, "--mcp-config", ProfileDir+"/claude/mcp.json")
 		}
 	}
+	var v map[string]any
 	if b, err := os.ReadFile(filepath.Join(e, "claude", "settings.json")); err == nil {
-		var v map[string]any
-		if json.Unmarshal(b, &v) == nil && len(v) > 0 {
-			args = append(args, "--settings", ProfileDir+"/claude/settings.json")
+		if json.Unmarshal(b, &v) != nil {
+			v = nil
 		}
+	}
+	switch {
+	case len(extra) > 0:
+		if v == nil {
+			v = map[string]any{}
+		}
+		for k, x := range extra {
+			v[k] = x
+		}
+		b, _ := json.Marshal(v)
+		args = append(args, "--settings", string(b))
+	case len(v) > 0:
+		args = append(args, "--settings", ProfileDir+"/claude/settings.json")
 	}
 	return args
 }

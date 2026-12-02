@@ -295,6 +295,13 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 		})
 	case "ping":
 		return rpcResult(req.ID, map[string]any{})
+	case awsCredentialsMethod:
+		// `collie aws-credentials`, Claude Code's awsCredentialExport.
+		v, err := m.awsCredentials(tc.scope)
+		if err != nil {
+			return rpcError(req.ID, -32000, err.Error())
+		}
+		return rpcResult(req.ID, v)
 	case "tools/list":
 		tools := []map[string]any{showMediaDef}
 		if home {

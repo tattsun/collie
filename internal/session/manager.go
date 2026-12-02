@@ -93,6 +93,14 @@ type Manager struct {
 	umu   sync.Mutex
 	usage map[string]map[string]model.Usage
 
+	// Worktrees git is to forget (see cleanup.go), by project.
+	pruneMu   sync.Mutex
+	needPrune map[string]bool
+	// cleanMu serializes the clean-ups of old sessions.
+	cleanMu sync.Mutex
+	// The latest scan of the disk space (Admin → Storage).
+	storage storageState
+
 	// Schedules (see schedules.go): schedMu serializes starting runs and
 	// changing schedules; clock stands in for time.Now in tests.
 	schedMu sync.Mutex
@@ -104,6 +112,10 @@ type Manager struct {
 	// roMounts, if set, stands in for the read-only mounts of a user's
 	// container for a project (tests; see homeSees).
 	roMounts func(projectID, uid string) ([]string, error)
+
+	// DiskFull, if set, says why nothing new may start (the disk is
+	// almost full), else nil: no new sessions, containers or clones then.
+	DiskFull func() error
 
 	// Notify, if set, hears when a session starts waiting for an approval
 	// or answers ("approval" / "question"), finishes its turn ("done") or
@@ -147,6 +159,12 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	}
 	m.loadCaps()
 	m.claimExisting()
+	for _, p := range st.Projects() {
+		if p.Git && p.Status == "" {
+			m.markPrune(p.ID)
+		}
+	}
+	go m.pruneAtStart()
 	go m.reaper()
 	go m.probeCaps()
 	if m.sb != nil {
@@ -177,6 +195,13 @@ func (m *Manager) migrateUnread() {
 			})
 		}
 	}
+}
+
+func (m *Manager) diskFull() error {
+	if m.DiskFull == nil {
+		return nil
+	}
+	return m.DiskFull()
 }
 
 // stopStaleContainers stops project containers left running by a previous
@@ -225,6 +250,9 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 	if err := folderThere(p); err != nil {
 		return err
 	}
+	if err := m.diskFull(); err != nil && !m.sb.Running(p.ID, uid) {
+		return err
+	}
 	var onBuild func()
 	if notify != nil {
 		onBuild = func() { notify(noticeBuildingImage) }
@@ -252,6 +280,7 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 	m.ctrEnsured[p.ID+"/"+uid] = now
 	m.ctrMu.Unlock()
 	m.setPending(p.ID, uid, m.sb.Stale(p.ID, uid))
+	go m.pruneSoon(p, uid)
 	return nil
 }
 
@@ -554,6 +583,9 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		return model.Session{}, errHostOnly
 	}
 	if err := projectReady(p); err != nil {
+		return model.Session{}, err
+	}
+	if err := m.diskFull(); err != nil {
 		return model.Session{}, err
 	}
 	if req.Agent != "claude" && req.Agent != "codex" {
@@ -1106,6 +1138,9 @@ func (m *Manager) reaper() {
 	for range t.C {
 		if time.Since(swept) > time.Hour {
 			m.sweepAttachments()
+			m.cleanMu.Lock()
+			m.expireArchived(time.Now())
+			m.cleanMu.Unlock()
 			swept = time.Now()
 		}
 		m.mu.Lock()

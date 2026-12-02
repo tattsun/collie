@@ -1,0 +1,52 @@
+# Running Collie for a team
+
+**English** | [日本語](operations.ja.md) · [← README](../README.md)
+
+## Backups
+
+Collie keeps everything in two folders of the `collie` user. Back up both:
+
+- `~/.collie`, the data folder: users and passkeys, projects, sessions and their history, schedules, settings, agent accounts, environment files, session worktrees and the agents' home folders in containers.
+- `~/projects`, the projects' folders.
+
+On a cloud server, the simplest backup is a volume of its own for `/home/collie` with scheduled snapshots (on AWS, an EBS volume and Amazon Data Lifecycle Manager). Collie writes each of its state files in one step and syncs it to disk, so a snapshot taken while Collie runs restores to a working Collie. What an agent was writing at that moment may be cut off, as after a power failure.
+
+For a file-level backup (rsync, restic …), you can leave out what Podman and Collie make again by themselves:
+
+- `~/.local/share/containers`: Podman's images and containers. After a restore, the agent image is built again and each container is made again when it's used. What agents installed in a container outside their home folder and the project (with `apt`, say) is lost.
+- `~/.collie/nested/`: images and containers of Podman inside projects' containers (projects with containers inside). Volumes made there go with them.
+- `~/.collie/update/staged/` and `~/.collie/plugin-catalog.json`.
+
+Keep `~/.collie/homes/`: it holds the agents' conversations, which a session needs to continue after a restore.
+
+`collie backup DIR` (as `collie`) copies the state files into a new folder in `DIR`, also while Collie runs: users, passkeys, projects, sessions and their history, settings, accounts and environment files. It leaves out worktrees, the agents' home folders, everyone's Home folder and the projects' folders, and lists them. Use it before risky changes, or to keep a nightly copy somewhere else next to a snapshot. It contains everyone's tokens and passkey data, so keep it as private as the server.
+
+### Restoring
+
+1. Set up the new server as the first time (the quick install, or `setup-host.sh` and `mise run install`), with the same user and the same folders. Projects and worktrees are recorded with their full paths, such as `/home/collie/projects/...`.
+2. Stop Collie: `systemctl --user stop collie`.
+3. Put `~/.collie` and `~/projects` back. Restore files with their numeric owners (a volume from a snapshot does; with rsync, run it as root with `-aH --numeric-ids`): files made in containers belong to other user IDs of `collie`'s.
+4. Start Collie: `systemctl --user start collie`. Each container's first start then takes a few minutes.
+
+Things to know:
+
+- Passkeys work only on the address they were created on. Keep the same address. A new Tailscale machine gets a new name (`collie-1`) unless you remove the old one from the tailnet first. On a new address, run `collie reset-passkeys --yes` and have everyone add a passkey again (see [Moving to another address](setup.md#moving-to-another-address)).
+- Without `~/.collie/homes/`, sessions show their history, but their agents start a new conversation.
+- A `collie backup` copy goes into `~/.collie` over a fresh install, with Collie stopped. Sessions with worktrees then point at folders that aren't there; delete those sessions.
+
+## When state.json is broken
+
+Collie keeps projects, sessions, schedules and settings in `~/.collie/state.json`, and users and passkeys in `~/.collie/auth.json`. Next to each it keeps the version before the latest change (`state.json.1`, `auth.json.1`).
+
+- If a file is empty or can't be read when Collie starts, Collie starts from the previous version, keeps the broken file as `state.json.broken-<time>` and tells admins. The changes of the last moments before the problem may be missing.
+- If the previous version can't be read either, Collie doesn't start: starting without projects would overwrite what is left. `journalctl --user -u collie` says what to do. Put the file back from a backup (an update also keeps a copy in `~/.collie/update/backup/`), then start Collie.
+- If Collie can't write `state.json` (a full disk, say), it keeps the changes in memory, tries again and tells admins. Free space soon: if Collie stops before a write works, those changes are lost.
+
+## Disk space
+
+Admin → **Storage** shows the free space, and after a scan what takes it: each project (its folder, worktrees, the agents' home folders, what the containers wrote, containers inside), each user, the largest sessions and Podman's images. Admins see names and sizes, not file contents or conversations.
+
+- At 85% full, admins get a banner and a notification. At 95%, Collie starts no new sessions, containers or clones until space is freed; what is already running goes on. It checks every minute.
+- Collie deletes the sessions of a schedule's older runs, keeping the latest 10. With **Delete archived sessions**, it also deletes archived sessions some days after their last activity (off by default). Both settings are in Storage.
+- Those clean-ups never delete a session whose agent is at work or whose worktree has uncommitted changes, nor a scheduled run that someone continued by sending a message. A session's branch is deleted with its worktree only when the default branch (origin's, or the local one) has all its commits. That holds when you delete a session yourself too.
+- Deleting a project keeps its folder on the server. Storage lists such folders under **Left over**, with Collie's own data of deleted projects and sessions. Delete them there; you type the folder's name to confirm. Until then, a new project with the same name can't be made.

@@ -7,6 +7,7 @@
 package auth
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -14,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,6 +26,9 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+
+	"github.com/tattsun/collie/internal/fsutil"
+	"github.com/tattsun/collie/internal/ops"
 )
 
 const (
@@ -152,9 +157,41 @@ func Open(dataDir string) (*Store, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.reloadLocked(true); err != nil {
-		return nil, err
+		var syntax *json.SyntaxError
+		if !errors.As(err, &syntax) && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, errEmpty) {
+			return nil, err
+		}
+		if rerr := s.restorePrevious(err); rerr != nil {
+			return nil, rerr
+		}
 	}
 	return s, nil
+}
+
+var errEmpty = errors.New("the file is empty")
+
+// restorePrevious puts the previous version of auth.json (kept by every
+// write) back when the file can't be read, keeping the broken one aside.
+// Without one, Collie doesn't start: an empty user list would let the
+// setup token make a new first admin.
+func (s *Store) restorePrevious(why error) error {
+	prev := fsutil.PrevPath(s.path)
+	b, err := os.ReadFile(prev)
+	var d data
+	if err != nil || json.Unmarshal(b, &d) != nil {
+		return fmt.Errorf("%s: %w, and there is no usable previous version (%s); restore it from a backup (see docs/operations.md)", s.path, why, prev)
+	}
+	aside := s.path + ".broken-" + time.Now().Format("20060102-150405")
+	if err := os.Rename(s.path, aside); err != nil {
+		return err
+	}
+	if err := fsutil.WriteFile(s.path, b, 0o600); err != nil {
+		return err
+	}
+	ops.Emit(ops.Event{Kind: "auth.restored", Level: ops.Error, Alert: true,
+		Text:  fmt.Sprintf("%s was unreadable (%v), so Collie started from the previous version; the broken file is %s", s.path, why, aside),
+		Attrs: map[string]any{"path": s.path, "from": prev}})
+	return s.reloadLocked(true)
 }
 
 // ---- persistence ----
@@ -186,6 +223,9 @@ func (s *Store) reloadLocked(force bool) error {
 	b, err := os.ReadFile(s.path)
 	if err != nil {
 		return err
+	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return fmt.Errorf("auth.json: %w", errEmpty)
 	}
 	var d data
 	if err := json.Unmarshal(b, &d); err != nil {
@@ -231,11 +271,7 @@ func (s *Store) writeLocked() error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := fsutil.WriteFileKeep(s.path, b, 0o600); err != nil {
 		return err
 	}
 	if st, err := os.Stat(s.path); err == nil {

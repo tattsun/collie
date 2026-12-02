@@ -28,12 +28,15 @@ import (
 
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/awssso"
+	"github.com/tattsun/collie/internal/backup"
 	"github.com/tattsun/collie/internal/cfaccess"
 	"github.com/tattsun/collie/internal/egress"
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/healthcheck"
 	"github.com/tattsun/collie/internal/mountguard"
+	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/sandbox"
@@ -108,6 +111,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		os.Exit(update.Main(os.Args[2:], version.Version, updateRepo(env("COLLIE_UPDATE_REPO", defaultUpdateRepo)),
 			env("COLLIE_DATA", filepath.Join(home, ".collie"))))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "backup" {
+		os.Exit(backupCmd(os.Args[2:], env("COLLIE_DATA", filepath.Join(home, ".collie"))))
 	}
 	// Subcommands for the server owner (run on the server, as Collie's user).
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
@@ -255,6 +261,16 @@ func main() {
 		Active: func(uid string) bool { u, ok := users.User(uid); return ok && !u.Disabled },
 		Web:    os.Getenv("COLLIE_GITHUB_URL"), API: os.Getenv("COLLIE_GITHUB_API_URL")})
 	go gh.Run(context.Background(), 10*time.Minute)
+	// Free disk space: admins are warned at 85%; at 95% nothing new starts.
+	disk := &ops.DiskWatch{Paths: []string{*dataDir, absRoot, sandbox.StoragePath()}}
+	disk.Check()
+	mgr.DiskFull = disk.FullErr
+	go func() {
+		for {
+			time.Sleep(time.Minute)
+			disk.Check()
+		}
+	}()
 	pushSvc, err := push.Open(*dataDir)
 	if err != nil {
 		log.Printf("notifications while Collie is closed are off: %v", err)
@@ -296,7 +312,7 @@ func main() {
 	}
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: web.FS(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
-		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access})
+		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk})
 	if web.FS() == nil {
 		log.Printf("warning: web UI is not built (run `mise run build`); only the API is available")
 	}
@@ -730,7 +746,7 @@ func loadToken(path string) (string, error) {
 		return "", err
 	}
 	t := hex.EncodeToString(b[:])
-	return t, os.WriteFile(path, []byte(t+"\n"), 0o600)
+	return t, fsutil.WriteFile(path, []byte(t+"\n"), 0o600)
 }
 
 // defaultCPUs gives each project container half the machine (at least 1).
@@ -796,6 +812,7 @@ func usage() {
   collie make-admin NAME         make a user an admin
   collie reset-passkeys --yes    forget every passkey and sign-in (to move Collie to a new address)
   collie update                  show the running and the latest release
+  collie backup DIR              copy Collie's state files into a new folder in DIR (see docs/operations.md)
 
 Flags:
 `)
@@ -936,6 +953,35 @@ func awsCredentials(sock string, stdout, stderr io.Writer) int {
 		return fail("Collie sent no credentials")
 	}
 	_, _ = stdout.Write(append(resp.Result, '\n'))
+	return 0
+}
+
+// backupCmd is `collie backup [--data DIR] DEST`.
+func backupCmd(args []string, defaultData string) int {
+	fs := flag.NewFlagSet("backup", flag.ExitOnError)
+	dataDir := fs.String("data", defaultData, "data directory")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: collie backup [--data DIR] DEST\n\nCopies Collie's state files into a new folder in DEST, also while Collie runs.")
+		fs.PrintDefaults()
+	}
+	_ = fs.Parse(args)
+	if fs.NArg() != 1 {
+		fs.Usage()
+		return 2
+	}
+	out, n, err := backup.Run(*dataDir, fs.Arg(0), time.Now())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "collie backup:", err)
+		if out != "" {
+			fmt.Fprintf(os.Stderr, "(the incomplete copy is in %s)\n", out)
+		}
+		return 1
+	}
+	fmt.Printf("Copied Collie's state files (%s) to %s\n\nNot included; back these up with the file system or a disk snapshot:\n", ops.FormatBytes(uint64(n)), out)
+	for _, s := range backup.Skipped {
+		fmt.Printf("  %-40s %s\n", s.Path, s.Why)
+	}
+	fmt.Println("  the projects' folders (--root, default ~/projects)")
 	return 0
 }
 

@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/tattsun/collie/internal/awssso"
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/model"
 )
 
@@ -136,11 +137,7 @@ func (m *Manager) saveAccounts(uid string, f accountsFile) error {
 	if err != nil {
 		return err
 	}
-	tmp := m.accountsPath(uid) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, m.accountsPath(uid))
+	return fsutil.WriteFile(m.accountsPath(uid), b, 0o600)
 }
 
 // migrateLegacyToken turns a CLAUDE_CODE_OAUTH_TOKEN saved in "My
@@ -171,7 +168,7 @@ func (m *Manager) migrateLegacyToken(uid string, f *accountsFile) error {
 	if err := m.saveAccounts(uid, *f); err != nil {
 		return err
 	}
-	return os.WriteFile(m.UserEnvPath(uid), []byte(strings.TrimLeft(strings.Join(keep, "\n"), "\n")), 0o600)
+	return fsutil.WriteFile(m.UserEnvPath(uid), []byte(strings.TrimLeft(strings.Join(keep, "\n"), "\n")), 0o600)
 }
 
 func newAccountID() string { return model.NewID() }
@@ -217,7 +214,7 @@ func writeEnv(path string, vals map[string]string, preface []string) error {
 	for _, k := range keys {
 		sb.WriteString(k + "=" + vals[k] + "\n")
 	}
-	return os.WriteFile(path, []byte(sb.String()), 0o600)
+	return fsutil.WriteFile(path, []byte(sb.String()), 0o600)
 }
 
 // Accounts lists the user's Claude accounts.
@@ -328,7 +325,7 @@ func (m *Manager) SaveAccount(uid string, in AccountInput) (string, error) {
 		if err := os.MkdirAll(m.claudeDir(uid), 0o700); err != nil {
 			return "", err
 		}
-		if err := os.WriteFile(path, []byte(in.Raw), 0o600); err != nil {
+		if err := fsutil.WriteFile(path, []byte(in.Raw), 0o600); err != nil {
 			return "", err
 		}
 	} else {

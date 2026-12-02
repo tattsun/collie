@@ -50,6 +50,11 @@ func (f fakeContainerGit) BranchWorktree(_, path, _, from string) (string, error
 	return strings.Repeat("b", 40), os.MkdirAll(path, 0o700)
 }
 func (f fakeContainerGit) RemoveWorktree(string, string) error { f.note("remove"); return nil }
+func (f fakeContainerGit) RetireWorktree(_, _ string, o gitutil.RetireOpts) (gitutil.Retired, error) {
+	f.note("retire " + o.Branch)
+	return gitutil.Retired{Removed: true}, nil
+}
+func (f fakeContainerGit) PruneWorktrees(string) error { f.note("prune"); return nil }
 func (f fakeContainerGit) Diff(string, gitutil.DiffOpts) (*gitutil.Changes, error) {
 	f.note("diff")
 	return &gitutil.Changes{Repo: true, Files: []gitutil.FileChange{}}, nil
@@ -116,7 +121,7 @@ func TestIsolatedProjectsGitRunsInTheirContainers(t *testing.T) {
 	if err := m.DeleteSession(alice, s.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"new-worktree by alice as alice", "diff as bob", "diff as bob", "check as alice", "remove as alice"}
+	want := []string{"new-worktree by alice as alice", "diff as bob", "diff as bob", "check as alice", "retire " + s.Branch + " as alice"}
 	if !slices.Equal(logs, want) {
 		t.Errorf("container git:\n got %q\nwant %q", logs, want)
 	}

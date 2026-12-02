@@ -280,6 +280,108 @@ func RemoveWorktree(repo, path string) error {
 	return err
 }
 
+// PruneWorktrees makes git forget worktrees whose folder is gone (`git
+// worktree prune`).
+func PruneWorktrees(repo string) error {
+	c, cancel := ctx(time.Minute)
+	defer cancel()
+	_, err := guard(c, repo).run(c, repo, "worktree", "prune")
+	return err
+}
+
+// RetireOpts says how RetireWorktree treats a session's work.
+type RetireOpts struct {
+	// KeepWork leaves a worktree with uncommitted changes (untracked files
+	// too) where it is.
+	KeepWork bool `json:"keepWork,omitempty"`
+	// Branch is the session's branch, deleted after its worktree when the
+	// default branch has all its commits. Only collie/ branches are.
+	Branch string `json:"branch,omitempty"`
+}
+
+// Retired is what RetireWorktree did.
+type Retired struct {
+	Removed bool `json:"removed"` // the worktree is gone (or was already)
+	// Dirty: it had uncommitted changes, so it was kept (KeepWork).
+	Dirty bool `json:"dirty,omitempty"`
+	// Unpushed: the branch has commits no remote branch has.
+	Unpushed      bool `json:"unpushed,omitempty"`
+	BranchDeleted bool `json:"branchDeleted,omitempty"`
+}
+
+// RetireWorktree removes a session's worktree (see RetireOpts) and has git
+// forget it. The branch stays unless the default branch has all of it.
+func RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
+	c, cancel := ctx(2 * time.Minute)
+	defer cancel()
+	g := guard(c, repo)
+	var res Retired
+	if fi, err := os.Lstat(path); err == nil && fi.IsDir() {
+		if o.KeepWork {
+			out, err := g.run(c, path, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none")
+			if err != nil {
+				return res, fmt.Errorf("can't tell whether %s has uncommitted changes: %w", path, err)
+			}
+			if strings.TrimSpace(out) != "" {
+				res.Dirty = true
+				return res, nil
+			}
+		}
+		if _, err := g.run(c, repo, "worktree", "remove", "--force", path); err != nil {
+			if err := os.RemoveAll(path); err != nil {
+				return res, err
+			}
+		}
+	}
+	res.Removed = true
+	_, _ = g.run(c, repo, "worktree", "prune")
+	if o.Branch == "" || !strings.HasPrefix(o.Branch, "collie/") || !validRev(o.Branch) {
+		return res, nil
+	}
+	ref := "refs/heads/" + o.Branch
+	out, err := g.run(c, repo, "rev-parse", "--verify", "-q", ref+"^{commit}")
+	if err != nil {
+		return res, nil // no such branch (any more)
+	}
+	tip := strings.TrimSpace(out)
+	if out, err := g.run(c, repo, "rev-list", "-n1", tip, "--not", "--remotes"); err == nil && strings.TrimSpace(out) != "" {
+		res.Unpushed = true
+	}
+	for _, def := range g.defaultBranches(c, repo) {
+		if g.isAncestor(c, repo, tip, def) {
+			if _, err := g.run(c, repo, "branch", "-D", "-q", o.Branch); err == nil {
+				res.BranchDeleted = true
+			}
+			break
+		}
+	}
+	return res, nil
+}
+
+// defaultBranches are the commits of the default branch: the remote's
+// (origin/HEAD, else origin/main or origin/master) and the local branch of
+// the same name, as far as they exist.
+func (g guarded) defaultBranches(c context.Context, repo string) []string {
+	var out []string
+	name, tip := g.upstream(c, repo)
+	if tip != "" {
+		out = append(out, tip)
+	}
+	locals := []string{"main", "master"}
+	if _, short, ok := strings.Cut(name, "/"); ok {
+		locals = []string{short}
+	}
+	for _, b := range locals {
+		if !validRev(b) {
+			continue
+		}
+		if t, err := g.run(c, repo, "rev-parse", "--verify", "-q", "refs/heads/"+b+"^{commit}"); err == nil {
+			out = append(out, strings.TrimSpace(t))
+		}
+	}
+	return out
+}
+
 type FileChange struct {
 	Path   string `json:"path"`
 	Status string `json:"status"` // M, A, D, R, ?, ...

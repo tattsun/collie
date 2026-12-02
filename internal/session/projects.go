@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/tattsun/collie/internal/egress"
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/sandbox"
@@ -160,6 +161,9 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 			name = filepath.Base(path)
 		}
 	case "clone":
+		if err := m.diskFull(); err != nil {
+			return model.Project{}, err
+		}
 		url := strings.TrimSpace(req.URL)
 		if err := checkCloneURL(url, req.Runtime != "host"); err != nil {
 			return model.Project{}, err
@@ -177,16 +181,16 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 			return model.Project{}, errors.New("invalid project name (letters, digits, . _ -)")
 		}
 		path = filepath.Join(root, name)
-		if _, err := os.Stat(path); err == nil {
-			return model.Project{}, fmt.Errorf("%s already exists", path)
+		if err := m.checkFree(path); err != nil {
+			return model.Project{}, err
 		}
 	default:
 		if !nameRe.MatchString(name) {
 			return model.Project{}, errors.New("invalid project name (letters, digits, . _ -)")
 		}
 		path = filepath.Join(root, name)
-		if _, err := os.Stat(path); err == nil {
-			return model.Project{}, fmt.Errorf("%s already exists", path)
+		if err := m.checkFree(path); err != nil {
+			return model.Project{}, err
 		}
 	}
 	// A project must not contain, or sit inside, another project: its
@@ -269,6 +273,20 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 		m.startClone(p.ID, a.ID, strings.TrimSpace(req.URL))
 	}
 	return p, nil
+}
+
+// checkFree refuses a new project's folder that exists. One no project
+// uses is most likely what a deleted project left: an admin can delete it.
+func (m *Manager) checkFree(path string) error {
+	if _, err := os.Lstat(path); err != nil {
+		return nil
+	}
+	for _, p := range m.st.Projects() {
+		if within(path, p.Path) || within(p.Path, path) {
+			return fmt.Errorf("%s already exists", path)
+		}
+	}
+	return fmt.Errorf("%s already exists: the files of a deleted project stay on the server. Pick another name, or ask an admin to delete the folder (Admin → Storage)", path)
 }
 
 // DeleteProject unregisters the project and deletes its sessions. Files on
@@ -631,7 +649,7 @@ func writeEnvFile(path, content string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(content), 0o600)
+	return fsutil.WriteFile(path, []byte(content), 0o600)
 }
 
 func validateEnv(content string) error {

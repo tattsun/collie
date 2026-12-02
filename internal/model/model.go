@@ -159,6 +159,33 @@ func (s Session) ForUser(uid string) Session {
 	return s
 }
 
+// Settings are the server-wide settings admins change in Collie. Zero
+// values mean the defaults.
+type Settings struct {
+	// KeepScheduleRuns is how many of each schedule's latest runs keep
+	// their sessions: older ones are deleted, with their worktrees (0: the
+	// default, DefaultKeepScheduleRuns; below 0: all are kept).
+	KeepScheduleRuns int `json:"keepScheduleRuns,omitempty"`
+	// ArchiveDays: archived sessions are deleted this many days after
+	// their last activity (0: never).
+	ArchiveDays int `json:"archiveDays,omitempty"`
+}
+
+// DefaultKeepScheduleRuns is Settings.KeepScheduleRuns's default.
+const DefaultKeepScheduleRuns = 10
+
+// ScheduleRunsKept is how many runs of a schedule keep their sessions (0:
+// all of them).
+func (s Settings) ScheduleRunsKept() int {
+	switch {
+	case s.KeepScheduleRuns < 0:
+		return 0
+	case s.KeepScheduleRuns == 0:
+		return DefaultKeepScheduleRuns
+	}
+	return s.KeepScheduleRuns
+}
+
 // Schedule starts a session with the same instructions at set times. It
 // belongs to the user who made it: only they see it, and its sessions run
 // with their agent accounts.

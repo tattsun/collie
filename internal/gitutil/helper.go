@@ -30,6 +30,9 @@ type helperReq struct {
 	To       string `json:"to,omitempty"`
 	Upstream bool   `json:"upstream,omitempty"`
 	Author   Author `json:"author"`
+	// Retire (op retire-worktree): a helper from before it doesn't know
+	// the op, and so never removes work it can't check.
+	Retire RetireOpts `json:"retire"`
 }
 
 type helperResp struct {
@@ -37,6 +40,7 @@ type helperResp struct {
 	Code    string   `json:"code,omitempty"` // for errors callers tell apart
 	Base    string   `json:"base,omitempty"`
 	Changes *Changes `json:"changes,omitempty"`
+	Retired *Retired `json:"retired,omitempty"`
 }
 
 var errCodes = map[string]error{"no-repo": ErrNoRepo, "no-commits": ErrNoCommits, "unknown-commit": ErrUnknownCommit}
@@ -113,6 +117,22 @@ func (h Helper) RemoveWorktree(repo, path string) error {
 	return err
 }
 
+func (h Helper) RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
+	resp, err := h.call(3*time.Minute, helperReq{Op: "retire-worktree", Repo: repo, Path: path, Retire: o})
+	if err != nil {
+		return Retired{}, err
+	}
+	if resp.Retired == nil {
+		return Retired{}, errors.New("git in the project's container reported nothing about the worktree")
+	}
+	return *resp.Retired, nil
+}
+
+func (h Helper) PruneWorktrees(repo string) error {
+	_, err := h.call(time.Minute, helperReq{Op: "prune-worktrees", Repo: repo})
+	return err
+}
+
 func (h Helper) Diff(dir string, o DiffOpts) (*Changes, error) {
 	resp, err := h.call(2*time.Minute, helperReq{Op: "diff", Repo: dir, Base: o.Base, To: o.To, Upstream: o.Upstream})
 	if err != nil {
@@ -166,6 +186,12 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 		resp.Base, err = l.BranchWorktree(req.Repo, req.Path, req.Branch, req.Base)
 	case "remove-worktree":
 		err = l.RemoveWorktree(req.Repo, req.Path)
+	case "retire-worktree":
+		var res Retired
+		res, err = l.RetireWorktree(req.Repo, req.Path, req.Retire)
+		resp.Retired = &res
+	case "prune-worktrees":
+		err = l.PruneWorktrees(req.Repo)
 	case "diff":
 		resp.Changes, err = l.Diff(req.Repo, DiffOpts{Base: req.Base, To: req.To, Upstream: req.Upstream})
 	default:

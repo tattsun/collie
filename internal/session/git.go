@@ -136,13 +136,20 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 func (b *cappedBuffer) Bytes() []byte  { return b.buf.Bytes() }
 func (b *cappedBuffer) String() string { return b.buf.String() }
 
-// removeWorktree removes a session's worktree (keeping its branch). For
-// an isolated project, git does that in the owner's container when there
-// is one; otherwise, or if that fails, the server deletes the folder
-// itself (it is Collie's own, under the project's worktree root) without
-// running git, and git forgets it with the next `git worktree prune`.
+// removeWorktree removes a session's worktree, and its branch if the
+// default branch has all its commits (the branch stays otherwise). For an
+// isolated project, git does that in the owner's container when there is
+// one; otherwise, or if that fails, the server deletes the folder itself
+// (it is Collie's own, under the project's worktree root) without running
+// git, and git forgets it with a `git worktree prune` the next time one
+// of the project's containers starts.
 func (m *Manager) removeWorktree(p model.Project, s model.Session) {
-	err := m.git(p, s.Owner, false).RemoveWorktree(p.Path, s.Cwd)
+	ops := m.git(p, s.Owner, false)
+	_, err := ops.RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{Branch: s.Branch})
+	if err != nil {
+		// E.g. a container still running an older Collie's helper.
+		err = ops.RemoveWorktree(p.Path, s.Cwd)
+	}
 	if err == nil {
 		return
 	}
@@ -150,6 +157,7 @@ func (m *Manager) removeWorktree(p model.Project, s model.Session) {
 	if !p.Isolated() || m.sb == nil {
 		return
 	}
+	m.markPrune(p.ID)
 	root := m.sb.WorktreeRoot(p.ID)
 	if rel, rerr := filepath.Rel(root, s.Cwd); rerr != nil || rel == "." || strings.Contains(rel, string(filepath.Separator)) || strings.HasPrefix(rel, "..") {
 		return

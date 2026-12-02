@@ -513,6 +513,7 @@ func (m *Manager) launch(sc model.Schedule, trigger string, planned int64, misse
 	}
 	s, err := m.createSession(who, req, "schedule")
 	if err == nil {
+		go m.trimScheduleRuns(sc.ID)
 		return run
 	}
 	switch {

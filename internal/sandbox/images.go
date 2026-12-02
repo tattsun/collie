@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/model"
 )
 
@@ -285,11 +286,7 @@ func (m *Manager) changeDefsLocked(fn func(*imageDefs) error) error {
 	if err != nil {
 		return err
 	}
-	tmp := m.imagesPath() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, m.imagesPath()); err != nil {
+	if err := fsutil.WriteFile(m.imagesPath(), b, 0o600); err != nil {
 		return err
 	}
 	m.defs = next

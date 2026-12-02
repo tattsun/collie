@@ -1,0 +1,438 @@
+import { useEffect, useState } from 'preact/hooks'
+import { api } from '../api'
+import { t, ts } from '../i18n'
+import { go, me, opsStatus, toastError } from '../store'
+import type { DiskUsage, OpsEvent } from '../types'
+import { ago, cls } from '../util'
+import { IAlert, IRefresh, ITrash, IX, Spinner } from './icons'
+
+/** 1.5 GB, as the server's ops.FormatBytes writes it. */
+export function bytes(n?: number): string {
+  if (!n || n < 0) return '0 B'
+  if (n < 1000) return `${n} B`
+  const units = 'kMGTPE'
+  let v = n
+  let i = -1
+  while (v >= 1000 && i < units.length - 1) {
+    v /= 1000
+    i++
+  }
+  return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}B`
+}
+
+const attr = (e: OpsEvent, k: string) => (e.attrs?.[k] ?? '') as string | number
+
+/** What an alert says, in the page's language (the server's English text otherwise). */
+export function alertText(e: OpsEvent): string {
+  switch (e.kind) {
+    case 'disk.warn':
+      return t('The disk with {path} is {pct}% full ({free} free).', { path: attr(e, 'path'), pct: Math.round(Number(attr(e, 'pct'))), free: bytes(Number(attr(e, 'free'))) })
+    case 'disk.full':
+      return t('The disk with {path} is {pct}% full: new sessions and containers are refused until space is freed.', {
+        path: attr(e, 'path'),
+        pct: Math.round(Number(attr(e, 'pct'))),
+      })
+    case 'state.save_failed':
+      return t('Collie can’t save its data ({error}). Changes are kept in memory until saving works again; if Collie stops before that, they are lost.', { error: attr(e, 'error') })
+    case 'state.restored':
+      return t('state.json could not be read, so Collie started from its previous version. Check that recent changes are there.')
+    case 'auth.restored':
+      return t('auth.json could not be read, so Collie started from its previous version. Check users and passkeys.')
+  }
+  return ts(e.text)
+}
+
+/** Across the top: the server's alerts (admins) and a too-full disk (everyone). */
+export function OpsBanner() {
+  const st = opsStatus.value
+  const admin = !!me.value?.admin
+  const alerts = admin ? st.alerts || [] : []
+  const [busy, setBusy] = useState('')
+  const dismiss = async (id: string) => {
+    setBusy(id)
+    try {
+      await api('POST', `/api/admin/alerts/${encodeURIComponent(id)}/dismiss`)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  const fullDisk = st.diskFull && !alerts.some((a) => a.kind === 'disk.full')
+  if (!alerts.length && !fullDisk) return null
+  return (
+    <div class="ops-banners">
+      {fullDisk && (
+        <div class="banner warn">
+          <IAlert size={15} />
+          <span class="grow">
+            {admin
+              ? t('The server’s disk is almost full: new sessions and containers don’t start until space is freed.')
+              : t('The server’s disk is almost full: new sessions and containers don’t start until an admin frees space.')}
+          </span>
+          {admin && (
+            <button class="btn small" onClick={() => go('#/admin/storage')}>
+              {t('Storage')}
+            </button>
+          )}
+        </div>
+      )}
+      {alerts
+        .slice()
+        .reverse()
+        .slice(0, 3)
+        .map((a) => (
+          <div key={a.id} class={cls('banner', a.level === 'error' ? 'err' : 'warn')}>
+            <IAlert size={15} />
+            <span class="grow">
+              {alertText(a)} <span class="dim small">· {ago(a.at)}</span>
+            </span>
+            {a.kind.startsWith('disk.') && (
+              <button class="btn small" onClick={() => go('#/admin/storage')}>
+                {t('Storage')}
+              </button>
+            )}
+            <button class="icon-btn" aria-label={t('Dismiss')} disabled={busy === a.id} onClick={() => dismiss(a.id)}>
+              <IX size={14} />
+            </button>
+          </div>
+        ))}
+      {alerts.length > 3 && (
+        <div class="banner warn small">
+          <span class="grow">{t('{n} more alerts', { n: alerts.length - 3 })}</span>
+          <button class="btn small" onClick={() => dismiss('all')}>
+            {t('Dismiss all')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface ProjectStorage {
+  id: string
+  name: string
+  owner: string
+  group?: boolean
+  home?: boolean
+  sessions: number
+  files: number
+  worktrees: number
+  homes: number
+  containers: number
+  nested: number
+  logs: number
+  total: number
+}
+interface UserStorage {
+  id: string
+  name: string
+  homes: number
+  containers: number
+  nested: number
+  sessions: number
+  profile: number
+  total: number
+}
+interface SessionStorage {
+  id: string
+  project: string
+  owner: string
+  archived?: boolean
+  scheduled?: boolean
+  updatedAt: number
+  worktree: number
+  log: number
+  attachments: number
+  total: number
+}
+interface Leftover {
+  path: string
+  kind: 'project' | 'data'
+  owner?: string
+  size: number
+  modTime: number
+}
+interface StorageReport {
+  at: number
+  took: number
+  projects: ProjectStorage[]
+  users: UserStorage[]
+  sessions: SessionStorage[]
+  data: { name: string; size: number }[]
+  podman?: { images: number; imagesReclaimable: number; imageCount: number; containers: number; volumes: number }
+  leftovers: Leftover[]
+  partial?: string[]
+}
+interface Settings {
+  keepScheduleRuns: number
+  archiveDays: number
+  defaultKeepScheduleRuns: number
+}
+interface StorageView {
+  running: boolean
+  report?: StorageReport | null
+  disks?: DiskUsage[]
+  settings: Settings
+}
+
+function DiskBar({ d }: { d: DiskUsage }) {
+  if (d.error) return <div class="dim small">{d.paths.join(', ') + ': ' + ts(d.error)}</div>
+  return (
+    <div class="col gap-s">
+      <div class="row gap wrap small">
+        <span class="grow mono disk-paths">{d.paths.join(' · ')}</span>
+        <span class={cls(d.level === 'full' ? 'err' : d.level === 'warn' && 'warn')}>
+          {t('{pct}% used · {free} free of {total}', { pct: Math.round(d.pct), free: bytes(d.free), total: bytes(d.total) })}
+        </span>
+      </div>
+      <span class={cls('ubar', d.level === 'full' ? 'hi' : d.level === 'warn' && 'mid')}>
+        <i style={{ width: `${Math.min(100, d.pct)}%` }} />
+      </span>
+    </div>
+  )
+}
+
+const parts = (p: ProjectStorage) =>
+  [
+    [t('folder'), p.files],
+    [t('work copies'), p.worktrees],
+    [t('agent homes'), p.homes],
+    [t('containers'), p.containers],
+    [t('containers inside'), p.nested],
+    [t('timelines & attachments'), p.logs],
+  ]
+    .filter(([, n]) => (n as number) > 0)
+    .map(([l, n]) => `${l} ${bytes(n as number)}`)
+    .join(' · ')
+
+/** Admin → Storage. */
+export function StoragePanel() {
+  const [v, setV] = useState<StorageView | null>(null)
+  const [busy, setBusy] = useState('')
+  const load = () => api<StorageView>('GET', '/api/admin/storage').then(setV).catch(toastError)
+  useEffect(() => {
+    load()
+  }, [])
+  useEffect(() => {
+    if (!v?.running) return
+    const id = setInterval(load, 2000)
+    return () => clearInterval(id)
+  }, [v?.running])
+  if (!v) return <Spinner />
+  const r = v.report
+  const run = (key: string, fn: () => Promise<StorageView>) => async () => {
+    setBusy(key)
+    try {
+      setV(await fn())
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  const scan = run('scan', () => api<StorageView>('POST', '/api/admin/storage/scan'))
+  const del = (l: Leftover) => {
+    const name = l.path.split('/').pop() || ''
+    const typed = prompt(
+      t('Delete {path} and everything in it from the server? This can’t be undone.\n\nType the folder’s name ({name}) to confirm.', { path: l.path, name }),
+    )
+    if (typed === null) return
+    run('del:' + l.path, () => api<StorageView>('POST', '/api/admin/storage/leftovers/delete', { path: l.path, confirm: typed }))()
+  }
+  const save = (patch: Partial<Settings>) => run('settings', async () => ({ ...v, settings: await api<Settings>('PATCH', '/api/admin/settings', patch) }))()
+
+  return (
+    <div class="col gap-l">
+      <section class="card col gap">
+        <div class="row gap wrap">
+          <h3 class="grow">{t('Disks')}</h3>
+          <button class="btn small" onClick={load} disabled={!!busy}>
+            <IRefresh size={14} /> {t('Refresh')}
+          </button>
+        </div>
+        {(v.disks || []).map((d) => (
+          <DiskBar key={d.paths[0]} d={d} />
+        ))}
+        <p class="dim small">{t('Admins are warned at 85% full. At 95%, new sessions and containers don’t start until space is freed.')}</p>
+      </section>
+
+      <section class="card col gap">
+        <h3>{t('Clean-up')}</h3>
+        <label class="row gap wrap small">
+          <span class="grow">{t('Sessions kept per schedule (the latest runs)')}</span>
+          <select
+            class="select tiny"
+            value={String(v.settings.keepScheduleRuns)}
+            disabled={!!busy}
+            onChange={(e) => save({ keepScheduleRuns: Number((e.target as HTMLSelectElement).value) })}
+          >
+            {[...new Set([3, 5, 10, 20, 50, 100, v.settings.keepScheduleRuns])]
+              .filter((n) => n > 0)
+              .sort((a, b) => a - b)
+              .map((n) => (
+                <option key={n} value={String(n)}>
+                  {n}
+                </option>
+              ))}
+            <option value="0">{t('All')}</option>
+          </select>
+        </label>
+        <p class="dim small">{t('Older runs’ sessions are deleted with their work copies, except sessions someone continued, sessions still at work and work copies with uncommitted changes.')}</p>
+        <label class="row gap wrap small">
+          <span class="grow">{t('Delete archived sessions')}</span>
+          <select
+            class="select tiny"
+            value={String(v.settings.archiveDays)}
+            disabled={!!busy}
+            onChange={(e) => save({ archiveDays: Number((e.target as HTMLSelectElement).value) })}
+          >
+            <option value="0">{t('Never')}</option>
+            {[...new Set([7, 30, 90, 180, 365, v.settings.archiveDays])]
+              .filter((n) => n > 0)
+              .sort((a, b) => a - b)
+              .map((n) => (
+                <option key={n} value={String(n)}>
+                  {t('after {n} days', { n })}
+                </option>
+              ))}
+          </select>
+        </label>
+        <p class="dim small">{t('Counted from a session’s last activity. Work copies with uncommitted changes are kept. A branch is deleted only when the default branch has all its commits.')}</p>
+      </section>
+
+      <section class="card col gap">
+        <div class="row gap wrap">
+          <h3 class="grow">{t('Usage')}</h3>
+          <button class="btn small primary" onClick={scan} disabled={!!busy || v.running}>
+            {v.running ? <Spinner size={12} /> : <IRefresh size={14} />} {v.running ? t('Scanning…') : r ? t('Scan again') : t('Scan')}
+          </button>
+        </div>
+        {!r && !v.running && <p class="dim small">{t('Scanning measures every project, work copy and container folder. It can take a few minutes on a big server.')}</p>}
+        {r && (
+          <>
+            <p class="dim small">{t('Scanned {time}, in {secs} s. Sizes are what the files take on disk.', { time: ago(r.at), secs: Math.max(1, Math.round(r.took / 1000)) })}</p>
+            {r.partial && r.partial.length > 0 && <p class="warn small">{t('Some folders couldn’t be read completely; their sizes are too low: {list}', { list: r.partial.slice(0, 5).join(', ') })}</p>}
+
+            <h4>{t('By project')}</h4>
+            <div class="table">
+              {r.projects.map((p) => (
+                <div key={p.id} class="row gap list-row small">
+                  <span class="grow">
+                    <b>{p.home ? t('Home') : p.name}</b> <span class="dim">· {p.group ? t('group {name}', { name: p.owner }) : p.owner}</span>
+                    <div class="dim">{parts(p) || '—'}</div>
+                  </span>
+                  <span class="mono">{bytes(p.total)}</span>
+                </div>
+              ))}
+            </div>
+
+            <h4>{t('By user')}</h4>
+            <p class="dim small">{t('Their containers’ home folders and storage, and the sessions they started (work copies, timelines, attachments). Personal projects’ folders are counted under projects.')}</p>
+            <div class="table">
+              {r.users.map((u) => (
+                <div key={u.id} class="row gap list-row small">
+                  <span class="grow">
+                    <b>{u.name}</b>
+                    <div class="dim">
+                      {[
+                        [t('agent homes'), u.homes],
+                        [t('containers'), u.containers],
+                        [t('containers inside'), u.nested],
+                        [t('sessions'), u.sessions],
+                        [t('settings & Home'), u.profile],
+                      ]
+                        .filter(([, n]) => (n as number) > 0)
+                        .map(([l, n]) => `${l} ${bytes(n as number)}`)
+                        .join(' · ') || '—'}
+                    </div>
+                  </span>
+                  <span class="mono">{bytes(u.total)}</span>
+                </div>
+              ))}
+            </div>
+
+            <h4>{t('Largest sessions')}</h4>
+            {r.sessions.length === 0 && <div class="dim small">{t('No sessions.')}</div>}
+            <div class="table">
+              {r.sessions.slice(0, 15).map((s) => (
+                <div key={s.id} class="row gap list-row small">
+                  <span class="grow">
+                    {s.project} · {s.owner}
+                    {s.scheduled && <span class="chip">{t('scheduled')}</span>}
+                    {s.archived && <span class="chip">{t('archived')}</span>}
+                    <span class="dim"> · {ago(s.updatedAt)}</span>
+                    <div class="dim">
+                      {[
+                        [t('work copy'), s.worktree],
+                        [t('timeline'), s.log],
+                        [t('attachments'), s.attachments],
+                      ]
+                        .filter(([, n]) => (n as number) > 0)
+                        .map(([l, n]) => `${l} ${bytes(n as number)}`)
+                        .join(' · ')}
+                    </div>
+                  </span>
+                  <span class="mono">{bytes(s.total)}</span>
+                </div>
+              ))}
+            </div>
+
+            {r.podman && (
+              <>
+                <h4>{t('Podman')}</h4>
+                <div class="kv small">
+                  <span>{t('Images')}</span>
+                  <span>
+                    {bytes(r.podman.images)} · {t('{n} images', { n: r.podman.imageCount })}
+                    {r.podman.imagesReclaimable > 0 && ' · ' + t('{size} unused', { size: bytes(r.podman.imagesReclaimable) })}
+                  </span>
+                  <span>{t('Containers')}</span>
+                  <span>{bytes(r.podman.containers)}</span>
+                  {r.podman.volumes > 0 && (
+                    <>
+                      <span>{t('Volumes')}</span>
+                      <span>{bytes(r.podman.volumes)}</span>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+
+            <h4>{t('Data folder')}</h4>
+            <div class="kv small">
+              {r.data.flatMap((d) => [
+                <span key={'n' + d.name} class="mono">
+                  {d.name ? d.name + '/' : t('other files')}
+                </span>,
+                <span key={'s' + d.name}>{bytes(d.size)}</span>,
+              ])}
+            </div>
+
+            <h4>{t('Left over')}</h4>
+            <p class="dim small">
+              {t(
+                'Folders no project uses: what deleted projects left in people’s project folders (Collie keeps a deleted project’s files), and Collie’s own data of deleted projects and sessions. A Home agent can also make folders next to the projects. Check before you delete.',
+              )}
+            </p>
+            {r.leftovers.length === 0 && <div class="dim small">{t('Nothing left over.')}</div>}
+            {r.leftovers.map((l) => (
+              <div key={l.path} class="row gap list-row small">
+                <span class="grow">
+                  <span class="mono">{l.path}</span>
+                  <div class="dim">
+                    {l.kind === 'project' ? t('not a project (any more)') : t('Collie’s data of something deleted')} · {t('changed {time}', { time: ago(l.modTime) })}
+                  </div>
+                </span>
+                <span class="mono">{bytes(l.size)}</span>
+                <button class="icon-btn" aria-label={t('Delete')} disabled={!!busy} onClick={() => del(l)}>
+                  {busy === 'del:' + l.path ? <Spinner size={12} /> : <ITrash size={14} />}
+                </button>
+              </div>
+            ))}
+          </>
+        )}
+      </section>
+    </div>
+  )
+}

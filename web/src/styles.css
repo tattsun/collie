@@ -3296,6 +3296,26 @@ pre.out.error-box {
 .banner .icon {
   color: var(--amber);
 }
+.banner.err {
+  background: color-mix(in srgb, var(--red) 10%, var(--bg));
+  color: var(--text);
+}
+.banner.err .icon {
+  color: var(--red);
+}
+.ops-banners .banner .btn,
+.ops-banners .banner .icon-btn {
+  flex: none;
+}
+.disk-paths {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.card h4 {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
 /* in a page rather than across the top of the screen */
 .page-pad .pending-banner {
   border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);

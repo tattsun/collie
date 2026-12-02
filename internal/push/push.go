@@ -33,6 +33,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tattsun/collie/internal/fsutil"
 )
 
 // Subscription is one browser's push endpoint, registered by a signed-in user.
@@ -203,11 +205,7 @@ func (s *Service) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return fsutil.WriteFile(s.path, b, 0o600)
 }
 
 // Add registers a browser for sub.UserID, or refreshes its registration. A

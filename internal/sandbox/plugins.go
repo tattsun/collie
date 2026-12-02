@@ -74,6 +74,26 @@ type MarketplaceSource struct {
 	Path   string `json:"path,omitempty"`
 }
 
+// Summary names what a set turns on and off and its marketplaces (for the
+// audit log).
+func (s PluginSet) Summary() map[string]any {
+	on, off, markets := []string{}, []string{}, []string{}
+	for k, v := range s.EnabledPlugins {
+		if v {
+			on = append(on, k)
+		} else {
+			off = append(off, k)
+		}
+	}
+	for k := range s.ExtraKnownMarketplaces {
+		markets = append(markets, k)
+	}
+	sort.Strings(on)
+	sort.Strings(off)
+	sort.Strings(markets)
+	return map[string]any{"on": on, "off": off, "marketplaces": markets}
+}
+
 // Level is one level's definition.
 type Level struct {
 	Name string

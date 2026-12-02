@@ -18,6 +18,7 @@ import (
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
@@ -664,5 +665,108 @@ func TestUpdateWithTheOlderFirewallBlocksNothing(t *testing.T) {
 		if err := blocked(p); err != nil {
 			t.Fatalf("%s blocked after a restart: %v", p.Name, err)
 		}
+	}
+}
+
+// What admins do to users and the server is on record, and Admin →
+// Activity shows it with filters, without anyone's personal entries.
+func TestAdminActivity(t *testing.T) {
+	s := newAuditedServer(t, Options{})
+	root := s.signIn(t, s.owner)
+	pat, _ := s.users.CreateUser("pat", "", false)
+	me := s.signIn(t, pat.ID)
+	steps := []struct{ method, path, body string }{
+		{"POST", "/api/admin/invites", `{"admin":true,"note":"for sam"}`},
+		{"PATCH", "/api/admin/users/" + pat.ID, `{"admin":true}`},
+		{"PATCH", "/api/admin/users/" + pat.ID, `{"admin":false,"disabled":true}`},
+		{"PATCH", "/api/admin/users/" + pat.ID, `{"disabled":false}`},
+		{"PUT", "/api/shared/env", `{"env":"NPM_TOKEN=npm_secret"}`},
+		{"PATCH", "/api/admin/settings", `{"adminGroups":true}`},
+	}
+	for _, c := range steps {
+		if w := s.do(c.method, c.path, c.body, root); w.Code != 200 {
+			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
+		}
+	}
+	me = s.signIn(t, pat.ID) // (disabling signed pat out)
+	_ = s.do("PUT", "/api/me/env", `{"env":"MINE=1"}`, me)
+	var inv string
+	for _, x := range s.users.Invites() {
+		inv = x.Hash
+	}
+	if w := s.do("DELETE", "/api/admin/invites/"+inv, "", root); w.Code != 200 {
+		t.Fatalf("revoke: %d", w.Code)
+	}
+	get := func(q string, as reqOpt) []audit.Entry {
+		t.Helper()
+		var res struct{ Entries []audit.Entry }
+		w := s.do("GET", "/api/admin/audit"+q, "", as)
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil {
+			t.Fatalf("GET %s: %d %s", q, w.Code, w.Body.String())
+		}
+		return res.Entries
+	}
+	all := get("", root)
+	seen := map[string]bool{}
+	for _, e := range all {
+		seen[e.Action] = true
+		if e.Scope == audit.ScopePersonal {
+			t.Errorf("a personal entry in the admin view: %+v", e)
+		}
+	}
+	for _, a := range []string{audit.InviteCreate, audit.InviteRevoke, audit.UserAdmin, audit.UserDisable, audit.UserEnable,
+		audit.EnvGlobal, audit.SettingsServer} {
+		if !seen[a] {
+			t.Errorf("%s not in the admin view", a)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(s.data, "audit", "audit.jsonl"))
+	if bytes.Contains(b, []byte("npm_secret")) || bytes.Contains(b, []byte("for sam")) {
+		t.Error("a value or note in the audit log")
+	}
+	// Filters: by user (what they did, and what was done to them), by type.
+	for _, e := range get("?user="+pat.ID, root) {
+		if !e.About(pat.ID) {
+			t.Errorf("user filter: %+v", e)
+		}
+	}
+	if users := get("?type=user.", root); len(users) != 4 {
+		t.Errorf("type filter: %d entries", len(users))
+	}
+	// Members don't read it.
+	if w := s.do("GET", "/api/admin/audit", "", me); w.Code != http.StatusForbidden {
+		t.Errorf("member: %d", w.Code)
+	}
+	// Pat sees what the admin did to them in their own activity.
+	var mine struct{ Entries []audit.Entry }
+	_ = json.Unmarshal(s.do("GET", "/api/me/audit?type=user.", "", me).Body.Bytes(), &mine)
+	if len(mine.Entries) != 4 || mine.Entries[0].ActorName != "admin" || mine.Entries[0].IP != "" {
+		t.Errorf("pat's view: %+v", mine.Entries)
+	}
+}
+
+// What package ops reports (updates, settings, Collie's own trouble) is in
+// the audit log too, once.
+func TestOpsEventsAreRecorded(t *testing.T) {
+	s := newAuditedServer(t, Options{})
+	root := s.signIn(t, s.owner)
+	if w := s.do("PATCH", "/api/admin/settings", `{"archiveDays":30}`, root); w.Code != 200 {
+		t.Fatalf("settings: %d %s", w.Code, w.Body.String())
+	}
+	got := s.entries(t, audit.Filter{Actions: []string{"settings.changed"}})
+	if len(got) != 1 || got[0].Actor != s.owner || got[0].ActorName != "admin" || got[0].Scope != audit.ScopeSystem {
+		t.Fatalf("settings.changed: %+v", got)
+	}
+	ops.Emit(ops.Event{Kind: "disk.warn", Level: ops.Warn, Text: "the disk is 86% full", Attrs: map[string]any{"pct": 86}})
+	if got := s.entries(t, audit.Filter{Actions: []string{"disk.warn"}}); len(got) != 1 || got[0].Detail["text"] == nil {
+		t.Fatalf("disk.warn: %+v", got)
+	}
+	// Deleting a user is recorded by the server itself, not twice.
+	bob, _ := s.users.CreateUser("bob", "", false)
+	if w := s.do("DELETE", "/api/admin/users/"+bob.ID, "", root); w.Code != 200 {
+		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
+	}
+	if got := s.entries(t, audit.Filter{Actions: []string{audit.UserDelete, "user.deleted"}}); len(got) != 1 {
+		t.Fatalf("user deletion recorded %d times: %+v", len(got), got)
 	}
 }

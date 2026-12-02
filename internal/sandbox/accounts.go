@@ -173,6 +173,17 @@ func (m *Manager) migrateLegacyToken(uid string, f *accountsFile) error {
 
 func newAccountID() string { return model.NewID() }
 
+// EnvKeys are the names an environment text sets, sorted (never the
+// values: what the audit log keeps).
+func EnvKeys(s string) []string {
+	keys := []string{}
+	for k := range ParseEnv(s) {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 // ParseEnv reads KEY=VALUE lines (comments and blanks skipped).
 func ParseEnv(s string) map[string]string {
 	out := map[string]string{}

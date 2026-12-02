@@ -68,7 +68,7 @@ func (s *Server) saveClaudeAccount(w http.ResponseWriter, r *http.Request) {
 	for k := range in.Values {
 		keys = append(keys, k)
 	}
-	keys = append(keys, envKeys(in.Raw)...)
+	keys = append(keys, sandbox.EnvKeys(in.Raw)...)
 	slices.Sort(keys)
 	s.record(r, audit.Entry{Action: audit.ClaudeAccount, Scope: audit.ScopePersonal, Target: "account:" + id,
 		TargetName: in.Name, Detail: map[string]any{"kind": in.Kind, "keys": keys, "cleared": in.Clear, "new": in.ID == ""}})

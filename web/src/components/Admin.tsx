@@ -9,6 +9,7 @@ import { EnvEditor, ProfileEditor } from './Editors'
 import { PluginsEditor } from './Plugins'
 import { AgentImages } from './Images'
 import { UpdatesPanel } from './Updates'
+import { ActivityList } from './Activity'
 import { GitHubAdmin } from './GitHub'
 import { ContainerLimit, StoragePanel } from './Ops'
 import { IBack, IPlus, IRefresh, ITrash, Spinner } from './icons'
@@ -177,13 +178,14 @@ export function AdminPage() {
           ['github', 'GitHub'],
           ['storage', t('Storage')],
           ['updates', t('Updates')],
+          ['activity', t('Activity')],
         ].map(([k, label]) => (
           <TabLink key={k} href={`#/admin/${k}`} on={tab === k}>
             {label}
           </TabLink>
         ))}
       </nav>
-      {!d && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && <Spinner />}
+      {!d && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && tab !== 'activity' && <Spinner />}
 
       {d && tab === 'users' && (
         <div class="col gap-l">
@@ -369,6 +371,7 @@ export function AdminPage() {
       {tab === 'github' && <GitHubAdmin />}
       {tab === 'storage' && <StoragePanel />}
       {tab === 'updates' && <UpdatesPanel />}
+      {tab === 'activity' && <ActivityList admin />}
     </div>
   )
 }

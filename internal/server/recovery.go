@@ -5,14 +5,12 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"slices"
 	"sort"
 	"time"
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/push"
-	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 )
 
@@ -263,35 +261,4 @@ func (s *Server) pushAdmins(status string) {
 			s.pushUser(u.ID, status)
 		}
 	}
-}
-
-// ---- what audit entries say ----
-
-// envKeys are the names an environment text sets (never the values).
-func envKeys(text string) []string {
-	keys := []string{}
-	for k := range sandbox.ParseEnv(text) {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
-// pluginNames are the plugins a set turns on or off, and its marketplaces.
-func pluginNames(set sandbox.PluginSet) map[string]any {
-	on, off, markets := []string{}, []string{}, []string{}
-	for k, v := range set.EnabledPlugins {
-		if v {
-			on = append(on, k)
-		} else {
-			off = append(off, k)
-		}
-	}
-	for k := range set.ExtraKnownMarketplaces {
-		markets = append(markets, k)
-	}
-	slices.Sort(on)
-	slices.Sort(off)
-	slices.Sort(markets)
-	return map[string]any{"on": on, "off": off, "marketplaces": markets}
 }

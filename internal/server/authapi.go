@@ -590,6 +590,7 @@ func (s *Server) codexLogout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.record(r, audit.Entry{Action: audit.CodexSignOut, Scope: audit.ScopePersonal})
 	ok(w)
 }
 
@@ -655,7 +656,7 @@ func (s *Server) putMyEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushClaudeMissing(current(r).ID)
-	s.record(r, audit.Entry{Action: audit.EnvPersonal, Scope: audit.ScopePersonal, Detail: map[string]any{"keys": envKeys(req.Env)}})
+	s.record(r, audit.Entry{Action: audit.EnvPersonal, Scope: audit.ScopePersonal, Detail: map[string]any{"keys": sandbox.EnvKeys(req.Env)}})
 	ok(w)
 }
 
@@ -974,6 +975,7 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.InviteCreate, Scope: audit.ScopeUsers, Detail: map[string]any{"admin": req.Admin}})
 	writeJSON(w, map[string]any{"url": s.inviteURL(r, secret), "expiresIn": int(auth.InviteTTL.Seconds())})
 }
 
@@ -981,10 +983,25 @@ func (s *Server) revokeInvite(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
 	}
+	var inv auth.Invite
+	for _, x := range s.users.Invites() {
+		if x.Hash == r.PathValue("hash") {
+			inv = x
+		}
+	}
 	if err := s.users.RevokeInvite(r.PathValue("hash")); err != nil {
 		fail(w, err)
 		return
 	}
+	kind := inv.LinkKind()
+	if kind == "" {
+		kind = "invite"
+	}
+	e := audit.Entry{Action: audit.InviteRevoke, Scope: audit.ScopeUsers, Detail: map[string]any{"kind": kind, "admin": inv.Admin}}
+	if inv.UserID != "" {
+		e = s.userEntry(inv.UserID, e)
+	}
+	s.record(r, e)
 	ok(w)
 }
 
@@ -1003,10 +1020,24 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := r.PathValue("id")
 	before, _ := s.users.User(uid)
+	was := before
 	u, err := s.users.UpdateUser(uid, req.DisplayName, req.Admin, req.Disabled)
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if u.Admin != was.Admin {
+		s.record(r, s.userEntry(uid, audit.Entry{Action: audit.UserAdmin, Scope: audit.ScopeUsers, Detail: map[string]any{"admin": u.Admin}}))
+	}
+	if u.Disabled != was.Disabled {
+		e := audit.Entry{Action: audit.UserEnable, Scope: audit.ScopeUsers}
+		if u.Disabled {
+			e.Action = audit.UserDisable
+		}
+		s.record(r, s.userEntry(uid, e))
+	}
+	if u.DisplayName != was.DisplayName {
+		s.record(r, s.userEntry(uid, audit.Entry{Action: audit.UserRename, Scope: audit.ScopeUsers}))
 	}
 	if req.Disabled != nil && *req.Disabled {
 		s.m.Hub().KillSession(uid, "")
@@ -1050,10 +1081,12 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := s.users.User(uid)
+	e := s.userEntry(uid, audit.Entry{Action: audit.UserDelete, Scope: audit.ScopeUsers})
 	if err := s.users.DeleteUser(uid); err != nil {
 		fail(w, err)
 		return
 	}
+	s.record(r, e)
 	s.m.Hub().KillSession(uid, "")
 	if s.opt.GitHub != nil {
 		// Before their folder goes: the token is revoked at GitHub too.
@@ -1081,6 +1114,8 @@ func (s *Server) killContainer(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// The project by id only: admins don't see others' personal projects.
+	s.record(r, s.userEntry(req.UserID, audit.Entry{Action: audit.ContainerKill, Scope: audit.ScopeSystem, Target: "project:" + req.ProjectID}))
 	ok(w)
 }
 
@@ -1112,6 +1147,7 @@ func (s *Server) putSharedEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushClaudeMissing()
+	s.record(r, audit.Entry{Action: audit.EnvGlobal, Scope: audit.ScopeSystem, Detail: map[string]any{"keys": sandbox.EnvKeys(req.Env)}})
 	ok(w)
 }
 
@@ -1135,6 +1171,8 @@ func (s *Server) buildImage(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, err.Error())
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.ImageBuild, Scope: audit.ScopeSystem, Target: "image:standard", TargetName: "Collie standard",
+		Detail: map[string]any{"refresh": req.Refresh}})
 	writeJSON(w, sb.Status())
 }
 
@@ -1189,6 +1227,8 @@ func (s *Server) putImage(w http.ResponseWriter, r *http.Request) {
 		imageFail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.ImagePut, Scope: audit.ScopeSystem, Target: "image:" + d.ID, TargetName: d.Name,
+		Detail: map[string]any{"new": req.ID == ""}})
 	writeJSON(w, d)
 }
 
@@ -1200,6 +1240,7 @@ func (s *Server) deleteImage(w http.ResponseWriter, r *http.Request) {
 		imageFail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.ImageDelete, Scope: audit.ScopeSystem, Target: "image:" + r.PathValue("id")})
 	ok(w)
 }
 
@@ -1219,6 +1260,7 @@ func (s *Server) setDefaultImage(w http.ResponseWriter, r *http.Request) {
 		imageFail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.ImageDefault, Scope: audit.ScopeSystem, Target: "image:" + req.Default})
 	ok(w)
 }
 
@@ -1233,6 +1275,7 @@ func (s *Server) rebuildImage(w http.ResponseWriter, r *http.Request) {
 		imageFail(w, err)
 		return
 	}
+	s.record(r, audit.Entry{Action: audit.ImageBuild, Scope: audit.ScopeSystem, Target: "image:" + r.PathValue("id"), Detail: map[string]any{"refresh": true}})
 	ok(w)
 }
 
@@ -1318,6 +1361,7 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		s.record(r, audit.Entry{Action: audit.UpdateSettings, Scope: audit.ScopeSystem, Detail: map[string]any{"auto": *req.Auto}})
 	}
 	writeJSON(w, up.Status())
 }

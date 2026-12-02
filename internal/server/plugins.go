@@ -69,7 +69,7 @@ func (s *Server) writePlugins(w http.ResponseWriter, r *http.Request, path strin
 		fail(w, err)
 		return
 	}
-	d := pluginNames(set)
+	d := set.Summary()
 	for k, v := range e.Detail {
 		d[k] = v
 	}

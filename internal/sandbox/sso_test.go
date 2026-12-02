@@ -1,8 +1,10 @@
 package sandbox
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/egress"
+	"github.com/tattsun/collie/internal/mountguard"
 )
 
 var ssoCfg = awssso.Config{StartURL: "https://d-1234567890.awsapps.com/start", Region: "eu-west-1", AccountID: "123456789012", RoleName: "BedrockUser"}
@@ -27,6 +30,23 @@ func TestSSOAccountKeepsTokensOutOfEnvAndView(t *testing.T) {
 	env := readEnv(m.AccountEnvPath("u1", id))
 	if env[EnvUseBedrock] != "1" || env["AWS_REGION"] != "us-east-1" || env["AWS_ACCESS_KEY_ID"] != "" {
 		t.Fatalf("env: %v", env)
+	}
+	// A Bedrock API key from the global or personal environment would win
+	// over the role's credentials: the account's file blanks it.
+	if v, ok := env["AWS_BEARER_TOKEN_BEDROCK"]; !ok || v != "" {
+		t.Fatalf("bearer token not blanked: %v", env)
+	}
+	_ = os.WriteFile(m.UserEnvPath("u1"), []byte("AWS_BEARER_TOKEN_BEDROCK=personal-key\nMY_APP_KEY=x\n"), 0o600)
+	_ = m.SetProjectAccount("u1", "p1", id)
+	// Later values win (as in containers, where the account's file comes
+	// later too).
+	last := map[string]string{}
+	for _, kv := range m.HostEnv("p1", "u1") {
+		k, v, _ := strings.Cut(kv, "=")
+		last[k] = v
+	}
+	if last["AWS_BEARER_TOKEN_BEDROCK"] != "" || last["MY_APP_KEY"] != "x" {
+		t.Fatalf("host env: %v", last)
 	}
 	fi, err := os.Stat(m.AccountSSOPath("u1", id))
 	if err != nil || fi.Mode().Perm() != 0o600 {
@@ -183,5 +203,18 @@ func TestBedrockHostsOnAnAllowlist(t *testing.T) {
 	}
 	if len(m.egress.Extra("p1", "u2")) != 0 {
 		t.Error("u2 gets no Bedrock hosts")
+	}
+}
+
+// Containers started inside a project's container (Allow containers
+// inside) can't mount what the credential helper uses: the tools socket
+// and the settings that name it.
+func TestNestedContainersCantReachTheCredentialHelper(t *testing.T) {
+	for _, src := range []string{CollieRunDir, CollieRunDir + "/collie.sock", ProfileDir + "/" + collieSettings, "/run"} {
+		spec := fmt.Sprintf(`{"root":{"path":"/var/lib/inner/rootfs"},"mounts":[{"type":"bind","source":%q,"destination":"/x","options":["rbind"]}]}`, src)
+		var out, errb bytes.Buffer
+		if mountguard.Run(strings.NewReader(spec), &out, &errb, NestedDenied, NestedAllowed) == 0 {
+			t.Errorf("a nested container may mount %s", src)
+		}
 	}
 }

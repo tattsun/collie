@@ -57,9 +57,10 @@ type Broker struct {
 	// now stands in for time.Now (tests).
 	now func() time.Time
 
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
-	creds map[string]cached
+	mu     sync.Mutex
+	locks  map[string]*sync.Mutex
+	creds  map[string]cached
+	issued map[string][]Credentials // newest first
 }
 
 type cached struct {
@@ -172,7 +173,38 @@ func (b *Broker) Credentials(ctx context.Context, uid, id string) (Credentials, 
 		return Credentials{}, err
 	}
 	b.setCreds(k, &cached{cfg: st.Config, signedIn: st.SignedInAt, c: cr})
+	b.noteIssued(k, cr)
 	return cr, nil
+}
+
+// How many sets of credentials Issued remembers per account, and for how
+// long after they expire.
+const (
+	keepIssued    = 8
+	keepIssuedFor = time.Hour
+)
+
+func (b *Broker) noteIssued(k string, cr Credentials) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.issued == nil {
+		b.issued = map[string][]Credentials{}
+	}
+	keep := []Credentials{cr}
+	for _, c := range b.issued[k] {
+		if len(keep) < keepIssued && c.Expiration.Add(keepIssuedFor).After(b.clock()) {
+			keep = append(keep, c)
+		}
+	}
+	b.issued[k] = keep
+}
+
+// Issued lists the credentials handed out for an account lately, newest
+// first: to mask them wherever an agent prints them.
+func (b *Broker) Issued(uid, id string) []Credentials {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]Credentials(nil), b.issued[key(uid, id)]...)
 }
 
 // refresh renews st's access token (and saves it: refresh tokens may be

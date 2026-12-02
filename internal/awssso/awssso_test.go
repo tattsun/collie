@@ -263,6 +263,26 @@ func TestAccessTokenIsRefreshedBeforeItExpires(t *testing.T) {
 	}
 }
 
+func TestIssuedCredentialsAreRemembered(t *testing.T) {
+	b, _, f := newTestBroker(t)
+	signIn(t, b)
+	a, _ := b.Credentials(context.Background(), "u1", "a1")
+	if got := b.Issued("u1", "a1"); len(got) != 1 || got[0] != a {
+		t.Fatalf("issued: %v", got)
+	}
+	f.CredTTL = 15 * time.Minute // too short to cache: new ones each time
+	b.Forget("u1", "a1")
+	for range 2 * keepIssued {
+		if _, err := b.Credentials(context.Background(), "u1", "a1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := b.Issued("u1", "a1")
+	if len(got) != keepIssued || got[0] == a || len(b.Issued("u1", "other")) != 0 {
+		t.Fatalf("issued: %d", len(got))
+	}
+}
+
 func TestRevokedTokenIsRefreshedOnce(t *testing.T) {
 	b, _, f := newTestBroker(t)
 	signIn(t, b)

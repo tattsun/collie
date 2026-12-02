@@ -49,6 +49,13 @@ func ssoView(st awssso.State) *SSOView {
 // its credentials from Collie.
 var bedrockKeyVars = []string{"AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}
 
+// ssoBlank are set empty in an SSO account's env file, which comes after
+// the global and personal ones: a Bedrock API key wins over the role's
+// credentials in Claude Code, and none may come from elsewhere. (Other
+// AWS keys don't: Claude Code uses the exported credentials as they are,
+// and the user's own may be for their app.)
+var ssoBlank = []string{"AWS_BEARER_TOKEN_BEDROCK"}
+
 func readSSO(path string) (awssso.State, error) {
 	var st awssso.State
 	b, err := os.ReadFile(path)

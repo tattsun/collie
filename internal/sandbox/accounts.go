@@ -364,6 +364,9 @@ func (m *Manager) SaveAccount(uid string, in AccountInput) (string, error) {
 			for _, k := range bedrockKeyVars {
 				delete(vals, k)
 			}
+			for _, k := range ssoBlank {
+				vals[k] = ""
+			}
 		}
 		if idx < 0 && kind == KindSubscription && vals[EnvOAuthToken] == "" {
 			return "", errors.New("the token is required")

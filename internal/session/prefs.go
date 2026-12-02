@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -18,7 +19,9 @@ import (
 // choose otherwise, i.e. a model and reasoning effort per agent, and
 // instructions for every agent. They belong to that user alone: kept in
 // their data directory, shown only to them, and given only to the agents of
-// the sessions they started (only they act on those, see access.go).
+// the sessions they started (only they act on those, see access.go). The
+// color theme of the web UI is kept with them, so it follows the user to
+// every device.
 
 // AgentDefaults is the model and reasoning effort a user's new sessions of
 // one agent start with ("" = the agent's own default).
@@ -34,18 +37,25 @@ type SessionPrefs struct {
 	// Instructions go to every agent the user starts, added to its system
 	// prompt (agent.Config.Instructions).
 	Instructions string `json:"instructions,omitempty"`
+	// Theme is the web UI's color theme ("" = follow the device's light or
+	// dark mode). The UI knows the themes; an unknown one shows the default.
+	Theme string `json:"theme,omitempty"`
 }
 
 // SessionPrefsPatch changes the defaults of the agents it lists, and the
-// instructions when given.
+// instructions and theme when given.
 type SessionPrefsPatch struct {
 	Agents       map[string]AgentDefaults `json:"agents"`
 	Instructions *string                  `json:"instructions"`
+	Theme        *string                  `json:"theme"`
 }
 
 // maxInstructions keeps the instructions well within what one command-line
 // argument may hold.
 const maxInstructions = 32 << 10
+
+// themeName is what a theme may be called: the UI's own ids.
+var themeName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 // prefsMu serializes changes to the preference files.
 var prefsMu sync.Mutex
@@ -107,6 +117,16 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 			return SessionPrefs{}, errors.New("the instructions contain a NUL character")
 		}
 		p.Instructions = text
+	}
+	if req.Theme != nil {
+		switch v := *req.Theme; {
+		case v == "" || v == "system":
+			p.Theme = ""
+		case themeName.MatchString(v):
+			p.Theme = v
+		default:
+			return SessionPrefs{}, fmt.Errorf("unknown theme %q", v)
+		}
 	}
 	b, err := json.Marshal(p)
 	if err != nil {

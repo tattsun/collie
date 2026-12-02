@@ -11,6 +11,8 @@ export interface SessionPrefs {
   agents: Partial<Record<Agent, AgentDefaults>>
   /** added to the system prompt of every agent I start */
   instructions?: string
+  /** the web UI's color theme (none: follow the device) */
+  theme?: string
 }
 
 export interface Project {

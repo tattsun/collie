@@ -64,12 +64,13 @@ echo "Keep $key somewhere safe and offline (or delete it); never commit it."
 """
 
 [tasks.test]
-description = "Run Go tests, the frontend type check and the translation check"
+description = "Run Go tests, the frontend type check, the translation check and the color themes' contrast check"
 run = [
   "go vet ./...",
   "go test ./...",
   "cd web && npx tsc --noEmit -p .",
   "cd web && node scripts/i18n-check.mjs",
+  "cd web && node scripts/theme-check.mjs",
 ]
 
 [tasks.install]

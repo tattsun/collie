@@ -400,5 +400,20 @@ const ja: Record<string, string> = {
     'あなたが始めるすべてのエージェントに（全プロジェクトと Home で）、システムプロンプトへの追加として渡します。あなたのメッセージやリポジトリのファイル（CLAUDE.md、AGENTS.md）は書き換えません。これから始めるセッションから反映されます。',
   'Saved — applies to sessions started from now on': '保存しました。これから始めるセッションから反映されます',
   'Add one': '追加する',
+  // Appearance.tsx, theme.ts
+  Appearance: '外観',
+  Theme: 'テーマ',
+  'Saved to your account: your other devices follow. System matches each device’s light or dark mode.':
+    'アカウントに保存され、ほかの端末にも反映されます。「システム」は端末ごとのライト／ダークモードに合わせます。',
+  System: 'システム',
+  Light: 'ライト',
+  Dark: 'ダーク',
+  Hearth: '暖炉',
+  Harbor: '港',
+  Moss: '苔',
+  Linen: 'リネン',
+  Petal: '花びら',
+  Glacier: '氷河',
+  'High contrast': 'ハイコントラスト',
 }
 export default ja

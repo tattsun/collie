@@ -1,5 +1,6 @@
 import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
+import { themeFromServer } from './theme'
 import type { AgentUsage, Caps, GroupInfo, Item, ModeInfo, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, UpdateStatus, UserInfo } from './types'
 
 // ---------------------------------------------------------------- state
@@ -457,6 +458,7 @@ export function applyState(d: any) {
     modes.value = d.modes || {}
     efforts.value = d.efforts || {}
     sessionPrefs.value = d.prefs || { agents: {} }
+    themeFromServer(d.prefs?.theme)
     agentsAvail.value = d.agents || {}
     terms.value = d.terms || []
     sandbox.value = d.sandbox || { available: false }
@@ -539,6 +541,7 @@ function onMessage(m: any) {
       break
     case 'sessionPrefs':
       sessionPrefs.value = m.prefs || { agents: {} }
+      themeFromServer(m.prefs?.theme)
       break
     case 'terms':
       terms.value = m.terms || []

@@ -64,3 +64,60 @@ func TestSessionPrefsArePerUser(t *testing.T) {
 		t.Errorf("signed out: %d", w.Code)
 	}
 }
+
+// The web UI's theme is kept with the user's preferences: theirs alone, kept
+// when other preferences change, and "system" goes back to the default.
+func TestThemePreference(t *testing.T) {
+	s := newTestServer(t, Options{})
+	bob, err := s.users.CreateUser("bob", "Bob", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn := func(uid string) reqOpt {
+		secret, err := s.users.NewSession(uid, "test", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cookie(sessionCookie, secret)
+	}
+	admin, member := signIn(s.owner), signIn(bob.ID)
+	theme := func(as reqOpt) string {
+		t.Helper()
+		var st struct {
+			Prefs session.SessionPrefs `json:"prefs"`
+		}
+		w := s.do("GET", "/api/state", "", as)
+		if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("state: %d %s", w.Code, w.Body.String())
+		}
+		return st.Prefs.Theme
+	}
+	patch := func(body string, want int) {
+		t.Helper()
+		if w := s.do("PATCH", "/api/me/session-prefs", body, member); w.Code != want {
+			t.Fatalf("patch %s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+
+	patch(`{"theme":"harbor"}`, http.StatusOK)
+	if got := theme(member); got != "harbor" {
+		t.Errorf("theme = %q, want harbor", got)
+	}
+	if got := theme(admin); got != "" {
+		t.Errorf("the owner got bob's theme: %q", got)
+	}
+	patch(`{"instructions":"Be brief"}`, http.StatusOK)
+	if got := theme(member); got != "harbor" {
+		t.Errorf("changing the instructions changed the theme to %q", got)
+	}
+	for _, bad := range []string{`"Harbor"`, `"../x"`, `"a very long name that is not any theme at all"`, `"<b>"`} {
+		patch(`{"theme":`+bad+`}`, http.StatusBadRequest)
+	}
+	if got := theme(member); got != "harbor" {
+		t.Errorf("a refused theme changed it to %q", got)
+	}
+	patch(`{"theme":"system"}`, http.StatusOK)
+	if got := theme(member); got != "" {
+		t.Errorf("system kept %q", got)
+	}
+}

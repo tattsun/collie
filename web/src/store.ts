@@ -53,7 +53,7 @@ export const groupById = computed(() => new Map(groups.value.map((g) => [g.id, g
 
 export function userName(id?: string): string {
   if (!id) return ''
-  return userById.value.get(id)?.displayName || '(former member)'
+  return userById.value.get(id)?.displayName || t('(former member)')
 }
 
 /** Owner label of a project: "" for my own, else the group name. */

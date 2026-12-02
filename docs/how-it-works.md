@@ -130,6 +130,7 @@ Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Playwrig
 - Project secrets can't decide which Claude or Codex account an agent uses or where its traffic goes (see [Security](security.md#who-can-see-what)). The Claude account each member chose always wins over them, and a member who reaches Claude through Bedrock doesn't get the project's `AWS_*` variables.
 - A terminal is visible only to the person who opened it.
 - Admins invite and manage users, edit the global skills, MCP and environment variables, and manage host-run projects, existing folders and resource limits.
+- When someone leaves, their shared sessions in group projects stay as read-only history, and their personal projects and schedules can be moved to someone else first. See [Offboarding](operations.md#offboarding).
 
 ## Skills, MCP and instructions
 

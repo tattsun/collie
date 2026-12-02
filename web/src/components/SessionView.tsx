@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import type { Project, Session } from '../types'
 import { api } from '../api'
-import { back, go, groupById, homeProject, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, turnFailed, userName } from '../store'
+import { back, go, groupById, homeProject, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName } from '../store'
 import { Timeline } from './Timeline'
 import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
@@ -40,7 +40,11 @@ function ViewOnlyBar({ s, onContinue }: { s: Session; onContinue: () => void }) 
         <IEye size={16} />
         <div class="viewonly-text">
           <b>{t('{name}’s session (view only)', { name })}</b>
-          <span class="dim small">{t('Its agent runs with {name}’s accounts and tokens, so only {name} can instruct it or answer its approvals.', { name })}</span>
+          <span class="dim small">
+            {userById.value.has(s.owner || '')
+              ? t('Its agent runs with {name}’s accounts and tokens, so only {name} can instruct it or answer its approvals.', { name })
+              : t('The person who started this session has left or is disabled, so it is read-only: its agent ran on their accounts.')}
+          </span>
         </div>
         <button class="btn small" onClick={onContinue}>
           {t('Continue as my own session')}

@@ -10,6 +10,7 @@ Collie exists to run commands on your server from a browser, so whoever signs in
 - Before that, only the setup token does. Being on your tailnet or LAN, or anything a proxy adds to a request, never signs anyone in.
 - Sign-in attempts, invite and recovery links and the setup token are rate limited per client address, and failed attempts get slower. Each failure is logged as `auth: failed …` with the address, for tools like fail2ban.
 - Over HTTPS, pages on other ports of Collie's host name can't overwrite or shadow its sign-in cookie, and a request that carries the sign-ins of two sessions signs nobody in. So a page can sign you out, but never into someone else's account.
+- Behind Cloudflare Access ([Behind Cloudflare Tunnel and Access](cloudflare.md)), Collie also checks the Access token on every request, previews and WebSockets included, and refuses those without a valid one for your Access application. Open connections end when their token expires. The token signs nobody in to Collie.
 - `--no-auth` is for development on the server itself. Collie refuses to start with it on anything but a loopback address, and then answers only requests to `localhost` made on that machine, not ones that came through a proxy from elsewhere or from a web page that points its own name at `127.0.0.1`.
 
 ## Changes that need your passkey again

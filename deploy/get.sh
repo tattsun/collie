@@ -38,6 +38,12 @@ Without questions (from cloud-init, say), choose how Collie is reached:
   --funnel          Tailscale Funnel: on your tailnet and the internet
   --domain NAME     your own domain, with a Let's Encrypt certificate
   --proxy URL       behind your reverse proxy, which serves URL
+  --cloudflare URL  behind a Cloudflare Tunnel that serves URL and Cloudflare
+                    Access, with these three (docs/cloudflare.md):
+    --cf-access-team-domain TEAM   e.g. myteam.cloudflareaccess.com
+    --cf-access-aud TAG            the Access application's AUD tag
+    --tunnel-token-file FILE       the tunnel token, in a file only root reads
+                                   (not needed again to keep the current one)
   --http            plain HTTP on port 7878, for trying it out (no passkeys)
 
   --yes             don't ask before installing
@@ -132,6 +138,20 @@ add_swap() {
   return 1
 }
 
+# valid_https URL: an https:// address with a host name (and maybe a port).
+valid_https() {
+  local hostport="${1#https://}"
+  [[ $1 == https://* && $hostport != */* ]] && valid_domain "${hostport%:*}"
+}
+
+# tunnel_token TEXT: the tunnel token in TEXT (a pasted install command
+# works too: its last word), or nothing.
+tunnel_token() {
+  local tok
+  tok="$(printf '%s' "$1" | tr -d '\r' | awk '{print $NF}')"
+  [[ $tok =~ ^eyJ[A-Za-z0-9+/=_-]{40,}$ ]] && printf '%s' "$tok"
+}
+
 tailscale_up() {
   tailscale status --json 2>/dev/null | grep -q '"BackendState": *"Running"'
 }
@@ -160,12 +180,17 @@ verify() {
 
 main() {
   local mode="" domain="" proxy="" tag="" preview_url="" assume_yes=0 allow=()
+  local cf_url="" cf_team="" cf_aud="" token_file="" token="" have_token=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --serve) mode=serve; shift ;;
       --funnel) mode=funnel; shift ;;
       --domain) mode=domain; domain="${2:?--domain needs a name, e.g. collie.example.com}"; shift 2 ;;
       --proxy) mode=proxy; proxy="${2:?--proxy needs the URL people open, e.g. https://collie.example.com}"; shift 2 ;;
+      --cloudflare) mode=cloudflare; cf_url="${2:?--cloudflare needs the URL people open, e.g. https://collie.example.com}"; shift 2 ;;
+      --cf-access-team-domain) cf_team="${2:?--cf-access-team-domain needs your team domain, e.g. myteam.cloudflareaccess.com}"; shift 2 ;;
+      --cf-access-aud) cf_aud="${2:?--cf-access-aud needs the AUD tag of the Access application}"; shift 2 ;;
+      --tunnel-token-file) token_file="${2:?--tunnel-token-file needs a file}"; shift 2 ;;
       --http) mode=http; shift ;;
       --yes|-y) assume_yes=1; shift ;;
       --allow) allow+=("--allow" "${2:?--allow needs an address range, e.g. 192.168.1.20/32}"); shift 2 ;;
@@ -220,7 +245,7 @@ main() {
       } >&2
       exit 1
     fi
-    [[ -n $mode ]] || { usage >&2; die "no terminal to ask on: choose with --serve, --funnel, --domain, --proxy or --http"; }
+    [[ -n $mode ]] || { usage >&2; die "no terminal to ask on: choose with --serve, --funnel, --domain, --proxy, --cloudflare or --http"; }
     assume_yes=1
   fi
 
@@ -251,19 +276,23 @@ main() {
     say "  2) Tailscale Funnel: from anywhere, at https://<machine>.<tailnet>.ts.net"
     say "  3) Your own domain: from anywhere, at e.g. https://collie.example.com."
     say "     Needs a domain name and ports 80 and 443 open to the internet."
-    say "  4) Reverse proxy: behind Caddy, nginx or a Cloudflare Tunnel on this server"
-    say "  5) Just try it: plain HTTP at http://<this server>:7878, on a network you"
+    say "  4) Reverse proxy: behind Caddy or nginx on this server"
+    say "  5) Cloudflare Tunnel: from anywhere, at e.g. https://collie.example.com, with"
+    say "     Cloudflare Access in front. Nothing is open to the internet. Needs a"
+    say "     domain on Cloudflare, a tunnel and an Access application (docs/cloudflare.md)."
+    say "  6) Just try it: plain HTTP at http://<this server>:7878, on a network you"
     say "     trust. No passkeys, notifications or Home Screen app."
     say
     local choice
     while true; do
-      ask choice "Choose 1-5" 1
+      ask choice "Choose 1-6" 1
       case "$choice" in
         1) mode=serve; break ;;
         2) mode=funnel; break ;;
         3) mode=domain; break ;;
         4) mode=proxy; break ;;
-        5) mode=http; break ;;
+        5) mode=cloudflare; break ;;
+        6) mode=http; break ;;
       esac
     done
   fi
@@ -308,6 +337,74 @@ main() {
         [[ $interactive == 1 ]] || exit 2
         proxy=""
       done
+      ;;
+    cloudflare)
+      [[ $interactive == 1 ]] && say && say "The tunnel and the Access application come first: docs/cloudflare.md"
+      while true; do
+        if [[ -z $cf_url ]]; then
+          [[ $interactive == 1 ]] || die "--cloudflare: give the https:// address your tunnel serves"
+          ask cf_url "The address your tunnel serves Collie at (e.g. https://collie.example.com)"
+        fi
+        cf_url="${cf_url%/}"
+        [[ $cf_url == *://* ]] || cf_url="https://$cf_url"
+        valid_https "$cf_url" && break
+        say "'$cf_url' is not an https:// address."
+        [[ $interactive == 1 ]] || exit 2
+        cf_url=""
+      done
+      while true; do
+        if [[ -z $cf_team ]]; then
+          [[ $interactive == 1 ]] || die "--cloudflare: give --cf-access-team-domain"
+          ask cf_team "Your Zero Trust team domain (e.g. myteam.cloudflareaccess.com)"
+        fi
+        cf_team="${cf_team#https://}" cf_team="${cf_team%/}"
+        [[ $cf_team == *.* ]] || cf_team="$cf_team.cloudflareaccess.com"
+        valid_domain "$cf_team" && break
+        say "'$cf_team' is not a team domain."
+        [[ $interactive == 1 ]] || exit 2
+        cf_team=""
+      done
+      while true; do
+        if [[ -z $cf_aud ]]; then
+          [[ $interactive == 1 ]] || die "--cloudflare: give --cf-access-aud"
+          ask cf_aud "The Access application's Application Audience (AUD) tag"
+        fi
+        cf_aud="${cf_aud// /}"
+        [[ $cf_aud =~ ^[A-Za-z0-9_-]+(,[A-Za-z0-9_-]+)*$ ]] && break
+        say "'$cf_aud' is not an AUD tag."
+        [[ $interactive == 1 ]] || exit 2
+        cf_aud=""
+      done
+      [[ -s /etc/cloudflared/collie-tunnel.token ]] && have_token=1
+      if [[ -n $token_file ]]; then
+        token="$(tunnel_token "$(cat "$token_file")")" || die "--tunnel-token-file: no tunnel token (eyJ…) in $token_file"
+      elif [[ $interactive == 1 ]]; then
+        say "The tunnel's token: in Cloudflare One, Networks → Connectors → Cloudflare"
+        say "Tunnels, your tunnel → the install command, the long part that starts with"
+        say "eyJ (pasting the whole command works too). It isn't shown as you paste."
+        while true; do
+          local raw
+          if [[ $have_token == 1 ]]; then
+            read -rs -p "Tunnel token (Enter keeps the current one): " raw || die "no answer (input closed)"
+          else
+            read -rs -p "Tunnel token: " raw || die "no answer (input closed)"
+          fi
+          echo
+          [[ -z $raw && $have_token == 1 ]] && break
+          token="$(tunnel_token "$raw")" && break
+          say "That isn't a tunnel token (those start with eyJ)."
+        done
+      elif [[ $have_token == 0 ]]; then
+        die "--cloudflare: give the tunnel token with --tunnel-token-file"
+      fi
+      if [[ $interactive == 1 && -z $preview_url ]]; then
+        say "To open the agents' dev servers from a session, previews need host names of"
+        say "their own, such as https://*.preview.example.com (docs/cloudflare.md#previews)."
+        ask preview_url "Their names (Enter to leave previews off for now)"
+      fi
+      if [[ -n $preview_url && $preview_url != https://\*.* ]]; then
+        die "--preview-url: behind Cloudflare Tunnel, give names of their own, e.g. https://*.preview.example.com"
+      fi
       ;;
   esac
 
@@ -375,6 +472,7 @@ main() {
     serve|funnel) url="https://<this machine>.<your tailnet>.ts.net" ;;
     domain) url="https://$domain" ;;
     proxy) url="$proxy" ;;
+    cloudflare) url="$cf_url" ;;
     http) url="http://<this server>:7878" ;;
   esac
   say
@@ -389,6 +487,10 @@ main() {
   if [[ $mode == domain ]]; then
     say "  - letting every user here listen on ports 80 and up, so Collie can serve"
     say "    HTTPS; ports 80, 443 and 8443-8446 opened in ufw or firewalld, if on"
+  fi
+  if [[ $mode == cloudflare ]]; then
+    say "  - cloudflared, from Cloudflare's package repository, running your tunnel"
+    say "    as a user of its own"
   fi
   say "  - the agent container image (this takes a few minutes)"
   say "  - Collie as a service at $url"
@@ -428,6 +530,9 @@ main() {
   done
   # The user '$user' runs install.sh from here.
   chmod -R a+rX "$tmp"
+  if [[ $mode == cloudflare ]] && ! grep -q -- '--cloudflared' "$tmp/deploy/setup-host.sh"; then
+    die "Collie ${tag#v} can't set up a Cloudflare Tunnel yet: that comes with a later release. Nothing was installed."
+  fi
 
   if [[ $swap == 1 ]]; then
     step "Adding a 2 GB swap file"
@@ -453,10 +558,12 @@ main() {
   step "Preparing the server"
   local host_args=()
   [[ $mode == domain ]] && host_args+=(--public)
+  [[ $mode == cloudflare ]] && host_args+=(--cloudflared)
   host_args+=(${allow[@]+"${allow[@]}"})
   # (setup-host.sh ends with the manual steps to install Collie; they follow
-  # here, so they are left out, with blank lines.)
-  bash "$tmp/deploy/setup-host.sh" ${host_args[@]+"${host_args[@]}"} 2>&1 |
+  # here, so they are left out, with blank lines. It reads the tunnel token
+  # from stdin: empty keeps the current one.)
+  printf '%s\n' "$token" | bash "$tmp/deploy/setup-host.sh" ${host_args[@]+"${host_args[@]}"} 2>&1 |
     sed -u -e '/^Done\. Next, as the/,$d' -e '/^$/d' ||
     die "preparing the server failed (see above). Fix that and run this again."
 
@@ -479,6 +586,7 @@ main() {
     funnel) inst_args=(--funnel) ;;
     domain) inst_args=(--domain "$domain") ;;
     proxy) inst_args=(--proxy "$proxy") ;;
+    cloudflare) inst_args=(--cloudflare "$cf_url" --cf-access-team-domain "$cf_team" --cf-access-aud "$cf_aud") ;;
   esac
   [[ -n $preview_url ]] && inst_args+=(--preview-url "$preview_url")
   # A login shell of the user, so the service gets the PATH that user's
@@ -497,6 +605,10 @@ main() {
       say "  1. Open the link above on a phone or computer on your tailnet (install"
       say "     Tailscale there and sign in with the same account) and create a"
       say "     passkey. You become the admin." ;;
+    cloudflare)
+      say "  1. Open the link above on your phone or computer. Cloudflare Access asks"
+      say "     for your email address and a one-time PIN first. Then create a"
+      say "     passkey: you become the admin." ;;
     http)
       say "  1. Open the link above on a device on the same network. Over plain HTTP"
       say "     there are no passkeys: the link is how you sign in, so keep it to"

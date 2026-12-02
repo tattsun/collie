@@ -28,6 +28,7 @@ import (
 
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/awssso"
+	"github.com/tattsun/collie/internal/cfaccess"
 	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/gitutil"
@@ -136,6 +137,8 @@ func main() {
 	previewAddr := flag.String("preview-addr", os.Getenv("COLLIE_PREVIEW_ADDR"), "listen address of the first preview port for the agents' servers (default: the port after --addr's, or :8443 with --domain; \"off\" turns previews off)")
 	previewURL := flag.String("preview-url", os.Getenv("COLLIE_PREVIEW_URL"), "where users open previews, on other origins than Collie's: :PORT for other ports of Collie's own host name (e.g. :8443, :8443-8446 or :8443,10000; needed behind a reverse proxy or tailscale serve), or a wildcard such as https://*.preview.example.com for a host name of its own per project container")
 	previewCount := flag.Int("preview-ports", envInt("COLLIE_PREVIEW_PORTS", 4), "how many preview ports, in a row from --preview-addr's: a browser can have one preview open on each")
+	cfTeam := flag.String("cf-access-team-domain", os.Getenv("COLLIE_CF_ACCESS_TEAM_DOMAIN"), "behind Cloudflare Access: your team domain (<team>.cloudflareaccess.com); every request, previews included, must then carry a valid Access token for --cf-access-aud")
+	cfAUD := flag.String("cf-access-aud", os.Getenv("COLLIE_CF_ACCESS_AUD"), "behind Cloudflare Access: the Application Audience (AUD) tag of the Access application in front of Collie (several separated by commas)")
 	flag.Usage = usage
 	flag.Parse()
 	if *showVersion {
@@ -158,6 +161,10 @@ func main() {
 		}
 	}
 	pv, err := previewSetup(*addr, *domain, *publicURL, *previewAddr, *previewURL, *previewCount, *noAuth)
+	if err != nil {
+		log.Fatal(err)
+	}
+	access, err := accessSetup(*cfTeam, *cfAUD, *publicURL, *noAuth)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -289,7 +296,7 @@ func main() {
 	}
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: web.FS(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
-		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts})
+		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access})
 	if web.FS() == nil {
 		log.Printf("warning: web UI is not built (run `mise run build`); only the API is available")
 	}
@@ -350,6 +357,15 @@ func main() {
 		}
 	}
 	log.Printf("projects root: %s · data: %s", absRoot, *dataDir)
+	if access != nil {
+		log.Printf("only requests through Cloudflare Access are served (team %s, application %s)",
+			strings.TrimPrefix(access.Issuer(), "https://"), strings.Join(access.Audiences(), ", "))
+		go func() {
+			if err := access.Prefetch(context.Background()); err != nil {
+				log.Printf("warning: %v; requests are refused until the keys can be fetched", err)
+			}
+		}()
+	}
 	switch {
 	case pv.url == "off":
 	case len(plns) > 0 && pv.url != "":
@@ -401,6 +417,25 @@ func main() {
 	terms.CloseAll()
 	mgr.Shutdown()
 	users.Flush()
+}
+
+// accessSetup makes the Cloudflare Access check from the flags (nil when
+// they aren't given).
+func accessSetup(team, aud, publicURL string, noAuth bool) (*cfaccess.Verifier, error) {
+	if team == "" && aud == "" {
+		return nil, nil
+	}
+	if team == "" || aud == "" {
+		return nil, errors.New("behind Cloudflare Access, give both --cf-access-team-domain and --cf-access-aud")
+	}
+	if noAuth {
+		return nil, errors.New("--no-auth is for development on this machine, not behind Cloudflare Access")
+	}
+	if u, err := url.Parse(publicURL); err != nil || u.Scheme != "https" || u.Host == "" {
+		// Passkeys are bound to it, and Cloudflare serves HTTPS.
+		return nil, errors.New("behind Cloudflare Access, give --public-url https://… (the address people open)")
+	}
+	return cfaccess.New(team, strings.Split(aud, ","))
 }
 
 // addrSet reports whether --addr / COLLIE_ADDR was given.

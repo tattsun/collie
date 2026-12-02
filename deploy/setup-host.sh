@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time host preparation for Collie. Run on the server with sudo:
 #
-#   sudo ./deploy/setup-host.sh [--user collie] [--port 7878] [--preview-ports 4] [--allow CIDR]... [--public]
+#   sudo ./deploy/setup-host.sh [--user collie] [--port 7878] [--preview-ports 4] [--allow CIDR]... [--public] [--cloudflared]
 #
 # It works on systemd-based distributions with apt, dnf, zypper or pacman
 # (Debian, Ubuntu, Fedora, RHEL and its rebuilds, openSUSE, Arch …). It
@@ -18,6 +18,12 @@
 #      users bind ports 80 and up, so Collie can serve HTTPS itself, opens
 #      80/443 (and 8443 and up, for previews) in ufw or firewalld if active,
 #      and keeps agents off those ports.
+#   5. with --cloudflared (for `mise run install --cloudflare …`): installs
+#      cloudflared from Cloudflare's package repository and runs your tunnel
+#      as the service collie-tunnel, under a user of its own (not root, not
+#      the user above). It asks for the tunnel token (or reads it from
+#      stdin) and keeps it in /etc/cloudflared/collie-tunnel.token, which
+#      only root can read. Run again without a token to keep the current one.
 #
 # Then switch to that user and install Collie itself (see docs/setup.md).
 set -euo pipefail
@@ -27,6 +33,7 @@ port=7878
 preview_ports=4
 allow=()
 public=0
+cloudflared=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --user) user="$2"; shift 2 ;;
@@ -34,7 +41,8 @@ while [[ $# -gt 0 ]]; do
     --preview-ports) preview_ports="$2"; shift 2 ;;
     --allow) allow+=("$2"); shift 2 ;;
     --public) public=1; shift ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    --cloudflared) cloudflared=1; shift ;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -44,6 +52,36 @@ done
 if [[ ! -d /run/systemd/system ]]; then
   echo "Collie's setup needs systemd (the service, lingering and the firewall are systemd units)." >&2
   exit 1
+fi
+
+# The tunnel token is read first, before anything else can read stdin. It is
+# never taken as an argument, where every user on the machine could see it.
+tunnel_unit=/etc/systemd/system/collie-tunnel.service
+token_file=/etc/cloudflared/collie-tunnel.token
+metrics_port=20241 # cloudflared's metrics, on loopback
+tunnel_token=""
+if [[ $cloudflared == 1 ]]; then
+  if [[ -t 0 ]]; then
+    echo "Your tunnel's token: in Cloudflare One, Networks → Connectors → Cloudflare Tunnels," >&2
+    echo "your tunnel → the install command, the long part that starts with eyJ (pasting" >&2
+    echo "the whole command works too). It isn't shown as you paste." >&2
+    keep=""
+    [[ -s $token_file ]] && keep=" (Enter keeps the current one)"
+    read -rs -p "Tunnel token$keep: " tunnel_token || true
+    echo >&2
+  else
+    IFS= read -r tunnel_token || true
+  fi
+  # (The last word: the token, if a whole install command was pasted.)
+  tunnel_token="$(printf '%s' "$tunnel_token" | tr -d '\r' | awk '{print $NF}')"
+  if [[ -n $tunnel_token && ! $tunnel_token =~ ^eyJ[A-Za-z0-9+/=_-]{40,}$ ]]; then
+    echo "--cloudflared: that isn't a tunnel token (those start with eyJ)" >&2
+    exit 2
+  fi
+  if [[ -z $tunnel_token && ! -s $token_file ]]; then
+    echo "--cloudflared: give the tunnel token (see docs/cloudflare.md)" >&2
+    exit 2
+  fi
 fi
 
 # shellcheck source=/dev/null
@@ -128,6 +166,9 @@ last=$((preview_ports - 1))
 # A range of one port is written as the port: older nft and ufw refuse it.
 span() { if (( $2 == 0 )); then echo "$1"; else echo "$1$3$(($1 + $2))"; fi; }
 ports="$port, $(span $((port + 1)) $last -)"
+if [[ $cloudflared == 1 || -f $tunnel_unit ]]; then
+  ports="$ports, $metrics_port" # (the tunnel's metrics)
+fi
 if [[ $public == 1 ]]; then
   ports="$ports, 80, 443, $(span 8443 $last -)"
   echo "== public HTTPS"
@@ -286,6 +327,113 @@ else
   systemctl disable --now collie-firewall-onlink.timer 2>/dev/null || true
 fi
 
+if [[ $cloudflared == 1 ]]; then
+  echo "== cloudflared (Cloudflare Tunnel)"
+  if command -v apt-get >/dev/null 2>&1; then
+    # Cloudflare's repository, as pkg.cloudflare.com describes it.
+    install -d -m 0755 /usr/share/keyrings
+    curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg.new
+    chmod 644 /usr/share/keyrings/cloudflare-main.gpg.new
+    mv -f /usr/share/keyrings/cloudflare-main.gpg.new /usr/share/keyrings/cloudflare-main.gpg
+    echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' \
+      > /etc/apt/sources.list.d/cloudflared.list
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y cloudflared
+  elif command -v dnf >/dev/null 2>&1; then
+    curl -fsSL https://pkg.cloudflare.com/cloudflared.repo -o /etc/yum.repos.d/cloudflared.repo
+    dnf install -y cloudflared
+  elif ! command -v cloudflared >/dev/null 2>&1; then
+    echo "install cloudflared 2025.4 or later (https://pkg.cloudflare.com), then run this again" >&2
+    exit 1
+  fi
+  cf="$(command -v cloudflared)"
+  # --token-file came with 2025.4.
+  cf_version="$("$cf" --version 2>/dev/null | awk '{print $3}' || true)"
+  IFS=. read -r cf_year cf_month _ <<<"${cf_version:-0.0}"
+  if ! [[ $cf_year =~ ^[0-9]+$ && $cf_month =~ ^[0-9]+$ ]] || (( cf_year < 2025 || (cf_year == 2025 && cf_month < 4) )); then
+    echo "cloudflared ${cf_version:-?} is too old: Collie's tunnel service needs 2025.4 or later" >&2
+    exit 1
+  fi
+  install -d -m 0755 /etc/cloudflared
+  if [[ -n $tunnel_token ]]; then
+    (umask 077 && printf '%s' "$tunnel_token" > "$token_file.new")
+    mv -f "$token_file.new" "$token_file"
+  fi
+  chown root:root "$token_file"
+  chmod 600 "$token_file"
+  # It reaches Cloudflare and, on this machine, Collie: not the networks
+  # around it, nor the cloud's metadata service. The name servers in
+  # resolv.conf stay reachable.
+  resolvers="$(awk '$1 == "nameserver" { sub(/%.*/, "", $2); print $2 }' /etc/resolv.conf 2>/dev/null | paste -sd' ' - || true)"
+  cat > "$tunnel_unit" <<EOF
+# Managed by collie deploy/setup-host.sh --cloudflared.
+[Unit]
+Description=Cloudflare Tunnel for Collie (cloudflared)
+Documentation=https://github.com/tattsun/collie/blob/main/docs/cloudflare.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStart=$cf tunnel --no-autoupdate --metrics 127.0.0.1:$metrics_port run --token-file %d/tunnel-token
+# The token stays readable by root only; the service gets a copy of it.
+LoadCredential=tunnel-token:$token_file
+# Not root, and not '$user' (whose firewall rule keeps it off Collie's
+# ports): a user of its own, which exists only while the service runs.
+DynamicUser=yes
+User=collie-tunnel
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=0
+IPAddressDeny=link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7
+IPAddressAllow=localhost $resolvers
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable collie-tunnel.service
+  # (Not waited for: it is up once connected to Cloudflare, which may take
+  # a while or not happen at all with a wrong token.)
+  systemctl restart --no-block collie-tunnel.service
+  if systemctl cat cloudflared.service >/dev/null 2>&1; then
+    echo "warning: cloudflared.service (from 'cloudflared service install') is here too, running as root." >&2
+    echo "  collie-tunnel.service takes its place; remove it with: sudo cloudflared service uninstall" >&2
+  fi
+  tunnel=""
+  for _ in $(seq 1 30); do
+    tunnel="$(systemctl is-active collie-tunnel.service 2>/dev/null || true)"
+    [[ $tunnel == active || $tunnel == failed ]] && break
+    sleep 1
+  done
+  if [[ $tunnel == active ]]; then
+    echo "the tunnel is up (logs: journalctl -u collie-tunnel -f)"
+  else
+    echo "warning: the tunnel isn't connected (${tunnel:-unknown}); see: journalctl -u collie-tunnel -n 50" >&2
+  fi
+fi
+
 # (deploy/get.sh does these steps itself and hides this text, from the
 # "Done. Next, as the" line on.)
 cat <<EOF
@@ -296,7 +444,7 @@ Done. Next, as the '$user' user:
   curl https://mise.run | sh && exec bash -l   # then activate mise in ~/.bashrc
   git clone <collie repo> && cd collie
   mise trust && mise install
-  mise run install --domain collie.example.com   # or --serve / --funnel / --proxy URL (see docs/setup.md)
+  mise run install --domain collie.example.com   # or --serve / --funnel / --proxy URL / --cloudflare URL (docs/setup.md)
 
 Then open Collie, create your passkey (you become the first admin) and set
 up your Claude / Codex accounts under Account → Agent accounts.

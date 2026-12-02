@@ -5,6 +5,8 @@ const ja: Record<string, string> = {
   'Reconnecting…': '再接続中…',
   'Cannot reach the server — retrying…': 'サーバに接続できません — 再試行中…',
   'Not signed in': 'ログインしていません',
+  'Your sign-in in front of Collie has expired. Reload the page to sign in again.':
+    'Collie の手前にあるサインイン（Cloudflare Access など）の有効期限が切れました。ページを再読み込みして、もう一度サインインしてください。',
   Copy: 'コピー',
   'Remove image': '画像を削除',
   'Remove file': 'ファイルを削除',

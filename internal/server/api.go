@@ -702,6 +702,27 @@ func (s *Server) termWS(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	replay, ch, detach := t.Attach()
 	defer detach()
+	// A shell can be quiet for long: pings keep proxies in front of Collie
+	// (Cloudflare closes idle WebSockets after about 100 seconds) from
+	// cutting it, and find connections that died.
+	go func() {
+		ping := time.NewTicker(30 * time.Second)
+		defer ping.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ping.C:
+				pctx, pcancel := context.WithTimeout(ctx, 15*time.Second)
+				err := c.Ping(pctx)
+				pcancel()
+				if err != nil {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
 	go func() {
 		defer cancel()
 		if len(replay) > 0 {

@@ -1,6 +1,7 @@
 import { t } from './i18n'
 import { authed } from './store'
 import { confirmIdentity } from './authflow'
+import { XHR, frontDoorExpired, signInAtFrontDoor, uploadError } from './frontdoor'
 import type { AttachedFile } from './types'
 
 export class ApiError extends Error {
@@ -10,13 +11,17 @@ export class ApiError extends Error {
 }
 
 export async function api<T = any>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
-  const init: RequestInit = { method, credentials: 'same-origin', headers: {} }
+  const init: RequestInit = { method, credentials: 'same-origin', headers: { [XHR]: 'XMLHttpRequest' } }
   if (body !== undefined) {
     ;(init.headers as Record<string, string>)['Content-Type'] = 'application/json'
     init.body = JSON.stringify(body)
   }
   const r = await fetch(path, init)
   if (r.status === 401) {
+    if (frontDoorExpired(r.status, r.headers.get('Content-Type'))) {
+      signInAtFrontDoor()
+      throw new ApiError(t('Your sign-in in front of Collie has expired. Reload the page to sign in again.'), 401)
+    }
     authed.value = false
     throw new ApiError(t('Not signed in'), 401)
   }
@@ -59,17 +64,18 @@ async function shrink(file: File): Promise<Blob> {
 export async function uploadFile(file: File): Promise<AttachedFile> {
   const fd = new FormData()
   fd.append('file', file, file.name || 'file')
-  const r = await fetch('/api/files', { method: 'POST', body: fd, credentials: 'same-origin' })
-  const data = await r.json().catch(() => ({}))
-  if (!r.ok) throw new ApiError(data.error || r.statusText, r.status)
-  return data
+  return upload('/api/files', fd)
 }
 
 export async function uploadImage(file: File): Promise<{ id: string; url: string }> {
   const fd = new FormData()
   fd.append('file', await shrink(file), file.name || 'image')
-  const r = await fetch('/api/uploads', { method: 'POST', body: fd, credentials: 'same-origin' })
-  const data = await r.json().catch(() => ({}))
-  if (!r.ok) throw new ApiError(data.error || r.statusText, r.status)
+  return upload('/api/uploads', fd)
+}
+
+async function upload(path: string, fd: FormData) {
+  const r = await fetch(path, { method: 'POST', body: fd, credentials: 'same-origin', headers: { [XHR]: 'XMLHttpRequest' } })
+  const data = await r.json().catch(() => null)
+  if (!r.ok) throw new ApiError(data?.error || uploadError(r.status, r.headers.get('Content-Type')) || r.statusText, r.status)
   return data
 }

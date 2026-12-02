@@ -91,3 +91,27 @@ func TestByHost(t *testing.T) {
 		}
 	}
 }
+
+func TestAccessSetup(t *testing.T) {
+	const aud = "4714c1358e65fe4b408ad6d432a5f878f08194bdb4752441fd56faefa9b2b6f2"
+	if v, err := accessSetup("", "", "", false); v != nil || err != nil {
+		t.Fatalf("off: %v %v", v, err)
+	}
+	v, err := accessSetup("myteam", aud+", "+aud[:10], "https://collie.example.com", false)
+	if err != nil || v.Issuer() != "https://myteam.cloudflareaccess.com" || len(v.Audiences()) != 2 {
+		t.Fatalf("on: %v %v", v, err)
+	}
+	for name, c := range map[string][4]string{
+		"team only":         {"myteam", "", "https://collie.example.com"},
+		"aud only":          {"", aud, "https://collie.example.com"},
+		"no public URL":     {"myteam", aud, ""},
+		"plain HTTP":        {"myteam", aud, "http://collie.example.com"},
+		"no-auth":           {"myteam", aud, "https://collie.example.com", "no-auth"},
+		"bad team":          {"http://myteam.cloudflareaccess.com", aud, "https://collie.example.com"},
+		"empty AUD in list": {"myteam", " , ", "https://collie.example.com"},
+	} {
+		if _, err := accessSetup(c[0], c[1], c[2], c[3] == "no-auth"); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

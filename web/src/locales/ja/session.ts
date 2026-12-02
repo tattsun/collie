@@ -222,6 +222,8 @@ const ja: Record<string, string> = {
   'Uploading {i} of {n}: {name}': 'アップロード中（{i}/{n}）: {name}',
   'Uploading {name}': '{name} をアップロード中',
   'Upload failed': 'アップロードに失敗しました',
+  'The proxy in front of Collie refused the file as too large (Cloudflare takes up to 100 MB per upload on its Free and Pro plans).':
+    'Collie の手前のプロキシが、ファイルが大きすぎるとして受け付けませんでした（Cloudflare の Free・Pro プランでは、1 回のアップロードは 100 MB までです）。',
   'Wait for the current upload to finish.': '今のアップロードが終わるまでお待ちください。',
   '{name} is larger than 2 GB': '{name} は 2 GB を超えています',
   '“{name}” is already there. Replace it?': '「{name}」はすでにあります。置き換えますか？',

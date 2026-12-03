@@ -119,7 +119,8 @@ export function TabLink({ href, on, children }: { href: string; on: boolean; chi
   )
 }
 
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean }) {
+/** kind: a class for the dialog's own layout. */
+export function Modal({ title, onClose, children, wide, kind }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; kind?: string }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', esc)
@@ -127,7 +128,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   }, [onClose])
   return (
     <div class="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div class={cls('modal', wide && 'wide')} role="dialog" aria-label={title}>
+      <div class={cls('modal', wide && 'wide', kind)} role="dialog" aria-label={title}>
         <div class="modal-head">
           <h2>{title}</h2>
           <button type="button" class="icon-btn" onClick={onClose} aria-label={t('Close')}>

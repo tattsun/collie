@@ -142,7 +142,7 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 - ` + "`send_message`" + `: give an existing session more instructions.
 - ` + "`read_diff`" + `: what a session changed since it began, committed or not, with its commits, leaving out what origin/main already has, as a pull request would — the same diff as its Changes tab. ` + "`base` and `commits`" + ` compare other commits.
 - ` + "`watch_session`, `unwatch_session`" + `: follow a session's progress (the ones you start are followed already), or stop.
-- ` + "`stop_session`, `archive_session`" + `: stop a session's agent; archive a finished session (or bring it back). Only the user's own sessions; worktrees and branches stay. ` + "`archive_session`" + ` also archives the user's other Home conversations, never the one you are in.
+- ` + "`stop_session`, `archive_session`" + `: stop a session's agent; archive finished sessions (or bring them back), several in one call with ` + "`sessions`" + `. Only the user's own sessions; worktrees and branches stay. ` + "`list_sessions` with `finished: true`" + ` lists the ones whose branch is merged into the default branch with nothing uncommitted, as Collie's "Archive sessions" does. ` + "`archive_session`" + ` also archives the user's other Home conversations, never the one you are in.
 - Other Home conversations can only be listed, read and archived: you cannot message, stop or watch them (nor can they this one), so Home conversations never set each other going.
 - ` + "`create_schedule`, `list_schedules`, `delete_schedule`" + `: start a session in a project (or here in Home) at set times, with the same instructions every time.
 - ` + "`show_media`" + `: show the user images, videos or an HTML page right in this chat.
@@ -382,7 +382,9 @@ var homeToolDefs = []map[string]any{
 		"inputSchema": obj(map[string]any{
 			"project":          prop("string", `Project id or name, or "home" for the user's Home conversations only; omit for all projects and Home`),
 			"include_archived": prop("boolean", "Include archived sessions"),
-			"limit":            prop("integer", "Maximum number of sessions (default 30)"),
+			"finished": prop("boolean", "Only the user's finished sessions, ready to archive: idle or stopped, nothing in the background, on a worktree branch whose every commit the default branch (origin/main) already has, with nothing uncommitted. "+
+				"Collie fetches first. Branches merged by squash or rebase don't count, nor do sessions in an isolated project whose container isn't running (the answer's notes say so). Home conversations are left out"),
+			"limit": prop("integer", "Maximum number of sessions (default 30)"),
 		}),
 	},
 	{
@@ -473,12 +475,13 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 		var p struct {
 			Project  string `json:"project"`
 			Archived bool   `json:"include_archived"`
+			Finished bool   `json:"finished"`
 			Limit    int    `json:"limit"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		return m.toolListSessions(a, tc.session, p.Project, p.Archived, p.Limit)
+		return m.toolListSessions(a, tc.session, listReq{project: p.Project, archived: p.Archived, finished: p.Finished, limit: p.Limit})
 	case "read_session":
 		var p readReq
 		if err := json.Unmarshal(raw, &p); err != nil {
@@ -666,17 +669,34 @@ func (m *Manager) toolListProjects(a Actor) (string, error) {
 
 // toolListSessions lists the user's sessions and Home conversations; here
 // is the Home conversation calling, if Collie knows it.
-func (m *Manager) toolListSessions(a Actor, here, project string, archived bool, limit int) (string, error) {
+// listReq is what list_sessions is asked for.
+type listReq struct {
+	project            string
+	archived, finished bool
+	limit              int
+}
+
+func (m *Manager) toolListSessions(a Actor, here string, req listReq) (string, error) {
 	var only string
-	if strings.TrimSpace(project) != "" {
-		p, err := m.scheduleProject(a.ID, project)
+	if strings.TrimSpace(req.project) != "" {
+		p, err := m.scheduleProject(a.ID, req.project)
 		if err != nil {
 			return "", err
 		}
 		only = p.ID
 	}
+	limit, archived := req.limit, req.archived
 	if limit <= 0 {
 		limit = 30
+	}
+	// finished: only the sessions that are, and why each is.
+	var why map[string]string
+	var notes []string
+	if req.finished {
+		var err error
+		if why, notes, err = m.finishedForHome(a, only); err != nil {
+			return "", err
+		}
 	}
 	type out struct {
 		ID       string `json:"id"`
@@ -699,11 +719,16 @@ func (m *Manager) toolListSessions(a Actor, here, project string, archived bool,
 		ViewOnly bool `json:"viewOnly,omitempty"`
 		// Background work the agent left running; it reports when it ends.
 		Background []string `json:"background,omitempty"`
+		// Finished: why it counts as finished (with finished=true).
+		Finished string `json:"finished,omitempty"`
 	}
 	var ss []model.Session
 	for _, s := range m.VisibleSessions(a.ID) {
 		p, ok := m.st.Project(s.ProjectID)
 		if !ok || (p.Home && !ownHome(a.ID, p, s)) || (only != "" && s.ProjectID != only) || (s.Archived && !archived) {
+			continue
+		}
+		if req.finished && why[s.ID] == "" {
 			continue
 		}
 		ss = append(ss, s)
@@ -724,9 +749,49 @@ func (m *Manager) toolListSessions(a Actor, here, project string, archived bool,
 		for _, t := range s.Tasks {
 			o.Background = append(o.Background, cmp.Or(t.Title, t.Kind)+" (started "+ago(t.Started)+")")
 		}
+		o.Finished = why[s.ID]
 		list = append(list, o)
 	}
+	if req.finished {
+		if len(ss) > len(list) {
+			notes = append(notes, fmt.Sprintf("%d more finished sessions are not listed (raise limit)", len(ss)-len(list)))
+		}
+		return pretty(map[string]any{"finished": list, "notes": notes}), nil
+	}
 	return pretty(list), nil
+}
+
+// finishedForHome checks the user's sessions (in one project if only is
+// set) as Collie's "Archive sessions" does: why each finished one is, by
+// id, and notes on the projects that couldn't be checked fully.
+func (m *Manager) finishedForHome(a Actor, only string) (map[string]string, []string, error) {
+	rep, err := m.FinishedSessions(a, only)
+	if err != nil {
+		return nil, nil, err
+	}
+	def := map[string]string{}
+	notes := []string{}
+	for _, pc := range rep.Projects {
+		p, _ := m.st.Project(pc.ID)
+		def[pc.ID] = cmp.Or(pc.Default, "the default branch")
+		switch {
+		case pc.NotRunning:
+			notes = append(notes, fmt.Sprintf("%s: not checked, because the user's container for it isn't running (Collie doesn't start it just for this; it starts with the project's next session or terminal)", p.Name))
+		case pc.Error != "":
+			notes = append(notes, fmt.Sprintf("%s: couldn't check its sessions: %s", p.Name, pc.Error))
+		case pc.FetchError != "":
+			notes = append(notes, fmt.Sprintf("%s: couldn't fetch (%s), so merges since the last fetch aren't seen", p.Name, pc.FetchError))
+		}
+	}
+	why := map[string]string{}
+	for _, st := range rep.Sessions {
+		if st.State != StateFinished {
+			continue
+		}
+		s, _ := m.st.Session(st.ID)
+		why[st.ID] = fmt.Sprintf("%s has all %d commits of %s, nothing uncommitted", def[s.ProjectID], st.Commits, s.Branch)
+	}
+	return why, notes, nil
 }
 
 func clip(s string, n int) string {

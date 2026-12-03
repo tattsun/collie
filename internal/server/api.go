@@ -38,6 +38,8 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("GET /api/dirs", s.dirs)
 
 	mx.HandleFunc("POST /api/sessions", s.createSession)
+	mx.HandleFunc("GET /api/sessions/finished", s.finishedSessions)
+	mx.HandleFunc("POST /api/sessions/archive", s.archiveSessions)
 	mx.HandleFunc("PATCH /api/sessions/{id}", s.patchSession)
 	mx.HandleFunc("DELETE /api/sessions/{id}", s.deleteSession)
 	mx.HandleFunc("POST /api/sessions/{id}/continue", s.continueSession)
@@ -331,6 +333,36 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, sess.ForUser(actor(r).ID))
+}
+
+// finishedSessions says which of the user's sessions are finished (see
+// session.FinishedSessions), in one project with ?project=.
+func (s *Server) finishedSessions(w http.ResponseWriter, r *http.Request) {
+	rep, err := s.m.FinishedSessions(actor(r), r.URL.Query().Get("project"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, rep)
+}
+
+// archiveSessions archives (or brings back) several of the user's
+// sessions at once.
+func (s *Server) archiveSessions(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs      []string `json:"ids"`
+		Archived *bool    `json:"archived"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	res, err := s.m.ArchiveSessions(actor(r), req.IDs, req.Archived == nil || *req.Archived)
+	if err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, res)
 }
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) {

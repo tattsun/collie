@@ -1,13 +1,14 @@
 import { signal } from '@preact/signals'
 import { memo } from 'preact/compat'
-import { useMemo } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
 import { attention, conn, failed, go, groupById, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
-import { IBell, IBox, IClock, IFolder, IHome, IPlus, IBranch, IUsers, Spinner } from './icons'
+import { IArchive, IBell, IBox, IClock, IFolder, IHome, IPlus, IBranch, IUsers, Spinner } from './icons'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
+import { ArchiveSessionsModal } from './Tidy'
 import { signOut } from '../authflow'
 import { ImageIndicator } from './Images'
 import { VersionBadge } from './Updates'
@@ -116,6 +117,9 @@ function SessionList() {
     }
   }, [sessions.value, filter, who, showArchived.value])
   const activeId = r.name === 'session' ? r.id : undefined
+  const [tidy, setTidy] = useState(false)
+  // Archiving many at once: my own sessions, when the list shows them.
+  const archivable = (who === '' || who === 'mine') && sessions.value.some((s) => mine(s) && !s.archived && (!filter || s.projectId === filter) && s.projectId !== homeProject.value?.id)
 
   return (
     <div class="slist">
@@ -176,11 +180,21 @@ function SessionList() {
           </button>
         </div>
       )}
-      {archivedCount > 0 && (
-        <button class="btn ghost small archived-toggle" onClick={() => (showArchived.value = !showArchived.value)}>
-          {showArchived.value ? t('Hide archived ({n})', { n: archivedCount }) : t('Show archived ({n})', { n: archivedCount })}
-        </button>
+      {(archivable || archivedCount > 0) && (
+        <div class="list-foot">
+          {archivable && (
+            <button type="button" class="btn ghost small" onClick={() => setTidy(true)}>
+              <IArchive size={14} /> {t('Archive sessions…')}
+            </button>
+          )}
+          {archivedCount > 0 && (
+            <button type="button" class="btn ghost small" onClick={() => (showArchived.value = !showArchived.value)}>
+              {showArchived.value ? t('Hide archived ({n})', { n: archivedCount }) : t('Show archived ({n})', { n: archivedCount })}
+            </button>
+          )}
+        </div>
       )}
+      {tidy && <ArchiveSessionsModal projectId={filter || undefined} onClose={() => setTidy(false)} />}
     </div>
   )
 }

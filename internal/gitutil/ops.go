@@ -40,6 +40,10 @@ type Ops interface {
 	// PruneWorktrees makes git forget worktrees whose folder is gone.
 	PruneWorktrees(repo string) error
 	Diff(dir string, o DiffOpts) (*Changes, error)
+	// WorktreeStates says, for each of some session worktrees, whether
+	// the default branch has all its commits and whether anything is
+	// uncommitted; see StatesOpts (it may fetch first).
+	WorktreeStates(repo string, o StatesOpts) (States, error)
 }
 
 // Author authors the empty initial commit of NewWorktree: git's own
@@ -235,3 +239,6 @@ func (Local) RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
 }
 func (Local) PruneWorktrees(repo string) error              { return PruneWorktrees(repo) }
 func (Local) Diff(dir string, o DiffOpts) (*Changes, error) { return Diff(dir, o) }
+func (l Local) WorktreeStates(repo string, o StatesOpts) (States, error) {
+	return WorktreeStates(repo, l.Env, o)
+}

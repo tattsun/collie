@@ -977,14 +977,20 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		case "seen":
 			s.m.Seen(a, msg.SID)
 		case "vis":
-			// Whether the page is in front of the user, and its browser's
-			// Web Push registration (pushes skip it while it is).
+			// Whether the page is in front of the user and in use, and its
+			// browser's Web Push registration: pushes hold back while
+			// they use Collie (see notifySession).
 			var vis struct {
 				V    bool   `json:"v"`
+				F    bool   `json:"f"`
+				Idle int64  `json:"idle"` // ms since their last input
+				SID  string `json:"sid"`
+				N    bool   `json:"n"`
 				Push string `json:"push"`
 			}
-			if json.Unmarshal(data, &vis) == nil && len(vis.Push) <= 64 {
-				client.SetForeground(vis.V, vis.Push)
+			if json.Unmarshal(data, &vis) == nil && len(vis.Push) <= 64 && len(vis.SID) <= 64 {
+				client.SetPresence(session.Page{Visible: vis.V, Focused: vis.F, Session: vis.SID, Notifies: vis.N, PushID: vis.Push,
+					Idle: time.Duration(min(max(vis.Idle, 0), int64(24*time.Hour/time.Millisecond))) * time.Millisecond})
 			}
 		}
 	}

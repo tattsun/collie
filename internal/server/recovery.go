@@ -232,7 +232,8 @@ func (s *Server) pushSecurity() {
 }
 
 // pushUser sends a notification about the user's account (status: what
-// it is about; it carries nothing else) to all of their browsers.
+// it is about; it carries nothing else) to all of their browsers, also
+// while they use Collie somewhere (see pushAway).
 func (s *Server) pushUser(uid, status string) {
 	ps := s.opt.Push
 	if ps == nil {

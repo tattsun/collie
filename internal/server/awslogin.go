@@ -306,7 +306,8 @@ func (s *Server) notifyAWSEnding(uid, accountID string, _ time.Time) {
 	s.pushAWS(uid, accountID, "aws-signin-soon")
 }
 
-// pushAWS sends an aws-signin push about one of the user's accounts.
+// pushAWS sends an aws-signin push about one of the user's accounts, to
+// all of their devices: no open page shows this news by itself.
 func (s *Server) pushAWS(uid, accountID, reason string) {
 	ps := s.opt.Push
 	if ps == nil {

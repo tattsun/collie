@@ -73,7 +73,7 @@ Turn them on in Account → **Notifications** on each device you want them on, t
 - On iPhone and iPad (iOS 16.4 or later), add Collie to the Home Screen first (Share → Add to Home Screen), open it from there, and turn notifications on in that app.
 - If you added Collie to the Home Screen with version 0.4.0 or earlier and it sits too high, with an empty strip along the bottom of the screen or blurred text along the top, delete the icon and add it again. iOS keeps the status bar setting from the day the icon was added. Then turn notifications on again in the new icon, and sign in if asked.
 - When Home watches a session and started the turn (it started the session or sent the message), you hear from Home how that turn ended instead of getting a notification; approvals, questions, the usage limit and interruptions by Collie still notify you directly.
-- A device where Collie is open in front of you gets the notification from the page itself, not twice.
+- A device where Collie is open in front of you gets the notification from the page itself, not twice. While you use Collie on one device (it is in front and you clicked, typed or touched it in the last 3 minutes), your other devices get nothing. The exceptions: approvals and questions about a session that device isn't showing, when notifications are off on it; and notifications about schedules, AWS sign-in and your account's security.
 - The server needs to reach the browsers' push services over HTTPS: `fcm.googleapis.com` (Chrome, Android), `push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari, iPhone) and `notify.windows.com` (Edge).
 - Behind Tailscale, notifications arrive even when the phone is off the tailnet, but opening one needs Tailscale connected.
 

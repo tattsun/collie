@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,11 +23,11 @@ type Client struct {
 	closed bool
 	kill   func()
 
-	// What the page last reported (SetForeground): whether it is in front
-	// of the user, and its browser's Web Push registration.
-	visible bool
-	visAt   time.Time
-	pushID  string
+	// What the page last reported (SetPresence), and when.
+	page  Page
+	visAt time.Time
+	// inputAt is when the person last touched the page (from Page.Idle).
+	inputAt time.Time
 }
 
 func NewClient(userID, sessionHash string, kill func()) *Client {
@@ -90,11 +91,34 @@ func (c *Client) unsubscribe(sid string) {
 // background (as phones do) stops repeating it without saying so.
 const foregroundTTL = 45 * time.Second
 
-// SetForeground records whether the page is in front of the user, and the
-// Web Push registration of its browser.
-func (c *Client) SetForeground(visible bool, pushID string) {
+// ActiveIdle is how long after the person's last input a page in front
+// of them still counts as in use: a tab left focused while they walk away
+// stops counting after it.
+const ActiveIdle = 3 * time.Minute
+
+// Page is what an open Collie page reports about the person in front of
+// it (on change, and every 20 seconds while it is visible).
+type Page struct {
+	Visible bool // shown on the screen
+	Focused bool // and its window has the focus
+	// Idle is the time since the person's last input on the page (pointer,
+	// key, touch, scroll).
+	Idle time.Duration
+	// Session is the session it shows ("": none).
+	Session string
+	// Notifies: the page shows notifications itself (they are turned on
+	// and allowed there).
+	Notifies bool
+	// PushID is its browser's Web Push registration ("": none).
+	PushID string
+}
+
+// SetPresence records what the page reports.
+func (c *Client) SetPresence(p Page) {
+	now := time.Now()
+	p.Idle = max(p.Idle, 0)
 	c.mu.Lock()
-	c.visible, c.visAt, c.pushID = visible, time.Now(), pushID
+	c.page, c.visAt, c.inputAt = p, now, now.Add(-p.Idle)
 	c.mu.Unlock()
 }
 
@@ -107,12 +131,47 @@ func (h *Hub) Foreground(userID, pushID string) bool {
 	found := false
 	h.each(func(c *Client) {
 		c.mu.Lock()
-		if !c.closed && c.UserID == userID && c.pushID == pushID && c.visible && time.Since(c.visAt) < foregroundTTL {
+		if !c.closed && c.UserID == userID && c.page.PushID == pushID && c.page.Visible && time.Since(c.visAt) < foregroundTTL {
 			found = true
 		}
 		c.mu.Unlock()
 	})
 	return found
+}
+
+// Presence is whether a user is using Collie right now, on any of their
+// devices: a page of theirs is visible and focused, and they touched it
+// within ActiveIdle.
+type Presence struct {
+	Active bool
+	// Notifies: one of the pages in use shows notifications itself.
+	Notifies bool
+	// Sessions are the sessions the pages in use show.
+	Sessions []string
+}
+
+// Shows reports whether a page in use shows the session.
+func (p Presence) Shows(sid string) bool { return slices.Contains(p.Sessions, sid) }
+
+// Presence reports whether userID is using Collie right now, and where.
+func (h *Hub) Presence(userID string) Presence {
+	var p Presence
+	now := time.Now()
+	h.each(func(c *Client) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		pg := c.page
+		if c.closed || c.UserID != userID || !pg.Visible || !pg.Focused ||
+			now.Sub(c.visAt) >= foregroundTTL || now.Sub(c.inputAt) >= ActiveIdle {
+			return
+		}
+		p.Active = true
+		p.Notifies = p.Notifies || pg.Notifies
+		if pg.Session != "" {
+			p.Sessions = append(p.Sessions, pg.Session)
+		}
+	})
+	return p
 }
 
 // resetKnown records what a freshly sent state contained.

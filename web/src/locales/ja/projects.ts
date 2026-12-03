@@ -138,6 +138,7 @@ const ja: Record<string, string> = {
   'New project': '新規プロジェクト',
   'Project not found.': 'プロジェクトが見つかりません。',
   'All projects': 'すべてのプロジェクト',
+  'All except Home': 'Home 以外',
   'Remove project “{name}” from Collie?\n\nIts {n} session(s) are deleted. Files in {path} are NOT touched.':
     'プロジェクト「{name}」を Collie から削除しますか？\n\nこのプロジェクトのセッション {n} 件は削除されます。{path} 内のファイルには一切手を加えません。',
   isolated: '隔離',

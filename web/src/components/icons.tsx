@@ -136,6 +136,16 @@ export const IHome = (p: P) =>
     </>,
     p,
   )
+/** A house with an arrow out of it: what Home started elsewhere. */
+export const IFromHome = (p: P) =>
+  svg(
+    <>
+      <path d="M3 10.5L12 3l9 7.5" />
+      <path d="M5 9v11h6M19 9v3" />
+      <path d="M14 21l7-7M16.5 14H21v4.5" />
+    </>,
+    p,
+  )
 export const IAlert = (p: P) => svg(<path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />, p)
 export const ISettings = (p: P) =>
   svg(

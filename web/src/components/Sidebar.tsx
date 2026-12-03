@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, conn, failed, go, groupById, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, turnFailed, userName, users, version } from '../store'
+import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
 import { IArchive, IBell, IBox, IClock, IFolder, IHome, IPlus, IBranch, ITrash, IUsers, Spinner } from './icons'
@@ -19,10 +19,15 @@ import { Checklist, showChecklist } from './Checklist'
 import { AlertBanners } from './Alerts'
 import { PasskeyBanner } from './Auth'
 import { OpsBanner } from './Ops'
-import { HomeMark, sharedByMe, WhoMark } from './Marks'
+import { HomeChip, HomeMark, sharedByMe, WhoMark } from './Marks'
 
 export const listTab = signal<'sessions' | 'projects'>((localStorage.getItem('collie.tab') as any) || 'sessions')
-export const projectFilter = signal<string>(localStorage.getItem('collie.filter') || '')
+/** Which project's sessions the list shows: '' all, a project's id (Home's too), or NOT_HOME.
+ *  Kept under a new key: an older Collie (after a rollback) reads 'collie.filter'
+ *  and, with one project, hides the choice, so a Home filter there would stick. */
+export const projectFilter = signal<string>(localStorage.getItem('collie.project') ?? localStorage.getItem('collie.filter') ?? '')
+/** The filter that leaves out my Home conversations (no project id looks like it). */
+const NOT_HOME = '!home'
 /** Whose sessions the list shows: 'mine', 'shared' (mine the group can view), '' for everyone's, or a user id. */
 export const whoFilter = signal<string>(localStorage.getItem('collie.who') || '')
 const showArchived = signal(false)
@@ -33,7 +38,7 @@ const busy = (s: Session) => s.status === 'running' || s.status === 'starting' |
 const needsMe = (s: Session) => mine(s) && (s.status === 'waiting' || failed(s))
 const rank = (s: Session) => (needsMe(s) ? (s.status === 'waiting' ? 0 : 1) : busy(s) ? 2 : 3)
 
-const SessionRow = memo(function SessionRow({ s, active, project, keep }: { s: Session; active: boolean; project?: string; keep: boolean }) {
+const SessionRow = memo(function SessionRow({ s, active, project, home, keep }: { s: Session; active: boolean; project?: string; home?: boolean; keep: boolean }) {
   // Unread for me: each person has their own read state.
   const unread = s.unread
   return (
@@ -46,6 +51,7 @@ const SessionRow = memo(function SessionRow({ s, active, project, keep }: { s: S
             <span class="srow-time sw-hide">{ago(s.updatedAt)}</span>
           </div>
           <div class="srow-meta">
+            {home && <HomeChip />}
             <AgentBadge agent={s.agent} small />
             <HomeMark s={s} />
             {s.schedule && (
@@ -53,7 +59,7 @@ const SessionRow = memo(function SessionRow({ s, active, project, keep }: { s: S
                 <IClock size={11} />
               </span>
             )}
-            {project && <span class="srow-proj">{project}</span>}
+            {project && !home && <span class="srow-proj">{project}</span>}
             <WhoMark s={s} />
             {s.worktree && s.branch && (
               <span class="srow-branch">
@@ -91,7 +97,10 @@ export function failedText(s: Session): string {
 function SessionList() {
   const r = route.value
   const pmap = projectById.value
-  const filter = projectFilter.value
+  const h = homeProject.value
+  // A project that is gone (or no Home to leave out): all of them.
+  const filter = projectFilter.value === NOT_HOME ? (h ? NOT_HOME : '') : pmap.has(projectFilter.value) ? projectFilter.value : ''
+  const shown = (s: Session) => !filter || (filter === NOT_HOME ? !homeChat(s) : s.projectId === filter)
   // The people whose sessions I can see, besides me.
   const others = useMemo(() => {
     const ids = new Set<string>()
@@ -102,7 +111,7 @@ function SessionList() {
   const who = whoFilter.value === 'mine' || whoFilter.value === 'shared' || others.some((u) => u.id === whoFilter.value) ? whoFilter.value : ''
   const { needs, rest, archivedCount } = useMemo(() => {
     let list = sessions.value
-    if (filter) list = list.filter((s) => s.projectId === filter)
+    if (filter) list = list.filter(shown)
     if (who === 'mine') list = list.filter(mine)
     else if (who === 'shared') list = list.filter(sharedByMe)
     else if (who) list = list.filter((s) => s.owner === who)
@@ -114,20 +123,25 @@ function SessionList() {
       rest: sorted.filter((s) => !needsMe(s)),
       archivedCount,
     }
-  }, [sessions.value, pmap, filter, who, showArchived.value])
+  }, [sessions.value, pmap, h, filter, who, showArchived.value])
   const activeId = r.name === 'session' ? r.id : undefined
   const [tidy, setTidy] = useState<'' | 'archive' | 'worktrees'>('')
   // Archiving many at once: my own sessions, when the list shows them.
-  const archivable = (who === '' || who === 'mine') && sessions.value.some((s) => mine(s) && !s.archived && (!filter || s.projectId === filter) && s.projectId !== homeProject.value?.id)
+  const archivable = (who === '' || who === 'mine') && sessions.value.some((s) => mine(s) && !s.archived && shown(s) && !homeChat(s))
   // Removing archived sessions' worktrees, when the list shows those.
   const parked =
     showArchived.value &&
     (who === '' || who === 'mine') &&
-    sessions.value.some((s) => mine(s) && s.archived && s.worktree && !s.worktreeRemoved && (!filter || s.projectId === filter) && s.projectId !== homeProject.value?.id)
+    sessions.value.some((s) => mine(s) && s.archived && s.worktree && !s.worktreeRemoved && shown(s) && !homeChat(s))
+  // The tidy dialogs never list Home conversations: Home's filter can't open them.
+  const tidyProject = filter && filter !== NOT_HOME ? filter : undefined
+  // Choosing a project: when there are several, or Home conversations besides
+  // one; and always while one is chosen, so the choice can be undone.
+  const byProject = projects.value.length > 1 || (projects.value.length > 0 && sessions.value.some(homeChat)) || !!filter
 
   return (
     <div class="slist">
-      {(projects.value.length > 1 || others.length > 0) && (
+      {(byProject || others.length > 0) && (
         <div class="filters">
           {others.length > 0 && (
             <select
@@ -149,17 +163,19 @@ function SessionList() {
               ))}
             </select>
           )}
-          {projects.value.length > 1 && (
+          {byProject && (
             <select
               class="select filter"
               value={filter}
               aria-label={t('Project')}
               onChange={(e) => {
                 projectFilter.value = (e.target as HTMLSelectElement).value
-                localStorage.setItem('collie.filter', projectFilter.value)
+                localStorage.setItem('collie.project', projectFilter.value)
               }}
             >
               <option value="">{t('All projects')}</option>
+              {h && <option value={NOT_HOME}>{t('All except Home')}</option>}
+              {h && <option value={h.id}>{t('Home')}</option>}
               {projects.value.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -171,11 +187,11 @@ function SessionList() {
       )}
       {needs.length > 0 && <div class="group-h warn">{t('Needs you · {n}', { n: needs.length })}</div>}
       {needs.map((s) => (
-        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} keep={showArchived.value} />
+        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} home={homeChat(s)} keep={showArchived.value} />
       ))}
       {needs.length > 0 && rest.length > 0 && <div class="group-h">{t('Sessions')}</div>}
       {rest.map((s) => (
-        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} keep={showArchived.value} />
+        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} home={homeChat(s)} keep={showArchived.value} />
       ))}
       {needs.length + rest.length === 0 && (
         <div class="empty dim">
@@ -204,8 +220,8 @@ function SessionList() {
           )}
         </div>
       )}
-      {tidy === 'archive' && <ArchiveSessionsModal projectId={filter || undefined} onClose={() => setTidy('')} />}
-      {tidy === 'worktrees' && <RemoveWorktreesModal projectId={filter || undefined} onClose={() => setTidy('')} />}
+      {tidy === 'archive' && <ArchiveSessionsModal projectId={tidyProject} onClose={() => setTidy('')} />}
+      {tidy === 'worktrees' && <RemoveWorktreesModal projectId={tidyProject} onClose={() => setTidy('')} />}
     </div>
   )
 }

@@ -1,10 +1,13 @@
 import type { Session } from '../types'
 import { groupById, mine, projectById, sessionById, userName } from '../store'
 import { t } from '../i18n'
-import { IHome, IUsers } from './icons'
+import { IFromHome, IHome, IUsers } from './icons'
 
 // Small marks on a session, in the lists and its header: who can view it,
-// and whether my Home agent started it.
+// whether it is a conversation in my Home, and whether my Home agent
+// started it. The last two must not look alike: a Home conversation has
+// an outlined accent chip ⌂ Home where others have their project; a
+// session Home started has a dim house with an arrow out of it, no word.
 
 /** Mine, and the members of its project's group can view it. */
 export const sharedByMe = (s: Session) => mine(s) && !!s.shared && !!projectById.value.get(s.projectId)?.ownerGroup
@@ -31,7 +34,28 @@ export function HomeMark({ s, size = 11 }: { s: Session; size?: number }) {
   const title = startedByHomeTitle(s)
   return (
     <span class="srow-home" role="img" title={title} aria-label={title}>
-      <IHome size={size} />
+      <IFromHome size={size} />
+    </span>
+  )
+}
+
+/** In a list row, in place of the project: it is a conversation in my
+ *  Home. In the header (href), the link to Home. */
+export function HomeChip({ href }: { href?: string }) {
+  const title = t('A conversation with your Home agent')
+  const body = (
+    <>
+      <IHome size={11} />
+      {t('Home')}
+    </>
+  )
+  return href ? (
+    <a class="home-chip" href={href} title={title}>
+      {body}
+    </a>
+  ) : (
+    <span class="home-chip" title={title}>
+      {body}
     </span>
   )
 }
@@ -62,11 +86,11 @@ export function HomeSub({ s }: { s: Session }) {
   const title = startedByHomeTitle(s)
   return c ? (
     <a class="sub-link home-mark" href={`#/s/${c.id}`} title={title} aria-label={title}>
-      <IHome size={11} />
+      <IFromHome size={11} />
     </a>
   ) : (
     <span class="sub-item home-mark" role="img" title={title} aria-label={title}>
-      <IHome size={11} />
+      <IFromHome size={11} />
     </span>
   )
 }

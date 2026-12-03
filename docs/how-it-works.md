@@ -191,7 +191,7 @@ Project → Settings shows which plugins your agents get there and which level d
 
 Home can't edit projects itself. The sessions it starts do the editing, and their approvals still come to **Needs you**. In a git project, the sessions and schedules Home starts work in a worktree, as with **New session** and **Schedules**, unless you ask Home for none. It sees only what you can see. When Home runs in a container (on Linux with Podman), it doesn't start, instruct or schedule agents in host-run projects. Do that yourself in Collie.
 
-The sessions Home starts, and the runs of the schedules it made, have a Home mark in your session lists and in their header. Only you see that mark: members who can read such a session when it is shared don't see that your Home started it.
+The sessions Home starts, and the runs of the schedules it made, show a house with an arrow in your session lists and in their header. Your conversations with Home show **Home** instead, where other sessions show their project. Only you see the house with an arrow: members who can read such a session when it is shared don't see that your Home started it.
 
 Home reads your projects as read-only folders, including ones you create while you talk to it. A folder an admin adds as a project from elsewhere becomes readable when Home's container restarts. Collie does that by itself once nothing runs in Home, and the conversation goes on with your next message. Until then, Home knows it can't read that project yet.
 

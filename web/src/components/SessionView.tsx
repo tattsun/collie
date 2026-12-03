@@ -7,7 +7,7 @@ import { Timeline } from './Timeline'
 import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
 import { ChangesView } from './Changes'
-import { HomeSub, StartedByHomeInfo } from './Marks'
+import { HomeChip, HomeSub, StartedByHomeInfo } from './Marks'
 import { PortsView } from './Ports'
 import { FilesView } from './Files'
 import { AgentBadge, Menu, Modal, StatusPill, TabLink, Toggle } from './ui'
@@ -456,11 +456,14 @@ export function SessionView({ id }: { id: string }) {
                 <IBox size={11} />
               </span>
             )}
-            {project && (
-              <a class="sub-link" href={`#/p/${project.id}`}>
-                {project.name}
-              </a>
-            )}
+            {project &&
+              (isHome ? (
+                <HomeChip href={`#/p/${project.id}`} />
+              ) : (
+                <a class="sub-link" href={`#/p/${project.id}`}>
+                  {project.name}
+                </a>
+              ))}
             {s.schedule &&
               (scheduleById.value.has(s.schedule) ? (
                 <a class="sub-link sched" href={`#/schedules/${s.schedule}`} title={t('Started by a schedule')}>

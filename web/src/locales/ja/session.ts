@@ -60,6 +60,7 @@ const ja: Record<string, string> = {
   'Members of the group can view it': 'グループのメンバーが閲覧できます',
   'Let members of {name} view it': '{name} のメンバーが閲覧できるようにする',
   'Let members of the group view it': 'グループのメンバーが閲覧できるようにする',
+  'A conversation with your Home agent': 'Home エージェントとの会話',
   'Started by your Home agent': 'Home エージェントが起動したセッション',
   'Started by your Home agent in “{title}”': 'Home エージェントが「{title}」で起動したセッション',
   'Started by a schedule your Home agent made': 'Home エージェントが作った定期実行で起動したセッション',

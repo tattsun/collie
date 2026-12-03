@@ -54,6 +54,9 @@ type Manager struct {
 	// TermsInUse reports whether a user has terminals open in a project
 	// (set by the server, which owns terminals).
 	TermsInUse func(projectID, userID string) bool
+	// TermOpenIn reports whether a terminal opened in a session's folder is
+	// open (set by the server).
+	TermOpenIn func(sessionID string) bool
 	// CloseTerms closes a user's terminals in a project (set by the server).
 	CloseTerms func(projectID, userID string)
 	// UserActive reports whether a user may still use Collie (set by the
@@ -108,6 +111,10 @@ type Manager struct {
 	needPrune map[string]bool
 	// cleanMu serializes the clean-ups of old sessions.
 	cleanMu sync.Mutex
+	// wtLocks: removing a session's worktree and making it again (before
+	// its agent starts) take turns, per session (see worktrees.go).
+	wtMu    sync.Mutex
+	wtLocks map[string]*sync.Mutex
 	// The latest scan of the disk space (Admin → Storage).
 	storage storageState
 
@@ -183,7 +190,12 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 			m.markPrune(p.ID)
 		}
 	}
-	m.goBg(m.pruneAtStart)
+	// Before anything can remove a worktree or make one again.
+	left := m.leftoverWorktrees()
+	m.goBg(func() {
+		m.dropLeftoverWorktrees(left)
+		m.pruneAtStart()
+	})
 	m.goBg(m.reaper)
 	m.goBg(m.probeCaps)
 	if m.aws != nil {
@@ -1097,6 +1109,16 @@ func (m *Manager) DeleteSession(a Actor, sid string, removeWorktree bool) error 
 }
 
 func (m *Manager) deleteSession(sid string, removeWorktree bool) error {
+	// Not while its worktree is removed or made again, or a message
+	// gets to its agent.
+	unlock := m.wtLock(sid)
+	defer unlock()
+	return m.deleteSessionLocked(sid, removeWorktree)
+}
+
+// deleteSessionLocked is deleteSession with the session's worktree lock
+// held.
+func (m *Manager) deleteSessionLocked(sid string, removeWorktree bool) error {
 	s, ok := m.st.Session(sid)
 	if !ok {
 		return errSessionGone
@@ -1106,9 +1128,14 @@ func (m *Manager) deleteSession(sid string, removeWorktree bool) error {
 		r.stop()
 		rf = r.refs()
 	}
-	if s.Worktree && removeWorktree {
-		if p, ok := m.st.Project(s.ProjectID); ok {
+	if p, ok := m.st.Project(s.ProjectID); ok && s.Worktree {
+		switch {
+		case removeWorktree:
 			m.removeWorktree(p, s)
+		case s.WorktreeRemoved && m.worktreeFolderGone(s):
+			// The branch stays; what kept its commits for making the
+			// worktree again goes.
+			_, _ = m.git(p, s.Owner, false).RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{DropRef: gitutil.KeepRef(s.ID)})
 		}
 	}
 	m.mu.Lock()
@@ -1116,6 +1143,7 @@ func (m *Manager) deleteSession(sid string, removeWorktree bool) error {
 	m.mu.Unlock()
 	m.deleteAttachments(s, rf)
 	m.st.DeleteSession(sid)
+	m.dropWtLock(sid)
 	m.pushSessionDeleted(sid)
 	return nil
 }
@@ -1157,7 +1185,9 @@ func (m *Manager) Changes(a Actor, sid string) (*gitutil.Changes, error) {
 // session) would affect: uncommitted files are lost; the branch, with the
 // session's commits (pushed or not), stays.
 type WorktreeStatus struct {
-	Worktree    bool   `json:"worktree"`
+	Worktree bool `json:"worktree"`
+	// Removed: its folder was removed already (with nothing uncommitted).
+	Removed     bool   `json:"removed,omitempty"`
 	Branch      string `json:"branch,omitempty"`
 	Uncommitted int    `json:"uncommitted"`
 	Commits     int    `json:"commits"`
@@ -1178,7 +1208,10 @@ func (m *Manager) WorktreeStatus(a Actor, sid string) (WorktreeStatus, error) {
 	if !ok {
 		return WorktreeStatus{}, ErrNotFound
 	}
-	out := WorktreeStatus{Worktree: true, Branch: s.Branch}
+	out := WorktreeStatus{Worktree: true, Branch: s.Branch, Removed: s.WorktreeRemoved}
+	if s.WorktreeRemoved {
+		return out, nil
+	}
 	ops := m.git(p, a.ID, true)
 	ch, err := ops.Diff(s.Cwd, gitutil.DiffOpts{})
 	if err != nil {
@@ -1194,6 +1227,9 @@ func (m *Manager) WorktreeStatus(a Actor, sid string) (WorktreeStatus, error) {
 }
 
 func (m *Manager) sessionChanges(a Actor, s model.Session, p model.Project, o gitutil.DiffOpts) (*gitutil.Changes, error) {
+	if err := worktreeThere(s); err != nil {
+		return nil, err
+	}
 	ops := m.git(p, a.ID, true)
 	if o != (gitutil.DiffOpts{}) {
 		return ops.Diff(s.Cwd, o)

@@ -13,6 +13,7 @@ import { AgentBadge, Menu, Modal, StatusPill, TabLink, Toggle } from './ui'
 import { SessionMeter } from './Usage'
 import { PendingBanner } from './Pending'
 import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IEye, IFolder, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
+import { recreateWorktree, RemoveWorktreesModal } from './Tidy'
 import { cls, home, money, shortMode } from '../util'
 import { t } from '../i18n'
 
@@ -128,6 +129,8 @@ function ContinueModal({ s, project, onClose }: { s: Session; project?: Project;
 
 interface WorktreeStatus {
   worktree: boolean
+  /** removed already, with nothing uncommitted */
+  removed?: boolean
   branch?: string
   uncommitted?: number
   commits?: number
@@ -188,7 +191,9 @@ function DeleteModal({ s, onClose }: { s: Session; onClose: () => void }) {
         )}
         {st?.worktree && (
           <div class={cls('delete-loss', lose && 'bad')}>
-            {failed ? (
+            {st.removed ? (
+              <p>{t('Its worktree was removed already, with nothing uncommitted in it.')}</p>
+            ) : failed ? (
               <p>{t('Couldn’t check its worktree for changes. Anything not committed there is lost.')}</p>
             ) : (st.uncommitted || 0) > 0 ? (
               <p>
@@ -291,7 +296,10 @@ function SettingsModal({ s, onClose }: { s: Session; onClose: () => void }) {
       </label>
       <div class="kv">
         <span>{t('Directory')}</span>
-        <span class="mono">{home(s.cwd)}</span>
+        <span>
+          <span class="mono">{home(s.cwd)}</span>
+          {s.worktreeRemoved && <span class="dim small"> {t('(removed)')}</span>}
+        </span>
         {s.branch && (
           <>
             <span>{t('Branch')}</span>
@@ -325,6 +333,35 @@ function SettingsModal({ s, onClose }: { s: Session; onClose: () => void }) {
   )
 }
 
+/** A session whose worktree its owner removed to free disk. */
+function WorktreeGone({ s, own }: { s: Session; own: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const branch = s.branch || ''
+  return (
+    <div class="banner info wt-banner">
+      <IBranch size={15} />
+      <span class="grow">
+        {own
+          ? t('Its worktree was removed to free disk. The branch {branch} and this conversation are kept: sending a message makes the worktree again from the branch.', { branch })
+          : t('Its worktree was removed to free disk. The branch {branch} and the conversation are kept.', { branch })}
+      </span>
+      {own && (
+        <button
+          class="btn small"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            await recreateWorktree(s.id)
+            setBusy(false)
+          }}
+        >
+          {busy && <Spinner size={12} />} {t('Recreate worktree')}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function SessionView({ id }: { id: string }) {
   const s = sessionById.value.get(id)
   const r = route.value
@@ -333,6 +370,7 @@ export function SessionView({ id }: { id: string }) {
   const [settings, setSettings] = useState(false)
   const [cont, setCont] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
     subscribe(id)
@@ -376,6 +414,8 @@ export function SessionView({ id }: { id: string }) {
   // Home conversations that Collie tells about this session.
   const watchers = sessions.value.filter((h) => h.projectId === homeProject.value?.id && h.watching?.includes(id))
   const del = () => setDeleting(true)
+  // The tabs that need the worktree's files, while it is removed.
+  const gone = !!s.worktreeRemoved && tab !== 'chat' && (tab !== 'term' || own)
 
   return (
     <div class="session">
@@ -459,6 +499,8 @@ export function SessionView({ id }: { id: string }) {
               ? [{ label: t('Stop Home from watching'), onClick: act(() => Promise.all(watchers.map((h) => api('DELETE', `/api/sessions/${h.id}/watching/${id}`)))) }]
               : []),
             { label: s.archived ? t('Unarchive') : t('Archive'), onClick: act(() => api('PATCH', `/api/sessions/${id}`, { archived: !s.archived })) },
+            ...(s.archived && s.worktree && !s.worktreeRemoved && !isHome ? [{ label: t('Remove worktree…'), onClick: () => setRemoving(true) }] : []),
+            ...(s.worktreeRemoved ? [{ label: t('Recreate worktree'), onClick: () => void recreateWorktree(id) }] : []),
             { label: t('Delete session'), danger: true, onClick: del },
           ] : [
             // Someone else's: only what doesn't act on it.
@@ -501,6 +543,7 @@ export function SessionView({ id }: { id: string }) {
         {tab !== 'chat' && <SessionMeter s={s} compact />}
       </nav>
       {project?.runtime === 'container' && (own || killAll) && <PendingBanner p={project} user={s.owner} />}
+      {s.worktreeRemoved && <WorktreeGone s={s} own={own} />}
       {tab === 'chat' && (
         <>
           <Timeline session={s} />
@@ -508,22 +551,23 @@ export function SessionView({ id }: { id: string }) {
           {own ? <Composer session={s} caps={caps} /> : <ViewOnlyBar s={s} onContinue={() => setCont(true)} />}
         </>
       )}
-      {tab === 'changes' && (
+      {gone && <p class="pad dim small">{t('Nothing to show while the worktree isn’t there.')}</p>}
+      {tab === 'changes' && !gone && (
         <div class="tab-body">
           <ChangesView url={`/api/sessions/${id}/changes`} refreshKey={s.status === 'idle' ? s.updatedAt : 0} />
         </div>
       )}
-      {tab === 'files' && !isHome && (
+      {tab === 'files' && !isHome && !gone && (
         <div class="tab-body">
           <FilesView base={`/api/sessions/${id}/files`} hash={`#/s/${id}/files`} refreshKey={s.status === 'idle' ? s.updatedAt : 0} />
         </div>
       )}
-      {tab === 'ports' && (
+      {tab === 'ports' && !gone && (
         <div class="tab-body">
           <PortsView s={s} />
         </div>
       )}
-      {tab === 'term' && own && (
+      {tab === 'term' && own && !gone && (
         <Suspense fallback={<div class="center pad"><Spinner /></div>}>
           <TerminalView owner={id} sessionId={id} />
         </Suspense>
@@ -532,6 +576,7 @@ export function SessionView({ id }: { id: string }) {
       {settings && own && <SettingsModal s={s} onClose={() => setSettings(false)} />}
       {cont && !own && <ContinueModal s={s} project={project} onClose={() => setCont(false)} />}
       {deleting && own && <DeleteModal s={s} onClose={() => setDeleting(false)} />}
+      {removing && own && <RemoveWorktreesModal sessionId={id} onClose={() => setRemoving(false)} />}
     </div>
   )
 }

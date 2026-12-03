@@ -5,10 +5,10 @@ import type { Session } from '../types'
 import { attention, conn, failed, go, groupById, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
-import { IArchive, IBell, IBox, IClock, IFolder, IHome, IPlus, IBranch, IUsers, Spinner } from './icons'
+import { IArchive, IBell, IBox, IClock, IFolder, IHome, IPlus, IBranch, ITrash, IUsers, Spinner } from './icons'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
-import { ArchiveSessionsModal } from './Tidy'
+import { ArchiveSessionsModal, RemoveWorktreesModal } from './Tidy'
 import { signOut } from '../authflow'
 import { ImageIndicator } from './Images'
 import { VersionBadge } from './Updates'
@@ -117,9 +117,14 @@ function SessionList() {
     }
   }, [sessions.value, filter, who, showArchived.value])
   const activeId = r.name === 'session' ? r.id : undefined
-  const [tidy, setTidy] = useState(false)
+  const [tidy, setTidy] = useState<'' | 'archive' | 'worktrees'>('')
   // Archiving many at once: my own sessions, when the list shows them.
   const archivable = (who === '' || who === 'mine') && sessions.value.some((s) => mine(s) && !s.archived && (!filter || s.projectId === filter) && s.projectId !== homeProject.value?.id)
+  // Removing archived sessions' worktrees, when the list shows those.
+  const parked =
+    showArchived.value &&
+    (who === '' || who === 'mine') &&
+    sessions.value.some((s) => mine(s) && s.archived && s.worktree && !s.worktreeRemoved && (!filter || s.projectId === filter) && s.projectId !== homeProject.value?.id)
 
   return (
     <div class="slist">
@@ -183,8 +188,13 @@ function SessionList() {
       {(archivable || archivedCount > 0) && (
         <div class="list-foot">
           {archivable && (
-            <button type="button" class="btn ghost small" onClick={() => setTidy(true)}>
+            <button type="button" class="btn ghost small" onClick={() => setTidy('archive')}>
               <IArchive size={14} /> {t('Archive sessions…')}
+            </button>
+          )}
+          {parked && (
+            <button type="button" class="btn ghost small" onClick={() => setTidy('worktrees')}>
+              <ITrash size={14} /> {t('Remove worktrees…')}
             </button>
           )}
           {archivedCount > 0 && (
@@ -194,7 +204,8 @@ function SessionList() {
           )}
         </div>
       )}
-      {tidy && <ArchiveSessionsModal projectId={filter || undefined} onClose={() => setTidy(false)} />}
+      {tidy === 'archive' && <ArchiveSessionsModal projectId={filter || undefined} onClose={() => setTidy('')} />}
+      {tidy === 'worktrees' && <RemoveWorktreesModal projectId={filter || undefined} onClose={() => setTidy('')} />}
     </div>
   )
 }

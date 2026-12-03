@@ -49,6 +49,7 @@ Admin → **Storage** shows the free space, and after a scan what takes it: each
 - At 85% full, admins get a banner and a notification. At 95%, Collie starts no new sessions, containers or clones until space is freed; what is already running goes on. It checks every minute.
 - Collie deletes the sessions of a schedule's older runs, keeping the latest 10. With **Delete archived sessions**, it also deletes archived sessions some days after their last activity (off by default). Both settings are in Storage.
 - Those clean-ups never delete a session whose agent is at work or whose worktree has uncommitted changes, nor a scheduled run that someone continued by sending a message. A session's branch is deleted with its worktree only when the default branch (origin's, or the local one) has all its commits. That holds when you delete a session yourself too.
+- Storage also shows what archived sessions' worktrees take, in all and for each user. Their owners can remove them and keep the branches and conversations (see [Projects and sessions](how-it-works.md#projects-and-sessions)); admins can't remove other people's from here.
 - Deleting a project keeps its folder on the server. Storage lists such folders under **Left over**, with Collie's own data of deleted projects and sessions. Delete them there; you type the folder's name to confirm. Until then, a new project with the same name can't be made.
 
 ## Memory

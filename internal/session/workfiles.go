@@ -58,6 +58,9 @@ func (m *Manager) SessionWorkDir(a Actor, sid string) (*WorkDir, error) {
 	if s.Worktree {
 		name += "-" + strings.TrimPrefix(s.Branch, "collie/")
 	}
+	if err := worktreeThere(s); err != nil {
+		return nil, err
+	}
 	d, err := m.openWorkDir(a, p, s.Cwd, name)
 	if err == nil && s.Owner != a.ID {
 		// What is added there, the session's agent picks up and runs with

@@ -169,6 +169,8 @@ interface UserStorage {
   sessions: number
   profile: number
   total: number
+  /** what the worktrees of their archived sessions take (part of sessions) */
+  archived?: number
 }
 interface SessionStorage {
   id: string
@@ -176,6 +178,7 @@ interface SessionStorage {
   owner: string
   archived?: boolean
   scheduled?: boolean
+  worktreeRemoved?: boolean
   updatedAt: number
   worktree: number
   log: number
@@ -199,6 +202,9 @@ interface StorageReport {
   podman?: { images: number; imagesReclaimable: number; imageCount: number; containers: number; volumes: number }
   leftovers: Leftover[]
   partial?: string[]
+  /** what archived sessions' worktrees take, in archivedCount sessions */
+  archivedWorktrees?: number
+  archivedCount?: number
 }
 interface Settings {
   keepScheduleRuns: number
@@ -349,6 +355,14 @@ export function StoragePanel() {
           <>
             <p class="dim small">{t('Scanned {time}, in {secs} s. Sizes are what the files take on disk.', { time: ago(r.at), secs: Math.max(1, Math.round(r.took / 1000)) })}</p>
             {r.partial && r.partial.length > 0 && <p class="warn small">{t('Some folders couldn’t be read completely; their sizes are too low: {list}', { list: r.partial.slice(0, 5).join(', ') })}</p>}
+            {!!r.archivedCount && (
+              <p class="small">
+                {t('Worktrees of archived sessions take {size} ({n} sessions). Their owners can remove them, keeping the branches and conversations: Show archived, then Remove worktrees… at the bottom of the session list.', {
+                  size: bytes(r.archivedWorktrees),
+                  n: r.archivedCount,
+                })}
+              </p>
+            )}
 
             <h4>{t('By project')}</h4>
             <div class="table">
@@ -379,7 +393,7 @@ export function StoragePanel() {
                         [t('settings & Home'), u.profile],
                       ]
                         .filter(([, n]) => (n as number) > 0)
-                        .map(([l, n]) => `${l} ${bytes(n as number)}`)
+                        .map(([l, n]) => `${l} ${bytes(n as number)}` + (l === t('sessions') && u.archived ? ` (${t('archived worktrees {size}', { size: bytes(u.archived) })})` : ''))
                         .join(' · ') || '—'}
                     </div>
                   </span>
@@ -397,6 +411,7 @@ export function StoragePanel() {
                     {s.project} · {s.owner}
                     {s.scheduled && <span class="chip">{t('scheduled')}</span>}
                     {s.archived && <span class="chip">{t('archived')}</span>}
+                    {s.worktreeRemoved && <span class="chip">{t('worktree removed')}</span>}
                     <span class="dim"> · {ago(s.updatedAt)}</span>
                     <div class="dim">
                       {[

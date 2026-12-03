@@ -187,23 +187,35 @@ func (r *Runtime) worker() {
 		case <-stop:
 			return
 		}
-		d, err := r.ensureDriver()
-		if err != nil {
-			// When Collie is stopping, the session stays as it was, for
-			// the next start to tell (see interruptedByRestart).
-			if !r.m.shutdown.Load() {
-				r.fail(err)
-			}
-			continue
-		}
-		in, err := r.m.stageInput(r.id, q)
-		if err != nil {
+		r.deliver(q)
+	}
+}
+
+// deliver starts the agent if needed and gives it q. A session's worktree
+// isn't removed (or its session deleted) meanwhile: it is made again
+// first if it was removed, and once the agent has the message, it is at
+// work (see sessionBusy).
+func (r *Runtime) deliver(q queued) {
+	if s, ok := r.m.st.Session(r.id); ok && s.Worktree {
+		unlock := r.m.wtLock(r.id)
+		defer unlock()
+	}
+	d, err := r.ensureDriver()
+	if err != nil {
+		// When Collie is stopping, the session stays as it was, for
+		// the next start to tell (see interruptedByRestart).
+		if !r.m.shutdown.Load() {
 			r.fail(err)
-			continue
 		}
-		if err := d.Send(in); err != nil {
-			r.fail(err)
-		}
+		return
+	}
+	in, err := r.m.stageInput(r.id, q)
+	if err != nil {
+		r.fail(err)
+		return
+	}
+	if err := d.Send(in); err != nil {
+		r.fail(err)
 	}
 }
 
@@ -315,6 +327,29 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	if !isolated && !r.m.isAdmin(sess.Owner) {
 		// Defense in depth: a non-admin's agent never runs outside a container.
 		return nil, setupError{errHostOnly}
+	}
+	if sess.Worktree {
+		// If its owner removed the worktree to free disk, it is made
+		// again from its branch, at the same path, where the agent's
+		// conversation is. deliver holds the session's worktree lock, so
+		// a removal can't slip in between (it waits, then finds the
+		// session at work or unarchived).
+		if sess.WorktreeRemoved {
+			r.m.setStatus(r.id, model.StatusStarting)
+		}
+		s, err := r.m.restoreWorktreeLocked(r.id, Actor{ID: sess.Owner}, func(text string) {
+			r.sinkPut(&model.Item{ID: model.NewID(), Kind: model.KindNotice, Done: true, Text: text})
+		})
+		if err != nil {
+			return nil, setupError{err}
+		}
+		sess = s
+	}
+	if !isolated && sess.Worktree {
+		// Without its folder, the agent would start in Collie's own.
+		if err := workDirMissing(sess); err != nil {
+			return nil, setupError{err}
+		}
 	}
 	if isolated {
 		r.m.setStatus(r.id, model.StatusStarting)

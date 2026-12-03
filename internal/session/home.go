@@ -378,7 +378,8 @@ var homeToolDefs = []map[string]any{
 		"name": "list_sessions",
 		"description": "List sessions (agent conversations), most recent first, with their model, reasoning effort and status: running, waiting (needs the user), idle, stopped or error. `background` lists work an agent left running after its turn (builds, tests, sub-agents); it reports back when that ends. " +
 			"Sessions other members of a group started (`viewOnly`) run with their accounts: you can read, watch and diff them, not instruct, stop or archive them, and their waiting is for them, not the user. " +
-			"The user's Home conversations are listed too, with project \"Home\" and `home: true`; the one you are in has `thisConversation: true`.",
+			"The user's Home conversations are listed too, with project \"Home\" and `home: true`; the one you are in has `thisConversation: true`. " +
+			"`worktreeRemoved`: the user removed the session's worktree folder to free disk; its branch and conversation are kept, and a message to it makes the worktree again (read_diff needs it).",
 		"inputSchema": obj(map[string]any{
 			"project":          prop("string", `Project id or name, or "home" for the user's Home conversations only; omit for all projects and Home`),
 			"include_archived": prop("boolean", "Include archived sessions"),
@@ -713,8 +714,10 @@ func (m *Manager) toolListSessions(a Actor, here string, req listReq) (string, e
 		Preview  string `json:"preview,omitempty"`
 		Branch   string `json:"branch,omitempty"`
 		Worktree bool   `json:"worktree,omitempty"`
-		Archived bool   `json:"archived,omitempty"`
-		Others   bool   `json:"startedByAnotherMember,omitempty"`
+		// Its worktree's folder was removed to free disk (the branch stays).
+		WorktreeRemoved bool `json:"worktreeRemoved,omitempty"`
+		Archived        bool `json:"archived,omitempty"`
+		Others          bool `json:"startedByAnotherMember,omitempty"`
 		// Others' sessions run with their accounts: Home only reads them.
 		ViewOnly bool `json:"viewOnly,omitempty"`
 		// Background work the agent left running; it reports when it ends.
@@ -741,7 +744,7 @@ func (m *Manager) toolListSessions(a Actor, here string, req listReq) (string, e
 		}
 		p, _ := m.st.Project(s.ProjectID)
 		o := out{ID: s.ID, Project: p.Name, Title: s.Title, Agent: s.Agent, Model: orDefault(s.Model), Effort: orDefault(s.Effort), Status: s.Status, Mode: s.Mode,
-			Updated: ago(s.UpdatedAt), Preview: s.Preview, Branch: s.Branch, Worktree: s.Worktree, Archived: s.Archived,
+			Updated: ago(s.UpdatedAt), Preview: s.Preview, Branch: s.Branch, Worktree: s.Worktree, WorktreeRemoved: s.WorktreeRemoved, Archived: s.Archived,
 			Others: s.Owner != a.ID, ViewOnly: s.Owner != a.ID}
 		if p.Home {
 			o.Project, o.Home, o.This = "Home", true, s.ID == here

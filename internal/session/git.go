@@ -145,7 +145,8 @@ func (b *cappedBuffer) String() string { return b.buf.String() }
 // of the project's containers starts.
 func (m *Manager) removeWorktree(p model.Project, s model.Session) {
 	ops := m.git(p, s.Owner, false)
-	_, err := ops.RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{Branch: s.Branch})
+	// DropRef: what kept a removed worktree's commits for making it again.
+	_, err := ops.RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{Branch: s.Branch, DropRef: gitutil.KeepRef(s.ID)})
 	if err != nil {
 		// E.g. a container still running an older Collie's helper.
 		err = ops.RemoveWorktree(p.Path, s.Cwd)

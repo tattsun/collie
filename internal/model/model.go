@@ -97,6 +97,13 @@ type Session struct {
 	Worktree  bool   `json:"worktree,omitempty"`
 	Branch    string `json:"branch,omitempty"`
 	Base      string `json:"base,omitempty"` // commit the worktree branch was created from
+	// WorktreeRemoved: its owner removed the worktree's folder to free
+	// disk (it was archived, with nothing uncommitted). The branch stays,
+	// and the worktree is made again from it, at Cwd, before the agent
+	// starts again. WorktreeTip is the commit it had checked out, to make
+	// the branch again from if it is deleted meanwhile.
+	WorktreeRemoved bool   `json:"worktreeRemoved,omitempty"`
+	WorktreeTip     string `json:"worktreeTip,omitempty"`
 	// StartCommit (sessions without a worktree) is the project folder's
 	// HEAD when the session was created, gitutil.NullCommit if it had no
 	// commits yet: its changes are shown from there, commits included.

@@ -155,7 +155,7 @@ func (m *Manager) FinishedSessions(a Actor, projectID string) (FinishedReport, e
 				case pc.Error != "":
 					st.State, st.Error = StateUnknown, pc.Error
 				default:
-					judge(st, res[j])
+					judge(st, res[j], s.WorktreeRemoved)
 				}
 			}
 		}()
@@ -193,13 +193,14 @@ func (m *Manager) checkWorktrees(p model.Project, uid string, ss []model.Session
 	return pc, res.Worktrees
 }
 
-// judge sets a worktree session's state from what git found.
-func judge(st *SessionState, w gitutil.WorktreeState) {
+// judge sets a worktree session's state from what git found. A worktree
+// its owner removed (removed) is judged by its branch.
+func judge(st *SessionState, w gitutil.WorktreeState, removed bool) {
 	st.Commits, st.Ahead, st.Uncommitted = max(w.Commits, 0), w.Ahead, w.Uncommitted
 	switch {
 	case w.Error != "":
 		st.State, st.Error = StateUnknown, w.Error
-	case !w.Exists:
+	case !w.Exists && !removed:
 		st.State, st.Error = StateUnknown, "its worktree folder is missing"
 	case w.Uncommitted > 0:
 		st.State = StateUncommitted

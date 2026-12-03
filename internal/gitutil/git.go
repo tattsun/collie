@@ -297,6 +297,9 @@ type RetireOpts struct {
 	// Branch is the session's branch, deleted after its worktree when the
 	// default branch has all its commits. Only collie/ branches are.
 	Branch string `json:"branch,omitempty"`
+	// DropRef is the ref that held the commit of a removed worktree
+	// (KeepRef), deleted with it.
+	DropRef string `json:"dropRef,omitempty"`
 }
 
 // Retired is what RetireWorktree did.
@@ -335,6 +338,9 @@ func RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
 	}
 	res.Removed = true
 	_, _ = g.run(c, repo, "worktree", "prune")
+	if o.DropRef != "" && validKeepRef(o.DropRef) {
+		_, _ = g.run(c, repo, "update-ref", "-d", o.DropRef)
+	}
 	if o.Branch == "" || !strings.HasPrefix(o.Branch, "collie/") || !validRev(o.Branch) {
 		return res, nil
 	}

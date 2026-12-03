@@ -109,7 +109,7 @@ Keeping agents off the cloud's instance metadata, your LAN, your tailnet and thi
 - If nothing got through but the firewall couldn't be confirmed (an attempt to the metadata service, the LAN, the tailnet or a DNS server wasn't turned away, `collie-firewall.service` isn't running, the rules are from an older `setup-host.sh`, or containers have no resolver of their own), admins see the warning and projects keep running.
 - To try this server itself, Collie listens on all of its addresses during the check. An attempt that arrives there got through; one that never arrives was stopped, even if nothing turned it away.
 - If the check itself fails, or Collie restarts, what the last check found stays in force until the next one is done.
-- To fix it, [run the setup again](setup.md#running-the-setup-again) with the options you used before, then tap **Check again** in the warning. A re-run replaces the rules in one step: nft checks the new ones first, and if they don't load, the ones in force stay.
+- To fix it, [run the setup again](setup.md#running-the-setup-again) (after a quick install, with `--setup-host`, which keeps the options of its last run), then tap **Check again** in the warning. A re-run replaces the rules in one step: nft checks the new ones first, and if they don't load, the ones in force stay.
 - On EC2, also run Collie's server without an IAM instance role, or turn the instance metadata service off (`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`). Requiring IMDSv2 with a hop limit of 1 doesn't keep agents away: their connections leave the server from a process on the host.
 
 ## GitHub

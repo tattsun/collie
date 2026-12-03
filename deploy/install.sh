@@ -368,18 +368,18 @@ elif [[ -n "$domain" ]]; then
   echo "(and 8443-$((8443 + preview_ports - 1)), for previews of the agents' servers)."
 elif [[ -n "$cloudflare" ]]; then
   url="${cloudflare%/}"
-  echo "Your tunnel's public hostname must lead to http://127.0.0.1:$port"
-  echo "(Cloudflare One → Networks → Connectors → Cloudflare Tunnels; docs/cloudflare.md)."
+  echo "Your tunnel's route (Published application) must lead to http://127.0.0.1:$port"
+  echo "(Networking → Tunnels → your tunnel → Routes, in Cloudflare's dashboard)."
   case "$preview_url" in
-    https://*) echo "Previews: the hostname ${preview_url#https://} must lead to http://127.0.0.1:$pport." ;;
+    https://*) echo "Previews: a route for ${preview_url#https://} must lead to http://127.0.0.1:$pport." ;;
     off) ;;
-    *) echo "To open the agents' dev servers from a session (Ports), see docs/cloudflare.md#previews." ;;
+    *) echo "To open the agents' dev servers from a session's Preview tab, see docs/cloudflare.md#previews." ;;
   esac
 elif [[ -n "$proxy" ]]; then
   url="${proxy%/}"
   echo "Point your reverse proxy at http://127.0.0.1:$port (see docs/setup.md)."
   if [[ -z "$preview_url" ]]; then
-    echo "To open the agents' dev servers from a session (Ports), also serve"
+    echo "To open the agents' dev servers from a session's Preview tab, also serve"
     echo "http://127.0.0.1:$pport-$((pport + preview_ports - 1)) on other ports of this name (or $pport on wildcard"
     echo "names), and run this again with --preview-url (see docs/setup.md)."
   fi

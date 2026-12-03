@@ -17,7 +17,7 @@ Builds without the public key can't verify releases. Install a build made after 
 
 ## Each release
 
-1. Tag a commit on main and push the tag. An agent can do this for you.
+1. Tag a commit on main and push the tag. An agent can do this for you. Pick a commit whose **Test** run passed (Actions → Test): it runs the same tests as the release.
 
    ```bash
    git tag v0.4.0 origin/main && git push origin v0.4.0

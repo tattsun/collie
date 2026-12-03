@@ -16,7 +16,7 @@ cd web && npm run dev   # UI on http://localhost:5173
 
 Isolated projects need Podman on the machine. Without it, agents run on the host with your own `claude` / `codex` logins.
 
-`mise run test` runs the Go tests, the frontend type check and the translation check. Run it before you send a pull request.
+`mise run test` runs the Go tests, the frontend type check and the translation check. Run it before you send a pull request. GitHub runs it on every pull request too, along with the Go tests under the race detector (the **Test** workflow).
 
 ## Pull requests
 
@@ -41,7 +41,7 @@ cd web && npm run dev   # UI が http://localhost:5173 で起動
 
 隔離されたプロジェクトには、そのマシンに Podman が必要です。Podman がなければ、エージェントは自分の `claude` / `codex` のログインでホスト上で動きます。
 
-`mise run test` で Go のテスト、フロントエンドの型チェック、翻訳のチェックが走ります。プルリクエストを送る前に実行してください。
+`mise run test` で Go のテスト、フロントエンドの型チェック、翻訳のチェックが走ります。プルリクエストを送る前に実行してください。プルリクエストごとに GitHub でも、これと、レースディテクタを有効にした Go のテストが走ります（**Test** ワークフロー）。
 
 ### プルリクエスト
 

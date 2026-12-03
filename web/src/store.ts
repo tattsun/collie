@@ -628,7 +628,8 @@ function maybeNotify(prev: Session | undefined, s: Session) {
   else if (s.status === 'idle' && (prev.status === 'running' || prev.status === 'waiting'))
     body = s.failed === 'limit' ? t('Hit your plan’s usage limit') : s.failed ? t('Ended with an error') : s.preview || t('Finished')
   else if (s.status === 'error') body = t('Stopped with an error')
-  if (!body) return
+  // Home tells me about it (as Web Push leaves it out).
+  if (!body || s.homeTells) return
   if (notifyEnabled.value && 'Notification' in window && Notification.permission === 'granted') {
     const opts: NotificationOptions = { body, tag: s.id, icon: '/icon-192.png', data: { url: `/#/s/${s.id}` } }
     const fallback = () => {

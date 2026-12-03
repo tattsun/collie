@@ -132,7 +132,8 @@ type Manager struct {
 	// Notify, if set, hears when a session starts waiting for an approval
 	// or answers ("approval" / "question"), finishes its turn ("done") or
 	// fails ("error"), to tell its owner on devices where Collie is closed
-	// (set by the server, which sends Web Push).
+	// (set by the server, which sends Web Push). Not of the turn ends the
+	// owner's Home tells them about (see homeTells).
 	Notify func(s model.Session, event string)
 	// ProjectsChanged, if set, hears that a project was made, changed or
 	// removed (the server then works out claudeMissing again). It must not
@@ -539,16 +540,28 @@ func (m *Manager) setStatus(sid, status string) { m.setStatusOutcome(sid, status
 
 // turnFail is how a turn that just ended failed (see turnFailure).
 type turnFail struct {
-	kind     string // "" (it didn't), "error" or "limit"
+	// "" (it didn't), "error" or "limit"; or, going to StatusError,
+	// "interrupted": Collie stopped the agent at work (see interruptedText).
+	kind     string
 	resetsAt int64
 }
 
 // setStatusOutcome is setStatus for the end of a turn, with how it ended.
 func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
+	// Whether the turn this ends (if it does) is for Home to tell the
+	// owner about: worked out first, as it reads other sessions.
+	var homeTells bool
+	if cur, ok := m.st.Session(sid); ok && turnEnds(cur.Status, status) {
+		homeTells = m.homeTells(cur, f)
+	}
 	var prev string
 	s, ok := m.updateSession(sid, func(s *model.Session) {
 		prev = s.Status
 		s.Status = status
+		if prev != status {
+			ev := statusEvent(prev, status)
+			s.HomeTells = homeTells && (ev == "done" || ev == "error")
+		}
 		switch status {
 		case model.StatusIdle:
 			if prev == model.StatusRunning || prev == model.StatusWaiting {
@@ -568,9 +581,41 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 	if ev == "done" && s.Failed != "" {
 		ev = "error" // the turn ended, but with an error
 	}
-	if ok && ev != "" && m.Notify != nil {
+	if ok && ev != "" && m.Notify != nil && !s.HomeTells {
 		m.goBg(func() { m.notifyStatus(s, ev) })
 	}
+}
+
+// turnEnds: going from prev to status ends the agent's turn (or its try
+// at one, when it fails to start).
+func turnEnds(prev, status string) bool {
+	if ev := statusEvent(prev, status); ev == "done" || ev == "error" {
+		return true
+	}
+	return status == model.StatusStopped && (prev == model.StatusStarting || prev == model.StatusRunning || prev == model.StatusWaiting)
+}
+
+// homeTells reports whether the owner hears how the session's turn that
+// is ending went from their Home agent rather than from Collie: Home
+// started the turn (see Runtime.endTurn), and one of the owner's Home
+// conversations watches the session (see homeFollows). Collie still tells
+// the owner directly
+//   - when the session waits for an approval or an answer (that is not a
+//     turn end): only they can give it;
+//   - when the turn hit the plan's usage limit: Home most likely runs on
+//     the same plan, so it couldn't tell them, and they decide whether to
+//     wait or switch;
+//   - when Collie cut the turn off, stopping the agent's container or
+//     itself (see ReportRestart): the work stays stopped until someone
+//     sends a message, and that is rare.
+func (m *Manager) homeTells(s model.Session, f turnFail) bool {
+	m.mu.Lock()
+	r := m.rts[s.ID]
+	m.mu.Unlock()
+	if r == nil || !r.endTurn() { // ends the turn's count either way
+		return false
+	}
+	return f.kind != "limit" && f.kind != "interrupted" && m.homeFollows(s)
 }
 
 // markUnread makes the session unread for everyone: nobody has seen it
@@ -627,6 +672,9 @@ type CreateSessionReq struct {
 	// Set by ContinueSession: the session continued, and the revision its
 	// worktree branches from.
 	from, fromRev string
+	// Set by Home's start_session: called once the session exists, before
+	// its first message goes out (to watch it from its first turn on).
+	created func(model.Session)
 }
 
 func (m *Manager) CreateSession(a Actor, req CreateSessionReq) (model.Session, error) {
@@ -708,6 +756,9 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	}
 	m.st.PutSession(s)
 	m.pushSession(s)
+	if req.created != nil {
+		req.created(s)
+	}
 	if strings.TrimSpace(req.Prompt) != "" || len(req.Images) > 0 || len(req.Files) > 0 {
 		if err := m.send(a, sid, req.Prompt, req.Images, req.Files, via); err != nil {
 			return s, err
@@ -820,6 +871,7 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 	r.mu.Lock()
 	r.ensureLoaded()
 	r.put(it)
+	r.sentBy(via)
 	r.mu.Unlock()
 	m.updateSession(sid, func(s *model.Session) {
 		s.UpdatedAt = model.NowMs()

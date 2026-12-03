@@ -151,6 +151,7 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 - When a session you watch finishes its turn, starts waiting for the user, or fails, Collie tells you in a message starting with "[Collie]" (after your current turn). It comes from Collie, not from the user.
 - A session that ends its turn while its work goes on in the background (CI, a build, a sub-agent's review) picks up again when that work ends, so Collie tells you about the turn after that, not this one; no need to check on it meanwhile. If the work is still running 10 minutes later (a dev server, say), Collie tells you once that it finished its turn with work still running. Approvals, questions and failures come right away.
 - Then check on it (` + "`read_session`, and `read_diff`" + ` for code) and carry the work on: tell the user in a line or two what happened and what is next, have the session fix what is missing, or start the next step the user asked for. Review the diff before you call work done.
+- When a turn you started (with ` + "`start_session` or `send_message`" + `) ends in a session you watch, Collie doesn't notify the user's devices: your reply is how they hear of it. Approvals, questions, usage limits and interruptions still reach them directly.
 - A session waiting for an approval or a question needs the user: say briefly what it asks; they answer in that session.
 - Each notification costs a turn. Unwatch sessions you no longer need to follow, and pass ` + "`watch: false`" + ` to ` + "`start_session`" + ` when nobody needs to follow the work.
 - Stop a session that goes the wrong way or that the user wants stopped. Archive sessions whose work is finished, and Home conversations that are over, when the user agrees (ask first, unless they asked you to tidy up).
@@ -494,12 +495,19 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 			Effort   string `json:"effort"`
 			Worktree bool   `json:"worktree"`
 			Title    string `json:"title"`
+			Watch    *bool  `json:"watch"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
+		// Watched by the conversation calling, unless asked not to (or it
+		// is not known).
+		var watchBy string
+		if p.Watch == nil || *p.Watch {
+			watchBy = tc.session
+		}
 		return m.toolStartSession(a, p.Project, CreateSessionReq{Prompt: p.Prompt, Agent: p.Agent, Mode: p.Mode,
-			Model: p.Model, Effort: p.Effort, Title: p.Title, Worktree: p.Worktree})
+			Model: p.Model, Effort: p.Effort, Title: p.Title, Worktree: p.Worktree}, watchBy)
 	case "send_message":
 		var p struct {
 			Session string `json:"session"`
@@ -729,7 +737,9 @@ func clip(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq) (string, error) {
+// toolStartSession starts a session, watched by the Home conversation
+// watchBy if one is given.
+func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq, watchBy string) (string, error) {
 	p, err := m.workProject(a.ID, project)
 	if err != nil {
 		return "", err
@@ -748,12 +758,26 @@ func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq
 	}
 	req.ProjectID = p.ID
 	req.Model, req.Effort = m.ResolveModelEffort(a.ID, req.Agent, req.Model, req.Effort)
+	var watchErr error
+	if watchBy != "" {
+		// Before its first message: Home hears of a first turn that ends
+		// at once (an agent that can't start) too, and the user isn't
+		// notified of it besides (see homeTells).
+		req.created = func(s model.Session) { watchErr = m.watch(watchBy, s.ID) }
+	}
 	s, err := m.createSession(a, req, "home")
 	if err != nil {
 		return "", err
 	}
-	return pretty(map[string]any{"id": s.ID, "title": s.Title, "project": p.Name, "agent": s.Agent, "model": orDefault(s.Model),
-		"effort": orDefault(s.Effort), "mode": s.Mode, "status": s.Status, "branch": s.Branch}), nil
+	out := map[string]any{"id": s.ID, "title": s.Title, "project": p.Name, "agent": s.Agent, "model": orDefault(s.Model),
+		"effort": orDefault(s.Effort), "mode": s.Mode, "status": s.Status, "branch": s.Branch}
+	if watchBy != "" {
+		out["watched"] = watchErr == nil
+		if watchErr != nil {
+			out["watchError"] = watchErr.Error()
+		}
+	}
+	return pretty(out), nil
 }
 
 // orDefault names an unset model or effort for the Home agent: the agent's

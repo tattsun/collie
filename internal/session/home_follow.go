@@ -21,10 +21,12 @@ import (
 // it coordinates, read what they changed, and watch them. When a session a
 // Home conversation watches finishes its turn, starts waiting for the user
 // or fails, Collie tells that conversation in a message that wakes its
-// agent — after its current turn. Home conversations are never watched
-// themselves, so a notification cannot set off another one. A turn that
-// ends with work still running in the background is held back until that
-// work is over (see holdBackground).
+// agent — after its current turn. When Home started that turn, Collie
+// doesn't also notify the user on their devices (see homeTells): Home
+// tells them. Home conversations are never watched themselves, so a
+// notification cannot set off another one. A turn that ends with work
+// still running in the background is held back until that work is over
+// (see holdBackground).
 
 // Pacing of the notifications to one Home conversation (variables for the
 // tests).
@@ -388,10 +390,7 @@ func turnOutcome(items []*model.Item) (event, detail string) {
 // and hands it to its agent, like a message from the user (which wakes the
 // agent if it was stopped).
 func (m *Manager) deliverNotes(h model.Session, notes []model.Note) error {
-	if !m.sessionDrivable(h) {
-		return errOwnerGone
-	}
-	if err := m.hostCheck(Actor{ID: h.Owner, Admin: m.isAdmin(h.Owner)}, h); err != nil {
+	if err := m.wakeable(h); err != nil {
 		return err
 	}
 	r, err := m.runtime(h.ID)
@@ -407,6 +406,31 @@ func (m *Manager) deliverNotes(h model.Session, notes []model.Note) error {
 	m.updateSession(h.ID, func(s *model.Session) { s.UpdatedAt = model.NowMs() })
 	r.enqueue(agent.Input{ItemID: it.ID, Text: text}, nil)
 	return nil
+}
+
+// wakeable reports why a notification can't wake a Home conversation's
+// agent, if it can't.
+func (m *Manager) wakeable(h model.Session) error {
+	if !m.sessionDrivable(h) {
+		return errOwnerGone
+	}
+	return m.hostCheck(Actor{ID: h.Owner, Admin: m.isAdmin(h.Owner)}, h)
+}
+
+// homeFollows reports whether one of the session owner's Home
+// conversations watches it and is told what it does: one that is there,
+// not archived (see flushNotes), and whose agent a notification can wake.
+// Other members' Homes watching it don't count: they don't tell the owner.
+func (m *Manager) homeFollows(s model.Session) bool {
+	for _, h := range m.st.Sessions() {
+		if h.Owner != s.Owner || h.Archived || !slices.Contains(h.Watching, s.ID) {
+			continue
+		}
+		if p, ok := m.st.Project(h.ProjectID); ok && p.Home && m.wakeable(h) == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // noteText is the notification as the Home agent reads it.
@@ -520,11 +544,11 @@ func (m *Manager) Unwatch(a Actor, home, sid string) error {
 // ---- tools ----
 
 // homeFollowTool reports whether a Home tool is served here, with the
-// conversation calling it; start_session is callTool's plus watching what
-// it started.
+// conversation calling it (start_session, which watches what it starts,
+// is callTool's).
 func homeFollowTool(name string) bool {
 	switch name {
-	case "start_session", "stop_session", "archive_session", "read_diff", "watch_session", "unwatch_session":
+	case "stop_session", "archive_session", "read_diff", "watch_session", "unwatch_session":
 		return true
 	}
 	return false
@@ -601,7 +625,6 @@ func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage)
 		Session   string     `json:"session"`
 		All       bool       `json:"all"`
 		Archived  *bool      `json:"archived"`
-		Watch     *bool      `json:"watch"`
 		Files     stringList `json:"files"`
 		MaxTokens int        `json:"max_tokens"`
 		Base      string     `json:"base"`
@@ -611,12 +634,6 @@ func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage)
 		return "", err
 	}
 	switch name {
-	case "start_session":
-		text, err := m.callTool(tc, name, raw)
-		if err != nil || (p.Watch != nil && !*p.Watch) || tc.session == "" {
-			return text, err
-		}
-		return m.watchStarted(tc.session, text), nil
 	case "read_diff":
 		return m.toolReadDiff(a, p.Session, diffReq{Files: p.Files, MaxTokens: p.MaxTokens, Base: p.Base, Commits: p.Commits})
 	case "stop_session":
@@ -635,26 +652,6 @@ func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage)
 		return m.toolUnwatch(a, tc.session, p.Session, p.All)
 	}
 	return "", fmt.Errorf("unknown tool %q", name)
-}
-
-// watchStarted watches the session start_session started (its result
-// names it) and says so in the result.
-func (m *Manager) watchStarted(home, result string) string {
-	var out map[string]any
-	if json.Unmarshal([]byte(result), &out) != nil {
-		return result
-	}
-	id, _ := out["id"].(string)
-	if id == "" {
-		return result
-	}
-	if err := m.watch(home, id); err != nil {
-		out["watched"] = false
-		out["watchError"] = err.Error()
-	} else {
-		out["watched"] = true
-	}
-	return pretty(out)
 }
 
 // usersOwn: Home instructs, stops and archives only the user's own

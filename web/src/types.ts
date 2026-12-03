@@ -161,6 +161,8 @@ export interface Session {
   failed?: 'error' | 'limit'
   /** with failed 'limit': when the limit resets (ms), if known */
   resetsAt?: number
+  /** my Home started its last turn and watches it, so Home tells me how it ended, not a notification */
+  homeTells?: boolean
   preview?: string
   costUsd?: number
   ctxUsed?: number

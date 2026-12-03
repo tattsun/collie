@@ -1,4 +1,6 @@
 # Ed25519 public keys (base64, one per line) that release signatures are
 # checked against. Create the key pair with `mise run release-key`; to
-# rotate, add the new key here and publish one release signed with the old.
+# rotate, add the new key here and publish one release signed with the old
+# (docs/releasing.md#replacing-the-key).
 BffezIG/Lbclge/puiXmsnfMYoMCCWGkfN5xwFvwAoY=
+aJKwrDpf4fo7g/i7gwDkgUMOY78BdnwTzmGYnYhr9fM=

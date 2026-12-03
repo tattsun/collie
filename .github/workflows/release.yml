@@ -2,14 +2,24 @@
 #   git tag v0.3.0 origin/main && git push origin v0.3.0
 #   then Actions → Release → Run workflow (tag: v0.3.0), or
 #   gh workflow run release.yml -f tag=v0.3.0
+#   and once the build has passed, approve `publish` (Review deployments).
 # Servers find it through Admin → Updates. Tags with a suffix (v0.4.0-rc.1)
 # become pre-releases, which servers do not update to.
 #
-# Releases start by hand on purpose: whoever can push a tag (including
-# agents with a push token) must not be able to get a signed release. Only
-# someone allowed to run workflows can, so keep "Actions", "Workflows" and
-# "Secrets" permissions off the tokens agents use. The signing key is the
-# repository secret COLLIE_SIGNING_KEY (`mise run release-key`).
+# Anyone allowed to run workflows, agents included, can start a release,
+# but `publish`, the only job that gets the signing key, runs in the
+# `release` environment: it waits for a required reviewer, and only main
+# may use it. The key belongs in that environment's secrets, never the
+# repository's, which every job of every workflow on any branch or tag can
+# read. Agents' tokens may have the Actions and Workflows permissions, never
+# Secrets, Environments, Deployments or Administration, and the environment
+# must keep a required reviewer (docs/security.md#updates). Agents can change
+# this file on main, so check what changed since the last release before
+# approving (docs/releasing.md).
+#
+# The key is moving into the environment (docs/releasing.md#replacing-the-key):
+# until v0.7.10 is out, `publish` still signs with the old repository secret
+# COLLIE_SIGNING_KEY, then it switches to the environment's COLLIE_RELEASE_KEY.
 #
 # The tag is resolved once, in `check`; every later job stops unless the
 # tag still points at that commit, so only it gets built and signed.
@@ -21,6 +31,8 @@
 # servers run exactly the base it was made with, whatever the tag points to
 # later.
 name: Release
+# The tag shows in the run's name, so a reviewer sees what they approve.
+run-name: Release ${{ inputs.tag }}
 
 on:
   workflow_dispatch:
@@ -197,10 +209,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Signs on a fresh runner and publishes.
+  # Signs on a fresh runner and publishes, once a reviewer of the `release`
+  # environment approves.
   publish:
     needs: [check, build]
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
     steps:

@@ -51,15 +51,15 @@ echo "built $v into dist/"
 """
 
 [tasks.release-key]
-description = "Create the release signing key: public half into internal/update/release.pub, private half into the repository secret COLLIE_SIGNING_KEY (gh needs permission to write secrets)"
+description = "Create the release signing key: public half into internal/update/release.pub, private half into the secret COLLIE_RELEASE_KEY of the release environment (create the environment first; gh needs permission to write its secrets)"
 usage = 'arg "[file]" help="where to also keep the private key" default="collie-release.key"'
 run = """
 set -e
 key="${usage_file}"
 go run ./tools/release keygen -out "$key"
-gh secret set COLLIE_SIGNING_KEY < "$key"
+gh secret set COLLIE_RELEASE_KEY --env release < "$key"
 echo
-echo "Stored as the repository secret COLLIE_SIGNING_KEY. Commit internal/update/release.pub."
+echo "Stored as the secret COLLIE_RELEASE_KEY of the release environment. Commit internal/update/release.pub."
 echo "Keep $key somewhere safe and offline (or delete it); never commit it."
 """
 

@@ -61,16 +61,6 @@ const ja: Record<string, string> = {
   'Needs you': '要対応',
   Ready: '待機中',
   Error: 'エラー',
-  // short permission modes
-  'Ask first': '都度確認',
-  'Accept edits': '編集は自動',
-  Plan: 'プラン',
-  Auto: '自動',
-  Bypass: 'すべて許可',
-  "Don't ask": '確認しない',
-  Untrusted: '信頼済みのみ自動',
-  'Read only': '読み取りのみ',
-  'Full access': 'フルアクセス',
   // tools
   Run: '実行',
   Read: '読み込み',
@@ -95,15 +85,17 @@ const ja: Record<string, string> = {
   'Memory {used}': 'メモリ {used}',
   'CPU {pct}': 'CPU {pct}',
 
-  // ---- from the server: permission modes (labels)
-  'Ask before edits & commands': '編集・コマンド実行の前に確認',
-  'Auto-accept edits': 'ファイル編集は自動で承認',
-  'Plan mode': 'プランモード',
-  'Auto (classifier)': '自動（Claude が判定）',
-  'Bypass all permissions': 'すべて許可（確認なし）',
-  'Auto (workspace write, ask to escalate)': '自動（作業フォルダ内は書き込み可、外に出るときだけ確認）',
-  'Ask for untrusted commands': '信頼済み以外のコマンドは確認',
-  'Full access (no sandbox)': 'フルアクセス（サンドボックスなし）',
+  // ---- from the server: permission modes (labels). Each starts with the
+  // mode's own name, as the composer's chip shows it (util.ts shortMode).
+  'Ask before edits & commands': 'Ask first（編集・コマンド実行の前に確認）',
+  'Auto-accept edits': 'Accept edits（ファイル編集は自動で承認）',
+  'Plan mode': 'Plan mode',
+  'Auto (classifier)': 'Auto（Claude が判定）',
+  'Bypass all permissions': 'Bypass permissions（確認なし）',
+  'Auto (workspace write, ask to escalate)': 'Auto（作業フォルダ内は書き込み可、外に出るときだけ確認）',
+  'Ask for untrusted commands': 'Untrusted（信頼済み以外のコマンドは確認）',
+  'Read only': 'Read only',
+  'Full access (no sandbox)': 'Full access（サンドボックスなし）',
   // approval options
   Allow: '許可',
   Deny: '拒否',

@@ -77,23 +77,14 @@ const ja: Record<string, string> = {
   // ---- New session
   'Choose a project': 'プロジェクトを選ぶ',
   'Advanced settings': '詳細設定',
-  'Default model': '標準のモデル',
-  'Own copy': '専用の作業コピー',
-  'Each run works on a new branch in a copy of its own.': '実行ごとに、新しいブランチの専用の作業コピーで作業します。',
+  'Default model': 'デフォルトのモデル',
+  Worktree: 'worktree',
+  'Effort {level}': 'エフォート {level}',
   'In the project’s folder': 'プロジェクトのフォルダで作業',
   Shared: '共有',
   Private: '非公開',
-  'Work in a copy of its own (doesn’t collide with other sessions)': '専用の作業コピーで作業（ほかのセッションとぶつからない）',
-  'Its changes go on a new branch, apart from the project’s folder, until someone merges them or opens a pull request.':
-    '変更は新しいブランチに入り、マージするかプルリクエストにするまでプロジェクトのフォルダには入りません。',
   'Runs commands and changes files without asking you, including ones that delete or send things.': 'コマンドの実行やファイルの変更を、削除や外部への送信も含めて確認なしで行います。',
-  'How long it thinks': '考える深さ',
-  'Minimal (fastest)': '最小（いちばん速い）',
-  'Light (faster)': '軽め（速い）',
-  Normal: 'ふつう',
-  Thorough: 'じっくり',
-  'Very thorough': 'かなりじっくり',
-  'Most thorough (slowest)': '最大（いちばん遅い）',
+  Effort: 'エフォート',
   Examples: '例',
   'Show me a screenshot of the screen': '画面のスクショを見せて',
   'Start the app so I can open it in Preview': 'アプリを起動してプレビューを開けるようにして',
@@ -104,7 +95,7 @@ const ja: Record<string, string> = {
   'Tell me when the sessions I started finish': '始めたセッションが終わったら教えて',
 
   // ---- Composer: permissions
-  'Permissions: {mode}': '権限: {mode}',
+  'Permissions: {mode}': '権限モード: {mode}',
   'Let it act without asking?': '確認なしで実行させますか？',
   'In “{mode}”, the agent changes files and runs commands without asking you first, including ones that delete files, push to GitHub or send data out.':
     '「{mode}」では、エージェントがファイルの変更やコマンドの実行を、あなたに確認せずに行います。ファイルの削除、GitHub への push、外部へのデータ送信も含みます。',
@@ -113,12 +104,10 @@ const ja: Record<string, string> = {
   'This project runs on the server itself, so that reaches the server’s files too, as far as Collie’s own user can.':
     'このプロジェクトはサーバー上で直接動くので、Collie のユーザーが触れる範囲のサーバーのファイルにも届きます。',
   'Allow without asking': '確認なしで実行させる',
-  'Context {pct}': '文脈 {pct}',
-  'Conversation context': '文脈',
   'Cost estimate': '費用の目安',
   'at API prices; not billed on a subscription': 'API 料金で換算。サブスクでは請求されません',
-  'How much of this conversation the agent keeps in mind. Near 100%, it summarizes the older part by itself and carries on.':
-    'この会話のうち、エージェントが覚えていられる量です。100% 近くになると、古い部分を自分で要約して続けます。',
+  'How much of the model’s context window this conversation fills. Near 100%, the agent compacts it: it summarizes the older part and carries on.':
+    'この会話がモデルのコンテキストウィンドウをどれだけ使っているかです。100% 近くになると、エージェントが古い部分を要約してコンテキストを圧縮し、続けます。',
   'Estimate at API prices (not billed on a subscription)': 'API 料金に換算した目安（サブスクでは請求されません）',
 
   // ---- Approvals
@@ -151,9 +140,9 @@ const ja: Record<string, string> = {
   'The conversation is deleted for everyone and can’t be brought back. To only take it out of the list, archive it: the conversation and its work stay.':
     '会話は全員の画面から消え、元に戻せません。一覧から外したいだけなら、アーカイブしてください。会話も作業も残ります。',
   'Checking for work that isn’t saved…': '保存されていない作業がないか確認しています…',
-  'Couldn’t check its working copy for changes. Anything not committed there is lost.': '作業コピーの変更を確認できませんでした。コミットしていないものは失われます。',
+  'Couldn’t check its worktree for changes. Anything not committed there is lost.': 'worktree の変更を確認できませんでした。コミットしていないものは失われます。',
   '{n} files with changes that aren’t committed will be lost.': 'コミットしていない変更 {n} ファイルが失われます。',
-  'Its working copy has no uncommitted changes.': '作業コピーにコミットしていない変更はありません。',
+  'Its worktree has no uncommitted changes.': 'worktree にコミットしていない変更はありません。',
   '{n} commits not pushed yet stay only on the branch {branch}, on this server.': 'push していないコミット {n} 件は、このサーバーのブランチ {branch} にだけ残ります。',
   'Its commits stay on the branch {branch}.': 'コミットはブランチ {branch} に残ります。',
   'I understand that these changes will be lost': '変更が失われることを理解しました',

@@ -134,8 +134,8 @@ interface WorktreeStatus {
   unpushed?: number
 }
 
-/** Delete, with Archive offered first: and, for a session with its own
- *  working copy, what removing that copy would lose. */
+/** Delete, with Archive offered first: and, for a session with a
+ *  worktree, what removing it would lose. */
 function DeleteModal({ s, onClose }: { s: Session; onClose: () => void }) {
   const [st, setSt] = useState<WorktreeStatus | null>(s.worktree ? null : { worktree: false })
   const [failed, setFailed] = useState(false)
@@ -189,13 +189,13 @@ function DeleteModal({ s, onClose }: { s: Session; onClose: () => void }) {
         {st?.worktree && (
           <div class={cls('delete-loss', lose && 'bad')}>
             {failed ? (
-              <p>{t('Couldn’t check its working copy for changes. Anything not committed there is lost.')}</p>
+              <p>{t('Couldn’t check its worktree for changes. Anything not committed there is lost.')}</p>
             ) : (st.uncommitted || 0) > 0 ? (
               <p>
                 <b>{t('{n} files with changes that aren’t committed will be lost.', { n: st.uncommitted })}</b>
               </p>
             ) : (
-              <p>{t('Its working copy has no uncommitted changes.')}</p>
+              <p>{t('Its worktree has no uncommitted changes.')}</p>
             )}
             {(st.unpushed || 0) > 0 ? (
               <p>{t('{n} commits not pushed yet stay only on the branch {branch}, on this server.', { n: st.unpushed, branch })}</p>

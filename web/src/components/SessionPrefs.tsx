@@ -22,17 +22,6 @@ export function modelOptions(agent: Agent, current: string) {
   return opts
 }
 
-const EFFORT: Record<string, string> = {
-  minimal: 'Minimal (fastest)',
-  low: 'Light (faster)',
-  medium: 'Normal',
-  high: 'Thorough',
-  xhigh: 'Very thorough',
-  max: 'Most thorough (slowest)',
-}
-/** How long the agent thinks, in plain words. */
-export const effortLabel = (x: string) => (EFFORT[x] ? t(EFFORT[x]) : x)
-
 /** Model and reasoning effort pickers; '' is the agent's own default. */
 export function ModelEffortFields(p: { agent: Agent; model: string; effort: string; onModel: (v: string) => void; onEffort: (v: string) => void }) {
   return (
@@ -49,12 +38,12 @@ export function ModelEffortFields(p: { agent: Agent; model: string; effort: stri
         </select>
       </label>
       <label class="field">
-        <span class="field-l">{t('How long it thinks')}</span>
+        <span class="field-l">{t('Effort')}</span>
         <select class="select" value={p.effort} onChange={(e) => p.onEffort((e.target as HTMLSelectElement).value)}>
           <option value="">{t('Default')}</option>
           {(efforts.value[p.agent] || []).map((x) => (
             <option key={x} value={x}>
-              {effortLabel(x)}
+              {x}
             </option>
           ))}
         </select>

@@ -138,7 +138,8 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
           {ctx !== null && (
             <span class={cls('m-ctx', level(ctx))}>
               <Ring pct={ctx} />
-              {compact ? pctText(ctx) : t('Context {pct}', { pct: pctText(ctx) })}
+              {!compact && <span class="m-ctx-l">{t('Context')}</span>}
+              {pctText(ctx)}
             </span>
           )}
           {top && !(compact && ctx !== null && top.pct < 90) && (
@@ -154,14 +155,14 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
           <div class="mp-grid">
             {ctx !== null && (
               <>
-                <span class="mp-l">{t('Conversation context')}</span>
+                <span class="mp-l">{t('Context')}</span>
                 <Bar pct={ctx} />
                 <span class={cls('mp-pct', level(ctx))}>{pctText(ctx)}</span>
                 <span class="mp-r">
                   {tokens(s.ctxUsed)} / {tokens(s.ctxMax)}
                 </span>
                 <span class="mp-help">
-                  {t('How much of this conversation the agent keeps in mind. Near 100%, it summarizes the older part by itself and carries on.')}
+                  {t('How much of the model’s context window this conversation fills. Near 100%, the agent compacts it: it summarizes the older part and carries on.')}
                 </span>
               </>
             )}

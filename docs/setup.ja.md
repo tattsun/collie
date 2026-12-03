@@ -171,7 +171,7 @@ Collie を Linux サーバ（または Mac）に入れる手順と、そのあ�
    - **イメージ**: Ubuntu Server 26.04 LTS（x86-64 か arm64）。
    - **サイズ**: CPU よりメモリが効きます。同時に作業する人 1 人あたり 4〜6GB、それにシステム用の 2GB が目安です。3 人が同時に使うなら 16〜20GB ほどで、m7i.xlarge が 16GB、r7i.xlarge が 32GB です。
    - **セキュリティグループ**: インバウンドのルールはなし。アウトバウンドは既定のままにします。絞る場合も TCP の 443 番は開け、Cloudflare Tunnel を使うなら TCP・UDP の 7844 番も開けます。セットアップ中の SSH には EC2 Instance Connect Endpoint を使うか、自分のアドレスからの 22 番を一時的に許可して、終わったらそのルールを消します。
-   - **ストレージ**: `/home/collie` 用に、100GB 以上の gp3 ボリュームをもう 1 つ追加します。プロジェクト、ワークツリー、エージェント用イメージ、コンテナはすべてここに入ります。
+   - **ストレージ**: `/home/collie` 用に、100GB 以上の gp3 ボリュームをもう 1 つ追加します。プロジェクト、worktree、エージェント用イメージ、コンテナはすべてここに入ります。
    - **IAM インスタンスプロファイル**: なし。Session Manager などのために必要なら、そのロールには `AmazonSSMManagedInstanceCore` だけを付けます。ロールなしなら、インスタンスメタデータサービスを止めてもかまいません（`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`）。理由は[セキュリティ](security.ja.md#ファイアウォールの確認)にあります。
 2. `ubuntu` ユーザーでインスタンスに接続し、インストールの前に 2 つ目のボリュームを `/home/collie` にマウントします:
 

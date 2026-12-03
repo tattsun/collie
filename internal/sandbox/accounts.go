@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -63,16 +64,29 @@ type AccountSpec struct {
 	Secret  map[string]bool
 }
 
+// aliasVars are what Claude Code's model aliases (opus, sonnet, haiku,
+// fable) resolve to. Sessions pick a model by alias (--model opus), which
+// goes through these; ANTHROPIC_MODEL only counts when they pick none.
+var aliasVars = []string{"ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL"}
+
+// EnvBedrockPrefix is the cross-region inference profile prefix Claude Code
+// tries first for its built-in models (global, us, eu, ...), instead of the
+// one it derives from the AWS region.
+const EnvBedrockPrefix = "ANTHROPIC_BEDROCK_REGION_PREFIX"
+
+// bedrockPrefixes are the values Claude Code takes for EnvBedrockPrefix.
+var bedrockPrefixes = []string{"global", "us", "eu", "apac", "jp", "au"}
+
 var specs = map[string]AccountSpec{
 	KindSubscription: {Allowed: []string{EnvOAuthToken}, Secret: map[string]bool{EnvOAuthToken: true}},
 	KindAPIKey: {
-		Allowed: []string{"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL"},
+		Allowed: append([]string{"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL"}, aliasVars...),
 		Secret:  map[string]bool{"ANTHROPIC_API_KEY": true},
 	},
 	KindBedrock: {
 		Fixed: map[string]string{EnvUseBedrock: "1"},
-		Allowed: []string{"AWS_REGION", "AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
-			"ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL"},
+		Allowed: append([]string{"AWS_REGION", "AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
+			"ANTHROPIC_MODEL", EnvBedrockPrefix}, aliasVars...),
 		Secret: map[string]bool{"AWS_BEARER_TOKEN_BEDROCK": true, "AWS_SECRET_ACCESS_KEY": true, "AWS_SESSION_TOKEN": true},
 	},
 	KindCustom: {},
@@ -357,6 +371,9 @@ func (m *Manager) SaveAccount(uid string, in AccountInput) (string, error) {
 			v = strings.TrimSpace(v)
 			if strings.ContainsAny(v, "\r\n") {
 				return "", fmt.Errorf("%s must be a single line", k)
+			}
+			if k == EnvBedrockPrefix && v != "" && !slices.Contains(bedrockPrefixes, v) {
+				return "", fmt.Errorf("the inference profile is one of %s", strings.Join(bedrockPrefixes, ", "))
 			}
 			switch {
 			case v != "":

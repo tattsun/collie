@@ -285,8 +285,6 @@ const ja: Record<string, string> = {
   'Bedrock API key': 'Bedrock API キー',
   'Access keys': 'アクセスキー',
   'Only for temporary credentials.': '一時的な認証情報のときだけ必要です。',
-  'Model overrides (optional)': 'モデルの指定（任意）',
-  'A Bedrock model ID or inference profile ARN. Leave empty for Claude Code’s default.': 'Bedrock のモデル ID または推論プロファイル ARN。空なら Claude Code の既定を使います。',
   // AWS SSO (IAM Identity Center) for Bedrock
   'Sign in with AWS IAM Identity Center, as with aws sso login. Collie keeps the sign-in on the server; agents only get short-lived credentials for the account and role below.':
     'aws sso login と同じように AWS IAM Identity Center でサインインします。サインイン情報は Collie がサーバに保管し、エージェントには下のアカウントとロールの短期間の認証情報だけを渡します。',
@@ -331,7 +329,8 @@ const ja: Record<string, string> = {
   'External ID': '外部 ID',
   'Only if the role’s trust policy asks for one (external_id).': 'ロールの信頼ポリシーが求めるときだけ指定します（external_id）。',
   'Role session name': 'ロールのセッション名',
-  'What CloudTrail shows (role_session_name). Leave empty for collie- and your login name.': 'CloudTrail に表示される名前です（role_session_name）。空なら collie- にあなたのログイン名を付けたものになります。',
+  'CloudTrail shows it, and trust policies can require a value (sts:RoleSessionName). Leave empty for your IAM user name, or collie- and your login name if you sign in as a role (role_session_name).':
+    'CloudTrail に表示され、信頼ポリシーで値を指定されることもあります（sts:RoleSessionName）。空なら IAM ユーザー名、ロールでサインインする場合は collie- にあなたのログイン名を付けたものになります（role_session_name）。',
   'Signed in to AWS as {who}.': '{who} として AWS にサインイン済みです。',
   'Signed in to AWS.': 'AWS にサインイン済みです。',
   'Expected to end around {time}.': '{time} ごろに切れる見込みです。',
@@ -340,8 +339,31 @@ const ja: Record<string, string> = {
   'Code from AWS': 'AWS のコード',
   'Finish sign-in': 'サインインを完了',
   'The code expired or was used already. Start again.': 'コードの期限が切れたか、すでに使われています。もう一度サインインを始めてください。',
-  'Signed in, but AWS refused role {role}. Check the role’s trust policy and the external ID. Roles that require MFA can’t be used.':
-    'サインインはできましたが、AWS がロール {role} を拒否しました。ロールの信頼ポリシーと外部 ID を確認してください。MFA が必要なロールは使えません。',
+  'Signed in, but AWS refused role {role}.': 'サインインはできましたが、AWS がロール {role} を拒否しました。',
+  'AWS refused the role.': 'AWS がロールを拒否しました。',
+  'An explicit deny is a policy that refuses it, such as one that requires MFA: Collie can’t send an MFA code when it assumes the role.':
+    '「explicit deny」は、ポリシーが明示的に拒否しているということです。たとえば MFA を必須にするポリシーです。Collie はロールを引き受けるときに MFA のコードを送れません。',
+  'Check the role’s trust policy: whom it trusts, the external ID, and conditions on the role session name (sts:RoleSessionName).':
+    'ロールの信頼ポリシーを確認してください: 誰を信頼しているか、外部 ID、ロールのセッション名の条件（sts:RoleSessionName）。',
+  'Collie sent the role session name {name}. You can set it under More role settings.': 'Collie が送ったロールのセッション名は {name} です。「ロールのその他の設定」で変えられます。',
+  'Role refused': 'ロール拒否',
+  'Where Claude Code calls Bedrock (the profile’s region). Empty: the sign-in region.': 'Claude Code が Bedrock を呼び出すリージョン（プロファイルの region）。空ならサインインのリージョンです。',
+  'Inference profile': '推論プロファイル',
+  'Which cross-region inference profiles Claude Code calls its models through: Opus becomes {example}. The role or key must allow them. Models pinned under Models are used as written.':
+    'Claude Code がモデルを呼び出すときに使うクロスリージョン推論プロファイルです。Opus なら {example} になります。ロールやキーがそれを許可している必要があります。「モデル」で指定したモデルは、書いたとおりに使われます。',
+  'Default: {prefix}. (from {region})': 'デフォルト: {prefix}.（{region} から）',
+  'Current Claude models have no apac. inference profiles. In Asia Pacific, choose jp, au or global.':
+    '現在の Claude のモデルには apac. の推論プロファイルがありません。アジア太平洋では jp、au、global のどれかを選んでください。',
+  'Models (optional)': 'モデル（任意）',
+  'Sessions pick a model by name (Opus, Sonnet, Haiku, Fable). To run something else for a name, give a Bedrock inference profile ID or ARN. Empty: Claude Code’s own model, through the inference profile above.':
+    'セッションはモデルを名前（Opus、Sonnet、Haiku、Fable）で選びます。名前ごとに別のモデルを使うなら、Bedrock の推論プロファイルの ID か ARN を入力します。空なら、Claude Code が決めるモデルを上の推論プロファイルで使います。',
+  'Only for sessions whose model is Default. A Bedrock inference profile ID or ARN.': 'モデルが「デフォルト」のセッションだけに効きます。Bedrock の推論プロファイルの ID か ARN です。',
+  'Only if the endpoint names models its own way, such as a gateway: the model each name (Opus, Sonnet, Haiku, Fable) runs.':
+    'ゲートウェイなど、接続先がモデルに独自の名前を付けている場合だけ: 名前（Opus、Sonnet、Haiku、Fable）ごとに使うモデルです。',
+  'Only for sessions whose model is Default.': 'モデルが「デフォルト」のセッションだけに効きます。',
+  'AWS refused the inference profile {profile}.': 'AWS が推論プロファイル {profile} を拒否しました。',
+  'The account’s role may only allow other inference profiles. Choose one under the account’s Inference profile, in {where}.':
+    'アカウントのロールは、別の推論プロファイルだけを許可しているのかもしれません。{where} で、アカウントの「推論プロファイル」から選んでください。',
   'That isn’t the code from AWS’s page. Copy all of it (it is long) and paste it again.': 'AWS のページのコードではないようです。長いコードなので、全体をコピーしてもう一度貼り付けてください。',
   'That code is from another sign-in. Paste the one from the page you opened here, or start again.':
     '別のサインインのコードです。ここから開いたページのコードを貼り付けるか、もう一度サインインを始めてください。',

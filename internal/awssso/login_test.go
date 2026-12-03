@@ -18,7 +18,7 @@ var loginConfig = Config{Method: MethodLogin, SignInRegion: ssotest.Region, Role
 func newLoginBroker(t *testing.T) (*Broker, *memStore, *ssotest.Fake) {
 	f := ssotest.New(t)
 	st := &memStore{m: map[string]State{"u1/a1": {Config: loginConfig}}}
-	b := &Broker{Client: &Client{Endpoint: f.Endpoint}, Store: st, SessionName: func(string) string { return "alice" }}
+	b := &Broker{Client: &Client{Endpoint: f.Endpoint}, Store: st, SessionName: func(string) string { return "tom" }}
 	return b, st, f
 }
 
@@ -76,8 +76,11 @@ func TestLoginSignsInAndAssumesTheRole(t *testing.T) {
 	if !strings.HasPrefix(cr.AccessKeyID, "ASIAROLE") || cr.AccessKeyID == st.Login.Creds.AccessKeyID || cr.Expiration.Before(time.Now().Add(50*time.Minute)) {
 		t.Fatalf("role credentials: %+v", cr)
 	}
-	if len(f.Sessions) != 1 || f.Sessions[0] != "collie-alice" || f.Durations[0] != 3600 {
-		t.Errorf("AssumeRole: %v %v", f.Sessions, f.Durations)
+	// As the AWS CLI asks: no DurationSeconds (AWS's default, an hour),
+	// in the region of the profile (here none known: the sign-in's). The
+	// session is named after the IAM user (Collie's login is tom).
+	if len(f.Sessions) != 1 || f.Sessions[0] != "alice" || f.Durations[0] != 0 || f.STSRegions[0] != ssotest.Region {
+		t.Errorf("AssumeRole: %v %v %v", f.Sessions, f.Durations, f.STSRegions)
 	}
 	// Cached until near their end.
 	if _, err := b.Credentials(context.Background(), "u1", "a1"); err != nil || f.Count("sts") != 1 {
@@ -255,23 +258,147 @@ func TestLoginEndedNeedsSignIn(t *testing.T) {
 	}
 }
 
-func TestLoginRoleRefusedIsNotTheEnd(t *testing.T) {
+func TestLoginRoleRefusedSaysWhatAWSSaid(t *testing.T) {
 	b, store, f := newLoginBroker(t)
 	loginSignIn(t, b, f)
 	f.ExternalID = "needs-this"
 	_, err := b.Credentials(context.Background(), "u1", "a1")
-	if !errors.Is(err, ErrRole) || !strings.Contains(err.Error(), ssotest.RoleARN) || !strings.Contains(err.Error(), "MFA") {
-		t.Fatalf("got %v", err)
-	}
-	noLeak(t, err)
-	if st, _ := store.LoadSSO("u1", "a1"); st.Status() != StatusSignedIn {
-		t.Fatal("still signed in")
+	const said = "AccessDenied: User: arn:aws:iam::123456789012:user/alice is not authorized to perform: sts:AssumeRole on resource: " + ssotest.RoleARN
+	if !errors.Is(err, ErrRole) || !strings.Contains(err.Error(), ssotest.RoleARN) || Detail(err) != said {
+		t.Fatalf("got %v (%q)", err, Detail(err))
 	}
 	st, _ := store.LoadSSO("u1", "a1")
+	noLeak(t, err, st.Login.Creds.SessionToken, st.Login.Creds.SecretAccessKey, st.Login.RefreshToken)
+	if st.Status() != StatusSignedIn || st.RoleError != said {
+		t.Fatalf("status %s, role error %q", st.Status(), st.RoleError)
+	}
 	st.ExternalID = "needs-this"
 	_ = store.SaveSSO("u1", "a1", st)
 	if _, err := b.Credentials(context.Background(), "u1", "a1"); err != nil {
 		t.Fatal(err)
+	}
+	if st, _ := store.LoadSSO("u1", "a1"); st.RoleError != "" {
+		t.Fatalf("still %q", st.RoleError)
+	}
+}
+
+// A trust policy that requires sts:RoleSessionName = ${aws:username}, as
+// the role in the first real test did.
+func TestLoginSessionNameTheTrustPolicyAsksFor(t *testing.T) {
+	b, store, f := newLoginBroker(t)
+	f.SessionNameMustBe = "alice"
+	st := store.m["u1/a1"]
+	st.SessionName = "someone-else"
+	store.m["u1/a1"] = st
+	loginSignIn(t, b, f)
+	_, err := b.Credentials(context.Background(), "u1", "a1")
+	if !errors.Is(err, ErrRole) || !strings.HasPrefix(Detail(err), "AccessDenied: User: arn:aws:iam::123456789012:user/alice is not authorized") {
+		t.Fatalf("got %v", err)
+	}
+	st, _ = store.LoadSSO("u1", "a1")
+	if st.RoleSession != "someone-else" || st.RoleError == "" {
+		t.Fatalf("the name that was sent: %q (%q)", st.RoleSession, st.RoleError)
+	}
+	// Left empty: the IAM user's name, which the trust policy takes.
+	st.SessionName = ""
+	_ = store.SaveSSO("u1", "a1", st)
+	if _, err := b.Credentials(context.Background(), "u1", "a1"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := store.LoadSSO("u1", "a1"); st.RoleSession != "" || st.RoleError != "" {
+		t.Fatalf("still %q %q", st.RoleSession, st.RoleError)
+	}
+}
+
+func TestIAMUserName(t *testing.T) {
+	for in, want := range map[string]string{
+		"arn:aws:iam::123456789012:user/alice":               "alice",
+		"arn:aws:iam::123456789012:user/teams/dev/bob.s@x":   "bob.s@x",
+		"arn:aws-us-gov:iam::123456789012:user/carol":        "carol",
+		"arn:aws:iam::123456789012:user/x":                   "", // a session name is 2 characters at least
+		"arn:aws:sts::123456789012:assumed-role/Admin/alice": "",
+		"arn:aws:iam::123456789012:role/alice":               "",
+		"arn:aws:iam::123456789012:root":                     "",
+		"alice":                                              "",
+		"":                                                   "",
+	} {
+		if got := iamUserName(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestLoginOtherSTSErrors(t *testing.T) {
+	b, store, f := newLoginBroker(t)
+	loginSignIn(t, b, f)
+	st, _ := store.LoadSSO("u1", "a1")
+	token := st.Login.Creds.SessionToken
+
+	// A request AWS finds wrong: its message as it is.
+	f.STSFault = ssotest.STSFault{Status: 400, Code: "ValidationError", Message: "1 validation error detected: Value 'x' at 'roleSessionName' failed to satisfy constraint"}
+	_, err := b.Credentials(context.Background(), "u1", "a1")
+	if !errors.Is(err, ErrRole) || Detail(err) != "ValidationError: "+f.STSFault.Message || strings.Contains(err.Error(), "trust policy") {
+		t.Fatalf("validation: %v", err)
+	}
+	// Throttled: try again later, not the role's doing.
+	f.STSFault = ssotest.STSFault{Status: 400, Code: "Throttling", Message: "Rate exceeded"}
+	if _, err := b.Credentials(context.Background(), "u1", "a1"); errors.Is(err, ErrRole) || err == nil {
+		t.Fatalf("throttled: %v", err)
+	}
+	if st, _ := store.LoadSSO("u1", "a1"); !strings.HasPrefix(st.RoleError, "ValidationError") {
+		t.Fatalf("role error %q", st.RoleError)
+	}
+	// SignatureDoesNotMatch spells out the request, session token and all.
+	f.STSFault = ssotest.STSFault{Status: 403, Code: "SignatureDoesNotMatch",
+		Message: "The request signature we calculated does not match. The Canonical String for this request should have been 'x-amz-security-token:{token}'\n\nThe String-to-Sign should have been '…'"}
+	_, err = b.Credentials(context.Background(), "u1", "a1")
+	st, _ = store.LoadSSO("u1", "a1")
+	if err == nil || errors.Is(err, ErrRole) || !strings.Contains(err.Error(), "clock") {
+		t.Fatalf("signature: %v", err)
+	}
+	noLeak(t, err, token, st.Login.Creds.SessionToken)
+	// And a token anywhere else in a message is taken out.
+	f.STSFault = ssotest.STSFault{Status: 403, Code: "AccessDenied", Message: "token {token} refused"}
+	_, err = b.Credentials(context.Background(), "u1", "a1")
+	st, _ = store.LoadSSO("u1", "a1")
+	if Detail(err) != "AccessDenied: token [redacted] refused" || st.RoleError != Detail(err) {
+		t.Fatalf("redacted: %v / %q", err, st.RoleError)
+	}
+}
+
+func TestLoginAssumesTheRoleInTheBedrockRegion(t *testing.T) {
+	b, store, f := newLoginBroker(t)
+	loginSignIn(t, b, f)
+	st, _ := store.LoadSSO("u1", "a1")
+	st.BedrockRegion = "us-west-2"
+	_ = store.SaveSSO("u1", "a1", st)
+	if _, err := b.Credentials(context.Background(), "u1", "a1"); err != nil {
+		t.Fatal(err)
+	}
+	// Not in another partition: the role is in aws's.
+	b.Forget("u1", "a1")
+	st, _ = store.LoadSSO("u1", "a1")
+	st.BedrockRegion = "cn-north-1"
+	_ = store.SaveSSO("u1", "a1", st)
+	if _, err := b.Credentials(context.Background(), "u1", "a1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.STSRegions) != 2 || f.STSRegions[0] != "us-west-2" || f.STSRegions[1] != ssotest.Region {
+		t.Fatalf("regions %v", f.STSRegions)
+	}
+}
+
+func TestCleanMessage(t *testing.T) {
+	long := strings.Repeat("ab ", 400)
+	for in, want := range map[string]string{
+		"User: x\n\tis not\x00 authorized":  "User: x is not authorized",
+		"key AKIDEXAMPLE1 and SECRETxyz123": "key [redacted] and [redacted]",
+		"bad\u0085sig":                      "bad sig",
+		long:                                strings.Repeat("ab ", 200)[:maxMessage] + "…",
+	} {
+		if got := cleanMessage(in, "AKIDEXAMPLE1", "SECRETxyz123", "short"); got != want {
+			t.Errorf("%.30q: %q", in, got)
+		}
 	}
 }
 
@@ -281,6 +408,9 @@ func TestLoginAsARoleSessionChainsForAnHour(t *testing.T) {
 	loginSignIn(t, b, f)
 	if _, err := b.Credentials(context.Background(), "u1", "a1"); err != nil {
 		t.Fatal(err)
+	}
+	if f.Sessions[0] != "collie-tom" {
+		t.Errorf("a role has no user name: %q", f.Sessions[0])
 	}
 	st, _ := store.LoadSSO("u1", "a1")
 	if !st.EndsAt().IsZero() {

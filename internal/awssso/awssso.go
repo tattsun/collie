@@ -81,7 +81,7 @@ type Config struct {
 	SignInRegion string `json:"signInRegion,omitempty"` // where the person signs in, and Collie calls STS
 	RoleARN      string `json:"roleArn,omitempty"`      // the role the agents use
 	ExternalID   string `json:"externalId,omitempty"`   // if the role's trust policy asks for one
-	SessionName  string `json:"sessionName,omitempty"`  // the role session's name ("": collie-<login name>)
+	SessionName  string `json:"sessionName,omitempty"`  // the role session's name ("": the IAM user's, else collie-<login name>)
 }
 
 // IsLogin reports whether the account signs in with console credentials.
@@ -195,13 +195,32 @@ var ErrUnreachable = errors.New("could not reach AWS")
 type Error struct {
 	Status int
 	Code   string // e.g. invalid_grant, UnauthorizedException
+	// Message is what AWS said, for STS (cleaned: see cleanMessage).
+	// IAM Identity Center's are dropped: they may repeat what was sent.
+	Message string
 }
 
 func (e *Error) Error() string {
 	if e.Code == "" {
 		return fmt.Sprintf("AWS answered HTTP %d", e.Status)
 	}
+	if e.Message != "" {
+		return fmt.Sprintf("AWS: %s: %s (HTTP %d)", e.Code, e.Message, e.Status)
+	}
 	return fmt.Sprintf("AWS: %s (HTTP %d)", e.Code, e.Status)
+}
+
+// Detail is what AWS said about err, as "Code: message" ("" when err
+// isn't an answer from AWS): safe to show and to log.
+func Detail(err error) string {
+	var e *Error
+	if !errors.As(err, &e) || e.Code == "" {
+		return ""
+	}
+	if e.Message == "" {
+		return e.Code
+	}
+	return e.Code + ": " + e.Message
 }
 
 // is reports whether err is an AWS error with one of the codes (the OAuth

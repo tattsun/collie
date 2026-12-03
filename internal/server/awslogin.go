@@ -58,6 +58,9 @@ type awsLogin struct {
 	// is shown for: denied | expired | role | config | network | failed;
 	// with console credentials also code | other | permission | refused
 	reason string
+	// detail is what AWS said, when it refused the role ("Code: message"),
+	// and session the role session name Collie asked for.
+	detail, session string
 }
 
 func (l *awsLogin) snapshot() map[string]any {
@@ -67,11 +70,19 @@ func (l *awsLogin) snapshot() map[string]any {
 	if u, err := neturl.Parse(l.url); err == nil {
 		host = u.Hostname()
 	}
-	v := map[string]any{"id": l.id, "state": l.state, "url": l.url, "host": host, "userCode": l.userCode, "reason": l.reason}
+	v := map[string]any{"id": l.id, "state": l.state, "url": l.url, "host": host, "userCode": l.userCode, "reason": l.reason, "detail": l.detail, "sessionName": l.session}
 	if !l.expires.IsZero() {
 		v["expiresAt"] = l.expires.UnixMilli()
 	}
 	return v
+}
+
+// signedIn ends a sign-in that went through: reason, detail and session
+// say if AWS then refused the role (see signedInToAWS).
+func (l *awsLogin) signedIn(reason, detail, session string) {
+	l.mu.Lock()
+	l.state, l.reason, l.detail, l.session = "done", reason, detail, session
+	l.mu.Unlock()
 }
 
 func (l *awsLogin) set(state, reason string) {
@@ -197,7 +208,7 @@ func (s *Server) startAWSLogin(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		l.set("done", s.signedInToAWS(l))
+		l.signedIn(s.signedInToAWS(l))
 	}()
 	writeJSON(w, l.snapshot())
 }
@@ -233,7 +244,7 @@ func (s *Server) finishAWSLogin(w http.ResponseWriter, r *http.Request) {
 	// waiting for its code as expired.)
 	switch {
 	case err == nil:
-		l.set("done", s.signedInToAWS(l))
+		l.signedIn(s.signedInToAWS(l))
 		l.cancel()
 	case errors.Is(err, awssso.ErrBadCode) || errors.Is(err, awssso.ErrOtherSignIn):
 		// Pasted the wrong thing: again, a few times.
@@ -254,8 +265,9 @@ func (s *Server) finishAWSLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 // signedInToAWS records a finished sign-in, and checks the role right away
-// while the person is here: "role" when AWS refused it, else "".
-func (s *Server) signedInToAWS(l *awsLogin) string {
+// while the person is here: "role", what AWS said and the role session
+// name sent when it refused it, else "".
+func (s *Server) signedInToAWS(l *awsLogin) (reason, detail, session string) {
 	b := s.m.AWSSSO()
 	if s.opt.Audit != nil {
 		e := audit.Entry{Action: audit.ClaudeAWSSignIn, Scope: audit.ScopePersonal, Target: "account:" + l.account,
@@ -273,11 +285,12 @@ func (s *Server) signedInToAWS(l *awsLogin) string {
 	check, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if _, err := b.Credentials(check, l.uid, l.account); errors.Is(err, awssso.ErrRole) {
-		return "role"
+		st, _ := b.Store.LoadSSO(l.uid, l.account) // Credentials kept the name it sent
+		return "role", awssso.Detail(err), st.RoleSession
 	} else if err != nil {
 		log.Printf("aws sign-in: first credentials for %s's account %s: %v", l.uid, l.account, err)
 	}
-	return ""
+	return "", "", ""
 }
 
 // notifyAWSSignIn tells an account's owner, on each of their devices, that

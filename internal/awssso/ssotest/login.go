@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"math/big"
@@ -200,41 +201,59 @@ func (f *Fake) checkDPoP(proof, htu string) (string, bool) {
 	return h.JWK.X + "." + h.JWK.Y, true
 }
 
-func (f *Fake) stsFail(w http.ResponseWriter, status int, code string) {
-	w.Header().Set("Content-Type", "text/xml")
-	w.WriteHeader(status)
-	fmt.Fprintf(w, `<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><Error><Type>Sender</Type><Code>%s</Code><Message>not allowed %s</Message></Error><RequestId>r</RequestId></ErrorResponse>`, code, Leak)
+// STSFault is an error STS answers with.
+type STSFault struct {
+	Status        int
+	Code, Message string
 }
 
-func (f *Fake) serveSTS(w http.ResponseWriter, r *http.Request) {
+func (f *Fake) stsFail(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "text/xml")
+	w.WriteHeader(status)
+	var b strings.Builder
+	_ = xml.EscapeText(&b, []byte(msg))
+	fmt.Fprintf(w, `<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><Error><Type>Sender</Type><Code>%s</Code><Message>%s</Message></Error><RequestId>r</RequestId></ErrorResponse>`, code, b.String())
+}
+
+func (f *Fake) serveSTS(w http.ResponseWriter, r *http.Request, region string) {
 	f.Calls["sts"]++
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
 	if f.STSDown {
-		f.stsFail(w, 500, "InternalFailure")
+		f.stsFail(w, 500, "InternalFailure", "We encountered an internal error. Please try again.")
 		return
 	}
-	if code := f.checkSigV4(r, body); code != "" {
-		f.stsFail(w, 403, code)
+	if code := f.checkSigV4(r, body, region); code != "" {
+		f.stsFail(w, 403, code, "The request signature we calculated does not match the signature you provided. "+
+			"The Canonical String for this request should have been 'POST / x-amz-security-token:"+r.Header.Get("X-Amz-Security-Token")+"'")
 		return
 	}
 	q, err := url.ParseQuery(string(body))
 	if err != nil || r.Method != http.MethodPost || q.Get("Action") != "AssumeRole" || q.Get("Version") != "2011-06-15" {
-		f.stsFail(w, 400, "InvalidAction")
+		f.stsFail(w, 400, "InvalidAction", "Could not find operation")
 		return
 	}
-	dur, _ := strconv.Atoi(q.Get("DurationSeconds"))
+	if c := f.STSFault; c.Code != "" {
+		f.stsFail(w, c.Status, c.Code, strings.ReplaceAll(c.Message, "{token}", r.Header.Get("X-Amz-Security-Token")))
+		return
+	}
+	asked, _ := strconv.Atoi(q.Get("DurationSeconds"))
+	dur := asked
+	if q.Get("DurationSeconds") == "" {
+		dur = 3600
+	}
 	name := q.Get("RoleSessionName")
 	chained := strings.HasPrefix(f.Identity, "arn:aws:sts::")
 	switch {
-	case !f.TrustedRoles[q.Get("RoleArn")] || q.Get("ExternalId") != f.ExternalID:
-		f.stsFail(w, 403, "AccessDenied")
+	case !f.TrustedRoles[q.Get("RoleArn")] || q.Get("ExternalId") != f.ExternalID || f.SessionNameMustBe != "" && name != f.SessionNameMustBe:
+		f.stsFail(w, 403, "AccessDenied", fmt.Sprintf("User: %s is not authorized to perform: sts:AssumeRole on resource: %s", f.Identity, q.Get("RoleArn")))
 		return
 	case dur < 900 || dur > 43200 || chained && dur > 3600 || len(name) < 2 || len(name) > 64:
-		f.stsFail(w, 400, "ValidationError")
+		f.stsFail(w, 400, "ValidationError", "The requested DurationSeconds exceeds the 1 hour session limit for roles assumed by role chaining.")
 		return
 	}
 	f.Sessions = append(f.Sessions, name)
-	f.Durations = append(f.Durations, dur)
+	f.Durations = append(f.Durations, asked)
+	f.STSRegions = append(f.STSRegions, region)
 	f.n++
 	exp := time.Now().Add(time.Duration(dur) * time.Second)
 	if f.CredTTL != 0 {
@@ -252,7 +271,7 @@ func (f *Fake) serveSTS(w http.ResponseWriter, r *http.Request) {
 // checkSigV4 checks a request's signature (Signature Version 4) against
 // the sign-in credentials the fake handed out: "" when it holds up, else
 // the error code STS would answer.
-func (f *Fake) checkSigV4(r *http.Request, body []byte) string {
+func (f *Fake) checkSigV4(r *http.Request, body []byte, region string) string {
 	auth := r.Header.Get("Authorization")
 	const alg = "AWS4-HMAC-SHA256 "
 	if !strings.HasPrefix(auth, alg) {
@@ -264,7 +283,7 @@ func (f *Fake) checkSigV4(r *http.Request, body []byte) string {
 		fields[k] = v
 	}
 	cred := strings.Split(fields["Credential"], "/")
-	if len(cred) != 5 || cred[2] != Region || cred[3] != "sts" || cred[4] != "aws4_request" {
+	if len(cred) != 5 || cred[2] != region || cred[3] != "sts" || cred[4] != "aws4_request" {
 		return "IncompleteSignature"
 	}
 	k, ok := f.loginKeys[cred[0]]

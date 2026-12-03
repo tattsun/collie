@@ -41,9 +41,17 @@ type Fake struct {
 	Identity          string        // who signs in (default an IAM user)
 	TrustedRoles      map[string]bool
 	ExternalID        string // the external ID the roles' trust policy asks for
+	// SessionNameMustBe, if set, is the role session name the trust policy
+	// asks for (a condition on sts:RoleSessionName, e.g. ${aws:username}).
+	SessionNameMustBe string
 	STSDown           bool
-	Sessions          []string // role session names it was asked for
-	Durations         []int    // and durations
+	// STSFault, if Code is set, is the error STS answers AssumeRole
+	// with; "{token}" in its Message becomes the request's session token
+	// (as SignatureDoesNotMatch's spells out the request).
+	STSFault   STSFault
+	Sessions   []string // role session names it was asked for
+	Durations  []int    // and durations (0: none asked for)
+	STSRegions []string // and the regions it was called in
 
 	// What it saw.
 	Calls     map[string]int // register, device, token:device, token:refresh, creds
@@ -117,7 +125,7 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	f.Lock()
 	defer f.Unlock()
 	parts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 3)
-	if len(parts) < 3 || parts[1] != Region {
+	if len(parts) < 3 || (parts[1] != Region && parts[0] != "sts") {
 		f.fail(w, 400, "", "InvalidRequestException")
 		return
 	}
@@ -127,7 +135,7 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		f.serveLogin(w, r, path)
 		return
 	case "sts":
-		f.serveSTS(w, r)
+		f.serveSTS(w, r, parts[1])
 		return
 	}
 	var in map[string]any

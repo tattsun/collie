@@ -64,7 +64,7 @@ echo "Keep $key somewhere safe and offline (or delete it); never commit it."
 """
 
 [tasks.test]
-description = "Run Go tests (the docs' links included), the frontend type check, the translation check, the color themes' contrast check and the check that buttons don't submit forms by accident"
+description = "Run Go tests (the docs' links included), the frontend type check, the translation check, the color themes' contrast check, the check that buttons don't submit forms by accident and the ~/.aws/config import check"
 run = [
   "go vet ./...",
   "go test ./...",
@@ -72,6 +72,7 @@ run = [
   "cd web && node scripts/i18n-check.mjs",
   "cd web && node scripts/theme-check.mjs",
   "cd web && node scripts/button-check.mjs",
+  "cd web && node scripts/aws-config-check.mjs",
 ]
 
 [tasks.firewall-check]

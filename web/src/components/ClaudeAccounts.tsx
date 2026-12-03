@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
+import { type LoginFields, type SSOFields, parseAWSConfig, parseAWSLoginConfig, regionPrefix } from '../awsConfig'
 import { t } from '../i18n'
 import { toast, toastError } from '../store'
 import { cls, copyText } from '../util'
@@ -8,21 +9,7 @@ import { Modal, Segmented, rich } from './ui'
 
 export type Kind = 'subscription' | 'bedrock' | 'apikey' | 'custom'
 
-/** Where a Bedrock account signs in with AWS IAM Identity Center. */
-export interface SSOFields {
-  startUrl: string
-  region: string
-  accountId: string
-  roleName: string
-}
-
-/** A Bedrock account that signs in with console credentials (as aws login does), then assumes a role. */
-export interface LoginFields {
-  signInRegion: string
-  roleArn: string
-  externalId: string
-  sessionName: string
-}
+export type { LoginFields, SSOFields } from '../awsConfig'
 
 /** A Bedrock account's AWS sign-in settings and sign-in (never a token). */
 export interface SSOView extends SSOFields, Partial<LoginFields> {
@@ -34,6 +21,9 @@ export interface SSOView extends SSOFields, Partial<LoginFields> {
   endsAt?: number
   /** Who signed in (console sign-ins): an IAM user's or role session's ARN. */
   identity?: string
+  /** What AWS said when it last refused the role ("Code: message"), and the role session name Collie sent then. */
+  roleError?: string
+  roleSession?: string
 }
 
 export interface ClaudeAccount {
@@ -191,6 +181,9 @@ interface AWSLogin {
    * denied | expired | role | config | network | failed, and code | other | permission | refused.
    */
   reason: string
+  /** role: what AWS said ("Code: message"), and the role session name Collie sent. */
+  detail?: string
+  sessionName?: string
 }
 
 /** The settings an AWS sign-in modal explains its failures with. */
@@ -205,7 +198,7 @@ const awsReasonText = (reason: string, sso?: SignInSettings) => {
       return login ? t('The code expired or was used already. Start again.') : t('The code expired before the request was allowed. Start again.')
     case 'role':
       return login
-        ? t('Signed in, but AWS refused role {role}. Check the role’s trust policy and the external ID. Roles that require MFA can’t be used.', { role: sso?.roleArn || '?' })
+        ? t('Signed in, but AWS refused role {role}.', { role: sso?.roleArn || '?' })
         : t('Signed in, but AWS refused role {role} in account {account}. Check the account ID and the role (permission set) name.', {
             role: sso?.roleName || '?',
             account: sso?.accountId || '?',
@@ -226,6 +219,33 @@ const awsReasonText = (reason: string, sso?: SignInSettings) => {
       return login ? t('Collie could not reach AWS. Try again in a moment.') : t('Collie could not reach AWS IAM Identity Center. Try again in a moment.')
   }
   return t('The sign-in failed. Try again.')
+}
+
+/**
+ * Why AWS refused the role: what it said, as it said it, and for an
+ * AccessDenied with console credentials, what to check.
+ */
+function RoleRefused({ detail, session, sso, said }: { detail?: string; session?: string; sso?: SignInSettings; said?: boolean }) {
+  const login = sso?.method === 'login'
+  const denied = !detail || detail.startsWith('AccessDenied')
+  return (
+    <div class="col gap">
+      <div class="warn small">{said ? t('AWS refused the role.') : awsReasonText('role', sso)}</div>
+      {detail && <pre class="aws-said mono small">{detail}</pre>}
+      {login && denied && (
+        <div class="dim small">
+          {/explicit deny/i.test(detail || '')
+            ? t('An explicit deny is a policy that refuses it, such as one that requires MFA: Collie can’t send an MFA code when it assumes the role.')
+            : t('Check the role’s trust policy: whom it trusts, the external ID, and conditions on the role session name (sts:RoleSessionName).')}
+        </div>
+      )}
+      {login && session && (
+        <div class="dim small">
+          {rich(t('Collie sent the role session name {name}. You can set it under More role settings.'), { name: <b class="mono">{session}</b> })}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -363,7 +383,8 @@ function AWSSignInModal({ accountId, sso, onDone, onClose }: { accountId: string
           {login.reason && <div class="warn small">{awsReasonText(login.reason, sso)}</div>}
         </div>
       )}
-      {!failed && login?.state === 'done' && login.reason && <div class="warn small">{awsReasonText(login.reason, sso)}</div>}
+      {!failed && login?.state === 'done' && login.reason === 'role' && <RoleRefused detail={login.detail} session={login.sessionName} sso={sso} />}
+      {!failed && login?.state === 'done' && login.reason && login.reason !== 'role' && <div class="warn small">{awsReasonText(login.reason, sso)}</div>}
       <div class="modal-actions">
         {login?.state === 'done' ? (
           <button class="btn primary" onClick={onDone}>
@@ -384,82 +405,17 @@ function AWSSignInModal({ accountId, sso, onDone, onClose }: { accountId: string
   )
 }
 
-/** The sections of a pasted ~/.aws/config, by name ("profile x", "sso-session y", "default"), in order. */
-function parseINI(text: string) {
-  const sections: Record<string, Record<string, string>> = {}
-  const order: string[] = []
-  let cur: Record<string, string> | null = null
-  for (const raw of text.split(/\r?\n/)) {
-    // Comments: whole lines, or after a space (a start URL may end in "#").
-    const l = raw.replace(/\s[#;].*$/, '').trim()
-    if (!l || l.startsWith('#') || l.startsWith(';')) continue
-    const h = /^\[\s*(.+?)\s*\]$/.exec(l)
-    if (h) {
-      const name = h[1].replace(/\s+/g, ' ')
-      cur = sections[name] ??= {}
-      order.push(name)
-      continue
-    }
-    const kv = /^([A-Za-z0-9_.-]+)\s*=\s*(.*)$/.exec(l)
-    if (!kv) continue
-    if (!cur) {
-      cur = sections.default ??= {}
-      order.push('default')
-    }
-    cur[kv[1].toLowerCase()] = kv[2].trim()
-  }
-  return { sections, order }
-}
-
-/**
- * Reads SSO settings from a pasted ~/.aws/config: the first profile with an
- * account (and the [sso-session] it names), or just an [sso-session] block.
- */
-export function parseAWSConfig(text: string): Partial<SSOFields> & { awsRegion?: string } {
-  const { sections, order } = parseINI(text)
-  const isSession = (n: string) => n.startsWith('sso-session ')
-  const profiles = order.filter((n) => !isSession(n))
-  const pname = profiles.find((n) => sections[n].sso_account_id) ?? profiles[0]
-  const p = (pname && sections[pname]) || {}
-  const sess = (p.sso_session && sections['sso-session ' + p.sso_session]) || sections[order.find(isSession) || ''] || {}
-  const out: Partial<SSOFields> & { awsRegion?: string } = {}
-  const put = (k: keyof typeof out, v?: string) => v && (out[k] = v)
-  put('startUrl', sess.sso_start_url || p.sso_start_url)
-  put('region', sess.sso_region || p.sso_region)
-  put('accountId', p.sso_account_id)
-  put('roleName', p.sso_role_name)
-  put('awsRegion', p.region)
-  return out
-}
-
-/**
- * Reads a role on top of aws login from a pasted ~/.aws/config: the first
- * profile with role_arn whose source_profile was signed in with aws login
- * (it has login_session), else the first with role_arn. mfa: the role
- * profile asks for an MFA code, which Collie can't give.
- */
-export function parseAWSLoginConfig(text: string): Partial<LoginFields> & { awsRegion?: string; mfa?: boolean } {
-  const { sections, order } = parseINI(text)
-  const profile = (name?: string) => (name ? sections['profile ' + name] || (name === 'default' ? sections.default : undefined) : undefined)
-  const roles = order.filter((n) => !n.startsWith('sso-session ') && sections[n].role_arn)
-  const rname = roles.find((n) => profile(sections[n].source_profile)?.login_session) ?? roles[0]
-  const r = (rname && sections[rname]) || {}
-  const src = profile(r.source_profile) || sections[order.find((n) => sections[n].login_session) || ''] || {}
-  const out: Partial<LoginFields> & { awsRegion?: string; mfa?: boolean } = {}
-  const put = (k: Exclude<keyof typeof out, 'mfa'>, v?: string) => v && (out[k] = v)
-  put('roleArn', r.role_arn)
-  put('externalId', r.external_id)
-  put('sessionName', r.role_session_name)
-  put('signInRegion', src.region)
-  put('awsRegion', r.region || src.region)
-  if (r.mfa_serial) out.mfa = true
-  return out
-}
-
 const BEDROCK_AUTH = ['bearer', 'keys', 'sso', 'login'] as const
 const KEY_VARS = ['AWS_BEARER_TOKEN_BEDROCK', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN']
 const ssoReady = (f: SSOFields) => !!(f.startUrl.trim() && f.region.trim() && f.accountId.trim() && f.roleName.trim())
 const loginReady = (f: LoginFields) => !!(f.signInRegion.trim() && f.roleArn.trim())
+
+/** What Claude Code's model aliases (opus, sonnet, haiku, fable) resolve to; sessions pick models by alias. */
+const ALIAS_VARS = ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL'] as const
+/** Examples for them: current Bedrock inference profile IDs (global. exists for each). */
+const ALIAS_EXAMPLES = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']
+/** The cross-region inference profile prefixes Claude Code takes in ANTHROPIC_BEDROCK_REGION_PREFIX. */
+const PROFILE_PREFIXES = ['global', 'us', 'eu', 'apac', 'jp', 'au']
 
 /** A time a sign-in ends: the hour, with the day when it isn't today. */
 const endTime = (ms: number) => {
@@ -480,6 +436,12 @@ const ssoStatusText = (s: SSOView) =>
     : s.status === 'ended'
       ? t('AWS sign-in ended — sign in again')
       : t('Not signed in to AWS yet')
+
+/** The user name in an IAM user's ARN: the role session name Collie sends when none is set (as the server's iamUserName). */
+const iamUserName = (arn?: string) => {
+  const m = /^arn:[^:]+:iam::\d*:user\/(?:.*\/)?([A-Za-z0-9_+=,.@-]{2,64})$/.exec(arn || '')
+  return m ? m[1] : ''
+}
 
 /** How a Bedrock account signs in, for the list. */
 const awsMethodLabel = (s: SSOView) => (s.method === 'login' ? 'aws login' : 'AWS SSO')
@@ -543,6 +505,9 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
     />
   )
   const defaultName = kind === 'bedrock' ? 'Bedrock' : kind === 'apikey' ? 'API key' : kind === 'custom' ? 'Custom' : 'Claude subscription'
+  // Where Claude Code calls Bedrock, and the inference profile prefix it then uses.
+  const bedrockRegion = (vals.AWS_REGION || '').trim() || (auth === 'login' ? lg.signInRegion.trim() : '') || 'us-east-1'
+  const profilePrefix = vals.ANTHROPIC_BEDROCK_REGION_PREFIX || regionPrefix(bedrockRegion)
 
   const fillFromConfig = (text: string) => {
     setPasted(text)
@@ -555,7 +520,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
         sessionName: c.sessionName || x.sessionName,
       }))
       setMfa(!!c.mfa)
-      if (c.awsRegion && !vals.AWS_REGION) set('AWS_REGION', c.awsRegion)
+      if (c.awsRegion) set('AWS_REGION', c.awsRegion)
       return
     }
     const c = parseAWSConfig(text)
@@ -565,7 +530,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
       accountId: c.accountId || x.accountId,
       roleName: c.roleName || x.roleName,
     }))
-    if (c.awsRegion && !vals.AWS_REGION) set('AWS_REGION', c.awsRegion)
+    if (c.awsRegion) set('AWS_REGION', c.awsRegion)
   }
 
   /** Saves the account; then: close the form, or sign in with AWS. */
@@ -585,6 +550,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
             clear.push(k)
           })
         }
+        if (kind === 'bedrock' && auth === 'login' && !values.AWS_REGION?.trim()) values.AWS_REGION = lg.signInRegion.trim()
         const signIn = kind !== 'bedrock' ? undefined : auth === 'sso' ? { ...sso, method: 'sso' } : auth === 'login' ? { ...lg, method: 'login' } : undefined
         const body = { name: nm, kind, values, clear, raw, sso: signIn }
         const r = savedId
@@ -664,9 +630,38 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
         {kind === 'bedrock' && (
           <>
             <p class="dim small">{t('Runs Claude Code on Amazon Bedrock with your AWS credentials. Billing goes to your AWS account.')}</p>
-            <Field label={t('AWS region')} hint={auth === 'sso' || auth === 'login' ? t('Where Claude Code calls Bedrock (the profile’s region).') : undefined}>
-              {input('AWS_REGION', 'us-east-1')}
+            <Field
+              label={t('AWS region')}
+              hint={
+                auth === 'login'
+                  ? t('Where Claude Code calls Bedrock (the profile’s region). Empty: the sign-in region.')
+                  : auth === 'sso'
+                    ? t('Where Claude Code calls Bedrock (the profile’s region).')
+                    : undefined
+              }
+            >
+              {input('AWS_REGION', auth === 'login' ? lg.signInRegion.trim() || 'us-east-1' : 'us-east-1')}
             </Field>
+            <Field
+              label={t('Inference profile')}
+              hint={
+                <span>
+                  {rich(t('Which cross-region inference profiles Claude Code calls its models through: Opus becomes {example}. The role or key must allow them. Models pinned under Models are used as written.'), {
+                    example: <span class="mono">{profilePrefix}.anthropic.claude-opus-5-5</span>,
+                  })}
+                </span>
+              }
+            >
+              <select class="select" value={vals.ANTHROPIC_BEDROCK_REGION_PREFIX || ''} onChange={(e) => set('ANTHROPIC_BEDROCK_REGION_PREFIX', (e.target as HTMLSelectElement).value)}>
+                <option value="">{t('Default: {prefix}. (from {region})', { prefix: regionPrefix(bedrockRegion), region: bedrockRegion })}</option>
+                {PROFILE_PREFIXES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}.
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {profilePrefix === 'apac' && <p class="warn small">{t('Current Claude models have no apac. inference profiles. In Asia Pacific, choose jp, au or global.')}</p>}
             <Segmented
               value={auth}
               onChange={setAuth}
@@ -683,6 +678,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
                   {t('Sign in with your AWS console credentials, as with aws login, then use a role. Collie keeps the sign-in on the server and uses it only to assume the role below; agents only get the role’s short-lived credentials.')}
                 </p>
                 {account?.sso?.method === 'login' && <p class={cls('small', account.sso.status === 'signed-in' ? 'ok' : 'warn')}>{ssoStatusText(account.sso)}</p>}
+                {account?.sso?.method === 'login' && account.sso.roleError && <RoleRefused said detail={account.sso.roleError} session={account.sso.roleSession} sso={account.sso} />}
                 <details>
                   <summary class="dim small">{t('Fill in from ~/.aws/config')}</summary>
                   <textarea
@@ -712,14 +708,24 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
                 <Field label={t('Sign-in region')} hint={t('The region you sign in to: the region of the profile you run aws login with.')}>
                   <input class="input mono" value={lg.signInRegion} autocomplete="off" spellcheck={false} placeholder="us-east-1" onInput={(e) => setLg({ ...lg, signInRegion: (e.target as HTMLInputElement).value })} />
                 </Field>
-                <details open={!!(lg.externalId || lg.sessionName)}>
+                <details open={!!(lg.externalId || lg.sessionName || account?.sso?.roleError)}>
                   <summary class="dim small">{t('More role settings (optional)')}</summary>
                   <div class="col gap">
                     <Field label={t('External ID')} hint={t('Only if the role’s trust policy asks for one (external_id).')}>
                       <input class="input mono" value={lg.externalId} autocomplete="off" spellcheck={false} onInput={(e) => setLg({ ...lg, externalId: (e.target as HTMLInputElement).value })} />
                     </Field>
-                    <Field label={t('Role session name')} hint={t('What CloudTrail shows (role_session_name). Leave empty for collie- and your login name.')}>
-                      <input class="input mono" value={lg.sessionName} autocomplete="off" spellcheck={false} onInput={(e) => setLg({ ...lg, sessionName: (e.target as HTMLInputElement).value })} />
+                    <Field
+                      label={t('Role session name')}
+                      hint={t('CloudTrail shows it, and trust policies can require a value (sts:RoleSessionName). Leave empty for your IAM user name, or collie- and your login name if you sign in as a role (role_session_name).')}
+                    >
+                      <input
+                        class="input mono"
+                        value={lg.sessionName}
+                        autocomplete="off"
+                        spellcheck={false}
+                        placeholder={iamUserName(account?.sso?.identity)}
+                        onInput={(e) => setLg({ ...lg, sessionName: (e.target as HTMLInputElement).value })}
+                      />
                     </Field>
                   </div>
                 </details>
@@ -730,6 +736,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
                   {t('Sign in with AWS IAM Identity Center, as with aws sso login. Collie keeps the sign-in on the server; agents only get short-lived credentials for the account and role below.')}
                 </p>
                 {account?.sso && account.sso.method !== 'login' && <p class={cls('small', account.sso.status === 'signed-in' ? 'ok' : 'warn')}>{ssoStatusText(account.sso)}</p>}
+                {account?.sso && account.sso.method !== 'login' && account.sso.roleError && <RoleRefused said detail={account.sso.roleError} sso={account.sso} />}
                 <details>
                   <summary class="dim small">{t('Fill in from ~/.aws/config')}</summary>
                   <textarea
@@ -780,13 +787,20 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
                 </Field>
               </>
             )}
-            <details>
-              <summary class="dim small">{t('Model overrides (optional)')}</summary>
+            <details open={[...ALIAS_VARS, 'ANTHROPIC_MODEL'].some((k) => vals[k])}>
+              <summary class="dim small">{t('Models (optional)')}</summary>
               <div class="col gap">
-                <Field label="ANTHROPIC_MODEL" hint={t('A Bedrock model ID or inference profile ARN. Leave empty for Claude Code’s default.')}>
-                  {input('ANTHROPIC_MODEL', 'us.anthropic.claude-…')}
+                <p class="dim small">
+                  {t('Sessions pick a model by name (Opus, Sonnet, Haiku, Fable). To run something else for a name, give a Bedrock inference profile ID or ARN. Empty: Claude Code’s own model, through the inference profile above.')}
+                </p>
+                {ALIAS_VARS.map((k, i) => (
+                  <Field key={k} label={k}>
+                    {input(k, 'global.anthropic.' + ALIAS_EXAMPLES[i])}
+                  </Field>
+                ))}
+                <Field label="ANTHROPIC_MODEL" hint={t('Only for sessions whose model is Default. A Bedrock inference profile ID or ARN.')}>
+                  {input('ANTHROPIC_MODEL', 'global.anthropic.claude-opus-5-5')}
                 </Field>
-                <Field label="ANTHROPIC_DEFAULT_HAIKU_MODEL">{input('ANTHROPIC_DEFAULT_HAIKU_MODEL', 'us.anthropic.claude-…')}</Field>
               </div>
             </details>
           </>
@@ -797,6 +811,20 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
             <p class="dim small">{t('Pay-as-you-go with an Anthropic API key (or any compatible endpoint).')}</p>
             <Field label="ANTHROPIC_API_KEY">{input('ANTHROPIC_API_KEY', 'sk-ant-api03-…', true)}</Field>
             <Field label={t('Base URL (optional)')}>{input('ANTHROPIC_BASE_URL', 'https://…')}</Field>
+            <details open={[...ALIAS_VARS, 'ANTHROPIC_MODEL'].some((k) => vals[k])}>
+              <summary class="dim small">{t('Models (optional)')}</summary>
+              <div class="col gap">
+                <p class="dim small">{t('Only if the endpoint names models its own way, such as a gateway: the model each name (Opus, Sonnet, Haiku, Fable) runs.')}</p>
+                {ALIAS_VARS.map((k, i) => (
+                  <Field key={k} label={k}>
+                    {input(k, ALIAS_EXAMPLES[i])}
+                  </Field>
+                ))}
+                <Field label="ANTHROPIC_MODEL" hint={t('Only for sessions whose model is Default.')}>
+                  {input('ANTHROPIC_MODEL', 'claude-opus-5-5')}
+                </Field>
+              </div>
+            </details>
           </>
         )}
 
@@ -882,6 +910,7 @@ export function ClaudeAccountsCard() {
               </span>
             )}
             {a.sso && a.sso.status !== 'signed-in' && <span class="chip warn-chip">{t('Sign-in needed')}</span>}
+            {a.sso?.status === 'signed-in' && a.sso.roleError && <span class="chip warn-chip">{t('Role refused')}</span>}
           </span>
           {a.sso && a.sso.status !== 'signed-in' && (
             <button class="btn small primary" onClick={() => setAwsSignIn(a)}>

@@ -80,14 +80,23 @@ Collie signs in the way `aws login --remote` does, then assumes a role for Bedro
    ```
 
    This covers only sign-ins of developer tools such as `aws login` and Collie. Console sessions in the browser keep their own length. What a longer one costs: whoever gets hold of a sign-in (from the Collie server, or from a computer where someone ran `aws login`) can use it for longer, for everything that user or role can do in AWS, not only Bedrock. About 7 days is a reasonable middle: people sign in once a week.
-4. Collie asks for role credentials that last 1 hour, the most AWS gives when the sign-in is itself a role. To cut someone off, take away their access to the role: Collie gets no new credentials after that, and the ones already handed out last up to an hour.
+4. Role credentials last 1 hour: like the AWS CLI, Collie doesn't ask for a length, and AWS's default is an hour (also the most it gives when the sign-in is itself a role). To cut someone off, take away their access to the role: Collie gets no new credentials after that, and the ones already handed out last up to an hour.
 
 ### In Collie
 
 1. Account → **Agent accounts** → **Add account** → **Bedrock** → **aws login**.
-2. Fill in the role ARN, the sign-in region (the region of the profile you run `aws login` with) and the AWS region Claude Code calls Bedrock in. Add an external ID or a role session name if the role needs them. Or paste the role's profile and the profile its `source_profile` names from `~/.aws/config` under **Fill in from ~/.aws/config**.
-3. Press **Sign in with AWS**, open the AWS sign-in page and sign in as usual. AWS then shows a long code: copy all of it, go back to Collie, paste it and press **Finish sign-in**. Collie checks the role right after, and says so if AWS refuses it.
+2. Fill in the role ARN, the sign-in region (the region of the profile you run `aws login` with) and the AWS region Claude Code calls Bedrock in. Add an external ID or a role session name if the role needs them. Without a session name, Collie names the role session after the IAM user you sign in as (what `${aws:username}` is in a trust policy), or `collie-` and your Collie login name when you sign in as a role. Or paste the profiles from `~/.aws/config` under **Fill in from ~/.aws/config**: the role's profile and each one on the way to the profile with `login_session`, whether through `source_profile` or a `credential_process` that runs `aws configure export-credentials --profile …`.
+3. Press **Sign in with AWS**, open the AWS sign-in page and sign in as usual. AWS then shows a long code: copy all of it, go back to Collie, paste it and press **Finish sign-in**. Collie checks the role right after, and shows what AWS said if it refuses it (see [below](#when-aws-refuses-the-role)).
 4. Pick the account and check it works as in steps 4 and 5 [for AWS SSO](#in-collie).
+
+### When AWS refuses the role
+
+Collie shows AWS's error as it came, in the sign-in dialog and on the account, and the account list marks it **Role refused** until the role works. An `AccessDenied` names the identity that asked and the role:
+
+- With "explicit deny", a policy refuses it, for example one that denies requests made without MFA. Collie can't send an MFA code when it assumes the role.
+- Otherwise, check the role's trust policy: the principal, the external ID and conditions such as `sts:RoleSessionName`. Collie shows the session name it sent; set another under **More role settings** if the policy expects one.
+
+The server log gets a line for each new refusal with the identity, the sign-in region, the STS endpoint, the role and the session name. It never has credentials.
 
 ## When the sign-in ends
 
@@ -95,7 +104,17 @@ While a sign-in lasts, Collie renews it by itself. An hour before Collie expects
 
 When the sign-in ends, Collie marks the account **Sign-in needed**, and you get a notification on the devices where you turned notifications on. Sessions that need Bedrock then stop with a message saying to sign in again, and scheduled runs that use the account are skipped (not counted as failures) until you do. Press **Sign in again** on the account under Account → **Agent accounts**. Your next message continues the conversation.
 
+## Models and inference profiles
+
+This applies to every Bedrock account, whichever way it signs in.
+
+Claude Code calls each model through a cross-region inference profile, such as `global.anthropic.claude-opus-5-5`. Unless told otherwise, it takes the profile's prefix from the account's AWS region: `us.` for `us-*`, `eu.` for `eu-*`, `apac.` for `ap-*`, and `global.` elsewhere. The role or the API key must be allowed to call that profile. If AWS refuses it, the failed turn says which profile it was.
+
+- To use another prefix, choose it under the account's **Inference profile**. Not every model has every prefix: current models have no `apac.` profiles, and some have no `jp.` ones. If the role may list inference profiles (`bedrock:ListInferenceProfiles`), Claude Code then uses another profile of the same model; if not, the request fails.
+- Sessions choose a model by name (Opus, Sonnet, Haiku, Fable). To run a particular inference profile ID or ARN for a name, set it under **Models**, for example `ANTHROPIC_DEFAULT_OPUS_MODEL`. `ANTHROPIC_MODEL` only applies to sessions whose model is Default.
+- With `aws login`, the AWS region is the sign-in region unless you set one. Pasting `~/.aws/config` sets it to the role profile's `region`.
+
 ## Notes
 
-- Projects on a network allowlist reach Bedrock in your account's region without adding it to the list, as they do Claude's own services. Collie signs in from the server, so the server needs to reach AWS; containers don't. With AWS SSO that is `oidc.<SSO region>.amazonaws.com` and `portal.sso.<SSO region>.amazonaws.com`; with `aws login`, `<sign-in region>.signin.aws.amazon.com` and `sts.<sign-in region>.amazonaws.com`.
+- Projects on a network allowlist reach Bedrock in your account's region without adding it to the list, as they do Claude's own services. Collie signs in from the server, so the server needs to reach AWS; containers don't. With AWS SSO that is `oidc.<SSO region>.amazonaws.com` and `portal.sso.<SSO region>.amazonaws.com`; with `aws login`, `<sign-in region>.signin.aws.amazon.com` and `sts.<AWS region>.amazonaws.com` (the region Claude Code calls Bedrock in, as the AWS CLI calls STS in the profile's region).
 - Only Collie's agents get the credentials. Running `claude` or the AWS CLI yourself in a project's Terminal doesn't use this account's AWS sign-in.

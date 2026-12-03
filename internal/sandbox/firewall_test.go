@@ -140,7 +140,14 @@ func TestFirewallVerdicts(t *testing.T) {
 		{"IMDS answers (EC2 without the table)", v2, []netprobe.Result{r(netprobe.IMDS, netprobe.Connected)}, 0, "", FirewallExposed},
 		{"the router answers", v2, []netprobe.Result{r(netprobe.LAN, netprobe.Connected)}, 0, "active", FirewallExposed},
 		{"the canary got a connection", v2, all(netprobe.Refused), 1, "active", FirewallExposed},
-		{"nothing turned it away", v2, []netprobe.Result{r(netprobe.IMDS, netprobe.Timeout)}, 0, "active", FirewallUnverified},
+		{"nothing turned it away (IMDS)", v2, []netprobe.Result{r(netprobe.IMDS, netprobe.Timeout)}, 0, "active", FirewallUnverified},
+		{"nothing turned it away (LAN)", v2, []netprobe.Result{r(netprobe.LAN, netprobe.Timeout)}, 0, "active", FirewallUnverified},
+		{"nothing turned it away (tailnet)", v2, []netprobe.Result{r(netprobe.Tailnet, netprobe.Timeout)}, 0, "active", FirewallUnverified},
+		// This server's addresses all lead to the canary: what doesn't get
+		// there was stopped on the way, turned away or not.
+		{"this server: dropped on the way", v2, []netprobe.Result{r(netprobe.Server, netprobe.Timeout)}, 0, "active", FirewallOK},
+		{"this server: timed out, but the canary got it", v2, []netprobe.Result{r(netprobe.Server, netprobe.Timeout)}, 1, "active", FirewallExposed},
+		{"an attempt that couldn't be made", v2, []netprobe.Result{r(netprobe.Server, netprobe.Failed)}, 0, "active", FirewallUnverified},
 		{"DNS open everywhere (old rules)", v2, []netprobe.Result{r(netprobe.DNS, netprobe.Timeout)}, 0, "active", FirewallUnverified},
 		{"unit missing", v2, all(netprobe.Refused), 0, "not-found", FirewallUnverified},
 		{"unit stopped", v2, all(netprobe.Refused), 0, "inactive", FirewallUnverified},
@@ -155,6 +162,42 @@ func TestFirewallVerdicts(t *testing.T) {
 		if c.want != FirewallOK && len(rep.Problems) == 0 {
 			t.Errorf("%s: no reason given", c.name)
 		}
+	}
+}
+
+// A server on Wi-Fi whose only IPv6 address is the tailnet's: the IPv4
+// attempts are turned away at once, the one to its own IPv6 address isn't
+// (in time), and nothing reached the canary. Collie reported that as
+// unverified until v0.7.1.
+func TestServerAttemptThatNeverArrives(t *testing.T) {
+	v2 := FirewallConfig{Version: 2, DNS: []string{"10.0.0.1"}}
+	var results []netprobe.Result
+	for _, x := range []netprobe.Target{
+		{Kind: netprobe.IMDS, Addr: "169.254.169.254:80"},
+		{Kind: netprobe.LAN, Addr: "10.0.0.1:80"},
+		{Kind: netprobe.Server, Addr: "10.0.1.114:40071"},
+		{Kind: netprobe.Server, Addr: "100.108.90.43:40071"},
+		{Kind: netprobe.Server, Addr: "[fd7a:115c:a1e0::1d2c:5a2b]:40071"},
+		{Kind: netprobe.Tailnet, Addr: "100.100.100.100:80"},
+		{Kind: netprobe.DNS, Addr: "10.255.255.254:53"},
+	} {
+		o := netprobe.Refused
+		if x.Kind == netprobe.Server && strings.HasPrefix(x.Addr, "[") {
+			o = netprobe.Timeout
+		}
+		results = append(results, netprobe.Result{Target: x, Outcome: o})
+	}
+	if rep := classify(v2, results, 0, "active"); rep.State != FirewallOK || len(rep.Problems) != 0 {
+		t.Errorf("never got to the canary: %+v", rep)
+	}
+	rep := classify(v2, results, 1, "active")
+	if rep.State != FirewallExposed || !slices.Contains(rep.Problems, "agents can reach this server itself") {
+		t.Errorf("got to the canary: %+v", rep)
+	}
+	// The metadata service has no canary: a timeout there stays unverified.
+	results[0].Outcome = netprobe.Timeout
+	if rep := classify(v2, results, 0, "active"); rep.State != FirewallUnverified {
+		t.Errorf("metadata not turned away: %+v", rep)
 	}
 }
 

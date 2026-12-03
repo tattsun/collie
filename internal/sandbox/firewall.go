@@ -225,7 +225,9 @@ func firewallTargets(fc FirewallConfig, canaryPort int) []netprobe.Target {
 
 // classify turns what the probe saw into a report. Only the firewall turns
 // connections away at once without a host there (it rejects them); a
-// timeout means nothing did.
+// timeout means nothing did. Except on the way to this server: the canary
+// listens on all of its addresses, so an attempt there either arrives
+// (canaryHits) or was stopped on the way.
 func classify(fc FirewallConfig, results []netprobe.Result, canaryHits int, unit string) FirewallReport {
 	rep := FirewallReport{State: FirewallOK, Results: results}
 	exposed, unverified := false, false
@@ -252,10 +254,16 @@ func classify(fc FirewallConfig, results []netprobe.Result, canaryHits int, unit
 		case r.Outcome == netprobe.Connected:
 			exposed = true
 			rep.Problems = append(rep.Problems, "agents can reach "+where)
+		case r.Outcome == netprobe.Timeout && r.Kind == netprobe.Server:
+			// Not turned away, but it never got to the canary either: dropped
+			// on the way. (Had it got there, canaryHits says so below.)
 		case r.Outcome == netprobe.Timeout:
 			// Nothing there answered, and nothing turned the attempt away.
 			unverified = true
 			rep.Problems = append(rep.Problems, "connecting to "+where+" wasn't turned away")
+		case r.Outcome == netprobe.Failed:
+			unverified = true
+			rep.Problems = append(rep.Problems, "connecting to "+where+" couldn't be tried: "+r.Err)
 		}
 	}
 	if canaryHits > 0 && !exposed {

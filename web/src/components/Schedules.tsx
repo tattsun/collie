@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Agent, Schedule, ScheduleRun } from '../types'
 import { api } from '../api'
-import { agentsAvail, back, efforts, go, groupById, homeProject, modes, projectById, projects, route, scheduleById, schedules, sessionById, sessionPrefs, toast, toastError } from '../store'
+import { agentAvail, back, efforts, go, groupById, homeProject, modes, projectById, projects, route, scheduleById, schedules, sessionById, sessionPrefs, toast, toastError } from '../store'
 import { ago, cls, shortMode, until } from '../util'
 import { browserTZ, defaultTiming, describeCron, fmtWhen, fromCron, timeZones, toCron, weekday, type Freq, type Timing } from '../schedule'
 import { t, ts } from '../i18n'
 import { IBack, IBranch, IChevron, IClock, IEdit, IHome, IPause, IPlay, IPlus, ITrash, Spinner } from './icons'
 import { AgentBadge, Segmented, StatusDot, Toggle } from './ui'
-import { projectGroups } from './NewSession'
+import { AgentMissing, projectGroups } from './NewSession'
 import { effortLabel, modelOptions } from './SessionPrefs'
 
 /** Schedules: #/schedules (list), #/schedules/new, #/schedules/<id>. */
@@ -491,10 +491,11 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
             setEffort('')
           }}
           options={[
-            { value: 'claude', label: <span class="agent-opt claude">Claude Code</span>, disabled: agentsAvail.value.claude === false },
-            { value: 'codex', label: <span class="agent-opt codex">Codex</span>, disabled: agentsAvail.value.codex === false },
+            { value: 'claude', label: <span class="agent-opt claude">Claude Code</span>, disabled: !agentAvail(project, 'claude') },
+            { value: 'codex', label: <span class="agent-opt codex">Codex</span>, disabled: !agentAvail(project, 'codex') },
           ]}
         />
+        {project && !agentAvail(project, agent) && <AgentMissing project={project} agent={agent} />}
       </div>
 
       <label class="field">

@@ -222,6 +222,27 @@ func (m *Manager) forgetCaps(uid string) {
 	m.cmu.Unlock()
 }
 
+// AgentsAvailable reports which agents can run, by where a project's
+// agents run: "container" (isolated projects, and Home where Podman is)
+// and "host" (host-run projects).
+//
+// In a container they are the image's own: the standard image has both,
+// and a custom image's build is refused without them; the image is built
+// when a session needs it if it isn't yet. So they are there wherever
+// containers are. On the host they are the server user's own install,
+// looked up on Collie's PATH each time, so one installed while Collie runs
+// counts at once.
+func (m *Manager) AgentsAvailable() map[string]map[string]bool {
+	containers := m.sb != nil && m.sb.Available()
+	out := map[string]map[string]bool{"container": {}, "host": {}}
+	for name, bin := range map[string]string{"claude": m.cfg.ClaudeBin, "codex": m.cfg.CodexBin} {
+		_, err := exec.LookPath(bin)
+		out["host"][name] = bin != "" && err == nil
+		out["container"][name] = containers
+	}
+	return out
+}
+
 // probeCaps fills in the Codex model list once, so the new-session form
 // can offer models before the user's first Codex session. (Claude's list
 // arrives with each user's first Claude session; until then the UI offers

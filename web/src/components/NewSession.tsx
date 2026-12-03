@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
-import { agentsAvail, back, go, groupById, homeProject, modes, needsClaudeAccount, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
+import { agentAvail, back, go, groupById, homeProject, modes, needsClaudeAccount, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
 import { cls, home, isTouch, riskyMode, shortMode } from '../util'
 import { IBack, IBranch, IChevron, IClip, IFolder, IHome, IPlus, ISend, Spinner } from './icons'
 import { Segmented, Toggle } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { ModelEffortFields, effortLabel, modelOptions, patchSessionPrefs } from './SessionPrefs'
-import { t, ts } from '../i18n'
+import { lang, t, ts } from '../i18n'
 import { ClaudeAccountNeeded } from './Checklist'
 
 const pref = (k: string, d = '') => localStorage.getItem('collie.new.' + k) ?? d
@@ -31,6 +31,28 @@ export const examplePrompts = (homeChat: boolean) =>
   homeChat
     ? [t('What is everyone working on right now?'), t('Archive the sessions that are finished'), t('Tell me when the sessions I started finish')]
     : [t('Show me a screenshot of the screen'), t('Start the app so I can open it in Preview'), t('Turn the changes into a pull request'), t('Explain what this project does')]
+
+/** Where installing the agents for host-run projects is explained. */
+export const hostRunDocs = () =>
+  lang.value === 'ja'
+    ? 'https://github.com/tattsun/collie/blob/main/docs/setup.ja.md#ホスト実行のプロジェクト任意'
+    : 'https://github.com/tattsun/collie/blob/main/docs/setup.md#host-run-projects-optional'
+
+/** Why the agent can't run in the project: containers have their own
+ *  agents but need Podman; host-run projects use the server's install. */
+export function AgentMissing({ project, agent }: { project: Project; agent: Agent }) {
+  if (project.runtime === 'container') return <span class="field-h err">{t('Needs podman on the server.')}</span>
+  return (
+    <span class="field-h err">
+      <span>
+        {t("`{agent}` was not found on the server's PATH.", { agent })}{' '}
+        <a href={hostRunDocs()} target="_blank" rel="noopener">
+          {t('How to install it for host-run projects')}
+        </a>
+      </span>
+    </span>
+  )
+}
 
 export function NewSession() {
   const r = route.value
@@ -101,7 +123,7 @@ export function NewSession() {
   ]
     .filter(Boolean)
     .join(' · ')
-  const canStart = !!project && !project.status && (prompt.trim() || atts.length) && !uploading && !busy && agentsAvail.value[agent] !== false && !noAccount
+  const canStart = !!project && !project.status && (prompt.trim() || atts.length) && !uploading && !busy && agentAvail(project, agent) && !noAccount
 
   const start = async () => {
     if (!canStart) return
@@ -273,11 +295,11 @@ export function NewSession() {
                 value={agent}
                 onChange={setAgent}
                 options={[
-                  { value: 'claude', label: <span class="agent-opt claude">Claude Code</span>, disabled: agentsAvail.value.claude === false },
-                  { value: 'codex', label: <span class="agent-opt codex">Codex</span>, disabled: agentsAvail.value.codex === false },
+                  { value: 'claude', label: <span class="agent-opt claude">Claude Code</span>, disabled: !agentAvail(project, 'claude') },
+                  { value: 'codex', label: <span class="agent-opt codex">Codex</span>, disabled: !agentAvail(project, 'codex') },
                 ]}
               />
-              {agentsAvail.value[agent] === false && <span class="field-h err">{t("`{agent}` was not found on the server's PATH.", { agent })}</span>}
+              {!agentAvail(project, agent) && <AgentMissing project={project!} agent={agent} />}
             </div>
 
             <label class="field">

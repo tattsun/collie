@@ -13,7 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tattsun/collie/internal/audit"
+	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/store"
 )
 
 // archiveAll archives the fixture's sessions with these names.
@@ -49,7 +52,7 @@ func TestRemoveArchivedWorktrees(t *testing.T) {
 	m.st.PutSession(model.Session{ID: "bob1", ProjectID: "pt", Owner: "bob", Shared: true, Archived: true, Worktree: true,
 		Cwd: filepath.Join(m.st.WorktreesDir(), "pt", "x"), Branch: "collie/x"})
 
-	list, err := m.ArchivedWorktreesOf(alice, "", "")
+	list, err := m.ArchivedWorktreesOf(alice, WorktreesQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +129,7 @@ func TestRemoveArchivedWorktrees(t *testing.T) {
 	}
 
 	// No longer listed; what needs the files says why.
-	list, _ = m.ArchivedWorktreesOf(alice, "", "")
+	list, _ = m.ArchivedWorktreesOf(alice, WorktreesQuery{})
 	for _, w := range list.Worktrees {
 		if w.ID == s["merged"].ID || w.ID == s["unpushed"].ID {
 			t.Errorf("still listed: %+v", w)
@@ -405,18 +408,48 @@ func TestRestoreWorktree(t *testing.T) {
 	}
 }
 
-// A host-run agent whose worktree folder is missing (and not removed by
-// Collie) doesn't start in Collie's own folder.
+// A Collie worktree whose folder is gone though its session doesn't say
+// it was removed (Collie stopped right after moving it aside) is made
+// again before the agent starts. A host-run agent whose folder is missing
+// otherwise (a worktree an older Collie made elsewhere) doesn't start in
+// Collie's own folder.
 func TestAgentDoesntStartWithoutItsFolder(t *testing.T) {
-	m, s := tidyFixture(t, nil, "work")
+	m, s := tidyFixture(t, nil, "work", "old")
 	m.SetAccess(allAdmins{fakeAccess{}})
 	m.toolLn = map[string]net.Listener{}
 	bin, log := agentLog(t, "claude", "work.txt")
 	m.cfg.ClaudeBin = bin
-	if err := os.RemoveAll(s["work"].Cwd); err != nil {
+	id := s["work"].ID
+	p, _ := m.st.Project("p")
+	gitIn(t, p.Path, "update-ref", gitutil.KeepRef(id), s["work"].Branch)
+	if err := os.Rename(s["work"].Cwd, filepath.Join(filepath.Dir(s["work"].Cwd), gitutil.TrashPrefix+"x")); err != nil {
 		t.Fatal(err)
 	}
-	r, err := m.runtime(s["work"].ID)
+	r, err := m.runtime(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = r.startDriver(false)
+	if run := firstRun(t, log); !slices.Contains(run, "file=yes") {
+		t.Errorf("the agent ran without its worktree: %q", run)
+	}
+	if n := notices(t, m, id); !strings.Contains(n, "Made the worktree again") {
+		t.Errorf("notices: %s", n)
+	}
+	if refThere(p.Path, gitutil.KeepRef(id)) {
+		t.Error("the keep ref is still there")
+	}
+
+	// An older Collie's worktree, outside Collie's folder.
+	old := s["old"]
+	elsewhere := filepath.Join(t.TempDir(), "old")
+	gitIn(t, p.Path, "worktree", "move", old.Cwd, elsewhere)
+	if err := os.RemoveAll(elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	m.st.UpdateSession(old.ID, func(x *model.Session) { x.Cwd = elsewhere })
+	_ = os.Remove(log)
+	r, err = m.runtime(old.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,5 +458,287 @@ func TestAgentDoesntStartWithoutItsFolder(t *testing.T) {
 	}
 	if _, err := os.Stat(log); err == nil {
 		t.Error("the agent ran")
+	}
+}
+
+func refThere(repo, ref string) bool {
+	return exec.Command("git", "-C", repo, "rev-parse", "--verify", "-q", ref).Run() == nil
+}
+
+// trashLeft lists what removals left beside the worktrees, once
+// background deletes are done.
+func trashLeft(t *testing.T, dir string) []string {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		ents, _ := os.ReadDir(dir)
+		var left []string
+		for _, e := range ents {
+			if strings.HasPrefix(e.Name(), ".collie-") {
+				left = append(left, e.Name())
+			}
+		}
+		if len(left) == 0 || time.Now().After(deadline) {
+			return left
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// What only the worktree holds keeps it: commits off its branch (a
+// detached HEAD), a rebase stopped midway, a lock. Nothing is moved or
+// deleted, and the list says why beforehand.
+func TestRemoveWorktreeKeepsWhatOnlyItHas(t *testing.T) {
+	m, s := tidyFixture(t, nil, "detached", "rebase", "locked", "plain")
+	alice := Actor{ID: "alice", Name: "alice", Admin: true}
+	p, _ := m.st.Project("p")
+	gitIn(t, s["detached"].Cwd, "checkout", "-q", "--detach")
+	_ = os.WriteFile(filepath.Join(s["detached"].Cwd, "off.txt"), []byte("off the branch"), 0o644)
+	gitIn(t, s["detached"].Cwd, "add", ".")
+	gitIn(t, s["detached"].Cwd, "commit", "-q", "-m", "off the branch")
+	gitIn(t, s["rebase"].Cwd, "-c", "sequence.editor=sed -i '1i break'", "rebase", "-q", "-i", "main")
+	gitIn(t, p.Path, "worktree", "lock", "--reason", "on a USB disk", s["locked"].Cwd)
+	archiveAll(t, m, s, "detached", "rebase", "locked", "plain")
+	want := map[string]string{"detached": gitutil.BlockDetached, "rebase": gitutil.BlockRebase, "locked": gitutil.BlockLocked}
+
+	list, err := m.ArchivedWorktreesOf(alice, WorktreesQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range list.Worktrees {
+		x, _ := m.st.Session(w.ID)
+		switch b := want[x.Title]; {
+		case b == "" && w.State != WTRemovable:
+			t.Errorf("%s: %+v", x.Title, w)
+		case b != "" && (w.State != WTBlocked || w.Blocked != b):
+			t.Errorf("%s: %+v, want blocked %s", x.Title, w, b)
+		}
+		if x.Title == "locked" && w.Detail != "on a USB disk" {
+			t.Errorf("locked: detail %q", w.Detail)
+		}
+	}
+
+	var ids []string
+	for n := range want {
+		ids = append(ids, s[n].ID)
+	}
+	res, err := m.RemoveWorktrees(alice, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range res {
+		x, _ := m.st.Session(r.ID)
+		if r.Removed || r.Blocked != want[x.Title] || r.Error == "" {
+			t.Errorf("%s: %+v", x.Title, r)
+		}
+		if x.WorktreeRemoved {
+			t.Errorf("%s: marked removed", x.Title)
+		}
+		if _, err := os.Stat(filepath.Join(x.Cwd, ".git")); err != nil {
+			t.Errorf("%s: the worktree: %v", x.Title, err)
+		}
+		if refThere(p.Path, gitutil.KeepRef(x.ID)) {
+			t.Errorf("%s: a keep ref was made", x.Title)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(s["detached"].Cwd, "off.txt")); err != nil {
+		t.Errorf("detached: the commit's file: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(s["locked"].Cwd, "locked.txt")); err != nil {
+		t.Errorf("locked: its files: %v", err)
+	}
+	if out := gitOut(t, s["rebase"].Cwd, "status"); !strings.Contains(out, "rebase") {
+		t.Errorf("rebase: no longer in progress:\n%s", out)
+	}
+	if left := trashLeft(t, filepath.Dir(s["plain"].Cwd)); len(left) > 0 {
+		t.Errorf("moved aside: %v", left)
+	}
+}
+
+// Removing moves the folder aside, keeps its tip under a ref until it is
+// made again, deletes the folder in the background and says what it had
+// in the audit log. Deleting the session drops the ref.
+func TestRemoveWorktreeMovesAsideAndKeepsItsTip(t *testing.T) {
+	m, s := tidyFixture(t, nil, "a", "b", "c")
+	withAudit(t, m)
+	alice := Actor{ID: "alice", Name: "alice", Admin: true}
+	p, _ := m.st.Project("p")
+	archiveAll(t, m, s, "a", "b", "c")
+	res, err := m.RemoveWorktrees(alice, []string{s["a"].ID, s["b"].ID, s["c"].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range res {
+		if !r.Removed {
+			t.Fatalf("%+v", r)
+		}
+	}
+	if left := trashLeft(t, filepath.Dir(s["a"].Cwd)); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
+	}
+	tip := strings.TrimSpace(gitOut(t, p.Path, "rev-parse", s["a"].Branch))
+	for _, n := range []string{"a", "b", "c"} {
+		if got := strings.TrimSpace(gitOut(t, p.Path, "rev-parse", gitutil.KeepRef(s[n].ID))); got != strings.TrimSpace(gitOut(t, p.Path, "rev-parse", s[n].Branch)) {
+			t.Errorf("%s: keep ref at %s", n, got)
+		}
+	}
+	got, _ := m.Audit.Query(audit.Filter{Actions: []string{audit.SessionWorktreeRemove}})
+	found := false
+	for _, e := range got {
+		if e.Target == "session:"+s["a"].ID {
+			found = true
+			if e.Detail["tip"] != tip || e.Detail["branch"] != s["a"].Branch || e.Detail["unpushed"] != float64(1) {
+				t.Errorf("audit: %+v", e.Detail)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no audit entry: %+v", got)
+	}
+
+	if _, err := m.RestoreWorktree(alice, s["a"].ID); err != nil {
+		t.Fatal(err)
+	}
+	if refThere(p.Path, gitutil.KeepRef(s["a"].ID)) {
+		t.Error("a: the keep ref stayed once made again")
+	}
+	if err := m.DeleteSession(alice, s["b"].ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DeleteSession(alice, s["c"].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"b", "c"} {
+		if refThere(p.Path, gitutil.KeepRef(s[n].ID)) {
+			t.Errorf("%s: the keep ref outlived the session", n)
+		}
+	}
+	if !hasBranch(p.Path, s["c"].Branch) {
+		t.Error("c: its branch went though its worktree was to be kept")
+	}
+}
+
+// Folders a removal or a making again left when Collie stopped midway
+// are deleted when it starts.
+func TestLeftoverWorktreesGoAtStart(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(st.WorktreesDir(), "p")
+	for _, n := range []string{gitutil.TrashPrefix + "abc-1234", gitutil.NewPrefix + "def-5678", "abc"} {
+		if err := os.MkdirAll(filepath.Join(dir, n, "node_modules"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := NewManager(Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex", ProjectRoot: t.TempDir()}, st, NewHub(), nil)
+	closeAtEnd(t, m)
+	if left := trashLeft(t, dir); len(left) > 0 {
+		t.Errorf("left: %v", left)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "abc")); err != nil {
+		t.Errorf("a worktree went: %v", err)
+	}
+}
+
+// A worktree isn't removed while a terminal is open in it, while one opens
+// (HoldWorktree), while a message gets to its agent, or when a message
+// came as its idle agent was stopped for it. Deleting the session waits
+// too.
+func TestRemoveWorktreeTakesTurns(t *testing.T) {
+	m, s := tidyFixture(t, nil, "term", "msg", "idle", "del")
+	m.SetAccess(allAdmins{fakeAccess{}})
+	m.toolLn = map[string]net.Listener{}
+	alice := Actor{ID: "alice", Name: "alice", Admin: true}
+	archiveAll(t, m, s, "term", "msg", "idle", "del")
+	m.TermOpenIn = func(sid string) bool { return sid == s["term"].ID }
+	remove := func(n string) RemovedWorktree {
+		t.Helper()
+		res, err := m.RemoveWorktrees(alice, []string{s[n].ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res[0]
+	}
+	if r := remove("term"); r.Removed || !strings.Contains(r.Error, "terminal is open") {
+		t.Errorf("term: %+v", r)
+	}
+
+	// Removal waits while a terminal opens.
+	done, err := m.HoldWorktree(s["idle"].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed := make(chan RemovedWorktree, 1)
+	go func() {
+		res, _ := m.RemoveWorktrees(alice, []string{s["idle"].ID})
+		removed <- res[0]
+	}()
+	select {
+	case r := <-removed:
+		t.Fatalf("removed while held: %+v", r)
+	case <-time.After(100 * time.Millisecond):
+	}
+	done()
+	if r := <-removed; !r.Removed {
+		t.Errorf("after: %+v", r)
+	}
+	if _, err := m.HoldWorktree(s["idle"].ID); !errors.Is(err, ErrWorktreeRemoved) {
+		t.Errorf("a terminal in a removed worktree: %v", err)
+	}
+
+	// A message that came as the idle agent stopped: it needs the folder.
+	d := attach(t, m, s["msg"].ID)
+	d.onClose = func() {
+		m.st.UpdateSession(s["msg"].ID, func(x *model.Session) { x.Archived = false })
+	}
+	if r := remove("msg"); r.Removed || r.Error == "" {
+		t.Errorf("msg: %+v", r)
+	}
+	if _, err := os.Stat(s["msg"].Cwd); err != nil {
+		t.Errorf("msg: %v", err)
+	}
+
+	// A message waits while the worktree is held, then gets its agent
+	// started in it.
+	bin, log := agentLog(t, "claude", "msg.txt")
+	m.cfg.ClaudeBin = bin
+	r, _ := m.runtime(s["msg"].ID)
+	r.mu.Lock()
+	r.drv = nil
+	r.mu.Unlock()
+	done, err = m.HoldWorktree(s["msg"].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Send(alice, s["msg"].ID, "go on", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if _, err := os.Stat(log); err == nil {
+		t.Error("the agent started while the worktree was held")
+	}
+	done()
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		if _, err := os.Stat(log); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the agent never ran")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// Deleting waits too.
+	done, _ = m.HoldWorktree(s["del"].ID)
+	deleted := make(chan error, 1)
+	go func() { deleted <- m.DeleteSession(alice, s["del"].ID, true) }()
+	select {
+	case err := <-deleted:
+		t.Fatalf("deleted while held: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	done()
+	if err := <-deleted; err != nil {
+		t.Error(err)
 	}
 }

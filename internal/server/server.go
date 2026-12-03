@@ -138,6 +138,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		m.ApplyPending() // a closed terminal may have been all that was at work
 	}
 	m.TermsInUse = terms.InUse
+	m.TermOpenIn = terms.OpenFor
 	m.CloseTerms = func(projectID, userID string) {
 		for _, t := range terms.List() {
 			if t.Project == projectID && t.User == userID {

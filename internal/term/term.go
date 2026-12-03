@@ -87,6 +87,19 @@ func (m *Manager) Get(id string) (*Term, bool) {
 	return t, ok
 }
 
+// OpenFor reports whether a terminal opened for owner (a session's or a
+// project's id) is open.
+func (m *Manager) OpenFor(owner string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.terms {
+		if t.Owner == owner {
+			return true
+		}
+	}
+	return false
+}
+
 // InUse reports whether the user has a terminal open in the project.
 func (m *Manager) InUse(projectID, userID string) bool {
 	m.mu.Lock()

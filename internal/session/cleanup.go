@@ -34,6 +34,10 @@ var errWorktreeDirty = errors.New("its worktree has uncommitted changes")
 // retireSession deletes a session for a clean-up (see above), unless that
 // could lose work; it says why it kept it.
 func (m *Manager) retireSession(sid string) error {
+	// Not while its worktree is removed or made again, or a message
+	// gets to its agent.
+	unlock := m.wtLock(sid)
+	defer unlock()
 	s, ok := m.st.Session(sid)
 	if !ok {
 		return nil
@@ -47,7 +51,7 @@ func (m *Manager) retireSession(sid string) error {
 	if s.Worktree {
 		p, ok := m.st.Project(s.ProjectID)
 		if ok {
-			res, err := m.git(p, s.Owner, false).RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{KeepWork: true, Branch: s.Branch})
+			res, err := m.git(p, s.Owner, false).RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{KeepWork: true, Branch: s.Branch, DropRef: gitutil.KeepRef(s.ID)})
 			switch {
 			case err != nil:
 				return fmt.Errorf("its worktree couldn't be checked: %w", err)
@@ -56,7 +60,7 @@ func (m *Manager) retireSession(sid string) error {
 			}
 		}
 	}
-	return m.deleteSession(sid, false)
+	return m.deleteSessionLocked(sid, false)
 }
 
 // loadedRuntime is the session's runtime if one exists (without making

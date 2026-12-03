@@ -118,16 +118,16 @@ const ja: Record<string, string> = {
   'Couldn’t fetch {name} from its remote, so merges since the last fetch aren’t seen.':
     '{name} をリモートから fetch できなかったため、前回の fetch 以降のマージは反映されていません。',
   'Also remove their worktrees': 'worktree も削除する',
-  'Only those with nothing uncommitted. Files git ignores (dependencies, build output, .env files) go with them. Branches and conversations stay; a message to a session makes its worktree again.':
-    'コミットしていない変更がないものだけです。git が無視するファイル（依存パッケージ、ビルド結果、.env ファイル）も一緒に消えます。ブランチと会話は残り、セッションにメッセージを送ると worktree を作り直します。',
+  'Next you see what each takes and the files git ignores that go with it (dependencies, build output, .env files), then remove them. Only those with nothing uncommitted. Branches and conversations stay; a message to a session makes its worktree again.':
+    '次の画面で、それぞれの容量と一緒に消える git が無視するファイル（依存パッケージ、ビルド結果、.env ファイル）を確認してから削除します。コミットしていない変更がないものだけです。ブランチと会話は残り、セッションにメッセージを送ると worktree を作り直します。',
 
   // ---- Remove worktrees (archived sessions', to free disk)
   'Remove worktrees…': 'worktree を削除…',
   'Remove worktree…': 'worktree を削除…',
   'Remove worktrees': 'worktree を削除',
   'Recreate worktree': 'worktree を作り直す',
-  'Removes the worktree folders of archived sessions to free disk. Their branches and conversations stay, and a message to the session makes its worktree again from its branch. A worktree with uncommitted changes is kept.':
-    'アーカイブしたセッションの worktree のフォルダを削除して、ディスクを空けます。ブランチと会話は残り、セッションにメッセージを送るとブランチから worktree を作り直します。コミットしていない変更がある worktree は残します。',
+  'Removes the worktree folders of archived sessions to free disk. Their branches and conversations stay, and a message to the session makes its worktree again from its branch. A worktree is kept if something in it would be lost: uncommitted changes, commits off its branch, a rebase or merge in progress, submodules or a lock.':
+    'アーカイブしたセッションの worktree のフォルダを削除して、ディスクを空けます。ブランチと会話は残り、セッションにメッセージを送るとブランチから worktree を作り直します。コミットしていない変更、ブランチ外のコミット、途中の rebase や merge、サブモジュール、ロックのいずれかがある worktree は、失われるものがあるため残します。',
   'Checking the worktrees…': 'worktree を確認しています…',
   'No archived sessions with a worktree.': 'worktree が残っているアーカイブ済みのセッションはありません。',
   'Nothing uncommitted': 'コミットしていない変更なし',
@@ -135,12 +135,27 @@ const ja: Record<string, string> = {
   'Nothing uncommitted · {n} commits not pushed yet': 'コミットしていない変更なし · push していないコミット {n} 件',
   '1 file with uncommitted changes: kept': 'コミットしていない変更が 1 ファイル: 残します',
   '{n} files with uncommitted changes: kept': 'コミットしていない変更が {n} ファイル: 残します',
-  'Not checked: checked again when removed': '未確認: 削除するときに確認します',
+  'Not checked yet': '未確認',
+  'Check 1 worktree first': '先に worktree 1 件を確認',
+  'Check {n} worktrees first': '先に worktree {n} 件を確認',
+  'Not on its branch (detached HEAD), so commits made there would be lost: kept': 'ブランチ上にない（detached HEAD）ため、そこでのコミットが失われます: 残します',
+  'On another branch, {branch}, not its own: kept': '自分のブランチではなく {branch} にいます: 残します',
+  'A rebase is in progress: kept': 'rebase の途中です: 残します',
+  'A merge is in progress: kept': 'merge の途中です: 残します',
+  'A cherry-pick is in progress: kept': 'cherry-pick の途中です: 残します',
+  'A revert is in progress: kept': 'revert の途中です: 残します',
+  'A bisect is in progress: kept': 'bisect の途中です: 残します',
+  'Has submodules, whose repositories would go with it: kept': 'サブモジュールがあり、そのリポジトリも一緒に消えます: 残します',
+  'Locked with git worktree lock ({reason}): kept': 'git worktree lock でロックされています（{reason}）: 残します',
+  'Locked with git worktree lock: kept': 'git worktree lock でロックされています: 残します',
+  'Git keeps something in it that only the worktree has: kept': 'git がこの worktree にだけあるものを持っています: 残します',
+  'Kept a worktree': 'worktree を残しました',
+  'Kept {n} worktrees': 'worktree を {n} 件残しました',
   'Made by an older Collie outside its worktree folder: left alone': '古い Collie が worktree 用のフォルダの外に作ったもの: 触りません',
   'Ignored by git, removed too: {list}': 'git が無視していて一緒に消えるもの: {list}',
   'Ignored by git, removed too: {list} and {n} more': 'git が無視していて一緒に消えるもの: {list} ほか {n} 件',
-  'Your container for {name} isn’t running, so its worktrees weren’t checked. Removing them starts it, and each is checked again first: one with uncommitted changes is kept.':
-    '{name} のあなたのコンテナが動いていないため、その worktree は確認していません。削除するときはコンテナを起動し、先にそれぞれを確認します。コミットしていない変更があるものは残します。',
+  'Your container for {name} isn’t running, so its worktrees weren’t checked. Checking them starts it.':
+    '{name} のあなたのコンテナが動いていないため、その worktree は確認していません。確認するとコンテナを起動します。',
   'Couldn’t check the worktrees in {name}: {error}': '{name} の worktree を確認できませんでした: {error}',
   'Commits not pushed yet stay only on their branches, on this server.': 'push していないコミットは、このサーバーのそれぞれのブランチにだけ残ります。',
   'Files git ignores (dependencies, build output, .env files) go with the folder and are not made again with the worktree.':

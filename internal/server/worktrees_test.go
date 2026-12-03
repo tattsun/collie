@@ -36,16 +36,16 @@ func TestRemoveWorktreeEndpoints(t *testing.T) {
 	repo := t.TempDir()
 	gitRun(t, repo, "init", "-q", "-b", "main")
 	gitRun(t, repo, "commit", "-q", "--allow-empty", "-m", "init")
-	wt := filepath.Join(st.WorktreesDir(), "p1", "s1")
+	wt := filepath.Join(st.WorktreesDir(), "p1", "5e55105e55105e51")
 	if err := os.MkdirAll(filepath.Dir(wt), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	gitRun(t, repo, "worktree", "add", "-q", "-b", "collie/s1", wt)
 	st.PutProject(model.Project{ID: "p1", Name: "web", Path: repo, OwnerUser: s.owner, Runtime: "host", Git: true})
-	st.PutSession(model.Session{ID: "s1", ProjectID: "p1", Owner: s.owner, Cwd: wt, Worktree: true, Branch: "collie/s1",
+	st.PutSession(model.Session{ID: "5e55105e55105e51", ProjectID: "p1", Owner: s.owner, Cwd: wt, Worktree: true, Branch: "collie/s1",
 		Archived: true, Agent: "claude", Status: model.StatusStopped})
 
-	w := s.do("POST", "/api/terms", `{"sessionId":"s1","cols":80,"rows":24}`, as)
+	w := s.do("POST", "/api/terms", `{"sessionId":"5e55105e55105e51","cols":80,"rows":24}`, as)
 	if w.Code != 200 {
 		t.Fatalf("open a terminal: %d %s", w.Code, w.Body.String())
 	}
@@ -55,7 +55,7 @@ func TestRemoveWorktreeEndpoints(t *testing.T) {
 
 	remove := func() []map[string]any {
 		t.Helper()
-		w := s.do("POST", "/api/sessions/remove-worktrees", `{"ids":["s1"]}`, as)
+		w := s.do("POST", "/api/sessions/remove-worktrees", `{"ids":["5e55105e55105e51"]}`, as)
 		if w.Code != 200 {
 			t.Fatalf("remove: %d %s", w.Code, w.Body.String())
 		}
@@ -83,7 +83,7 @@ func TestRemoveWorktreeEndpoints(t *testing.T) {
 		t.Fatalf("still there: %v", err)
 	}
 
-	if w := s.do("POST", "/api/terms", `{"sessionId":"s1","cols":80,"rows":24}`, as); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "removed to free disk") {
+	if w := s.do("POST", "/api/terms", `{"sessionId":"5e55105e55105e51","cols":80,"rows":24}`, as); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "removed to free disk") {
 		t.Fatalf("a terminal in a removed worktree: %d %s", w.Code, w.Body.String())
 	}
 	w = s.do("GET", "/api/sessions/archived-worktrees", "", as)
@@ -91,7 +91,7 @@ func TestRemoveWorktreeEndpoints(t *testing.T) {
 		t.Fatalf("list: %d %s", w.Code, w.Body.String())
 	}
 
-	w = s.do("POST", "/api/sessions/s1/worktree", "", as)
+	w = s.do("POST", "/api/sessions/5e55105e55105e51/worktree", "", as)
 	if w.Code != 200 || strings.Contains(w.Body.String(), "worktreeRemoved") {
 		t.Fatalf("recreate: %d %s", w.Code, w.Body.String())
 	}

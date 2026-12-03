@@ -130,6 +130,8 @@ export function ArchiveSessionsModal({ projectId, onClose }: { projectId?: strin
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [alsoRemove, setAlsoRemove] = useState(false)
+  // Archived sessions whose worktrees are to be removed next.
+  const [next, setNext] = useState<string[] | null>(null)
 
   useEffect(() => {
     let live = true
@@ -174,16 +176,18 @@ export function ArchiveSessionsModal({ projectId, onClose }: { projectId?: strin
   const archive = async () => {
     setBusy(true)
     const done = await archiveMany(chosen, true)
-    if (alsoRemove) {
-      const ids = done.filter((id) => {
-        const s = sessionById.value.get(id)
-        return s?.worktree && !s.worktreeRemoved
-      })
-      if (ids.length) await removeWorktrees(ids)
-    }
     setBusy(false)
-    if (done.length) onClose()
+    const ids = alsoRemove
+      ? done.filter((id) => {
+          const s = sessionById.value.get(id)
+          return s?.worktree && !s.worktreeRemoved
+        })
+      : []
+    // What goes with each worktree is shown before it is removed.
+    if (ids.length) setNext(ids)
+    else if (done.length) onClose()
   }
+  if (next) return <RemoveWorktreesModal ids={next} onClose={onClose} />
 
   const notes = (rep?.projects || []).flatMap((p) => {
     if (p.notRunning) return [t('Your container for {name} isn’t running, so its sessions weren’t checked. Collie doesn’t start it just for this.', { name: name(p.id) })]
@@ -230,7 +234,7 @@ export function ArchiveSessionsModal({ projectId, onClose }: { projectId?: strin
             {t('Also remove their worktrees')}
             <span class="dim">
               {' '}
-              {t('Only those with nothing uncommitted. Files git ignores (dependencies, build output, .env files) go with them. Branches and conversations stay; a message to a session makes its worktree again.')}
+              {t('Next you see what each takes and the files git ignores that go with it (dependencies, build output, .env files), then remove them. Only those with nothing uncommitted. Branches and conversations stay; a message to a session makes its worktree again.')}
             </span>
           </span>
         </label>
@@ -249,7 +253,7 @@ export function ArchiveSessionsModal({ projectId, onClose }: { projectId?: strin
 
 interface ArchivedWorktree {
   id: string
-  state: 'removable' | 'uncommitted' | 'working' | 'unchecked' | 'unknown' | 'elsewhere'
+  state: 'removable' | 'uncommitted' | 'working' | 'unchecked' | 'unknown' | 'elsewhere' | 'blocked'
   size: number
   partial?: boolean
   uncommitted?: number
@@ -257,8 +261,13 @@ interface ArchivedWorktree {
   unpushed?: number
   ignored?: string[]
   moreIgnored?: number
+  /** what else only the worktree has, so it is kept (state blocked) */
+  blocked?: Block
+  detail?: string
   error?: string
 }
+
+type Block = 'detached' | 'other-branch' | 'rebase' | 'merge' | 'cherry-pick' | 'revert' | 'bisect' | 'submodules' | 'locked'
 
 interface ArchivedWorktrees {
   worktrees: ArchivedWorktree[]
@@ -270,7 +279,34 @@ interface RemovedWorktree {
   removed: boolean
   uncommitted?: number
   unpushed?: number
+  blocked?: Block
+  detail?: string
   error?: string
+}
+
+/** Why a worktree is kept though nothing in it is uncommitted. */
+function blockText(b: Block, detail?: string): string {
+  switch (b) {
+    case 'detached':
+      return t('Not on its branch (detached HEAD), so commits made there would be lost: kept')
+    case 'other-branch':
+      return t('On another branch, {branch}, not its own: kept', { branch: detail || '' })
+    case 'rebase':
+      return t('A rebase is in progress: kept')
+    case 'merge':
+      return t('A merge is in progress: kept')
+    case 'cherry-pick':
+      return t('A cherry-pick is in progress: kept')
+    case 'revert':
+      return t('A revert is in progress: kept')
+    case 'bisect':
+      return t('A bisect is in progress: kept')
+    case 'submodules':
+      return t('Has submodules, whose repositories would go with it: kept')
+    case 'locked':
+      return detail ? t('Locked with git worktree lock ({reason}): kept', { reason: detail }) : t('Locked with git worktree lock: kept')
+  }
+  return t('Git keeps something in it that only the worktree has: kept')
 }
 
 /** Removes the worktrees of archived sessions of mine, and says what
@@ -291,9 +327,14 @@ export async function removeWorktrees(ids: string[], size?: number): Promise<str
     toast(size && removed.length === ids.length ? `${text} · ${t('{size} freed', { size: bytes(size) })}` : text, 'info')
   }
   const kept = res.filter((r) => !r.removed && (r.uncommitted || 0) > 0)
-  const failed = res.filter((r) => !r.removed && !r.uncommitted)
+  const blocked = res.filter((r) => !r.removed && !r.uncommitted && r.blocked)
+  const failed = res.filter((r) => !r.removed && !r.uncommitted && !r.blocked)
   if (kept.length) {
     toast(kept.length === 1 ? t('Kept a worktree with uncommitted changes') : t('Kept {n} worktrees with uncommitted changes', { n: kept.length }), 'info', { ms: 8000 })
+  }
+  if (blocked.length) {
+    const b = blocked[0]
+    toast(blocked.length === 1 ? t('Kept a worktree') : t('Kept {n} worktrees', { n: blocked.length }), 'info', { detail: blockText(b.blocked!, b.detail), ms: 8000 })
   }
   if (failed.length) {
     toast(failed.length === 1 ? t('Couldn’t remove a worktree') : t('Couldn’t remove {n} worktrees', { n: failed.length }), 'error', { detail: ts(failed[0].error || ''), ms: 8000 })
@@ -312,10 +353,12 @@ function wtReason(w: ArchivedWorktree): string {
         : t('Nothing uncommitted')
     case 'uncommitted':
       return w.uncommitted === 1 ? t('1 file with uncommitted changes: kept') : t('{n} files with uncommitted changes: kept', { n: w.uncommitted })
+    case 'blocked':
+      return blockText(w.blocked!, w.detail)
     case 'working':
       return t('Its agent is at work')
     case 'unchecked':
-      return t('Not checked: checked again when removed')
+      return t('Not checked yet')
     case 'elsewhere':
       return t('Made by an older Collie outside its worktree folder: left alone')
     default:
@@ -323,30 +366,40 @@ function wtReason(w: ArchivedWorktree): string {
   }
 }
 
-const removable = (w: ArchivedWorktree) => w.state !== 'uncommitted' && w.state !== 'working' && w.state !== 'elsewhere'
+const removable = (w: ArchivedWorktree) => w.state === 'removable' || w.state === 'unchecked' || w.state === 'unknown'
 
-/** Archived sessions of mine (one, or one project's) with their worktree
- *  still there: what each takes, to remove them and free the disk. */
-export function RemoveWorktreesModal({ sessionId, projectId, onClose }: { sessionId?: string; projectId?: string; onClose: () => void }) {
+/** Archived sessions of mine (one, some, or one project's) with their
+ *  worktree still there: what each takes and what goes with it, to remove
+ *  them and free the disk. */
+export function RemoveWorktreesModal({ sessionId, ids, projectId, onClose }: { sessionId?: string; ids?: string[]; projectId?: string; onClose: () => void }) {
   const [rep, setRep] = useState<ArchivedWorktrees | null>(null)
   const [failed, setFailed] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'' | 'check' | 'remove'>('')
+  const idList = ids?.join(',') || ''
 
   useEffect(() => {
     let live = true
-    const q = sessionId ? `?session=${encodeURIComponent(sessionId)}` : projectId ? `?project=${encodeURIComponent(projectId)}` : ''
+    const q = sessionId
+      ? `?session=${encodeURIComponent(sessionId)}`
+      : idList
+        ? `?ids=${encodeURIComponent(idList)}`
+        : projectId
+          ? `?project=${encodeURIComponent(projectId)}`
+          : ''
     api<ArchivedWorktrees>('GET', '/api/sessions/archived-worktrees' + q)
       .then((r) => {
         if (!live) return
         setRep(r)
-        setPicked(new Set(r.worktrees.filter((w) => w.state === 'removable').map((w) => w.id)))
+        // Those not checked yet are ticked too: they're checked before
+        // anything is removed.
+        setPicked(new Set(r.worktrees.filter((w) => w.state === 'removable' || w.state === 'unchecked').map((w) => w.id)))
       })
       .catch((e) => live && setFailed(ts(e instanceof Error ? e.message : String(e))))
     return () => {
       live = false
     }
-  }, [sessionId, projectId])
+  }, [sessionId, idList, projectId])
 
   const pmap = projectById.value
   const name = (pid: string) => pmap.get(pid)?.name || pid
@@ -361,7 +414,9 @@ export function RemoveWorktreesModal({ sessionId, projectId, onClose }: { sessio
   const chosen = rows.filter((r) => picked.has(r.s.id))
   const total = chosen.reduce((n, r) => n + r.w.size, 0)
   const unpushed = chosen.filter((r) => (r.w.unpushed || 0) > 0)
-  const ignored = chosen.some((r) => r.w.ignored?.length)
+  // Ticked but not checked: checked (their containers started) before the
+  // final Remove, so what goes with them is seen first.
+  const unchecked = chosen.filter((r) => r.w.state === 'unchecked')
   const toggle = (id: string) => () => {
     const next = new Set(picked)
     if (next.has(id)) next.delete(id)
@@ -370,18 +425,41 @@ export function RemoveWorktreesModal({ sessionId, projectId, onClose }: { sessio
   }
 
   const remove = async () => {
-    setBusy(true)
+    setBusy('remove')
     const done = await removeWorktrees(
       chosen.map((r) => r.s.id),
       total,
     )
-    setBusy(false)
+    setBusy('')
     if (done.length) onClose()
   }
 
+  // Checks the unchecked worktrees of the projects of those ticked,
+  // starting my containers for them.
+  const check = async () => {
+    if (!rep) return
+    const pids = new Set(unchecked.map((r) => r.s.projectId))
+    const which = rows.filter((r) => r.w.state === 'unchecked' && pids.has(r.s.projectId)).map((r) => r.s.id)
+    setBusy('check')
+    try {
+      const got = await api<ArchivedWorktrees>('GET', `/api/sessions/archived-worktrees?ids=${encodeURIComponent(which.join(','))}&check=1`)
+      const by = new Map(got.worktrees.map((w) => [w.id, w]))
+      const checked = new Set(got.projects.map((p) => p.id))
+      setRep({
+        worktrees: rep.worktrees.map((w) => by.get(w.id) || w),
+        projects: [...rep.projects.filter((p) => !checked.has(p.id)), ...got.projects],
+      })
+      const next = new Set(picked)
+      for (const w of got.worktrees) if (w.state !== 'removable') next.delete(w.id)
+      setPicked(next)
+    } catch (e) {
+      toastError(e)
+    }
+    setBusy('')
+  }
+
   const notes = (rep?.projects || []).flatMap((p) => {
-    if (p.notRunning)
-      return [t('Your container for {name} isn’t running, so its worktrees weren’t checked. Removing them starts it, and each is checked again first: one with uncommitted changes is kept.', { name: name(p.id) })]
+    if (p.notRunning) return [t('Your container for {name} isn’t running, so its worktrees weren’t checked. Checking them starts it.', { name: name(p.id) })]
     if (p.error) return [t('Couldn’t check the worktrees in {name}: {error}', { name: name(p.id), error: ts(p.error) })]
     return []
   })
@@ -389,7 +467,7 @@ export function RemoveWorktreesModal({ sessionId, projectId, onClose }: { sessio
   return (
     <Modal title={t('Remove worktrees')} onClose={onClose} kind="tidy">
       <p class="small dim">
-        {t('Removes the worktree folders of archived sessions to free disk. Their branches and conversations stay, and a message to the session makes its worktree again from its branch. A worktree with uncommitted changes is kept.')}
+        {t('Removes the worktree folders of archived sessions to free disk. Their branches and conversations stay, and a message to the session makes its worktree again from its branch. A worktree is kept if something in it would be lost: uncommitted changes, commits off its branch, a rebase or merge in progress, submodules or a lock.')}
       </p>
       {!rep && !failed && (
         <p class="small dim">
@@ -421,7 +499,9 @@ export function RemoveWorktreesModal({ sessionId, projectId, onClose }: { sessio
                         {s.branch.replace(/^collie\//, '')}
                       </span>
                     )}
-                    <span class={cls('tidy-why', w.state === 'removable' ? 'ok' : w.state === 'uncommitted' || w.state === 'unknown' ? 'warn' : '')}>{wtReason(w)}</span>
+                    <span class={cls('tidy-why', w.state === 'removable' ? 'ok' : w.state === 'uncommitted' || w.state === 'unknown' || w.state === 'blocked' ? 'warn' : '')}>
+                      {wtReason(w)}
+                    </span>
                   </span>
                   {!!w.ignored?.length && (
                     <span class="tidy-ignored">
@@ -440,22 +520,28 @@ export function RemoveWorktreesModal({ sessionId, projectId, onClose }: { sessio
           })}
         </div>
       )}
-      {(unpushed.length > 0 || ignored) && (
+      {chosen.length > 0 && (
         <div class="tidy-notes small">
           {unpushed.length === 1 && (
             <p>{t('{n} commits not pushed yet stay only on the branch {branch}, on this server.', { n: unpushed[0].w.unpushed, branch: unpushed[0].s.branch || '' })}</p>
           )}
           {unpushed.length > 1 && <p>{t('Commits not pushed yet stay only on their branches, on this server.')}</p>}
-          {ignored && <p class="warn">{t('Files git ignores (dependencies, build output, .env files) go with the folder and are not made again with the worktree.')}</p>}
+          <p class="warn">{t('Files git ignores (dependencies, build output, .env files) go with the folder and are not made again with the worktree.')}</p>
         </div>
       )}
       <div class="modal-actions">
         <button type="button" class="btn" onClick={onClose}>
           {t('Cancel')}
         </button>
-        <button type="button" class="btn danger" disabled={busy || chosen.length === 0} onClick={remove}>
-          {busy && <Spinner size={12} />} {chosen.length === 1 ? t('Remove 1 worktree · {size}', { size: bytes(total) }) : t('Remove {n} worktrees · {size}', { n: chosen.length, size: bytes(total) })}
-        </button>
+        {unchecked.length > 0 ? (
+          <button type="button" class="btn primary" disabled={!!busy} onClick={check}>
+            {busy === 'check' && <Spinner size={12} />} {unchecked.length === 1 ? t('Check 1 worktree first') : t('Check {n} worktrees first', { n: unchecked.length })}
+          </button>
+        ) : (
+          <button type="button" class="btn danger" disabled={!!busy || chosen.length === 0} onClick={remove}>
+            {busy === 'remove' && <Spinner size={12} />} {chosen.length === 1 ? t('Remove 1 worktree · {size}', { size: bytes(total) }) : t('Remove {n} worktrees · {size}', { n: chosen.length, size: bytes(total) })}
+          </button>
+        )}
       </div>
     </Modal>
   )

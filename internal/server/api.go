@@ -370,10 +370,15 @@ func (s *Server) archiveSessions(w http.ResponseWriter, r *http.Request) {
 
 // archivedWorktrees lists the user's archived sessions whose worktree is
 // still there, with their size and whether they can be removed (one
-// session with ?session=, one project's with ?project=).
+// session with ?session=, some with ?ids=a,b, one project's with
+// ?project=). ?check=1 starts a container that isn't running to look.
 func (s *Server) archivedWorktrees(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	rep, err := s.m.ArchivedWorktreesOf(actor(r), q.Get("session"), q.Get("project"))
+	wq := session.WorktreesQuery{Session: q.Get("session"), Project: q.Get("project"), Check: q.Get("check") == "1"}
+	if ids := q.Get("ids"); ids != "" {
+		wq.IDs = strings.Split(ids, ",")
+	}
+	rep, err := s.m.ArchivedWorktreesOf(actor(r), wq)
 	if err != nil {
 		fail(w, err)
 		return
@@ -391,34 +396,12 @@ func (s *Server) removeWorktrees(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, err.Error())
 		return
 	}
-	// A terminal open in a worktree would be left in a folder that is gone.
-	open := map[string]bool{}
-	for _, t := range s.terms.List() {
-		if t.User == actor(r).ID {
-			open[t.Owner] = true
-		}
-	}
-	var ids []string
-	var held []session.RemovedWorktree
-	for _, id := range req.IDs {
-		if open[id] {
-			held = append(held, session.RemovedWorktree{ID: id, Error: "a terminal is open in it: close it first"})
-		} else {
-			ids = append(ids, id)
-		}
-	}
-	res := []session.RemovedWorktree{}
-	if len(ids) > 0 {
-		var err error
-		if res, err = s.m.RemoveWorktrees(actor(r), ids); err != nil {
-			httpError(w, 400, err.Error())
-			return
-		}
-	} else if len(held) == 0 {
-		httpError(w, 400, "no sessions given")
+	res, err := s.m.RemoveWorktrees(actor(r), req.IDs)
+	if err != nil {
+		httpError(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, append(res, held...))
+	writeJSON(w, res)
 }
 
 // restoreWorktree makes a session's removed worktree again from its branch.
@@ -749,6 +732,16 @@ func (s *Server) createTerm(w http.ResponseWriter, r *http.Request) {
 		return
 	} else {
 		sp.Env = s.m.HostEnv(p, a.ID)
+	}
+	if req.SessionID != "" {
+		// Its worktree isn't removed while the terminal opens in it (and
+		// isn't removed while one is open: see session.RemoveWorktrees).
+		done, err := s.m.HoldWorktree(req.SessionID)
+		if err != nil {
+			httpError(w, 409, err.Error())
+			return
+		}
+		defer done()
 	}
 	t, err := s.terms.Create(sp)
 	if err != nil {

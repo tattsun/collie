@@ -253,7 +253,12 @@ export const patterns: [RegExp, string][] = [
     'worktree を作り直しました。ブランチ $1 がなくなっていたため、worktree が指していたコミット $2 でブランチも作り直しました。git が無視するファイル（依存パッケージ、ビルド結果）は入っていません。',
   ],
   [/^its worktree was removed to free disk, and making it again from the branch (\S+) failed: ([\s\S]*)$/, 'ディスクを空けるため worktree を削除していて、ブランチ $1 から作り直せませんでした: $2'],
+  [/^its worktree folder is missing, and making it again from the branch (\S+) failed: ([\s\S]*)$/, 'worktree のフォルダがなく、ブランチ $1 から作り直せませんでした: $2'],
   [/^the session's folder (.+) isn't there$/, 'セッションのフォルダ $1 がありません'],
+  [
+    /^(.+) is there already but isn't a clean worktree on (\S+) \((.+)\), so Collie leaves it as it is$/,
+    '$1 が既にありますが、$2 のクリーンな worktree ではないため（$3）、Collie はそのままにします',
+  ],
   [/^(.+) is there already, and isn't a git worktree: move it away first$/, '$1 が既にあり、git の worktree ではありません。先に移動してください'],
   // GitHub
   [/^GitHub didn't finish creating the app: ([\s\S]*)$/, 'GitHub でアプリを作成できませんでした: $1'],

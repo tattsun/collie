@@ -45,11 +45,11 @@ type Ops interface {
 	// uncommitted; see StatesOpts (it may fetch first).
 	WorktreeStates(repo string, o StatesOpts) (States, error)
 	// ParkWorktree removes a session's worktree to free disk, keeping its
-	// branch, unless anything in it is uncommitted (see ParkWorktree).
-	ParkWorktree(repo, path, base string) (Parked, error)
+	// branch, unless that would lose something (see ParkWorktree).
+	ParkWorktree(repo, path string, o ParkOpts) (Parked, error)
 	// RestoreWorktree checks the branch out in path again (see
 	// RestoreWorktree).
-	RestoreWorktree(repo, path, branch, tip string) (Restored, error)
+	RestoreWorktree(repo, path, branch, tip, keep string) (Restored, error)
 }
 
 // Author authors the empty initial commit of NewWorktree: git's own
@@ -248,9 +248,9 @@ func (Local) Diff(dir string, o DiffOpts) (*Changes, error) { return Diff(dir, o
 func (l Local) WorktreeStates(repo string, o StatesOpts) (States, error) {
 	return WorktreeStates(repo, l.Env, o)
 }
-func (Local) ParkWorktree(repo, path, base string) (Parked, error) {
-	return ParkWorktree(repo, path, base)
+func (Local) ParkWorktree(repo, path string, o ParkOpts) (Parked, error) {
+	return ParkWorktree(repo, path, o)
 }
-func (Local) RestoreWorktree(repo, path, branch, tip string) (Restored, error) {
-	return RestoreWorktree(repo, path, branch, tip)
+func (Local) RestoreWorktree(repo, path, branch, tip, keep string) (Restored, error) {
+	return RestoreWorktree(repo, path, branch, tip, keep)
 }

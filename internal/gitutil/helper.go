@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -34,6 +35,8 @@ type helperReq struct {
 	// the op, and so never removes work it can't check.
 	Retire RetireOpts  `json:"retire"`
 	States *StatesOpts `json:"states,omitempty"`
+	Park   *ParkOpts   `json:"park,omitempty"`
+	Keep   string      `json:"keep,omitempty"`
 }
 
 type helperResp struct {
@@ -159,8 +162,8 @@ func (h Helper) WorktreeStates(repo string, o StatesOpts) (States, error) {
 
 // ParkWorktree: an older helper doesn't know the operation, so it never
 // removes a worktree it can't check.
-func (h Helper) ParkWorktree(repo, path, base string) (Parked, error) {
-	resp, err := h.call(3*time.Minute, helperReq{Op: "park-worktree", Repo: repo, Path: path, Base: base})
+func (h Helper) ParkWorktree(repo, path string, o ParkOpts) (Parked, error) {
+	resp, err := h.call(3*time.Minute, helperReq{Op: "park-worktree", Repo: repo, Path: path, Park: &o})
 	if err != nil && strings.Contains(err.Error(), `unknown operation "park-worktree"`) {
 		return Parked{}, errOldHelper
 	}
@@ -170,11 +173,15 @@ func (h Helper) ParkWorktree(repo, path, base string) (Parked, error) {
 	if resp.Parked == nil {
 		return Parked{}, errors.New("git in the project's container reported nothing about the worktree")
 	}
+	// The server deletes it: only ever the folder moved aside.
+	if t := resp.Parked.Trash; t != "" && (filepath.Dir(t) != filepath.Dir(filepath.Clean(path)) || !strings.HasPrefix(filepath.Base(t), TrashPrefix)) {
+		resp.Parked.Trash = ""
+	}
 	return *resp.Parked, nil
 }
 
-func (h Helper) RestoreWorktree(repo, path, branch, tip string) (Restored, error) {
-	resp, err := h.call(5*time.Minute, helperReq{Op: "restore-worktree", Repo: repo, Path: path, Branch: branch, Base: tip})
+func (h Helper) RestoreWorktree(repo, path, branch, tip, keep string) (Restored, error) {
+	resp, err := h.call(5*time.Minute, helperReq{Op: "restore-worktree", Repo: repo, Path: path, Branch: branch, Base: tip, Keep: keep})
 	if err != nil && strings.Contains(err.Error(), `unknown operation "restore-worktree"`) {
 		return Restored{}, errOldHelper
 	}
@@ -254,11 +261,15 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 		resp.Changes, err = l.Diff(req.Repo, DiffOpts{Base: req.Base, To: req.To, Upstream: req.Upstream})
 	case "park-worktree":
 		var res Parked
-		res, err = l.ParkWorktree(req.Repo, req.Path, req.Base)
+		var o ParkOpts
+		if req.Park != nil {
+			o = *req.Park
+		}
+		res, err = l.ParkWorktree(req.Repo, req.Path, o)
 		resp.Parked = &res
 	case "restore-worktree":
 		var res Restored
-		res, err = l.RestoreWorktree(req.Repo, req.Path, req.Branch, req.Base)
+		res, err = l.RestoreWorktree(req.Repo, req.Path, req.Branch, req.Base, req.Keep)
 		resp.Restored = &res
 	case "worktree-states":
 		var o StatesOpts

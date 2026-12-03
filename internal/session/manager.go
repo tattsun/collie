@@ -54,6 +54,9 @@ type Manager struct {
 	// TermsInUse reports whether a user has terminals open in a project
 	// (set by the server, which owns terminals).
 	TermsInUse func(projectID, userID string) bool
+	// TermOpenIn reports whether a terminal opened in a session's folder is
+	// open (set by the server).
+	TermOpenIn func(sessionID string) bool
 	// CloseTerms closes a user's terminals in a project (set by the server).
 	CloseTerms func(projectID, userID string)
 	// UserActive reports whether a user may still use Collie (set by the
@@ -187,7 +190,12 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 			m.markPrune(p.ID)
 		}
 	}
-	m.goBg(m.pruneAtStart)
+	// Before anything can remove a worktree or make one again.
+	left := m.leftoverWorktrees()
+	m.goBg(func() {
+		m.dropLeftoverWorktrees(left)
+		m.pruneAtStart()
+	})
 	m.goBg(m.reaper)
 	m.goBg(m.probeCaps)
 	if m.aws != nil {
@@ -1101,6 +1109,16 @@ func (m *Manager) DeleteSession(a Actor, sid string, removeWorktree bool) error 
 }
 
 func (m *Manager) deleteSession(sid string, removeWorktree bool) error {
+	// Not while its worktree is removed or made again, or a message
+	// gets to its agent.
+	unlock := m.wtLock(sid)
+	defer unlock()
+	return m.deleteSessionLocked(sid, removeWorktree)
+}
+
+// deleteSessionLocked is deleteSession with the session's worktree lock
+// held.
+func (m *Manager) deleteSessionLocked(sid string, removeWorktree bool) error {
 	s, ok := m.st.Session(sid)
 	if !ok {
 		return errSessionGone
@@ -1110,9 +1128,14 @@ func (m *Manager) deleteSession(sid string, removeWorktree bool) error {
 		r.stop()
 		rf = r.refs()
 	}
-	if s.Worktree && removeWorktree {
-		if p, ok := m.st.Project(s.ProjectID); ok {
+	if p, ok := m.st.Project(s.ProjectID); ok && s.Worktree {
+		switch {
+		case removeWorktree:
 			m.removeWorktree(p, s)
+		case s.WorktreeRemoved && m.worktreeFolderGone(s):
+			// The branch stays; what kept its commits for making the
+			// worktree again goes.
+			_, _ = m.git(p, s.Owner, false).RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{DropRef: gitutil.KeepRef(s.ID)})
 		}
 	}
 	m.mu.Lock()
@@ -1120,6 +1143,7 @@ func (m *Manager) deleteSession(sid string, removeWorktree bool) error {
 	m.mu.Unlock()
 	m.deleteAttachments(s, rf)
 	m.st.DeleteSession(sid)
+	m.dropWtLock(sid)
 	m.pushSessionDeleted(sid)
 	return nil
 }

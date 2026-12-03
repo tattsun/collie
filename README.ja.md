@@ -33,7 +33,7 @@ Linux サーバなら:
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
 ```
 
-どうやって Collie を開くか（Tailscale 経由、独自ドメインなど）を聞いてサーバをセットアップし、ログイン用のリンクを表示します。何をするかは [セットアップ](docs/setup.ja.md#かんたんインストール) にあります。
+どうやって Collie を開くか（Tailscale 経由、独自ドメインなど）を聞いてサーバをセットアップし、ログイン用のリンクを表示します。方法ごとの手順は [セットアップ](docs/setup.ja.md) にあります。
 
 ソースから動かす場合（Mac でも）は、[mise](https://mise.jdx.dev/) と `git` が必要です。Go と Node.js はプロジェクトで固定したバージョンを mise が入れます。
 
@@ -47,8 +47,9 @@ mise run build
 
 ## もっと知る
 
-- **[セットアップ](docs/setup.ja.md)**: サーバへの常駐（独自ドメイン・リバースプロキシ・Tailscale）、最初の管理者になる、アップデート
+- **[セットアップ](docs/setup.ja.md)**: Collie を開く方法ごとのガイド（Tailscale・独自ドメイン・リバースプロキシ・AWS EC2・Mac）と、アップデート・移転・アンインストール
 - **[Cloudflare Tunnel と Access](docs/cloudflare.ja.md)**: ポートを開けずに、Cloudflare Access を手前に置いて公開する（会社のサーバなど）
+- **[GitHub をつなぐ](docs/github.ja.md)**: エージェントが各自の GitHub アカウントでリポジトリを扱えるようにする
 - **[しくみ](docs/how-it-works.ja.md)**: プロジェクトとセッション、隔離、ユーザーとグループ、skill・MCP、Home
 - **[セキュリティ](docs/security.ja.md)**: インターネットからのログイン、何から何が隔離されているか、されていないか
 - **[チームで運用する](docs/operations.ja.md)**: バックアップ、ディスクの空き、メモリ、監視、メンバーが抜けるとき

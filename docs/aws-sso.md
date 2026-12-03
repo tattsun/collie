@@ -40,6 +40,7 @@ If you sign in to AWS with IAM Identity Center (`aws sso login`), a Bedrock acco
 2. Fill in the SSO start URL, the SSO region, the AWS account ID and the role (permission set) name, and the AWS region Claude Code calls Bedrock in. If you have a profile for this in `~/.aws/config`, paste it (with its `[sso-session]` block) under **Fill in from ~/.aws/config**.
 3. Press **Sign in with AWS**, open the AWS sign-in page, check that it shows the same code as Collie, and allow access. Collie checks the account and role right after, and says so if AWS refuses them.
 4. Pick the account for your projects as usual: make it the default, or choose it in Project → Settings → **Claude account**.
+5. Check it works: send a message in a session of a project that uses the account. The agent answers through Bedrock.
 
 ## When the sign-in ends
 

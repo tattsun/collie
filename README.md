@@ -33,7 +33,7 @@ On a Linux server:
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
 ```
 
-It asks how you'll open Collie (over Tailscale, on your own domain, …), sets the server up and prints a link to sign in. What it does: [Setup](docs/setup.md#quick-install).
+It asks how you'll open Collie (over Tailscale, on your own domain, …), sets the server up and prints a link to sign in. Each way has a step-by-step guide in [Setup](docs/setup.md).
 
 To run it from the source instead, on a Mac too, you need [mise](https://mise.jdx.dev/) and `git`. mise installs the Go and Node versions the project pins.
 
@@ -47,8 +47,9 @@ Open the URL it prints, which includes a sign-in token. If Podman isn't installe
 
 ## Learn more
 
-- **[Setup](docs/setup.md)**: running it on a server (your own domain, a reverse proxy or Tailscale), becoming the first admin, updating
+- **[Setup](docs/setup.md)**: a guide for each way of reaching Collie (Tailscale, your own domain, a reverse proxy, AWS EC2, a Mac), then updating, moving and uninstalling
 - **[Behind Cloudflare Tunnel and Access](docs/cloudflare.md)**: publish Collie without opening any ports, with Cloudflare Access in front (an organization's server, say)
+- **[Connect GitHub](docs/github.md)**: let agents work in GitHub repositories as each person's own account
 - **[How it works](docs/how-it-works.md)**: projects and sessions, isolation, users and groups, skills & MCP, Home
 - **[Security](docs/security.md)**: signing in from the internet, what is isolated from what, and what isn't
 - **[Running Collie for a team](docs/operations.md)**: backups, disk space, memory, monitoring, when someone leaves

@@ -10,8 +10,17 @@ Collie exists to run commands on your server from a browser, so whoever signs in
 - Before that, only the setup token does. Being on your tailnet or LAN, or anything a proxy adds to a request, never signs anyone in.
 - Sign-in attempts, invite and recovery links and the setup token are rate limited per client address, and failed attempts get slower. Each failure is logged as `auth: failed …` with the address, for tools like fail2ban.
 - Over HTTPS, only Collie's `__Host-` sign-in cookie counts. Pages on other ports of Collie's host name can't overwrite or shadow it, and a sign-in cookie they set under the plain name is ignored, also once yours has expired. A sign-in made over HTTPS is never accepted under the plain name, not even over plain HTTP. A request that carries the sign-ins of two sessions signs nobody in. So a page can sign you out, but never into someone else's account.
-- Behind Cloudflare Access ([Behind Cloudflare Tunnel and Access](cloudflare.md)), Collie also checks the Access token on every request, previews and WebSockets included, and refuses those without a valid one for your Access application. Open connections end when their token expires. The token signs nobody in to Collie.
+- Behind Cloudflare Access, Collie also checks the Access token on every request, but it signs nobody in ([Behind Cloudflare Access](#behind-cloudflare-access)).
 - `--no-auth` is for development on the server itself. Collie refuses to start with it on anything but a loopback address, and then answers only requests to `localhost` made on that machine, not ones that came through a proxy from elsewhere or from a web page that points its own name at `127.0.0.1`.
+
+## Behind Cloudflare Access
+
+With [Cloudflare Tunnel and Access](cloudflare.md):
+
+- Collie answers only requests that come through Access. It checks the token Access adds to each request (`Cf-Access-Jwt-Assertion`) every time: the team's signing keys, the Access application's AUD tag and the expiry. If a mistake in Access leaves a name open, Collie still refuses requests without a valid token: pages, the API, WebSockets, uploads and previews alike.
+- Connections that stay open (live updates, terminals, previews' hot reload) end when their token expires.
+- Getting through Access doesn't sign anyone in to Collie. That still takes a passkey (or, until the first one exists, the setup token). Collie doesn't tie Access email addresses to its users.
+- cloudflared runs as a user of its own, neither root nor `collie`. The tunnel token is in a file only root can read. cloudflared can't reach private addresses (your VPC's IPv4 addresses, say) or link-local ones (such as the metadata service at 169.254.169.254). In a VPC with global IPv6 addresses, it does reach those.
 
 ## Changes that need your passkey again
 
@@ -66,7 +75,7 @@ A recovery link adds a passkey to someone's account, so whoever opens it can sig
 
 ## What agents can reach
 
-This assumes the configuration from the [setup guide](setup.md): a dedicated `collie` user plus its firewall.
+This assumes the configuration from the [setup guide](setup.md): a dedicated `collie` user plus its firewall. That firewall also keeps agents off the networks the server is directly attached to, even ones with public addresses (an IPv6 home network, say). Further out, it assumes your LAN uses private addresses. `setup-host.sh --allow` opens a range of your network to agents (a NAS, say), but never this server's own addresses.
 
 | | Isolated container (default) | Host-run (admins only) |
 |---|---|---|
@@ -100,12 +109,12 @@ Keeping agents off the cloud's instance metadata, your LAN, your tailnet and thi
 - If nothing got through but the firewall couldn't be confirmed (an attempt to the metadata service, the LAN, the tailnet or a DNS server wasn't turned away, `collie-firewall.service` isn't running, the rules are from an older `setup-host.sh`, or containers have no resolver of their own), admins see the warning and projects keep running.
 - To try this server itself, Collie listens on all of its addresses during the check. An attempt that arrives there got through; one that never arrives was stopped, even if nothing turned it away.
 - If the check itself fails, or Collie restarts, what the last check found stays in force until the next one is done.
-- To fix it, run `sudo ./deploy/setup-host.sh` again with the options you used before (on a server set up with the [quick install](setup.md#quick-install), run the quick install again, with the same choice and options), then tap **Check again** in the warning.
+- To fix it, [run the setup again](setup.md#running-the-setup-again) with the options you used before, then tap **Check again** in the warning. A re-run replaces the rules in one step: nft checks the new ones first, and if they don't load, the ones in force stay.
 - On EC2, also run Collie's server without an IAM instance role, or turn the instance metadata service off (`aws ec2 modify-instance-metadata-options --instance-id … --http-endpoint disabled`). Requiring IMDSv2 with a hop limit of 1 doesn't keep agents away: their connections leave the server from a process on the host.
 
 ## GitHub
 
-What [connecting GitHub](setup.md#github) gives Collie and its agents:
+What [connecting GitHub](github.md) gives Collie and its agents:
 
 - Collie's GitHub App belongs to the account or organization that created it. Collie keeps the app's client secret but not its private key, so Collie acts only as the people who connected, never as the app on every account it is installed on. Whoever owns the app on GitHub can make a new private key, though, and with it reach every account the app is installed on. People who install it on their own accounts trust that owner, as they already trust the server's admins.
 - A person's connection reaches only repositories that they can reach themselves and that the app is installed on, with the app's permissions: contents, pull requests and issues (read and write), and checks, commit statuses and Actions (read). There is no Workflows, Actions write, Secrets or Administration permission, so agents can't run or change workflows, or publish a release, with it. Permissions an admin adds on GitHub reach a connection only after the account the app is installed on accepts them.
@@ -144,7 +153,7 @@ For a Bedrock account that signs in with AWS SSO (see [Amazon Bedrock with AWS S
 - Masking catches only what it recognizes. An agent can still reveal a secret in another form (encoded, cut into pieces, inside a file or a commit), and a short or plain-looking one isn't masked. Treat what a group's members can read as shared with them.
 - Members of a group project share its files. Every member's container can write to the project folder and to other sessions' worktrees, where the other members' agents then work. View-only keeps others from instructing your agent, not from changing the files it works on.
 - A host-run agent has all the access of the `collie` user. It also gets your Claude account and environment from Collie, as in a container. Every host-run agent runs as that same user, so each can read the others' environments and everything Collie stores, every user's tokens included.
-- Previews on ports of Collie's address reuse each port. A page that you keep open on one can read whatever you open on that port next. The browser also sends it the cookies of other apps on that host name, and it can overwrite or pile up cookies for Collie (signing you out, or keeping Collie from loading until you clear its site data). Names per project on another domain avoid most of this; there, pages of one project can still set cookies for the others' names (see [Setup](setup.md#previews)).
+- Previews on ports of Collie's address reuse each port. A page that you keep open on one can read whatever you open on that port next; over HTTPS, what the previous project's pages stored there, apart from cookies, is cleared first. The browser also sends it the cookies of other apps on that host name, and it can overwrite or pile up cookies for Collie (signing you out, or keeping Collie from loading until you clear its site data). Names per project on another domain avoid most of this; there, pages of one project can still set cookies for the others' names (see [Setup](setup.md#previews)).
 - A preview of a project on an allowlist may load and send only to its own origin and the listed hosts, and the reports a server asks browsers to send are dropped. But it runs in your browser: by navigating away, a page can still carry data out, and in browsers that don't support blocking WebRTC (Chromium-based ones, as of this writing) it can reach any host over WebRTC.
 - On a Mac there are no containers and no firewall. Agents run as you, with everything your account can reach: your files, your LAN, and Collie's own data.
 - In a project with **Allow containers inside**, the container keeps running as the `collie` user's own ids, with the same files and network. But its processes can switch between the container's own ids and reach more of the kernel (FUSE, tun devices, nested namespaces that mount their own `/proc` or set their own hostname), so a kernel bug is easier to reach from there. Such a bug would reach past every container on the server: on a server several people use, one project's agent, or an image it runs, could then get to everyone's projects, accounts and tokens. Turn it on only for projects whose agents and images you trust, and keep the server's kernel up to date.

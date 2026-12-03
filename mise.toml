@@ -64,7 +64,7 @@ echo "Keep $key somewhere safe and offline (or delete it); never commit it."
 """
 
 [tasks.test]
-description = "Run Go tests, the frontend type check, the translation check, the color themes' contrast check and the check that buttons don't submit forms by accident"
+description = "Run Go tests (the docs' links included), the frontend type check, the translation check, the color themes' contrast check and the check that buttons don't submit forms by accident"
 run = [
   "go vet ./...",
   "go test ./...",

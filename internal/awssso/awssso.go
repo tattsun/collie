@@ -1,15 +1,21 @@
-// Package awssso signs a user in to AWS IAM Identity Center (the OIDC
-// device authorization flow) and gets short-lived credentials for one
-// account and role with them (GetRoleCredentials).
+// Package awssso signs a user in to AWS for a Bedrock account, in one of
+// two ways, and gets short-lived credentials for one role with it:
 //
-// It runs in Collie on the host, never in a container: an SSO access or
-// refresh token can get credentials for every account and role the person
-// has in Identity Center, so the tokens stay in Collie, and agents only
-// ever see the role credentials Collie hands out (see Broker). No error
-// this package returns carries a token.
+//   - IAM Identity Center (as `aws sso login`): the OIDC device
+//     authorization flow, then GetRoleCredentials for an account and role.
+//   - AWS Sign-In with console credentials (as `aws login --remote`): the
+//     OAuth authorization code flow with PKCE, the person pasting the code
+//     AWS shows them, then STS AssumeRole for the role (login.go, sts.go).
 //
-// The calls are plain JSON over HTTPS: these APIs take no SigV4 signature,
-// so the AWS SDK isn't needed.
+// It runs in Collie on the host, never in a container: an SSO token can get
+// credentials for every account and role the person has in Identity
+// Center, and a sign-in with console credentials is the person's own
+// identity, which may do far more than the role. So the tokens stay in
+// Collie, and agents only ever see the role credentials Collie hands out
+// (see Broker). No error this package returns carries a token.
+//
+// The calls are plain HTTPS: JSON for the sign-ins, which take no SigV4
+// signature, and one SigV4-signed STS call; the AWS SDK isn't needed.
 package awssso
 
 import (
@@ -31,6 +37,11 @@ var (
 	regionRe  = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]{1,2}$`)
 	accountRe = regexp.MustCompile(`^[0-9]{12}$`)
 	roleRe    = regexp.MustCompile(`^[A-Za-z0-9+=,.@_-]{1,64}$`)
+	// A role in the commercial partition (the only one aws login works in),
+	// with its path if it has one.
+	roleARNRe     = regexp.MustCompile(`^arn:aws:iam::([0-9]{12}):role/([A-Za-z0-9+=,.@_/-]{1,512})$`)
+	externalIDRe  = regexp.MustCompile(`^[A-Za-z0-9_+=,.@:/-]+$`) // 2 to 1224 long (more than regexp's repeat limit)
+	sessionNameRe = regexp.MustCompile(`^[A-Za-z0-9_+=,.@-]{2,64}$`)
 )
 
 // ValidRegion reports whether s looks like an AWS region name (it ends up
@@ -45,16 +56,65 @@ func DNSSuffix(region string) string {
 	return "amazonaws.com"
 }
 
-// Config is where to sign in and what to get credentials for.
+// ValidSignInRegion reports whether s is a region where `aws login` works:
+// AWS's commercial regions (not China, GovCloud or the isolated ones).
+func ValidSignInRegion(s string) bool {
+	return ValidRegion(s) && DNSSuffix(s) == "amazonaws.com" && !strings.HasPrefix(s, "us-gov-") &&
+		!strings.HasPrefix(s, "eusc-") && !strings.Contains(s, "-iso")
+}
+
+// Sign-in methods.
+const (
+	MethodSSO   = "sso"   // IAM Identity Center (stored as "" by older Collie)
+	MethodLogin = "login" // AWS Sign-In with console credentials, then a role
+)
+
+// Config is where to sign in and what to get credentials for. An SSO
+// account sets the first four fields, a console sign-in the others.
 type Config struct {
-	StartURL  string `json:"startUrl"`  // the AWS access portal, https://….awsapps.com/start
-	Region    string `json:"region"`    // Identity Center's region
-	AccountID string `json:"accountId"` // the AWS account the agents use
-	RoleName  string `json:"roleName"`  // the permission set
+	Method    string `json:"method,omitempty"`
+	StartURL  string `json:"startUrl,omitempty"`  // the AWS access portal, https://….awsapps.com/start
+	Region    string `json:"region,omitempty"`    // Identity Center's region
+	AccountID string `json:"accountId,omitempty"` // the AWS account the agents use
+	RoleName  string `json:"roleName,omitempty"`  // the permission set
+
+	SignInRegion string `json:"signInRegion,omitempty"` // where the person signs in, and Collie calls STS
+	RoleARN      string `json:"roleArn,omitempty"`      // the role the agents use
+	ExternalID   string `json:"externalId,omitempty"`   // if the role's trust policy asks for one
+	SessionName  string `json:"sessionName,omitempty"`  // the role session's name ("": collie-<login name>)
+}
+
+// IsLogin reports whether the account signs in with console credentials.
+func (c Config) IsLogin() bool { return c.Method == MethodLogin }
+
+// SignInKey is what a sign-in is bound to: when it changes, the account
+// has to sign in again. (Another account, role or external ID doesn't
+// need that.)
+func (c Config) SignInKey() string {
+	if c.IsLogin() {
+		return MethodLogin + "\x00" + c.SignInRegion
+	}
+	return MethodSSO + "\x00" + c.StartURL + "\x00" + c.Region
+}
+
+// RoleAccount is the AWS account the agents use.
+func (c Config) RoleAccount() string {
+	if m := roleARNRe.FindStringSubmatch(c.RoleARN); m != nil {
+		return m[1]
+	}
+	return c.AccountID
 }
 
 // Normalize trims the fields and checks them.
 func (c Config) Normalize() (Config, error) {
+	switch strings.TrimSpace(c.Method) {
+	case "", MethodSSO:
+	case MethodLogin:
+		return c.normalizeLogin()
+	default:
+		return c, errors.New("unknown AWS sign-in method")
+	}
+	c = Config{Method: MethodSSO, StartURL: c.StartURL, Region: c.Region, AccountID: c.AccountID, RoleName: c.RoleName}
 	c.StartURL = strings.TrimSpace(c.StartURL)
 	c.Region = strings.TrimSpace(c.Region)
 	c.AccountID = strings.ReplaceAll(strings.TrimSpace(c.AccountID), "-", "")
@@ -75,11 +135,30 @@ func (c Config) Normalize() (Config, error) {
 	return c, nil
 }
 
-// Client calls IAM Identity Center's OIDC and portal APIs.
+func (c Config) normalizeLogin() (Config, error) {
+	c = Config{Method: MethodLogin, SignInRegion: strings.TrimSpace(c.SignInRegion), RoleARN: strings.TrimSpace(c.RoleARN),
+		ExternalID: strings.TrimSpace(c.ExternalID), SessionName: strings.TrimSpace(c.SessionName)}
+	if !ValidSignInRegion(c.SignInRegion) {
+		return c, errors.New("the sign-in region must be one of AWS's commercial regions, e.g. us-east-1 (aws login doesn't work in China or GovCloud)")
+	}
+	if !roleARNRe.MatchString(c.RoleARN) {
+		return c, errors.New("give the role's ARN, e.g. arn:aws:iam::123456789012:role/BedrockUser")
+	}
+	if c.ExternalID != "" && (len(c.ExternalID) < 2 || len(c.ExternalID) > 1224 || !externalIDRe.MatchString(c.ExternalID)) {
+		return c, errors.New("the external ID is 2 to 1224 letters, digits and _+=,.@:/- characters")
+	}
+	if c.SessionName != "" && !sessionNameRe.MatchString(c.SessionName) {
+		return c, errors.New("the role session name is 2 to 64 letters, digits and _+=,.@- characters")
+	}
+	return c, nil
+}
+
+// Client calls IAM Identity Center's OIDC and portal APIs, AWS Sign-In and
+// STS.
 type Client struct {
 	HTTP *http.Client
 	// Endpoint, if set, stands in for AWS (tests): the base URL of service
-	// ("oidc" or "portal") in a region.
+	// ("oidc", "portal", "signin" or "sts") in a region.
 	Endpoint func(service, region string) string
 }
 
@@ -87,8 +166,13 @@ func (c *Client) base(service, region string) string {
 	if c.Endpoint != nil {
 		return c.Endpoint(service, region)
 	}
-	if service == "portal" {
+	switch service {
+	case "portal":
 		return "https://portal.sso." + region + "." + DNSSuffix(region)
+	case "signin":
+		return "https://" + region + ".signin.aws.amazon.com"
+	case "sts":
+		return "https://sts." + region + "." + DNSSuffix(region)
 	}
 	return "https://oidc." + region + "." + DNSSuffix(region)
 }
@@ -103,7 +187,7 @@ func (c *Client) http() *http.Client {
 var defaultHTTP = &http.Client{Timeout: 30 * time.Second}
 
 // ErrUnreachable: AWS could not be reached (or broke off the answer).
-var ErrUnreachable = errors.New("could not reach AWS IAM Identity Center")
+var ErrUnreachable = errors.New("could not reach AWS")
 
 // Error is a failure AWS reported. Only its code and status are kept:
 // AWS's own description is left out, so nothing it echoes back ends up in
@@ -115,9 +199,9 @@ type Error struct {
 
 func (e *Error) Error() string {
 	if e.Code == "" {
-		return fmt.Sprintf("AWS IAM Identity Center answered HTTP %d", e.Status)
+		return fmt.Sprintf("AWS answered HTTP %d", e.Status)
 	}
-	return fmt.Sprintf("AWS IAM Identity Center: %s (HTTP %d)", e.Code, e.Status)
+	return fmt.Sprintf("AWS: %s (HTTP %d)", e.Code, e.Status)
 }
 
 // is reports whether err is an AWS error with one of the codes (the OAuth
@@ -144,6 +228,8 @@ func status(err error) int {
 }
 
 const maxBody = 1 << 20
+
+var errUnreadable = errors.New("AWS sent an answer Collie could not read")
 
 func (c *Client) call(ctx context.Context, method, u string, body any, header map[string]string, out any) error {
 	var rd io.Reader
@@ -185,7 +271,7 @@ func (c *Client) call(ctx context.Context, method, u string, body any, header ma
 		return nil
 	}
 	if err := json.Unmarshal(b, out); err != nil {
-		return errors.New("AWS IAM Identity Center sent an answer Collie could not read")
+		return errUnreadable
 	}
 	return nil
 }
@@ -397,12 +483,13 @@ func signInOver(err error) bool {
 		"access_denied", "AccessDeniedException")
 }
 
-// Credentials are short-lived credentials for one role.
+// Credentials are short-lived AWS credentials: for one role, or (kept in
+// Collie only) a console sign-in's own.
 type Credentials struct {
-	AccessKeyID     string
-	SecretAccessKey string
-	SessionToken    string
-	Expiration      time.Time
+	AccessKeyID     string    `json:"accessKeyId"`
+	SecretAccessKey string    `json:"secretAccessKey"`
+	SessionToken    string    `json:"sessionToken"`
+	Expiration      time.Time `json:"expiration"`
 }
 
 // RoleCredentials gets credentials for roleName in accountID with an access

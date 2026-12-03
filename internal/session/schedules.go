@@ -574,6 +574,9 @@ func (m *Manager) fire(sc model.Schedule, now time.Time) model.Schedule {
 	case m.settle(sc.ID, false):
 		m.addRun(sc.ID, model.ScheduleRun{Trigger: trigger, At: now.UnixMilli(), Planned: due.UnixMilli(), Missed: missed,
 			Status: model.RunSkipped, Error: "The previous run was still running."})
+	case m.awsSkip(sc):
+		m.addRun(sc.ID, model.ScheduleRun{Trigger: trigger, At: now.UnixMilli(), Planned: due.UnixMilli(), Missed: missed,
+			Status: model.RunSkipped, Error: scheduleAWSSkipped})
 	default:
 		m.launch(sc, trigger, due.UnixMilli(), missed)
 	}

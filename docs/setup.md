@@ -275,7 +275,7 @@ Good to know:
 
 ## After installing
 
-1. **Connect your Claude account**: Account → **Agent accounts**. A Claude subscription means a paid plan (Pro, Max, Ultra, Team or Enterprise); the free plan doesn't work with Claude Code. Amazon Bedrock works with keys or with [AWS SSO](aws-sso.md), and an Anthropic API key works too. Connect Codex on the same screen if you use it. With several Claude accounts, choose one per project in Project → Settings → **Claude account**.
+1. **Connect your Claude account**: Account → **Agent accounts**. A Claude subscription means a paid plan (Pro, Max, Ultra, Team or Enterprise); the free plan doesn't work with Claude Code. Amazon Bedrock works with keys or by [signing in to AWS](bedrock.md) (AWS SSO or `aws login`), and an Anthropic API key works too. Connect Codex on the same screen if you use it. With several Claude accounts, choose one per project in Project → Settings → **Claude account**.
 2. **GitHub** (skip if agents won't work with GitHub): [Connect GitHub](github.md).
 3. **Notifications**: on each device, Account → **Notifications**, then **Send a test notification**. On iPhone, first add Collie to the Home Screen (Share → Add to Home Screen) and open it from there ([Notifications](how-it-works.md#notifications)).
 4. **Invite people** (skip on a Mac and over plain HTTP): Admin → Users → **Invite…**. You can choose the groups they join. Send them the link and tell them to open it in Safari or Chrome: the browsers inside LINE, Slack and similar apps often can't create passkeys. Their agents run on their own Claude / Codex accounts, so each person pays for their own usage, and each does steps 1 to 3 for themselves. Behind Cloudflare Access, check first that the Access policy lets their address through.

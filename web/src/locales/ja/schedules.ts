@@ -91,6 +91,7 @@ const ja: Record<string, string> = {
   'the project is gone, or you no longer have access to it': 'プロジェクトが削除されたか、アクセスできなくなっています',
   'The previous run was still running.': '前回の実行がまだ動いていました。',
   'Your account is disabled.': 'アカウントが無効になっています。',
+  "This project's Claude account needs an AWS sign-in. Sign in under Account → Agent accounts.": 'このプロジェクトの Claude アカウントは AWS へのサインインが必要です。アカウント → エージェントのアカウント でサインインしてください。',
   'The session was deleted before the run finished.': '実行が終わる前にセッションが削除されました。',
   'Collie restarted before the run finished.': '実行が終わる前に Collie が再起動しました。',
   'The agent stopped with an error.': 'エージェントがエラーで停止しました。',

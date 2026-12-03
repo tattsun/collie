@@ -11,8 +11,9 @@ import (
 	"github.com/tattsun/collie/internal/model"
 )
 
-// Claude Code on Amazon Bedrock with an account that signs in with AWS IAM
-// Identity Center. The SSO tokens stay in Collie (package awssso); Claude
+// Claude Code on Amazon Bedrock with an account that signs in to AWS from
+// the browser (IAM Identity Center, or console credentials as `aws login`
+// does). The sign-in's tokens stay in Collie (package awssso); Claude
 // Code gets the role's short-lived credentials through its
 // awsCredentialExport setting, a command that asks Collie over the agent's
 // tools socket (`collie aws-credentials`). Collie answers for the user and
@@ -22,19 +23,19 @@ import (
 // Notices for a session whose account can't get AWS credentials.
 const (
 	noticeAWSSignInEnded = "The AWS sign-in of this project's Claude account has ended, so the agent can't use Amazon Bedrock. Sign in again under Account → Agent accounts."
-	noticeAWSSignedOut   = "This project's Claude account uses AWS SSO but is not signed in. Sign in under Account → Agent accounts."
+	noticeAWSSignedOut   = "This project's Claude account signs in to AWS but is not signed in. Sign in under Account → Agent accounts."
 	noticeAWSNoTools     = "This project's container was started before it could get AWS credentials from Collie. Collie restarts it once nothing else runs in it (other sessions, terminals); then send your message again."
 )
 
 // awsCredentialsMethod is the tools socket's method for the helper.
 const awsCredentialsMethod = "collie/aws-credentials"
 
-// AWSSSO hands out the role credentials of accounts that sign in with AWS
-// SSO (nil without containers: the accounts live with them).
+// AWSSSO hands out the role credentials of accounts that sign in to AWS
+// (nil without containers: the accounts live with them).
 func (m *Manager) AWSSSO() *awssso.Broker { return m.aws }
 
 // awsSignInNotice says why a session's agent can't get AWS credentials
-// ("" when its account doesn't use SSO or is signed in).
+// ("" when its account doesn't sign in to AWS or is signed in).
 func (m *Manager) awsSignInNotice(projectID, uid string) string {
 	if m.sb == nil {
 		return ""
@@ -52,9 +53,9 @@ func (m *Manager) awsSignInNotice(projectID, uid string) string {
 	return ""
 }
 
-// awsClaudeSettings prepares a Claude agent whose account signs in with AWS
-// SSO: the settings that make Claude Code ask Collie for credentials (nil
-// when the account doesn't use SSO), or why it can't start.
+// awsClaudeSettings prepares a Claude agent whose account signs in to AWS:
+// the settings that make Claude Code ask Collie for credentials (nil when
+// the account doesn't sign in), or why it can't start.
 func (m *Manager) awsClaudeSettings(p model.Project, uid, toolCmd string, toolArgs []string) (map[string]any, error) {
 	if m.sb == nil {
 		return nil, nil
@@ -98,7 +99,7 @@ func (r *Runtime) renewForAWS() bool {
 }
 
 // awsSecretPairs are the role credentials Collie handed out lately for the
-// user's AWS SSO accounts, as variables for the redactor: their agents'
+// user's accounts that sign in to AWS, as variables for the redactor: their agents'
 // output is masked of them like of the user's env values (redact.go).
 func (m *Manager) awsSecretPairs(uid string) [][2]string {
 	if m.aws == nil || uid == "" {
@@ -139,7 +140,7 @@ func (m *Manager) remaskAWS(uid, projectID string) {
 // awsCredentials answers the helper on a tools socket.
 func (m *Manager) awsCredentials(sc toolScope) (map[string]any, error) {
 	if m.sb == nil || m.aws == nil {
-		return nil, errors.New("AWS SSO accounts need containers on this server")
+		return nil, errors.New("accounts that sign in to AWS need containers on this server")
 	}
 	if m.UserActive != nil && !m.UserActive(sc.uid) {
 		return nil, errors.New("this user can no longer use Collie")
@@ -158,18 +159,60 @@ func (m *Manager) awsCredentials(sc toolScope) (map[string]any, error) {
 	}
 	a, _, ok := m.sb.SSOAccount(pid, sc.uid)
 	if !ok {
-		return nil, errors.New("this project's Claude account doesn't sign in with AWS SSO")
+		return nil, errors.New("this project's Claude account doesn't sign in to AWS")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	cr, err := m.aws.Credentials(ctx, sc.uid, a.ID)
 	if err != nil {
 		if !errors.Is(err, awssso.ErrSignIn) {
-			log.Printf("aws sso: credentials for %s's account %s: %v", sc.uid, a.ID, err)
+			log.Printf("aws sign-in: credentials for %s's account %s: %v", sc.uid, a.ID, err)
 		}
 		return nil, err
 	}
 	// Masked before the agent can print them.
 	m.remaskAWS(sc.uid, pid)
 	return cr.Export(), nil
+}
+
+// scheduleAWSSkipped is why a scheduled run of a Claude agent didn't start.
+const scheduleAWSSkipped = "This project's Claude account needs an AWS sign-in. Sign in under Account → Agent accounts."
+
+// awsSkip reports whether a scheduled run is skipped for want of an AWS
+// sign-in, and if so reminds the schedule's owner once (one push per ended
+// sign-in, however many runs it skips).
+func (m *Manager) awsSkip(sc model.Schedule) bool {
+	if sc.Agent == "codex" || m.awsSignInNotice(sc.ProjectID, sc.Owner) == "" {
+		return false
+	}
+	if a, _, ok := m.sb.SSOAccount(sc.ProjectID, sc.Owner); ok && m.aws != nil {
+		m.aws.Remind(sc.Owner, a.ID)
+	}
+	return true
+}
+
+// watchAWS renews AWS sign-ins ahead of need, so that one that ended is
+// noticed (and its owner told) within minutes, not when an agent next
+// needs it, and warns before an expected end.
+func (m *Manager) watchAWS() {
+	t := time.NewTicker(m.aws.CheckEvery())
+	defer t.Stop()
+	stop := m.bg.stopped()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	for {
+		select {
+		case <-t.C:
+		case <-stop:
+			return
+		}
+		m.aws.CheckAll(ctx)
+	}
 }

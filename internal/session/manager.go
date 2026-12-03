@@ -154,7 +154,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 		ctrActive: map[string]time.Time{}, ctrEnsured: map[string]time.Time{}, hostOwner: cfg.HostOwner, toolLn: map[string]net.Listener{}}
 	if sb != nil {
 		sb.SetNetRules(st.Project)
-		m.aws = &awssso.Broker{Client: &awssso.Client{}, Store: sb}
+		m.aws = &awssso.Broker{Client: &awssso.Client{}, Store: sb, SessionName: m.loginName}
 	}
 	if cfg.HostOwner != "" {
 		m.AdoptOrphans(cfg.HostOwner)
@@ -186,6 +186,9 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	m.goBg(m.pruneAtStart)
 	m.goBg(m.reaper)
 	m.goBg(m.probeCaps)
+	if m.aws != nil {
+		m.goBg(m.watchAWS)
+	}
 	if m.sb != nil {
 		m.sb.HoldStarts()
 	}

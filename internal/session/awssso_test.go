@@ -268,3 +268,41 @@ func TestAWSCredentialsAreMaskedInTheTimeline(t *testing.T) {
 		t.Fatalf("bob: %v", pairs)
 	}
 }
+
+func TestScheduledRunsWaitForAnAWSSignIn(t *testing.T) {
+	m, _, id := newAWSTestManager(t)
+	clk := &testClock{}
+	clk.set(clockAt(t, "2026-12-03 08:00"))
+	m.clock = clk.now
+	told := make(chan string, 4)
+	m.aws.OnEnded = func(uid, acct string) { told <- uid + "/" + acct }
+	sc := newSchedule(t, m, alice, "pa", "0 9 * * *")
+
+	// Not signed in: skipped, not failed, and alice hears once.
+	for _, day := range []string{"2026-12-03 09:00", "2026-12-04 09:00"} {
+		clk.set(clockAt(t, day))
+		m.runDue(clk.now())
+	}
+	got, _ := m.st.Schedule(sc.ID)
+	if len(got.Runs) == 0 || got.Runs[0].Status != model.RunSkipped || got.Runs[0].Error != scheduleAWSSkipped || got.Failures != 0 || got.Paused {
+		t.Fatalf("runs: %+v", got)
+	}
+	if who := <-told; who != "alice/"+id {
+		t.Fatal(who)
+	}
+	select {
+	case who := <-told:
+		t.Fatalf("told twice: %s", who)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Signed in: the next run starts.
+	awsSignIn(t, m, "alice", id)
+	clk.set(clockAt(t, "2026-12-05 09:00"))
+	m.runDue(clk.now())
+	got, _ = m.st.Schedule(sc.ID)
+	if got.Runs[0].Status == model.RunSkipped {
+		t.Fatalf("still skipped: %+v", got.Runs[0])
+	}
+	waitRuns(t, m, sc.ID)
+}

@@ -5025,12 +5025,32 @@ pre.out.cmd.fold {
   flex: none;
   white-space: nowrap;
 }
-/* Marks.tsx: my Home agent started it. */
+/* Marks.tsx: my Home agent started it (a dim house with an arrow, no word). */
 .srow-home {
   display: inline-flex;
   align-items: center;
   flex: none;
   color: var(--dim);
+}
+/* Marks.tsx: a conversation in my Home, where other sessions show their
+   project: ⌂ Home in an outlined pill, unlike the filled agent chips. */
+.home-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.5;
+  padding: 0 7px 0 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 999px;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+a.home-chip:hover {
+  border-color: var(--accent);
 }
 .prow-card .srow-by {
   margin-right: 6px;

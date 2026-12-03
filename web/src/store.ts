@@ -93,6 +93,8 @@ export const projectById = computed(() => {
   if (homeProject.value) m.set(homeProject.value.id, homeProject.value)
   return m
 })
+/** A conversation in my Home (no one else's Home is ever sent). */
+export const homeChat = (s: Session) => !!homeProject.value && s.projectId === homeProject.value.id
 export const sessionById = computed(() => new Map(sessions.value.map((s) => [s.id, s])))
 export const scheduleById = computed(() => new Map(schedules.value.map((s) => [s.id, s])))
 

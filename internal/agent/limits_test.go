@@ -104,7 +104,9 @@ func TestCodexSecretAnswersStayOffTheTimeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.p = p
+	if err := c.proc.set(p); err != nil {
+		t.Fatal(err)
+	}
 	c.pending["ask-7"] = &codexAsk{rpcID: []byte("7"), kind: "question", questions: []model.Question{
 		{ID: "user", Question: "User name?"}, {ID: "pw", Question: "Password?", Secret: true}}}
 	s.items["ask-7"] = &model.Item{ID: "ask-7", Kind: model.KindQuestion, Ask: &model.Ask{State: "pending"}}

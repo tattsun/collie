@@ -19,7 +19,7 @@ import (
 type Claude struct {
 	cfg  Config
 	sink Sink
-	p    *proc
+	proc procHolder
 
 	mu         sync.Mutex
 	seq        int
@@ -109,7 +109,9 @@ func (c *Claude) Start() error {
 	if err != nil {
 		return err
 	}
-	c.p = p
+	if err := c.proc.set(p); err != nil {
+		return err
+	}
 	go func() {
 		<-p.done
 		c.mu.Lock()
@@ -206,7 +208,7 @@ func (c *Claude) control(req map[string]any, timeout time.Duration) (map[string]
 	ch := make(chan map[string]any, 1)
 	c.waiters[id] = ch
 	c.mu.Unlock()
-	if err := c.p.writeJSON(map[string]any{"type": "control_request", "request_id": id, "request": req}); err != nil {
+	if err := c.proc.get().writeJSON(map[string]any{"type": "control_request", "request_id": id, "request": req}); err != nil {
 		return nil, err
 	}
 	select {
@@ -230,13 +232,9 @@ func (c *Claude) control(req map[string]any, timeout time.Duration) (map[string]
 	}
 }
 
-func (c *Claude) Done() <-chan struct{} { return c.p.done }
+func (c *Claude) Done() <-chan struct{} { return c.proc.done() }
 
-func (c *Claude) Close() {
-	if c.p != nil {
-		c.p.close()
-	}
-}
+func (c *Claude) Close() { c.proc.close() }
 
 func (c *Claude) SetMode(mode string) error {
 	_, err := c.control(map[string]any{"subtype": "set_permission_mode", "mode": mode}, 15*time.Second)
@@ -299,7 +297,7 @@ func (c *Claude) Send(in Input) error {
 	if len(content) == 0 {
 		return nil
 	}
-	err := c.p.writeJSON(map[string]any{
+	err := c.proc.get().writeJSON(map[string]any{
 		"type":               "user",
 		"message":            map[string]any{"role": "user", "content": content},
 		"parent_tool_use_id": nil,
@@ -394,7 +392,7 @@ func (c *Claude) reply(askID string, r Reply, interrupt bool) error {
 			resp, label = deny(orDefault(r.Text, "The user denied this action.")), "Denied"
 		}
 	}
-	err := c.p.writeJSON(map[string]any{
+	err := c.proc.get().writeJSON(map[string]any{
 		"type":     "control_response",
 		"response": map[string]any{"subtype": "success", "request_id": a.reqID, "response": resp},
 	})
@@ -769,7 +767,7 @@ func (c *Claude) onControlRequest(o map[string]any) {
 	reqID := str(o, "request_id")
 	req := obj(o, "request")
 	if str(req, "subtype") != "can_use_tool" {
-		_ = c.p.writeJSON(map[string]any{
+		_ = c.proc.get().writeJSON(map[string]any{
 			"type":     "control_response",
 			"response": map[string]any{"subtype": "error", "request_id": reqID, "error": "not supported by collie"},
 		})

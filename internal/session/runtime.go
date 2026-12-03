@@ -186,7 +186,11 @@ func (r *Runtime) worker() {
 		}
 		d, err := r.ensureDriver()
 		if err != nil {
-			r.fail(err)
+			// When Collie is stopping, the session stays as it was, for
+			// the next start to tell (see interruptedByRestart).
+			if !r.m.shutdown.Load() {
+				r.fail(err)
+			}
 			continue
 		}
 		in, err := r.m.stageInput(r.id, q)
@@ -224,11 +228,13 @@ func (r *Runtime) ensureDriver() (agent.Driver, error) {
 	}
 	sess, _ := r.m.st.Session(r.id)
 	var se setupError
-	if sess.Agent != "claude" || errors.As(err, &se) {
+	if sess.Agent != "claude" || errors.As(err, &se) || r.stopping() {
 		return nil, err
 	}
 	// Claude: the conversation file may be missing (never written) or
-	// already exist (written by an earlier run); flip the mode once.
+	// already exist (written by an earlier run); flip the mode once. Not
+	// when Collie stopped it as it started (r.stopping): that is why it
+	// failed, and a second start would leave an agent nobody stops.
 	log.Printf("session %s: claude start failed (%v); retrying", r.id, err)
 	return r.startDriver(true)
 }
@@ -455,6 +461,14 @@ func (r *Runtime) markStopping(why, by string) {
 		r.stopWhy, r.stopBy = why, by
 	}
 	r.mu.Unlock()
+}
+
+// stopping reports whether Collie stopped the agent since it last started
+// one (see markStopping): e.g. while it was starting.
+func (r *Runtime) stopping() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.closing
 }
 
 // interrupt is stop for when Collie stops the agent's container: if the

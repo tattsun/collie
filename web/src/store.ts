@@ -1,7 +1,7 @@
 import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, UpdateStatus, UserInfo } from './types'
+import type { Agent, AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 
 // ---------------------------------------------------------------- state
@@ -25,7 +25,12 @@ export const modes = signal<Record<string, ModeInfo[]>>({})
 export const efforts = signal<Record<string, string[]>>({})
 /** What the sessions I start get unless I choose otherwise. */
 export const sessionPrefs = signal<SessionPrefs>({ agents: {} })
-export const agentsAvail = signal<Record<string, boolean>>({})
+/** Which agents can run, by where a project's agents run: in containers
+ *  (the image has its own) or on the server (its PATH). */
+export const agentsAvail = signal<Partial<Record<'container' | 'host', Partial<Record<Agent, boolean>>>>>({})
+/** Whether the agent can run in the project's runtime; only a known "no" says no. */
+export const agentAvail = (p: Project | null | undefined, agent: Agent) =>
+  !p || agentsAvail.value[p.runtime === 'container' ? 'container' : 'host']?.[agent] !== false
 export const terms = signal<TermInfo[]>([])
 export const sandbox = signal<SandboxStatus>({ available: false })
 export const root = signal('')

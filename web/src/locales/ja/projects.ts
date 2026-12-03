@@ -208,6 +208,7 @@ const ja: Record<string, string> = {
   '{name} (clone failed)': '{name}（clone 失敗）',
   Agent: 'エージェント',
   "`{agent}` was not found on the server's PATH.": 'サーバの PATH に `{agent}` が見つかりません。',
+  'How to install it for host-run projects': 'ホスト実行のプロジェクト向けのインストール方法',
   Permissions: '権限モード',
   Model: 'モデル',
   Default: 'デフォルト',

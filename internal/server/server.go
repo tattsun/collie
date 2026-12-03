@@ -18,7 +18,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -93,7 +92,6 @@ type Server struct {
 	mux   *http.ServeMux
 	gz    sync.Map // static path -> []byte (gzip)
 
-	agentsAvail map[string]bool
 	build       string
 	logins      claudeLogins
 	awsLogins   awsLogins
@@ -115,12 +113,7 @@ type Server struct {
 
 func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options) *Server {
 	s := &Server{m: m, terms: terms, users: users, pk: auth.NewPasskeys(users), opt: opt,
-		mux: http.NewServeMux(), agentsAvail: map[string]bool{}, limit: newLimiter(20, 20, 10000)}
-	cfg := m.Config()
-	for name, bin := range map[string]string{"claude": cfg.ClaudeBin, "codex": cfg.CodexBin} {
-		_, err := exec.LookPath(bin)
-		s.agentsAvail[name] = err == nil
-	}
+		mux: http.NewServeMux(), limit: newLimiter(20, 20, 10000)}
 	if opt.Web != nil {
 		if b, err := fs.ReadFile(opt.Web, "index.html"); err == nil {
 			sum := sha256.Sum256(b)
@@ -802,7 +795,7 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"modes":     agentModes(),
 		"efforts":   agentEfforts(),
 		"prefs":     s.m.SessionPrefs(u.ID),
-		"agents":    s.agentsAvail,
+		"agents":    s.m.AgentsAvailable(), // by where they run: "container", "host"
 		"root":      root,
 		"rootBase":  cfg.ProjectRoot,
 		"terms":     s.termsFor(u.ID),

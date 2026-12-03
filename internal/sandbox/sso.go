@@ -34,6 +34,10 @@ type SSOView struct {
 	EndedAt    int64  `json:"endedAt,omitempty"`
 	EndsAt     int64  `json:"endsAt,omitempty"`   // when the sign-in is expected to end, if known
 	Identity   string `json:"identity,omitempty"` // who signed in (console sign-ins)
+	// RoleError is why AWS last refused the role (its code and message);
+	// RoleSession, the role session name Collie asked for then.
+	RoleError   string `json:"roleError,omitempty"`
+	RoleSession string `json:"roleSession,omitempty"`
 }
 
 func ssoView(st awssso.State) *SSOView {
@@ -49,6 +53,7 @@ func ssoView(st awssso.State) *SSOView {
 			v.EndsAt = end.UnixMilli()
 		}
 		v.Identity = st.Identity()
+		v.RoleError, v.RoleSession = st.RoleError, st.RoleSession
 	}
 	return v
 }
@@ -131,7 +136,16 @@ func (m *Manager) LoadSSO(uid, id string) (awssso.State, error) {
 	if a, ok := findAccount(f, id); !ok || a.Kind != KindBedrock {
 		return awssso.State{}, fmt.Errorf("account not found: %w", os.ErrNotExist)
 	}
-	return readSSO(m.AccountSSOPath(uid, id))
+	st, err := readSSO(m.AccountSSOPath(uid, id))
+	if err != nil {
+		return st, err
+	}
+	env := readEnv(m.AccountEnvPath(uid, id))
+	st.BedrockRegion = strings.Trim(strings.TrimSpace(env["AWS_REGION"]), `"'`)
+	if st.BedrockRegion == "" {
+		st.BedrockRegion = strings.Trim(strings.TrimSpace(env["AWS_DEFAULT_REGION"]), `"'`)
+	}
+	return st, nil
 }
 
 // SaveSSO stores an account's sign-in (awssso.Store). The settings stay as

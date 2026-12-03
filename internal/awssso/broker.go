@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,17 @@ type State struct {
 	// they were told the account needs a sign-in (once until they sign in).
 	WarnedAt   time.Time `json:"warnedAt,omitzero"`
 	NotifiedAt time.Time `json:"notifiedAt,omitzero"`
+	// RoleError is why AWS last refused the role (its error code and
+	// message, see Detail), until it next gives credentials for it;
+	// RoleSession is the role session name Collie asked for then (console
+	// sign-ins: trust policies may set conditions on it).
+	RoleError   string `json:"roleError,omitempty"`
+	RoleSession string `json:"roleSession,omitempty"`
+	// BedrockRegion is the region the account calls Bedrock in (the Store
+	// fills it in from the account's settings; it isn't kept here). A
+	// console sign-in assumes the role there, as the AWS CLI calls STS in
+	// the region of the profile it runs with.
+	BedrockRegion string `json:"-"`
 }
 
 // Sign-in statuses, as the UI shows them.
@@ -101,8 +113,9 @@ type Broker struct {
 	// OnEnding, if set, hears that an account's sign-in is expected to end
 	// within WarnBefore (once per sign-in).
 	OnEnding func(uid, accountID string, at time.Time)
-	// SessionName, if set, names the role sessions of a user's accounts
-	// that don't set a name (a console sign-in's): collie-<login name>.
+	// SessionName, if set, gives a user's login name, for the role
+	// sessions of console sign-ins as a role that don't set a name
+	// (collie-<login name>; an IAM user's are named after the user).
 	SessionName func(uid string) string
 	// now stands in for time.Now (tests).
 	now func() time.Time
@@ -136,10 +149,11 @@ const (
 	// again five minutes before they expire; permission sets last an
 	// hour at least, and so do the roles Collie assumes.
 	minCredsLeft = 20 * time.Minute
-	// How long the role credentials of a console sign-in last: an hour is
-	// the most a role session that assumes a role can get, and keeps
-	// what's handed out short.
-	roleDuration = time.Hour
+	// How long the role credentials of a console sign-in last: 0 asks for
+	// AWS's default, an hour, as the AWS CLI does. That is the most a role
+	// session that assumes a role can get, and keeps what's handed out
+	// short.
+	roleDuration = 0
 	// WarnBefore is how long before a sign-in's expected end its owner
 	// hears about it.
 	WarnBefore = time.Hour
@@ -212,11 +226,22 @@ func (b *Broker) Credentials(ctx context.Context, uid, id string) (Credentials, 
 	} else {
 		cr, err = b.ssoCredentials(ctx, uid, id, &st)
 	}
+	if errors.Is(err, ErrRole) {
+		// Kept for the account's page, where its owner looks next.
+		why, sent := Detail(err), ""
+		if st.IsLogin() {
+			sent = b.roleRequest(uid, st).SessionName
+		}
+		if why != st.RoleError || sent != st.RoleSession {
+			st.RoleError, st.RoleSession = why, sent
+			_ = b.Store.SaveSSO(uid, id, st)
+		}
+	}
 	if err != nil {
 		return Credentials{}, err
 	}
-	if now.Sub(st.CheckedAt) > 5*time.Minute {
-		st.CheckedAt = now
+	if now.Sub(st.CheckedAt) > 5*time.Minute || st.RoleError != "" {
+		st.CheckedAt, st.RoleError, st.RoleSession = now, "", ""
 		_ = b.Store.SaveSSO(uid, id, st)
 	}
 	b.setCreds(k, &cached{cfg: st.Config, signedIn: st.SignedInAt, c: cr})
@@ -247,7 +272,7 @@ func (b *Broker) ssoCredentials(ctx context.Context, uid, id string, st *State) 
 	case status(err) == 401:
 		return Credentials{}, b.end(uid, id, st)
 	case status(err) == 403 || status(err) == 404:
-		return Credentials{}, fmt.Errorf("%w (role %s in account %s)", ErrRole, st.RoleName, st.AccountID)
+		return Credentials{}, fmt.Errorf("%w (role %s in account %s): %w", ErrRole, st.RoleName, st.AccountID, err)
 	}
 	return Credentials{}, err
 }
@@ -262,33 +287,65 @@ func (b *Broker) loginCredentials(ctx context.Context, uid, id string, st *State
 		}
 		refreshed = true
 	}
-	req := b.roleRequest(uid, st.Config)
-	cr, err := b.Client.AssumeRole(ctx, st.SignInRegion, st.Login.Creds, req)
+	req := b.roleRequest(uid, *st)
+	region := stsRegion(*st)
+	cr, err := b.Client.AssumeRole(ctx, region, st.Login.Creds, req)
 	if callerInvalid(err) && !refreshed {
 		st.Login.Creds.Expiration = time.Time{}
 		if err := b.refreshLogin(ctx, uid, id, st); err != nil {
 			return Credentials{}, err
 		}
-		cr, err = b.Client.AssumeRole(ctx, st.SignInRegion, st.Login.Creds, req)
+		cr, err = b.Client.AssumeRole(ctx, region, st.Login.Creds, req)
+	}
+	if err == nil {
+		return cr, nil
+	}
+	if why := Detail(err); why != "" && why != st.RoleError {
+		// What AWS said, with what Collie asked (never credentials), once
+		// per change: agents ask again and again.
+		log.Printf("aws sign-in: AssumeRole for %s's account %s failed: identity %s, sign-in region %s, STS %s, role %s, session name %s: %s",
+			uid, id, st.Identity(), st.SignInRegion, b.Client.base("sts", region), st.RoleARN, req.SessionName, why)
 	}
 	switch {
-	case err == nil:
-		return cr, nil
 	case is(err, "RegionDisabledException"):
-		return Credentials{}, fmt.Errorf("%w: AWS STS is turned off in %s for this AWS account; choose another sign-in region", ErrRole, st.SignInRegion)
+		return Credentials{}, fmt.Errorf("%w: AWS STS is turned off in %s for this AWS account: %w", ErrRole, region, err)
 	case callerInvalid(err):
 		// Still, with credentials just renewed: not the role's doing.
 		return Credentials{}, fmt.Errorf("%w; check the server's clock", err)
-	case status(err) == 403 || is(err, "AccessDenied", "ValidationError"):
-		// Trust policies that require MFA end up here too: the
-		// credentials of a console sign-in don't carry it.
-		return Credentials{}, fmt.Errorf("%w (%s): check the role's trust policy and external ID; roles that require MFA can't be used", ErrRole, st.RoleARN)
+	case is(err, "Throttling", "ThrottlingException", "RequestLimitExceeded") || status(err) == 0 || status(err) >= 500:
+		return Credentials{}, err // try again later
+	case status(err) >= 400:
+		// AccessDenied says which identity, and whether a policy denied
+		// it, none allowed it or the role's trust policy didn't (one that
+		// requires MFA, say: Collie can't send an MFA code); others, such
+		// as ValidationError, say what was wrong with the request.
+		return Credentials{}, fmt.Errorf("%w (%s): %w", ErrRole, st.RoleARN, err)
 	}
 	return Credentials{}, err
 }
 
-func (b *Broker) roleRequest(uid string, c Config) RoleRequest {
+// stsRegion is where a console sign-in assumes its role: the account's
+// Bedrock region, as the AWS CLI calls STS (always at a regional
+// endpoint) in the region of the profile it runs with; else the sign-in
+// region.
+func stsRegion(st State) string {
+	if ValidSignInRegion(st.BedrockRegion) {
+		return st.BedrockRegion
+	}
+	return st.SignInRegion
+}
+
+// roleRequest is what Collie asks STS for. With no session name in the
+// settings, the role session is named after the IAM user who signed in:
+// trust policies often require that (sts:RoleSessionName equal to
+// ${aws:username}), and CloudTrail shows who it was. A sign-in as a role
+// has no user name: then it is collie- and the person's login name.
+func (b *Broker) roleRequest(uid string, st State) RoleRequest {
+	c := st.Config
 	name := c.SessionName
+	if name == "" {
+		name = iamUserName(st.Identity())
+	}
 	if name == "" {
 		login := uid
 		if b.SessionName != nil {
@@ -301,8 +358,23 @@ func (b *Broker) roleRequest(uid string, c Config) RoleRequest {
 	return RoleRequest{RoleARN: c.RoleARN, SessionName: name, ExternalID: c.ExternalID, Duration: roleDuration}
 }
 
-// RoleSessionName is the role session's name for a Collie user: what
-// CloudTrail shows as who used the role.
+// iamUserName is the user name in an IAM user's ARN
+// (arn:aws:iam::123456789012:user/path/name: name, what ${aws:username}
+// is), or "" for other identities and names a role session can't have.
+func iamUserName(arn string) string {
+	p := strings.SplitN(arn, ":", 6)
+	if len(p) != 6 || p[0] != "arn" || p[2] != "iam" || !strings.HasPrefix(p[5], "user/") {
+		return ""
+	}
+	name := p[5][strings.LastIndexByte(p[5], '/')+1:]
+	if !sessionNameRe.MatchString(name) {
+		return ""
+	}
+	return name
+}
+
+// RoleSessionName is the role session's name for a Collie user who signs
+// in as a role: what CloudTrail shows as who used the role.
 func RoleSessionName(login string) string {
 	var b strings.Builder
 	b.WriteString("collie-")
@@ -597,7 +669,7 @@ func (s *SignIn) store(set func(*State)) error {
 	set(&st)
 	now := s.b.clock()
 	st.SignedInAt, st.CheckedAt = now, now
-	st.EndedAt, st.WarnedAt, st.NotifiedAt = time.Time{}, time.Time{}, time.Time{}
+	st.EndedAt, st.WarnedAt, st.NotifiedAt, st.RoleError, st.RoleSession = time.Time{}, time.Time{}, time.Time{}, "", ""
 	s.b.setCreds(key(s.uid, s.id), nil)
 	return s.b.Store.SaveSSO(s.uid, s.id, st)
 }

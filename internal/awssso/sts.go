@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // RoleRequest is what AssumeRole asks STS for.
@@ -35,7 +36,9 @@ func (c *Client) AssumeRole(ctx context.Context, region string, caller Credentia
 		"Version":         {"2011-06-15"},
 		"RoleArn":         {in.RoleARN},
 		"RoleSessionName": {in.SessionName},
-		"DurationSeconds": {strconv.Itoa(int(in.Duration / time.Second))},
+	}
+	if in.Duration > 0 {
+		form.Set("DurationSeconds", strconv.Itoa(int(in.Duration/time.Second)))
 	}
 	if in.ExternalID != "" {
 		form.Set("ExternalId", in.ExternalID)
@@ -61,7 +64,9 @@ func (c *Client) AssumeRole(ctx context.Context, region string, caller Credentia
 		return Credentials{}, fmt.Errorf("%w: %v", ErrUnreachable, err)
 	}
 	if res.StatusCode/100 != 2 {
-		return Credentials{}, &Error{Status: res.StatusCode, Code: stsErrorCode(b)}
+		code, msg := stsError(b)
+		return Credentials{}, &Error{Status: res.StatusCode, Code: code,
+			Message: cleanMessage(msg, caller.AccessKeyID, caller.SecretAccessKey, caller.SessionToken)}
 	}
 	var out struct {
 		Result struct {
@@ -85,18 +90,52 @@ func (c *Client) AssumeRole(ctx context.Context, region string, caller Credentia
 		SessionToken: strings.TrimSpace(rc.SessionToken), Expiration: exp}, nil
 }
 
-// stsErrorCode is the code of an STS error (only that: the message may
-// repeat what was sent).
-func stsErrorCode(b []byte) string {
+// stsError is the code and message of an STS error. AccessDenied's
+// message says who was refused what, and by which kind of policy (an
+// explicit deny, no allow, the role's trust policy).
+func stsError(b []byte) (code, msg string) {
 	var v struct {
-		Code string `xml:"Error>Code"`
+		Code    string `xml:"Error>Code"`
+		Message string `xml:"Error>Message"`
 	}
 	_ = xml.Unmarshal(b, &v)
-	code := strings.TrimSpace(v.Code)
+	code = strings.TrimSpace(v.Code)
 	if len(code) > 64 || strings.ContainsAny(code, " \n\r\t<>") {
-		return ""
+		code = ""
 	}
-	return code
+	return code, v.Message
+}
+
+// maxMessage is how much of AWS's message Collie keeps (in characters).
+const maxMessage = 600
+
+// cleanMessage makes AWS's message safe to show and log: no secrets (a
+// SignatureDoesNotMatch message spells out the request Collie signed,
+// session token included; it is cut there, and the credentials are taken
+// out wherever else they appear), one line of printable text, at most
+// maxMessage characters.
+func cleanMessage(msg string, secrets ...string) string {
+	for _, cut := range []string{"The Canonical String", "The String-to-Sign"} {
+		if i := strings.Index(msg, cut); i >= 0 {
+			msg = msg[:i]
+		}
+	}
+	for _, s := range secrets {
+		if len(s) >= 8 {
+			msg = strings.ReplaceAll(msg, s, "[redacted]")
+		}
+	}
+	msg = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == utf8.RuneError || (r >= 0x80 && r < 0xa0) {
+			return ' '
+		}
+		return r
+	}, msg)
+	msg = strings.Join(strings.Fields(msg), " ")
+	if utf8.RuneCountInString(msg) > maxMessage {
+		msg = string([]rune(msg)[:maxMessage]) + "…"
+	}
+	return msg
 }
 
 // callerInvalid reports whether STS turned down the credentials the call

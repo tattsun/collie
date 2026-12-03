@@ -3496,6 +3496,17 @@ a.cn-title:hover {
   border: 1px solid var(--border);
   user-select: all;
 }
+/* What AWS said when it refused a role: as it said it (long ARNs wrap). */
+.aws-said {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--elev);
+  border: 1px solid var(--border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .card h3 {
   margin: 0;
   font-size: 14px;

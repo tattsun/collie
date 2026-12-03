@@ -331,7 +331,8 @@ const ja: Record<string, string> = {
   'External ID': '外部 ID',
   'Only if the role’s trust policy asks for one (external_id).': 'ロールの信頼ポリシーが求めるときだけ指定します（external_id）。',
   'Role session name': 'ロールのセッション名',
-  'What CloudTrail shows (role_session_name). Leave empty for collie- and your login name.': 'CloudTrail に表示される名前です（role_session_name）。空なら collie- にあなたのログイン名を付けたものになります。',
+  'CloudTrail shows it, and trust policies can require a value (sts:RoleSessionName). Leave empty for your IAM user name, or collie- and your login name if you sign in as a role (role_session_name).':
+    'CloudTrail に表示され、信頼ポリシーで値を指定されることもあります（sts:RoleSessionName）。空なら IAM ユーザー名、ロールでサインインする場合は collie- にあなたのログイン名を付けたものになります（role_session_name）。',
   'Signed in to AWS as {who}.': '{who} として AWS にサインイン済みです。',
   'Signed in to AWS.': 'AWS にサインイン済みです。',
   'Expected to end around {time}.': '{time} ごろに切れる見込みです。',
@@ -340,8 +341,14 @@ const ja: Record<string, string> = {
   'Code from AWS': 'AWS のコード',
   'Finish sign-in': 'サインインを完了',
   'The code expired or was used already. Start again.': 'コードの期限が切れたか、すでに使われています。もう一度サインインを始めてください。',
-  'Signed in, but AWS refused role {role}. Check the role’s trust policy and the external ID. Roles that require MFA can’t be used.':
-    'サインインはできましたが、AWS がロール {role} を拒否しました。ロールの信頼ポリシーと外部 ID を確認してください。MFA が必要なロールは使えません。',
+  'Signed in, but AWS refused role {role}.': 'サインインはできましたが、AWS がロール {role} を拒否しました。',
+  'AWS refused the role.': 'AWS がロールを拒否しました。',
+  'An explicit deny is a policy that refuses it, such as one that requires MFA: Collie can’t send an MFA code when it assumes the role.':
+    '「explicit deny」は、ポリシーが明示的に拒否しているということです。たとえば MFA を必須にするポリシーです。Collie はロールを引き受けるときに MFA のコードを送れません。',
+  'Check the role’s trust policy: whom it trusts, the external ID, and conditions on the role session name (sts:RoleSessionName).':
+    'ロールの信頼ポリシーを確認してください: 誰を信頼しているか、外部 ID、ロールのセッション名の条件（sts:RoleSessionName）。',
+  'Collie sent the role session name {name}. You can set it under More role settings.': 'Collie が送ったロールのセッション名は {name} です。「ロールのその他の設定」で変えられます。',
+  'Role refused': 'ロール拒否',
   'That isn’t the code from AWS’s page. Copy all of it (it is long) and paste it again.': 'AWS のページのコードではないようです。長いコードなので、全体をコピーしてもう一度貼り付けてください。',
   'That code is from another sign-in. Paste the one from the page you opened here, or start again.':
     '別のサインインのコードです。ここから開いたページのコードを貼り付けるか、もう一度サインインを始めてください。',

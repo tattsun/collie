@@ -138,15 +138,19 @@ func TestConsoleSignInAccount(t *testing.T) {
 		t.Fatalf("SignIns: %v", got)
 	}
 	st, err := m.LoadSSO("u1", id)
-	if err != nil || !st.IsLogin() || st.StartURL != "" {
+	if err != nil || !st.IsLogin() || st.StartURL != "" || st.BedrockRegion != "eu-central-1" {
 		t.Fatalf("load: %+v %v", st, err)
 	}
 	st.Login = &awssso.LoginToken{RefreshToken: "LOGIN-REFRESH", DPoPKey: "-----BEGIN EC PRIVATE KEY-----\nDPOP-KEY\n",
 		Creds:    awssso.Credentials{AccessKeyID: "ASIALOGIN", SecretAccessKey: "LOGIN-SECRET", SessionToken: "LOGIN-SESSION"},
 		Identity: "arn:aws:iam::123456789012:user/alice"}
 	st.SignedInAt = time.Now()
+	st.RoleError, st.RoleSession = "AccessDenied: User: arn:aws:iam::123456789012:user/alice is not authorized to perform: sts:AssumeRole", "alice"
 	if err := m.SaveSSO("u1", id, st); err != nil {
 		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(m.AccountSSOPath("u1", id)); strings.Contains(string(b), "eu-central-1") {
+		t.Fatalf("the Bedrock region is the env file's, not kept twice: %s", b)
 	}
 	v, _ := m.Accounts("u1")
 	b, _ := json.Marshal(v)
@@ -156,7 +160,7 @@ func TestConsoleSignInAccount(t *testing.T) {
 		}
 	}
 	sv := v.Accounts[0].SSO
-	if sv == nil || sv.Method != "login" || sv.Status != awssso.StatusSignedIn || sv.Identity != "arn:aws:iam::123456789012:user/alice" ||
+	if sv == nil || sv.Method != "login" || sv.Status != awssso.StatusSignedIn || sv.Identity != "arn:aws:iam::123456789012:user/alice" || sv.RoleError != st.RoleError || sv.RoleSession != "alice" ||
 		sv.EndsAt != st.SignedInAt.Add(awssso.DefaultLoginLength).UnixMilli() {
 		t.Fatalf("view: %+v", sv)
 	}

@@ -166,7 +166,7 @@ func TestAWSConsoleSignInFromTheBrowser(t *testing.T) {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
 	var l struct {
-		ID, State, URL, Host, Reason string
+		ID, State, URL, Host, Reason, Detail, SessionName string
 	}
 	start := func() {
 		t.Helper()
@@ -246,8 +246,15 @@ func TestAWSConsoleSignInFromTheBrowser(t *testing.T) {
 	start()
 	shown, _, _, _ = f.Approve(l.URL)
 	paste(shown)
-	if l.State != "done" || l.Reason != "role" {
+	if l.State != "done" || l.Reason != "role" ||
+		l.Detail != "AccessDenied: User: arn:aws:iam::123456789012:user/alice is not authorized to perform: sts:AssumeRole on resource: "+ssotest.RoleARN ||
+		l.SessionName != "alice" {
 		t.Fatalf("role: %+v", l)
+	}
+	// The account says so too, until the role works.
+	if w := s.do("GET", "/api/me/claude/accounts", "", admin); !strings.Contains(w.Body.String(), `"roleError":"AccessDenied: User: arn:aws:iam::123456789012:user/alice is not authorized`) ||
+		!strings.Contains(w.Body.String(), `"roleSession":"alice"`) {
+		t.Fatalf("accounts: %s", w.Body)
 	}
 	// Someone else can't paste into it.
 	bob, _ := users.CreateUser("bob", "Bob", false)

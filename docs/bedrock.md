@@ -104,6 +104,16 @@ While a sign-in lasts, Collie renews it by itself. An hour before Collie expects
 
 When the sign-in ends, Collie marks the account **Sign-in needed**, and you get a notification on the devices where you turned notifications on. Sessions that need Bedrock then stop with a message saying to sign in again, and scheduled runs that use the account are skipped (not counted as failures) until you do. Press **Sign in again** on the account under Account → **Agent accounts**. Your next message continues the conversation.
 
+## Models and inference profiles
+
+This applies to every Bedrock account, whichever way it signs in.
+
+Claude Code calls each model through a cross-region inference profile, such as `global.anthropic.claude-opus-5-5`. Unless told otherwise, it takes the profile's prefix from the account's AWS region: `us.` for `us-*`, `eu.` for `eu-*`, `apac.` for `ap-*`, and `global.` elsewhere. The role or the API key must be allowed to call that profile. If AWS refuses it, the failed turn says which profile it was.
+
+- To use another prefix, choose it under the account's **Inference profile**. Not every model has every prefix: current models have no `apac.` profiles, and some have no `jp.` ones. If the role may list inference profiles (`bedrock:ListInferenceProfiles`), Claude Code then uses another profile of the same model; if not, the request fails.
+- Sessions choose a model by name (Opus, Sonnet, Haiku, Fable). To run a particular inference profile ID or ARN for a name, set it under **Models**, for example `ANTHROPIC_DEFAULT_OPUS_MODEL`. `ANTHROPIC_MODEL` only applies to sessions whose model is Default.
+- With `aws login`, the AWS region is the sign-in region unless you set one. Pasting `~/.aws/config` sets it to the role profile's `region`.
+
 ## Notes
 
 - Projects on a network allowlist reach Bedrock in your account's region without adding it to the list, as they do Claude's own services. Collie signs in from the server, so the server needs to reach AWS; containers don't. With AWS SSO that is `oidc.<SSO region>.amazonaws.com` and `portal.sso.<SSO region>.amazonaws.com`; with `aws login`, `<sign-in region>.signin.aws.amazon.com` and `sts.<AWS region>.amazonaws.com` (the region Claude Code calls Bedrock in, as the AWS CLI calls STS in the profile's region).

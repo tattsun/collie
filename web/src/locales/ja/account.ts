@@ -285,8 +285,6 @@ const ja: Record<string, string> = {
   'Bedrock API key': 'Bedrock API キー',
   'Access keys': 'アクセスキー',
   'Only for temporary credentials.': '一時的な認証情報のときだけ必要です。',
-  'Model overrides (optional)': 'モデルの指定（任意）',
-  'A Bedrock model ID or inference profile ARN. Leave empty for Claude Code’s default.': 'Bedrock のモデル ID または推論プロファイル ARN。空なら Claude Code の既定を使います。',
   // AWS SSO (IAM Identity Center) for Bedrock
   'Sign in with AWS IAM Identity Center, as with aws sso login. Collie keeps the sign-in on the server; agents only get short-lived credentials for the account and role below.':
     'aws sso login と同じように AWS IAM Identity Center でサインインします。サインイン情報は Collie がサーバに保管し、エージェントには下のアカウントとロールの短期間の認証情報だけを渡します。',
@@ -349,6 +347,23 @@ const ja: Record<string, string> = {
     'ロールの信頼ポリシーを確認してください: 誰を信頼しているか、外部 ID、ロールのセッション名の条件（sts:RoleSessionName）。',
   'Collie sent the role session name {name}. You can set it under More role settings.': 'Collie が送ったロールのセッション名は {name} です。「ロールのその他の設定」で変えられます。',
   'Role refused': 'ロール拒否',
+  'Where Claude Code calls Bedrock (the profile’s region). Empty: the sign-in region.': 'Claude Code が Bedrock を呼び出すリージョン（プロファイルの region）。空ならサインインのリージョンです。',
+  'Inference profile': '推論プロファイル',
+  'Which cross-region inference profiles Claude Code calls its models through: Opus becomes {example}. The role or key must allow them. Models pinned under Models are used as written.':
+    'Claude Code がモデルを呼び出すときに使うクロスリージョン推論プロファイルです。Opus なら {example} になります。ロールやキーがそれを許可している必要があります。「モデル」で指定したモデルは、書いたとおりに使われます。',
+  'Default: {prefix}. (from {region})': 'デフォルト: {prefix}.（{region} から）',
+  'Current Claude models have no apac. inference profiles. In Asia Pacific, choose jp, au or global.':
+    '現在の Claude のモデルには apac. の推論プロファイルがありません。アジア太平洋では jp、au、global のどれかを選んでください。',
+  'Models (optional)': 'モデル（任意）',
+  'Sessions pick a model by name (Opus, Sonnet, Haiku, Fable). To run something else for a name, give a Bedrock inference profile ID or ARN. Empty: Claude Code’s own model, through the inference profile above.':
+    'セッションはモデルを名前（Opus、Sonnet、Haiku、Fable）で選びます。名前ごとに別のモデルを使うなら、Bedrock の推論プロファイルの ID か ARN を入力します。空なら、Claude Code が決めるモデルを上の推論プロファイルで使います。',
+  'Only for sessions whose model is Default. A Bedrock inference profile ID or ARN.': 'モデルが「デフォルト」のセッションだけに効きます。Bedrock の推論プロファイルの ID か ARN です。',
+  'Only if the endpoint names models its own way, such as a gateway: the model each name (Opus, Sonnet, Haiku, Fable) runs.':
+    'ゲートウェイなど、接続先がモデルに独自の名前を付けている場合だけ: 名前（Opus、Sonnet、Haiku、Fable）ごとに使うモデルです。',
+  'Only for sessions whose model is Default.': 'モデルが「デフォルト」のセッションだけに効きます。',
+  'AWS refused the inference profile {profile}.': 'AWS が推論プロファイル {profile} を拒否しました。',
+  'The account’s role may only allow other inference profiles. Choose one under the account’s Inference profile, in {where}.':
+    'アカウントのロールは、別の推論プロファイルだけを許可しているのかもしれません。{where} で、アカウントの「推論プロファイル」から選んでください。',
   'That isn’t the code from AWS’s page. Copy all of it (it is long) and paste it again.': 'AWS のページのコードではないようです。長いコードなので、全体をコピーしてもう一度貼り付けてください。',
   'That code is from another sign-in. Paste the one from the page you opened here, or start again.':
     '別のサインインのコードです。ここから開いたページのコードを貼り付けるか、もう一度サインインを始めてください。',

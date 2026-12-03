@@ -11,6 +11,8 @@ import { t, ts } from '../i18n'
 import { ICheck, IX, IChevron, IBrain, IShield, IDown, IStop, IBell, Spinner } from './icons'
 import { MediaCard, Thumbstrip, imagesAsMedia, openViewer } from './Media'
 import { FileChips } from './attach'
+import { rich } from './ui'
+import { deniedProfile } from '../awsConfig'
 
 // ---------------------------------------------------------------- shared bits
 
@@ -572,6 +574,20 @@ function LimitNotice({ at }: { at?: number }) {
   )
 }
 
+/** AWS refused the inference profile Claude Code called the model through: the role may allow only others. */
+function ProfileNotice({ profile }: { profile: string }) {
+  return (
+    <div class="notice limit-note">
+      <b>{rich(t('AWS refused the inference profile {profile}.'), { profile: <span class="mono">{profile}</span> })}</b>
+      <span>
+        {rich(t('The account’s role may only allow other inference profiles. Choose one under the account’s Inference profile, in {where}.'), {
+          where: <a href="#/account/agents">{t('Agent accounts')}</a>,
+        })}
+      </span>
+    </div>
+  )
+}
+
 function ResultLine({ item, sid }: { item: Item; sid: string }) {
   const r = item.result || {}
   const st = r.status || ''
@@ -594,6 +610,7 @@ function ResultLine({ item, sid }: { item: Item; sid: string }) {
         : t('Done')
   // The agent's own words, in English: the first line, the rest on request.
   const text = (bad && !limit && item.text) || ''
+  const profile = text && deniedProfile(text)
   const more = text.trim().includes('\n') || text.length > 160
   return (
     <>
@@ -606,6 +623,7 @@ function ResultLine({ item, sid }: { item: Item; sid: string }) {
         <span class="line" />
       </div>
       {limit && <LimitNotice at={limitResets(r, item.text, sid)} />}
+      {profile && <ProfileNotice profile={profile} />}
       {text && (
         <div class="result-err">
           {open ? <Pre class="error" text={text} /> : <span class="re-line">{ts(firstLine(text, 160))}</span>}

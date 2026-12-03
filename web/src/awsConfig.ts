@@ -1,6 +1,6 @@
-// Reading the settings of a Bedrock account's AWS sign-in from a pasted
-// ~/.aws/config. Kept apart from the UI so scripts/aws-config-check.mjs can
-// run it with Node.
+// AWS settings of Bedrock accounts: reading them from a pasted
+// ~/.aws/config, and what Claude Code does with them. Kept apart from the UI
+// so scripts/aws-config-check.mjs can run it with Node.
 
 /** Where a Bedrock account signs in with AWS IAM Identity Center. */
 export interface SSOFields {
@@ -107,3 +107,14 @@ function exportedProfile(cmd?: string) {
   if (!cmd || !/\bconfigure\s+export-credentials\b/.test(cmd)) return undefined
   return /(?:^|\s)--profile(?:\s+|=)(["']?)([^\s"']+)\1/.exec(cmd)?.[2]
 }
+
+/**
+ * The cross-region inference profile prefix Claude Code derives from the AWS
+ * region it calls Bedrock in, when ANTHROPIC_BEDROCK_REGION_PREFIX is unset.
+ */
+export const regionPrefix = (region: string) =>
+  region.startsWith('us-gov-') ? 'us-gov' : region.startsWith('us-') ? 'us' : region.startsWith('eu-') ? 'eu' : region.startsWith('ap-') ? 'apac' : 'global'
+
+/** The inference profile a Bedrock AccessDenied names (as Claude Code reports it), e.g. us.anthropic.claude-opus-5-5. */
+export const deniedProfile = (text: string) =>
+  /not authorized to perform: bedrock:\w+ on resource: arn:aws[\w-]*:bedrock:[\w-]*:\d*:inference-profile\/([\w.:-]+)/.exec(text)?.[1]

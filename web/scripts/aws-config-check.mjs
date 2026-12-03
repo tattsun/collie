@@ -9,7 +9,7 @@ import { transformWithOxc } from 'vite'
 
 const file = path.resolve(import.meta.dirname, '../src/awsConfig.ts')
 const { code } = await transformWithOxc(fs.readFileSync(file, 'utf8'), file, { lang: 'ts' })
-const { parseAWSConfig, parseAWSLoginConfig } = await import('data:text/javascript,' + encodeURIComponent(code))
+const { parseAWSConfig, parseAWSLoginConfig, regionPrefix, deniedProfile } = await import('data:text/javascript,' + encodeURIComponent(code))
 
 const fixture = (name) => fs.readFileSync(path.resolve(import.meta.dirname, 'testdata', name), 'utf8')
 const cases = []
@@ -112,6 +112,21 @@ sso_region = us-east-2
 `),
     { startUrl: 'https://example.awsapps.com/start/#', region: 'us-east-2', accountId: '123456789012', roleName: 'BedrockUser', awsRegion: 'us-east-1' },
   )
+})
+
+check('inference profile prefix Claude Code derives from the region', () => {
+  for (const [region, want] of [['us-east-1', 'us'], ['eu-central-1', 'eu'], ['ap-northeast-1', 'apac'], ['ca-central-1', 'global'], ['us-gov-west-1', 'us-gov']]) {
+    assert.equal(regionPrefix(region), want, region)
+  }
+})
+
+check('a Bedrock AccessDenied names the inference profile', () => {
+  // Shaped after the error of the first real test.
+  const text =
+    'API Error: 403 {"message":"User: arn:aws:sts::840978215953:assumed-role/bedrock-user-global/bedrock-user-tjt is not authorized to perform: bedrock:InvokeModelWithResponseStream on resource: arn:aws:bedrock:us-east-1:840978215953:inference-profile/us.anthropic.claude-opus-5-5 because no identity-based policy allows the bedrock:InvokeModelWithResponseStream action"}'
+  assert.equal(deniedProfile(text), 'us.anthropic.claude-opus-5-5')
+  assert.equal(deniedProfile('is not authorized to perform: bedrock:InvokeModel on resource: arn:aws:bedrock:ap-northeast-1::foundation-model/anthropic.claude-opus-5-5'), undefined)
+  assert.equal(deniedProfile('API Error: 500 Internal error'), undefined)
 })
 
 let failed = 0

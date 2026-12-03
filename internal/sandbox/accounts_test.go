@@ -199,3 +199,38 @@ func TestGitHubCredential(t *testing.T) {
 		t.Errorf("GITHUB_TOKEN: %q", got)
 	}
 }
+
+// Sessions pick a model by alias (--model opus): a Bedrock account pins what
+// the aliases resolve to, or the inference profile prefix Claude Code uses.
+func TestModelAliasesAndInferenceProfile(t *testing.T) {
+	m := newTestManager(t)
+	id, err := m.SaveAccount("u1", AccountInput{Name: "Bedrock", Kind: KindBedrock, Values: map[string]string{
+		"AWS_REGION": "ap-northeast-1", "AWS_BEARER_TOKEN_BEDROCK": "tok", EnvBedrockPrefix: "jp",
+		"ANTHROPIC_DEFAULT_OPUS_MODEL": "global.anthropic.claude-opus-5-5", "ANTHROPIC_DEFAULT_FABLE_MODEL": "global.anthropic.claude-fable-5-2",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := readEnv(m.AccountEnvPath("u1", id))
+	if env[EnvBedrockPrefix] != "jp" || env["ANTHROPIC_DEFAULT_OPUS_MODEL"] != "global.anthropic.claude-opus-5-5" || env["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "" {
+		t.Fatalf("env: %v", env)
+	}
+	if _, err := m.SaveAccount("u1", AccountInput{ID: id, Name: "Bedrock", Values: map[string]string{EnvBedrockPrefix: "asia"}}); err == nil {
+		t.Error("a prefix Claude Code doesn't take was saved")
+	}
+	// Back to Claude Code's default: the prefix goes.
+	if _, err := m.SaveAccount("u1", AccountInput{ID: id, Name: "Bedrock", Values: map[string]string{EnvBedrockPrefix: ""}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readEnv(m.AccountEnvPath("u1", id))[EnvBedrockPrefix]; ok {
+		t.Error("the prefix stayed")
+	}
+	// API keys (through a gateway, say) can pin aliases too, not the prefix.
+	if _, err := m.SaveAccount("u1", AccountInput{Name: "Gateway", Kind: KindAPIKey, Values: map[string]string{
+		"ANTHROPIC_API_KEY": "sk", "ANTHROPIC_BASE_URL": "https://gw.example", "ANTHROPIC_DEFAULT_SONNET_MODEL": "gw-sonnet"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SaveAccount("u1", AccountInput{Name: "Gateway 2", Kind: KindAPIKey, Values: map[string]string{EnvBedrockPrefix: "us"}}); err == nil {
+		t.Error("an API key account took a Bedrock setting")
+	}
+}

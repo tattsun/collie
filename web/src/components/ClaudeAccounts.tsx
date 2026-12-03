@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
-import { type LoginFields, type SSOFields, parseAWSConfig, parseAWSLoginConfig } from '../awsConfig'
+import { type LoginFields, type SSOFields, parseAWSConfig, parseAWSLoginConfig, regionPrefix } from '../awsConfig'
 import { t } from '../i18n'
 import { toast, toastError } from '../store'
 import { cls, copyText } from '../util'
@@ -410,6 +410,13 @@ const KEY_VARS = ['AWS_BEARER_TOKEN_BEDROCK', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_A
 const ssoReady = (f: SSOFields) => !!(f.startUrl.trim() && f.region.trim() && f.accountId.trim() && f.roleName.trim())
 const loginReady = (f: LoginFields) => !!(f.signInRegion.trim() && f.roleArn.trim())
 
+/** What Claude Code's model aliases (opus, sonnet, haiku, fable) resolve to; sessions pick models by alias. */
+const ALIAS_VARS = ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL'] as const
+/** Examples for them: current Bedrock inference profile IDs (global. exists for each). */
+const ALIAS_EXAMPLES = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']
+/** The cross-region inference profile prefixes Claude Code takes in ANTHROPIC_BEDROCK_REGION_PREFIX. */
+const PROFILE_PREFIXES = ['global', 'us', 'eu', 'apac', 'jp', 'au']
+
 /** A time a sign-in ends: the hour, with the day when it isn't today. */
 const endTime = (ms: number) => {
   const d = new Date(ms)
@@ -498,6 +505,9 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
     />
   )
   const defaultName = kind === 'bedrock' ? 'Bedrock' : kind === 'apikey' ? 'API key' : kind === 'custom' ? 'Custom' : 'Claude subscription'
+  // Where Claude Code calls Bedrock, and the inference profile prefix it then uses.
+  const bedrockRegion = (vals.AWS_REGION || '').trim() || (auth === 'login' ? lg.signInRegion.trim() : '') || 'us-east-1'
+  const profilePrefix = vals.ANTHROPIC_BEDROCK_REGION_PREFIX || regionPrefix(bedrockRegion)
 
   const fillFromConfig = (text: string) => {
     setPasted(text)
@@ -510,7 +520,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
         sessionName: c.sessionName || x.sessionName,
       }))
       setMfa(!!c.mfa)
-      if (c.awsRegion && !vals.AWS_REGION) set('AWS_REGION', c.awsRegion)
+      if (c.awsRegion) set('AWS_REGION', c.awsRegion)
       return
     }
     const c = parseAWSConfig(text)
@@ -520,7 +530,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
       accountId: c.accountId || x.accountId,
       roleName: c.roleName || x.roleName,
     }))
-    if (c.awsRegion && !vals.AWS_REGION) set('AWS_REGION', c.awsRegion)
+    if (c.awsRegion) set('AWS_REGION', c.awsRegion)
   }
 
   /** Saves the account; then: close the form, or sign in with AWS. */
@@ -540,6 +550,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
             clear.push(k)
           })
         }
+        if (kind === 'bedrock' && auth === 'login' && !values.AWS_REGION?.trim()) values.AWS_REGION = lg.signInRegion.trim()
         const signIn = kind !== 'bedrock' ? undefined : auth === 'sso' ? { ...sso, method: 'sso' } : auth === 'login' ? { ...lg, method: 'login' } : undefined
         const body = { name: nm, kind, values, clear, raw, sso: signIn }
         const r = savedId
@@ -619,9 +630,38 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
         {kind === 'bedrock' && (
           <>
             <p class="dim small">{t('Runs Claude Code on Amazon Bedrock with your AWS credentials. Billing goes to your AWS account.')}</p>
-            <Field label={t('AWS region')} hint={auth === 'sso' || auth === 'login' ? t('Where Claude Code calls Bedrock (the profile’s region).') : undefined}>
-              {input('AWS_REGION', 'us-east-1')}
+            <Field
+              label={t('AWS region')}
+              hint={
+                auth === 'login'
+                  ? t('Where Claude Code calls Bedrock (the profile’s region). Empty: the sign-in region.')
+                  : auth === 'sso'
+                    ? t('Where Claude Code calls Bedrock (the profile’s region).')
+                    : undefined
+              }
+            >
+              {input('AWS_REGION', auth === 'login' ? lg.signInRegion.trim() || 'us-east-1' : 'us-east-1')}
             </Field>
+            <Field
+              label={t('Inference profile')}
+              hint={
+                <span>
+                  {rich(t('Which cross-region inference profiles Claude Code calls its models through: Opus becomes {example}. The role or key must allow them. Models pinned under Models are used as written.'), {
+                    example: <span class="mono">{profilePrefix}.anthropic.claude-opus-5-5</span>,
+                  })}
+                </span>
+              }
+            >
+              <select class="select" value={vals.ANTHROPIC_BEDROCK_REGION_PREFIX || ''} onChange={(e) => set('ANTHROPIC_BEDROCK_REGION_PREFIX', (e.target as HTMLSelectElement).value)}>
+                <option value="">{t('Default: {prefix}. (from {region})', { prefix: regionPrefix(bedrockRegion), region: bedrockRegion })}</option>
+                {PROFILE_PREFIXES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}.
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {profilePrefix === 'apac' && <p class="warn small">{t('Current Claude models have no apac. inference profiles. In Asia Pacific, choose jp, au or global.')}</p>}
             <Segmented
               value={auth}
               onChange={setAuth}
@@ -747,13 +787,20 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
                 </Field>
               </>
             )}
-            <details>
-              <summary class="dim small">{t('Model overrides (optional)')}</summary>
+            <details open={[...ALIAS_VARS, 'ANTHROPIC_MODEL'].some((k) => vals[k])}>
+              <summary class="dim small">{t('Models (optional)')}</summary>
               <div class="col gap">
-                <Field label="ANTHROPIC_MODEL" hint={t('A Bedrock model ID or inference profile ARN. Leave empty for Claude Code’s default.')}>
-                  {input('ANTHROPIC_MODEL', 'us.anthropic.claude-…')}
+                <p class="dim small">
+                  {t('Sessions pick a model by name (Opus, Sonnet, Haiku, Fable). To run something else for a name, give a Bedrock inference profile ID or ARN. Empty: Claude Code’s own model, through the inference profile above.')}
+                </p>
+                {ALIAS_VARS.map((k, i) => (
+                  <Field key={k} label={k}>
+                    {input(k, 'global.anthropic.' + ALIAS_EXAMPLES[i])}
+                  </Field>
+                ))}
+                <Field label="ANTHROPIC_MODEL" hint={t('Only for sessions whose model is Default. A Bedrock inference profile ID or ARN.')}>
+                  {input('ANTHROPIC_MODEL', 'global.anthropic.claude-opus-5-5')}
                 </Field>
-                <Field label="ANTHROPIC_DEFAULT_HAIKU_MODEL">{input('ANTHROPIC_DEFAULT_HAIKU_MODEL', 'us.anthropic.claude-…')}</Field>
               </div>
             </details>
           </>
@@ -764,6 +811,20 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
             <p class="dim small">{t('Pay-as-you-go with an Anthropic API key (or any compatible endpoint).')}</p>
             <Field label="ANTHROPIC_API_KEY">{input('ANTHROPIC_API_KEY', 'sk-ant-api03-…', true)}</Field>
             <Field label={t('Base URL (optional)')}>{input('ANTHROPIC_BASE_URL', 'https://…')}</Field>
+            <details open={[...ALIAS_VARS, 'ANTHROPIC_MODEL'].some((k) => vals[k])}>
+              <summary class="dim small">{t('Models (optional)')}</summary>
+              <div class="col gap">
+                <p class="dim small">{t('Only if the endpoint names models its own way, such as a gateway: the model each name (Opus, Sonnet, Haiku, Fable) runs.')}</p>
+                {ALIAS_VARS.map((k, i) => (
+                  <Field key={k} label={k}>
+                    {input(k, ALIAS_EXAMPLES[i])}
+                  </Field>
+                ))}
+                <Field label="ANTHROPIC_MODEL" hint={t('Only for sessions whose model is Default.')}>
+                  {input('ANTHROPIC_MODEL', 'claude-opus-5-5')}
+                </Field>
+              </div>
+            </details>
           </>
         )}
 

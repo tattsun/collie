@@ -433,7 +433,6 @@ export function disconnect() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  reportVisibility()
   if (!document.hidden && authed.value) {
     if (!ws) connect()
     else if (pending.size) scheduleFlush()
@@ -455,14 +454,6 @@ export function subscribe(sid: string | null) {
 export function markSeen(sid: string) {
   send({ t: 'seen', sid })
 }
-
-/** Tells the server whether this page is in front of the user: Web Push
- *  skips this browser while it is, as the page shows notifications itself.
- *  Repeated while visible, since a phone may freeze the page without a word. */
-function reportVisibility() {
-  if (pushID.value) send({ t: 'vis', v: !document.hidden, push: pushID.value })
-}
-setInterval(() => !document.hidden && reportVisibility(), 20_000)
 
 let loadedBuild: string | null = null
 
@@ -621,7 +612,67 @@ function onMessage(m: any) {
 export const notifyEnabled = signal(localStorage.getItem('collie.notify') === '1')
 /** This browser's Web Push registration on the server ('' = none). */
 export const pushID = signal('')
+
+/** Whether this page shows notifications itself (maybeNotify). */
+function showsNotifications(): boolean {
+  return notifyEnabled.value && 'Notification' in window && Notification.permission === 'granted'
+}
+
+// ---------------------------------------------------------------- presence
+
+// performance.now() of the person's last input on this page, and its value
+// in the last report. A page that just loaded (Collie reloads itself after
+// an update) has none yet.
+let lastInput = -Infinity
+let reportedInput = -Infinity
+
+/** Tells the server whether this page is in front of the user and in use
+ *  (focused, with their input lately), which session it shows, and
+ *  whether it shows notifications itself. While they use Collie on some
+ *  device, Web Push to their other devices holds back; and browsers where
+ *  a page is in front don't get it either. Repeated while visible, since a
+ *  phone may freeze the page without a word. */
+function reportVisibility() {
+  const r = route.value
+  reportedInput = lastInput
+  send({
+    t: 'vis',
+    v: !document.hidden,
+    f: document.hasFocus(),
+    idle: Math.round(Math.min(performance.now() - lastInput, 86_400_000)),
+    sid: r.name === 'session' && r.id ? r.id : '',
+    n: showsNotifications(),
+    push: pushID.value,
+  })
+}
+setInterval(() => !document.hidden && reportVisibility(), 20_000)
+
+function touched() {
+  lastInput = performance.now()
+  // Back after a pause: say so now, not at the next report.
+  if (lastInput - reportedInput > 30_000) reportVisibility()
+}
+// Not 'scroll': the chat scrolls itself as a reply comes in (the person's
+// scrolling starts with one of these). Nor a pointer that doesn't move.
+for (const ev of ['pointerdown', 'keydown', 'touchstart', 'wheel']) addEventListener(ev, touched, { capture: true, passive: true })
+addEventListener(
+  'pointermove',
+  (e) => {
+    if (e.movementX || e.movementY) touched()
+  },
+  { capture: true, passive: true },
+)
+// Bringing Collie to the front is the person's doing too.
+const toFront = () => {
+  if (!document.hidden && document.hasFocus()) lastInput = performance.now()
+  reportVisibility()
+}
+document.addEventListener('visibilitychange', toFront)
+addEventListener('focus', toFront)
+addEventListener('blur', () => reportVisibility())
 pushID.subscribe(() => reportVisibility())
+notifyEnabled.subscribe(() => reportVisibility())
+route.subscribe(() => reportVisibility())
 
 function maybeNotify(prev: Session | undefined, s: Session) {
   if (!prev || prev.status === s.status || !mine(s)) return
@@ -637,7 +688,7 @@ function maybeNotify(prev: Session | undefined, s: Session) {
   else if (s.status === 'error') body = t('Stopped with an error')
   // Home tells me about it (as Web Push leaves it out).
   if (!body || s.homeTells) return
-  if (notifyEnabled.value && 'Notification' in window && Notification.permission === 'granted') {
+  if (showsNotifications()) {
     const opts: NotificationOptions = { body, tag: s.id, icon: '/icon-192.png', data: { url: `/#/s/${s.id}` } }
     const fallback = () => {
       try {

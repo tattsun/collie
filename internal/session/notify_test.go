@@ -73,24 +73,71 @@ func TestForeground(t *testing.T) {
 	if h.Foreground("alice", "p1") {
 		t.Fatal("foreground before any report")
 	}
-	c.SetForeground(true, "p1")
+	c.SetPresence(Page{Visible: true, PushID: "p1"})
 	if !h.Foreground("alice", "p1") || h.Foreground("bob", "p1") || h.Foreground("alice", "p2") || h.Foreground("alice", "") {
 		t.Fatal("foreground must match the user and the browser")
 	}
-	c.SetForeground(false, "p1")
+	c.SetPresence(Page{PushID: "p1"})
 	if h.Foreground("alice", "p1") {
 		t.Fatal("hidden page counted as foreground")
 	}
-	c.SetForeground(true, "p1")
+	c.SetPresence(Page{Visible: true, PushID: "p1"})
 	c.mu.Lock()
 	c.visAt = time.Now().Add(-foregroundTTL - time.Second) // a page frozen in the background stops reporting
 	c.mu.Unlock()
 	if h.Foreground("alice", "p1") {
 		t.Fatal("a stale report counted as foreground")
 	}
-	c.SetForeground(true, "p1")
+	c.SetPresence(Page{Visible: true, PushID: "p1"})
 	h.Remove(c)
 	if h.Foreground("alice", "p1") {
 		t.Fatal("a closed connection counted as foreground")
+	}
+}
+
+// A user is using Collie while a page of theirs is visible, focused and
+// touched within ActiveIdle, whether or not its browser gets Web Push.
+func TestPresence(t *testing.T) {
+	h := NewHub()
+	c := NewClient("alice", "h1", func() {})
+	h.Add(c)
+	if h.Presence("alice").Active {
+		t.Fatal("in use before any report")
+	}
+	inUse := Page{Visible: true, Focused: true, Idle: 10 * time.Second, Session: "s1"}
+	c.SetPresence(inUse)
+	p := h.Presence("alice")
+	if !p.Active || p.Notifies || !p.Shows("s1") || p.Shows("s2") || h.Presence("bob").Active {
+		t.Fatalf("presence %+v", p)
+	}
+	for what, pg := range map[string]Page{
+		"hidden":      {Focused: true, Session: "s1"},
+		"not focused": {Visible: true, Session: "s1"},
+		"idle":        {Visible: true, Focused: true, Idle: ActiveIdle + time.Second, Session: "s1"},
+	} {
+		c.SetPresence(pg)
+		if p := h.Presence("alice"); p.Active || p.Shows("s1") {
+			t.Fatalf("%s page counted as in use: %+v", what, p)
+		}
+	}
+	// A second page of theirs, in use and showing notifications.
+	c2 := NewClient("alice", "h2", func() {})
+	h.Add(c2)
+	c.SetPresence(inUse)
+	c2.SetPresence(Page{Visible: true, Focused: true, Notifies: true, PushID: "p2"})
+	if p := h.Presence("alice"); !p.Active || !p.Notifies || !p.Shows("s1") {
+		t.Fatalf("two pages: %+v", p)
+	}
+	h.Remove(c2)
+	c.mu.Lock()
+	c.visAt = time.Now().Add(-foregroundTTL - time.Second) // frozen in the background, without a word
+	c.mu.Unlock()
+	if h.Presence("alice").Active {
+		t.Fatal("a stale report counted as in use")
+	}
+	c.SetPresence(inUse)
+	h.Remove(c)
+	if h.Presence("alice").Active {
+		t.Fatal("a closed connection counted as in use")
 	}
 }

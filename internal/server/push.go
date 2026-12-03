@@ -182,6 +182,13 @@ func sessionPayload(sess model.Session, project, event, lang string) []byte {
 // notifySession tells a session's owner about it on each of their
 // browsers, except where Collie is open in front of them (that page shows
 // the notification itself) and browsers whose sign-in has ended.
+//
+// While they use Collie on some device (session.Hub.Presence), it sends
+// nothing to any of them: the page there tells them, with a notification
+// of its own (maybeNotify in web/src/store.ts) or, where notifications
+// are off, in the list and the title. In that last case approvals and
+// questions still go out, so an agent doesn't wait unnoticed. About a
+// session that page shows, nothing goes out at all.
 func (s *Server) notifySession(sess model.Session, event string) {
 	ps := s.opt.Push
 	if ps == nil || sess.Owner == "" {
@@ -201,15 +208,18 @@ func (s *Server) notifySession(sess model.Session, event string) {
 	}
 	p, _ := s.m.Store().Project(sess.ProjectID)
 	msg := push.Message{TTL: 24 * time.Hour, Urgency: "normal", Topic: sess.ID}
-	if event == "approval" || event == "question" {
+	needsThem := event == "approval" || event == "question"
+	if needsThem {
 		msg.Urgency = "high"
 	}
+	here := s.m.Hub().Presence(u.ID)
+	held := here.Shows(sess.ID) || (here.Active && (!needsThem || here.Notifies))
 	for _, sub := range subs {
 		if sub.Session != "" && !s.opt.NoAuth && !s.users.SessionValid(sub.Session) {
 			ps.Remove(sub.UserID, sub.Endpoint) // signed out (or expired) on that browser
 			continue
 		}
-		if s.m.Hub().Foreground(sub.UserID, sub.ID) {
+		if held || s.m.Hub().Foreground(sub.UserID, sub.ID) {
 			continue
 		}
 		m := msg
@@ -226,7 +236,9 @@ func (s *Server) notifySession(sess model.Session, event string) {
 
 // notifySchedule tells a schedule's owner that a run couldn't start or
 // that the schedule paused itself, on their browsers where Collie isn't
-// open. Only the schedule's title goes along, never its instructions.
+// open, also while they use Collie elsewhere: the page there doesn't
+// show this news. Only the schedule's title goes along, never its
+// instructions.
 func (s *Server) notifySchedule(sc model.Schedule, event string) {
 	if s.opt.Push == nil || sc.Owner == "" {
 		return

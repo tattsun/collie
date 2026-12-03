@@ -11,11 +11,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/session"
 )
@@ -133,10 +136,10 @@ func TestWebPush(t *testing.T) {
 	// Collie open in front of the user on the phone: the page notifies itself.
 	c := session.NewClient(s.owner, phoneSess.Hash, func() {})
 	s.m.Hub().Add(c)
-	c.SetForeground(true, reg.ID)
+	c.SetPresence(session.Page{Visible: true, PushID: reg.ID})
 	s.notifySession(sess, "done")
 	quiet("foreground")
-	c.SetForeground(false, reg.ID)
+	c.SetPresence(session.Page{PushID: reg.ID})
 	s.notifySession(sess, "done")
 	expect("background")
 	s.m.Hub().Remove(c)
@@ -178,6 +181,150 @@ func TestWebPush(t *testing.T) {
 	if len(ps.ForUser(s.owner)) != 0 {
 		t.Fatal("unsubscribe kept the registration")
 	}
+}
+
+// While the user is using Collie on one device, their other devices get
+// no pushes: the page in use shows what's new itself.
+func TestPushesHoldBackWhileInUse(t *testing.T) {
+	ps, err := push.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fakePushService(t, ps)
+	s := newTestServer(t, Options{Push: ps})
+	if err := s.users.AddPasskey(s.owner, webauthn.Credential{ID: []byte("c1")}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ps.Add(push.Subscription{UserID: s.owner, Endpoint: "https://web.push.apple.com/phone",
+		P256dh: browserKeysP256(t), Auth: browserKeysAuth(t), Lang: "en"}); err != nil {
+		t.Fatal(err)
+	}
+	st := s.m.Store()
+	st.PutProject(model.Project{ID: "p1", Name: "webapp", OwnerUser: s.owner})
+	sess := model.Session{ID: "0123456789abcdef", ProjectID: "p1", Owner: s.owner, Title: "Fix the login bug", Status: model.StatusIdle}
+	st.PutSession(sess)
+	expect := func(what, topic string) {
+		t.Helper()
+		select {
+		case p := <-got:
+			if p.topic != topic {
+				t.Fatalf("%s: pushed %+v, want topic %q", what, p, topic)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s: nothing pushed", what)
+		}
+	}
+	quiet := func(what string) {
+		t.Helper()
+		select {
+		case p := <-got:
+			t.Fatalf("%s: pushed %+v", what, p)
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+	waitFor := func(what string, cond func(session.Presence) bool) {
+		t.Helper()
+		for end := time.Now().Add(3 * time.Second); !cond(s.m.Hub().Presence(s.owner)); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: presence %+v", what, s.m.Hub().Presence(s.owner))
+			}
+		}
+	}
+
+	// The desktop: Collie open in a browser that isn't registered for Web
+	// Push, reporting over the live connection like the page does.
+	hs := httptest.NewServer(s)
+	defer hs.Close()
+	secret, _ := s.users.NewSession(s.owner, "Windows", "")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(hs.URL, "http")+"/api/ws", &websocket.DialOptions{HTTPHeader: http.Header{
+		"Cookie": {sessionCookie + "=" + secret}, "Origin": {hs.URL}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	go func() { // what the server sends: not needed here
+		for {
+			if _, _, err := ws.Read(ctx); err != nil {
+				return
+			}
+		}
+	}()
+	report := func(vis string) {
+		t.Helper()
+		if err := ws.Write(ctx, websocket.MessageText, []byte(vis)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	s.notifySession(sess, "done")
+	expect("nobody at Collie", sess.ID)
+
+	report(`{"t":"vis","v":true,"f":true,"idle":4000,"sid":"","n":true,"push":""}`)
+	waitFor("page without Web Push in use", func(p session.Presence) bool { return p.Active && p.Notifies })
+	s.notifySession(sess, "done")
+	quiet("in use on the desktop: done")
+	s.notifySession(sess, "error")
+	quiet("in use on the desktop: error")
+	s.notifySession(sess, "approval")
+	quiet("in use on the desktop, which notifies: approval")
+
+	// Notifications are off on the desktop: it shows that the turn ended
+	// in the list, but approvals and questions still reach the phone.
+	report(`{"t":"vis","v":true,"f":true,"idle":4000,"sid":"","n":false,"push":""}`)
+	waitFor("notifications off", func(p session.Presence) bool { return p.Active && !p.Notifies })
+	s.notifySession(sess, "done")
+	quiet("notifications off on the desktop: done")
+	s.notifySession(sess, "approval")
+	expect("notifications off on the desktop: approval", sess.ID)
+	s.notifySession(sess, "question")
+	expect("notifications off on the desktop: question", sess.ID)
+
+	// The desktop shows that very session: nothing anywhere.
+	report(`{"t":"vis","v":true,"f":true,"idle":0,"sid":"0123456789abcdef","n":false,"push":""}`)
+	waitFor("showing the session", func(p session.Presence) bool { return p.Shows(sess.ID) })
+	s.notifySession(sess, "approval")
+	quiet("showing the session: approval")
+	s.notifySession(sess, "done")
+	quiet("showing the session: done")
+
+	// Left focused while the person walked away: pushes resume.
+	idle := (session.ActiveIdle + time.Second).Milliseconds()
+	report(fmt.Sprintf(`{"t":"vis","v":true,"f":true,"idle":%d,"sid":"0123456789abcdef","n":true,"push":""}`, idle))
+	waitFor("idle", func(p session.Presence) bool { return !p.Active })
+	s.notifySession(sess, "done")
+	expect("idle past the window", sess.ID)
+
+	// In the background, or another window in front: pushes go out.
+	report(`{"t":"vis","v":true,"f":false,"idle":0,"sid":"","n":true,"push":""}`)
+	report(`{"t":"vis","v":false,"f":true,"idle":0,"sid":"","n":true,"push":""}`)
+	waitFor("hidden", func(p session.Presence) bool { return !p.Active })
+	s.notifySession(sess, "done")
+	expect("hidden", sess.ID)
+
+	// The server's news: the banner on the page in use tells an admin.
+	report(`{"t":"vis","v":true,"f":true,"idle":0,"sid":"","n":false,"push":""}`)
+	waitFor("back", func(p session.Presence) bool { return p.Active })
+	disk := ops.Event{ID: "e1", Kind: "disk.warn", Alert: true, Attrs: map[string]any{"pct": 91}}
+	s.deliver(disk)
+	quiet("disk alert while in use")
+	// Not news about the account's security, AWS sign-in or schedules,
+	// which no page shows by itself.
+	s.pushUser(s.owner, "recovery-used")
+	expect("a passkey added with a recovery link", "recovery-used")
+	s.pushAWS(s.owner, "a1", "")
+	expect("AWS sign-in ended", "aws-signin")
+	s.notifySchedule(model.Schedule{ID: "fedcba9876543210", Owner: s.owner, ProjectID: "p1", Title: "Deps"}, "paused")
+	expect("schedule paused", "schedule-fedcba9876543210")
+
+	// The connection closes: the desktop no longer counts.
+	ws.Close(websocket.StatusNormalClosure, "")
+	waitFor("closed", func(p session.Presence) bool { return !p.Active })
+	s.deliver(ops.Event{ID: "e2", Kind: "disk.warn", Alert: true, Attrs: map[string]any{"pct": 92}})
+	expect("disk alert, nobody at Collie", "ops-disk.warn")
+	s.notifySession(sess, "done")
+	expect("closed", sess.ID)
 }
 
 // The service worker re-registers a renewed subscription; it knows no

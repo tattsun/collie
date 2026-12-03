@@ -82,7 +82,8 @@ func (s *Server) watchOps() {
 }
 
 // deliver shows an alert to admins: in the banner of open pages, and as a
-// push to their devices where Collie isn't open.
+// push to their devices where Collie isn't open, unless they are using
+// Collie (the banner tells them; see pushAway).
 func (s *Server) deliver(e ops.Event) {
 	s.alerts.add(e)
 	s.pushAlerts()
@@ -94,7 +95,7 @@ func (s *Server) deliver(e ops.Event) {
 		if !u.Admin || u.Disabled {
 			continue
 		}
-		s.pushTo(u, push.Message{TTL: 24 * time.Hour, Urgency: "high", Topic: "ops-" + e.Kind}, func(lang string) []byte {
+		s.pushAway(u, push.Message{TTL: 24 * time.Hour, Urgency: "high", Topic: "ops-" + e.Kind}, func(lang string) []byte {
 			return mustJSON(pushPayload{Status: "system", Kind: e.Kind, N: eventNumber(e), Lang: lang})
 		})
 	}
@@ -137,6 +138,20 @@ func (s *Server) pushTo(u auth.User, msg push.Message, payload func(lang string)
 			}
 		}(sub)
 	}
+}
+
+// pushAway is pushTo for news an open page shows in its banner: nothing
+// goes out while the user is using Collie on some device (see
+// notifySession), as the banner there tells them.
+//
+// Pushes about the security of the user's account (pushUser) never hold
+// back like this: whoever is using Collie under their account may be the
+// person those warn about.
+func (s *Server) pushAway(u auth.User, msg push.Message, payload func(lang string) []byte) {
+	if s.m.Hub().Presence(u.ID).Active {
+		return
+	}
+	s.pushTo(u, msg, payload)
 }
 
 // restartInfo is what everyone is told of a coming restart for an
@@ -185,7 +200,7 @@ func (s *Server) announceRestart() {
 		if u.Disabled {
 			continue
 		}
-		s.pushTo(u, push.Message{TTL: 10 * time.Minute, Urgency: "high", Topic: "collie-restart"}, func(lang string) []byte {
+		s.pushAway(u, push.Message{TTL: 10 * time.Minute, Urgency: "high", Topic: "collie-restart"}, func(lang string) []byte {
 			return mustJSON(pushPayload{Status: "system", Kind: "update.scheduled", N: mins, Lang: lang})
 		})
 	}

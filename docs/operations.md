@@ -9,7 +9,7 @@ Collie keeps everything in two folders of the `collie` user. Back up both:
 - `~/.collie`, the data folder: users and passkeys, projects, sessions and their history, schedules, settings, agent accounts, environment files, session worktrees and the agents' home folders in containers.
 - `~/projects`, the projects' folders.
 
-On a cloud server, the simplest backup is a volume of its own for `/home/collie` with scheduled snapshots (on AWS, an EBS volume and Amazon Data Lifecycle Manager). Collie writes each of its state files in one step and syncs it to disk, so a snapshot taken while Collie runs restores to a working Collie. What an agent was writing at that moment may be cut off, as after a power failure.
+On a cloud server, the simplest backup is a volume of its own for `/home/collie` with scheduled snapshots. On AWS, that is an EBS volume ([On AWS EC2](setup.md#on-aws-ec2)) and an Amazon Data Lifecycle Manager policy for the volume's tag: daily, keeping two weeks or so. Collie writes each of its state files in one step and syncs it to disk, so a snapshot taken while Collie runs restores to a working Collie. What an agent was writing at that moment may be cut off, as after a power failure.
 
 For a file-level backup (rsync, restic …), you can leave out what Podman and Collie make again by themselves:
 
@@ -23,7 +23,7 @@ Keep `~/.collie/homes/`: it holds the agents' conversations, which a session nee
 
 ### Restoring
 
-1. Set up the new server as the first time (the quick install, or `setup-host.sh` and `mise run install`), with the same user and the same folders. Projects and worktrees are recorded with their full paths, such as `/home/collie/projects/...`.
+1. Set up the new server with the same way's guide ([Setup](setup.md#choose-a-way)), with the same user and the same folders. Projects and worktrees are recorded with their full paths, such as `/home/collie/projects/...`.
 2. Stop Collie: `systemctl --user stop collie`.
 3. Put `~/.collie` and `~/projects` back. Restore files with their numeric owners (a volume from a snapshot does; with rsync, run it as root with `-aH --numeric-ids`): files made in containers belong to other user IDs of `collie`'s.
 4. Start Collie: `systemctl --user start collie`. Each container's first start then takes a few minutes.
@@ -53,7 +53,8 @@ Admin → **Storage** shows the free space, and after a scan what takes it: each
 
 ## Memory
 
-- `setup-host.sh` caps the memory of everything the `collie` user runs together, and each project's container has a limit of its own (see [setup, step 1](setup.md#1-prepare-the-host-once-with-sudo)). When memory runs out, the kernel ends processes in containers before Collie.
+- The setup caps the memory of everything the `collie` user runs together, Collie and every container, at the server's memory minus 2 GB (half of it on a small server). A runaway build then can't take what SSH, Tailscale and the system need, and when memory runs out, the kernel ends processes in containers before Collie itself. `--memory-max 12G` sets another size and `--memory-max off` none, given each time you [run the setup](setup.md#running-the-setup-again). Check it with `systemctl show user@$(id -u collie).service -p MemoryMax`.
+- Each project's container also has a limit of its own: by default half of the server's memory beyond 2 GB, from 2 to 6 GB (`--container-memory`, or per project in Project → Settings).
 - Admin → Containers → **Running containers per person** limits how many project containers one person can have running at once; their Home doesn't count. There is no limit by default. Over it, starting another one asks them to stop one first. A container stops by itself after 30 minutes without use.
 - When the kernel kills a process in a container for lack of memory, admins get an alert that names the project and the person.
 

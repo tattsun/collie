@@ -54,6 +54,10 @@ const ja: Record<string, string> = {
   sessions: 'セッション',
   'settings & Home': '設定と Home',
   'Largest sessions': '大きいセッション',
+  'Worktrees of archived sessions take {size} ({n} sessions). Their owners can remove them, keeping the branches and conversations: Show archived, then Remove worktrees… at the bottom of the session list.':
+    'アーカイブしたセッションの worktree が {size} 使っています（{n} セッション）。セッションを始めた人が、ブランチと会話を残したまま削除できます。セッション一覧のいちばん下の「アーカイブを表示」から「worktree を削除…」を選びます。',
+  'archived worktrees {size}': 'アーカイブ済みの worktree {size}',
+  'worktree removed': 'worktree 削除済み',
   'No sessions.': 'セッションはありません。',
   scheduled: '定期実行',
   archived: 'アーカイブ済み',

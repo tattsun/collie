@@ -3,6 +3,7 @@ package gitutil
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -200,5 +201,146 @@ func TestWorktreeStatesThroughTheHelper(t *testing.T) {
 	}
 	if _, err := os.Stat(wt["merged"]); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A worktree is removed only when nothing in it is uncommitted; its
+// branch stays, and it comes back from the branch at the same path.
+func TestParkAndRestoreWorktree(t *testing.T) {
+	repo, base, wt := statesRepo(t)
+	if err := os.MkdirAll(filepath.Join(wt["unmerged"], "node_modules", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, wt["unmerged"], "node_modules/x/index.js", "ignored")
+	write(t, wt["unmerged"], ".gitignore", "node_modules/\n")
+	git(t, wt["unmerged"], "add", ".gitignore")
+	git(t, wt["unmerged"], "commit", "-q", "-m", "ignore")
+	tip := strings.TrimSpace(gitOut(t, wt["unmerged"], "rev-parse", "HEAD"))
+
+	// What git ignores is listed before.
+	res, err := WorktreeStates(repo, nil, StatesOpts{Ignored: true, Worktrees: refs(base, wt, "unmerged")})
+	if err != nil || len(res.Worktrees[0].Ignored) != 1 || res.Worktrees[0].Ignored[0] != "node_modules/" || res.Worktrees[0].Uncommitted != 0 {
+		t.Fatalf("ignored: %+v %v", res, err)
+	}
+
+	// Uncommitted changes: nothing happens.
+	p, err := ParkWorktree(repo, wt["dirty"], base)
+	if err != nil || p.Removed || p.Uncommitted != 1 {
+		t.Fatalf("dirty: %+v %v", p, err)
+	}
+	if _, err := os.Stat(filepath.Join(wt["dirty"], "wip.txt")); err != nil {
+		t.Fatal("the uncommitted file is gone")
+	}
+
+	p, err = ParkWorktree(repo, wt["unmerged"], base)
+	if err != nil || !p.Removed || p.Tip != tip || p.Unpushed != 2 {
+		t.Fatalf("park: %+v %v", p, err)
+	}
+	if _, err := os.Stat(wt["unmerged"]); !os.IsNotExist(err) {
+		t.Fatal("the folder is still there")
+	}
+	if !branchExists(t, repo, "collie/unmerged") || strings.Contains(gitOut(t, repo, "worktree", "list"), wt["unmerged"]) {
+		t.Fatal("branch gone, or git still lists the worktree")
+	}
+	// Again: already gone.
+	if p, err := ParkWorktree(repo, wt["unmerged"], base); err != nil || !p.Removed {
+		t.Fatalf("again: %+v %v", p, err)
+	}
+
+	r, err := RestoreWorktree(repo, wt["unmerged"], "collie/unmerged", tip)
+	if err != nil || r.Tip != tip || r.BranchMade || r.Already {
+		t.Fatalf("restore: %+v %v", r, err)
+	}
+	if _, err := os.Stat(filepath.Join(wt["unmerged"], "unmerged.txt")); err != nil {
+		t.Fatal("the committed file isn't back")
+	}
+	if _, err := os.Stat(filepath.Join(wt["unmerged"], "node_modules")); !os.IsNotExist(err) {
+		t.Fatal("ignored files came back?")
+	}
+	if b := strings.TrimSpace(gitOut(t, wt["unmerged"], "branch", "--show-current")); b != "collie/unmerged" {
+		t.Fatalf("checked out %q", b)
+	}
+	if r, err := RestoreWorktree(repo, wt["unmerged"], "collie/unmerged", tip); err != nil || !r.Already {
+		t.Fatalf("restore again: %+v %v", r, err)
+	}
+}
+
+// A branch deleted meanwhile is made again at the commit the worktree
+// had; with that commit gone too, it says so.
+func TestRestoreWorktreeWithoutItsBranch(t *testing.T) {
+	repo, base, wt := statesRepo(t)
+	p, err := ParkWorktree(repo, wt["unmerged"], base)
+	if err != nil || !p.Removed {
+		t.Fatal(p, err)
+	}
+	git(t, repo, "branch", "-q", "-D", "collie/unmerged")
+	r, err := RestoreWorktree(repo, wt["unmerged"], "collie/unmerged", p.Tip)
+	if err != nil || !r.BranchMade || r.Tip != p.Tip {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if !branchExists(t, repo, "collie/unmerged") {
+		t.Fatal("branch not made again")
+	}
+	if _, err := ParkWorktree(repo, wt["unmerged"], base); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "branch", "-q", "-D", "collie/unmerged")
+	if _, err := RestoreWorktree(repo, wt["unmerged"], "collie/unmerged", strings.Repeat("e", 40)); !errors.Is(err, ErrBranchGone) {
+		t.Fatalf("gone: %v", err)
+	}
+	// A folder that is there and isn't the worktree is left alone.
+	if err := os.MkdirAll(wt["unmerged"], 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, wt["unmerged"], "mine.txt", "keep")
+	if _, err := RestoreWorktree(repo, wt["unmerged"], "collie/pushed", ""); err == nil || !strings.Contains(err.Error(), "there already") {
+		t.Fatalf("over a folder: %v", err)
+	}
+	// The branch checked out elsewhere: git's refusal comes back.
+	if _, err := ParkWorktree(repo, wt["pushed"], base); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "checkout", "-q", "collie/pushed")
+	other := filepath.Join(t.TempDir(), "pushed")
+	if _, err := RestoreWorktree(repo, other, "collie/pushed", ""); err == nil {
+		t.Fatal("checked out a branch twice")
+	}
+}
+
+// Through the helper, as in a container; an older helper refuses plainly.
+func TestParkAndRestoreThroughTheHelper(t *testing.T) {
+	repo, base, wt := statesRepo(t)
+	h := Helper{Run: func(_ time.Duration, c bool, req []byte) ([]byte, error) {
+		if c {
+			t.Error("park or restore got the user's credentials")
+		}
+		var out bytes.Buffer
+		ServeHelper(bytes.NewReader(req), &out)
+		return out.Bytes(), nil
+	}}
+	p, err := h.ParkWorktree(repo, wt["merged"], base)
+	if err != nil || !p.Removed || len(p.Tip) != 40 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	r, err := h.RestoreWorktree(repo, wt["merged"], "collie/merged", p.Tip)
+	if err != nil || r.Tip != p.Tip {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if _, err := h.RestoreWorktree(repo, filepath.Join(t.TempDir(), "x"), "collie/nosuch", ""); !errors.Is(err, ErrBranchGone) {
+		t.Errorf("branch gone through the helper: %v", err)
+	}
+	old := Helper{Run: func(_ time.Duration, _ bool, req []byte) ([]byte, error) {
+		var r helperReq
+		_ = json.Unmarshal(req, &r)
+		return json.Marshal(helperResp{Error: `unknown operation "` + r.Op + `"`})
+	}}
+	if _, err := old.ParkWorktree(repo, wt["pushed"], base); err == nil || !strings.Contains(err.Error(), "older Collie") {
+		t.Errorf("old helper, park: %v", err)
+	}
+	if _, err := os.Stat(wt["pushed"]); err != nil {
+		t.Fatal("an old helper's refusal removed the worktree")
+	}
+	if _, err := old.RestoreWorktree(repo, wt["pushed"], "collie/pushed", ""); err == nil || !strings.Contains(err.Error(), "older Collie") {
+		t.Errorf("old helper, restore: %v", err)
 	}
 }

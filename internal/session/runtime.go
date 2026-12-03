@@ -316,6 +316,29 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		// Defense in depth: a non-admin's agent never runs outside a container.
 		return nil, setupError{errHostOnly}
 	}
+	if sess.Worktree {
+		// If its owner removed the worktree to free disk, it is made
+		// again from its branch, at the same path, where the agent's
+		// conversation is. Under the session's worktree lock, so a removal
+		// can't slip in between (it waits, then finds the session
+		// unarchived).
+		if sess.WorktreeRemoved {
+			r.m.setStatus(r.id, model.StatusStarting)
+		}
+		s, err := r.m.restoreWorktree(r.id, Actor{ID: sess.Owner}, func(text string) {
+			r.sinkPut(&model.Item{ID: model.NewID(), Kind: model.KindNotice, Done: true, Text: text})
+		})
+		if err != nil {
+			return nil, setupError{err}
+		}
+		sess = s
+	}
+	if !isolated && sess.Worktree {
+		// Without its folder, the agent would start in Collie's own.
+		if err := workDirMissing(sess); err != nil {
+			return nil, setupError{err}
+		}
+	}
 	if isolated {
 		r.m.setStatus(r.id, model.StatusStarting)
 		if err := r.m.ensureContainer(proj, sess.Owner, func(msg string) {

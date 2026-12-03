@@ -40,6 +40,8 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/sessions", s.createSession)
 	mx.HandleFunc("GET /api/sessions/finished", s.finishedSessions)
 	mx.HandleFunc("POST /api/sessions/archive", s.archiveSessions)
+	mx.HandleFunc("GET /api/sessions/archived-worktrees", s.archivedWorktrees)
+	mx.HandleFunc("POST /api/sessions/remove-worktrees", s.removeWorktrees)
 	mx.HandleFunc("PATCH /api/sessions/{id}", s.patchSession)
 	mx.HandleFunc("DELETE /api/sessions/{id}", s.deleteSession)
 	mx.HandleFunc("POST /api/sessions/{id}/continue", s.continueSession)
@@ -53,6 +55,7 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("GET /api/sessions/{id}/items", s.items)
 	mx.HandleFunc("GET /api/sessions/{id}/changes", s.sessionChanges)
 	mx.HandleFunc("GET /api/sessions/{id}/worktree-status", s.worktreeStatus)
+	mx.HandleFunc("POST /api/sessions/{id}/worktree", s.restoreWorktree)
 	mx.HandleFunc("PATCH /api/me/session-prefs", s.patchSessionPrefs)
 
 	mx.HandleFunc("POST /api/uploads", s.upload)
@@ -365,6 +368,69 @@ func (s *Server) archiveSessions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, res)
 }
 
+// archivedWorktrees lists the user's archived sessions whose worktree is
+// still there, with their size and whether they can be removed (one
+// session with ?session=, one project's with ?project=).
+func (s *Server) archivedWorktrees(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	rep, err := s.m.ArchivedWorktreesOf(actor(r), q.Get("session"), q.Get("project"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, rep)
+}
+
+// removeWorktrees removes the worktree folders of some of the user's
+// archived sessions, keeping their branches and conversations.
+func (s *Server) removeWorktrees(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	// A terminal open in a worktree would be left in a folder that is gone.
+	open := map[string]bool{}
+	for _, t := range s.terms.List() {
+		if t.User == actor(r).ID {
+			open[t.Owner] = true
+		}
+	}
+	var ids []string
+	var held []session.RemovedWorktree
+	for _, id := range req.IDs {
+		if open[id] {
+			held = append(held, session.RemovedWorktree{ID: id, Error: "a terminal is open in it: close it first"})
+		} else {
+			ids = append(ids, id)
+		}
+	}
+	res := []session.RemovedWorktree{}
+	if len(ids) > 0 {
+		var err error
+		if res, err = s.m.RemoveWorktrees(actor(r), ids); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+	} else if len(held) == 0 {
+		httpError(w, 400, "no sessions given")
+		return
+	}
+	writeJSON(w, append(res, held...))
+}
+
+// restoreWorktree makes a session's removed worktree again from its branch.
+func (s *Server) restoreWorktree(w http.ResponseWriter, r *http.Request) {
+	sess, err := s.m.RestoreWorktree(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, sess.ForUser(actor(r).ID))
+}
+
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) {
 	rm := r.URL.Query().Get("worktree") != "keep"
 	if err := s.m.DeleteSession(actor(r), r.PathValue("id"), rm); err != nil {
@@ -652,6 +718,10 @@ func (s *Server) createTerm(w http.ResponseWriter, r *http.Request) {
 		// other people's sessions are view-only.
 		if sess.Owner != a.ID {
 			fail(w, session.ErrViewOnly)
+			return
+		}
+		if sess.Worktree && sess.WorktreeRemoved {
+			httpError(w, 409, session.ErrWorktreeRemoved.Error())
 			return
 		}
 		sp.Cwd, sp.Title, sp.Owner = sess.Cwd, sess.Title, sess.ID

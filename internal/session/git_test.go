@@ -56,6 +56,14 @@ func (f fakeContainerGit) RetireWorktree(_, _ string, o gitutil.RetireOpts) (git
 	return gitutil.Retired{Removed: true}, nil
 }
 func (f fakeContainerGit) PruneWorktrees(string) error { f.note("prune"); return nil }
+func (f fakeContainerGit) ParkWorktree(_, path, _ string) (gitutil.Parked, error) {
+	f.note("park")
+	return gitutil.Parked{Removed: true, Tip: strings.Repeat("c", 40)}, os.RemoveAll(path)
+}
+func (f fakeContainerGit) RestoreWorktree(_, path, branch, _ string) (gitutil.Restored, error) {
+	f.note("restore " + branch)
+	return gitutil.Restored{Tip: strings.Repeat("c", 40)}, os.MkdirAll(path, 0o700)
+}
 func (f fakeContainerGit) WorktreeStates(_ string, o gitutil.StatesOpts) (gitutil.States, error) {
 	f.note(fmt.Sprintf("states of %d (fetch %v)", len(o.Worktrees), o.Fetch))
 	return gitutil.States{Worktrees: []gitutil.WorktreeState{}}, nil

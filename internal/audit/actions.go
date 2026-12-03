@@ -76,7 +76,12 @@ const (
 	SessionMode    = "session.mode"    // detail: mode
 	SessionModel   = "session.model"   // detail: model
 	SessionShare   = "session.share"   // detail: shared
-	Approval       = "approval"        // detail: tool, answer (allow / always / deny / answer)
+	// SessionWorktreeRemove: its worktree's folder removed to free disk
+	// (the branch stays); SessionWorktreeRestore: made again from the
+	// branch (detail: branchMade).
+	SessionWorktreeRemove  = "session.worktree_remove"
+	SessionWorktreeRestore = "session.worktree_restore"
+	Approval               = "approval" // detail: tool, answer (allow / always / deny / answer)
 
 	ContainerStop = "container.stop" // a project's agents and containers (detail: kill)
 	ContainerKill = "container.kill" // an admin's emergency stop of one user's container

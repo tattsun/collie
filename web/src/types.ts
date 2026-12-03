@@ -151,6 +151,8 @@ export interface Session {
   mode: string
   cwd: string
   worktree?: boolean
+  /** its owner removed the worktree's folder to free disk (archived then); a message makes it again */
+  worktreeRemoved?: boolean
   branch?: string
   base?: string
   agentRef?: string

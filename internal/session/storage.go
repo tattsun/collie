@@ -30,6 +30,11 @@ type StorageReport struct {
 	Users    []UserStorage    `json:"users"`
 	// Sessions are the largest ones.
 	Sessions []SessionStorage `json:"sessions"`
+	// ArchivedWorktrees is what archived sessions' worktrees take, in
+	// ArchivedCount sessions: their owners can remove them (see
+	// worktrees.go).
+	ArchivedWorktrees int64 `json:"archivedWorktrees"`
+	ArchivedCount     int   `json:"archivedCount"`
 	// Data is the data directory, by folder.
 	Data   []NamedSize        `json:"data"`
 	Podman *sandbox.PodmanUse `json:"podman,omitempty"`
@@ -77,19 +82,24 @@ type UserStorage struct {
 	Sessions   int64  `json:"sessions"` // worktrees, timelines and attachments of the sessions they started
 	Profile    int64  `json:"profile"`  // settings, accounts, Home
 	Total      int64  `json:"total"`
+	// Archived is what the worktrees of their archived sessions take (part
+	// of Sessions).
+	Archived int64 `json:"archived"`
 }
 
 type SessionStorage struct {
-	ID          string `json:"id"`
-	Project     string `json:"project"`
-	Owner       string `json:"owner"`
-	Archived    bool   `json:"archived,omitempty"`
-	Scheduled   bool   `json:"scheduled,omitempty"`
-	UpdatedAt   int64  `json:"updatedAt"`
-	Worktree    int64  `json:"worktree"`
-	Log         int64  `json:"log"`
-	Attachments int64  `json:"attachments"`
-	Total       int64  `json:"total"`
+	ID        string `json:"id"`
+	Project   string `json:"project"`
+	Owner     string `json:"owner"`
+	Archived  bool   `json:"archived,omitempty"`
+	Scheduled bool   `json:"scheduled,omitempty"`
+	// WorktreeRemoved: its owner removed the worktree to free disk.
+	WorktreeRemoved bool  `json:"worktreeRemoved,omitempty"`
+	UpdatedAt       int64 `json:"updatedAt"`
+	Worktree        int64 `json:"worktree"`
+	Log             int64 `json:"log"`
+	Attachments     int64 `json:"attachments"`
+	Total           int64 `json:"total"`
 }
 
 // Leftover is a folder nothing in Collie uses: Kind "project" is a folder
@@ -245,14 +255,21 @@ func (m *Manager) scanStorage(ctx context.Context) StorageReport {
 	knownWorktrees := map[string]bool{}
 	for _, s := range sessions {
 		ss := SessionStorage{ID: s.ID, Project: s.ProjectID, Owner: m.loginName(s.Owner), Archived: s.Archived,
-			Scheduled: s.Schedule != "", UpdatedAt: s.UpdatedAt, Attachments: attach[s.ID]}
+			Scheduled: s.Schedule != "", UpdatedAt: s.UpdatedAt, Attachments: attach[s.ID], WorktreeRemoved: s.WorktreeRemoved}
 		if path, err := m.st.LogPath(s.ID); err == nil {
 			ss.Log = sz.Size(path)
 		}
 		if s.Worktree && within(s.Cwd, m.st.WorktreesDir()) && s.Cwd != m.st.WorktreesDir() {
 			knownWorktrees[filepath.Clean(s.Cwd)] = true
-			if ctx.Err() == nil {
+			if ctx.Err() == nil && !s.WorktreeRemoved {
 				ss.Worktree = size(s.Cwd)
+			}
+		}
+		if s.Archived && ss.Worktree > 0 {
+			rep.ArchivedWorktrees += ss.Worktree
+			rep.ArchivedCount++
+			if u := user(s.Owner); u != nil {
+				u.Archived += ss.Worktree
 			}
 		}
 		ss.Total = ss.Worktree + ss.Log + ss.Attachments

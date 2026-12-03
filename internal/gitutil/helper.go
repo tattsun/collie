@@ -37,15 +37,17 @@ type helperReq struct {
 }
 
 type helperResp struct {
-	Error   string   `json:"error,omitempty"`
-	Code    string   `json:"code,omitempty"` // for errors callers tell apart
-	Base    string   `json:"base,omitempty"`
-	Changes *Changes `json:"changes,omitempty"`
-	Retired *Retired `json:"retired,omitempty"`
-	States  *States  `json:"states,omitempty"`
+	Error    string    `json:"error,omitempty"`
+	Code     string    `json:"code,omitempty"` // for errors callers tell apart
+	Base     string    `json:"base,omitempty"`
+	Changes  *Changes  `json:"changes,omitempty"`
+	Retired  *Retired  `json:"retired,omitempty"`
+	States   *States   `json:"states,omitempty"`
+	Parked   *Parked   `json:"parked,omitempty"`
+	Restored *Restored `json:"restored,omitempty"`
 }
 
-var errCodes = map[string]error{"no-repo": ErrNoRepo, "no-commits": ErrNoCommits, "unknown-commit": ErrUnknownCommit}
+var errCodes = map[string]error{"no-repo": ErrNoRepo, "no-commits": ErrNoCommits, "unknown-commit": ErrUnknownCommit, "branch-gone": ErrBranchGone}
 
 // codedError is an error the helper reported with a code: it is the
 // error the code names, in the helper's words.
@@ -155,6 +157,40 @@ func (h Helper) WorktreeStates(repo string, o StatesOpts) (States, error) {
 	return *resp.States, nil
 }
 
+// ParkWorktree: an older helper doesn't know the operation, so it never
+// removes a worktree it can't check.
+func (h Helper) ParkWorktree(repo, path, base string) (Parked, error) {
+	resp, err := h.call(3*time.Minute, helperReq{Op: "park-worktree", Repo: repo, Path: path, Base: base})
+	if err != nil && strings.Contains(err.Error(), `unknown operation "park-worktree"`) {
+		return Parked{}, errOldHelper
+	}
+	if err != nil {
+		return Parked{}, err
+	}
+	if resp.Parked == nil {
+		return Parked{}, errors.New("git in the project's container reported nothing about the worktree")
+	}
+	return *resp.Parked, nil
+}
+
+func (h Helper) RestoreWorktree(repo, path, branch, tip string) (Restored, error) {
+	resp, err := h.call(5*time.Minute, helperReq{Op: "restore-worktree", Repo: repo, Path: path, Branch: branch, Base: tip})
+	if err != nil && strings.Contains(err.Error(), `unknown operation "restore-worktree"`) {
+		return Restored{}, errOldHelper
+	}
+	if err != nil {
+		return Restored{}, err
+	}
+	if resp.Restored == nil {
+		return Restored{}, errors.New("git in the project's container reported nothing about the worktree")
+	}
+	// It becomes an argument of git commands later.
+	if !isCommitID(resp.Restored.Tip) {
+		return Restored{}, fmt.Errorf("git in the project's container reported %q as the commit checked out", resp.Restored.Tip)
+	}
+	return *resp.Restored, nil
+}
+
 func (h Helper) Diff(dir string, o DiffOpts) (*Changes, error) {
 	resp, err := h.call(2*time.Minute, helperReq{Op: "diff", Repo: dir, Base: o.Base, To: o.To, Upstream: o.Upstream})
 	if err != nil {
@@ -216,6 +252,14 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 		err = l.PruneWorktrees(req.Repo)
 	case "diff":
 		resp.Changes, err = l.Diff(req.Repo, DiffOpts{Base: req.Base, To: req.To, Upstream: req.Upstream})
+	case "park-worktree":
+		var res Parked
+		res, err = l.ParkWorktree(req.Repo, req.Path, req.Base)
+		resp.Parked = &res
+	case "restore-worktree":
+		var res Restored
+		res, err = l.RestoreWorktree(req.Repo, req.Path, req.Branch, req.Base)
+		resp.Restored = &res
 	case "worktree-states":
 		var o StatesOpts
 		if req.States != nil {

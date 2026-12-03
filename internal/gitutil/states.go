@@ -1,6 +1,10 @@
 package gitutil
 
 import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -12,7 +16,10 @@ type StatesOpts struct {
 	// Fetch updates the remote-tracking branches first (best effort), so
 	// that a pull request merged a minute ago counts as merged. It only
 	// writes refs/remotes: no local branch or checkout changes.
-	Fetch     bool          `json:"fetch,omitempty"`
+	Fetch bool `json:"fetch,omitempty"`
+	// Ignored lists the files git ignores in each worktree (folders as
+	// one entry), which removing it would delete too.
+	Ignored   bool          `json:"ignored,omitempty"`
 	Worktrees []WorktreeRef `json:"worktrees"`
 }
 
@@ -56,9 +63,16 @@ type WorktreeState struct {
 	// Ahead counts the commits the default branch doesn't have.
 	Ahead int `json:"ahead,omitempty"`
 	// Unpushed counts the commits since Base that no remote branch has.
-	Unpushed int    `json:"unpushed,omitempty"`
-	Error    string `json:"error,omitempty"`
+	Unpushed int `json:"unpushed,omitempty"`
+	// Ignored (StatesOpts.Ignored) are the first of the files and folders
+	// git ignores there; MoreIgnored counts the others.
+	Ignored     []string `json:"ignored,omitempty"`
+	MoreIgnored int      `json:"moreIgnored,omitempty"`
+	Error       string   `json:"error,omitempty"`
 }
+
+// maxIgnoredListed bounds WorktreeState.Ignored.
+const maxIgnoredListed = 8
 
 // maxStates bounds the worktrees one WorktreeStates call looks at.
 const maxStates = 500
@@ -104,14 +118,25 @@ func WorktreeStates(repo string, env []string, o StatesOpts) (States, error) {
 		var tips []string
 		if isWorktreeDir(w.Path) {
 			st.Exists = true
-			out, err := g.run(c, w.Path, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none")
+			args := []string{"status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"}
+			if o.Ignored {
+				args = append(args, "--ignored")
+			}
+			out, err := g.run(c, w.Path, args...)
 			if err != nil {
 				st.Error = "can't tell whether its worktree has uncommitted changes: " + err.Error()
 				res.Worktrees = append(res.Worktrees, st)
 				continue
 			}
 			for _, line := range strings.Split(out, "\n") {
-				if strings.TrimSpace(line) != "" {
+				switch {
+				case strings.HasPrefix(line, "!! "):
+					if len(st.Ignored) < maxIgnoredListed {
+						st.Ignored = append(st.Ignored, unquotePath(line[3:]))
+					} else {
+						st.MoreIgnored++
+					}
+				case strings.TrimSpace(line) != "":
 					st.Uncommitted++
 				}
 			}
@@ -168,6 +193,16 @@ func WorktreeStates(repo string, env []string, o StatesOpts) (States, error) {
 	return res, nil
 }
 
+// unquotePath undoes git's quoting of a path with unusual characters.
+func unquotePath(p string) string {
+	if len(p) >= 2 && p[0] == '"' && p[len(p)-1] == '"' {
+		if u, err := strconv.Unquote(p); err == nil {
+			return u
+		}
+	}
+	return p
+}
+
 // isWorktreeDir reports whether path is a folder git can work in (a
 // worktree's has a .git file).
 func isWorktreeDir(path string) bool {
@@ -218,4 +253,130 @@ func fetchDefault(repo string, env []string) (bool, string) {
 		why = ""
 	}
 	return fetched, why
+}
+
+// Parked is what ParkWorktree did.
+type Parked struct {
+	// Removed: the folder is gone (or was already). Not when it had
+	// uncommitted changes (Uncommitted).
+	Removed     bool `json:"removed"`
+	Uncommitted int  `json:"uncommitted,omitempty"`
+	// Tip is the commit that was checked out, to make the branch again
+	// from if it is deleted meanwhile ("" if the folder was gone).
+	Tip string `json:"tip,omitempty"`
+	// Unpushed counts the commits since base that no remote branch has:
+	// they stay on the branch, on this server only.
+	Unpushed int `json:"unpushed,omitempty"`
+}
+
+// ParkWorktree removes a session's worktree folder to free disk, keeping
+// its branch (and everything committed), unless anything in it is
+// uncommitted: then nothing changes. Files git ignores go with the
+// folder. base is where the session's branch began ("" if unknown), for
+// counting what isn't pushed.
+func ParkWorktree(repo, path, base string) (Parked, error) {
+	c, cancel := ctx(2 * time.Minute)
+	defer cancel()
+	g := guard(c, repo)
+	var res Parked
+	if isWorktreeDir(path) {
+		out, err := g.run(c, path, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none")
+		if err != nil {
+			return res, fmt.Errorf("can't tell whether the worktree has uncommitted changes: %w", err)
+		}
+		for _, line := range strings.Split(out, "\n") {
+			if strings.TrimSpace(line) != "" {
+				res.Uncommitted++
+			}
+		}
+		if res.Uncommitted > 0 {
+			return res, nil
+		}
+		tip, err := g.run(c, path, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+		if err != nil {
+			return res, fmt.Errorf("the worktree has no commit checked out: %w", err)
+		}
+		res.Tip = strings.TrimSpace(tip)
+		args := []string{"rev-list", "--count", res.Tip, "--not", "--remotes"}
+		if base != "" && isCommitID(base) {
+			if _, err := g.run(c, repo, "rev-parse", "--verify", "-q", base+"^{commit}"); err == nil {
+				args = []string{"rev-list", "--count", res.Tip, "^" + base, "--not", "--remotes"}
+			}
+		}
+		if out, err := g.run(c, repo, args...); err == nil {
+			res.Unpushed, _ = strconv.Atoi(strings.TrimSpace(out))
+		}
+		if _, err := g.run(c, repo, "worktree", "remove", "--force", path); err != nil {
+			if err := os.RemoveAll(path); err != nil {
+				return res, err
+			}
+		}
+	} else if _, err := os.Lstat(path); err == nil {
+		return res, fmt.Errorf("%s is not a git worktree", path)
+	}
+	res.Removed = true
+	_, _ = g.run(c, repo, "worktree", "prune")
+	return res, nil
+}
+
+// Restored is what RestoreWorktree did.
+type Restored struct {
+	Tip string `json:"tip"` // the commit checked out
+	// BranchMade: the branch was gone, so it was made again at the tip
+	// the worktree had.
+	BranchMade bool `json:"branchMade,omitempty"`
+	// Already: the worktree was there already.
+	Already bool `json:"already,omitempty"`
+}
+
+// ErrBranchGone: a worktree can't be made again, its branch and the commit
+// it was at being gone.
+var ErrBranchGone = errors.New("its branch is gone, and so is the commit it was at")
+
+// RestoreWorktree checks branch out in path again, where a session's
+// worktree was removed (ParkWorktree). If the branch is gone, it is made
+// again at tip, as long as that commit is still there. It never writes
+// over a folder that is there.
+func RestoreWorktree(repo, path, branch, tip string) (Restored, error) {
+	var res Restored
+	if !validRev(branch) || strings.HasPrefix(branch, "refs/") {
+		return res, fmt.Errorf("%q is not a branch name", branch)
+	}
+	c, cancel := ctx(2 * time.Minute)
+	defer cancel()
+	g := guard(c, repo)
+	if isWorktreeDir(path) {
+		out, err := g.run(c, path, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+		if err != nil {
+			return res, fmt.Errorf("%s is there but has no commit checked out: %w", path, err)
+		}
+		res.Tip, res.Already = strings.TrimSpace(out), true
+		return res, nil
+	}
+	if ents, err := os.ReadDir(path); err == nil && len(ents) > 0 {
+		return res, fmt.Errorf("%s is there already, and isn't a git worktree: move it away first", path)
+	} else if err == nil {
+		_ = os.Remove(path)
+	}
+	// Forget the removed worktree, else git says the branch is checked
+	// out there still.
+	_, _ = g.run(c, repo, "worktree", "prune")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return res, err
+	}
+	if out, err := g.run(c, repo, "rev-parse", "--verify", "-q", "refs/heads/"+branch+"^{commit}"); err == nil {
+		res.Tip = strings.TrimSpace(out)
+		// Hooks and filters run as for a new worktree (see AddWorktree).
+		_, err := run(c, repo, "-c", "core.fsmonitor=false", "worktree", "add", "-q", path, branch)
+		return res, err
+	}
+	if tip == "" || !isCommitID(tip) {
+		return res, ErrBranchGone
+	}
+	if _, err := g.run(c, repo, "cat-file", "-e", tip+"^{commit}"); err != nil {
+		return res, ErrBranchGone
+	}
+	res.Tip, res.BranchMade = tip, true
+	_, err := run(c, repo, "-c", "core.fsmonitor=false", "worktree", "add", "-q", "--no-track", "-b", branch, path, tip)
+	return res, err
 }

@@ -239,6 +239,22 @@ export default ja
 
 // Server messages with variable parts: [pattern, Japanese ($1… = captures)].
 export const patterns: [RegExp, string][] = [
+  // removed worktrees (session notices and errors)
+  [
+    /^Made the worktree again from the branch (\S+) \(at (\S+)\)\. The branch moved while the worktree was gone: it was at (\S+)\. Files git ignores \(dependencies, build output\) aren't in it\.$/,
+    'ブランチ $1（$2）から worktree を作り直しました。worktree がない間にブランチが動いています（元は $3）。git が無視するファイル（依存パッケージ、ビルド結果）は入っていません。',
+  ],
+  [
+    /^Made the worktree again from the branch (\S+) \(at (\S+)\)\. Files git ignores \(dependencies, build output\) aren't in it\.$/,
+    'ブランチ $1（$2）から worktree を作り直しました。git が無視するファイル（依存パッケージ、ビルド結果）は入っていません。',
+  ],
+  [
+    /^Made the worktree again\. The branch (\S+) was gone, so it was made again at (\S+), the commit the worktree had\. Files git ignores \(dependencies, build output\) aren't in it\.$/,
+    'worktree を作り直しました。ブランチ $1 がなくなっていたため、worktree が指していたコミット $2 でブランチも作り直しました。git が無視するファイル（依存パッケージ、ビルド結果）は入っていません。',
+  ],
+  [/^its worktree was removed to free disk, and making it again from the branch (\S+) failed: ([\s\S]*)$/, 'ディスクを空けるため worktree を削除していて、ブランチ $1 から作り直せませんでした: $2'],
+  [/^the session's folder (.+) isn't there$/, 'セッションのフォルダ $1 がありません'],
+  [/^(.+) is there already, and isn't a git worktree: move it away first$/, '$1 が既にあり、git の worktree ではありません。先に移動してください'],
   // GitHub
   [/^GitHub didn't finish creating the app: ([\s\S]*)$/, 'GitHub でアプリを作成できませんでした: $1'],
   [/^couldn't read your GitHub account: ([\s\S]*)$/, 'GitHub アカウントを読み取れませんでした: $1'],

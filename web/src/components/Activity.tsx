@@ -178,6 +178,10 @@ export function describe(e: AuditEntry): string {
       return t('{who} deleted {session}', { who, session: sessionName(e) })
     case 'session.archive':
       return d.archived ? t('{who} archived {session}', { who, session: sessionName(e) }) : t('{who} unarchived {session}', { who, session: sessionName(e) })
+    case 'session.worktree_remove':
+      return t('{who} removed the worktree of {session}', { who, session: sessionName(e) })
+    case 'session.worktree_restore':
+      return d.branchMade ? t('{who} made the worktree and branch of {session} again', { who, session: sessionName(e) }) : t('{who} made the worktree of {session} again', { who, session: sessionName(e) })
     case 'session.mode':
       return t('{who} switched {session} to the mode {mode}', { who, session: sessionName(e), mode: d.mode })
     case 'session.model':

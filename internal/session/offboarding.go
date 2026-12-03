@@ -190,6 +190,10 @@ func (m *Manager) OffboardingPreview(uid string) Offboarding {
 				results <- result{wt: wt, err: ErrNotFound}
 				return
 			}
+			if s.WorktreeRemoved {
+				results <- result{wt: wt} // removed with nothing uncommitted
+				return
+			}
 			ch, err := m.git(p, s.Owner, false).Diff(s.Cwd, gitutil.DiffOpts{})
 			results <- result{wt: wt, dirty: err == nil && len(ch.Files) > 0, err: err}
 		})

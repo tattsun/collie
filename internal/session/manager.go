@@ -108,6 +108,10 @@ type Manager struct {
 	needPrune map[string]bool
 	// cleanMu serializes the clean-ups of old sessions.
 	cleanMu sync.Mutex
+	// wtLocks: removing a session's worktree and making it again (before
+	// its agent starts) take turns, per session (see worktrees.go).
+	wtMu    sync.Mutex
+	wtLocks map[string]*sync.Mutex
 	// The latest scan of the disk space (Admin → Storage).
 	storage storageState
 
@@ -1157,7 +1161,9 @@ func (m *Manager) Changes(a Actor, sid string) (*gitutil.Changes, error) {
 // session) would affect: uncommitted files are lost; the branch, with the
 // session's commits (pushed or not), stays.
 type WorktreeStatus struct {
-	Worktree    bool   `json:"worktree"`
+	Worktree bool `json:"worktree"`
+	// Removed: its folder was removed already (with nothing uncommitted).
+	Removed     bool   `json:"removed,omitempty"`
 	Branch      string `json:"branch,omitempty"`
 	Uncommitted int    `json:"uncommitted"`
 	Commits     int    `json:"commits"`
@@ -1178,7 +1184,10 @@ func (m *Manager) WorktreeStatus(a Actor, sid string) (WorktreeStatus, error) {
 	if !ok {
 		return WorktreeStatus{}, ErrNotFound
 	}
-	out := WorktreeStatus{Worktree: true, Branch: s.Branch}
+	out := WorktreeStatus{Worktree: true, Branch: s.Branch, Removed: s.WorktreeRemoved}
+	if s.WorktreeRemoved {
+		return out, nil
+	}
 	ops := m.git(p, a.ID, true)
 	ch, err := ops.Diff(s.Cwd, gitutil.DiffOpts{})
 	if err != nil {
@@ -1194,6 +1203,9 @@ func (m *Manager) WorktreeStatus(a Actor, sid string) (WorktreeStatus, error) {
 }
 
 func (m *Manager) sessionChanges(a Actor, s model.Session, p model.Project, o gitutil.DiffOpts) (*gitutil.Changes, error) {
+	if err := worktreeThere(s); err != nil {
+		return nil, err
+	}
 	ops := m.git(p, a.ID, true)
 	if o != (gitutil.DiffOpts{}) {
 		return ops.Diff(s.Cwd, o)

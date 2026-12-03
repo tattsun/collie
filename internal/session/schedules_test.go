@@ -462,6 +462,47 @@ func TestSchedulesPersist(t *testing.T) {
 	}
 }
 
+// Like Schedules: Home's schedules in a git project run in worktrees unless
+// Home asks for none; elsewhere they run in the project's folder.
+func TestHomeScheduleWorktreeDefault(t *testing.T) {
+	m, _ := newScheduleTestManager(t, "2026-11-27 10:00")
+	gitInProcess(m)
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q")
+	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "init")
+	m.st.PutProject(model.Project{ID: "pg", Name: "gitproj", Path: repo, OwnerUser: "alice", Runtime: "container", Git: true})
+
+	create := func(args map[string]any) model.Schedule {
+		t.Helper()
+		args["prompt"], args["cron"] = "go", "0 9 * * *"
+		text, isErr := call(t, m, "alice", "create_schedule", args)
+		if isErr {
+			t.Fatalf("create_schedule %v: %s", args, text)
+		}
+		var out struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal([]byte(text), &out)
+		sc, ok := m.st.Schedule(out.ID)
+		if !ok {
+			t.Fatalf("create_schedule result: %s", text)
+		}
+		return sc
+	}
+	if sc := create(map[string]any{"project": "gitproj"}); !sc.Worktree {
+		t.Error("git project, worktree omitted: no worktree")
+	}
+	if sc := create(map[string]any{"project": "gitproj", "worktree": false}); sc.Worktree {
+		t.Error("git project, worktree false: worktree")
+	}
+	if sc := create(map[string]any{"project": "alpha"}); sc.Worktree {
+		t.Error("project without git, worktree omitted: worktree")
+	}
+	if text, isErr := call(t, m, "alice", "create_schedule", map[string]any{"project": "alpha", "prompt": "go", "cron": "0 9 * * *", "worktree": true}); !isErr {
+		t.Errorf("worktree in a project without git: %s", text)
+	}
+}
+
 func TestHomeScheduleTools(t *testing.T) {
 	m, _ := newScheduleTestManager(t, "2026-11-27 10:00")
 	m.st.PutProject(model.Project{ID: "ha", Name: "Home", Path: t.TempDir(), OwnerUser: "alice", Home: true, Runtime: "container"})

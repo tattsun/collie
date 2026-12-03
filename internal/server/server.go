@@ -162,6 +162,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 	m.ProjectsChanged = s.claudeMissingSoon
 	if b := m.AWSSSO(); b != nil {
 		b.OnEnded = s.notifyAWSSignIn
+		b.OnEnding = s.notifyAWSEnding
 	}
 	m.NotifySchedule = s.notifySchedule
 	m.Audit = opt.Audit

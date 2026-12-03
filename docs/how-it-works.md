@@ -65,7 +65,7 @@ A session's **Files** tab shows the folder it works in (its worktree, or the pro
 
 ## Notifications
 
-Turn them on in Account → **Notifications** on each device you want them on, then press **Send a test notification**. You hear when a session you started needs your approval or an answer, finishes, or stops with an error, also while Collie is closed, and when the AWS sign-in of one of your Bedrock accounts ends ([AWS SSO](aws-sso.md)). A turn that ends in an error, such as hitting your plan's usage limit, is reported as an error, not as finished.
+Turn them on in Account → **Notifications** on each device you want them on, then press **Send a test notification**. You hear when a session you started needs your approval or an answer, finishes, or stops with an error, also while Collie is closed, and when the AWS sign-in of one of your Bedrock accounts is about to end or has ended ([signing in to AWS](bedrock.md)). A turn that ends in an error, such as hitting your plan's usage limit, is reported as an error, not as finished.
 
 - On iPhone and iPad (iOS 16.4 or later), add Collie to the Home Screen first (Share → Add to Home Screen), open it from there, and turn notifications on in that app.
 - If you added Collie to the Home Screen with version 0.4.0 or earlier and it sits too high, with an empty strip along the bottom of the screen or blurred text along the top, delete the icon and add it again. iOS keeps the status bar setting from the day the icon was added. Then turn notifications on again in the new icon, and sign in if asked.

@@ -144,6 +144,8 @@ export function describe(e: AuditEntry): string {
       return d.new ? t('{who} added a Claude account ({keys})', { who, keys: list(d.keys) }) : t('{who} changed a Claude account ({keys})', { who, keys: list(d.keys) })
     case 'account.claude.delete':
       return t('{who} deleted a Claude account', { who })
+    case 'account.claude.aws_signin':
+      return d.identity ? t('{who} signed a Claude account in to AWS as {identity}', { who, identity: d.identity }) : t('{who} signed a Claude account in to AWS', { who })
     case 'account.codex.signout':
       return t('{who} signed Codex out', { who })
     case 'account.github':

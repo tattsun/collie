@@ -127,16 +127,17 @@ What [connecting GitHub](github.md) gives Collie and its agents:
 - A sign-in belongs to the Collie sign-in (the browser or device) that started it. It works for 15 minutes, finishes once, and takes at most five codes. If it comes back to a browser signed in to Collie as someone else, Collie ends it. If it comes back to one that isn't signed in, or to another sign-in of the same person (an iPhone's Safari next to its Home Screen app), the page shows the code to paste where the sign-in started. That code works nowhere else: GitHub ties it to a secret Collie keeps for that sign-in (PKCE). Connect only from your own Account page, and don't give that code to anyone.
 - Creating the app works the same way, and Collie also checks that the app GitHub made carries a one-time value from the form Collie sent. A code for an app made from anyone else's form is refused.
 
-## AWS SSO sign-ins
+## AWS sign-ins
 
-For a Bedrock account that signs in with AWS SSO (see [Amazon Bedrock with AWS SSO](aws-sso.md)):
+For a Bedrock account that signs in to AWS from the browser, with AWS SSO or `aws login` (see [Amazon Bedrock: signing in to AWS](bedrock.md)):
 
-- Collie runs the sign-in itself, on the server. The SSO access and refresh tokens, and Collie's registration with IAM Identity Center, are kept in a file that only the `collie` user can read, next to the account's other settings in Collie's data. They never go into a container, an environment variable, a log, the browser, a conversation or an error message. The browser gets only the link to AWS's page and the code to compare.
-- Those tokens could get credentials for every account and role you have in IAM Identity Center. Agents get none of that. When Claude Code needs credentials, it asks Collie through its container's tool socket, and Collie answers with short-lived credentials for the one AWS account and role set on the account. Collie decides whose account to use from the container the socket belongs to (its user, and the account that user chose for the project), never from the request.
-- Anything that runs in that container can ask for those credentials too, as it could read the keys of a Bedrock account with access keys. Use a permission set that allows only Bedrock.
-- The credentials handed out are masked in the timeline like the values of your env files, if an agent prints them. An SSO account counts as Bedrock for project secrets, so the project's `AWS_*` variables don't reach your agents, and a Bedrock API key in the global environment or My environment doesn't replace the role's credentials either.
-- Credentials already handed out stay valid until they expire, also after you sign out or lose access in IAM Identity Center: at most the permission set's session duration.
-- A host-run agent runs as the `collie` user, so it can read the token file, like everything else Collie stores.
+- Collie runs the sign-in itself, on the server. What it gets is kept in a file that only the `collie` user can read, next to the account's other settings in Collie's data: with AWS SSO, the access and refresh tokens and Collie's registration with IAM Identity Center; with `aws login`, the refresh token, the key AWS binds it to and the current 15-minute credentials. None of it goes into a container, an environment variable, a log, the browser, a conversation or an error message.
+- The browser gets only AWS's page and, with AWS SSO, the code to compare. With `aws login` it sends back the code AWS shows after the sign-in. That code is no use to anyone else: AWS gives tokens for it only with a secret Collie keeps for that sign-in (PKCE) and the key Collie made for it.
+- The sign-in could get credentials for everything you can do in AWS: with AWS SSO, every account and role you have in IAM Identity Center; with `aws login`, everything your IAM user or console role can do. Agents get none of that. When Claude Code needs credentials, it asks Collie through its container's tool socket, and Collie answers with short-lived credentials for the one role set on the account. Collie decides whose account to use from the container the socket belongs to (its user, and the account that user chose for the project), never from the request.
+- Anything that runs in that container can ask for those credentials too, as it could read the keys of a Bedrock account with access keys. Use a role that allows only Bedrock.
+- The credentials handed out are masked in the timeline like the values of your env files, if an agent prints them. Such an account counts as Bedrock for project secrets, so the project's `AWS_*` variables don't reach your agents, and a Bedrock API key in the global environment or My environment doesn't replace the role's credentials either.
+- Credentials already handed out stay valid until they expire, also after you sign out or lose access: at most the permission set's session duration with AWS SSO, and an hour with `aws login`.
+- A host-run agent runs as the `collie` user, so it can read the sign-in file, like everything else Collie stores.
 
 ## Previews of the agents' servers
 

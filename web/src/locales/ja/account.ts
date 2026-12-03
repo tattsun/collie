@@ -317,6 +317,41 @@ const ja: Record<string, string> = {
     'AWS がスタート URL か SSO のリージョンを受け付けませんでした。SSO のリージョンには、アクセスポータルがあるリージョンを指定します。',
   'Collie could not reach AWS IAM Identity Center. Try again in a moment.': 'Collie から AWS IAM Identity Center に接続できませんでした。少ししてからもう一度試してください。',
   'The sign-in failed. Try again.': 'サインインに失敗しました。もう一度試してください。',
+  // aws login (console credentials) for Bedrock
+  'Sign in with your AWS console credentials, as with aws login, then use a role. Collie keeps the sign-in on the server and uses it only to assume the role below; agents only get the role’s short-lived credentials.':
+    'aws login と同じように AWS のコンソールの認証情報でサインインし、ロールを使います。サインイン情報は Collie がサーバに保管して下のロールを引き受けるためだけに使い、エージェントにはそのロールの短期間の認証情報だけを渡します。',
+  'This profile asks for an MFA code (mfa_serial). Collie can’t assume roles that require MFA: if the role’s trust policy requires it, use AWS SSO or a Bedrock API key.':
+    'このプロファイルは MFA コードを求めます（mfa_serial）。Collie は MFA が必要なロールを引き受けられません。ロールの信頼ポリシーが MFA を求める場合は、AWS SSO か Bedrock API キーを使ってください。',
+  'Role ARN': 'ロールの ARN',
+  'The role your agents use (role_arn). Its trust policy must let the identity you sign in as assume it.':
+    'エージェントが使うロールです（role_arn）。サインインする ID がこのロールを引き受けられるよう、信頼ポリシーで許可されている必要があります。',
+  'Sign-in region': 'サインインのリージョン',
+  'The region you sign in to: the region of the profile you run aws login with.': 'サインインするリージョンです。aws login を実行するプロファイルの region を指定します。',
+  'More role settings (optional)': 'ロールのその他の設定（任意）',
+  'External ID': '外部 ID',
+  'Only if the role’s trust policy asks for one (external_id).': 'ロールの信頼ポリシーが求めるときだけ指定します（external_id）。',
+  'Role session name': 'ロールのセッション名',
+  'What CloudTrail shows (role_session_name). Leave empty for collie- and your login name.': 'CloudTrail に表示される名前です（role_session_name）。空なら collie- にあなたのログイン名を付けたものになります。',
+  'Signed in to AWS as {who}.': '{who} として AWS にサインイン済みです。',
+  'Signed in to AWS.': 'AWS にサインイン済みです。',
+  'Expected to end around {time}.': '{time} ごろに切れる見込みです。',
+  'until {time}': '{time} まで',
+  'AWS then shows a code. Copy all of it and paste it here.': 'サインインすると AWS がコードを表示します。全体をコピーして、ここに貼り付けてください。',
+  'Code from AWS': 'AWS のコード',
+  'Finish sign-in': 'サインインを完了',
+  'The code expired or was used already. Start again.': 'コードの期限が切れたか、すでに使われています。もう一度サインインを始めてください。',
+  'Signed in, but AWS refused role {role}. Check the role’s trust policy and the external ID. Roles that require MFA can’t be used.':
+    'サインインはできましたが、AWS がロール {role} を拒否しました。ロールの信頼ポリシーと外部 ID を確認してください。MFA が必要なロールは使えません。',
+  'That isn’t the code from AWS’s page. Copy all of it (it is long) and paste it again.': 'AWS のページのコードではないようです。長いコードなので、全体をコピーしてもう一度貼り付けてください。',
+  'That code is from another sign-in. Paste the one from the page you opened here, or start again.':
+    '別のサインインのコードです。ここから開いたページのコードを貼り付けるか、もう一度サインインを始めてください。',
+  'AWS won’t let this identity sign in to developer tools. An administrator has to allow it (the SignInLocalDevelopmentAccess policy).':
+    'この ID は AWS で開発者ツールへのサインインが許可されていません。管理者に許可してもらう必要があります（SignInLocalDevelopmentAccess ポリシー）。',
+  'AWS turned the sign-in down. If you pasted a code from an earlier try, start again. If it keeps happening, AWS may no longer accept this sign-in from tools other than its own: use AWS SSO or a Bedrock API key meanwhile.':
+    'AWS がサインインを受け付けませんでした。前の試行のコードを貼り付けた場合は、もう一度始めてください。何度も起きる場合は、AWS が自社ツール以外からのこのサインインを受け付けなくなった可能性があります。その間は AWS SSO か Bedrock API キーを使ってください。',
+  'Collie could not reach AWS. Try again in a moment.': 'Collie から AWS に接続できませんでした。少ししてからもう一度試してください。',
+  '{who} signed a Claude account in to AWS': '{who}が Claude アカウントで AWS にサインインしました',
+  '{who} signed a Claude account in to AWS as {identity}': '{who}が Claude アカウントで {identity} として AWS にサインインしました',
   'Pay-as-you-go with an Anthropic API key (or any compatible endpoint).': 'Anthropic の API キー（または互換エンドポイント）で従量課金で使います。',
   'Base URL (optional)': 'ベース URL（任意）',
   'Any KEY=VALUE lines, e.g. for Vertex AI or a gateway.': '任意の KEY=VALUE 行。Vertex AI やゲートウェイなどに。',

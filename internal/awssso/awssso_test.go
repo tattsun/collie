@@ -29,6 +29,17 @@ func (s *memStore) LoadSSO(uid, id string) (State, error) {
 	return st, nil
 }
 
+func (s *memStore) SignIns() [][2]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out [][2]string
+	for k := range s.m {
+		uid, id, _ := strings.Cut(k, "/")
+		out = append(out, [2]string{uid, id})
+	}
+	return out
+}
+
 func (s *memStore) SaveSSO(uid, id string, st State) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

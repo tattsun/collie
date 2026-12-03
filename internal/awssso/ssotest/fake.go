@@ -1,5 +1,6 @@
-// Package ssotest is a fake AWS IAM Identity Center (its OIDC and portal
-// APIs) for tests.
+// Package ssotest is a fake AWS for tests: IAM Identity Center (its OIDC
+// and portal APIs), AWS Sign-In (the token endpoint of `aws login`) and
+// STS (AssumeRole).
 package ssotest
 
 import (
@@ -31,6 +32,19 @@ type Fake struct {
 	CredTTL      time.Duration // how long role credentials last (default 1h)
 	Roles        map[string]bool
 
+	// AWS Sign-In and STS (see login.go).
+	LoginEnded        bool          // renewals answer TOKEN_EXPIRED (the sign-in session ended)
+	LoginNoPermission bool          // code exchanges answer INSUFFICIENT_PERMISSIONS
+	LoginRefuse       bool          // code exchanges answer INVALID_REQUEST (AWS turned the client down)
+	LoginDown         bool          // the token endpoint answers 500
+	LoginTTL          time.Duration // how long a sign-in's own credentials last (default 15m)
+	Identity          string        // who signs in (default an IAM user)
+	TrustedRoles      map[string]bool
+	ExternalID        string // the external ID the roles' trust policy asks for
+	STSDown           bool
+	Sessions          []string // role session names it was asked for
+	Durations         []int    // and durations
+
 	// What it saw.
 	Calls     map[string]int // register, device, token:device, token:refresh, creds
 	Requests  []map[string]any
@@ -39,6 +53,11 @@ type Fake struct {
 	refresh   map[string]string // valid refresh tokens → their client
 	devices   map[string]bool
 	clientIDs map[string]string // id → secret
+
+	codes        map[string]loginCode
+	loginRefresh map[string]string    // refresh token → the key it's bound to
+	loginKeys    map[string]loginKeys // access key id → the sign-in's credentials
+	jtis         map[string]bool
 }
 
 // Region is the SSO region the fake serves.
@@ -47,7 +66,9 @@ const Region = "eu-west-1"
 // New starts a fake that lets account 123456789012 use role BedrockUser.
 func New(t *testing.T) *Fake {
 	f := &Fake{Roles: map[string]bool{"123456789012/BedrockUser": true}, Calls: map[string]int{},
-		access: map[string]bool{}, refresh: map[string]string{}, devices: map[string]bool{}, clientIDs: map[string]string{}}
+		access: map[string]bool{}, refresh: map[string]string{}, devices: map[string]bool{}, clientIDs: map[string]string{},
+		TrustedRoles: map[string]bool{RoleARN: true}, Identity: "arn:aws:iam::123456789012:user/alice",
+		codes: map[string]loginCode{}, loginRefresh: map[string]string{}, loginKeys: map[string]loginKeys{}, jtis: map[string]bool{}}
 	srv := httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(srv.Close)
 	f.URL = srv.URL
@@ -101,6 +122,14 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	service, path := parts[0], "/"+parts[2]
+	switch service {
+	case "signin":
+		f.serveLogin(w, r, path)
+		return
+	case "sts":
+		f.serveSTS(w, r)
+		return
+	}
 	var in map[string]any
 	if r.Method == http.MethodPost {
 		if r.Header.Get("Content-Type") != "application/json" || json.NewDecoder(r.Body).Decode(&in) != nil {

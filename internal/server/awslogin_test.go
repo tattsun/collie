@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/awssso/ssotest"
@@ -127,5 +128,132 @@ func TestAWSSignInFromTheBrowser(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &created)
 	if w := s.do("POST", "/api/me/claude/accounts/"+created.ID+"/aws-login", "", admin); w.Code != http.StatusNotFound {
 		t.Fatalf("keys account: %d %s", w.Code, w.Body)
+	}
+}
+
+// A console sign-in (as `aws login` does): the browser gets AWS's sign-in
+// page and sends back the code it shows; the tokens and the key they are
+// bound to stay on the server.
+func TestAWSConsoleSignInFromTheBrowser(t *testing.T) {
+	data := t.TempDir()
+	st, err := store.Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users, err := auth.Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, _ := users.EnsureBootstrapAdmin("admin")
+	sb := sandbox.New(sandbox.Config{Podman: filepath.Join(t.TempDir(), "no-podman"), DataDir: data})
+	mgr := session.NewManager(session.Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex", ProjectRoot: t.TempDir(), HostOwner: owner}, st, session.NewHub(), sb)
+	t.Cleanup(mgr.Close)
+	mgr.SetAccess(users)
+	f := ssotest.New(t)
+	mgr.AWSSSO().Client = &awssso.Client{Endpoint: f.Endpoint}
+	log, err := audit.Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &testServer{Server: New(mgr, term.NewManager(), users, Options{Owner: owner, Token: "t", Audit: log}), users: users, data: data, owner: owner}
+	secret, _ := users.NewSession(owner, "test", "")
+	admin := cookie(sessionCookie, secret)
+
+	w := s.do("POST", "/api/me/claude/accounts", `{"name":"Console","kind":"bedrock","values":{"AWS_REGION":"us-east-1"},
+		"sso":{"method":"login","signInRegion":"`+ssotest.Region+`","roleArn":"`+ssotest.RoleARN+`"}}`, admin)
+	var created struct{ ID string }
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil || w.Code != 200 {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	var l struct {
+		ID, State, URL, Host, Reason string
+	}
+	start := func() {
+		t.Helper()
+		w := s.do("POST", "/api/me/claude/accounts/"+created.ID+"/aws-login", "", admin)
+		if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || l.State != "code" || l.Host != "127.0.0.1" {
+			t.Fatalf("start: %d %s", w.Code, w.Body)
+		}
+	}
+	paste := func(code string) {
+		t.Helper()
+		b, _ := json.Marshal(map[string]string{"code": code})
+		w := s.do("POST", "/api/me/claude/aws-login/"+l.ID+"/code", string(b), admin)
+		if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || w.Code != 200 || strings.Contains(w.Body.String(), ssotest.Leak) {
+			t.Fatalf("paste: %d %s", w.Code, w.Body)
+		}
+	}
+	start()
+	shown, _, _, err := f.Approve(l.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Not a code: try again.
+	paste("hello? ünïcode")
+	if l.State != "code" || l.Reason != "code" {
+		t.Fatalf("junk: %+v", l)
+	}
+	paste(shown)
+	if l.State != "done" || l.Reason != "" {
+		t.Fatalf("done: %+v", l)
+	}
+	w = s.do("GET", "/api/me/claude/accounts", "", admin)
+	if !strings.Contains(w.Body.String(), `"status":"signed-in"`) || !strings.Contains(w.Body.String(), `"identity":"arn:aws:iam::123456789012:user/alice"`) {
+		t.Fatalf("accounts: %s", w.Body)
+	}
+	for _, leak := range []string{"loginrt", "EC PRIVATE", "loginSecret", "IQoJlogin", "ASIA"} {
+		if strings.Contains(w.Body.String(), leak) {
+			t.Fatalf("accounts list has %q: %s", leak, w.Body)
+		}
+	}
+	got := s.entries(t, audit.Filter{Actions: []string{audit.ClaudeAWSSignIn}})
+	if len(got) != 1 || got[0].Actor != owner || got[0].Detail["method"] != "login" || got[0].Detail["role"] != ssotest.RoleARN ||
+		got[0].Detail["identity"] != "arn:aws:iam::123456789012:user/alice" {
+		t.Fatalf("audit: %+v", got)
+	}
+	// A code works once; a finished sign-in takes no more.
+	paste(shown)
+	if l.State != "done" {
+		t.Fatalf("again: %+v", l)
+	}
+
+	// Five wrong pastes end it.
+	start()
+	for i := 0; i < 5; i++ {
+		paste("x")
+		if i < 4 && (l.State != "code" || l.Reason != "code") {
+			t.Fatalf("try %d: %+v", i, l)
+		}
+	}
+	if l.State != "error" || l.Reason != "code" {
+		t.Fatalf("five tries: %+v", l)
+	}
+	// AWS turns the client down (if it ever stops accepting other tools).
+	start()
+	shown, _, _, _ = f.Approve(l.URL)
+	f.Lock()
+	f.LoginRefuse = true
+	f.Unlock()
+	paste(shown)
+	if l.State != "error" || l.Reason != "refused" {
+		t.Fatalf("refused: %+v", l)
+	}
+	f.Lock()
+	f.LoginRefuse = false
+	f.TrustedRoles = map[string]bool{}
+	f.Unlock()
+	// The role refuses: signed in, with a warning.
+	start()
+	shown, _, _, _ = f.Approve(l.URL)
+	paste(shown)
+	if l.State != "done" || l.Reason != "role" {
+		t.Fatalf("role: %+v", l)
+	}
+	// Someone else can't paste into it.
+	bob, _ := users.CreateUser("bob", "Bob", false)
+	bs, _ := users.NewSession(bob.ID, "test", "")
+	start()
+	if w := s.do("POST", "/api/me/claude/aws-login/"+l.ID+"/code", `{"code":"x"}`, cookie(sessionCookie, bs)); w.Code != http.StatusNotFound {
+		t.Fatalf("bob: %d", w.Code)
 	}
 }

@@ -122,6 +122,79 @@ func TestSSOAccountKeepsTokensOutOfEnvAndView(t *testing.T) {
 	}
 }
 
+func TestConsoleSignInAccount(t *testing.T) {
+	m := newTestManager(t)
+	login := awssso.Config{Method: awssso.MethodLogin, SignInRegion: "us-east-1", RoleARN: "arn:aws:iam::123456789012:role/BedrockUser"}
+	id, err := m.SaveAccount("u1", AccountInput{Name: "Console", Kind: KindBedrock, SSO: &login,
+		Values: map[string]string{"AWS_REGION": "eu-central-1", "AWS_SECRET_ACCESS_KEY": "old"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := readEnv(m.AccountEnvPath("u1", id))
+	if v, ok := env["AWS_BEARER_TOKEN_BEDROCK"]; !ok || v != "" || env["AWS_SECRET_ACCESS_KEY"] != "" || env["AWS_REGION"] != "eu-central-1" {
+		t.Fatalf("env: %v", env)
+	}
+	if got := m.SignIns(); len(got) != 1 || got[0] != [2]string{"u1", id} {
+		t.Fatalf("SignIns: %v", got)
+	}
+	st, err := m.LoadSSO("u1", id)
+	if err != nil || !st.IsLogin() || st.StartURL != "" {
+		t.Fatalf("load: %+v %v", st, err)
+	}
+	st.Login = &awssso.LoginToken{RefreshToken: "LOGIN-REFRESH", DPoPKey: "-----BEGIN EC PRIVATE KEY-----\nDPOP-KEY\n",
+		Creds:    awssso.Credentials{AccessKeyID: "ASIALOGIN", SecretAccessKey: "LOGIN-SECRET", SessionToken: "LOGIN-SESSION"},
+		Identity: "arn:aws:iam::123456789012:user/alice"}
+	st.SignedInAt = time.Now()
+	if err := m.SaveSSO("u1", id, st); err != nil {
+		t.Fatal(err)
+	}
+	v, _ := m.Accounts("u1")
+	b, _ := json.Marshal(v)
+	for _, secret := range []string{"LOGIN-REFRESH", "DPOP-KEY", "LOGIN-SECRET", "LOGIN-SESSION", "ASIALOGIN"} {
+		if strings.Contains(string(b), secret) {
+			t.Fatalf("the view has %s: %s", secret, b)
+		}
+	}
+	sv := v.Accounts[0].SSO
+	if sv == nil || sv.Method != "login" || sv.Status != awssso.StatusSignedIn || sv.Identity != "arn:aws:iam::123456789012:user/alice" ||
+		sv.EndsAt != st.SignedInAt.Add(awssso.DefaultLoginLength).UnixMilli() {
+		t.Fatalf("view: %+v", sv)
+	}
+	// Another role or external ID keeps the sign-in; another region doesn't.
+	login.ExternalID = "ext-1"
+	if _, err := m.SaveAccount("u1", AccountInput{ID: id, Name: "Console", SSO: &login}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.LoadSSO("u1", id); got.Status() != awssso.StatusSignedIn || got.ExternalID != "ext-1" {
+		t.Fatalf("external ID change: %+v", got)
+	}
+	login.SignInRegion = "eu-west-1"
+	if _, err := m.SaveAccount("u1", AccountInput{ID: id, Name: "Console", SSO: &login}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.LoadSSO("u1", id); got.Status() != awssso.StatusSignedOut || got.Login != nil {
+		t.Fatalf("region change: %+v", got)
+	}
+	if err := m.SaveSSO("u1", id, st); err == nil {
+		t.Fatal("a sign-in for the old region was stored")
+	}
+	// Switching to Identity Center drops the console sign-in too.
+	st, _ = m.LoadSSO("u1", id)
+	st.Login, st.SignedInAt = &awssso.LoginToken{RefreshToken: "x"}, time.Now()
+	_ = m.SaveSSO("u1", id, st)
+	sso := ssoCfg
+	if _, err := m.SaveAccount("u1", AccountInput{ID: id, Name: "Console", SSO: &sso}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.LoadSSO("u1", id); got.Login != nil || got.Status() != awssso.StatusSignedOut || got.IsLogin() {
+		t.Fatalf("method change: %+v", got)
+	}
+	// A role is required.
+	if _, err := m.SaveAccount("u1", AccountInput{ID: id, Name: "Console", SSO: &awssso.Config{Method: "login", SignInRegion: "us-east-1"}}); err == nil {
+		t.Fatal("saved without a role")
+	}
+}
+
 func TestSSOAccountValidationAndDelete(t *testing.T) {
 	m := newTestManager(t)
 	bad := ssoCfg

@@ -50,8 +50,9 @@ const (
 	PluginsGroup    = "plugins.group"
 	PluginsProject  = "plugins.project"
 
-	ClaudeAccount       = "account.claude"        // a Claude account added or changed (detail: kind, keys)
-	ClaudeAccountDelete = "account.claude.delete" // detail: kind
+	ClaudeAccount       = "account.claude"            // a Claude account added or changed (detail: kind, keys)
+	ClaudeAccountDelete = "account.claude.delete"     // detail: kind
+	ClaudeAWSSignIn     = "account.claude.aws_signin" // a Claude account signed in to AWS (detail: method, identity, role)
 	CodexSignOut        = "account.codex.signout"
 	GitHubConnect       = "account.github"            // detail: login
 	GitHubDisconnect    = "account.github.disconnect" //
@@ -102,6 +103,6 @@ const (
 var SecurityActions = []string{
 	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
 	EnvPersonal, SettingsPersonal, PluginsPersonal,
-	ClaudeAccount, ClaudeAccountDelete, GitHubConnect, GitHubDisconnect,
+	ClaudeAccount, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect,
 	"schedule.",
 }

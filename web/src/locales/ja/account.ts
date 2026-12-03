@@ -578,7 +578,7 @@ const ja: Record<string, string> = {
   'Agents can reach places they must never reach.': 'エージェントが本来届かないはずの場所に届きます。',
   'Collie couldn’t confirm the firewall that keeps agents off your network.': 'エージェントをネットワークから隔てるファイアウォールが働いていることを確認できませんでした。',
   'Collie couldn’t check the firewall that keeps agents off your network.': 'エージェントをネットワークから隔てるファイアウォールを確認できませんでした。',
-  'Run setup-host.sh on the server again with the options you used before (on a server set up with the quick install, run the quick install again), then check again.': '前回と同じオプションで、サーバーで setup-host.sh をもう一度実行してから、再確認してください（かんたんインストールで用意したサーバーなら、かんたんインストールをもう一度実行します）。',
+  'Run setup-host.sh on the server again with the options you used before (on a server set up with the quick install, run its command with --setup-host), then check again.': '前回と同じオプションで、サーバーで setup-host.sh をもう一度実行してから、再確認してください（かんたんインストールで用意したサーバーなら、そのコマンドに --setup-host を付けて実行します）。',
   'What this means': '詳しく',
   'checked {time}': '確認: {time}',
   'Check again': '再確認',

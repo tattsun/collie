@@ -86,7 +86,7 @@ function FirewallBanner({ full }: { full: boolean }) {
     default:
       text = t('Collie couldn’t check the firewall that keeps agents off your network.')
   }
-  const fix = fw.state === 'error' || fw.state === 'ok' ? '' : t('Run setup-host.sh on the server again with the options you used before (on a server set up with the quick install, run the quick install again), then check again.')
+  const fix = fw.state === 'error' || fw.state === 'ok' ? '' : t('Run setup-host.sh on the server again with the options you used before (on a server set up with the quick install, run its command with --setup-host), then check again.')
   if (!full)
     return (
       <div class="banner warn">

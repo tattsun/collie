@@ -61,15 +61,14 @@ The example uses `collie.example.com` for Collie and, for previews, a second dom
    - **On ports of Collie's address** (`https://collie.example.com:8443` to `:8446`): also open TCP ports 8443 to 8446 in step 2.
    - **On names of their own under another domain** (better): point `*.example-preview.com` at the server (a wildcard A record, plus AAAA with IPv6). Ports 8443 to 8446 can stay closed.
    - **None for now**: skip this. Ports work as soon as you open them.
-4. On the server, run the installer. For previews on names of their own, add the option at the end:
+4. On the server, run the installer:
 
    ```bash
    sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
-   # or, for previews on names of their own:
-   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)" get.sh --preview-url 'https://*.example-preview.com'
    ```
 
 5. To "How will you open Collie?", answer `3`. To "Domain name", answer `collie.example.com`. It then says which address the name points at, which should be the server's public one. If it says the name doesn't resolve yet, fix the DNS record before you open Collie (step 7).
+   To "Previews", press Enter for ports, or answer `https://*.example-preview.com` for names of their own.
 6. After the summary, press Enter to "Continue?". It takes a few minutes, mostly for the agent image, and ends with a link like `https://collie.example.com/?token=…`.
 7. Open that link and press **Create passkey**. The first visit fetches the certificate from Let's Encrypt, which takes a few seconds. Let's Encrypt refuses for a while after a few failed tries, so check steps 1 and 2 before you open it.
 8. Go on with [After installing](#after-installing).
@@ -129,15 +128,13 @@ The proxy runs on the same server and serves HTTPS. The example uses `collie.exa
 
    - **On names of their own under another domain** (better): point `*.example-preview.com` at the server and serve those names from `http://127.0.0.1:7879` (that one port only), with a wildcard certificate. Caddy gets one with your DNS provider's plugin.
    - **None for now**: skip this.
-3. On the server, run the installer, with the option for your previews at the end:
+3. On the server, run the installer:
 
    ```bash
-   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)" get.sh --preview-url :8443
-   # or: … get.sh --preview-url 'https://*.example-preview.com'
-   # or, without previews, nothing after the command
+   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh)"
    ```
 
-4. To "How will you open Collie?", answer `4`, and to the address your proxy serves, `https://collie.example.com`.
+4. To "How will you open Collie?", answer `4`, and to the address your proxy serves, `https://collie.example.com`. To "Previews", answer `:8443` for ports, `https://*.example-preview.com` for names of their own, or press Enter for none.
 5. After the summary, press Enter to "Continue?". It takes a few minutes and ends with a link like `https://collie.example.com/?token=…`.
 6. Open that link and press **Create passkey**. You are now the first admin.
 7. Go on with [After installing](#after-installing).
@@ -193,8 +190,8 @@ This prepares an instance for a team of a few people. Then follow [Tailscale](#t
 
 Later:
 
-- **After resizing the instance**, run the setup again ([Running the setup again](#running-the-setup-again)) so the memory cap follows.
-- **An RDS database or an interface VPC endpoint**: the firewall keeps agents away from the VPC's private addresses. Run the setup again with `--allow 10.0.12.34/32` for each address (IPv4 only). DNS works as it is, and gateway endpoints (S3, DynamoDB) need nothing.
+- **After resizing the instance**, run the setup again with `--setup-host` ([Running the setup again](#running-the-setup-again)) so the memory cap follows.
+- **An RDS database or an interface VPC endpoint**: the firewall keeps agents away from the VPC's private addresses. Run the setup again with `--allow 10.0.12.34/32` for each address (IPv4 only), the ones allowed before included. DNS works as it is, and gateway endpoints (S3, DynamoDB) need nothing.
 - **Private Route 53 zones**: the VPC's resolver answers for them, so agents can look those names up. If they shouldn't, run the setup again with `--dns 1.1.1.1` (or another public resolver).
 
 ## By hand
@@ -314,22 +311,25 @@ Options go after the command, as in `sudo bash -c "$(curl -fsSL …/get.sh)" get
 
 ## Running the setup again
 
-Run the setup again to change how Collie is reached, after resizing the server, to change the options below, or when Collie's firewall warning asks you to.
+Run the setup again to change how Collie is reached, after resizing the server, to change the options below, or when Collie's firewall warning asks you to. Your data, projects, users and passkeys stay.
 
-- **Quick install**: run its command again, choose the same way (or the new one) and give the same options. It also updates Collie to the latest release.
-- **By hand**: run `sudo ./deploy/setup-host.sh` from your clone (after `git pull`) with the same options, then `mise run install` as `collie` with the same options.
+- **Quick install**: run its command again. It also updates Collie to the latest release.
+- **Quick install, server only**: add `--setup-host` to the command, as in `sudo bash -c "$(curl -fsSL …/get.sh)" get.sh --setup-host`. It prepares the server again (packages, firewall, memory cap) with the last run's options, and leaves Collie as it is. That is enough after resizing the server, to change `--allow`, `--dns` or `--memory-max`, and for the firewall warning.
+- **By hand**: run `sudo ./deploy/setup-host.sh` from your clone (after `git pull`) with the same options, then `mise run install` as `collie` with the same options. Neither remembers them.
 
-A re-run doesn't remember earlier answers or options. Your data, projects, users and passkeys stay. For the rest:
+The quick install keeps the answers and options of its last run in `/etc/collie/install.conf`, which only root can change. The tunnel token isn't in it. On a re-run:
 
 | | On a re-run |
 |---|---|
-| The way, and its address, team domain and AUD tag | Asked again |
+| The way, its address, team domain, AUD tag and previews | Offered again: Enter keeps each answer. At the previews question, `-` means none |
 | Cloudflare's tunnel token | Enter keeps the current one |
-| `--allow` (ranges agents may reach on your network) and `--dns` (the resolvers they use) | Removed unless given again |
-| `--memory-max` (the cap on what `collie` runs together) | Back to the default unless given again: the server's memory minus 2 GB |
-| `--preview-url` | Back to the default unless given again: ports with Tailscale, your own domain and plain HTTP, none behind a proxy or Cloudflare. Behind Cloudflare the installer asks for it, and Enter means none |
+| `--allow` (ranges agents may reach on your network), `--dns` (the resolvers they use) and `--memory-max` (the cap on what `collie` runs together) | Kept. Given again, an option replaces the saved one: list every `--allow` range you want. `-` goes back to the default, as in `--allow -` |
 
-Switching to another way leaves the old one's pieces in place. [Moving to another address](#moving-to-another-address) lists them.
+- With `--yes`, it asks nothing and does what the last run did, with the options you give.
+- `--fresh` starts over, without the saved answers and options.
+- On a server installed before the quick install kept its answers, the first re-run asks them again. It keeps `--allow` and `--dns` from the firewall it set up.
+
+When you choose another way, the installer offers to take down what the old one set up: it stops `collie-tunnel` (its token stays), lets only root use ports below 1024 again, and removes the ufw or firewalld rules it added for your own domain. Rules that were there before, or that an older installer added without noting it, stay, and it prints the commands to remove them. [Moving to another address](#moving-to-another-address) lists what else to do.
 
 ## Commands on the server
 
@@ -393,8 +393,8 @@ Passkeys work only on the address they were created on. To move Collie, for exam
 6. Everyone turns notifications on again, and adds the Home Screen app again, from the new address.
 7. Take the old way down:
    - **Tailscale**: `sudo tailscale serve reset`.
-   - **Your own domain**: close ports 80, 443 and 8443 to 8446 in your cloud firewall. The installer's ufw or firewalld rules stay until you remove them.
-   - **Cloudflare Tunnel**: [Turning it off](cloudflare.md#turning-it-off).
+   - **Your own domain**: close ports 80, 443 and 8443 to 8446 in your cloud firewall. On the server, the installer offered to do the rest in step 1.
+   - **Cloudflare Tunnel**: the installer offered to stop `collie-tunnel` in step 1. To remove it and its token, see [Turning it off](cloudflare.md#turning-it-off).
 
 Moving from Tailscale to Tailscale Funnel, or back, keeps the address, so passkeys keep working.
 
@@ -422,7 +422,7 @@ Right after you add a DNS record, a resolver that looked the name up before it e
 
 ### The firewall warning
 
-When Collie can't confirm the firewall that keeps agents off your network, admins see a warning at the top of Collie. [Run the setup again](#running-the-setup-again) with the options you used before, then tap **Check again** in the warning. [Security](security.md#firewall-check) says what it checks.
+When Collie can't confirm the firewall that keeps agents off your network, admins see a warning at the top of Collie. [Run the setup again](#running-the-setup-again): after a quick install, its command with `--setup-host`; by hand, `setup-host.sh` with the options you used before. Then tap **Check again** in the warning. [Security](security.md#firewall-check) says what it checks.
 
 ## Uninstalling
 

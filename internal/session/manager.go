@@ -690,6 +690,9 @@ type CreateSessionReq struct {
 	// Set by Home's start_session: called once the session exists, before
 	// its first message goes out (to watch it from its first turn on).
 	created func(model.Session)
+	// Set by Home's start_session and the runs of schedules Home made:
+	// Session.StartedByHome.
+	home string
 }
 
 func (m *Manager) CreateSession(a Actor, req CreateSessionReq) (model.Session, error) {
@@ -732,6 +735,7 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		Model: strings.TrimSpace(req.Model), Effort: req.Effort,
 		Cwd: p.Path, Status: model.StatusStopped, CreatedAt: now, UpdatedAt: now,
 		Title: strings.TrimSpace(req.Title), Owner: a.ID, Schedule: req.schedule, From: req.from,
+		StartedByHome: req.home,
 	}
 	if p.OwnerGroup != "" {
 		s.Shared = req.Shared == nil || *req.Shared

@@ -612,6 +612,7 @@ func (m *Manager) launch(sc model.Schedule, trigger string, planned int64, misse
 		// Home wrote its instructions: its runs may do what Home may, also
 		// in a project that moved to the host after it was made.
 		who = m.toolActor(sc.Owner)
+		req.home = model.HomeUnknown
 	}
 	s, err := m.createSession(who, req, "schedule")
 	if err == nil {

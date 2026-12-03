@@ -19,10 +19,11 @@ import { Checklist, showChecklist } from './Checklist'
 import { AlertBanners } from './Alerts'
 import { PasskeyBanner } from './Auth'
 import { OpsBanner } from './Ops'
+import { HomeMark, sharedByMe, WhoMark } from './Marks'
 
 export const listTab = signal<'sessions' | 'projects'>((localStorage.getItem('collie.tab') as any) || 'sessions')
 export const projectFilter = signal<string>(localStorage.getItem('collie.filter') || '')
-/** Whose sessions the list shows: 'mine', '' for everyone's, or a user id. */
+/** Whose sessions the list shows: 'mine', 'shared' (mine the group can view), '' for everyone's, or a user id. */
 export const whoFilter = signal<string>(localStorage.getItem('collie.who') || '')
 const showArchived = signal(false)
 
@@ -46,17 +47,14 @@ const SessionRow = memo(function SessionRow({ s, active, project, keep }: { s: S
           </div>
           <div class="srow-meta">
             <AgentBadge agent={s.agent} small />
+            <HomeMark s={s} />
             {s.schedule && (
               <span class="srow-sched" title={t('Started by a schedule')}>
                 <IClock size={11} />
               </span>
             )}
             {project && <span class="srow-proj">{project}</span>}
-            {s.owner && s.owner !== me.value?.id && (
-              <span class="srow-by">
-                <IUsers size={11} /> {userName(s.owner)}
-              </span>
-            )}
+            <WhoMark s={s} />
             {s.worktree && s.branch && (
               <span class="srow-branch">
                 <IBranch size={11} />
@@ -101,11 +99,12 @@ function SessionList() {
     return users.value.filter((u) => ids.has(u.id))
   }, [sessions.value, users.value])
   // A person who has no session in view any more: everyone's.
-  const who = whoFilter.value === 'mine' || others.some((u) => u.id === whoFilter.value) ? whoFilter.value : ''
+  const who = whoFilter.value === 'mine' || whoFilter.value === 'shared' || others.some((u) => u.id === whoFilter.value) ? whoFilter.value : ''
   const { needs, rest, archivedCount } = useMemo(() => {
     let list = sessions.value
     if (filter) list = list.filter((s) => s.projectId === filter)
     if (who === 'mine') list = list.filter(mine)
+    else if (who === 'shared') list = list.filter(sharedByMe)
     else if (who) list = list.filter((s) => s.owner === who)
     const archivedCount = list.filter((s) => s.archived).length
     if (!showArchived.value) list = list.filter((s) => !s.archived)
@@ -115,7 +114,7 @@ function SessionList() {
       rest: sorted.filter((s) => !needsMe(s)),
       archivedCount,
     }
-  }, [sessions.value, filter, who, showArchived.value])
+  }, [sessions.value, pmap, filter, who, showArchived.value])
   const activeId = r.name === 'session' ? r.id : undefined
   const [tidy, setTidy] = useState<'' | 'archive' | 'worktrees'>('')
   // Archiving many at once: my own sessions, when the list shows them.
@@ -142,6 +141,7 @@ function SessionList() {
             >
               <option value="">{t('Whole team')}</option>
               <option value="mine">{t('Mine')}</option>
+              <option value="shared">{t('Mine · shared')}</option>
               {others.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.displayName}
@@ -179,7 +179,7 @@ function SessionList() {
       ))}
       {needs.length + rest.length === 0 && (
         <div class="empty dim">
-          {projects.value.length === 0 ? t('Create a project to get started.') : who === 'mine' || filter ? t('No sessions here.') : t('No sessions yet.')}
+          {projects.value.length === 0 ? t('Create a project to get started.') : who || filter ? t('No sessions here.') : t('No sessions yet.')}
           <button class="btn primary" onClick={() => go(projects.value.length ? '#/new' : '#/projects?new=1')}>
             <IPlus size={15} /> {projects.value.length ? t('New session') : t('New project')}
           </button>

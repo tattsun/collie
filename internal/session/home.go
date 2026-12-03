@@ -506,12 +506,8 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 		}
 		// Watched by the conversation calling, unless asked not to (or it
 		// is not known).
-		var watchBy string
-		if p.Watch == nil || *p.Watch {
-			watchBy = tc.session
-		}
 		return m.toolStartSession(a, p.Project, CreateSessionReq{Prompt: p.Prompt, Agent: p.Agent, Mode: p.Mode,
-			Model: p.Model, Effort: p.Effort, Title: p.Title}, p.Worktree, watchBy)
+			Model: p.Model, Effort: p.Effort, Title: p.Title}, p.Worktree, tc.session, p.Watch == nil || *p.Watch)
 	case "send_message":
 		var p struct {
 			Session string `json:"session"`
@@ -805,9 +801,9 @@ func clip(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-// toolStartSession starts a session, watched by the Home conversation
-// watchBy if one is given.
-func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq, worktree *bool, watchBy string) (string, error) {
+// toolStartSession starts a session for the Home conversation conv ("" if
+// it isn't known), watched by it if watch.
+func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq, worktree *bool, conv string, watch bool) (string, error) {
 	p, err := m.workProject(a.ID, project)
 	if err != nil {
 		return "", err
@@ -827,6 +823,11 @@ func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq
 	}
 	req.ProjectID = p.ID
 	req.Model, req.Effort = m.ResolveModelEffort(a.ID, req.Agent, req.Model, req.Effort)
+	req.home = cmp.Or(conv, model.HomeUnknown)
+	watchBy := ""
+	if watch {
+		watchBy = conv
+	}
 	var watchErr error
 	if watchBy != "" {
 		// Before its first message: Home hears of a first turn that ends

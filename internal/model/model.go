@@ -151,11 +151,20 @@ type Session struct {
 	// From is the session this one continues (another member's, see
 	// session.ContinueSession), if it does.
 	From string `json:"from,omitempty"`
+	// StartedByHome: the owner's Home agent started the session. It is the
+	// Home conversation that did (start_session), or HomeUnknown when no one
+	// conversation did (a run of a schedule Home made). Sent only to the
+	// owner.
+	StartedByHome string `json:"startedByHome,omitempty"`
 	// Watching (Home conversations only) lists the sessions whose changes
 	// Collie reports to this conversation's agent. Replaced as a whole,
 	// like Tasks.
 	Watching []string `json:"watching,omitempty"`
 }
+
+// HomeUnknown is Session.StartedByHome when the owner's Home agent started
+// the session but no one Home conversation is known to have.
+const HomeUnknown = "home"
 
 // UnreadFor reports whether the user hasn't seen the session since it last
 // finished a turn or started waiting.
@@ -171,6 +180,7 @@ func (s Session) ForUser(uid string) Session {
 	s.SeenBy = nil
 	if s.Owner != uid {
 		s.HomeTells = false
+		s.StartedByHome = ""
 	}
 	return s
 }

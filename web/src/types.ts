@@ -180,6 +180,8 @@ export interface Session {
   schedule?: string
   /** the session (someone else's) it continues */
   from?: string
+  /** my Home agent started it: the Home conversation that did, or 'home' when no one conversation did (a schedule Home made); mine only */
+  startedByHome?: string
   /** Home conversations: the sessions Collie tells its agent about */
   watching?: string[]
 }

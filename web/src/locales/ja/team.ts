@@ -34,6 +34,7 @@ const ja: Record<string, string> = {
   'Whose sessions': '誰のセッション',
   'Whole team': 'チーム全体',
   Mine: '自分',
+  'Mine · shared': '自分 · 共有',
   'No sessions here.': 'ここにはセッションがありません。',
   'Usage limit reached': 'プランの上限に達しました',
   'Usage limit reached · resumes around {time}': 'プランの上限 · {time} ごろ再開',

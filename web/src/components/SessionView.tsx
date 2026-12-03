@@ -7,6 +7,7 @@ import { Timeline } from './Timeline'
 import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
 import { ChangesView } from './Changes'
+import { HomeSub, StartedByHomeInfo } from './Marks'
 import { PortsView } from './Ports'
 import { FilesView } from './Files'
 import { AgentBadge, Menu, Modal, StatusPill, TabLink, Toggle } from './ui'
@@ -320,6 +321,12 @@ function SettingsModal({ s, onClose }: { s: Session; onClose: () => void }) {
             </span>
           </>
         )}
+        {s.startedByHome && (
+          <>
+            <span>{t('Started by')}</span>
+            <StartedByHomeInfo s={s} />
+          </>
+        )}
       </div>
       <div class="modal-actions">
         <button class="btn" onClick={onClose}>
@@ -435,16 +442,17 @@ export function SessionView({ id }: { id: string }) {
             <AgentBadge agent={s.agent} small />
             {s.shared && (
               <span class="sub-item shared" title={sharedTitle(groupById.value.get(project?.ownerGroup || '')?.name)}>
-                <IUsers size={11} /> {own ? t('shared') : userName(s.owner)}
+                <IUsers size={11} /> {own ? t('Shared') : userName(s.owner)}
               </span>
             )}
+            <HomeSub s={s} />
             {s.from && (
               <a class="sub-link" href={`#/s/${s.from}`} title={t('Continues another session')}>
                 ↪ {sessionById.value.get(s.from)?.title || t('earlier session')}
               </a>
             )}
             {project?.runtime === 'container' && (
-              <span class="sub-item iso" title={t("Runs in the project's isolated container")}>
+              <span class="sub-item iso wide-only" title={t("Runs in the project's isolated container")}>
                 <IBox size={11} />
               </span>
             )}

@@ -8,6 +8,7 @@ import { ChangesView } from './Changes'
 import { FilesView } from './Files'
 import { AgentBadge, Segmented, StatusDot, TabLink, Toggle } from './ui'
 import { Archivable } from './Archive'
+import { HomeMark, WhoMark } from './Marks'
 import { IBack, IBox, IClock, IDiff, IFolder, IHome, IList, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
 import { ProjectSettings } from './ProjectSettings'
 import { ConnSelect, loadMyGitHub, type MyGitHub } from './GitHub'
@@ -318,8 +319,12 @@ export function ProjectPage({ id }: { id: string }) {
                   <StatusDot status={s.status} unread={s.unread} failed={turnFailed(s)} />
                   <div class="grow minw0">
                     <div class="b ellipsis">{s.title}</div>
-                    <div class="dim small ellipsis">{s.preview || s.branch}</div>
+                    <div class="dim small ellipsis">
+                      <WhoMark s={s} />
+                      {s.preview || s.branch}
+                    </div>
                   </div>
+                  <HomeMark s={s} size={13} />
                   {s.schedule && (
                     <span class="dim" title={t('Started by a schedule')}>
                       <IClock size={13} />

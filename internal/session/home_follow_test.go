@@ -663,6 +663,9 @@ func TestHomeStartSessionWatchesByDefault(t *testing.T) {
 	if h, _ := m.st.Session("h1"); !slices.Contains(h.Watching, out.ID) {
 		t.Errorf("not watching the new session: %v", h.Watching)
 	}
+	if s, _ := m.st.Session(out.ID); s.StartedByHome != "h1" {
+		t.Errorf("started by Home: %q", s.StartedByHome)
+	}
 	// There is no podman in the tests, so its agent fails to start: Home
 	// hears of it.
 	in := received(t, home, 5*time.Second)

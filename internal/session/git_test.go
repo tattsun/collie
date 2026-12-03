@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,6 +56,10 @@ func (f fakeContainerGit) RetireWorktree(_, _ string, o gitutil.RetireOpts) (git
 	return gitutil.Retired{Removed: true}, nil
 }
 func (f fakeContainerGit) PruneWorktrees(string) error { f.note("prune"); return nil }
+func (f fakeContainerGit) WorktreeStates(_ string, o gitutil.StatesOpts) (gitutil.States, error) {
+	f.note(fmt.Sprintf("states of %d (fetch %v)", len(o.Worktrees), o.Fetch))
+	return gitutil.States{Worktrees: []gitutil.WorktreeState{}}, nil
+}
 func (f fakeContainerGit) Diff(string, gitutil.DiffOpts) (*gitutil.Changes, error) {
 	f.note("diff")
 	return &gitutil.Changes{Repo: true, Files: []gitutil.FileChange{}}, nil

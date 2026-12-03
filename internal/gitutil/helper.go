@@ -32,7 +32,8 @@ type helperReq struct {
 	Author   Author `json:"author"`
 	// Retire (op retire-worktree): a helper from before it doesn't know
 	// the op, and so never removes work it can't check.
-	Retire RetireOpts `json:"retire"`
+	Retire RetireOpts  `json:"retire"`
+	States *StatesOpts `json:"states,omitempty"`
 }
 
 type helperResp struct {
@@ -41,6 +42,7 @@ type helperResp struct {
 	Base    string   `json:"base,omitempty"`
 	Changes *Changes `json:"changes,omitempty"`
 	Retired *Retired `json:"retired,omitempty"`
+	States  *States  `json:"states,omitempty"`
 }
 
 var errCodes = map[string]error{"no-repo": ErrNoRepo, "no-commits": ErrNoCommits, "unknown-commit": ErrUnknownCommit}
@@ -60,8 +62,10 @@ func (h Helper) call(timeout time.Duration, req helperReq) (helperResp, error) {
 	if err != nil {
 		return helperResp{}, err
 	}
-	// Only a new worktree fetches.
-	out, err := h.Run(timeout, req.Op == "new-worktree", b)
+	// Only a new worktree fetches, and a look at worktrees' states that
+	// asks to.
+	fetch := req.Op == "new-worktree" || req.Op == "worktree-states" && req.States != nil && req.States.Fetch
+	out, err := h.Run(timeout, fetch, b)
 	if err != nil {
 		return helperResp{}, err
 	}
@@ -101,7 +105,7 @@ func (h Helper) NewWorktree(repo, path, branch string, author Author) (string, e
 func (h Helper) BranchWorktree(repo, path, branch, from string) (string, error) {
 	resp, err := h.call(5*time.Minute, helperReq{Op: "branch-worktree", Repo: repo, Path: path, Branch: branch, Base: from})
 	if err != nil && strings.Contains(err.Error(), `unknown operation "branch-worktree"`) {
-		return "", errors.New("your container for this project runs an older Collie: stop it (Project → Settings → Containers) and try again")
+		return "", errOldHelper
 	}
 	if err != nil {
 		return "", err
@@ -131,6 +135,24 @@ func (h Helper) RetireWorktree(repo, path string, o RetireOpts) (Retired, error)
 func (h Helper) PruneWorktrees(repo string) error {
 	_, err := h.call(time.Minute, helperReq{Op: "prune-worktrees", Repo: repo})
 	return err
+}
+
+// errOldHelper: a helper from before an operation, in a container kept
+// through an update of Collie, doesn't know it.
+var errOldHelper = errors.New("your container for this project runs an older Collie: stop it (Project → Settings → Containers) and try again")
+
+func (h Helper) WorktreeStates(repo string, o StatesOpts) (States, error) {
+	resp, err := h.call(3*time.Minute, helperReq{Op: "worktree-states", Repo: repo, States: &o})
+	if err != nil && strings.Contains(err.Error(), `unknown operation "worktree-states"`) {
+		return States{}, errOldHelper
+	}
+	if err != nil {
+		return States{}, err
+	}
+	if resp.States == nil {
+		return States{}, errors.New("git in the project's container reported nothing about the worktrees")
+	}
+	return *resp.States, nil
 }
 
 func (h Helper) Diff(dir string, o DiffOpts) (*Changes, error) {
@@ -194,6 +216,14 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 		err = l.PruneWorktrees(req.Repo)
 	case "diff":
 		resp.Changes, err = l.Diff(req.Repo, DiffOpts{Base: req.Base, To: req.To, Upstream: req.Upstream})
+	case "worktree-states":
+		var o StatesOpts
+		if req.States != nil {
+			o = *req.States
+		}
+		var res States
+		res, err = l.WorktreeStates(req.Repo, o)
+		resp.States = &res
 	default:
 		err = fmt.Errorf("unknown operation %q", req.Op)
 	}

@@ -1030,10 +1030,16 @@ button.chip {
   padding: 40px 16px;
   text-align: center;
 }
-.archived-toggle,
 .new-proj {
   margin-top: 8px;
   align-self: center;
+}
+.list-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 8px;
+  margin-top: 8px;
 }
 .side-foot {
   display: flex;
@@ -4736,6 +4742,96 @@ pre.out.cmd.fold {
   padding: 0 6px;
   font: 600 11px var(--font);
   white-space: nowrap;
+}
+
+/* Archive sessions (several at once) */
+/* Only the list scrolls, so that the buttons stay in view on a phone. */
+.modal.tidy {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal.tidy .modal-body {
+  flex: 1;
+  min-height: 0;
+}
+.modal.tidy .modal-body > * {
+  flex-shrink: 0;
+}
+.modal.tidy .modal-body > .tidy-list {
+  flex-shrink: 1;
+  min-height: 96px;
+}
+.tidy-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tidy-h {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.tidy-h {
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dim);
+  background: var(--elev);
+  border-bottom: 1px solid var(--border);
+}
+.tidy-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.tidy-list > :last-child {
+  border-bottom: 0;
+}
+.tidy-row input {
+  margin-top: 2px;
+  flex: none;
+}
+.tidy-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.tidy-title {
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tidy-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 12px;
+  color: var(--dim);
+  min-width: 0;
+}
+.tidy-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.tidy-why.ok {
+  color: var(--green);
+}
+.tidy-why.warn {
+  color: var(--amber);
 }
 
 /* Delete */

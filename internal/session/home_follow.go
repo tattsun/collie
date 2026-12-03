@@ -598,12 +598,14 @@ var homeFollowToolDefs = []map[string]any{
 	{
 		"name": "archive_session",
 		"description": "Archive a session whose work is done, so it leaves the user's session list (nothing is deleted: the conversation, worktree and branch stay), or bring it back with archived=false. " +
+			"Give `sessions` to archive several in one call (list_sessions with finished=true finds the finished ones); each is archived if it can be, and the answer says which weren't and why. " +
 			"Archiving does not stop a running agent (stop_session does). Only for sessions the user started (others' are view-only). " +
 			"It also archives (or brings back) the user's other Home conversations, but not the one you are in.",
 		"inputSchema": obj(map[string]any{
 			"session":  prop("string", "Session id"),
+			"sessions": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": fmt.Sprintf("Several session ids, instead of `session` (at most %d)", maxHomeArchive)},
 			"archived": prop("boolean", "false to unarchive (default true)"),
-		}, "session"),
+		}),
 	},
 }
 
@@ -623,6 +625,7 @@ func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage)
 	a := m.toolActor(tc.scope.uid)
 	var p struct {
 		Session   string     `json:"session"`
+		Sessions  stringList `json:"sessions"`
 		All       bool       `json:"all"`
 		Archived  *bool      `json:"archived"`
 		Files     stringList `json:"files"`
@@ -639,7 +642,7 @@ func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage)
 	case "stop_session":
 		return m.toolStopSession(a, p.Session)
 	case "archive_session":
-		return m.toolArchiveSession(a, tc.session, p.Session, p.Archived == nil || *p.Archived)
+		return m.toolArchiveSessions(a, tc.session, append([]string{p.Session}, p.Sessions...), p.Archived == nil || *p.Archived)
 	}
 	// Watching is per Home conversation: the one calling.
 	if tc.session == "" {
@@ -684,6 +687,71 @@ func (m *Manager) toolStopSession(a Actor, sid string) (string, error) {
 		}
 	}
 	return fmt.Sprintf("Stopping %q in %s: its agent is still shutting down.", s.Title, p.Name), nil
+}
+
+// maxHomeArchive bounds the sessions one archive_session call takes.
+const maxHomeArchive = 100
+
+// toolArchiveSessions archives each of the sessions as toolArchiveSession
+// does, and says which it did and which it couldn't, and why. One session
+// gets toolArchiveSession's own answer.
+func (m *Manager) toolArchiveSessions(a Actor, home string, ids []string, archived bool) (string, error) {
+	ids = uniqueIDs(ids)
+	switch {
+	case len(ids) == 0:
+		return "", errors.New("give `session`, or several ids in `sessions`")
+	case len(ids) == 1:
+		return m.toolArchiveSession(a, home, ids[0], archived)
+	case len(ids) > maxHomeArchive:
+		return "", fmt.Errorf("at most %d sessions in one call", maxHomeArchive)
+	}
+	var done, failed []string
+	working := 0
+	for _, id := range ids {
+		s, p, err := m.viewSession(a.ID, id)
+		if err == nil {
+			_, err = m.toolArchiveSession(a, home, id, archived)
+		}
+		if err != nil {
+			failed = append(failed, fmt.Sprintf("- %s: %v", id, err))
+			continue
+		}
+		name := p.Name
+		if p.Home {
+			name = "Home"
+		}
+		line := fmt.Sprintf("- %s %q (%s)", id, s.Title, name)
+		switch cur, _ := m.st.Session(id); cur.Status {
+		case model.StatusStarting, model.StatusRunning, model.StatusWaiting:
+			if archived {
+				line += ": still working"
+				working++
+			}
+		}
+		done = append(done, line)
+	}
+	verb, past := "Archived", "archived"
+	if !archived {
+		verb, past = "Brought back", "brought back"
+	}
+	var b strings.Builder
+	if len(done) > 0 {
+		fmt.Fprintf(&b, "%s %d of %d sessions:\n%s\n", verb, len(done), len(ids), strings.Join(done, "\n"))
+		if archived {
+			b.WriteString("They are out of the session list; conversations, worktrees and branches are kept.")
+			if working > 0 {
+				b.WriteString(" Those still working go on (stop_session stops them).")
+			}
+			b.WriteString("\n")
+		}
+	}
+	if len(failed) > 0 {
+		fmt.Fprintf(&b, "Not %s:\n%s\n", past, strings.Join(failed, "\n"))
+	}
+	if len(done) == 0 {
+		return "", errors.New(strings.TrimSpace(b.String()))
+	}
+	return strings.TrimSpace(b.String()), nil
 }
 
 // toolArchiveSession archives a session, or one of the user's Home

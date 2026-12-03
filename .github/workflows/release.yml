@@ -15,11 +15,8 @@
 # Secrets, Environments, Deployments or Administration, and the environment
 # must keep a required reviewer (docs/security.md#updates). Agents can change
 # this file on main, so check what changed since the last release before
-# approving (docs/releasing.md).
-#
-# The key is moving into the environment (docs/releasing.md#replacing-the-key):
-# until v0.7.10 is out, `publish` still signs with the old repository secret
-# COLLIE_SIGNING_KEY, then it switches to the environment's COLLIE_RELEASE_KEY.
+# approving (docs/releasing.md). The key is the environment's secret
+# COLLIE_RELEASE_KEY (`mise run release-key`).
 #
 # The tag is resolved once, in `check`; every later job stops unless the
 # tag still points at that commit, so only it gets built and signed.
@@ -242,8 +239,11 @@ jobs:
 
       - name: Sign
         env:
-          COLLIE_SIGNING_KEY: ${{ secrets.COLLIE_SIGNING_KEY }}
+          # The `release` environment's secret, under the name tools/release
+          # reads. There is no fallback to any other secret.
+          COLLIE_SIGNING_KEY: ${{ secrets.COLLIE_RELEASE_KEY }}
         run: |
+          [ -n "$COLLIE_SIGNING_KEY" ] || { echo "::error::The release environment has no secret COLLIE_RELEASE_KEY (docs/releasing.md)"; exit 1; }
           (cd dist && sha256sum -c SHA256SUMS)
           mise exec -- go run ./tools/release sign -tag "$TAG" dist/SHA256SUMS
           mise exec -- go run ./tools/release verify -tag "$TAG" dist/SHA256SUMS

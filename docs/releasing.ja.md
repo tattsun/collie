@@ -49,16 +49,17 @@ git add internal/update/release.pub && git commit -m "Add the release signing ke
 
 ## 鍵の差し替え
 
-このリポジトリでは、鍵をリポジトリの secret `COLLIE_SIGNING_KEY` から `release` environment へ、次の手順で移しています。手順 4 までは、ワークフローはまだ `COLLIE_SIGNING_KEY` で署名します。
+サーバが信頼するのは、動いている版の `release.pub` にある鍵です。新しい鍵は、まず古い鍵で署名したリリースで配ります。
 
 1. 自分のマシンで新しい鍵ペアを作ります。`go run ./tools/release keygen -out collie-release.key` を実行すると、公開鍵が `internal/update/release.pub` の古い鍵の後ろに追加されます。`deploy/get.sh` の `keys=` の行にも足してください（`mise run test` が確かめます）。
-2. 秘密鍵を environment に入れます。`gh secret set COLLIE_RELEASE_KEY --env release < collie-release.key` を実行し、ファイルはオフラインの場所に保管するか削除してください。
-3. 2 つのファイルをコミットし、リリースを 1 回出します。このリリースは、サーバが信頼している古い鍵で署名され、新しい鍵を含みます。
-4. サーバがそのリリースに更新したら、`release.yml` の Sign のステップが `secrets.COLLIE_RELEASE_KEY` を読むように変え、リポジトリの secret `COLLIE_SIGNING_KEY` を削除します。
-5. 新しい鍵で署名したリリースが入るのを確かめたら、古い公開鍵を `release.pub` と `get.sh` から消します。
+2. 2 つのファイルをコミットし、リリースを 1 回出します。このリリースは、サーバが信頼している古い鍵で署名され、新しい鍵を含みます。
+3. サーバがそのリリースに更新したら、新しい秘密鍵を入れます。`gh secret set COLLIE_RELEASE_KEY --env release < collie-release.key` を実行し、ファイルはオフラインの場所に保管するか削除してください。
+4. 新しい鍵で署名したリリースが入るのを確かめたら、古い公開鍵を `release.pub` と `get.sh` から消します。
+
+v0.7.10 までは、鍵はリポジトリの secret `COLLIE_SIGNING_KEY` でした。ワークフローはもう読みませんが、どのワークフローからでも読めるので削除してください。
 
 ## 注意点
 
 - GHCR は、`collie-agent-base` パッケージを初回に非公開で作ることがあります。その状態ではサーバが pull できないので、パッケージの設定で公開に変えてください。
 - 承認は 7 日以内にしてください。ビルドしたファイルはその間だけ残り、それを過ぎると署名のジョブが失敗します。そのときは新しく実行し直してください。
-- サーバが信頼するのは、動いている版の `release.pub` にある鍵です。手順 3 のリリースを飛ばしたサーバは、手順 4 より後のリリースを検証できません。新しいビルドを手動で入れてください。
+- サーバが信頼するのは、動いている版の `release.pub` にある鍵です。手順 2 のリリースを飛ばしたサーバは、手順 3 より後のリリースを検証できません。新しいビルドを手動で入れてください。

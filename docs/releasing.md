@@ -49,16 +49,17 @@ The workflow builds and signs only the commit the tag pointed to when it started
 
 ## Replacing the key
 
-This repository is moving its key from the repository secret `COLLIE_SIGNING_KEY` into the `release` environment, with these steps. Until step 4, the workflow still signs with `COLLIE_SIGNING_KEY`.
+Servers trust the keys in the `release.pub` of the version they run, so a new key first goes out in a release signed with the old one.
 
 1. Make a new key pair on your own machine: `go run ./tools/release keygen -out collie-release.key`. It adds the public key to `internal/update/release.pub`, after the old one. Add it to the `keys=` line of `deploy/get.sh` too (`mise run test` checks).
-2. Store the private key in the environment: `gh secret set COLLIE_RELEASE_KEY --env release < collie-release.key`. Then keep the file offline or delete it.
-3. Commit both files and publish one release. It is signed with the old key, which servers trust, and carries the new one.
-4. Once your servers run that release, make the Sign step of `release.yml` read `secrets.COLLIE_RELEASE_KEY`, and delete the repository secret `COLLIE_SIGNING_KEY`.
-5. Once a release signed with the new key has installed, remove the old public key from `release.pub` and `get.sh`.
+2. Commit both files and publish one release. It is signed with the old key, which servers trust, and carries the new one.
+3. Once your servers run that release, store the new private key: `gh secret set COLLIE_RELEASE_KEY --env release < collie-release.key`. Then keep the file offline or delete it.
+4. Once a release signed with the new key has installed, remove the old public key from `release.pub` and `get.sh`.
+
+Up to v0.7.10 the key was the repository secret `COLLIE_SIGNING_KEY`. The workflow no longer reads it, but every workflow could: delete it.
 
 ## Gotchas
 
 - GHCR may create the `collie-agent-base` package as private the first time. Servers can't pull it then: in the package's settings, change its visibility to public.
 - Approve within 7 days. The build's files are kept that long, and after that the signing job fails: start a new run.
-- Servers trust every key in the `release.pub` of the version they run. Those that miss the release of step 3 can't verify the ones after step 4: install a newer build on them by hand.
+- Servers trust every key in the `release.pub` of the version they run. Those that miss the release of step 2 can't verify the ones after step 3: install a newer build on them by hand.

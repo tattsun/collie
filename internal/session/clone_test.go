@@ -343,7 +343,8 @@ func TestCloneInterruptedByRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.PutProject(model.Project{ID: "p1", Name: "x", Path: t.TempDir(), OwnerUser: "bob", Runtime: "container", Status: model.ProjectCloning, CloneURL: "https://github.com/a/b.git"})
-	NewManager(Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex", ProjectRoot: t.TempDir()}, st, NewHub(), nil)
+	m := NewManager(Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex", ProjectRoot: t.TempDir()}, st, NewHub(), nil)
+	closeAtEnd(t, m)
 	if p, _ := st.Project("p1"); p.Status != model.ProjectCloneFailed || p.Error != cloneInterrupted || p.CloneURL == "" {
 		t.Errorf("after the restart: %+v", p)
 	}

@@ -33,7 +33,7 @@ func (m *Manager) syncPlugins(p model.Project, uid, cwd string, notify func(stri
 // SyncPluginsAsync is syncPlugins for a terminal: Claude Code started there
 // gets the plugins too.
 func (m *Manager) SyncPluginsAsync(p model.Project, uid, cwd string) {
-	go m.syncPlugins(p, uid, cwd, nil)
+	m.goBg(func() { m.syncPlugins(p, uid, cwd, nil) })
 }
 
 // ProjectPlugins returns the project's own plugin definition and whether a

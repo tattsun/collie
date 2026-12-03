@@ -74,6 +74,8 @@ type Manager struct {
 	// shutdown: Collie is stopping, so agents that end leave their
 	// sessions as they were (see interruptedByRestart).
 	shutdown atomic.Bool
+	// bg is the work going on in the background (see Close).
+	bg background
 
 	// Home: one per user (see home.go). toolLn are the agents' tools
 	// sockets (see media.go), by toolScope.key.
@@ -180,18 +182,18 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 			m.markPrune(p.ID)
 		}
 	}
-	go m.pruneAtStart()
-	go m.reaper()
-	go m.probeCaps()
+	m.goBg(m.pruneAtStart)
+	m.goBg(m.reaper)
+	m.goBg(m.probeCaps)
 	if m.sb != nil {
 		m.sb.HoldStarts()
 	}
-	go func() {
+	m.goBg(func() {
 		m.stopStaleContainers()
 		// After that, so that it does not stop the containers of runs that
 		// make up for missed times.
 		m.runSchedules()
-	}()
+	})
 	return m
 }
 
@@ -331,7 +333,7 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 	m.ctrEnsured[p.ID+"/"+uid] = now
 	m.ctrMu.Unlock()
 	m.setPending(p.ID, uid, m.sb.Stale(p.ID, uid))
-	go m.pruneSoon(p, uid)
+	m.goBg(func() { m.pruneSoon(p, uid) })
 	return nil
 }
 
@@ -567,7 +569,7 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 		ev = "error" // the turn ended, but with an error
 	}
 	if ok && ev != "" && m.Notify != nil {
-		go m.notifyStatus(s, ev)
+		m.goBg(func() { m.notifyStatus(s, ev) })
 	}
 }
 
@@ -1023,7 +1025,7 @@ func (m *Manager) Stop(a Actor, sid string) error {
 	if err != nil {
 		return err
 	}
-	go r.stop()
+	m.goBg(r.stop)
 	return nil
 }
 
@@ -1248,9 +1250,16 @@ func (m *Manager) PreviewsInUse(d time.Duration) int {
 // reaper stops idle agent processes and unloads unused timelines.
 func (m *Manager) reaper() {
 	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	stop := m.bg.stopped()
 	var swept time.Time
 	tick := 0
-	for range t.C {
+	for {
+		select {
+		case <-t.C:
+		case <-stop:
+			return
+		}
 		if tick++; tick%2 == 0 {
 			m.checkOOM()
 		}
@@ -1279,7 +1288,7 @@ func (m *Manager) reaper() {
 			// told when they end: keep it while any are running.
 			if d != nil && m.cfg.IdleTimeout > 0 && idleFor > m.cfg.IdleTimeout && s.Status == model.StatusIdle && len(s.Tasks) == 0 {
 				r.closing = true
-				go d.Close()
+				m.goBg(d.Close)
 			}
 			if d == nil && r.loaded && idleFor > 20*time.Minute && m.hub.subscribers(r.id) == 0 {
 				r.items, r.idx, r.loaded = nil, map[string]int{}, false

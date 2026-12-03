@@ -131,12 +131,12 @@ func (m *Manager) StartStorageScan() bool {
 	}
 	m.storage.running = true
 	m.storage.mu.Unlock()
-	go func() {
+	m.goBg(func() {
 		r := m.scanStorage(context.Background())
 		m.storage.mu.Lock()
 		m.storage.running, m.storage.last = false, &r
 		m.storage.mu.Unlock()
-	}()
+	})
 	return true
 }
 

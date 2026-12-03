@@ -183,7 +183,7 @@ func (m *Manager) pendingFreed(before, s model.Session) {
 		return
 	}
 	if p, ok := m.st.Project(s.ProjectID); ok && slices.Contains(p.Pending, s.Owner) {
-		go m.applyPending(p, s.Owner)
+		m.goBg(func() { m.applyPending(p, s.Owner) })
 	}
 }
 
@@ -408,8 +408,8 @@ func (m *Manager) ReportRestart() {
 		m.bmu.Lock()
 		m.noteChange(model.Session{Status: model.StatusRunning}, s)
 		m.bmu.Unlock()
-		if m.Notify != nil {
-			go m.Notify(s, "error")
+		if notify := m.Notify; notify != nil {
+			m.goBg(func() { notify(s, "error") })
 		}
 	}
 }

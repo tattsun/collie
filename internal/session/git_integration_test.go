@@ -41,6 +41,7 @@ func TestIntegrationGitStartsTheContainer(t *testing.T) {
 	}
 	m := &Manager{cfg: Config{ProjectRoot: t.TempDir()}, st: st, hub: NewHub(), sb: sb, rts: map[string]*Runtime{},
 		ctrActive: map[string]time.Time{}, toolLn: map[string]net.Listener{}}
+	closeAtEnd(t, m)
 	m.SetAccess(fakeAccess{})
 	alice := Actor{ID: "alicegit", Name: "alice"}
 

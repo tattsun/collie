@@ -30,6 +30,7 @@ func TestIntegrationMemberCloneRunsInContainer(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &Manager{cfg: Config{ProjectRoot: root}, st: st, hub: NewHub(), sb: sb, rts: map[string]*Runtime{}, ctrActive: map[string]time.Time{}, toolLn: map[string]net.Listener{}}
+	closeAtEnd(t, m)
 	m.SetAccess(fakeAccess{})
 	bob := Actor{ID: "bobintegration", Name: "bob"}
 	wait := func(id string) model.Project {
@@ -110,6 +111,7 @@ func TestIntegrationAdminCloneRunsInContainer(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &Manager{cfg: Config{ProjectRoot: root}, st: st, hub: NewHub(), sb: sb, rts: map[string]*Runtime{}, ctrActive: map[string]time.Time{}, toolLn: map[string]net.Listener{}}
+	closeAtEnd(t, m)
 	m.SetAccess(fakeAccess{})
 	admin := Actor{ID: "rootintegration", Name: "root", Admin: true}
 	wait := func(id string) model.Project {

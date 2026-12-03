@@ -32,6 +32,9 @@ func TestAWSSignInFromTheBrowser(t *testing.T) {
 	owner, _ := users.EnsureBootstrapAdmin("admin")
 	sb := sandbox.New(sandbox.Config{Podman: filepath.Join(t.TempDir(), "no-podman"), DataDir: data})
 	mgr := session.NewManager(session.Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex", ProjectRoot: t.TempDir(), HostOwner: owner}, st, session.NewHub(), sb)
+	// Before the temporary folders go (cleanups run last registered first):
+	// the manager's background work would still write into them.
+	t.Cleanup(mgr.Close)
 	mgr.SetAccess(users)
 	f := ssotest.New(t)
 	mgr.AWSSSO().Client = &awssso.Client{Endpoint: f.Endpoint}

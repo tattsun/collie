@@ -18,7 +18,7 @@ import (
 type Codex struct {
 	cfg  Config
 	sink Sink
-	p    *proc
+	proc procHolder
 
 	mu         sync.Mutex
 	nextID     int64
@@ -89,7 +89,9 @@ func (c *Codex) Start() error {
 	if err != nil {
 		return err
 	}
-	c.p = p
+	if err := c.proc.set(p); err != nil {
+		return err
+	}
 	go func() {
 		<-p.done
 		c.mu.Lock()
@@ -113,7 +115,7 @@ func (c *Codex) Start() error {
 	}, time.Minute); err != nil {
 		return fail(err)
 	}
-	if err := c.p.writeJSON(map[string]any{"method": "initialized"}); err != nil {
+	if err := p.writeJSON(map[string]any{"method": "initialized"}); err != nil {
 		return fail(err)
 	}
 	approval, sandbox, _ := codexPolicy(c.cfg.Mode, c.cfg.Cwd)
@@ -223,7 +225,7 @@ func (c *Codex) call(method string, params any, timeout time.Duration) (json.Raw
 	ch := make(chan rpcReply, 1)
 	c.calls[id] = ch
 	c.mu.Unlock()
-	if err := c.p.writeJSON(map[string]any{"id": id, "method": method, "params": params}); err != nil {
+	if err := c.proc.get().writeJSON(map[string]any{"id": id, "method": method, "params": params}); err != nil {
 		c.mu.Lock()
 		delete(c.calls, id)
 		c.mu.Unlock()
@@ -244,16 +246,12 @@ func (c *Codex) call(method string, params any, timeout time.Duration) (json.Raw
 }
 
 func (c *Codex) respond(id json.RawMessage, result any) error {
-	return c.p.writeJSON(map[string]any{"id": id, "result": result})
+	return c.proc.get().writeJSON(map[string]any{"id": id, "result": result})
 }
 
-func (c *Codex) Done() <-chan struct{} { return c.p.done }
+func (c *Codex) Done() <-chan struct{} { return c.proc.done() }
 
-func (c *Codex) Close() {
-	if c.p != nil {
-		c.p.close()
-	}
-}
+func (c *Codex) Close() { c.proc.close() }
 
 func (c *Codex) SetMode(mode string) error {
 	c.mu.Lock()
@@ -882,7 +880,7 @@ func (c *Codex) onServerRequest(id json.RawMessage, method string, p map[string]
 		_ = c.respond(id, map[string]any{"decision": "denied"})
 		return
 	default:
-		_ = c.p.writeJSON(map[string]any{"id": id, "error": map[string]any{"code": -32601, "message": "not supported by collie"}})
+		_ = c.proc.get().writeJSON(map[string]any{"id": id, "error": map[string]any{"code": -32601, "message": "not supported by collie"}})
 		return
 	}
 	c.mu.Lock()
@@ -993,7 +991,7 @@ func ProbeCodex(bin, cwd string) (model.Caps, error) {
 	if err != nil {
 		return caps, err
 	}
-	c.p = p
+	_ = c.proc.set(p) // c is new: nothing closed it
 	defer p.close()
 	if _, err := c.call("initialize", map[string]any{
 		"clientInfo":   map[string]any{"name": "collie", "title": "Collie", "version": "0.1.0"},

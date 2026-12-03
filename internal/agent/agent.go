@@ -23,6 +23,11 @@ import (
 	"github.com/tattsun/collie/internal/model"
 )
 
+// ErrClosed is what Start returns when Close came first. Close can come
+// from another goroutine at any time, even before Start has the process;
+// a process Start started anyway is stopped again.
+var ErrClosed = errors.New("the agent was stopped while it was starting")
+
 // Sink receives timeline and status updates from a driver. Implementations
 // must be safe for concurrent use.
 type Sink interface {
@@ -100,6 +105,9 @@ type Driver interface {
 	Interrupt() error
 	Reply(askID string, r Reply) error
 	SetMode(mode string) error
+	// Close stops the agent and waits for it to exit. It may come from
+	// another goroutine while Start runs: Start then fails (ErrClosed if
+	// Close came before it had the process) and leaves nothing running.
 	Close()
 	Done() <-chan struct{}
 }
@@ -268,6 +276,9 @@ func (p *proc) stop(why error) {
 }
 
 func (p *proc) writeJSON(v any) error {
+	if p == nil {
+		return errors.New("agent process is not running")
+	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -282,6 +293,57 @@ func (p *proc) writeJSON(v any) error {
 	}
 	_, err = p.stdin.Write(b)
 	return err
+}
+
+// procHolder is a driver's agent process, for the goroutines that use it:
+// Close can come from another one at any time, even while Start is still
+// starting the process.
+type procHolder struct {
+	mu     sync.Mutex
+	p      *proc
+	closed bool
+}
+
+// set makes p the driver's process, unless Close came first: then it
+// stops p and returns ErrClosed.
+func (h *procHolder) set(p *proc) error {
+	h.mu.Lock()
+	closed := h.closed
+	if !closed {
+		h.p = p
+	}
+	h.mu.Unlock()
+	if closed {
+		p.close()
+		return ErrClosed
+	}
+	return nil
+}
+
+// get is the process, nil until Start has one.
+func (h *procHolder) get() *proc {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.p
+}
+
+// done is closed when the process has exited (never before Start has one).
+func (h *procHolder) done() <-chan struct{} {
+	if p := h.get(); p != nil {
+		return p.done
+	}
+	return nil
+}
+
+// close stops the process, and any that Start gets after it.
+func (h *procHolder) close() {
+	h.mu.Lock()
+	h.closed = true
+	p := h.p
+	h.mu.Unlock()
+	if p != nil {
+		p.close()
+	}
 }
 
 // close asks the process to exit by closing stdin, then escalates.

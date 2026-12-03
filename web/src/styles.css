@@ -854,27 +854,35 @@ button.chip {
   color: var(--faint);
   flex: none;
 }
+/* One line when it fits: the project and branch names give way first
+   (down to a few letters), then whole marks go to a second line. */
 .srow-meta {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   align-items: center;
   font-size: 12px;
   color: var(--dim);
   margin-top: 2px;
   min-width: 0;
 }
-.srow-proj {
+.srow-proj,
+.srow-branch {
+  flex: 1 1 4.5em;
+  max-width: max-content;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .srow-branch {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
   font-family: var(--mono);
   font-size: 11px;
   color: var(--faint);
+}
+.srow-branch .icon {
+  margin-right: 3px;
+  vertical-align: -1px;
 }
 .srow-preview {
   font-size: 12.5px;
@@ -1132,6 +1140,20 @@ button.chip {
 }
 .sub-link:hover {
   color: var(--text);
+}
+/* On a phone the header's line runs out: Shared and the Home mark stay
+   whole, the branch and the like give way first, the project's name last. */
+.sess-sub .sub-item {
+  flex-shrink: 100;
+}
+.sess-sub .sub-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sess-sub .sub-item.shared,
+.sess-sub .home-mark {
+  flex: none;
 }
 .sub-item {
   display: inline-flex;
@@ -3373,6 +3395,7 @@ pre.out.error-box {
   gap: 3px;
   color: var(--faint);
   font-size: 11.5px;
+  white-space: nowrap;
 }
 .sub-item.shared {
   color: var(--blue);
@@ -5001,4 +5024,14 @@ pre.out.cmd.fold {
 .ask-tool b {
   flex: none;
   white-space: nowrap;
+}
+/* Marks.tsx: my Home agent started it. */
+.srow-home {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--dim);
+}
+.prow-card .srow-by {
+  margin-right: 6px;
 }

@@ -30,7 +30,7 @@ var scheduleToolDefs = []map[string]any{
 				"Runs start while the user may be away; a mode that asks first leaves the run waiting for them"),
 			"model":    prop("string", `Model (default: the user's default for that agent at each run). An alias or model id the agent accepts; "default" is the agent's own default`),
 			"effort":   prop("string", effortHelp),
-			"worktree": prop("boolean", "Each run works on its own git branch and checkout"),
+			"worktree": prop("boolean", "Each run works on its own git branch and checkout (default: on for git projects, as in Schedules; false works in the project's folder)"),
 			"title":    prop("string", "Short name for the schedule and its sessions (default: from the prompt)"),
 		}, "project", "prompt", "cron"),
 	},
@@ -59,7 +59,7 @@ func (m *Manager) callScheduleTool(a Actor, name string, raw json.RawMessage) (t
 			Mode     string `json:"mode"`
 			Model    string `json:"model"`
 			Effort   string `json:"effort"`
-			Worktree bool   `json:"worktree"`
+			Worktree *bool  `json:"worktree"`
 			Title    string `json:"title"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
@@ -103,7 +103,7 @@ func (m *Manager) scheduleProject(uid, ref string) (model.Project, error) {
 	return p, err
 }
 
-func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, agentName, mode, mdl, effort, title string, worktree bool) (string, error) {
+func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, agentName, mode, mdl, effort, title string, worktree *bool) (string, error) {
 	p, err := m.scheduleProject(a.ID, project)
 	if err != nil {
 		return "", err
@@ -120,7 +120,8 @@ func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, age
 		}
 		return &v
 	}
-	req := ScheduleReq{ProjectID: &p.ID, Prompt: &prompt, Cron: &cronExpr, Worktree: &worktree,
+	wt := worktreeOr(worktree, p)
+	req := ScheduleReq{ProjectID: &p.ID, Prompt: &prompt, Cron: &cronExpr, Worktree: &wt,
 		TZ: given(tz), Agent: given(agentName), Mode: given(mode), Model: given(mdl), Effort: given(effort), Title: given(title), fromHome: true}
 	sc, err := m.CreateSchedule(a, req)
 	if err != nil {

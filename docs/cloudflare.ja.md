@@ -76,7 +76,7 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main
 | Your Zero Trust team domain | `myteam.cloudflareaccess.com`（手順 2） |
 | The Access application's Application Audience (AUD) tag | 手順 3 で控えたタグ |
 | Tunnel token | 手順 4 で控えたトークン。貼り付けても画面には出ません |
-| Their names（プレビュー） | `https://*.example-preview.com`。プレビューなしなら Enter |
+| Previews | `https://*.example-preview.com`。プレビューなしなら Enter |
 | Add a 2 GB swap file? | メモリが 1GB ほどのサーバでだけ聞かれます。Enter |
 | Continue? | Enter |
 
@@ -108,7 +108,7 @@ PIN を聞かれる間隔は、**Settings** の **Global session timeout**†（
 
 ## プレビュー
 
-トンネルはポートを区別できないので、プレビューにはプロジェクトごとの名前が必要です。設定するのは、手順 1、手順 3 の 2、手順 4 の 4 と 5、それに手順 5 のインストーラの質問です。動いている Collie にあとから足すときは、これらの手順を済ませてから、同じ答えにプレビューの名前を加えて[セットアップをやり直し](setup.ja.md#セットアップをやり直す)ます。
+トンネルはポートを区別できないので、プレビューにはプロジェクトごとの名前が必要です。設定するのは、手順 1、手順 3 の 2、手順 4 の 4 と 5、それに手順 5 のインストーラの質問です。動いている Collie にあとから足すときは、これらの手順を済ませてから[インストーラをもう一度実行し](setup.ja.md#セットアップをやり直す)、ほかの質問は Enter で前回の答えのままにして、プレビューの質問に名前を答えます。
 
 プレビューの名前を別の Access アプリケーションで守る場合は、Collie に両方の AUD タグをカンマ区切りで渡します（`<Collie の>,<プレビューの>`）。Collie はどちらのトークンも両方の名前で受け付けるので、2 つのアプリケーションのポリシーは同じにしてください。
 

@@ -76,7 +76,7 @@ Answer its questions:
 | Your Zero Trust team domain | `myteam.cloudflareaccess.com` (from step 2) |
 | The Access application's Application Audience (AUD) tag | The tag from step 3 |
 | Tunnel token | The token from step 4. It isn't shown as you paste it |
-| Their names (previews) | `https://*.example-preview.com`, or Enter for no previews |
+| Previews | `https://*.example-preview.com`, or Enter for none |
 | Add a 2 GB swap file? | Only asked on a server with about 1 GB of memory: Enter |
 | Continue? | Enter |
 
@@ -108,7 +108,7 @@ How often people are asked for a PIN is set by **Settings** → **Global session
 
 ## Previews
 
-A tunnel can't tell ports apart, so previews behind it need names of their own. They are set up in steps 1, 3.2, 4.4, 4.5 and the installer's question in step 5. To add them to a Collie that is already running, do those steps, then [run the setup again](setup.md#running-the-setup-again) with the same answers and the preview names.
+A tunnel can't tell ports apart, so previews behind it need names of their own. They are set up in steps 1, 3.2, 4.4, 4.5 and the installer's question in step 5. To add them to a Collie that is already running, do those steps, then [run the installer again](setup.md#running-the-setup-again): Enter keeps the other answers, and give the preview names at its previews question.
 
 If you protect the preview names with an Access application of their own, give Collie both AUD tags, separated by a comma (`<Collie's>,<previews'>`). Collie takes tokens of either application on both, so give both the same policy.
 

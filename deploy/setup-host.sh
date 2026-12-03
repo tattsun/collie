@@ -216,9 +216,10 @@ metrics_port=20241 # cloudflared's metrics, on loopback
 tunnel_token=""
 if [[ $cloudflared == 1 ]]; then
   if [[ -t 0 ]]; then
-    echo "Your tunnel's token: in Cloudflare One, Networks → Connectors → Cloudflare Tunnels," >&2
-    echo "your tunnel → the install command, the long part that starts with eyJ (pasting" >&2
-    echo "the whole command works too). It isn't shown as you paste." >&2
+    echo "Your tunnel's token: in the Cloudflare dashboard, Networking → Tunnels → your" >&2
+    echo "tunnel → Add a replica shows an install command. The token is the long part" >&2
+    echo "that starts with eyJ (pasting the whole command works too). It isn't shown as" >&2
+    echo "you paste." >&2
     keep=""
     [[ -s $token_file ]] && keep=" (Enter keeps the current one)"
     read -rs -p "Tunnel token$keep: " tunnel_token || true

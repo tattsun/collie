@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"strings"
 	"sync"
 	"syscall"
@@ -33,7 +34,7 @@ const (
 	Refused     = "refused"     // turned away at once (the firewall's reject, or a closed port)
 	Unreachable = "unreachable" // no route there
 	Timeout     = "timeout"     // no answer: nothing turned it away
-	Failed      = "error"
+	Failed      = "error"       // not tried, or failed in another way (Err says how)
 )
 
 // Target is somewhere to try to connect to.
@@ -49,11 +50,18 @@ type Result struct {
 	Err     string `json:"err,omitempty"`
 }
 
-// Run tries every target at once, each for at most timeout.
+// Run tries every target at once, each for at most timeout. First it
+// waits (up to sourceWait) until it can send to each from an address of
+// its own; a target it still can't is not tried (Failed).
 func Run(ctx context.Context, targets []Target, timeout time.Duration) []Result {
 	out := make([]Result, len(targets))
+	stuck := waitForSources(ctx, targets, sourceWait)
 	var wg sync.WaitGroup
 	for i, t := range targets {
+		if stuck[i] {
+			out[i] = Result{Target: t, Outcome: Failed, Err: "no address of its own to connect from, only the loopback"}
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -62,6 +70,55 @@ func Run(ctx context.Context, targets []Target, timeout time.Duration) []Result 
 	}
 	wg.Wait()
 	return out
+}
+
+// sourceWait is how long Run waits for the addresses it sends from (a
+// variable for tests).
+var sourceWait = 5 * time.Second
+
+// waitForSources waits until no target would be sent to from a loopback
+// address, or for at most wait, and says which still would.
+func waitForSources(ctx context.Context, targets []Target, wait time.Duration) []bool {
+	stuck := make([]bool, len(targets))
+	deadline := time.Now().Add(wait)
+	for {
+		waiting := false
+		for i, t := range targets {
+			stuck[i] = fromLoopback(t.Addr)
+			waiting = waiting || stuck[i]
+		}
+		if !waiting || time.Now().After(deadline) {
+			return stuck
+		}
+		select {
+		case <-ctx.Done():
+			return stuck
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// fromLoopback says whether the kernel would send to addr from a loopback
+// address though addr isn't one (a variable for tests). It happens right
+// after a container starts when its only IPv6 address is a link-local one
+// (pasta found no global IPv6 address on the server's interface to copy):
+// for up to a second that address is still tentative, so the kernel picks
+// ::1, and pasta drops what comes from there. Such an attempt never leaves
+// the container and times out, which proves nothing about the firewall.
+var fromLoopback = func(addr string) bool {
+	ap, err := netip.ParseAddrPort(addr)
+	if err != nil || ap.Addr().Unmap().IsLoopback() {
+		return false
+	}
+	// A UDP "connection" only picks the route and the source; it sends
+	// nothing.
+	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(ap))
+	if err != nil {
+		return false // the attempt itself will say why
+	}
+	defer c.Close()
+	src, ok := netip.AddrFromSlice(c.LocalAddr().(*net.UDPAddr).IP)
+	return ok && src.Unmap().IsLoopback()
 }
 
 func try(ctx context.Context, t Target, timeout time.Duration) Result {

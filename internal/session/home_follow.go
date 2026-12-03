@@ -183,12 +183,14 @@ func (m *Manager) hold(sid string, d time.Duration) {
 	}
 	h := &heldTurn{}
 	h.timer = time.AfterFunc(d, func() {
-		m.noteMu.Lock()
-		defer m.noteMu.Unlock()
-		if m.held[sid] == h {
-			delete(m.held, sid)
-			m.queueNote(sid, "background")
-		}
+		m.runBg(func() {
+			m.noteMu.Lock()
+			defer m.noteMu.Unlock()
+			if m.held[sid] == h {
+				delete(m.held, sid)
+				m.queueNote(sid, "background")
+			}
+		})
 	})
 	m.held[sid] = h
 }
@@ -213,7 +215,7 @@ func (m *Manager) scheduleNote(home string, b *noteBox) {
 	if wait := noteGap - time.Since(b.last); wait > d {
 		d = wait
 	}
-	b.timer = time.AfterFunc(d, func() { m.flushNotes(home) })
+	b.timer = time.AfterFunc(d, func() { m.runBg(func() { m.flushNotes(home) }) })
 }
 
 // flushNotes tells the Home conversation what changed, unless it is in a

@@ -181,7 +181,7 @@ func (m *Manager) OffboardingPreview(uid string) Offboarding {
 	results := make(chan result, len(worktrees))
 	sem := make(chan struct{}, 2)
 	for _, s := range worktrees {
-		go func() {
+		m.goBg(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			wt := OffboardWorktree{Project: projectName(s.ProjectID), Branch: s.Branch}
@@ -192,7 +192,7 @@ func (m *Manager) OffboardingPreview(uid string) Offboarding {
 			}
 			ch, err := m.git(p, s.Owner, false).Diff(s.Cwd, gitutil.DiffOpts{})
 			results <- result{wt: wt, dirty: err == nil && len(ch.Files) > 0, err: err}
-		}()
+		})
 	}
 	deadline := time.After(offboardCheckTime)
 	got := 0
@@ -396,11 +396,11 @@ func (m *Manager) TransferUser(from string, req TransferReq) (TransferResult, er
 	// The old owner's agents and containers in what moved stop, unless they
 	// may still use it (a member of the group it went to), and Homes pick
 	// up what their users now see, or no longer do.
-	go func() {
+	m.goBg(func() {
 		m.EnforceAccess()
 		for _, p := range moved {
 			m.homeMountsChanged(p)
 		}
-	}()
+	})
 	return res, nil
 }

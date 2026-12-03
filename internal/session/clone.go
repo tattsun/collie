@@ -181,7 +181,7 @@ func cloneFolder(path string) error {
 // id in the background, as uid, and records how it went. The project is
 // read from the store, never taken from a request.
 func (m *Manager) startClone(id, uid, rawURL string) {
-	go func() {
+	m.goBg(func() {
 		p, ok := m.st.Project(id)
 		if !ok {
 			return // removed meanwhile
@@ -197,7 +197,7 @@ func (m *Manager) startClone(id, uid, rawURL string) {
 		if ok {
 			m.pushProject(np)
 		}
-	}()
+	})
 }
 
 // clone runs the clone, in uid's container for an isolated project, on the

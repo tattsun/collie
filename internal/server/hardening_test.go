@@ -45,6 +45,9 @@ func newAuditedServer(t *testing.T, opt Options) *testServer {
 	sb := sandbox.New(sandbox.Config{Podman: "/nonexistent/podman", DataDir: data})
 	mgr := session.NewManager(session.Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex",
 		ProjectRoot: t.TempDir(), HostOwner: owner}, st, session.NewHub(), sb)
+	// Before the temporary folders go (cleanups run last registered first):
+	// the manager's background work would still write into them.
+	t.Cleanup(mgr.Close)
 	mgr.SetAccess(users)
 	if opt.Audit, err = audit.Open(data); err != nil {
 		t.Fatal(err)

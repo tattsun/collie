@@ -35,9 +35,21 @@ func newTestManager(t *testing.T) (*Manager, fakeAccess) {
 		t.Fatal(err)
 	}
 	m := &Manager{cfg: Config{ProjectRoot: t.TempDir()}, st: st, hub: NewHub(), rts: map[string]*Runtime{}}
+	closeAtEnd(t, m)
 	acc := fakeAccess{"team": {"alice": "owner", "bob": "member"}}
 	m.SetAccess(acc)
 	return m, acc
+}
+
+// closeAtEnd closes m when the test ends, before its temporary folders
+// are removed: what goes on in the background (pending settings applied,
+// an agent started again, state.json saved) would otherwise still write
+// into them, and their removal fail. Call it after the test's first
+// t.TempDir: cleanups run last registered first, and that one removes them
+// all.
+func closeAtEnd(t *testing.T, m *Manager) {
+	t.Helper()
+	t.Cleanup(m.Close)
 }
 
 func TestVisibility(t *testing.T) {

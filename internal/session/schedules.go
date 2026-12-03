@@ -473,13 +473,18 @@ func localTZ() string {
 // runSchedules starts runs as they come due. Its first pass makes up for
 // the times missed while Collie was not running.
 func (m *Manager) runSchedules() {
+	stop := m.bg.stopped()
 	for {
 		next := m.runDue(m.now())
 		wait := scheduleTick
 		if !next.IsZero() {
 			wait = min(wait, max(time.Until(next), time.Second))
 		}
-		time.Sleep(wait)
+		select {
+		case <-time.After(wait):
+		case <-stop:
+			return
+		}
 	}
 }
 
@@ -607,7 +612,7 @@ func (m *Manager) launch(sc model.Schedule, trigger string, planned int64, misse
 	}
 	s, err := m.createSession(who, req, "schedule")
 	if err == nil {
-		go m.trimScheduleRuns(sc.ID)
+		m.goBg(func() { m.trimScheduleRuns(sc.ID) })
 		return run
 	}
 	switch {
@@ -631,8 +636,8 @@ func (m *Manager) launch(sc model.Schedule, trigger string, planned int64, misse
 // session does): that it failed, or that the schedule is paused now.
 func (m *Manager) failedToStart(id string) {
 	sc, paused := m.countRun(id, model.RunError)
-	if !paused && sc.ID != "" && m.NotifySchedule != nil {
-		go m.NotifySchedule(sc, "failed")
+	if notify := m.NotifySchedule; !paused && sc.ID != "" && notify != nil {
+		m.goBg(func() { notify(sc, "failed") })
 	}
 }
 
@@ -685,8 +690,8 @@ func (m *Manager) schedulePaused(sc model.Schedule) {
 	ops.Emit(ops.Event{Kind: "schedule.paused", Level: ops.Warn,
 		Attrs: map[string]any{"schedule": sc.ID, "owner": sc.Owner, "failures": sc.Failures},
 		Text:  fmt.Sprintf("Schedule %s of %s paused itself after %d failed runs in a row", sc.ID, m.loginName(sc.Owner), sc.Failures)})
-	if m.NotifySchedule != nil {
-		go m.NotifySchedule(sc, "paused")
+	if notify := m.NotifySchedule; notify != nil {
+		m.goBg(func() { notify(sc, "paused") })
 	}
 }
 

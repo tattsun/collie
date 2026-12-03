@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tattsun/collie/internal/fsutil"
@@ -54,9 +55,14 @@ type Store struct {
 	// changes stay pending and are tried again).
 	failures int
 	saveErr  error
+	// closed: Close was called, and nothing is written any more.
+	closed atomic.Bool
 
 	logMu sync.Mutex
 }
+
+// errClosed is what writes after Close return.
+var errClosed = errors.New("the store is closed")
 
 // StateFile is the name of the file that holds projects, sessions,
 // schedules and settings.
@@ -175,7 +181,7 @@ func (s *Store) Dir() string { return s.dir }
 
 func (s *Store) scheduleSave() {
 	s.dirty = true
-	if s.timer == nil {
+	if s.timer == nil && !s.closed.Load() {
 		s.timer = time.AfterFunc(250*time.Millisecond, s.flushLater)
 	}
 }
@@ -204,6 +210,39 @@ func (s *Store) SaveError() error {
 func (s *Store) Flush() error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	return s.flush()
+}
+
+// Close writes the pending changes and stops writing: it waits for a
+// write under way, and after it nothing is saved or tried again (changes
+// stay in memory) and timelines are no longer written to. Collie never
+// closes its store; tests do, before their temporary directory is
+// removed (see session.Manager.Close).
+func (s *Store) Close() error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if s.closed.Load() {
+		return nil
+	}
+	err := s.flush()
+	s.mu.Lock()
+	s.closed.Store(true)
+	if s.timer != nil {
+		s.timer.Stop() // a try again after a failed write
+		s.timer = nil
+	}
+	s.mu.Unlock()
+	// Wait for an append to a timeline under way.
+	s.logMu.Lock()
+	s.logMu.Unlock()
+	return err
+}
+
+// flush is Flush with s.writeMu held.
+func (s *Store) flush() error {
+	if s.closed.Load() {
+		return errClosed
+	}
 	s.mu.Lock()
 	if s.timer != nil {
 		s.timer.Stop()
@@ -280,9 +319,11 @@ func (s *Store) saved(err error) {
 	s.saveErr = err
 	s.dirty = true
 	delay := retryDelay(failures)
-	if s.timer == nil {
+	switch {
+	case s.closed.Load():
+	case s.timer == nil:
 		s.timer = time.AfterFunc(delay, s.flushLater)
-	} else {
+	default:
 		s.timer.Reset(delay)
 	}
 	s.mu.Unlock()
@@ -509,6 +550,9 @@ func (s *Store) AppendItem(sid string, it *model.Item) error {
 	b = append(b, '\n')
 	s.logMu.Lock()
 	defer s.logMu.Unlock()
+	if s.closed.Load() {
+		return errClosed
+	}
 	path, err := s.logPath(sid)
 	if err != nil {
 		return err
@@ -566,6 +610,9 @@ func (s *Store) LoadItems(sid string) ([]*model.Item, int, error) {
 func (s *Store) CompactItems(sid string, items []*model.Item) error {
 	s.logMu.Lock()
 	defer s.logMu.Unlock()
+	if s.closed.Load() {
+		return errClosed
+	}
 	path, err := s.logPath(sid)
 	if err != nil {
 		return err

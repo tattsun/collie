@@ -214,3 +214,89 @@ func TestFailedSaveIsRetried(t *testing.T) {
 		t.Fatalf("events %v", events)
 	}
 }
+
+// Close saves what is pending, after a save under way, and then writes
+// nothing more into the directory (tests remove it right after): no save
+// is due or tried again, and timelines are left alone.
+func TestCloseStopsWriting(t *testing.T) {
+	dir := t.TempDir()
+	st, _ := Open(dir)
+	var writes atomic.Int32
+	var fail atomic.Bool
+	started, release := make(chan struct{}), make(chan struct{})
+	writeState = func(path string, b []byte, perm os.FileMode) error {
+		if writes.Add(1) == 1 {
+			close(started)
+			<-release
+		}
+		if fail.Load() {
+			return errors.New("no space left on device")
+		}
+		return fsutil.WriteFileKeep(path, b, perm)
+	}
+	defer func() { writeState = fsutil.WriteFileKeep }()
+	timerSet := func() bool {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.timer != nil
+	}
+
+	st.PutProject(model.Project{ID: "p1"})
+	go st.Flush()
+	<-started
+	st.PutProject(model.Project{ID: "p2"})
+	closed := make(chan error, 1)
+	go func() { closed <- st.Close() }()
+	select {
+	case <-closed:
+		t.Fatal("Close did not wait for the save under way")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Open(dir); err != nil {
+		t.Fatal(err)
+	} else if _, ok := again.Project("p2"); !ok {
+		t.Error("Close didn't save the pending change")
+	}
+
+	n := writes.Load()
+	st.PutProject(model.Project{ID: "p3"})
+	if timerSet() {
+		t.Error("a save is due after Close")
+	}
+	if err := st.Flush(); err == nil || writes.Load() != n {
+		t.Errorf("Flush after Close: %v, %d writes", err, writes.Load()-n)
+	}
+	if err := st.AppendItem("s1", &model.Item{ID: "a", Kind: "text", Done: true}); err == nil {
+		t.Error("a timeline was written to after Close")
+	}
+	if err := st.CompactItems("s1", nil); err == nil {
+		t.Error("a timeline was rewritten after Close")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sessions", "s1.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("timeline after Close: %v", err)
+	}
+	if err := st.Close(); err != nil {
+		t.Errorf("closing again: %v", err)
+	}
+
+	// A save that failed is not tried again once closed.
+	st2, _ := Open(t.TempDir())
+	fail.Store(true)
+	st2.PutProject(model.Project{ID: "p1"})
+	if err := st2.Flush(); err == nil {
+		t.Fatal("the save didn't fail")
+	}
+	if err := st2.Close(); err == nil {
+		t.Error("Close reported the pending change saved")
+	}
+	st2.mu.Lock()
+	retry := st2.timer != nil
+	st2.mu.Unlock()
+	if retry {
+		t.Error("a failed save is tried again after Close")
+	}
+}

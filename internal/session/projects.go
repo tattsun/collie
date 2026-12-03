@@ -277,9 +277,9 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	if req.Kind == "existing" {
 		// It may lie in a folder some Home mounts whole, for people who
 		// don't see it (see homeFolderOK).
-		go m.EnforceAccess()
+		m.goBg(m.EnforceAccess)
 	}
-	go m.homeMountsChanged(p)
+	m.goBg(func() { m.homeMountsChanged(p) })
 	if req.Kind == "clone" {
 		// Started once the project is stored, which records the outcome.
 		m.startClone(p.ID, a.ID, strings.TrimSpace(req.URL))
@@ -527,7 +527,7 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	}
 	m.pushProject(np)
 	if apply && !restart && np.Isolated() {
-		go m.applyPendingIn(id)
+		m.goBg(func() { m.applyPendingIn(id) })
 	}
 	m.recordProjectPatch(a, p, np, req)
 	return np, nil

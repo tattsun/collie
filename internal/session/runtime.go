@@ -176,7 +176,14 @@ func (r *Runtime) page(before, limit int) ([]*model.Item, int) {
 // worker delivers user input to the agent strictly in order, starting (or
 // resuming) the agent process when needed.
 func (r *Runtime) worker() {
-	for q := range r.queue {
+	stop := r.m.bg.stopped()
+	for {
+		var q queued
+		select {
+		case q = <-r.queue:
+		case <-stop:
+			return
+		}
 		d, err := r.ensureDriver()
 		if err != nil {
 			r.fail(err)
@@ -194,7 +201,7 @@ func (r *Runtime) worker() {
 }
 
 func (r *Runtime) enqueue(in agent.Input, files []model.File) {
-	r.once.Do(func() { go r.worker() })
+	r.once.Do(func() { r.m.goBg(r.worker) })
 	r.queue <- queued{in, files}
 }
 
@@ -398,7 +405,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	}
 	if isolated {
 		// To tell later whether the kernel killed it for want of memory.
-		go r.noteOOMBase(gen, proj.ID, sess.Owner)
+		r.m.goBg(func() { r.noteOOMBase(gen, proj.ID, sess.Owner) })
 	}
 	return d, nil
 }

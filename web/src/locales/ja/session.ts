@@ -56,7 +56,6 @@ const ja: Record<string, string> = {
   'This session no longer exists.': 'このセッションは存在しません。',
   Back: '戻る',
   'Delete “{title}”?': '「{title}」を削除しますか？',
-  'Its worktree checkout will be removed (the branch is kept).': 'このセッションの worktree は削除されます（ブランチは残ります）。',
   'Members of {name} can view it': '{name} のメンバーが閲覧できます',
   'Members of the group can view it': 'グループのメンバーが閲覧できます',
   'Let members of {name} view it': '{name} のメンバーが閲覧できるようにする',

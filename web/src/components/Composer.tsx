@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { RefObject } from 'preact'
 import type { Caps, Session } from '../types'
 import { api } from '../api'
 import { me, modes, needsClaudeAccount, projectById, toastError } from '../store'
@@ -11,6 +12,45 @@ import { SessionMeter } from './Usage'
 import { ClaudeAccountNeeded } from './Checklist'
 
 const draftKey = (sid: string) => `collie.draft.${sid}`
+
+/** Keeps the composer's bar on one line with Send in view, measured on the
+ *  device: where it doesn't fit, the meter leaves out the plan's window
+ *  (unless nearly used up; its popover still shows it), then the word
+ *  Context. Re-checked when the bar resizes or its contents change. */
+function useFitBar(ref: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const bar = ref.current
+    if (!bar) return
+    // What the bar's items take side by side; popovers don't count.
+    const needed = () => {
+      const gap = parseFloat(getComputedStyle(bar).columnGap) || 0
+      let w = 0
+      let n = 0
+      for (const c of bar.children) {
+        const r = c.getBoundingClientRect()
+        if (!r.width && !c.classList.contains('grow')) continue
+        if (!c.classList.contains('grow')) w += r.width
+        n++
+      }
+      return w + gap * Math.max(0, n - 1)
+    }
+    const fit = () => {
+      for (const f of ['', 'plan', 'label']) {
+        bar.dataset.fit = f
+        if (needed() <= bar.clientWidth) return
+      }
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(bar)
+    const mo = new MutationObserver(fit)
+    mo.observe(bar, { childList: true, subtree: true, characterData: true })
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+    }
+  }, [])
+}
 
 /** Before a mode in which the agent asks nothing: what that lets it do. */
 function RiskyModeConfirm({ label, hostRun, onYes, onClose }: { label: string; hostRun: boolean; onYes: () => void; onClose: () => void }) {
@@ -43,6 +83,8 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
   const [pick, setPick] = useState(0)
   const ta = useRef<HTMLTextAreaElement>(null)
   const file = useRef<HTMLInputElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  useFitBar(bar)
 
   useEffect(() => {
     setText(localStorage.getItem(draftKey(session.id)) || '')
@@ -175,7 +217,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
             }
           }}
         />
-        <div class="composer-bar">
+        <div class="composer-bar" ref={bar}>
           <button class="icon-btn" onClick={() => file.current?.click()} aria-label={t('Attach files')} title={t('Attach files')}>
             <IClip size={18} />
           </button>

@@ -6,7 +6,7 @@ import { cls, home, isTouch, riskyMode, shortMode } from '../util'
 import { IBack, IBranch, IChevron, IClip, IFolder, IHome, IPlus, ISend, Spinner } from './icons'
 import { Segmented, Toggle } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
-import { ModelEffortFields, effortLabel, modelOptions, patchSessionPrefs } from './SessionPrefs'
+import { ModelEffortFields, modelOptions, patchSessionPrefs } from './SessionPrefs'
 import { lang, t, ts } from '../i18n'
 import { ClaudeAccountNeeded } from './Checklist'
 
@@ -16,7 +16,7 @@ const setPref = (k: string, v: string) => localStorage.setItem('collie.new.' + k
 // (the first mode the server lists), so a changed default reaches devices
 // that never picked one. ("mode2": "mode" also stored untouched defaults.)
 const modeKey = (agent: string) => 'mode2.' + agent
-// A session of a git project gets its own working copy unless I chose
+// A session of a git project gets a worktree unless I chose
 // otherwise; only that choice is remembered ("worktree" also stored the old
 // default of off, for everyone).
 const worktreePref = () => pref('worktree2')
@@ -117,8 +117,8 @@ export function NewSession() {
     agent === 'claude' ? 'Claude Code' : 'Codex',
     shortMode(effMode),
     modelName,
-    effort && effortLabel(effort),
-    project?.git && (worktree ? t('Own copy') : t('In the project’s folder')),
+    effort && t('Effort {level}', { level: effort }),
+    project?.git && (worktree ? t('Worktree') : t('In the project’s folder')),
     project?.ownerGroup && (shared ? t('Shared') : t('Private')),
   ]
     .filter(Boolean)
@@ -335,8 +335,8 @@ export function NewSession() {
                 checked={worktree && !!project?.git}
                 disabled={!project?.git}
                 onChange={setWorktree}
-                label={t('Work in a copy of its own (doesn’t collide with other sessions)')}
-                hint={project?.git ? t('Its changes go on a new branch, apart from the project’s folder, until someone merges them or opens a pull request.') : t('Requires a git repository.')}
+                label={t('Worktree')}
+                hint={project?.git ? t('Work on a new branch in its own checkout, so parallel sessions never collide.') : t('Requires a git repository.')}
               />
               {worktree && project?.git && (
                 <span class="field-h">

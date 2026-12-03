@@ -505,7 +505,7 @@ const ja: Record<string, string> = {
   Deleted: '削除しました',
   'Deleted with them': '削除されるもの',
   'Delete {name}?': '{name} を削除しますか？',
-  'Checking their worktrees for uncommitted work…': 'ワークツリーにコミットされていない変更がないか確認しています…',
+  'Checking their worktrees for uncommitted work…': 'worktree にコミットされていない変更がないか確認しています…',
   'Disable them first: that signs them out and stops their agents and terminals, and keeps everything. Delete once their work has been handed over.':
     'まず無効化してください。ログアウトさせ、エージェントとターミナルを止めますが、何も削除しません。作業の引き継ぎが済んでから削除します。',
   'Disable instead': '無効化する',
@@ -520,8 +520,8 @@ const ja: Record<string, string> = {
   '{n} private session(s) of theirs in group projects or other people’s projects (no one else can see them).':
     'グループのプロジェクトや他の人のプロジェクトにある非公開のセッション {n} 件（本人以外は見られません）。',
   'These worktrees have uncommitted changes, which are deleted with them (commits stay on their branches):':
-    '次のワークツリーにはコミットされていない変更があり、一緒に削除されます（コミット済みの内容はブランチに残ります）:',
-  'Couldn’t check these worktrees for uncommitted changes:': '次のワークツリーはコミットされていない変更を確認できませんでした:',
+    '次の worktree にはコミットされていない変更があり、一緒に削除されます（コミット済みの内容はブランチに残ります）:',
+  'Couldn’t check these worktrees for uncommitted changes:': '次の worktree はコミットされていない変更を確認できませんでした:',
   Kept: '残るもの',
   '{n} shared session(s) in group projects stay for the group as read-only history.':
     'グループのプロジェクトで共有しているセッション {n} 件は、読み取り専用の履歴としてグループに残ります。',

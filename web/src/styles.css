@@ -4768,6 +4768,14 @@ pre.out.cmd.fold {
   flex: none;
 }
 
+/* The composer's bar where it is too narrow for the whole meter (Composer.tsx
+   useFitBar): first without the plan's window, then without the word. */
+.composer-bar[data-fit='plan'] .m-plan:not(.hi),
+.composer-bar[data-fit='label'] .m-plan:not(.hi),
+.composer-bar[data-fit='label'] .m-ctx-l {
+  display: none;
+}
+
 /* Context meter: what the number means */
 .mp-help {
   grid-column: 1 / -1;

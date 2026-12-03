@@ -180,7 +180,7 @@ async function film(scheme) {
     await page.locator('.composer-box textarea').waitFor()
     await sleep(500)
     await page.locator('.proj-chip select').selectOption({ label: 'recipe-box' })
-    // The mode is under Advanced settings; a copy of its own is the default.
+    // The mode is under Advanced settings; a worktree is the default.
     await tap(page.locator('.new-adv summary'))
     await page.locator('.new-opts select').first().selectOption('acceptEdits')
     await tap(page.locator('.composer-box textarea'))
@@ -312,7 +312,7 @@ async function video(out) {
     await tap(project, false)
     await project.selectOption({ label: 'recipe-box' })
     await sleep(450)
-    // The mode is under Advanced settings; a copy of its own is the default.
+    // The mode is under Advanced settings; a worktree is the default.
     await tap(page.locator('.new-adv summary'))
     const mode = page.locator('.new-opts select').first()
     await tap(mode, false)

@@ -412,7 +412,7 @@ var homeToolDefs = []map[string]any{
 			"mode":     prop("string", "Permission mode (default auto). Claude: auto, default (ask first), acceptEdits, plan. Codex: auto, untrusted, read-only"),
 			"model":    prop("string", `Model (default: the user's default for that agent). An alias or model id the agent accepts; "default" is the agent's own default`),
 			"effort":   prop("string", effortHelp),
-			"worktree": prop("boolean", "Work on a separate git branch and checkout, so it does not collide with other sessions in the project"),
+			"worktree": prop("boolean", "Work on a separate git branch and checkout, so it does not collide with other sessions in the project (default: on for git projects, as in New session; false works in the project's folder)"),
 			"watch":    prop("boolean", "Have Collie tell you when it finishes its turn, needs the user, or fails (default true; see watch_session)"),
 			"title":    prop("string", "Short title (default: from the prompt)"),
 		}, "project", "prompt"),
@@ -496,7 +496,7 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 			Mode     string `json:"mode"`
 			Model    string `json:"model"`
 			Effort   string `json:"effort"`
-			Worktree bool   `json:"worktree"`
+			Worktree *bool  `json:"worktree"`
 			Title    string `json:"title"`
 			Watch    *bool  `json:"watch"`
 		}
@@ -510,7 +510,7 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 			watchBy = tc.session
 		}
 		return m.toolStartSession(a, p.Project, CreateSessionReq{Prompt: p.Prompt, Agent: p.Agent, Mode: p.Mode,
-			Model: p.Model, Effort: p.Effort, Title: p.Title, Worktree: p.Worktree}, watchBy)
+			Model: p.Model, Effort: p.Effort, Title: p.Title}, p.Worktree, watchBy)
 	case "send_message":
 		var p struct {
 			Session string `json:"session"`
@@ -804,11 +804,12 @@ func clip(s string, n int) string {
 
 // toolStartSession starts a session, watched by the Home conversation
 // watchBy if one is given.
-func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq, watchBy string) (string, error) {
+func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq, worktree *bool, watchBy string) (string, error) {
 	p, err := m.workProject(a.ID, project)
 	if err != nil {
 		return "", err
 	}
+	req.Worktree = worktreeOr(worktree, p)
 	if strings.TrimSpace(req.Prompt) == "" {
 		return "", errors.New("prompt is empty")
 	}
@@ -843,6 +844,15 @@ func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq
 		}
 	}
 	return pretty(out), nil
+}
+
+// worktreeOr is the Home agent's worktree choice, or when it made none the
+// New session and Schedules default: a worktree in a git project.
+func worktreeOr(given *bool, p model.Project) bool {
+	if given != nil {
+		return *given
+	}
+	return p.Git
 }
 
 // orDefault names an unset model or effort for the Home agent: the agent's

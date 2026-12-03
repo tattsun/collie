@@ -689,6 +689,56 @@ func TestHomeStartSessionWatchesByDefault(t *testing.T) {
 	}
 }
 
+// Like New session: a session Home starts in a git project gets a worktree
+// unless Home asks for none; elsewhere it works in the project's folder.
+func TestHomeStartSessionWorktreeDefault(t *testing.T) {
+	m := homeFixture(t)
+	gitInProcess(m)
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q")
+	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "init")
+	m.st.PutProject(model.Project{ID: "pg", Name: "gitproj", Path: repo, OwnerUser: "alice", Runtime: "container", Git: true})
+	tc := homeConn("alice", "h1")
+
+	start := func(args map[string]any) model.Session {
+		t.Helper()
+		args["prompt"], args["watch"] = "go", false
+		text, isErr := callOn(t, m, tc, "start_session", args)
+		if isErr {
+			t.Fatalf("start_session %v: %s", args, text)
+		}
+		var out struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal([]byte(text), &out); err != nil || out.ID == "" {
+			t.Fatalf("start_session result: %s", text)
+		}
+		// There is no podman in the tests: wait for its agent to fail, so
+		// nothing writes after the test.
+		deadline := time.Now().Add(5 * time.Second)
+		s, _ := m.st.Session(out.ID)
+		for ; s.Status != model.StatusError && time.Now().Before(deadline); s, _ = m.st.Session(out.ID) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		return s
+	}
+
+	if s := start(map[string]any{"project": "gitproj"}); !s.Worktree || !strings.HasPrefix(s.Branch, "collie/") || s.Cwd == repo {
+		t.Errorf("git project, worktree omitted: worktree %v, branch %q, cwd %s", s.Worktree, s.Branch, s.Cwd)
+	}
+	if s := start(map[string]any{"project": "gitproj", "worktree": false}); s.Worktree || s.Cwd != repo {
+		t.Errorf("git project, worktree false: worktree %v, cwd %s", s.Worktree, s.Cwd)
+	}
+	alpha, _ := m.st.Project("pa")
+	if s := start(map[string]any{"project": "alpha"}); s.Worktree || s.Cwd != alpha.Path {
+		t.Errorf("project without git, worktree omitted: worktree %v, cwd %s", s.Worktree, s.Cwd)
+	}
+	// Asking for one where there is no repository still fails.
+	if text, isErr := callOn(t, m, tc, "start_session", map[string]any{"project": "alpha", "prompt": "go", "watch": false, "worktree": true}); !isErr {
+		t.Errorf("worktree in a project without git: %s", text)
+	}
+}
+
 // A notification to a Home conversation whose agent is not running starts
 // it the way a message from the user does (runtime.startDriver), so the
 // user's instructions for all sessions reach it.

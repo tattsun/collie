@@ -187,7 +187,7 @@ Project → Settings shows which plugins your agents get there and which level d
 - "Tell me when it's done, and check the diff first." Home follows the sessions it starts. When one finishes its turn, waits for you, or fails, Collie wakes Home with a short notification. Home then reads the session and its changes and takes the work forward. It can also stop and archive your sessions.
 - "Archive the finished sessions in collie." Home lists the finished ones with the same check as **Archive sessions…**, and archives several in one go.
 
-Home can't edit projects itself. The sessions it starts do the editing, and their approvals still come to **Needs you**. It sees only what you can see. When Home runs in a container (on Linux with Podman), it doesn't start, instruct or schedule agents in host-run projects. Do that yourself in Collie.
+Home can't edit projects itself. The sessions it starts do the editing, and their approvals still come to **Needs you**. In a git project, the sessions and schedules Home starts work in a worktree, as with **New session** and **Schedules**, unless you ask Home for none. It sees only what you can see. When Home runs in a container (on Linux with Podman), it doesn't start, instruct or schedule agents in host-run projects. Do that yourself in Collie.
 
 Home reads your projects as read-only folders, including ones you create while you talk to it. A folder an admin adds as a project from elsewhere becomes readable when Home's container restarts. Collie does that by itself once nothing runs in Home, and the conversation goes on with your next message. Until then, Home knows it can't read that project yet.
 

@@ -28,7 +28,7 @@ Cloudflare's free certificate covers names one level below a domain only. Previe
 
 ## 2. Team domain and sign-in by email
 
-1. Open **Cloudflare One** (formerly Zero Trust). The first time, it asks for a team name. Your team domain is `<team name>.cloudflareaccess.com`, such as `myteam.cloudflareaccess.com`: note it for step 5. **Settings** shows it later.
+1. Open **Cloudflare One** (formerly Zero Trust). The first time, it asks for a team name. Your team domain is `<team name>.cloudflareaccess.com`, such as `myteam.cloudflareaccess.com`: note it for the installer in step 5. **Settings** shows it later.
 2. Under **Integrations** → **Identity providers**†, **Add new identity provider** → **One-time PIN**. A PIN is sent only to addresses a policy allows, and expires after 10 minutes.
 
 ## 3. The Access application
@@ -42,7 +42,7 @@ Create it before the tunnel, so that neither name is ever served without Access.
 3. Under **Access policies**, create a policy: action **Allow**, include **Emails** with each person's address, or **Emails ending in** with `@example.com`. A whole company domain lets anyone who receives mail there through Access, shared mailboxes and mailing lists included, so list people if you can.
 4. Leave **One-time PIN** as the only login method, and turn on **Apply instant authentication**.
 5. **Session Duration**: 24 hours is a good start ([Session lengths](#session-lengths)).
-6. Save it. Then open the application's **Edit** → **Additional settings** and copy the **Application Audience (AUD) Tag** for step 5.
+6. Save it. Then open the application's **Edit** → **Additional settings** and copy the **Application Audience (AUD) Tag** for the installer in step 5.
 
 ## 4. The tunnel
 
@@ -57,7 +57,7 @@ Create it before the tunnel, so that neither name is ever served without Access.
 
    Leave the additional settings, such as **HTTP Host Header**, as they are: Collie routes previews by the host name the browser opened.
 4. For previews, add a second published application: subdomain `*`, domain `example-preview.com`, service `http://127.0.0.1:7879`.
-5. For previews, check the DNS record. The first route made a CNAME record `collie` → `<tunnel ID>.cfargotunnel.com` in `example.com`'s **DNS** → **Records**†. In `example-preview.com`'s records, look for `*`. If it isn't there, which is usual, add it: type **CNAME**, name `*`, target the same `<tunnel ID>.cfargotunnel.com`, **Proxied** on.
+5. For previews, check the DNS record. Collie's published application in 3 above made a CNAME record `collie` → `<tunnel ID>.cfargotunnel.com` in `example.com`'s **DNS** → **Records**†. In `example-preview.com`'s records, look for `*`. If it isn't there, which is usual, add it: type **CNAME**, name `*`, target the same `<tunnel ID>.cfargotunnel.com`, **Proxied** on.
 
 ## 5. Run the installer
 

@@ -28,7 +28,7 @@ Cloudflare の無料の証明書が対象にするのは、ドメインの 1 段
 
 ## 2. チームドメインとメールでのログイン
 
-1. **Cloudflare One**（旧 Zero Trust）を開きます。初めてのときはチーム名を聞かれます。チームドメインは `<チーム名>.cloudflareaccess.com`（例: `myteam.cloudflareaccess.com`）で、手順 5 で使うので控えておきます。あとからは **Settings** で確認できます。
+1. **Cloudflare One**（旧 Zero Trust）を開きます。初めてのときはチーム名を聞かれます。チームドメインは `<チーム名>.cloudflareaccess.com`（例: `myteam.cloudflareaccess.com`）で、手順 5 のインストーラで使うので控えておきます。あとからは **Settings** で確認できます。
 2. **Integrations** → **Identity providers**† で、**Add new identity provider** → **One-time PIN** を追加します。PIN はポリシーで許可したアドレスにしか送られず、10 分で切れます。
 
 ## 3. Access アプリケーション
@@ -42,7 +42,7 @@ Cloudflare の無料の証明書が対象にするのは、ドメインの 1 段
 3. **Access policies** でポリシーを作ります。Action は **Allow**、Include は **Emails** に一人ひとりのアドレスを入れるか、**Emails ending in** に `@example.com` を入れます。会社のドメイン全体を許可すると、そのドメインのメールを受け取れる人（共有アドレスやメーリングリストの宛先も含む）は誰でも Access を通れるので、できれば一人ずつ入れてください。
 4. ログイン方法は **One-time PIN** だけにし、**Apply instant authentication** をオンにします。
 5. **Session Duration** は、まず 24 時間で十分です（[セッションの有効期間](#セッションの有効期間)）。
-6. 保存します。それからアプリケーションの **Edit** → **Additional settings** を開き、**Application Audience (AUD) Tag** を手順 5 のために控えます。
+6. 保存します。それからアプリケーションの **Edit** → **Additional settings** を開き、**Application Audience (AUD) Tag** を、手順 5 のインストーラで使うので控えます。
 
 ## 4. トンネル
 
@@ -57,7 +57,7 @@ Cloudflare の無料の証明書が対象にするのは、ドメインの 1 段
 
    **HTTP Host Header** などの追加設定は変えないでください。Collie は、ブラウザが開いたホスト名を見てプレビューの行き先を決めます。
 4. プレビューを使うなら、Published application をもう 1 つ追加します: サブドメイン `*`、ドメイン `example-preview.com`、サービス `http://127.0.0.1:7879`。
-5. プレビューを使うなら、DNS のレコードを確かめます。手順 3 で、`example.com` の **DNS** → **Records**† に CNAME レコード `collie` → `<トンネルの ID>.cfargotunnel.com` ができています。`example-preview.com` のレコードに `*` があるか見て、なければ（たいていありません）自分で追加します: 種類は **CNAME**、名前は `*`、ターゲットは同じ `<トンネルの ID>.cfargotunnel.com`、**Proxied** はオン。
+5. プレビューを使うなら、DNS のレコードを確かめます。上の 3（Collie の Published application）で、`example.com` の **DNS** → **Records**† に CNAME レコード `collie` → `<トンネルの ID>.cfargotunnel.com` ができています。`example-preview.com` のレコードに `*` があるか見て、なければ（たいていありません）自分で追加します: 種類は **CNAME**、名前は `*`、ターゲットは同じ `<トンネルの ID>.cfargotunnel.com`、**Proxied** はオン。
 
 ## 5. インストーラを実行する
 

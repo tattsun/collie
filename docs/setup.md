@@ -293,7 +293,7 @@ The **Preview** tab of a session opens the dev servers its agent started ([Dev s
 | Tailscale | `https://<machine>.<tailnet>.ts.net:8443` to `:8446` (Funnel: `:8443` and `:10000`) | Nothing |
 | Your own domain | `https://collie.example.com:8443` to `:8446`, or names of their own | Open ports 8443 to 8446, or a wildcard DNS record and `--preview-url` |
 | Your reverse proxy | Other ports of its address, or names of their own | The proxy serves them, and `--preview-url` |
-| Cloudflare Tunnel | Names of their own only: a tunnel can't tell ports apart | [Steps 1, 3 and 4 there](cloudflare.md#previews) |
+| Cloudflare Tunnel | Names of their own only: a tunnel can't tell ports apart | A preview domain, set up as in [its Previews section](cloudflare.md#previews) |
 | Just trying it | `http://<server>:7879` to `:7882` | Nothing |
 
 **Ports or names of their own.** Ports are the default because they work the same on every way, with the certificate Collie already has and nothing to add to DNS. Tailscale's certificates cover only the machine's own name, so there ports are the only choice. But ports are shared: a browser has one preview open on each port, and opening another reuses the one used longest ago. Pages on a port can also see and set cookies of Collie's host name. **Names of their own** give each project's container a host name, and an origin, of its own, so they avoid most of this. Take them from a domain other than Collie's: names under `example.com` could still set cookies for `collie.example.com`. [Security](security.md#what-is-not-protected) has the details.

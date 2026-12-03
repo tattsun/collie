@@ -63,52 +63,38 @@ func TestMain_(t *testing.T) {
 // from, and doesn't try what it still hasn't (a timeout would look like a
 // firewall that dropped it).
 func TestWaitsForAnAddressToSendFrom(t *testing.T) {
-	var accepted atomic.Int32
-	listen := func() string {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { l.Close() })
-		go func() {
-			for {
-				c, err := l.Accept()
-				if err != nil {
-					return
-				}
-				accepted.Add(1)
-				c.Close()
-			}
-		}()
-		return l.Addr().String()
-	}
-	ready, never := listen(), listen()
+	// Only Run's results say what it did: whatever accepts connections
+	// can't. (A goroutine counting them hadn't run yet on one CPU, and
+	// something else may connect to any port the test listens on.)
 	oldFrom, oldWait := fromLoopback, sourceWait
 	t.Cleanup(func() { fromLoopback, sourceWait = oldFrom, oldWait })
-	var asked atomic.Int32
-	fromLoopback = func(addr string) bool {
-		switch addr {
-		case ready:
-			return asked.Add(1) <= 3 // ready after a few looks
-		case never:
-			return true
-		}
-		return false
+
+	// Ready after a few looks: tried once it is, and not before. (Nothing
+	// needs to accept: the kernel completes the connection.)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	sourceWait = time.Second
-	start := time.Now()
-	res := Run(context.Background(), []Target{{Kind: Server, Addr: ready}, {Kind: Server, Addr: never}}, time.Second)
-	if res[0].Outcome != Connected || asked.Load() < 4 {
+	defer l.Close()
+	var asked atomic.Int32
+	fromLoopback = func(string) bool { return asked.Add(1) <= 3 }
+	sourceWait = time.Minute // only what never gets ready waits this long
+	res := Run(context.Background(), []Target{{Kind: Server, Addr: l.Addr().String()}}, time.Minute)
+	if res[0].Outcome != Connected || asked.Load() != 4 {
 		t.Errorf("tried before it was ready: %+v (asked %d times)", res[0], asked.Load())
 	}
-	if res[1].Outcome != Failed || res[1].Err == "" {
-		t.Errorf("no address to send from: %+v", res[1])
+
+	// Never ready: given up on when the wait is over, and not tried (a
+	// closed port would have said "refused").
+	fromLoopback = func(string) bool { return true }
+	sourceWait = 200 * time.Millisecond
+	start := time.Now()
+	res = Run(context.Background(), []Target{{Kind: Server, Addr: "127.0.0.1:1"}}, time.Minute)
+	if res[0].Outcome != Failed || res[0].Err != errNoSource {
+		t.Errorf("no address to send from: %+v", res[0])
 	}
-	if accepted.Load() != 1 {
-		t.Errorf("%d connections arrived, want only the ready one's", accepted.Load())
-	}
-	if d := time.Since(start); d < sourceWait || d > 3*time.Second {
-		t.Errorf("waited %s for an address, want about %s", d, sourceWait)
+	if d := time.Since(start); d < sourceWait {
+		t.Errorf("gave up after %s, before the wait (%s) was over", d, sourceWait)
 	}
 }
 

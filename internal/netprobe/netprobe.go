@@ -59,7 +59,7 @@ func Run(ctx context.Context, targets []Target, timeout time.Duration) []Result 
 	var wg sync.WaitGroup
 	for i, t := range targets {
 		if stuck[i] {
-			out[i] = Result{Target: t, Outcome: Failed, Err: "no address of its own to connect from, only the loopback"}
+			out[i] = Result{Target: t, Outcome: Failed, Err: errNoSource}
 			continue
 		}
 		wg.Add(1)
@@ -71,6 +71,9 @@ func Run(ctx context.Context, targets []Target, timeout time.Duration) []Result 
 	wg.Wait()
 	return out
 }
+
+// errNoSource is why Run didn't try a target.
+const errNoSource = "no address of its own to connect from, only the loopback"
 
 // sourceWait is how long Run waits for the addresses it sends from (a
 // variable for tests).

@@ -40,6 +40,9 @@ type Runtime struct {
 	caps       model.Caps
 	// awsStale: a turn failed for want of AWS credentials (see awssso.go).
 	awsStale bool
+	// Who sent the messages since the agent's last turn ended: the user's
+	// Home agent, someone else (see endTurn).
+	sentHome, sentOther bool
 
 	queue chan queued
 	once  sync.Once
@@ -207,6 +210,39 @@ func (r *Runtime) worker() {
 func (r *Runtime) enqueue(in agent.Input, files []model.File) {
 	r.once.Do(func() { r.m.goBg(r.worker) })
 	r.queue <- queued{in, files}
+}
+
+// sentBy notes who sent a message to the agent (via, as on the item: "home"
+// is the user's Home agent). r.mu must be held.
+func (r *Runtime) sentBy(via string) {
+	if via == "home" {
+		r.sentHome = true
+	} else {
+		r.sentOther = true
+	}
+}
+
+// endTurn reports whether the user's Home agent started the turn that is
+// ending: it sent every message since the turn before ended or, when none
+// was sent (the agent went on by itself, say once its background work
+// ended), the latest one. A message sent while the turn went on counts
+// for it: if the user typed one, the turn is theirs too. The next turn's
+// count starts afresh.
+func (r *Runtime) endTurn() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	home, other := r.sentHome, r.sentOther
+	r.sentHome, r.sentOther = false, false
+	if home || other {
+		return !other
+	}
+	r.ensureLoaded()
+	for i := len(r.items) - 1; i >= 0; i-- {
+		if it := r.items[i]; it.Kind == model.KindUser {
+			return it.Via == "home"
+		}
+	}
+	return false
 }
 
 func (r *Runtime) driver() agent.Driver {
@@ -911,9 +947,12 @@ func (s *sink) Exited(err error) {
 	if duringStart {
 		return
 	}
-	if interrupted || (err != nil && !closing && atWork) {
+	switch {
+	case interrupted:
+		r.m.setStatusOutcome(r.id, model.StatusError, turnFail{kind: "interrupted"})
+	case err != nil && !closing && atWork:
 		r.m.setStatus(r.id, model.StatusError)
-	} else {
+	default:
 		r.m.setStatus(r.id, model.StatusStopped)
 	}
 }

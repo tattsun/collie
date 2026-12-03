@@ -1,0 +1,65 @@
+# Runs the tests on every pull request and on every push to main, the way
+# the Release workflow's build job does, so a failing test shows up before
+# a tag is pushed instead of in the release run.
+#
+# Read-only: no secrets, nothing published. It runs on `pull_request`, never
+# `pull_request_target`, so pull requests from forks get a read-only token
+# and no secrets.
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run for its previous commit.
+# Every commit pushed to main gets its own run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The same steps as release.yml's build job: the release build (web UI,
+  # linux amd64/arm64 binaries), then `mise run test`. The tests themselves
+  # only need the web UI's npm packages; the build is here so that a broken
+  # UI or arm64 build also shows up before the release.
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions are pinned to commits, the same ones as in release.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      - name: Build
+        run: mise run dist
+
+      - name: Test
+        run: mise run test
+
+      # Collie also runs on a Mac (from the source); nothing else builds it.
+      - name: Build for macOS
+        run: mise run cross darwin/arm64
+
+  race:
+    name: Go tests with the race detector
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      # The race detector needs cgo. mise.toml sets CGO_ENABLED=0 and mise's
+      # shim for go would set it again, so this runs the go binary itself.
+      - name: Test
+        run: CGO_ENABLED=1 "$(mise which go)" test -race ./...

@@ -17,7 +17,7 @@ git add internal/update/release.pub && git commit -m "Add the release signing ke
 
 ## リリースのたびに
 
-1. main 上のコミットにタグを打って push します。エージェントに頼んでも構いません。
+1. main 上のコミットにタグを打って push します。エージェントに頼んでも構いません。**Test** ワークフローが通ったコミットを選んでください（Actions → Test）。リリースと同じテストが走ります。
 
    ```bash
    git tag v0.4.0 origin/main && git push origin v0.4.0

@@ -55,10 +55,14 @@ export async function archiveMany(ids: string[], archived: boolean, undoable = t
   setLocal(res.done, archived)
   const failed = res.failed || []
   if (failed.length) {
-    toast(t('{n} sessions couldn’t be changed', { n: failed.length }), 'error', { detail: ts(failed[0].error), ms: 8000 })
+    toast(failed.length === 1 ? t('A session couldn’t be changed') : t('{n} sessions couldn’t be changed', { n: failed.length }), 'error', { detail: ts(failed[0].error), ms: 8000 })
   }
   if (undoable && res.done.length) {
-    toast(archived ? t('Archived {n} sessions', { n: res.done.length }) : t('Unarchived {n} sessions', { n: res.done.length }), 'info', {
+    const n = res.done.length
+    const text = archived
+      ? n === 1 ? t('Archived the session') : t('Archived {n} sessions', { n })
+      : n === 1 ? t('Unarchived the session') : t('Unarchived {n} sessions', { n })
+    toast(text, 'info', {
       ms: 8000,
       action: { label: t('Undo'), run: () => void archiveMany(res.done, !archived, false) },
     })

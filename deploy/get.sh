@@ -27,7 +27,7 @@ user=collie
 # Collie's release signing keys: those of internal/update/release.pub
 # (internal/update checks), and while the key is being replaced, the old
 # one too (docs/releasing.md).
-keys="BffezIG/Lbclge/puiXmsnfMYoMCCWGkfN5xwFvwAoY= aJKwrDpf4fo7g/i7gwDkgUMOY78BdnwTzmGYnYhr9fM="
+keys="aJKwrDpf4fo7g/i7gwDkgUMOY78BdnwTzmGYnYhr9fM="
 
 # The answers of the last successful run, which a run again offers, and the
 # firewall rules the installer added (so that it can take them away again).

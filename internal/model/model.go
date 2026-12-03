@@ -116,8 +116,13 @@ type Session struct {
 	// Failed: the last turn ended with an error ("error"), or because the
 	// account hit its plan's usage limit ("limit", until ResetsAt (unix ms)
 	// if known). Cleared when the next turn starts.
-	Failed    string  `json:"failed,omitempty"`
-	ResetsAt  int64   `json:"resetsAt,omitempty"`
+	Failed   string `json:"failed,omitempty"`
+	ResetsAt int64  `json:"resetsAt,omitempty"`
+	// HomeTells: the owner's Home agent tells them how the last turn ended
+	// (Home started it and watches the session), so Collie doesn't notify
+	// them of it on their devices. Set when a turn ends, sent only to the
+	// owner.
+	HomeTells bool    `json:"homeTells,omitempty"`
 	Preview   string  `json:"preview,omitempty"`
 	CostUSD   float64 `json:"costUsd,omitempty"`
 	CtxUsed   int64   `json:"ctxUsed,omitempty"`
@@ -152,10 +157,14 @@ func (s *Session) UnreadFor(uid string) bool {
 }
 
 // ForUser is the session as it is sent to a user: Unread is theirs, and
-// nobody's read state goes with it.
+// nobody's read state goes with it, nor, to others, what the owner's Home
+// does with it.
 func (s Session) ForUser(uid string) Session {
 	s.Unread = s.UnreadFor(uid)
 	s.SeenBy = nil
+	if s.Owner != uid {
+		s.HomeTells = false
+	}
 	return s
 }
 

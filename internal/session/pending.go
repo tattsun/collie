@@ -381,7 +381,7 @@ func (m *Manager) interruptedByRestart() []string {
 				log.Printf("session %s: append: %v", s.ID, err)
 			}
 			m.st.UpdateSession(s.ID, func(x *model.Session) {
-				x.Status, x.Tasks, x.UpdatedAt = model.StatusError, nil, now
+				x.Status, x.Tasks, x.UpdatedAt, x.HomeTells = model.StatusError, nil, now, false
 				markUnread(x)
 			})
 			ids = append(ids, s.ID)
@@ -393,8 +393,9 @@ func (m *Manager) interruptedByRestart() []string {
 }
 
 // ReportRestart tells the owners of the sessions Collie's restart cut off
-// (on their devices, see Notify) and the Home conversations watching them,
-// as for a session that failed. The server calls it once it is set up.
+// (on their devices, see Notify; also when their Home started the turn,
+// see homeTells) and the Home conversations watching them, as for a
+// session that failed. The server calls it once it is set up.
 func (m *Manager) ReportRestart() {
 	m.restartMu.Lock()
 	ids := m.restarted

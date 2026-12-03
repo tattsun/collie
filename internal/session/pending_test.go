@@ -118,6 +118,10 @@ func TestRestartLeavesARecord(t *testing.T) {
 	fastNotes(t, 20*time.Millisecond, 0, 30)
 	m := homeFixture(t)
 	d := running(t, m, "a1")
+	// Home started a1's turn: the restart still reaches the user (see
+	// homeTells).
+	r, _ := m.runtime("a1")
+	r.sinkPut(&model.Item{ID: "u-home", Kind: model.KindUser, Via: "home", Text: "migrate the database", Done: true})
 	m.setStatus("a1", model.StatusRunning)
 	m.shutdown.Store(true)
 	d.Close()
@@ -159,7 +163,8 @@ func TestRestartLeavesARecord(t *testing.T) {
 	m.ReportRestart() // once only
 	nothing(t, home, 200*time.Millisecond)
 	mu.Lock()
-	if len(pushed) != 3 {
+	slices.Sort(pushed)
+	if !slices.Equal(pushed, []string{"a1:error", "a2:error", "t-alice:error"}) {
 		t.Errorf("pushed %v", pushed)
 	}
 	mu.Unlock()

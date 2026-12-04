@@ -22,7 +22,7 @@ Isolated projects need Podman on the machine. Without it, agents run on the host
 
 - One change per pull request. Say what it fixes and how you tested it. For UI changes, a screenshot or a short recording helps.
 - UI text is English in the code (`t('…')`) with its Japanese in `web/src/locales/ja/`. If you can't write the Japanese, say so in the pull request and it will be added.
-- A change to what users see or do updates the matching docs in the same pull request, `docs/<topic>.md` and `docs/<topic>.ja.md` together. The docs only say what the UI and `--help` can't: steps, gotchas and guarantees.
+- A change to what users see or do updates the matching docs in the same pull request, `docs/<topic>.md` and `docs/<topic>.ja.md` together. The docs only say what the UI and `--help` can't: steps, gotchas and guarantees. If the [user manual](docs/manual/README.md) walks through it, update that chapter too.
 - Code written with coding agents is fine. You're responsible for it like for any other code: read it, run it and test it.
 
 ## 日本語
@@ -47,5 +47,5 @@ cd web && npm run dev   # UI が http://localhost:5173 で起動
 
 - 1 つのプルリクエストには 1 つの変更だけを入れてください。何を直すのか、どう確かめたのかを書いてください。UI の変更なら、スクリーンショットや短い録画があると助かります。
 - UI の文言は、コードに英語で書き（`t('…')`）、日本語訳を `web/src/locales/ja/` に入れます。日本語が書けなければ、プルリクエストにそう書いてもらえれば追加します。
-- ユーザーから見える動きを変えるときは、同じプルリクエストで対応するドキュメントも直してください。`docs/<topic>.md` と `docs/<topic>.ja.md` は一緒に変えます。ドキュメントには、UI や `--help` ではわからないこと（手順、注意点、保証）だけを書きます。
+- ユーザーから見える動きを変えるときは、同じプルリクエストで対応するドキュメントも直してください。`docs/<topic>.md` と `docs/<topic>.ja.md` は一緒に変えます。ドキュメントには、UI や `--help` ではわからないこと（手順、注意点、保証）だけを書きます。[ユーザーマニュアル](docs/manual/README.ja.md)に手順が載っていれば、その章も直してください。
 - コーディングエージェントで書いたコードでもかまいません。ほかのコードと同じく、読んで、動かして、テストしたうえで送ってください。

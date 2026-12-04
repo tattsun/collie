@@ -71,7 +71,31 @@ async function appShots(browser) {
   srv.close()
 }
 
-export async function stage(browser, { bin, port = Number(process.env.DEMO_PORT) || 7979, speed = 1 }) {
+// What the demo's user asks, as [title, prompt] (commit: a follow-up to the
+// search session): in English, or in Japanese for the user manual's
+// Japanese screenshots (fake-claude then answers in Japanese, see
+// scenarios.ja.mjs).
+const asks = {
+  en: {
+    pagination: ['Fix empty pages after page 1', 'The post list is empty from page 2 on. Please fix it'],
+    webhook: ['Make Stripe webhooks idempotent', 'Stripe webhooks are sometimes processed twice. Make the handler idempotent'],
+    dark: ['Dark mode', 'I want a dark mode'],
+    search: ['Add a search box', 'Add a search box to the recipe list. It should match ingredients too'],
+    home: ['What needs me?', 'What needs me right now? Also, have the blog add an RSS feed'],
+    commit: 'Looks good. Commit it',
+  },
+  ja: {
+    pagination: ['2 ページ目から空になるのを直す', '記事一覧が 2 ページ目から空になります。直してください'],
+    webhook: ['Stripe の Webhook を冪等にする', 'Stripe の Webhook がときどき二重に処理されます。ハンドラを冪等にしてください'],
+    dark: ['ダークモード', 'ダークモードがほしい'],
+    search: ['検索ボックスを付ける', 'レシピ一覧に検索ボックスを付けてください。材料でも探せるように'],
+    home: ['対応が必要なもの', 'いま私の対応が必要なのはどれ？あと、blog に RSS フィードを付けてもらって'],
+    commit: 'よさそうです。コミットしてください',
+  },
+}
+
+export async function stage(browser, { bin, port = Number(process.env.DEMO_PORT) || 7979, speed = 1, lang = 'en' }) {
+  const ask = asks[lang]
   fs.rmSync(work, { recursive: true, force: true })
   const root = path.join(work, 'projects')
   fs.mkdirSync(mediaDir, { recursive: true })
@@ -84,9 +108,22 @@ export async function stage(browser, { bin, port = Number(process.env.DEMO_PORT)
   const proc = spawn(
     bin,
     ['--no-auth', '--addr', `127.0.0.1:${port}`, '--data', path.join(work, 'data'), '--root', root,
-      '--claude', path.join(here, 'fake-claude.mjs'), '--codex', '/nonexistent/codex', '--podman', '/nonexistent/podman', '--idle-timeout', '0', '--update-repo', 'off'],
+      '--claude', path.join(here, 'fake-claude.mjs'), '--codex', '/nonexistent/codex', '--podman', '/nonexistent/podman', '--idle-timeout', '0', '--update-repo', 'off',
+      // The projects run on the host: there is no agents' firewall to check.
+      '--firewall-check', 'off'],
     {
-      env: { ...process.env, USER: 'demo', DEMO_MEDIA: mediaDir, DEMO_TASKS: path.join(work, 'tasks'), DEMO_SPEED: String(speed) },
+      env: {
+        ...process.env,
+        USER: 'demo',
+        DEMO_MEDIA: mediaDir,
+        DEMO_TASKS: path.join(work, 'tasks'),
+        DEMO_SPEED: String(speed),
+        // Who the agents' commits are by.
+        GIT_AUTHOR_NAME: 'Demo',
+        GIT_AUTHOR_EMAIL: 'demo@example.com',
+        GIT_COMMITTER_NAME: 'Demo',
+        GIT_COMMITTER_EMAIL: 'demo@example.com',
+      },
       stdio: ['ignore', 'ignore', process.env.DEMO_LOG ? 'inherit' : 'ignore'],
     },
   )
@@ -112,23 +149,23 @@ export async function stage(browser, { bin, port = Number(process.env.DEMO_PORT)
   const shop = await project('shop-api')
   const recipe = await project('recipe-box')
 
-  const session = (p, title, prompt, extra = {}) =>
+  const session = (p, [title, prompt], extra = {}) =>
     api('POST', '/api/sessions', { projectId: p.id, agent: 'claude', mode: 'acceptEdits', title, prompt, ...extra })
   const sessions = {}
-  sessions.pagination = await session(blogP, 'Fix empty pages after page 1', 'The post list is empty from page 2 on. Please fix it')
+  sessions.pagination = await session(blogP, ask.pagination)
   await sleep(1500)
-  sessions.webhook = await session(shop, 'Make Stripe webhooks idempotent', 'Stripe webhooks are sometimes processed twice. Make the handler idempotent')
+  sessions.webhook = await session(shop, ask.webhook)
   await sleep(1500)
-  sessions.dark = await session(recipe, 'Dark mode', 'I want a dark mode')
+  sessions.dark = await session(recipe, ask.dark)
   await sleep(1500)
   return {
     base,
     api,
     projects: { blog: blogP, shop, recipe },
     sessions,
+    ask,
     // The search session is started by the caller, so it can be filmed.
-    startSearch: () =>
-      session(recipe, 'Add a search box', 'Add a search box to the recipe list. It should match ingredients too', { worktree: true }),
+    startSearch: () => session(recipe, ask.search, { worktree: true }),
     stop,
   }
 }

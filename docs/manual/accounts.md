@@ -1,0 +1,178 @@
+# Connecting your accounts
+
+**English** | [日本語](accounts.ja.md) · [Contents](README.md)
+
+Collie doesn't come with an AI model. Your agents run on your own Claude or Codex account, and they reach GitHub and AWS as you. This chapter connects these accounts, all on one page, Account → **Agent accounts**, and shows how to keep an eye on your usage and its cost. Connect at least one Claude account (or Codex) before you start your first session.
+
+## Why your own accounts
+
+Claude Code and Codex are programs that need an account with their maker, Anthropic or OpenAI, to work. Collie runs them for you on the server, but with your account: the one you connect here.
+
+> [!NOTE]
+> **How it works:** An agent always runs with the accounts of the person who started its session: their Claude account, their Codex login, their GitHub connection and their environment variables. So each person's usage counts against their own plan or bill, and an agent reaches on GitHub only what the person who started it can reach. That is also why only that person can instruct the session: for anyone else, the agent would be acting with someone else's accounts. In a shared session of a group project, everyone else can read along, but the agent keeps running on its starter's accounts.
+
+## Open Agent accounts
+
+1. Tap **Account** at the bottom of the sidebar.
+2. Tap **Agent accounts**.
+
+![Account → Agent accounts: the Claude Code accounts, Codex, GitHub, New sessions and My environment](images/agent-accounts.webp)
+
+The page has, from top to bottom:
+
+- **Claude Code**: your Claude accounts.
+- **Codex**: your Codex login.
+- **GitHub**: your GitHub connections.
+- **New sessions**: your defaults for new sessions ([Making the agents yours](customize.md)).
+- **My environment**: variables for all of your agents.
+
+## Connect your Claude account
+
+You need one of these:
+
+- **A paid Claude plan**: Pro, Max, Ultra, Team or Enterprise. The free plan can't be used with Claude Code.
+- **An Anthropic API key**: you pay for what you use.
+- **Amazon Bedrock**: Claude through your company's AWS account.
+- **Something else**, such as Vertex AI or a gateway your company runs (**Custom**).
+
+Collie may ask for your passkey before it saves an account ([Signing in and your devices](sign-in.md#when-collie-asks-for-your-passkey-again)): a Claude account reaches all of your agents.
+
+### With a Claude plan
+
+1. Under **Claude Code**, tap **Add account**.
+2. Leave **Subscription** selected.
+3. Give the account a **Name** if you like, such as "Personal" or "Work". You see it when you choose an account for a project.
+4. Tap **Sign in with Claude**.
+5. Tap **Open sign-in page**. The dialog says which site the page is on: check that it is Claude's.
+6. Sign in with your Claude account and allow access.
+7. The page shows a code. Copy it.
+8. Back in Collie, paste the code and tap **Continue**.
+
+Collie says "Signed in — used by your agents from their next start".
+
+If you'd rather not sign in through Collie, tap **Paste a token instead**: run `claude setup-token` on a computer where you are signed in to Claude, paste the token it prints, and tap **Save**.
+
+> [!NOTE]
+> **How it works:** Collie runs Claude's sign-in on the server for you and keeps the result for your agents, so you don't need a terminal. It is used by your agents only: other people's agents use their own accounts.
+
+### With an Anthropic API key
+
+1. Under **Claude Code**, tap **Add account**.
+2. Tap **API key**.
+3. Give the account a **Name** if you like.
+4. Paste your key into **ANTHROPIC_API_KEY**.
+5. Tap **Save**.
+
+**Base URL (optional)** and **Models (optional)** are for an endpoint that works like Anthropic's API, such as a gateway. Leave them empty for Anthropic itself.
+
+### With Amazon Bedrock
+
+With Bedrock, Claude runs in your company's AWS account, and AWS bills it. Ask whoever runs your AWS which way to sign in. There are four: **Bedrock API key**, **Access keys**, **AWS SSO** (IAM Identity Center) and **aws login** (the way you sign in to the AWS console).
+
+1. Under **Claude Code**, tap **Add account**.
+2. Tap **Bedrock**.
+3. Fill in the **AWS region** where Claude Code calls Bedrock.
+4. Choose the way to sign in, and fill in what it asks for. For AWS SSO and aws login, you can paste your profile from `~/.aws/config` under **Fill in from ~/.aws/config**.
+5. For a key, tap **Save**. For AWS SSO or aws login, tap **Sign in with AWS** and follow the dialog: sign in on AWS's page, then allow access (AWS SSO) or paste back the code AWS shows (aws login).
+
+The full steps, also for whoever sets up AWS, are in [Amazon Bedrock: signing in to AWS](../bedrock.md).
+
+> [!NOTE]
+> **How it works:** With AWS SSO or aws login, Collie keeps your AWS sign-in on the server. Your agents never get it: they get only short-lived credentials for the one role set on the account. So an agent can use Bedrock, but not the rest of what your AWS sign-in could do.
+
+An AWS sign-in lasts as long as your AWS admin allows. Once Collie knows how long one lasts (from your second sign-in on), it notifies you about an hour before the sign-in is expected to end, and again when it ends. The account then shows **Sign-in needed**, and sessions that use it stop with a message. Tap **Sign in again** on the account, then send your message again to continue ([When the sign-in ends](../bedrock.md#when-the-sign-in-ends)).
+
+### With something else (Custom)
+
+**Custom** takes any `KEY=VALUE` lines, such as the settings for Vertex AI or for a gateway. Ask whoever runs that service what to put there.
+
+## Choose the Claude account for a project
+
+With one Claude account, every project uses it. With several:
+
+- The account marked **default** is used in every project that has no choice of its own. Tap **Make default** on another account to change it. Your first account becomes the default by itself.
+- To use another account in one project: open the project, tap **Settings**, and choose it under **Claude account**. **Default** follows your default.
+
+In a group project, each member chooses their own account there. Your choice doesn't change which account anyone else's agents use.
+
+A new choice reaches agents the next time they start. ✎ edits an account; the bin deletes it.
+
+Without any Claude account, the message box in a Claude Code session shows **Connect your Claude account first**, with **Set up an account**, instead of letting a message fail.
+
+## Connect Codex
+
+Codex signs in from a terminal, once for all of your projects.
+
+1. Open one of your projects that runs in an isolated container (the box icon in the project list). If you have none yet, create one first ([Projects](projects.md)).
+2. Open the project's **Terminal** tab.
+3. Run `codex login --device-auth`.
+4. Open the link it prints, sign in, and enter the one-time code it shows.
+5. Back in **Agent accounts**, **Codex** now shows **logged in**.
+
+To sign Codex out of all of your projects, tap **Sign out** under **Codex**. (`codex logout` in a terminal doesn't do that.)
+
+> [!NOTE]
+> In a project that runs directly on the server (host-run, admins only), agents use the server's own Codex login instead ([Setup](../setup.md#host-run-projects-optional)).
+
+## Connect GitHub
+
+A GitHub connection lets your agents clone private repositories, push branches and open pull requests as you. You sign in on GitHub; there is no token to copy.
+
+An admin sets GitHub up once for the whole server ([Connect GitHub](../github.md)). Until then, the **GitHub** section says that it isn't set up. You can put a `GH_TOKEN` in [My environment](#my-environment) meanwhile.
+
+1. In **Agent accounts**, under **GitHub**, tap **Connect GitHub**.
+2. Tap **Continue on GitHub**. GitHub opens.
+3. Allow the app. GitHub connects the account that is signed in on github.com in that browser.
+4. Back in Collie, it says which account it connected ("Connected @…"). If the page GitHub sends you back to shows a code instead (this happens in the iPhone home screen app, which opens GitHub in Safari), copy it, go back to Collie where you started, paste it and tap **Finish**.
+5. Tap **Choose repositories**, and install the app on your account, or on an organization you own, for all repositories or only the ones you pick.
+
+To check that it works, run `gh api user --jq .login` in a project's **Terminal**: it prints your GitHub account. Agents and terminals that were already running get the connection the next time they start.
+
+> [!NOTE]
+> **How it works:** Collie gives your agents a token that lasts a few hours and renews it while Collie runs. It reaches only the repositories you chose, with the permissions of Collie's GitHub app, and it can't change GitHub Actions workflows. Every project that uses the connection (and Home, when it is your default) can reach all of those repositories, so choose them with that in mind. **Disconnect** revokes the connection on GitHub.
+
+### Personal and work accounts
+
+You can connect more than one GitHub account and choose one per project:
+
+1. On github.com, switch to the other account first: GitHub connects whichever account is signed in there.
+2. In **Agent accounts**, under **GitHub**, tap **Connect another account**, then **Continue on GitHub**.
+3. Name each connection with ✎, such as "Personal" and "Work".
+4. Choose your **Default**: the connection for projects without a choice of their own, and for Home. **Don’t use GitHub** gives them none.
+5. In a project's **Settings**, choose its connection under **GitHub**. When you clone a project, you choose it in the form, under **GitHub account**.
+
+[Connect GitHub](../github.md#personal-and-work-accounts) has the details.
+
+## My environment
+
+**My environment** holds `KEY=VALUE` lines that go to all of your agents and terminals, in every project: a `GH_TOKEN`, say, or a token for another service your agents should use.
+
+1. In **Agent accounts**, go to **My environment**.
+2. Write one `KEY=VALUE` per line.
+3. Tap **Save**. Collie may ask for your passkey.
+
+They reach agents and terminals started from then on. When the same name is set in several places, the later one wins in this order: the global environment (set by admins), My environment, the project's secrets, then the Claude account chosen for the project ([Making the agents yours](customize.md)).
+
+> [!NOTE]
+> **How it works:** Collie hides these values, except short or plain ones, when they show up in a session's conversation. But your agents can read them, and so can whatever they run. Put only what your agents need here, and prefer tokens limited to what they are for.
+
+## Keep an eye on usage and cost
+
+Claude and Codex plans allow so much use per period, such as five hours and a week. Collie shows how much you have used, as your agents report it:
+
+- **At the bottom of the sidebar**: a bar for each period (**5h**, **Week**, and some for single models), with the share used and the time until it resets. The bars appear once your agents have run.
+- **In a session, next to Send**: a meter with how full the conversation is (**Context**) and your plan's fullest period. Tap it for the details: each period with its reset time, and the session's cost.
+
+The **Context** figure is how much of the model's working memory (its context window) the conversation fills. Near 100%, the agent summarizes the older part of the conversation and carries on.
+
+The cost is Claude Code's estimate at API prices. On a subscription you aren't billed that amount. With an API key or Bedrock, your provider's bill is what counts.
+
+In someone else's session, the meter doesn't show their plan: it says the agent runs on their account.
+
+### When you reach the usage limit
+
+When your plan's limit is reached in the middle of a task, the agent's turn ends with an error. You get a notification, as for any error, and the session list says **Usage limit reached**, with about when it resumes. Collie doesn't continue by itself: after that time, send a message, such as "continue", and the agent picks up where it stopped.
+
+---
+
+**Next:** [Your first task, step by step](first-task.md)

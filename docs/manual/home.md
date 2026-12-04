@@ -1,0 +1,101 @@
+# Home
+
+**English** | [日本語](home.ja.md) · [Contents](README.md)
+
+**Home**, at the top of the sidebar, is a conversation that belongs to no project. Its agent, your **Home agent**, can answer questions about all of your projects, start and steer sessions for you, follow them through to the end, tidy up, set up schedules, and help you with Collie itself. This chapter shows how to talk to it, what to ask, and where its limits are.
+
+## What Home is
+
+A session's agent works inside one project. Home sits one level above: it reads all of your projects and talks to Collie for you.
+
+> [!NOTE]
+> **How it works:** Home is an agent (Claude Code or Codex, on your own account) in a container of its own. Your projects are in that container as read-only folders, and Collie gives it tools to list your projects and sessions, read what was said in them and what they changed, start and instruct sessions, and manage your schedules. It can't change your projects' files itself: every change goes through a session, with its own branch and its own approvals, exactly as if you had started it. Home sees only what you can see.
+
+## Talk to Home
+
+1. Tap **Home** at the top of the sidebar. Your conversations with Home are listed there.
+2. Tap **New chat**.
+3. Write what you want, as you would to a colleague, and send it. **Advanced settings** has the agent and model, as for any session.
+
+![A conversation with Home](images/home.webp)
+
+You can keep several conversations with Home, one per topic. They show in the session list with a **Home** chip where other sessions show their project. You can also start one from **New** by choosing **Home** in place of a project.
+
+## What you can ask
+
+- **Questions across projects**: "What is everyone working on right now?", "What did I do this week?", "How does sign-in work in sample2?" Home reads your projects, the sessions' conversations and the code to answer.
+- **Starting work**: "Start a session in sample2 to fix the failing tests." Home writes the instructions, starts the session and tells you its title and project. It can also send more instructions to a session you already have.
+- **Following it through**: "Tell me when it's done, and check the diff first." See [How Home follows sessions](#how-home-follows-sessions).
+- **Tidying up**: "Archive the sessions that are finished." Home lists the finished ones with the same check as **Archive sessions…** ([Reviewing and landing the work](changes.md)) and archives them in one go. "Tidy up my sessions" covers your other Home conversations too.
+- **Recurring work**: "Every Friday at 18:00, sum up what was merged this week." See [Schedules through Home](#schedules-through-home).
+- **Anything else**: everyday questions, ideas, planning. Home is a conversation like any other.
+
+Home asks before it starts work that is large, costly or hard to undo. Clear, simple requests it carries out right away.
+
+## How Home follows sessions
+
+Home watches the sessions it starts, and others you ask it to watch.
+
+1. When a watched session finishes its turn, waits for you, or fails, Collie wakes Home with a short message. It shows in the Home conversation as **Notification from Collie**.
+2. Home reads the session and what it changed.
+3. Home then moves the work on: it tells you in a line or two what happened and what comes next, has the session fix what is missing, or starts the next step you asked for.
+
+While Home watches a session, the session's header shows a bell with **Home**.
+
+> [!NOTE]
+> **How it works:** When Home started a turn (it started the session or sent the message), you hear how that turn ended from Home's reply, not from a separate notification, so you aren't told twice. Approvals, questions, your plan's usage limit and agents stopped by Collie still notify you directly: only you can act on those. Home can't answer approvals. It tells you what the session is asking, and you answer in that session ([Approvals and "Needs you"](approvals.md)).
+
+Good to know:
+
+- Each notification starts a Home turn, which uses your plan like a message you send.
+- Notifications wait until Home's current turn is over, and changes that come close together arrive as one.
+- When a session ends its turn with work still running in the background (a build, CI, a sub-agent), Home hears about it when that work is done. If it is still running 10 minutes later (a dev server, say), Home is told once.
+- After 30 notifications about the same session, Collie stops watching it, so a back-and-forth can't go on unnoticed.
+
+## Stop Home from watching a session
+
+Any of these:
+
+- Tap **Stop watching** on a **Notification from Collie** in the Home conversation.
+- In the session, open the **⋯** menu and tap **Stop Home from watching**.
+- Ask Home: "Stop watching the sample2 session."
+
+## What Home doesn't do
+
+- **Edit your projects.** It reads them; the sessions it starts do the editing. In a git project those sessions work in a worktree of their own, as with **New session**, unless you ask Home for none.
+- **Answer approvals or questions.** They come to you, under **Needs you**.
+- **Turn off approvals.** It can't start sessions or schedules in **Bypass** or **Full access**. Only you can.
+- **Act on other people's sessions.** It instructs, stops and archives only sessions you started. It can read, watch and compare other members' shared sessions, but it isn't told when they wait for their owner.
+- **Delete work.** It never removes a worktree or a branch.
+- **Drive host-run projects.** When Home runs in a container, it doesn't start, instruct or schedule agents in projects that run directly on the server. Do that yourself.
+- **Reach other people's Home.** Your Home conversations can be listed, read and archived by your Home, but never messaged, stopped or watched by one another, so they can't keep setting each other off. Home never archives the conversation you are talking in. Other people's Home conversations are out of its reach, even for admins.
+
+A project you create while talking to Home is readable at once. A folder an admin adds as a project from elsewhere becomes readable once Home's container restarts, which Collie does by itself when nothing is running in Home.
+
+## Marks that show Home's work
+
+- **A house with an arrow**: a session that Home started, or a run of a schedule Home made. It shows in your session lists and in the session's header, where it links to the Home conversation that started it. Only you see this mark; members who can read a shared session don't see that your Home started it.
+- **Home**, in place of the project name: one of your conversations with Home.
+- **A bell with Home**, in a session's header: Home is watching that session.
+
+## Ask Home for help with Collie
+
+Home has this manual at hand, along with Collie's other docs for the version your server runs. Ask it as you would ask a colleague who knows Collie:
+
+- "How do I turn on notifications on my iPhone?"
+- "Why was my agent killed?"
+- "Why can't the agent reach this site?"
+
+Home answers from the manual and links the page, which opens under **Help** in Collie (Account menu → **Help**, or the **?** at the bottom of the sidebar). When one of your sessions is stuck, it can also read that session and the notices Collie wrote in it (a memory limit, a blocked host, a missing account) and match them to the right page. Settings, approvals and sign-ins stay yours to do: Home tells you where. When only an admin can change something, it says so.
+
+## Schedules through Home
+
+Tell Home what should happen and when: "Every weekday at 9:00, check for dependency updates in sample2 and open a pull request if any are safe." Home creates the schedule and tells you when it first runs.
+
+- It uses your browser's time zone unless you name another.
+- A schedule can also run in Home itself, for work across projects, such as a weekly summary.
+- Home can list your schedules and delete them. To pause, edit or run one now, use **Schedules** in the sidebar ([Schedules](schedules.md)).
+
+---
+
+**Next:** [Schedules](schedules.md)

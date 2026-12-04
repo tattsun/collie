@@ -122,7 +122,7 @@ export const attention = computed(() =>
 // ---------------------------------------------------------------- routing
 
 export interface Route {
-  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'room' | 'module'
+  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'room' | 'help' | 'module'
   /** A module's screen: its path (modules.ts), with the rest of the address in tab. */
   id?: string
   tab?: string
@@ -143,6 +143,7 @@ function parseHash(hash = location.hash): Route {
   if (parts[0] === 'schedules') return { name: 'schedules', id: parts[1], query }
   if (parts[0] === 'new') return { name: 'new', query }
   if (parts[0] === 'room') return { name: 'room', id: parts[1], query }
+  if (parts[0] === 'help') return { name: 'help', tab: parts.slice(1).join('/'), query }
   if (parts[0] && screens.value.some((s) => s.path === parts[0])) return { name: 'module', id: parts[0], tab: parts.slice(1).join('/'), query }
   return { name: 'home', query }
 }
@@ -174,6 +175,8 @@ export function parentOf(r: Route): string {
       return r.id ? '#/schedules' : '#/'
     case 'groups':
       return r.id ? '#/groups' : '#/'
+    case 'help':
+      return r.tab ? '#/help' : '#/'
     default:
       return '#/'
   }

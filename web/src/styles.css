@@ -1076,6 +1076,91 @@ button.chip {
   background: var(--hover);
 }
 
+/* ---------------------------------------------------------------- help */
+.help-page .doc {
+  font-size: 14.5px;
+  line-height: 1.7;
+  padding-bottom: 32px;
+}
+.doc h1 {
+  font-size: 1.5em;
+  margin: 0.3em 0 0.6em;
+}
+.doc h2 {
+  font-size: 1.22em;
+  margin-top: 1.8em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--border);
+}
+.doc h3 {
+  font-size: 1.06em;
+  margin-top: 1.4em;
+}
+.doc h1,
+.doc h2,
+.doc h3,
+.doc h4 {
+  scroll-margin-top: 12px;
+}
+.doc p:empty {
+  display: none;
+}
+.doc a {
+  color: var(--accent);
+}
+.doc img {
+  display: block;
+  max-width: min(100%, 360px);
+  height: auto;
+  margin: 0.8em 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.doc .callout {
+  margin: 0.9em 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--blue);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+}
+.doc .callout > :last-child {
+  margin-bottom: 0;
+}
+.doc .callout-title {
+  margin: 0 0 0.2em;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.doc .callout-tip {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
+}
+.doc .callout-important {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.doc .callout-warning,
+.doc .callout-caution {
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 9%, transparent);
+}
+.help-extra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+}
+.help-extra:hover {
+  background: var(--hover);
+}
+
 /* ---------------------------------------------------------------- session */
 .session {
   display: flex;

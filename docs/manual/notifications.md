@@ -1,0 +1,102 @@
+# Notifications and your phone
+
+**English** | [日本語](notifications.ja.md) · [Contents](README.md)
+
+Agents often work for many minutes, and you don't need to watch them. With notifications on, Collie tells you when an agent needs you or is done, also while Collie is closed. This chapter shows how to turn them on for each device, including an iPhone, what you are notified about, and why only one of your devices hears about something at a time.
+
+## What you are notified about
+
+About the sessions you started:
+
+- **Needs your approval** or **Has a question for you**: the agent is waiting ([Approvals and "Needs you"](approvals.md)).
+- **Finished**: the agent finished its turn.
+- **Stopped with an error**: its turn ended with an error, including **Hit your plan's usage limit**. A turn that ends in an error is never reported as finished.
+
+And also:
+
+- Comments: a comment in a session of yours, a reply in a thread you wrote in, and a comment that mentions you (`@` and your user name).
+- Your schedules: a run that couldn't start, and a schedule that paused itself after failing several times in a row ([Schedules](schedules.md)).
+- Amazon Bedrock: the AWS sign-in of one of your Bedrock accounts is about to end, or has ended ([Connecting your accounts](accounts.md)).
+- Your account's security, such as a passkey added to your account with a recovery link.
+- Collie restarting soon for an update.
+- If you are an admin, problems on the server, such as a disk filling up or a failed update.
+
+A notification shows the session's title, its project and its state. It never shows what was said, the command an agent wants to run, or what a comment says.
+
+Tapping a notification opens Collie on that session (or on the page it is about).
+
+## Turn notifications on (computer and Android)
+
+Do this on each device you want notifications on.
+
+1. At the bottom of the sidebar, tap **Account**, then your name at the top of the menu. Your account page opens.
+2. Find **Notifications** and tap **Turn on on this device**.
+3. The browser asks whether Collie may show notifications. Allow it.
+4. Tap **Send a test notification**. It should arrive within a few seconds.
+
+![Account page with the Notifications section](images/notifications.webp)
+
+The section then says **on for this device**. The bell button at the bottom of the sidebar (**Notifications on** / **Notifications off**) turns them on or off for this device too.
+
+## Turn notifications on (iPhone and iPad)
+
+On iPhone and iPad, web pages get notifications only when they are added to the Home Screen, and only on iOS 16.4 or later.
+
+1. Open Collie in Safari.
+2. Tap Share → **Add to Home Screen**, then **Add**.
+3. Open Collie from its new icon on the Home Screen. Sign in with your passkey if it asks: the Home Screen app has a sign-in of its own, separate from Safari's.
+4. Go to **Account** → your name → **Notifications**, and tap **Turn on on this device**.
+5. Allow notifications when iOS asks.
+6. Tap **Send a test notification**.
+
+From now on, open Collie from the Home Screen icon. The **Getting started** list in the sidebar has a **Turn on notifications** step that reminds you of this.
+
+> [!NOTE]
+> **How it works:** Notifications reach a device through its browser's push service (Apple's, Google's, Mozilla's or Microsoft's), so they arrive even when Collie isn't open. That needs Collie's HTTPS address: on a plain `http://` address (a server only being tried out), the browser won't register for them. Turning them on registers this browser on this device, which is why you do it on each device. Signing out on a device ends its notifications.
+
+## One device at a time
+
+You may have Collie on a phone, a laptop and a desktop. Collie doesn't make all of them buzz for the same thing.
+
+> [!NOTE]
+> **How it works:** While you are using Collie on one device (it is in front, and you clicked, typed or touched it in the last 3 minutes), your other devices get nothing. The device in front of you tells you itself, in the page, and nothing at all comes about the session you are looking at. Once you step away for 3 minutes, notifications go to all your devices that have them on again.
+
+A few kinds still reach your other devices while you use Collie on one:
+
+- Approvals and questions, when the device you are using has notifications off and isn't showing that session. An agent should never wait unnoticed.
+- Notifications about your schedules, your AWS sign-ins and your account's security. The page you are using doesn't show these.
+
+## Comments
+
+The **Comments** switch, in the same **Notifications** section, turns comment notifications off (or on again) on all your devices at once. They say who wrote, not what. Mentioning someone who can't see the session doesn't notify them. Comments themselves are in [Working as a team](teams.md).
+
+## When Home follows a session
+
+If your Home agent started a session or sent it a message, and it watches that session, you hear how that turn went from Home, in its own reply, instead of getting a notification. Approvals, questions, your plan's usage limit and agents stopped by Collie still notify you directly, because only you can act on those ([Home](home.md#how-home-follows-sessions)).
+
+## Turn notifications off
+
+- On one device: **Account** → your name → **Notifications** → **Turn off on this device**, or the bell button at the bottom of the sidebar.
+- Comments only, on every device: the **Comments** switch.
+- Signing a device out also stops its notifications.
+
+## If you use Tailscale
+
+If you reach Collie through Tailscale, notifications arrive even while the phone is off the tailnet: they come through Apple's or Google's push service. Opening Collie from one needs Tailscale connected.
+
+## If notifications don't arrive
+
+1. Tap **Send a test notification** on that device. If the section shows a warning, follow it:
+   - "Notifications need the HTTPS address of Collie": open Collie at its `https://` address.
+   - On iPhone: add Collie to the Home Screen and turn notifications on from there.
+   - "Notifications for Collie are blocked in this browser's settings": allow them in the browser's or the phone's settings, then turn them on in Collie.
+2. Tap **Turn off on this device**, then **Turn on on this device** again. Browsers sometimes drop a registration.
+3. Check the phone's own settings: Focus or Do Not Disturb, and notifications allowed for the browser or the Home Screen app.
+4. If Collie moved to a new address, turn notifications on again there, and add the Home Screen icon again.
+5. If the test fails with an error from a push service, ask an admin: the server has to reach the browsers' push services over HTTPS ([Notifications](../how-it-works.md#notifications)).
+
+More fixes are in [When something goes wrong](troubleshooting.md).
+
+---
+
+**Next:** [Home](home.md)

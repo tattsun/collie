@@ -1,0 +1,173 @@
+# Sessions and conversations
+
+**English** | [日本語](sessions.ja.md) · [Contents](README.md)
+
+A session is one conversation with one agent in one project. This chapter covers starting a session and choosing its settings, what the permission modes mean, talking to the agent while it works, stopping it, attachments, why the agent stops when it's idle and how it picks up again, background tasks, the cost meter, and archiving or deleting a session.
+
+## What a session is
+
+- A session belongs to one project and runs one agent: Claude Code or Codex. The agent runs with your own accounts, in your container for the project ([Where the agents run](projects.md#where-the-agents-run)).
+- In a git project, a session normally works on a branch of its own, in its own checkout (a worktree). See [Advanced settings](#advanced-settings).
+- A session lasts as long as you like. You can come back to it days later and carry on the same conversation.
+- Home, at the top of the sidebar, is a conversation that belongs to no project. It works like a session but has a chapter of its own: [Home](home.md).
+
+## The session list
+
+The sidebar's **Sessions** tab lists your sessions, the most recent first. On a phone, it is the screen Collie opens on.
+
+![The session list on a phone, with Needs you at the top](images/sidebar.webp)
+
+- **Needs you** at the top gathers your sessions that wait for you (a permission request, a question, a plan to approve) and those whose last turn ended in an error.
+- Each row shows a dot for the session's state, its title, the agent, the project, the branch, and the start of the latest reply. A clock marks a session started by a schedule.
+- Above the list, you can filter by project, and in a group, by whose sessions to show.
+- Inside a session, the label at the top right gives its state: **Starting**, **Working**, **Needs you**, **Ready** (its turn is over) or **Error**. When your plan's usage limit stopped it, the row says **Usage limit reached** ([The cost meter](#the-cost-meter)).
+
+## Start a session
+
+1. Tap **New** at the top of the sidebar, or **+ Session** on a project's page.
+2. Check the project above the message box. Tap it to choose another; the **+** next to it creates a new project.
+3. Type the task in the message box. To attach files, tap the paperclip ([Attach files](#attach-files)).
+4. If you want, open **Advanced settings** to change the agent, permission mode, model, effort or worktree. Its title line sums up the current choices.
+5. Tap the send button (the arrow). On a computer, Ctrl+Enter does the same.
+
+![The New session form with Advanced settings open](images/new-session.webp)
+
+The session's title is the first line of your first message. [Your first task, step by step](first-task.md) has an example of a good first instruction.
+
+## Advanced settings
+
+- **Members of … can view**, with the group's name (group projects only): on by default. Turned off, the session is private to you. You can change it later from the session's ⋯ menu.
+- **Agent**: **Claude Code** or **Codex**. An agent that can't run in this project is greyed out, with the reason.
+- **Permissions**: the permission mode ([Permission modes](#permission-modes)).
+- **Model** and **Effort**: they start from your defaults, set in Account → **Agent accounts** → **New sessions**. **Default** leaves the choice to the agent. **Make these my defaults** saves what you chose here. You can change the model later, but not the effort.
+- **Worktree** (git projects only): on by default. The session gets a new branch, `collie/` followed by a short id, in its own checkout. Turned off, the session works directly in the project's folder, on whatever is checked out there.
+
+Collie remembers on each device the project, agent and permission mode you used last, and whether you turned **Worktree** off.
+
+> [!NOTE]
+> **How it works:** Two agents editing the same folder at once would overwrite each other's work and mix their commits. A worktree is a second checkout of the same repository, with its own branch, so every session has its own copy of the files and its own history. Your local main branch is never moved, and the session's work reaches it only when someone merges it or opens a pull request. When the session starts, Collie fetches the remote first, so the branch starts from the latest commit. Sessions without a worktree share the project's folder, and each one's **Changes** tab shows the others' changes too.
+
+## Permission modes
+
+The permission mode decides what the agent may do without asking you. Change it any time, even while the agent works: tap the mode chip (a shield and the mode's name) in the message box. Switching to **Bypass** or **Full access** first asks you to confirm with **Allow without asking**.
+
+For Claude Code:
+
+| Chip | In the menu | What the agent does |
+|---|---|---|
+| **Auto** (default) | Auto (classifier) | Claude checks each action, goes ahead with what it judges safe, and holds back what looks risky. Where auto mode isn't available for your account or model, Claude Code asks first instead. |
+| **Ask first** | Ask before edits & commands | Asks before it edits a file or runs a command. |
+| **Accept edits** | Auto-accept edits | Edits files without asking; still asks before commands. |
+| **Plan** | Plan mode | Reads and plans, but changes nothing. When the plan is ready, you approve it (choosing whether edits are then accepted or asked about) or ask it to keep planning. |
+| **Bypass** | Bypass all permissions | Never asks. |
+
+For Codex:
+
+| Chip | In the menu | What the agent does |
+|---|---|---|
+| **Auto** (default) | Auto (workspace write, ask to escalate) | Works freely inside the session's folder; asks before going beyond it, such as writing elsewhere or using the network. |
+| **Untrusted** | Ask for untrusted commands | Asks before any command that isn't on Codex's list of safe ones. |
+| **Read only** | Read only | Only reads; asks before changing anything. |
+| **Full access** | Full access (no sandbox) | Never asks, and turns Codex's own sandbox off. |
+
+How to answer the requests is in [Approvals and "Needs you"](approvals.md).
+
+> [!NOTE]
+> **How it works:** Claude Code and Codex do the asking; Collie carries their requests to your phone and your answers back. In an isolated project, even **Bypass** or **Full access** keeps the agent inside the project's container, which is why running without approvals is easier to justify there. But what the container can reach can still be changed: the project's files, GitHub with your token, anything on the internet. In a host-run project, it reaches the server's files too.
+
+## Talk to the agent while it works
+
+- Messages you send while the agent works reach it as extra instructions ("Send a follow-up…"). It takes them into account without starting over.
+- While a request waits for your approval, a message you send denies the request and passes your text along with the denial ("Reply to decline with instructions…").
+- On a computer, Enter sends and Shift+Enter starts a new line. On a phone, Enter starts a new line: tap the send button.
+- Type `/` at the start of the box to pick from the agent's slash commands.
+- What you type but don't send is kept as a draft for that session, on that device.
+
+## Interrupt or stop the agent
+
+From gentlest to strongest:
+
+1. **Interrupt** the current turn: tap the square stop button in the message box (it shows while the agent works and the box is empty), press Esc on a computer, or use ⋯ → **Interrupt**. The agent stops what it is doing. The conversation stays; send a message to go on.
+2. ⋯ → **Stop agent process**: ends the agent's process. Your next message starts it again, with the conversation intact.
+3. ⋯ → **Kill my container** (or **Kill project container** if you manage the project; in a group project that stops every member's): stops everything running in the container at once, for an agent that has run away. Conversations resume on the next message.
+
+## Attach files
+
+- Tap the paperclip, paste, or drop files on the message box. Images and any other file (a PDF, a spreadsheet, a Word document) work. Each file can be up to 25 MB, and a message can carry up to 20.
+- The agent gets a copy outside the project, and the message tells it where. If the file belongs in the project, upload it in the **Files** tab instead ([Files and Terminal](projects.md#files-and-terminal)).
+- Everyone who can see the session can download its attachments. Files you attach but don't send are deleted after a day.
+
+## See what the agent shows you
+
+Agents can put files right in the chat: screenshots, screen recordings and HTML pages. Ask for them in plain words: "make three design options and show me screenshots", "record the sign-in flow and show me", "write it up as an HTML page and show me".
+
+- HTML pages open in a sandbox without network access. Their scripts run only after you tap **Run scripts**.
+- If a video won't play on your iPhone, ask for MP4.
+- To try a web app the agent built, use the **Preview** tab ([Reviewing and landing the work](changes.md)).
+
+## When the agent stops by itself
+
+An agent's process stops after 30 minutes without activity (the admin can change this). The session still shows **Ready**, and nothing is lost.
+
+- Your next message starts the agent again, and it picks up the conversation where it left off. This works after a restart of the server too.
+- The agent isn't stopped while it has tasks running in the background ([Background tasks](#background-tasks)).
+- The agent also stops when its container restarts (to apply new settings, after an update of Collie) or runs out of memory. The session then says why; send a message to resume.
+- Your container stops after 30 minutes with no agent, terminal or preview in use, and the servers in it stop with it. Ask the agent to start them again.
+
+> [!NOTE]
+> **How it works:** The conversation is saved on the server, not held in the running process. The process is only the worker. Stopping idle ones frees memory and CPU in your container for the agents that are busy, and costs you nothing: the next message brings the worker back with the whole conversation.
+
+## Background tasks
+
+Agents can leave work running after their turn ends: a dev server, a long build, tests, a sub-agent. A bar above the message box then says how many tasks are running in the background.
+
+- Tap the bar to list them with how long each has run. Tap a command to see the end of its output.
+- The × next to a task stops it.
+- When a task ends, the agent is told and may pick up again on its own.
+
+## The cost meter
+
+The meter next to the send button shows two things at a glance:
+
+- **Context**, with a ring: how much of the model's context window the conversation fills. Near 100%, the agent compacts it: it summarizes the older part and carries on.
+- Your plan's busiest usage window, such as **5h** or **Week**, as a percentage.
+
+Tap the meter for details: each usage window and when it resets, and the session's cost estimate at API prices. On a subscription you aren't billed that amount; with an API key or Bedrock, your provider's bill is what counts. The bottom of the sidebar shows your plan's usage too.
+
+When a turn hits your plan's usage limit, the session says when it can continue. Send a message such as "continue" after that time, and it picks up where it stopped. See [Connecting your accounts](accounts.md).
+
+## Rename a session or change its model
+
+1. Tap the session's title in its header, or ⋯ → **Settings…**.
+2. Change the **Title**, or the **Model** (**Other…** lets you type a model id). A new model applies from the next message.
+3. Tap **Save**.
+
+The same window shows the session's folder, its branch and its cost estimate.
+
+## Archive a session
+
+Archiving takes a session out of the list. It doesn't stop the agent: a working one carries on, and you still hear when it finishes or needs you.
+
+1. On a phone, swipe the session's row left. Past halfway, it is archived when you let go; stop earlier and tap **Archive**. On a computer, point at the row and press its archive button, or use ⋯ → **Archive** in the session.
+2. A message confirms it, with **Undo**.
+
+- **Show archived (n)** at the bottom of the list shows archived sessions. Sending one a message, or ⋯ → **Unarchive**, brings it back.
+- **Archive sessions…** at the bottom of the list archives several at once. Collie ticks the finished ones: the agent is idle with nothing in the background, nothing is uncommitted, and the remote's default branch has every commit of the session's branch. Branches merged by squash or rebase don't count as merged; tick those yourself.
+- An archived session's worktree still takes disk space. **Show archived (n)**, then **Remove worktrees…**, frees it and keeps the branch and conversation ([Reviewing and landing the work](changes.md)).
+
+## Delete a session
+
+1. In the session, ⋯ → **Delete session**.
+2. The window offers **Archive** instead. For a session with a worktree, it says how many files have changes that aren't committed and would be lost.
+3. If there are some, tick **I understand that these changes will be lost**.
+4. Tap **Delete**.
+
+The conversation is deleted for everyone and can't be brought back, together with the images and files in it. The branch and its commits stay, unless the default branch already has all of them; commits that weren't pushed stay only on this server.
+
+## Other people's sessions
+
+In a group project, you can read the sessions other members share, but not drive them: their agents run with their accounts. To take over the work, use **Continue as my own session**. It starts a session of yours on a new branch from theirs, with your accounts; changes they haven't committed don't come along. For your own session in a group project, ⋯ → **Make private** hides it from the others. More in [Working as a team](teams.md).
+
+---
+
+**Next:** [Approvals and "Needs you"](approvals.md)

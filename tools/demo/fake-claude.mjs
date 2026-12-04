@@ -213,7 +213,7 @@ async function runTool(step) {
     }
     input = r.updatedInput || input
   }
-  if (step.tool === 'mcp__collie__show_media') return result(id, await showMedia(input))
+  if (step.tool.startsWith('mcp__collie__')) return result(id, await collieTool(step.tool.slice('mcp__collie__'.length), input))
   if (step.background) return result(id, background(id, input))
   await sleep(step.ms ?? 700)
   if (step.apply) step.apply(cwd)
@@ -254,9 +254,10 @@ function result(id, content, isError = false) {
   })
 }
 
-// show_media goes through Collie's real tool (the MCP server named in
-// --mcp-config), so the gallery in the chat is the real one.
-async function showMedia(input) {
+// Collie's tools go through the real ones (the MCP server named in
+// --mcp-config), so show_media's gallery in the chat is the real one, and a
+// Home conversation reads and starts real sessions.
+async function collieTool(name, input) {
   const cfg = JSON.parse(arg('--mcp-config') || '{}').mcpServers?.collie
   if (!cfg) return 'Collie tools are not available'
   const p = spawn(cfg.command, cfg.args || [], { stdio: ['pipe', 'pipe', 'inherit'] })
@@ -277,7 +278,7 @@ async function showMedia(input) {
     })
   await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake-claude', version: '0' } })
   p.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n')
-  const r = await call('tools/call', { name: 'show_media', arguments: input })
+  const r = await call('tools/call', { name, arguments: input })
   p.stdin.end()
   p.kill()
   return (r.result?.content || []).map((c) => c.text).join('\n') || JSON.stringify(r.error || r.result)

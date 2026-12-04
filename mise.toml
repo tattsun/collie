@@ -75,6 +75,13 @@ run = [
   "cd web && node scripts/aws-config-check.mjs",
 ]
 
+[tasks.site]
+description = "Build the docs site (README, user manual, topic docs) into _site/, as the Pages workflow publishes it"
+run = [
+  "cd web && npm ci --no-audit --no-fund",
+  "node tools/site/build.mjs _site",
+]
+
 [tasks.firewall-check]
 description = "Load deploy/setup-host.sh's firewall into a real kernel in a throwaway container and check what it lets through, also against the previous ruleset (needs Podman and the internet)"
 run = "tools/firewall-check/run.sh"
@@ -95,6 +102,17 @@ dir = "{{config_root}}/tools/demo"
 run = [
   "npm ci --no-audit --no-fund",
   "node shoot.mjs",
+]
+
+[tasks.manual-shots]
+description = "Re-shoot the user manual's phone screenshots in docs/manual/images, in English and Japanese, the same way as the README's (`mise run manual-shots sidebar,home` for some only)"
+depends = ["web"]
+dir = "{{config_root}}/tools/demo"
+tools = { "conda:ffmpeg" = "8.1.2", "conda:font-ttf-noto-cjk" = "2.004" }
+usage = 'arg "[shots]" help="only these screenshots, comma-separated (default: all)" default=""'
+run = [
+  "npm ci --no-audit --no-fund",
+  'DEMO_FONTS="$(mise where conda:font-ttf-noto-cjk@2.004)/fonts" node shoot.mjs --only=manual ${usage_shots:+--shots=$usage_shots}',
 ]
 
 [tasks.video]

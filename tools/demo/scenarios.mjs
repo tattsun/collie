@@ -5,11 +5,16 @@
 // input / output / apply may be functions of the session's cwd. `ask`
 // makes the tool wait for the user's approval in Collie; `error` marks the
 // output as a failed call; `background` runs a Bash command for real, left
-// running as a background task (as with run_in_background).
+// running as a background task (as with run_in_background). A tool named
+// mcp__collie__* is Collie's real tool (show_media, Home's start_session…).
+//
+// Asked in Japanese, it answers in Japanese: the texts are translated with
+// scenarios.ja.mjs (the user manual's Japanese screenshots).
 import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { searchEdits } from './repos.mjs'
+import { japanese } from './scenarios.ja.mjs'
 
 const catN = (s) =>
   s
@@ -189,15 +194,87 @@ const pagination = [
   { say: 'Fixed: every page now shows its 10 posts.' },
 ]
 
+// ---- the user manual's extras ----
+
+// recipe-box: the search box, committed when asked (Changes lists the commit).
+const commitCmd = 'git add -A && git commit -m "Add a search box to the recipe list"'
+const commit = [
+  bash(commitCmd, 'Commit the changes', { output: (cwd) => run(cwd, commitCmd), ms: 400 }),
+  { say: 'Committed to this session’s branch. The **Changes** tab shows the commit and the diff.' },
+]
+
+// Home: what needs the user, then a session started for them, both with
+// Collie's real tools (list_sessions reads the demo's sessions as they are).
+const home = [
+  { tool: 'mcp__collie__list_sessions', input: {} },
+  {
+    say: [
+      'Two sessions in **recipe-box** are waiting for you:',
+      '',
+      '- **Add a search box** asks to run `npm test`. Approve it in the session and it carries on.',
+      '- **Dark mode** has two questions: how to switch it on, and which colors to use.',
+      '',
+      '**Make Stripe webhooks idempotent** (shop-api) is still running its tests, and **Fix empty pages after page 1** (blog) is done.',
+    ].join('\n'),
+  },
+  {
+    tool: 'mcp__collie__start_session',
+    input: {
+      project: 'blog',
+      title: 'Add an RSS feed',
+      prompt: 'Add an RSS feed at /rss.xml with the 20 latest posts (title, link, date and summary), and link it from the <head> of every page. Build the site to check it.',
+      mode: 'acceptEdits',
+      watch: false,
+    },
+  },
+  { say: 'I started **Add an RSS feed** in blog. It works on a branch of its own, and if it needs an approval, the request comes to you.' },
+]
+
+// blog: the RSS feed Home asked for (still building when shot).
+const rss = [
+  { say: 'I’ll generate the feed with `@astrojs/rss`, from the same posts the list pages load.' },
+  write(
+    'src/pages/rss.xml.ts',
+    `import rss from '@astrojs/rss'
+
+export async function GET(context) {
+  const posts = Object.values(import.meta.glob('../content/*.md', { eager: true }))
+    .sort((a, b) => +new Date(b.frontmatter.date) - +new Date(a.frontmatter.date))
+    .slice(0, 20)
+  return rss({
+    title: 'Blog',
+    site: context.site,
+    items: posts.map((p) => ({ title: p.frontmatter.title, link: p.url, pubDate: new Date(p.frontmatter.date), description: p.frontmatter.summary })),
+  })
+}
+`,
+  ),
+  bash('npm run build', 'Build the site', { output: 'Complete!', ms: 3_600_000 }),
+]
+
 const fallback = [{ say: '(demo) Sure.' }]
+
+const japaneseText = /[\u3040-\u30ff\u3400-\u9fff]/
 
 export function pickScenario(prompt) {
   const steps =
     (/\bNAS\b/.test(prompt) && nas) ||
-    (/search/i.test(prompt) && search) ||
-    (/dark/i.test(prompt) && darkMode) ||
+    (/needs me|対応が必要/.test(prompt) && home) ||
+    (/\bcommit|コミット/i.test(prompt) && commit) ||
+    (/\bRSS\b/.test(prompt) && rss) ||
+    (/search|検索/i.test(prompt) && search) ||
+    (/dark|ダーク/i.test(prompt) && darkMode) ||
     (/webhook/i.test(prompt) && webhook) ||
-    (/page/i.test(prompt) && pagination) ||
+    (/page|ページ/i.test(prompt) && pagination) ||
     fallback
-  return { steps }
+  return { steps: japaneseText.test(prompt) ? translate(steps, japanese(devPort)) : steps }
+}
+
+// The steps with every text the dictionary has put in Japanese (functions,
+// which make inputs and outputs from the files, are left as they are).
+function translate(x, dict) {
+  if (typeof x === 'string') return dict[x] ?? x
+  if (Array.isArray(x)) return x.map((v) => translate(v, dict))
+  if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, translate(v, dict)]))
+  return x
 }

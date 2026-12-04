@@ -1,0 +1,148 @@
+# Making the agents yours
+
+**English** | [日本語](customize.ja.md) · [Contents](README.md)
+
+Every agent starts with settings gathered from several places: your defaults for new sessions, your skills and MCP servers, Claude Code plugins, environment variables, and the repository's own files. This chapter shows where each one is set, who sets it, and which one wins when they disagree.
+
+## Where an agent's settings come from
+
+| What | Where | Set by | Reaches |
+|---|---|---|---|
+| Model, effort and instructions for new sessions | **Account** → **Agent accounts** → **New sessions** | You | Sessions you start, also through Home |
+| Skills and MCP servers | **Admin** → **Global skills & MCP**, then **Account** → **My skills & MCP** | Admins, then you | Agents in isolated projects |
+| Claude Code plugins | Five levels, from **Admin** → **Global plugins** to the repository | Admins, group owners, you, project owners, the repository | Claude Code in isolated projects |
+| Environment variables | **Admin** → **Global environment**, **Account** → **Agent accounts** → **My environment**, Project → **Settings** → **Project secrets** | Admins, you, project owners | Agents and terminals |
+| Repository files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`) | The repository | Whoever commits them | Everyone working in the repository |
+
+> [!NOTE]
+> **How it works:** an agent in an isolated project runs in a container that sees nothing of the server's own Claude or Codex setup. Each time an agent starts, Collie puts together its settings from the layers above: the global ones first, then yours, then the project's and the repository's. So a change reaches agents that start after it, not the ones already running.
+
+## Set your defaults for new sessions
+
+1. Open **Account** at the bottom of the sidebar, then **Agent accounts**.
+
+   ![Account → Agent accounts](images/agent-accounts.webp)
+
+2. Scroll to **New sessions**.
+3. Under **Claude Code** and **Codex**, choose a **Model** and an **Effort**. **Default** leaves the choice to the agent. Each choice is saved at once.
+
+You can also save the model and effort you picked in the new session form: under **Advanced settings**, tap **Make these my defaults**.
+
+- **New session** starts with these, and your Home agent uses them unless it picks its own.
+- A schedule whose model or effort is **Your default** uses them as they are at each run.
+- The effort can't be changed once a session runs. The model can ([Sessions and conversations](sessions.md)).
+
+## Give instructions to all your sessions
+
+Write down how you like to work once, instead of in every message.
+
+1. In **Account** → **Agent accounts** → **New sessions**, write in **Instructions for all sessions**, for example "Write pull request titles in English and descriptions in Japanese."
+2. Press **Save**.
+
+- The instructions are added to the agent's system prompt, for Claude Code and Codex alike, in all of your projects (host-run ones too) and in Home. Your messages and the repository's files are left as they are.
+- Only you see them, and they go only to the sessions you start. A shared session in a group project gets the instructions of the member who started it.
+- They apply to sessions started afterwards. A session already under way may keep the earlier ones.
+
+Use these for your own preferences. What everyone working on a project should know belongs in the repository's `CLAUDE.md` or `AGENTS.md` ([below](#use-the-repositorys-own-files)).
+
+## Add a skill or an MCP server
+
+A **skill** is a short guide, in a file named `SKILL.md`, on how to do one kind of task: your team's release steps, how to write a changelog entry. The agent reads it when a task calls for it. An **MCP server** gives the agent tools it can call, such as a browser. Playwright's MCP server is on from the start, which is how agents take screenshots.
+
+To add a skill:
+
+1. Open **Account** → (your name) **— account** → **My skills & MCP**.
+2. Next to **Skills**, tap **+ Claude** (or **+ Codex**).
+3. Type a name (lowercase letters, digits and `-`).
+4. Collie opens a `SKILL.md` with a template. Fill in its `description` (what the skill is for and when to use it) and the instructions below it.
+5. Press **Save**. Collie asks for your passkey again.
+
+To add an MCP server for Claude Code:
+
+1. In **My skills & MCP**, under **Settings**, open **Claude MCP servers**.
+2. Add your server under `mcpServers`, in the same JSON format Claude Code uses.
+3. Press **Save**.
+
+For Codex, MCP servers go in **Codex config (MCP…)**. The other files there are **Claude instructions**, **Codex instructions**, **Claude settings** (Claude Code's settings: permissions, hooks…) and **gitconfig**. **Other files** → **+ File** adds anything else, such as a sub-agent in `claude/agents/`.
+
+- Your files are merged over the global ones, which admins edit in **Admin** → **Global skills & MCP**: your skills win when names clash, MCP servers and settings are merged, and instructions are added after the global ones.
+- They apply the next time an agent starts.
+- They reach agents in isolated projects only. A host-run project uses the server user's own setup, which Collie leaves alone.
+- An MCP server on the internet must be reachable: in a project on **Allowlist only**, add its host to the list ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
+
+> [!NOTE]
+> **How it works:** these files reach every agent you start, and **Claude settings** can hold hooks that run commands. Someone using a device you left signed in could leave something there that keeps working with your accounts. That is why saving them asks for your passkey again ([more](troubleshooting.md#collie-asks-for-your-passkey-again)).
+
+## Turn on Claude Code plugins
+
+A plugin is a package of skills, commands, sub-agents, hooks or MCP servers for Claude Code, taken from a marketplace. Anthropic's plugin directory is always available.
+
+Plugins can be turned on at five levels. A later level wins, and **Turn off** keeps a plugin that a broader level turned on out of that scope:
+
+1. **Global**: admins, in **Admin** → **Global plugins**
+2. **Group**: the group's owners, on the group's page. Applies to the group's projects
+3. **Personal**: you, in **Account** → **My plugins**
+4. **Project**: the project's owners, in Project → **Settings** → **Plugins**
+5. **Repository**: `enabledPlugins` in the repository's `.claude/settings.json`
+
+To add one for all of your projects:
+
+1. Open **Account** → (your name) **— account** → **My plugins**.
+2. Search the directory, or type `name@marketplace`, and press **Add**.
+3. Leave it on **Install** (or choose **Turn off** to keep out one that a broader level turned on).
+4. Press **Save**. Collie asks for your passkey again.
+
+To use another marketplace, open **Other marketplaces**, enter its name and its source (`owner/repo` on GitHub, or a URL), and press **Add**.
+
+Project → **Settings** → **Plugins** → **What your agents get here** lists the plugins your agents get in that project, with the level that decided each one.
+
+- Collie installs them into your container right before Claude Code starts. The first session after a change takes a little longer, and the session shows progress and failures.
+- Plugins are for Claude Code in isolated projects. Codex and host-run projects don't get them.
+- In a project on **Allowlist only**, the plugins' sources must be on the list. Most come from GitHub (`github.com`, `*.githubusercontent.com`).
+- Plugins you install yourself in a terminal stay, even if a level turns them off.
+
+> [!WARNING]
+> A plugin runs with the accounts and tokens of whoever's agent it is in. Plugins turned on for a group, a group project or in the repository run in every member's container. Add only plugins from sources you trust.
+
+## Set environment variables
+
+Environment variables give agents and terminals tokens and settings, such as a `GH_TOKEN`.
+
+1. Open **Account** → **Agent accounts** and scroll to **My environment**.
+2. Write one `KEY=VALUE` per line.
+3. Press **Save**. Collie asks for your passkey again.
+
+They apply to agents and shells started afterwards, in all of your projects. When the same name is set in several places, the later one wins:
+
+1. **Global environment** (admins)
+2. **My environment** (you)
+3. **Project secrets** (the project's owners, [Project settings](project-settings.md#keep-tokens-in-project-secrets))
+4. The Claude account you chose for the project
+
+For GitHub, a [GitHub connection](accounts.md) is usually better than a `GH_TOKEN`: Collie renews its token by itself. If an agent prints one of your values into the conversation, Collie masks it before keeping or showing it, except short or plain-looking values. In a host-run project, agents don't read the server user's `~/.bashrc`: put variables here.
+
+## Use the repository's own files
+
+The repository can carry settings that everyone working in it gets, on top of the global and personal ones:
+
+- `CLAUDE.md`: instructions for Claude Code about this project (how to build and test it, conventions).
+- `AGENTS.md`: the same for Codex.
+- `.claude/`: Claude Code's project settings, skills, commands, sub-agents and hooks. `enabledPlugins` in `.claude/settings.json` turns plugins on.
+- `.mcp.json`: MCP servers for this project.
+
+Ask an agent to write or update them ("add what you learned about running the tests to CLAUDE.md"), then commit them like any other change. In a group project they reach every member's agents once they are in the branch a session starts from.
+
+> [!WARNING]
+> Hooks in `.claude/` run commands in every member's container, with that member's accounts. Review changes to `.claude/` as carefully as code.
+
+## Claude's auto memory
+
+Claude Code keeps notes for itself as it works: what it learned about the project and how you like to work. In Collie this auto memory is shared by your own sessions in a project. In a group project it is yours alone: other members' agents don't read it. Put what everyone in the group should know in the repository's `CLAUDE.md`.
+
+Codex's settings, conversations and memories are kept per project too. Only the Codex login is shared by all of your projects.
+
+Earlier versions of Collie shared a group project's auto memory among all its members. If such notes are left, the group's owners find them in Project → **Settings** → **Old shared auto memory**. Move what still helps everyone into `CLAUDE.md` (**Copy all** and paste it into a session), then **Delete** them.
+
+---
+
+**Next:** [Project settings](project-settings.md)

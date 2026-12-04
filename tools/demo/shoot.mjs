@@ -8,7 +8,19 @@
 //
 // --only=video films the launch video instead (mise run video): an MP4,
 // a WebM, a GIF and stills in tools/demo/out/, or in --out=DIR.
-import { execSync } from 'node:child_process'
+//
+// --only=manual shoots the user manual's phone screenshots instead, into
+// docs/manual/images/: each as <name>.webp (English UI) and <name>.ja.webp
+// (Japanese UI, with the demo's conversations in Japanese too). Like the
+// video it is only made when asked for. It needs ffmpeg with libwebp
+// (FFMPEG=path, else the one on PATH) and the font Noto Sans CJK JP
+// (installed, or in the folder DEMO_FONTS). `mise run manual-shots` brings
+// both from conda.
+//
+// --shots=sidebar,home re-shoots only those (in both languages; with mise,
+// `mise run manual-shots sidebar,home`). To add a screenshot, add it to
+// manualShots below.
+import { execFileSync, execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -18,10 +30,11 @@ import { buildCollie, repoRoot, stage, work } from './stage.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const outDir = path.join(repoRoot, 'docs/images')
+const manualDir = path.join(repoRoot, 'docs/manual/images')
 const arg = (k) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || '').slice(k.length + 3)
 const only = arg('only').split(',').filter(Boolean)
-// The video is only made when asked for.
-const want = (k) => (only.length === 0 && k !== 'video') || only.includes(k)
+// The video and the manual's screenshots are only made when asked for.
+const want = (k) => (only.length === 0 && k !== 'video' && k !== 'manual') || only.includes(k)
 const videoOut = path.resolve(arg('out') || path.join(here, 'out'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -47,8 +60,8 @@ const browser = await chromium.launch()
 fs.mkdirSync(outDir, { recursive: true })
 
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
-async function newContext(opts, scheme) {
-  const ctx = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC', colorScheme: scheme, deviceScaleFactor: 2, ...opts })
+async function newContext(opts, scheme, b = browser) {
+  const ctx = await b.newContext({ locale: 'en-US', timezoneId: 'UTC', colorScheme: scheme, deviceScaleFactor: 2, ...opts })
   // The demo runs without passkeys; hide the banner nagging about it.
   await ctx.addInitScript(() => {
     addEventListener('DOMContentLoaded', () => {
@@ -226,10 +239,12 @@ async function film(scheme) {
 // ---- the launch video: the same task, then the preview, the diff and
 // what the sandbox does when the agent reaches for the LAN ----
 
-// Shows the projects as isolated, as they are on a server with Podman:
-// the demo runs them on the host, as it has no containers.
+// Shows the projects as isolated, as they are on a server with Podman, with
+// Claude in their containers: the demo runs them on the host, as it has no
+// containers.
 function isolated(m) {
   for (const p of [...(m.projects || []), m.project]) if (p && !p.home) p.runtime = 'container'
+  if (m.agents?.container) m.agents.container.claude = true
   return m
 }
 
@@ -251,21 +266,23 @@ function zoom2x() {
 
 // The phone's system font is SF Pro; here the UI's font stack would end
 // on a CJK font (centered "…" and all). Inter is the nearest stand-in.
-function systemFont(font) {
+// then: the fonts for what Inter lacks (Japanese, in the manual's).
+function systemFont({ font, then = 'sans-serif' }) {
   addEventListener('DOMContentLoaded', () => {
     const s = document.createElement('style')
     s.textContent = `@font-face { font-family: DemoInter; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 100 900 }
-      :root { --font: DemoInter, sans-serif !important }
-      body, button, input, textarea, select { font-family: DemoInter, sans-serif }`
+      :root { --font: DemoInter, ${then} !important }
+      body, button, input, textarea, select { font-family: DemoInter, ${then} }`
     document.head.append(s)
   })
 }
+const inter = () => fs.readFileSync(path.join(here, 'fonts/inter-latin.woff2')).toString('base64')
 
 async function video(out) {
   const demo = await stage(browser, { bin, speed: 1.5 })
   const ctx = await newContext({ ...phone2x, bypassCSP: true }, 'dark')
   await ctx.addInitScript(zoom2x)
-  await ctx.addInitScript(systemFont, fs.readFileSync(path.join(here, 'fonts/inter-latin.woff2')).toString('base64'))
+  await ctx.addInitScript(systemFont, { font: inter() })
   await ctx.addInitScript(tapDot)
   await ctx.route(
     (u) => u.pathname === '/api/state',
@@ -440,10 +457,358 @@ async function endCard(page) {
   )
 }
 
+// ---- the user manual's screenshots: a phone, light, in English and Japanese ----
+
+const ffmpeg = process.env.FFMPEG || 'ffmpeg'
+
+// Writes a screenshot as WebP, at the best quality that stays under 100 KB
+// (the manual is embedded in the binary).
+function webp(png, file) {
+  for (const q of [82, 75, 68, 60, 52]) {
+    execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'png_pipe', '-i', '-', '-c:v', 'libwebp', '-quality', String(q), '-compression_level', '6', file], {
+      input: png,
+    })
+    if (fs.statSync(file).size <= 100 * 1024) return
+  }
+  console.warn(`${path.basename(file)} is over 100 KB`)
+}
+
+// The browser's environment with a Japanese font, Noto Sans CJK JP (a
+// phone would have Hiragino Sans; without one, Japanese comes out in a
+// Chinese font): the system's, or one in the folder DEMO_FONTS.
+function japaneseFont() {
+  const env = { ...process.env }
+  if (process.env.DEMO_FONTS) {
+    const conf = path.join(here, '.bin/fonts.conf')
+    fs.mkdirSync(path.dirname(conf), { recursive: true })
+    fs.writeFileSync(
+      conf,
+      `<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<fontconfig>\n` +
+        `  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>\n  <dir>${path.resolve(process.env.DEMO_FONTS)}</dir>\n` +
+        `  <cachedir>${path.join(here, '.bin/fontcache')}</cachedir>\n</fontconfig>\n`,
+    )
+    env.FONTCONFIG_FILE = conf
+  }
+  let found = ''
+  try {
+    found = execFileSync('fc-list', ['Noto Sans CJK JP', 'family'], { env, encoding: 'utf8' })
+  } catch {}
+  if (!found.trim())
+    throw new Error(
+      'the Japanese screenshots need the font Noto Sans CJK JP: install it (fonts-noto-cjk), or ' +
+        'mise install conda:font-ttf-noto-cjk@2.004 and DEMO_FONTS="$(mise where conda:font-ttf-noto-cjk@2.004)/fonts"',
+    )
+  return env
+}
+
+// The demo as it is on a server with Podman: projects in isolated
+// containers (the demo has none and runs them on the host), in the server
+// user's home, and recipe-box let out only to an allowlist.
+const serverPaths = (text) => text.replaceAll(work + '/projects', '/home/collie/projects').replaceAll(work + '/data', '/home/collie/.collie')
+function serverLike(o) {
+  if (!o || typeof o !== 'object') return o
+  for (const p of [...(Array.isArray(o.projects) ? o.projects : []), o.project]) {
+    if (!p || typeof p !== 'object' || p.home) continue
+    p.runtime = 'container'
+    if (p.name === 'recipe-box') Object.assign(p, { network: 'allowlist', netAllow: ['github.com', '*.github.com', '*.githubusercontent.com', 'registry.npmjs.org'] })
+  }
+  if (o.sandbox && typeof o.sandbox === 'object') Object.assign(o.sandbox, { available: true, ready: true, limits: true })
+  if (o.agents?.container) o.agents.container.claude = true
+  return o
+}
+// What recipe-box's agents connected to lately, as its proxy would have it.
+const recentConnections = (now) => [
+  { host: 'fonts.googleapis.com', port: 443, blocked: 'list', count: 3, last: now - 2 * 60_000 },
+  { host: 'registry.npmjs.org', port: 443, count: 38, last: now - 4 * 60_000 },
+  { host: 'github.com', port: 443, count: 5, last: now - 9 * 60_000 },
+  { host: '192.168.1.20', port: 80, blocked: 'address', count: 1, last: now - 26 * 60_000 },
+]
+
+async function manualContext(b, demo, lang) {
+  const ja = lang === 'ja'
+  // The UI's language comes from the browser's (until one is picked under
+  // Account → Language), as on a phone set to Japanese.
+  const ctx = await newContext({ ...phone, bypassCSP: true, locale: ja ? 'ja-JP' : 'en-US', timezoneId: ja ? 'Asia/Tokyo' : 'UTC' }, 'light', b)
+  await ctx.addInitScript(systemFont, { font: inter(), then: "'Noto Sans CJK JP', sans-serif" })
+  // Notifications are allowed in the browser, not turned on in Collie yet.
+  await ctx.grantPermissions(['notifications'], { origin: demo.base })
+  // The Getting started checklist, put away (its × button).
+  const { me } = await demo.api('GET', '/api/state')
+  await ctx.addInitScript((key) => localStorage.setItem(key, 'hidden'), 'collie.start.' + me.id)
+  await ctx.route(
+    (u) => u.pathname.startsWith('/api/'),
+    async (route) => {
+      const req = route.request()
+      if (req.method() === 'GET' && /^\/api\/projects\/[^/]+\/network$/.test(new URL(req.url()).pathname)) return route.fulfill({ json: { recent: recentConnections(Date.now()) } })
+      const res = await route.fetch()
+      if (!(res.headers()['content-type'] || '').includes('json')) return route.fulfill({ response: res })
+      await route.fulfill({ response: res, json: serverLike(JSON.parse(serverPaths(await res.text()))) })
+    },
+  )
+  await ctx.routeWebSocket(/\/api\/ws$/, (ws) => {
+    const server = ws.connectToServer()
+    ws.onMessage((m) => server.send(m))
+    server.onMessage((m) => {
+      let o = null
+      try {
+        o = typeof m === 'string' && JSON.parse(serverPaths(m))
+      } catch {}
+      ws.send(o ? JSON.stringify(serverLike(o)) : m)
+    })
+  })
+  return ctx
+}
+
+// What the demo's user types into the forms, and the UI labels the script
+// looks for, in each language.
+const manualText = {
+  en: {
+    newSession: 'Add a print button to each recipe card that prints only that recipe',
+    schedule: 'Check the dependencies for updates. If any can be updated safely, update them, run the tests and open a pull request.',
+    scheduleName: 'Weekly dependency check',
+    notifications: 'Notifications',
+    weekly: 'Weekly',
+  },
+  ja: {
+    newSession: 'レシピのカードごとに印刷ボタンを付けて、そのレシピだけを印刷できるようにしてください',
+    schedule: '依存パッケージの更新を確かめてください。安全に更新できるものがあれば更新し、テストを実行してプルリクエストを作ってください。',
+    scheduleName: '依存パッケージの週次チェック',
+    notifications: '通知',
+    weekly: '毎週',
+  },
+}
+
+// Scrolls el's scrolling box so that el starts margin pixels below its top
+// (less than the gap between cards, which would show the card above's edge).
+async function scrollToTop(loc, margin = 14) {
+  await loc.evaluate((el, m) => {
+    el.scrollIntoView({ block: 'start' })
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY)) return p.scrollBy(0, -m)
+    }
+    scrollBy(0, -m)
+  }, margin)
+}
+
+// The manual's screenshots, in the order they are shot. Those marked after
+// are shot once the search session's approval is answered and its work
+// committed. ready() opens the screen and gets it ready; the shot is the
+// phone's screen, cut off below clip (a locator) when there is one, and
+// height makes the screen taller for a section that wouldn't fit.
+const manualShots = [
+  {
+    name: 'sidebar',
+    async ready({ page, show }) {
+      await show('#/')
+      await page.locator('.srow').nth(3).waitFor()
+    },
+  },
+  {
+    name: 'approval',
+    async ready({ page, show, demo }) {
+      await show(`#/s/${demo.search.id}`)
+      await page.locator('.ask-actions').waitFor()
+    },
+  },
+  {
+    name: 'session-chat',
+    async ready({ page, show, demo }) {
+      await show(`#/s/${demo.sessions.webhook.id}`)
+      await page.locator('.timeline').waitFor()
+    },
+  },
+  {
+    name: 'home',
+    async ready({ page, show, demo }) {
+      const home = (await demo.api('GET', '/api/state')).projects.find((p) => p.home)
+      const [title, prompt] = demo.ask.home
+      const h = await demo.api('POST', '/api/sessions', { projectId: home.id, agent: 'claude', title, prompt })
+      await waitStatus(demo, h.id, (s) => s === 'idle')
+      await show(`#/s/${h.id}`)
+      await page.locator('.timeline').waitFor()
+    },
+  },
+  {
+    name: 'new-project',
+    clip: (page) => page.locator('.plist'),
+    async ready({ page, show }) {
+      await show('#/projects?new=1')
+      const form = page.locator('form.card')
+      await form.locator('[role=radio]').nth(1).click()
+      await form.locator('input.mono').fill('https://github.com/example/recipe-box.git')
+      await form.locator('input.mono').blur()
+    },
+  },
+  {
+    name: 'new-session',
+    clip: (page) => page.locator('.new-adv'),
+    async ready({ page, show, demo, text }) {
+      await show(`#/new?project=${demo.projects.recipe.id}`)
+      const box = page.locator('.composer-box textarea')
+      await box.fill(text.newSession)
+      await box.blur()
+      await page.locator('.new-adv summary').click()
+    },
+  },
+  {
+    name: 'schedule',
+    async ready({ page, show, demo, text }) {
+      await show('#/schedules/new')
+      const form = page.locator('form')
+      await form.locator('textarea').first().fill(text.schedule)
+      await form.locator('select').first().selectOption(demo.projects.shop.id)
+      await form.locator('button', { hasText: text.weekly }).click()
+      await form.locator('input:not([type])').first().fill(text.scheduleName)
+      await form.locator('input:not([type])').first().blur()
+    },
+  },
+  {
+    name: 'project-settings',
+    height: 1400,
+    clip: (page) => page.locator('.card', { has: page.locator('.net-h') }),
+    async ready({ page, show, demo }) {
+      await show(`#/p/${demo.projects.recipe.id}/settings`)
+      await page.locator('.net-h + * .list-row').first().waitFor()
+      await scrollToTop(this.clip(page))
+    },
+  },
+  {
+    name: 'agent-accounts',
+    async ready({ page, show }) {
+      await show('#/account/agents')
+      await page.locator('.card').nth(2).waitFor()
+    },
+  },
+  {
+    name: 'notifications',
+    clip: (page, text) => page.locator('section.card', { has: page.locator('h3', { hasText: text.notifications }) }).first(),
+    async ready({ page, show, text }) {
+      await show('#/account')
+      await scrollToTop(this.clip(page, text))
+    },
+  },
+  {
+    name: 'changes',
+    after: true,
+    async ready({ page, show, demo }) {
+      await show(`#/s/${demo.search.id}/changes`)
+      await page.locator('.commit').first().waitFor()
+      await page.locator('.cfile .row-btn', { hasText: 'src/app.js' }).click()
+    },
+  },
+  {
+    name: 'preview',
+    after: true,
+    clip: (page) => page.locator('.ports-hint'),
+    async ready({ page, show, demo }) {
+      await show(`#/s/${demo.search.id}/ports`)
+      await page.locator('.port-row').first().waitFor({ timeout: 15_000 })
+    },
+  },
+]
+
+async function manual() {
+  try {
+    if (!execFileSync(ffmpeg, ['-hide_banner', '-encoders'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).includes('libwebp')) throw new Error()
+  } catch {
+    throw new Error(`the manual's screenshots need ffmpeg with libwebp (FFMPEG=path): mise x conda:ffmpeg@8.1.2 -- node shoot.mjs --only=manual`)
+  }
+  const names = arg('shots').split(',').filter(Boolean)
+  for (const n of names) if (!manualShots.some((s) => s.name === n)) throw new Error(`no manual screenshot named ${n}`)
+  const shots = manualShots.filter((s) => !names.length || names.includes(s.name))
+  const env = japaneseFont()
+  fs.mkdirSync(manualDir, { recursive: true })
+  for (const lang of ['en', 'ja']) {
+    // A browser of its own for each language, with the Japanese font: its
+    // own controls (a time field) follow the browser's language, not the
+    // page's. Not the headless shell, whose notifications are always
+    // blocked (Account → Notifications says so).
+    const ja = lang === 'ja'
+    const b = await chromium.launch({ channel: 'chromium', args: [`--lang=${ja ? 'ja' : 'en-US'}`], env: { ...env, LANG: ja ? 'ja_JP.UTF-8' : 'en_US.UTF-8' } })
+    try {
+      await manualIn(b, lang, shots)
+    } finally {
+      await b.close()
+    }
+  }
+}
+
+async function manualIn(b, lang, shots) {
+  const demo = await stage(b, { bin, lang })
+  try {
+    // Two Claude accounts (made-up tokens: the fake claude never uses them).
+    await demo.api('POST', '/api/me/claude/token', { token: 'sk-ant-oat01-demo', name: lang === 'ja' ? '個人' : 'Personal' })
+    await demo.api('POST', '/api/me/claude/accounts', {
+      name: lang === 'ja' ? '仕事用 API キー' : 'Work API key',
+      kind: 'apikey',
+      values: { ANTHROPIC_API_KEY: 'sk-ant-api03-demo' },
+      clear: [],
+    })
+    // A schedule, for the sidebar's next run.
+    const text = manualText[lang]
+    await demo.api('POST', '/api/schedules', {
+      projectId: demo.projects.shop.id,
+      title: text.scheduleName,
+      prompt: text.schedule,
+      agent: 'claude',
+      mode: 'acceptEdits',
+      worktree: true,
+      cron: '0 9 * * 1',
+      tz: lang === 'ja' ? 'Asia/Tokyo' : 'UTC',
+    })
+    demo.search = await demo.startSearch()
+    await waitStatus(demo, demo.search.id, (s) => s === 'waiting')
+    await waitStatus(demo, demo.sessions.dark.id, (s) => s === 'waiting')
+    await sleep(500)
+
+    const ctx = await manualContext(b, demo, lang)
+    const page = await ctx.newPage()
+    // Each screen is loaded afresh, as when opened from a link.
+    const show = async (hash) => {
+      await page.goto('about:blank')
+      await page.goto(demo.base + '/' + hash)
+      await page.waitForLoadState('networkidle')
+      await page.evaluate(async () => {
+        await document.fonts.ready
+      })
+    }
+    let answered = false
+    for (const s of shots) {
+      if (s.after && !answered) {
+        // Allow its npm test, then have it commit what it made.
+        await show(`#/s/${demo.search.id}`)
+        await page.locator('.ask-actions .btn.primary').click()
+        await waitStatus(demo, demo.search.id, (st) => st === 'idle')
+        await demo.api('POST', `/api/sessions/${demo.search.id}/messages`, { text: demo.ask.commit })
+        for (let i = 0; !(await demo.api('GET', `/api/sessions/${demo.search.id}/changes`)).commits?.length; i++) {
+          if (i > 300) throw new Error('the search session did not commit')
+          await sleep(100)
+        }
+        await waitStatus(demo, demo.search.id, (st) => st === 'idle')
+        answered = true
+      }
+      await page.setViewportSize({ width: phone.viewport.width, height: s.height || phone.viewport.height })
+      await s.ready({ page, show, demo, text })
+      await sleep(900)
+      const view = page.viewportSize()
+      let clip = { x: 0, y: 0, ...view }
+      if (s.clip) {
+        const box = await s.clip(page, text).boundingBox()
+        clip.height = Math.min(view.height, Math.ceil(box.y + box.height + 12))
+      }
+      webp(await page.screenshot({ clip }), path.join(manualDir, `${s.name}${lang === 'ja' ? '.ja' : ''}.webp`))
+    }
+    await ctx.close()
+  } finally {
+    demo.stop()
+  }
+}
+
 try {
   if (want('desktop') || want('mobile')) await stills()
   if (want('gif')) await film('dark')
   if (want('video')) await video(videoOut)
+  if (want('manual')) await manual()
 } finally {
   await browser.close()
 }
@@ -452,4 +817,7 @@ if (want('desktop') || want('mobile') || want('gif')) {
 }
 if (want('video')) {
   for (const f of fs.readdirSync(videoOut).sort()) console.log(`${(fs.statSync(path.join(videoOut, f)).size / 1024).toFixed(0).padStart(6)} KB  ${path.join(videoOut, f)}`)
+}
+if (want('manual')) {
+  for (const f of fs.readdirSync(manualDir).sort()) console.log(`${(fs.statSync(path.join(manualDir, f)).size / 1024).toFixed(0).padStart(6)} KB  docs/manual/images/${f}`)
 }

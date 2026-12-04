@@ -31,6 +31,7 @@ import (
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/cfaccess"
 	"github.com/tattsun/collie/internal/github"
+	"github.com/tattsun/collie/internal/help"
 	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
@@ -94,6 +95,8 @@ type Options struct {
 	Intercept func(w http.ResponseWriter, r *http.Request) bool
 	// PreviewElsewhere previews sessions another server runs (nil: none).
 	PreviewElsewhere PreviewElsewhere
+	// Help is the docs the Help screen shows (nil: none).
+	Help *help.Library
 }
 
 type Server struct {
@@ -1073,6 +1076,11 @@ func (s *Server) routes() {
 	s.previewRoutes()
 	s.opsRoutes()
 	s.auditRoutes()
+	if s.opt.Help != nil {
+		h := s.opt.Help.Handler()
+		mx.Handle("GET /api/help", h)
+		mx.Handle("GET /api/help/{file...}", h)
+	}
 	s.addedRoutes()
 	mx.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { httpError(w, 404, "not found") })
 	mx.HandleFunc("/", s.static)

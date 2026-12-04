@@ -378,6 +378,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	allowed := mediaTools
 	if proj.Home {
 		writeHomeInstructions(proj.Path)
+		r.m.writeHomeHelp(proj.Path)
 		allowed = append(slices.Clone(homeReadTools), mediaTools...)
 	}
 	if proj.Home || !isolated || !r.m.sb.ToolsMissing(proj.ID, sess.Owner) {

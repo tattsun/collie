@@ -157,8 +157,29 @@ func TestScheduleCreateAndEdit(t *testing.T) {
 	}
 }
 
+// liveAccess is an Access a test changes while the manager's background
+// work (a run's session starting its agent, say) reads it.
+type liveAccess struct{ cur atomic.Pointer[fakeAccess] }
+
+func newLiveAccess(a fakeAccess) *liveAccess {
+	l := &liveAccess{}
+	l.set(a)
+	return l
+}
+func (l *liveAccess) set(a fakeAccess)                    { l.cur.Store(&a) }
+func (l *liveAccess) Role(g, u string) string             { return l.cur.Load().Role(g, u) }
+func (l *liveAccess) GroupName(g string) string           { return l.cur.Load().GroupName(g) }
+func (l *liveAccess) IsAdmin(u string) bool               { return l.cur.Load().IsAdmin(u) }
+func (l *liveAccess) UserName(u string) string            { return l.cur.Load().UserName(u) }
+func (l *liveAccess) GroupsOf(u string) map[string]string { return l.cur.Load().GroupsOf(u) }
+
 func TestScheduleAccess(t *testing.T) {
 	m, clk := newScheduleTestManager(t, "2026-11-27 08:00")
+	// Changed below while the runs' sessions start in the background.
+	acc := newLiveAccess(m.acc.(fakeAccess))
+	m.SetAccess(acc)
+	var aliceDisabled atomic.Bool
+	m.UserActive = func(uid string) bool { return uid != "alice" || !aliceDisabled.Load() }
 	bob := Actor{ID: "bob", Name: "bob"}
 	mine := newSchedule(t, m, alice, "pa", "0 9 * * *")
 	team := newSchedule(t, m, alice, "pt", "0 18 * * 5")
@@ -206,7 +227,7 @@ func TestScheduleAccess(t *testing.T) {
 	}
 
 	// A run whose owner lost access to the project fails instead of running.
-	m.acc = fakeAccess{"team": {"bob": "owner"}}
+	acc.set(fakeAccess{"team": {"bob": "owner"}})
 	clk.set(clockAt(t, "2026-11-27 18:00"))
 	m.runDue(clk.now())
 	waitRuns(t, m, mine.ID)
@@ -215,7 +236,7 @@ func TestScheduleAccess(t *testing.T) {
 		t.Errorf("run without access: %+v", sc.Runs)
 	}
 	// ...and so does a disabled user's (skipped).
-	m.UserActive = func(uid string) bool { return uid != "alice" }
+	aliceDisabled.Store(true)
 	clk.set(clockAt(t, "2026-11-28 09:00"))
 	m.runDue(clk.now())
 	if sc, _ := m.st.Schedule(mine.ID); len(sc.Runs) == 0 || sc.Runs[0].Status != model.RunSkipped {

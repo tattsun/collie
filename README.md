@@ -47,6 +47,7 @@ Open the URL it prints, which includes a sign-in token. If Podman isn't installe
 
 ## Learn more
 
+- **[User manual](docs/manual/README.md)**: Collie step by step, from signing in to working as a team, and why it works the way it does. Also on [the docs site](https://tattsun.github.io/collie/docs/manual/), and in Collie under **Help**
 - **[Setup](docs/setup.md)**: a guide for each way of reaching Collie (Tailscale, your own domain, a reverse proxy, AWS EC2, a Mac), then updating, moving and uninstalling
 - **[Behind Cloudflare Tunnel and Access](docs/cloudflare.md)**: publish Collie without opening any ports, with Cloudflare Access in front (an organization's server, say)
 - **[Connect GitHub](docs/github.md)**: let agents work in GitHub repositories as each person's own account

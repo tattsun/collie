@@ -75,6 +75,13 @@ run = [
   "cd web && node scripts/aws-config-check.mjs",
 ]
 
+[tasks.site]
+description = "Build the docs site (README, user manual, topic docs) into _site/, as the Pages workflow publishes it"
+run = [
+  "cd web && npm ci --no-audit --no-fund",
+  "node tools/site/build.mjs _site",
+]
+
 [tasks.firewall-check]
 description = "Load deploy/setup-host.sh's firewall into a real kernel in a throwaway container and check what it lets through, also against the previous ruleset (needs Podman and the internet)"
 run = "tools/firewall-check/run.sh"

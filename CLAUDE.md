@@ -4,3 +4,10 @@
 - Details live in `docs/<topic>.md` + `docs/<topic>.ja.md`. Change both languages together.
 - Write only what the code, `collie --help`, `mise tasks` or the UI can't tell you: steps to run, gotchas, and guarantees (security, sharing, billing). No flag tables, file layouts or implementation details.
 - A change to user-visible behavior updates the matching doc in the same commit.
+
+# User manual
+
+- `docs/manual/<chapter>.md` + `.ja.md`: for people new to Collie, read in order. Tasks as numbered steps with the UI's own labels in bold, and the why behind them in plain words (`> [!NOTE]` "How it works" / 「しくみ」). Link to the topic docs for exact behavior and edge cases instead of repeating them.
+- `docs/manual/README.md` (+ `.ja.md`) is the contents: Help in Collie and the docs site take the chapters' order from it, and every chapter must be listed there.
+- The same pages are shown in Collie under Help, published on GitHub Pages (`mise run site`, `.github/workflows/pages.yml`), and handed to the Home agent as its `collie-help` skill. So: relative links only, images only from `docs/manual/images/` (`mise run manual-shots` re-shoots them), no raw HTML.
+- A change to what users see or do updates the manual chapter that walks through it, as well as the topic doc.

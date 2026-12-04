@@ -1,0 +1,279 @@
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf8;
+  --text: #1f1d1a;
+  --dim: #5d5850;
+  --border: #e4e0d9;
+  --elev: #f1eee9;
+  --accent: #b4531f;
+  --note: #3a6fb0;
+  --tip: #2f7d43;
+  --warn: #9a6400;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171614;
+    --text: #ebe7e0;
+    --dim: #a59f95;
+    --border: #34312c;
+    --elev: #211f1c;
+    --accent: #f68a4f;
+    --note: #7cb3eb;
+    --tip: #81ce70;
+    --warn: #f9bb51;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.75 system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+a {
+  color: var(--accent);
+}
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 10px 20px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border);
+}
+.top .brand {
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--text);
+  text-decoration: none;
+}
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 14.5px;
+}
+.top nav a {
+  color: var(--dim);
+  text-decoration: none;
+}
+.top nav a:hover {
+  color: var(--text);
+}
+.top nav .lang {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 10px;
+}
+.wrap {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 8px 20px 64px;
+}
+.wrap.with-toc {
+  max-width: 1120px;
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 40px;
+}
+.toc {
+  position: sticky;
+  top: 64px;
+  align-self: start;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding-top: 24px;
+  font-size: 14px;
+}
+.toc summary {
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: 6px;
+}
+.toc ol {
+  margin: 0;
+  padding-left: 1.6em;
+}
+.toc li {
+  margin: 3px 0;
+  line-height: 1.45;
+}
+.toc a {
+  color: var(--dim);
+  text-decoration: none;
+}
+.toc li.on a {
+  color: var(--text);
+  font-weight: 600;
+}
+@media (max-width: 860px) {
+  .wrap.with-toc {
+    display: block;
+  }
+  .toc {
+    position: static;
+    max-height: none;
+    padding: 12px 14px;
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .toc details:not([open]) summary {
+    margin-bottom: 0;
+  }
+}
+.doc {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doc h1 {
+  font-size: 2em;
+  line-height: 1.25;
+  margin: 0.8em 0 0.5em;
+}
+.doc h2 {
+  font-size: 1.4em;
+  line-height: 1.3;
+  margin: 2em 0 0.6em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+.doc h3 {
+  font-size: 1.15em;
+  margin: 1.6em 0 0.5em;
+}
+.doc :is(h1, h2, h3, h4) {
+  scroll-margin-top: 70px;
+}
+.doc p:empty {
+  display: none;
+}
+.doc img {
+  max-width: 100%;
+  height: auto;
+}
+.doc p > img:only-child {
+  display: block;
+  max-width: min(100%, 380px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.doc code {
+  font: 0.88em var(--mono);
+  background: var(--elev);
+  padding: 0.12em 0.36em;
+  border-radius: 5px;
+}
+.doc pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  font: 13.5px/1.55 var(--mono);
+}
+.doc pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+}
+.doc .code {
+  margin: 1em 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.doc .code-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 6px 2px 12px;
+  font-size: 12px;
+  color: var(--dim);
+  background: var(--elev);
+  border-bottom: 1px solid var(--border);
+}
+.doc .copy {
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 3px 8px;
+  border-radius: 5px;
+}
+.doc .copy:hover {
+  color: var(--text);
+}
+.doc table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+.doc th,
+.doc td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.doc th {
+  background: var(--elev);
+}
+.doc blockquote {
+  margin: 1em 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--border);
+  color: var(--dim);
+}
+.doc .callout {
+  margin: 1.1em 0;
+  padding: 10px 16px;
+  border-left: 4px solid var(--note);
+  border-radius: 0 10px 10px 0;
+  background: color-mix(in srgb, var(--note) 8%, transparent);
+}
+.doc .callout > :last-child {
+  margin-bottom: 0;
+}
+.doc .callout-title {
+  margin: 0 0 0.2em;
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--note);
+}
+.doc .callout-tip {
+  border-color: var(--tip);
+  background: color-mix(in srgb, var(--tip) 8%, transparent);
+}
+.doc .callout-tip .callout-title {
+  color: var(--tip);
+}
+.doc .callout-important {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.doc .callout-important .callout-title {
+  color: var(--accent);
+}
+.doc :is(.callout-warning, .callout-caution) {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+.doc :is(.callout-warning, .callout-caution) .callout-title {
+  color: var(--warn);
+}
+.doc hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 2em 0 1em;
+}

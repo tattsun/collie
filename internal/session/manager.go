@@ -81,6 +81,9 @@ type Manager struct {
 	// shutdown: Collie is stopping, so agents that end leave their
 	// sessions as they were (see interruptedByRestart).
 	shutdown atomic.Bool
+	// remote, when set, has projects and sessions that live elsewhere
+	// (SetRemote).
+	remote Remote
 	// bg is the work going on in the background (see Close).
 	bg background
 
@@ -1154,6 +1157,10 @@ func (m *Manager) Patch(a Actor, sid string, req PatchSessionReq) (model.Session
 // Seen marks the session read for the user (only them: the others who
 // see it keep their own read state).
 func (m *Manager) Seen(a Actor, sid string) {
+	if m.remoteID(sid) {
+		m.remote.Seen(a, sid)
+		return
+	}
 	if s, err := m.visibleSession(a.ID, sid); err != nil || !s.UnreadFor(a.ID) {
 		return
 	}
@@ -1347,6 +1354,11 @@ func (m *Manager) sessionChanges(a Actor, s model.Session, p model.Project, o gi
 // Subscribe registers the client for a session's live events and queues a
 // snapshot first, atomically, so no event is lost or duplicated.
 func (m *Manager) Subscribe(c *Client, sid string) error {
+	if m.remoteID(sid) {
+		if ok, err := m.remote.Subscribe(c, sid); ok || err != nil {
+			return err
+		}
+	}
 	if err := m.subscribe(c, sid); err != nil {
 		return err
 	}
@@ -1378,6 +1390,9 @@ func (m *Manager) subscribe(c *Client, sid string) error {
 }
 
 func (m *Manager) Unsubscribe(c *Client, sid string) {
+	if m.remoteID(sid) {
+		m.remote.Unsubscribe(c, sid)
+	}
 	c.mu.Lock()
 	delete(c.subs, sid)
 	c.mu.Unlock()

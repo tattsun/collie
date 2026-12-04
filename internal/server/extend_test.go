@@ -1,9 +1,12 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/tattsun/collie/internal/auth"
@@ -83,5 +86,57 @@ func TestPatternPath(t *testing.T) {
 		if got := patternPath(p); got != want {
 			t.Errorf("patternPath(%q) = %q, want %q", p, got, want)
 		}
+	}
+}
+
+// Intercept sees signed-in API requests first; ServeAs serves a request as
+// the user its caller vouches for.
+func TestInterceptAndServeAs(t *testing.T) {
+	var seen []string
+	s := newTestServer(t, Options{
+		Intercept: func(w http.ResponseWriter, r *http.Request) bool {
+			seen = append(seen, r.URL.Path+" by "+Current(r).Name)
+			if r.URL.Path == "/api/elsewhere/x" {
+				fmt.Fprint(w, "intercepted")
+				return true
+			}
+			return false
+		},
+		Routes: []Route{{Pattern: "GET /api/added/who", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, "%s admin=%v cookie=%q origin=%q", Current(r).Name, Current(r).Admin, r.Header.Get("Cookie"), r.Header.Get("Origin"))
+		})}},
+	})
+	token := header("Authorization", "Bearer the-setup-token")
+	if w := s.do("GET", "/api/elsewhere/x", "", token); w.Code != 200 || w.Body.String() != "intercepted" {
+		t.Fatalf("intercepted: %d %q", w.Code, w.Body.String())
+	}
+	if w := s.do("GET", "/api/added/who", "", token); w.Code != 200 || !strings.HasPrefix(w.Body.String(), "admin ") {
+		t.Fatalf("passed on: %d %q", w.Code, w.Body.String())
+	}
+	// Not signed in, or from another site: never seen.
+	if w := s.do("GET", "/api/elsewhere/x", ""); w.Code != 401 {
+		t.Fatalf("not signed in: %d", w.Code)
+	}
+	if w := s.do("GET", "/api/elsewhere/x", "", token, header("Origin", "https://elsewhere.example")); w.Code != 403 {
+		t.Fatalf("other site: %d", w.Code)
+	}
+	if want := "/api/elsewhere/x by admin,/api/added/who by admin"; strings.Join(seen, ",") != want {
+		t.Fatalf("intercept saw %q, want %q", strings.Join(seen, ","), want)
+	}
+
+	// ServeAs: no cookie, no same-origin check; the user as given.
+	r := httptest.NewRequest("GET", "/api/added/who", nil)
+	r.Header.Set("Origin", "https://main.example")
+	r.Header.Set("Cookie", "collie_sess=x")
+	w := httptest.NewRecorder()
+	s.ServeAs(w, r, auth.User{ID: "u-remote", Name: "remote"})
+	if w.Code != 200 || w.Body.String() != `remote admin=false cookie="" origin=""` {
+		t.Fatalf("ServeAs: %d %q", w.Code, w.Body.String())
+	}
+	if !s.signInCheck(r.WithContext(context.WithValue(context.WithValue(r.Context(), userKey, auth.User{ID: "u-remote"}), vouchedKey, true)))() {
+		t.Fatal("a vouched-for connection was signed out")
+	}
+	if s.signInCheck(r.WithContext(context.WithValue(r.Context(), userKey, auth.User{ID: "u-remote"})))() {
+		t.Fatal("a connection without sign-in passed the check")
 	}
 }

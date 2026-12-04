@@ -570,6 +570,10 @@ func (m *Manager) ResolveThread(a Actor, sid, tid string, resolved bool) (*model
 
 // CommentsSeen notes that a caught up with the session's comments.
 func (m *Manager) CommentsSeen(a Actor, sid string) {
+	if m.remoteID(sid) {
+		m.remote.CommentsSeen(a, sid)
+		return
+	}
 	s, err := m.visibleSession(a.ID, sid)
 	if err != nil {
 		return

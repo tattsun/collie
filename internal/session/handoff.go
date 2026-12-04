@@ -98,6 +98,9 @@ func (m *Manager) ContinueSession(a Actor, sid string, req ContinueReq) (model.S
 		Title: title, Prompt: prompt + "\n\n---\n" + note, Files: []string{f.ID}, Worktree: true,
 		from: orig.ID, FromRev: from,
 	}
+	if orig.Worktree && orig.OwnRepo {
+		cr.fromOwner = orig.Owner // its branch is in their own repository
+	}
 	cr.Model, cr.Effort = m.ResolveModelEffort(a.ID, agentName, req.Model, req.Effort)
 	s, err := m.createSession(a, cr, "")
 	if err != nil && s.ID == "" {

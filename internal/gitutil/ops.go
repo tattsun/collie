@@ -32,6 +32,16 @@ type Ops interface {
 	// from (a revision of repo) names, nothing fetched. It returns that
 	// commit.
 	BranchWorktree(repo, path, branch, from string) (base string, err error)
+	// OwnWorktree checks out a new branch in path for a session, in own,
+	// the member's own repository for the project repository shared (see
+	// ownrepo.go), made first if need be. It returns the base.
+	OwnWorktree(shared, own, path, branch string, o OwnOpts) (base string, err error)
+	// EnsureOwnRepo makes the member's own repository own, if it isn't
+	// there yet.
+	EnsureOwnRepo(shared, own string) error
+	// FetchBranch puts branch of another member's own repository, src, at
+	// ref (a FromRef) in own.
+	FetchBranch(own, src, branch, ref string) error
 	RemoveWorktree(repo, path string) error
 	// RetireWorktree removes a worktree as Collie's clean-ups do: see
 	// RetireOpts (it keeps uncommitted work if asked to, and deletes a
@@ -243,6 +253,7 @@ func (Local) BranchWorktree(repo, path, branch, from string) (string, error) {
 	return base, AddWorktree(repo, path, branch, base)
 }
 
+func (Local) EnsureOwnRepo(shared, own string) error { return EnsureOwnRepo(shared, own) }
 func (Local) RemoveWorktree(repo, path string) error { return RemoveWorktree(repo, path) }
 func (Local) RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
 	return RetireWorktree(repo, path, o)

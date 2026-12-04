@@ -40,9 +40,19 @@ func TestHelperCredsOnlyToFetch(t *testing.T) {
 	_, _ = h.NewWorktree("/r", "/w", "b", Author{})
 	_ = h.RemoveWorktree("/r", "/w")
 	_, _ = h.Diff("/r", DiffOpts{})
-	want := map[string]bool{"check-worktrees": false, "new-worktree": true, "remove-worktree": false, "diff": false}
+	_ = h.EnsureOwnRepo("/r", "/o")
+	_ = h.FetchBranch("/o", "/a", "b", FromRef("0123456789abcdef"))
+	want := map[string]bool{"check-worktrees": false, "new-worktree": true, "remove-worktree": false, "diff": false, "own-repo": false, "fetch-branch": false}
 	if !maps.Equal(got, want) {
 		t.Fatalf("creds per operation = %v, want %v", got, want)
+	}
+	// A worktree in a member's own repository fetches only for its base.
+	clear(got)
+	_, _ = h.OwnWorktree("/r", "/o", "/w", "b", OwnOpts{})
+	fresh := got["own-worktree"]
+	_, _ = h.OwnWorktree("/r", "/o", "/w", "b", OwnOpts{From: FromRef("0123456789abcdef")})
+	if !fresh || got["own-worktree"] {
+		t.Errorf("creds for a fresh base %v, for another member's branch %v", fresh, got["own-worktree"])
 	}
 }
 

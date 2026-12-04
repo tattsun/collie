@@ -91,7 +91,7 @@ const maxStates = 500
 // reads, besides the fetch: guarded as Diff is.
 func WorktreeStates(repo string, env []string, o StatesOpts) (States, error) {
 	res := States{Worktrees: []WorktreeState{}}
-	if !IsRepo(repo) {
+	if !IsRepo(repo) && !isBare(repo) { // a member's own repository is bare
 		return res, ErrNoRepo
 	}
 	if len(o.Worktrees) > maxStates {

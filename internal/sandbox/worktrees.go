@@ -1,6 +1,8 @@
 package sandbox
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Each member's containers for a project see only that member's own
@@ -34,6 +37,50 @@ func (m *Manager) MemberWorktrees(projectID, userID string) string {
 	return filepath.Join(m.WorktreeRoot(projectID), MembersDir, userID)
 }
 
+// OwnRepoName, in a member's folder of worktrees, is their own repository
+// for the project, which their sessions' worktrees are made from
+// (gitutil/ownrepo.go).
+const OwnRepoName = ".repo"
+
+// OwnRepo is where a member's own repository for the project is in their
+// containers (each mounts its owner's folder of worktrees at the
+// project's worktree root).
+func (m *Manager) OwnRepo(projectID string) string {
+	return filepath.Join(m.WorktreeRoot(projectID), OwnRepoName)
+}
+
+// OwnRepoOnServer is where the user's own repository for the project is
+// on the server.
+func (m *Manager) OwnRepoOnServer(projectID, userID string) string {
+	return filepath.Join(m.MemberWorktrees(projectID, userID), OwnRepoName)
+}
+
+// HasOwnWorktrees reports whether the user's container for the project
+// has only their own worktrees mounted (rather than the project's whole
+// worktree root, as containers from before did).
+func (m *Manager) HasOwnWorktrees(projectID, userID string) bool {
+	if !m.available {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := m.podman(ctx, "container", "inspect", "--format", "{{json .Mounts}}", Name(projectID, userID))
+	if err != nil {
+		return false
+	}
+	var ms []struct{ Source, Destination string }
+	if json.Unmarshal([]byte(strings.TrimSpace(out)), &ms) != nil {
+		return false
+	}
+	src, dst := m.MemberWorktrees(projectID, userID), m.WorktreeRoot(projectID)
+	for _, x := range ms {
+		if filepath.Clean(x.Source) == src && filepath.Clean(x.Destination) == dst {
+			return true
+		}
+	}
+	return false
+}
+
 // worktreeName is the name of a worktree path directly in the project's
 // worktree root (the only ones Collie makes), or "".
 func (m *Manager) worktreeName(projectID, path string) string {
@@ -41,7 +88,7 @@ func (m *Manager) worktreeName(projectID, path string) string {
 		return ""
 	}
 	rel, err := filepath.Rel(m.WorktreeRoot(projectID), filepath.Clean(path))
-	if err != nil || !simpleName(rel) || rel == MembersDir {
+	if err != nil || !simpleName(rel) || rel == MembersDir || rel == OwnRepoName {
 		return ""
 	}
 	return rel

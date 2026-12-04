@@ -21,7 +21,10 @@ type CheckSpec struct {
 	Image   string // the image's tag (see WaitImage)
 	// Rev is the branch to check out; "" checks out what the repository's
 	// HEAD names.
-	Rev     string
+	Rev string
+	// OwnRepo, if set, is the member's own repository on the server that
+	// Rev is in (gitutil/ownrepo.go), rather than the project's.
+	OwnRepo string
 	Command string
 	Timeout time.Duration
 	// Log gets what the command prints (stdout and stderr together).
@@ -75,7 +78,7 @@ var (
 func (m *Manager) RunCheck(ctx context.Context, cs CheckSpec) (CheckResult, error) {
 	p := cs.Project
 	gitDir := filepath.Join(p.Path, ".git")
-	if fi, err := os.Stat(gitDir); err != nil || !fi.IsDir() {
+	if fi, err := os.Lstat(gitDir); err != nil || !fi.IsDir() { // not a link a member put there
 		return CheckResult{}, errNoGitDir
 	}
 	if strings.HasPrefix(cs.Rev, "-") || strings.ContainsAny(cs.Rev, " \t\n\\~^:?*[") {
@@ -102,6 +105,14 @@ func (m *Manager) RunCheck(ctx context.Context, cs CheckSpec) (CheckResult, erro
 	if p.Allowlisted() {
 		network = NetNone
 	}
+	mounts := []Mount{{Src: gitDir, Dst: checkRepo}}
+	if cs.OwnRepo != "" {
+		// It borrows the project repository's objects, by their path.
+		if fi, err := os.Lstat(cs.OwnRepo); err != nil || !fi.IsDir() {
+			return CheckResult{}, errors.New("your own repository for the project is missing")
+		}
+		mounts = []Mount{{Src: cs.OwnRepo, Dst: checkRepo}, {Src: gitDir, Dst: gitDir}}
+	}
 	name := filepath.Base(p.Path)
 	if name == "." || name == "/" || name == "agent" {
 		name = "project"
@@ -110,7 +121,7 @@ func (m *Manager) RunCheck(ctx context.Context, cs CheckSpec) (CheckResult, erro
 		Image:   cs.Image,
 		Cmd:     []string{"/bin/sh", "-c", checkScript},
 		Env:     []string{"CI=true", "COLLIE_CHECK_NAME=" + name, "COLLIE_CHECK_REV=" + cs.Rev, "COLLIE_CHECK_CMD=" + cs.Command},
-		Mounts:  []Mount{{Src: gitDir, Dst: checkRepo}},
+		Mounts:  mounts,
 		Network: network,
 		Devices: devices,
 		// As the server's user, like the agents (and the repository's owner).

@@ -1,11 +1,14 @@
 package session
 
 import (
+	"context"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
@@ -107,4 +110,122 @@ func gitOutIn(t *testing.T, dir string, args ...string) string {
 		t.Fatalf("git %v: %v", args, err)
 	}
 	return string(out)
+}
+
+// Own repositories in real containers: alice's session's commits are only
+// in hers, bob reads its Changes in a container of its own, and continues
+// it from her branch, copied into his own repository:
+// COLLIE_INTEGRATION=1 go test ./internal/session -run IntegrationOwnRepo
+func TestIntegrationOwnRepo(t *testing.T) {
+	if os.Getenv("COLLIE_INTEGRATION") == "" {
+		t.Skip("set COLLIE_INTEGRATION=1 (needs podman and the agent image)")
+	}
+	m, _ := newTestManager(t)
+	sb := sandbox.New(sandbox.Config{Podman: "podman", DataDir: m.st.Dir()})
+	if !sb.Available() || !sb.Status().Ready {
+		t.Skip("podman or the agent image is not available")
+	}
+	m.sb = sb
+	m.toolLn = map[string]net.Listener{}
+	repo := filepath.Join(t.TempDir(), "project")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "add", "a.txt")
+	gitIn(t, repo, "commit", "-q", "-m", "a")
+	p := model.Project{ID: "000000000000eeee", Name: "app", Path: repo, OwnerGroup: "team", Runtime: "container", Git: true}
+	m.st.PutProject(p)
+
+	// Each member's container, as far as git goes: the project's folder,
+	// and their folder of worktrees where their containers have it.
+	layout := func(uid string) []sandbox.Mount {
+		dir := sb.MemberWorktrees(p.ID, uid)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return []sandbox.Mount{{Src: repo, Dst: repo, Write: true}, {Src: dir, Dst: sb.WorktreeRoot(p.ID), Write: true}}
+	}
+	m.gitHelper = func(p model.Project, uid string) gitutil.Ops {
+		mounts := layout(uid)
+		return gitutil.Helper{Run: func(timeout time.Duration, _ bool, req []byte) ([]byte, error) {
+			return m.runOnceGit(p, mounts, timeout, req)
+		}}
+	}
+	m.ownWorktrees = func(model.Project, string) bool { return true }
+	shell := func(uid, dir, script string) string {
+		t.Helper()
+		r, err := sb.RunOnce(context.Background(), sandbox.RunSpec{
+			Cmd: []string{"/bin/sh", "-c", script}, User: sandbox.ServerUser(), Dir: dir, Mounts: layout(uid), Name: "collie-it-",
+			Env: []string{"HOME=/tmp", "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@e", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@e"},
+		})
+		if err != nil || r.Exit != 0 {
+			t.Fatalf("%s in %s's container: %v %s %s", script, uid, err, r.Stdout, r.Stderr)
+		}
+		return strings.TrimSpace(r.Stdout)
+	}
+
+	alice, bob := Actor{ID: "alice", Name: "alice"}, Actor{ID: "bob", Name: "bob"}
+	s, err := m.CreateSession(alice, CreateSessionReq{ProjectID: p.ID, Agent: "claude", Worktree: true, Shared: ptr(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.OwnRepo {
+		t.Fatalf("session = %+v", s)
+	}
+	tip := shell("alice", s.Cwd, "echo two > b.txt && git add b.txt && git commit -qm b && git rev-parse HEAD")
+	if exec.Command("git", "-C", repo, "cat-file", "-e", tip).Run() == nil {
+		t.Error("alice's commit is in the project's repository")
+	}
+	if out := gitOutIn(t, repo, "for-each-ref", "refs/heads/collie/"); out != "" {
+		t.Errorf("the project's repository has session branches: %s", out)
+	}
+	if out := shell("bob", "/", "git -C "+repo+" cat-file -e "+tip+" 2>&1 || echo missing"); out != "missing" {
+		t.Errorf("bob's container has alice's commit: %q", out)
+	}
+
+	ch, err := m.Changes(bob, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ch.Files) != 1 || ch.Files[0].Path != "b.txt" {
+		t.Errorf("bob's view of alice's changes: %+v", ch.Files)
+	}
+
+	// What ContinueSession has createSession do (without the agent that
+	// its first message would start).
+	sid := "00000000000000b1"
+	wt := filepath.Join(sb.WorktreeRoot(p.ID), sid)
+	base, own, err := m.newWorktree(p, bob, sid, wt, "collie/"+sid[:8], CreateSessionReq{FromRev: s.Branch, fromOwner: "alice"})
+	if err != nil || !own || base != tip {
+		t.Fatalf("bob's worktree: base %s (want %s), own %v, %v", base, tip, own, err)
+	}
+	if got := shell("bob", wt, "git rev-parse HEAD && cat b.txt"); got != tip+"\ntwo" {
+		t.Errorf("bob's worktree: %q", got)
+	}
+	if out := shell("bob", "/", "git -C "+sb.OwnRepo(p.ID)+" for-each-ref --format='%(refname)' refs/collie/"); out != "" {
+		t.Errorf("left in bob's repository: %q", out)
+	}
+	if exec.Command("git", "-C", repo, "cat-file", "-e", tip).Run() == nil {
+		t.Error("alice's commit reached the project's repository")
+	}
+	// alice's clean check, on her branch in her own repository.
+	image, err := sb.WaitImage("", 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	res, err := sb.RunCheck(context.Background(), sandbox.CheckSpec{Project: p, Image: image, Rev: s.Branch, OwnRepo: sb.OwnRepoOnServer(p.ID, "alice"),
+		Command: "cat b.txt", Timeout: 2 * time.Minute, Log: &log})
+	if err != nil || res.Exit != 0 || res.Commit != tip || strings.TrimSpace(log.String()) != "two" {
+		t.Errorf("the check: %+v %v %q", res, err, log.String())
+	}
+
+	out, _ := exec.Command("podman", "ps", "-a", "--filter", "name=collie-git-", "--filter", "name=collie-it-", "--format", "{{.Names}}").Output()
+	if strings.TrimSpace(string(out)) != "" {
+		t.Errorf("left behind: %s", out)
+	}
 }

@@ -152,6 +152,12 @@ type Manager struct {
 	// viewHelper, if set, stands in for git in a container of its own on
 	// another member's worktree (tests; see sessionGit).
 	viewHelper func(p model.Project, s model.Session) gitutil.Ops
+	// fetchHelper, if set, stands in for git in a container of its own
+	// that copies owner's branch into uid's own repository (tests).
+	fetchHelper func(p model.Project, owner, uid string) gitutil.Ops
+	// ownWorktrees, if set, says whether uid's container for the project
+	// has only their worktrees (tests; see useOwnRepo).
+	ownWorktrees func(p model.Project, uid string) bool
 	// lockedOld: the worktrees, by project, that have Collie's lock for
 	// sure (lockOldWorktrees). Under pruneMu.
 	lockedOld map[string]map[string]bool
@@ -727,6 +733,9 @@ type CreateSessionReq struct {
 	// for callers in Go: ContinueSession sets it to the session it
 	// continues.
 	FromRev string `json:"-"`
+	// fromOwner, with FromRev a branch, is the member whose own
+	// repository it is in (see ownrepo.go).
+	fromOwner string
 	// Created, if set, is called once the session exists, before its first
 	// message goes out: Home's start_session watches it from its first
 	// turn on.
@@ -799,17 +808,12 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 			return model.Session{}, err
 		}
 		branch := "collie/" + sid[:8]
-		var base string
-		if req.FromRev != "" {
-			base, err = m.git(p, a.ID, true).BranchWorktree(p.Path, wt, branch, req.FromRev)
-		} else {
-			base, err = m.git(p, a.ID, true).NewWorktree(p.Path, wt, branch, m.initialAuthor(a, p))
-		}
+		base, own, err := m.newWorktree(p, a, sid, wt, branch, req)
 		if err != nil {
 			return model.Session{}, err
 		}
 		m.linkWorktree(p, a.ID, wt)
-		s.Cwd, s.Worktree, s.Branch, s.Base = wt, true, branch, base
+		s.Cwd, s.Worktree, s.Branch, s.Base, s.OwnRepo = wt, true, branch, base, own
 	} else if p.Isolated() {
 		// Read rather than asked of git in the container, which the agent
 		// starts in afterwards, in the background.
@@ -1204,7 +1208,7 @@ func (m *Manager) deleteSessionLocked(sid string, removeWorktree bool) error {
 		case s.WorktreeRemoved && m.worktreeFolderGone(s):
 			// The branch stays; what kept its commits for making the
 			// worktree again goes.
-			_, _ = m.git(p, s.Owner, false).RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{DropRef: gitutil.KeepRef(s.ID)})
+			_, _ = m.git(p, s.Owner, false).RetireWorktree(m.sessionRepo(p, s), s.Cwd, gitutil.RetireOpts{DropRef: gitutil.KeepRef(s.ID)})
 		}
 	}
 	m.mu.Lock()

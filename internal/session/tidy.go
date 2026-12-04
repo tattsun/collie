@@ -181,10 +181,7 @@ func (m *Manager) checkWorktrees(p model.Project, uid string, ss []model.Session
 	for _, s := range ss {
 		o.Worktrees = append(o.Worktrees, gitutil.WorktreeRef{Path: s.Cwd, Branch: s.Branch, Base: s.Base})
 	}
-	res, err := m.git(p, uid, false).WorktreeStates(p.Path, o)
-	if err == nil && len(res.Worktrees) != len(ss) {
-		err = errors.New("git reported on a different number of worktrees")
-	}
+	res, err := m.worktreeStates(m.git(p, uid, false), p, ss, o)
 	if err != nil {
 		pc.Error = err.Error()
 		return pc, nil

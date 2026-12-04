@@ -1,6 +1,7 @@
 package update
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -551,5 +552,30 @@ func TestUpdateWhenQuietByHand(t *testing.T) {
 	}
 	if err := u.ApplyWhen("tomorrow"); err == nil {
 		t.Fatal("accepted an unknown time")
+	}
+}
+
+// GitHub answers 404 for a repository without releases and for one it
+// won't show: the message tells them apart.
+func TestNoReleaseSaysWhy(t *testing.T) {
+	for _, tc := range []struct {
+		repoVisible bool
+		want        string
+	}{
+		{true, "no release found"},
+		{false, "can't see the repository o/r"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/repos/o/r" && tc.repoVisible {
+				_, _ = w.Write([]byte(`{"full_name":"o/r"}`))
+				return
+			}
+			http.NotFound(w, r)
+		}))
+		_, err := newGitHub(srv.URL, "o/r", nil).latest(context.Background())
+		srv.Close()
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("repository visible %v: %v, want %q", tc.repoVisible, err, tc.want)
+		}
 	}
 }

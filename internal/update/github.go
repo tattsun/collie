@@ -69,7 +69,7 @@ func (g github) latest(ctx context.Context) (release, error) {
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
-		return release{}, errors.New("no release found")
+		return release{}, g.notFound(ctx)
 	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
 		return release{}, errors.New("GitHub refused the request (rate limit)")
 	case resp.StatusCode != http.StatusOK:
@@ -103,6 +103,20 @@ func (g github) latest(ctx context.Context) (release, error) {
 		return release{}, fmt.Errorf("the latest release %s is a pre-release; servers update only to releases", rel.Tag)
 	}
 	return rel, nil
+}
+
+// notFound says why there is no latest release: GitHub answers 404 both
+// when the repository has none and when it can't be seen (it doesn't
+// exist, or it is private and the request can't read it).
+func (g github) notFound(ctx context.Context) error {
+	resp, err := g.request(ctx, g.api+"/repos/"+g.repo, "application/vnd.github+json")
+	if err == nil {
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			return fmt.Errorf("can't see the repository %s: it doesn't exist, or this server's access doesn't include it", g.repo)
+		}
+	}
+	return errors.New("no release found")
 }
 
 // fetch writes an asset to w, refusing anything larger than max bytes.

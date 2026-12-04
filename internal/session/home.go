@@ -833,7 +833,7 @@ func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq
 		// Before its first message: Home hears of a first turn that ends
 		// at once (an agent that can't start) too, and the user isn't
 		// notified of it besides (see homeTells).
-		req.created = func(s model.Session) { watchErr = m.watch(watchBy, s.ID) }
+		req.Created = func(s model.Session) { watchErr = m.watch(watchBy, s.ID) }
 	}
 	s, err := m.createSession(a, req, "home")
 	if err != nil {

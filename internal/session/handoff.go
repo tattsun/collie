@@ -96,7 +96,7 @@ func (m *Manager) ContinueSession(a Actor, sid string, req ContinueReq) (model.S
 	cr := CreateSessionReq{
 		ProjectID: p.ID, Shared: req.Shared, Agent: agentName, Mode: strings.TrimSpace(req.Mode),
 		Title: title, Prompt: prompt + "\n\n---\n" + note, Files: []string{f.ID}, Worktree: true,
-		from: orig.ID, fromRev: from,
+		from: orig.ID, FromRev: from,
 	}
 	cr.Model, cr.Effort = m.ResolveModelEffort(a.ID, agentName, req.Model, req.Effort)
 	s, err := m.createSession(a, cr, "")

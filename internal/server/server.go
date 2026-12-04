@@ -165,8 +165,12 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 			return ok && !u.Disabled
 		}
 	}
-	m.Notify = s.notifySession
-	m.NotifyComment = s.notifyComment
+	if m.Notify == nil { // a build may route some itself (see NotifySession)
+		m.Notify = s.notifySession
+	}
+	if m.NotifyComment == nil {
+		m.NotifyComment = s.notifyComment
+	}
 	m.ProjectsChanged = s.claudeMissingSoon
 	if b := m.AWSSSO(); b != nil {
 		b.OnEnded = s.notifyAWSSignIn
@@ -226,12 +230,12 @@ func (s *Server) Handler() http.Handler { return s }
 type ctxKey int
 
 const (
-	userKey    ctxKey = iota
-	sessKey           // the login session's hash ("" for setup-token / --no-auth)
-	sessionKey        // the login session (auth.Session)
-	legacyKey         // signed in with the setup token (no passkey exists yet)
-	vouchedKey        // served by ServeAs: whoever called it answers for the user
-	confirmedKey      // ServeAs's caller says the user confirmed it's them with a passkey
+	userKey      ctxKey = iota
+	sessKey             // the login session's hash ("" for setup-token / --no-auth)
+	sessionKey          // the login session (auth.Session)
+	legacyKey           // signed in with the setup token (no passkey exists yet)
+	vouchedKey          // served by ServeAs: whoever called it answers for the user
+	confirmedKey        // ServeAs's caller says the user confirmed it's them with a passkey
 )
 
 const (

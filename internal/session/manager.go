@@ -180,13 +180,15 @@ type Manager struct {
 	// Notify, if set, hears when a session starts waiting for an approval
 	// or answers ("approval" / "question"), finishes its turn ("done") or
 	// fails ("error"), to tell its owner on devices where Collie is closed
-	// (set by the server, which sends Web Push). Not of the turn ends the
-	// owner's Home tells them about (see homeTells).
+	// (set by the server, which sends Web Push, unless a build set its
+	// own). Not of the turn ends the owner's Home tells them about (see
+	// homeTells).
 	Notify func(s model.Session, event string)
 	// NotifyComment, if set, hears of a new comment in a session by user
 	// by, to tell the users it is for on devices where Collie is closed: by
 	// user, "mention" (it names them), "reply" (in a thread they wrote in)
-	// or "comment" (in their session). It runs in the background.
+	// or "comment" (in their session). It runs in the background. Set as
+	// Notify is.
 	NotifyComment func(s model.Session, by string, to map[string]string)
 	// ProjectsChanged, if set, hears that a project was made, changed or
 	// removed (the server then works out claudeMissing again). It must not

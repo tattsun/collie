@@ -198,6 +198,14 @@ func sessionPayload(sess model.Session, project, event, lang string) []byte {
 // questions still go out, so an agent doesn't wait unnoticed. About a
 // session that page shows, nothing goes out at all.
 func (s *Server) notifySession(sess model.Session, event string) {
+	s.NotifySession(sess, "", event)
+}
+
+// NotifySession tells a session's owner about it as notifySession does.
+// project names the session's project when this server doesn't keep the
+// session (a build shows it from elsewhere, see session.Remote): it isn't
+// looked up here then, and whoever calls says the owner may see it.
+func (s *Server) NotifySession(sess model.Session, project, event string) {
 	ps := s.opt.Push
 	if ps == nil || sess.Owner == "" {
 		return
@@ -211,10 +219,16 @@ func (s *Server) notifySession(sess model.Session, event string) {
 		ps.RemoveUser(sess.Owner)
 		return
 	}
-	if u.Disabled || !s.m.SessionVisible(u.ID, sess) {
+	if u.Disabled {
 		return
 	}
-	p, _ := s.m.Store().Project(sess.ProjectID)
+	if project == "" {
+		if !s.m.SessionVisible(u.ID, sess) {
+			return
+		}
+		p, _ := s.m.Store().Project(sess.ProjectID)
+		project = p.Name
+	}
 	msg := push.Message{TTL: 24 * time.Hour, Urgency: "normal", Topic: sess.ID}
 	needsThem := event == "approval" || event == "question"
 	if needsThem {
@@ -231,7 +245,7 @@ func (s *Server) notifySession(sess model.Session, event string) {
 			continue
 		}
 		m := msg
-		m.Payload = sessionPayload(sess, p.Name, event, sub.Lang)
+		m.Payload = sessionPayload(sess, project, event, sub.Lang)
 		go func(sub push.Subscription) {
 			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			defer cancel()
@@ -248,6 +262,12 @@ func (s *Server) notifySession(sess model.Session, event string) {
 // (the page there shows it), and not to those who turned comment
 // notifications off. It says who wrote it, in which session, never what.
 func (s *Server) notifyComment(sess model.Session, by string, to map[string]string) {
+	s.NotifyComment(sess, "", by, to)
+}
+
+// NotifyComment tells of a comment as notifyComment does; project is as
+// for NotifySession.
+func (s *Server) NotifyComment(sess model.Session, project, by string, to map[string]string) {
 	ps := s.opt.Push
 	if ps == nil {
 		return
@@ -256,10 +276,14 @@ func (s *Server) notifyComment(sess model.Session, by string, to map[string]stri
 	if u, found := s.users.User(by); found {
 		author = cmp.Or(u.DisplayName, u.Name)
 	}
-	p, _ := s.m.Store().Project(sess.ProjectID)
+	here := project == ""
+	if here {
+		p, _ := s.m.Store().Project(sess.ProjectID)
+		project = p.Name
+	}
 	for uid, kind := range to {
 		u, found := s.users.User(uid)
-		if !found || u.Disabled || !s.m.SessionVisible(uid, sess) || s.m.SessionPrefs(uid).NoCommentPush {
+		if !found || u.Disabled || (here && !s.m.SessionVisible(uid, sess)) || s.m.SessionPrefs(uid).NoCommentPush {
 			continue
 		}
 		here := s.m.Hub().Presence(uid)
@@ -267,7 +291,7 @@ func (s *Server) notifyComment(sess model.Session, by string, to map[string]stri
 			continue
 		}
 		s.pushTo(u, push.Message{TTL: 24 * time.Hour, Urgency: "normal", Topic: "comment-" + sess.ID}, func(lang string) []byte {
-			return mustJSON(pushPayload{SID: sess.ID, Project: clipRunes(p.Name, 80), Title: clipRunes(sess.Title, 120),
+			return mustJSON(pushPayload{SID: sess.ID, Project: clipRunes(project, 80), Title: clipRunes(sess.Title, 120),
 				Status: "comment", Kind: kind, By: clipRunes(author, 60), Lang: lang})
 		})
 	}

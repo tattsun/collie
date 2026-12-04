@@ -149,6 +149,28 @@ func TestWebPush(t *testing.T) {
 	s.notifySession(model.Session{ID: "fedcba9876543210", ProjectID: "p2", Owner: "someone-else"}, "done")
 	quiet("other user's session")
 
+	// A session this server doesn't keep: only with its project named (a
+	// build that shows it from elsewhere says so), and the same holds.
+	far := model.Session{ID: "aaaaaaaaaaaaaaaa", ProjectID: "elsewhere", Owner: s.owner, Title: "Train it"}
+	s.notifySession(far, "done")
+	quiet("unknown session")
+	s.NotifySession(far, "on another machine", "question")
+	if p := expect("session from elsewhere"); p.urgency != "high" || p.topic != far.ID {
+		t.Fatalf("pushed %+v", p)
+	}
+	c2 := session.NewClient(s.owner, phoneSess.Hash, func() {})
+	s.m.Hub().Add(c2)
+	c2.SetPresence(session.Page{Visible: true, PushID: reg.ID})
+	s.NotifySession(far, "on another machine", "done")
+	quiet("session from elsewhere, foreground")
+	s.m.Hub().Remove(c2)
+	s.NotifyComment(far, "on another machine", s.owner, map[string]string{s.owner: "comment"})
+	if p := expect("comment from elsewhere"); p.topic != "comment-"+far.ID {
+		t.Fatalf("pushed %+v", p)
+	}
+	s.notifyComment(far, s.owner, map[string]string{s.owner: "comment"})
+	quiet("comment in an unknown session")
+
 	// The test button.
 	if w := s.do("POST", "/api/push/test", `{"endpoint":"`+endpoint+`"}`, me); w.Code != http.StatusOK {
 		t.Fatalf("test: %d %s", w.Code, w.Body.String())

@@ -102,6 +102,10 @@ type Manager struct {
 
 	media mediaGate // files show_media copies at once (see media.go)
 
+	// Sessions' comment threads, once read (see comments.go).
+	cmtMu sync.Mutex
+	books map[string]*commentBook
+
 	// Plan usage by user, then agent (see usage.go).
 	umu   sync.Mutex
 	usage map[string]map[string]model.Usage
@@ -142,6 +146,11 @@ type Manager struct {
 	// (set by the server, which sends Web Push). Not of the turn ends the
 	// owner's Home tells them about (see homeTells).
 	Notify func(s model.Session, event string)
+	// NotifyComment, if set, hears of a new comment in a session by user
+	// by, to tell the users it is for on devices where Collie is closed: by
+	// user, "mention" (it names them), "reply" (in a thread they wrote in)
+	// or "comment" (in their session). It runs in the background.
+	NotifyComment func(s model.Session, by string, to map[string]string)
 	// ProjectsChanged, if set, hears that a project was made, changed or
 	// removed (the server then works out claudeMissing again). It must not
 	// block.
@@ -779,7 +788,7 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		req.created(s)
 	}
 	if strings.TrimSpace(req.Prompt) != "" || len(req.Images) > 0 || len(req.Files) > 0 {
-		if err := m.send(a, sid, req.Prompt, req.Images, req.Files, via); err != nil {
+		if err := m.send(a, sid, req.Prompt, req.Images, req.Files, via, nil); err != nil {
 			return s, err
 		}
 	}
@@ -843,10 +852,16 @@ func validMode(agentName, mode string) bool {
 }
 
 func (m *Manager) Send(a Actor, sid, text string, imageIDs, fileIDs []string) error {
-	return m.send(a, sid, text, imageIDs, fileIDs, "")
+	return m.send(a, sid, text, imageIDs, fileIDs, "", nil)
 }
 
-func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, via string) error {
+// SendQuoting is Send with comments of the session quoted before the text
+// (see comments.go): the agent gets them as part of the message.
+func (m *Manager) SendQuoting(a Actor, sid, text string, imageIDs, fileIDs, quotes []string) error {
+	return m.send(a, sid, text, imageIDs, fileIDs, "", quotes)
+}
+
+func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, via string, quoteIDs []string) error {
 	sess, err := m.ownSession(a.ID, sid)
 	if err != nil {
 		return err
@@ -877,7 +892,11 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 		return err
 	}
 	text = strings.TrimRight(text, " \t\r\n")
-	if text == "" && len(imgs) == 0 && len(files) == 0 {
+	quotes, err := m.quotesFor(sid, quoteIDs)
+	if err != nil {
+		return err
+	}
+	if text == "" && len(imgs) == 0 && len(files) == 0 && len(quotes) == 0 {
 		return errors.New("empty message")
 	}
 	if err := m.ownUnsent(a.ID, imageIDs, files); err != nil {
@@ -886,19 +905,22 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 	if err := m.claimSent(sid, imageIDs, files); err != nil {
 		return err
 	}
-	it := &model.Item{ID: "u-" + model.NewID(), Kind: model.KindUser, Text: text, Images: imageIDs, Files: files, Done: true, By: a.ID, Via: via}
+	it := &model.Item{ID: "u-" + model.NewID(), Kind: model.KindUser, Text: text, Images: imageIDs, Files: files, Done: true, By: a.ID, Via: via, Quotes: quotes}
 	r.mu.Lock()
 	r.ensureLoaded()
 	r.put(it)
 	r.sentBy(via)
 	r.mu.Unlock()
+	if len(quotes) > 0 {
+		m.markQuoted(sid, it.ID, quotes)
+	}
 	m.updateSession(sid, func(s *model.Session) {
 		s.UpdatedAt = model.NowMs()
 		if s.Archived {
 			s.Archived = false
 		}
 	})
-	r.enqueue(agent.Input{ItemID: it.ID, Text: text, Images: imgs}, files)
+	r.enqueue(agent.Input{ItemID: it.ID, Text: m.quotedText(it), Images: imgs}, files)
 	return nil
 }
 
@@ -1147,6 +1169,7 @@ func (m *Manager) deleteSessionLocked(sid string, removeWorktree bool) error {
 	m.mu.Unlock()
 	m.deleteAttachments(s, rf)
 	m.st.DeleteSession(sid)
+	m.dropBook(sid)
 	m.dropWtLock(sid)
 	m.pushSessionDeleted(sid)
 	return nil
@@ -1260,6 +1283,14 @@ func (m *Manager) sessionChanges(a Actor, s model.Session, p model.Project, o gi
 // Subscribe registers the client for a session's live events and queues a
 // snapshot first, atomically, so no event is lost or duplicated.
 func (m *Manager) Subscribe(c *Client, sid string) error {
+	if err := m.subscribe(c, sid); err != nil {
+		return err
+	}
+	m.sendThreads(c, sid)
+	return nil
+}
+
+func (m *Manager) subscribe(c *Client, sid string) error {
 	if _, err := m.visibleSession(c.UserID, sid); err != nil {
 		return err
 	}

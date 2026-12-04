@@ -84,6 +84,7 @@ func (m *Manager) toolReadSession(a Actor, here string, req readReq) (string, er
 	if err != nil {
 		return "", err
 	}
+	items = m.withQuotes(items)
 	type part struct {
 		n    int
 		it   *model.Item
@@ -173,6 +174,7 @@ func (m *Manager) readEntry(a Actor, s model.Session, total int, req readReq, b 
 	if err != nil || len(items) != 1 {
 		return "", fmt.Errorf("no entry #%d", n)
 	}
+	items = m.withQuotes(items)
 	text := formatEntry(items[0], n)
 	runes := utf8.RuneCountInString(text)
 	off := min(max(req.Offset, 0), runes)

@@ -87,6 +87,23 @@ const SCHEDULE = {
   },
 }
 
+// What a push about a comment says (status "comment"), by its kind; {by}
+// is who wrote it. The title is the session's.
+const COMMENT = {
+  en: {
+    comment: '{by} commented',
+    reply: '{by} replied in a thread',
+    mention: '{by} mentioned you in a comment',
+    someone: 'Someone',
+  },
+  ja: {
+    comment: '{by}さんがコメントしました',
+    reply: '{by}さんがスレッドに返信しました',
+    mention: '{by}さんがコメントであなたをメンションしました',
+    someone: '誰か',
+  },
+}
+
 // Notifications about the user's account or the server open the page that
 // explains them.
 const PAGES = {
@@ -99,9 +116,9 @@ const PAGES = {
 
 // The server sends only {sid, project, title, status, lang} (for the
 // server's own news {status: "system", kind, n}, for a schedule {status:
-// "schedule", kind, schedule, title}): never what was said in a session
-// or a schedule's instructions (for aws-signin, the title is the
-// account's name). Every push shows a notification (browsers require it).
+// "schedule", kind, schedule, title}, for a comment also {kind, by}):
+// never what was said in a session or a comment, or a schedule's
+// instructions (for aws-signin, the title is the account's name). Every push shows a notification (browsers require it).
 self.addEventListener('push', (e) => {
   let d = {}
   try {
@@ -135,6 +152,23 @@ self.addEventListener('push', (e) => {
         renotify: true,
         icon: '/icon-192.png',
         data: { url: id ? `/#/schedules/${id}` : '/#/schedules' },
+      }),
+    )
+    return
+  }
+  if (d.status === 'comment') {
+    const ct = COMMENT[d.lang] || COMMENT.en
+    const kind = ct[d.kind] && d.kind !== 'someone' ? d.kind : 'comment'
+    const state = ct[kind].replace('{by}', String(d.by || ct.someone))
+    const sid = /^[A-Za-z0-9_-]{1,64}$/.test(String(d.sid || '')) ? d.sid : ''
+    e.waitUntil(
+      self.registration.showNotification(d.title || 'Collie', {
+        body: d.project ? `${d.project} · ${state}` : state,
+        // Apart from the session's own state, which it doesn't replace.
+        tag: 'collie-comment-' + sid,
+        renotify: true,
+        icon: '/icon-192.png',
+        data: { url: sid ? `/#/s/${sid}/comments` : '/' },
       }),
     )
     return

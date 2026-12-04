@@ -74,7 +74,7 @@ func (p *playedSession) fromUser(text string) { p.from(text, "") }
 
 func (p *playedSession) from(text, via string) {
 	p.t.Helper()
-	if err := p.m.send(Actor{ID: "alice"}, p.sid, text, nil, nil, via); err != nil {
+	if err := p.m.send(Actor{ID: "alice"}, p.sid, text, nil, nil, via, nil); err != nil {
 		p.t.Fatal(err)
 	}
 	received(p.t, p.d, 2*time.Second)

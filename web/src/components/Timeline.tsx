@@ -1,7 +1,8 @@
 import { memo } from 'preact/compat'
+import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Item, Session, Ask, PlanStep, Note } from '../types'
-import { clock, me, projectById, sessionById, timeline, toastError, usage, userName } from '../store'
+import { clock, go, me, projectById, sessionById, timeline, toast, toastError, usage, userName } from '../store'
 import { api } from '../api'
 import { renderMarkdown } from '../markdown'
 import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
@@ -13,6 +14,8 @@ import { MediaCard, Thumbstrip, imagesAsMedia, openViewer } from './Media'
 import { FileChips } from './attach'
 import { rich } from './ui'
 import { deniedProfile } from '../awsConfig'
+import { CommentOn, ItemThreads, commentsOn, itemLabel, jumpTo, writeComment } from './Comments'
+import { IComment } from './icons'
 
 // ---------------------------------------------------------------- shared bits
 
@@ -113,7 +116,7 @@ function editLines(name: string, input: any): DiffLine[] | null {
 
 // ---------------------------------------------------------------- items
 
-function UserMsg({ item }: { item: Item }) {
+function UserMsg({ item, sid }: { item: Item; sid: string }) {
   const other = item.by && item.by !== me.value?.id
   return (
     <div class="msg-user">
@@ -134,9 +137,63 @@ function UserMsg({ item }: { item: Item }) {
         </div>
       )}
       {item.files && item.files.length > 0 && <FileChips files={item.files} />}
-      {item.text && <div class="bubble">{item.text}</div>}
+      {(item.text || !!item.quotes?.length) && (
+        <div class="bubble">
+          {item.quotes?.map((q) => (
+            <button
+              key={q.comment}
+              class="bq"
+              title={t('Show the comment')}
+              onClick={() => {
+                const el = document.getElementById(`th-${q.thread}`)
+                if (el) flash(el)
+                else go(`#/s/${sid}/comments`, { replace: true })
+              }}
+            >
+              <b>{t('{name}’s comment', { name: userName(q.by) })}</b>
+              <span>{q.text}</span>
+            </button>
+          ))}
+          {item.text}
+        </div>
+      )}
     </div>
   )
+}
+
+/** Marks the first place a passage appears in a reply's text (within one
+ *  run of text: a passage across paragraphs or styles isn't marked). */
+function markPassage(root: Element, quote: string, thread: string) {
+  const want = quote.replace(/\s+/g, ' ').replace(/…$/, '')
+  if (want.length < 2) return
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+    if (n.parentElement?.closest('mark, pre, .code')) continue
+    const text = n.data.replace(/\s/g, ' ')
+    const i = text.indexOf(want)
+    if (i < 0) continue
+    const r = document.createRange()
+    r.setStart(n, i)
+    r.setEnd(n, i + want.length)
+    const mark = document.createElement('mark')
+    mark.className = 'cq'
+    mark.dataset.th = thread
+    mark.title = t('Has comments')
+    mark.onclick = () => {
+      const el = document.getElementById(`th-${thread}`)
+      if (el) flash(el)
+    }
+    r.surroundContents(mark)
+    return
+  }
+}
+
+/** Scrolls to an element and marks it a moment. */
+function flash(el: Element) {
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  el.classList.remove('flash')
+  void (el as HTMLElement).offsetWidth
+  el.classList.add('flash')
 }
 
 function noteLabel(n: Note) {
@@ -650,12 +707,14 @@ interface ItemProps {
   cwd: string
   /** Who started the session: only they answer its approvals and questions. */
   owner?: string
+  /** media: comments on it (see Comments.tsx) */
+  action?: ComponentChildren
 }
 
-export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owner }: ItemProps) {
+export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owner, action }: ItemProps) {
   switch (item.kind) {
     case 'user':
-      return item.via === 'collie' ? <CollieNote item={item} sid={sid} /> : <UserMsg item={item} />
+      return item.via === 'collie' ? <CollieNote item={item} sid={sid} /> : <UserMsg item={item} sid={sid} />
     case 'text':
       return item.text && !rawLimit(item.text) ? <Markdown text={item.text} class="msg-text" /> : null
     case 'thinking':
@@ -667,7 +726,7 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
       if (item.tool.name === SHOW_MEDIA && item.tool.status === 'ok') return null
       return <ToolCall item={item} kids={kids} cwd={cwd} />
     case 'media':
-      return <MediaCard item={item} />
+      return <MediaCard item={item} action={action} />
     case 'approval':
       return item.ask ? <Approval item={item} sid={sid} cwd={cwd} owner={owner} /> : null
     case 'question':
@@ -725,11 +784,26 @@ function Working({ since, status, owner }: { since: number; status: string; owne
   )
 }
 
+/** Text items people can comment on (a passage of, too). */
+const commentable = (it: Item) => it.kind === 'media' || ((it.kind === 'text' || (it.kind === 'user' && it.via !== 'collie')) && !!it.text && !it.parent)
+
 export function Timeline({ session }: { session: Session }) {
   const tl = timeline(session.id)
   const items = tl.items.value
   const loaded = tl.loaded.value
   const start = tl.start.value
+  const threads = tl.threads.value
+  const comments = commentsOn(session)
+  const byItem = useMemo(() => {
+    const m = new Map<string, typeof threads>()
+    for (const th of threads) {
+      if (!th.anchor.item) continue
+      let l = m.get(th.anchor.item)
+      if (!l) m.set(th.anchor.item, (l = []))
+      l.push(th)
+    }
+    return m
+  }, [threads])
   const scroller = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -807,8 +881,82 @@ export function Timeline({ session }: { session: Session }) {
 
   const busy = session.status === 'running' || session.status === 'starting'
 
+  // "Show in chat" from the Comments tab: scroll to the item (loading
+  // earlier messages as needed) and mark it, or its thread.
+  const jump = jumpTo.value
+  useEffect(() => {
+    if (!jump || jump.sid !== session.id || !loaded) return
+    const el = inner.current?.querySelector(`[data-item="${CSS.escape(jump.item)}"]`)
+    if (el) {
+      jumpTo.value = null
+      stick.current = false
+      requestAnimationFrame(() => flash((jump.thread && document.getElementById(`th-${jump.thread}`)) || el))
+    } else if (start > 0) {
+      if (!loadingOlder) loadOlder()
+    } else {
+      jumpTo.value = null
+      toast(t('That part of the conversation isn’t there any more.'))
+    }
+  }, [jump, loaded, items, start])
+
+  // Passages comments are about, marked in the agent's replies.
+  useEffect(() => {
+    if (!comments) return
+    for (const th of threads) {
+      const q = th.anchor.quote
+      if (!q || !th.anchor.item) continue
+      const md = inner.current?.querySelector(`[data-item="${CSS.escape(th.anchor.item)}"][data-done] .md`)
+      if (md && !md.querySelector(`mark[data-th="${CSS.escape(th.id)}"]`)) markPassage(md, q, th.id)
+    }
+  }, [threads, items, comments])
+
+  // Select some of a reply's text to comment on it.
+  const [sel, setSel] = useState<{ item: Item; quote: string; x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!comments) return
+    let timer = 0
+    const check = () => {
+      const s = getSelection()
+      if (!s || s.isCollapsed || !s.rangeCount) return setSel(null)
+      const r = s.getRangeAt(0)
+      const at = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest('.it.can-cmt[data-done]')
+      const box = at(r.startContainer)
+      if (!box || box !== at(r.endContainer) || !inner.current?.contains(box)) return setSel(null)
+      const id = (box as HTMLElement).dataset.item!
+      const item = tl.items.value[tl.idx.get(id) ?? -1]
+      const quote = s.toString().replace(/\s+/g, ' ').trim()
+      if (!item || item.kind === 'media' || !quote) return setSel(null)
+      const rect = r.getBoundingClientRect()
+      setSel({ item, quote: quote.length > 1000 ? quote.slice(0, 999) + '…' : quote, x: rect.left + rect.width / 2, y: rect.bottom })
+    }
+    // Settle first: handles move while a finger drags them.
+    const onChange = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(check, 250)
+    }
+    document.addEventListener('selectionchange', onChange)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('selectionchange', onChange)
+    }
+  }, [comments, session.id])
+
   return (
     <div class="timeline" ref={scroller} onScroll={onScroll}>
+      {sel && (
+        <button
+          class="sel-cmt"
+          style={{ left: Math.min(Math.max(sel.x, 70), innerWidth - 70) + 'px', top: Math.min(sel.y + 10, innerHeight - 120) + 'px' }}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={() => {
+            writeComment(session, { item: sel.item.id, label: itemLabel(sel.item), quote: sel.quote })
+            getSelection()?.removeAllRanges()
+            setSel(null)
+          }}
+        >
+          <IComment size={14} /> {t('Comment')}
+        </button>
+      )}
       <div class="timeline-inner" ref={inner}>
         {start > 0 && (
           <button class="btn ghost small older" onClick={loadOlder} disabled={loadingOlder}>
@@ -821,11 +969,29 @@ export function Timeline({ session }: { session: Session }) {
           </div>
         )}
         {loaded && top.length === 0 && !busy && (!session.owner || session.owner === me.value?.id) && <div class="empty-chat dim">{t('Send a message to start.')}</div>}
-        {top.map((it) => (
-          <div key={it.id} class={'it it-' + it.kind} data-item={it.id}>
-            <ItemView item={it} kids={kids.get(it.id)} sid={session.id} cwd={session.cwd} owner={session.owner} />
-          </div>
-        ))}
+        {top.map((it) => {
+          const ths = comments ? byItem.get(it.id) : undefined
+          const can = comments && commentable(it)
+          const count = ths?.find((x) => !x.anchor.quote)?.comments.length
+          return (
+            <div key={it.id} class={cls('it it-' + it.kind, can && 'can-cmt')} data-item={it.id} data-done={it.done ? '1' : undefined}>
+              <ItemView
+                item={it}
+                kids={kids.get(it.id)}
+                sid={session.id}
+                cwd={session.cwd}
+                owner={session.owner}
+                action={can && it.kind === 'media' ? <CommentOn s={session} item={it} count={count} label={itemLabel(it)} /> : undefined}
+              />
+              {can && it.kind !== 'media' && it.done && (
+                <span class="hover-cmt">
+                  <CommentOn s={session} item={it} label={itemLabel(it)} />
+                </span>
+              )}
+              {ths && <ItemThreads s={session} list={ths} />}
+            </div>
+          )
+        })}
         {(busy || session.status === 'waiting') && <Working since={lastUserTs} status={session.status} owner={session.owner} />}
       </div>
       {showJump && (

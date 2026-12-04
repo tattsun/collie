@@ -657,7 +657,7 @@ func (s *sink) Put(it *model.Item) {
 		return
 	}
 	c := it.Clone()
-	c.By, c.Via, c.Notes, c.Media, c.Code = "", "", nil, nil, ""
+	c.By, c.Via, c.Notes, c.Media, c.Code, c.Quotes = "", "", nil, nil, "", nil
 	s.red.item(c)
 	agentID := c.ID
 	id := s.timelineID(agentID)

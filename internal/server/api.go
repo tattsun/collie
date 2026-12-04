@@ -56,6 +56,11 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("GET /api/sessions/{id}/changes", s.sessionChanges)
 	mx.HandleFunc("GET /api/sessions/{id}/worktree-status", s.worktreeStatus)
 	mx.HandleFunc("POST /api/sessions/{id}/worktree", s.restoreWorktree)
+	mx.HandleFunc("GET /api/sessions/{id}/comments", s.listComments)
+	mx.HandleFunc("POST /api/sessions/{id}/comments", s.addComment)
+	mx.HandleFunc("PATCH /api/sessions/{id}/comments/{cid}", s.editComment)
+	mx.HandleFunc("DELETE /api/sessions/{id}/comments/{cid}", s.deleteComment)
+	mx.HandleFunc("POST /api/sessions/{id}/threads/{tid}/resolve", s.resolveThread)
 	mx.HandleFunc("PATCH /api/me/session-prefs", s.patchSessionPrefs)
 
 	mx.HandleFunc("POST /api/uploads", s.upload)
@@ -305,7 +310,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, sess.ForUser(actor(r).ID))
+	writeJSON(w, s.m.ForUser(sess, actor(r).ID))
 }
 
 // continueSession starts a session of the user's own that continues
@@ -335,7 +340,7 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, sess.ForUser(actor(r).ID))
+	writeJSON(w, s.m.ForUser(sess, actor(r).ID))
 }
 
 // finishedSessions says which of the user's sessions are finished (see
@@ -411,7 +416,7 @@ func (s *Server) restoreWorktree(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, sess.ForUser(actor(r).ID))
+	writeJSON(w, s.m.ForUser(sess, actor(r).ID))
 }
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) {
@@ -428,16 +433,81 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		Text   string   `json:"text"`
 		Images []string `json:"images"`
 		Files  []string `json:"files"`
+		// Quotes are comments of the session quoted before the text.
+		Quotes []string `json:"quotes"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
-	if err := s.m.Send(actor(r), r.PathValue("id"), req.Text, req.Images, req.Files); err != nil {
+	if err := s.m.SendQuoting(actor(r), r.PathValue("id"), req.Text, req.Images, req.Files, req.Quotes); err != nil {
 		fail(w, err)
 		return
 	}
 	ok(w)
+}
+
+// ---- comments (see session/comments.go) ----
+
+func (s *Server) listComments(w http.ResponseWriter, r *http.Request) {
+	threads, err := s.m.Threads(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"threads": threads})
+}
+
+func (s *Server) addComment(w http.ResponseWriter, r *http.Request) {
+	var req session.CommentReq
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	t, err := s.m.AddComment(actor(r), r.PathValue("id"), req)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, t)
+}
+
+func (s *Server) editComment(w http.ResponseWriter, r *http.Request) {
+	var req session.CommentReq
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	t, err := s.m.EditComment(actor(r), r.PathValue("id"), r.PathValue("cid"), req)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, t)
+}
+
+func (s *Server) deleteComment(w http.ResponseWriter, r *http.Request) {
+	if err := s.m.DeleteComment(actor(r), r.PathValue("id"), r.PathValue("cid")); err != nil {
+		fail(w, err)
+		return
+	}
+	ok(w)
+}
+
+func (s *Server) resolveThread(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Resolved bool `json:"resolved"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	t, err := s.m.ResolveThread(actor(r), r.PathValue("id"), r.PathValue("tid"), req.Resolved)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, t)
 }
 
 func (s *Server) interrupt(w http.ResponseWriter, r *http.Request) {

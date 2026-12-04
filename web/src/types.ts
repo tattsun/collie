@@ -15,6 +15,8 @@ export interface SessionPrefs {
   theme?: string
   /** my browser's time zone, as it last told the server */
   timezone?: string
+  /** no Web Push about comments */
+  noCommentPush?: boolean
 }
 
 export interface Project {
@@ -184,6 +186,56 @@ export interface Session {
   startedByHome?: string
   /** Home conversations: the sessions Collie tells its agent about */
   watching?: string[]
+  /** how many of its comment threads are open (not resolved) */
+  threads?: number
+  /** when its latest comment was written */
+  commentAt?: number
+  /** how many comments others wrote since I last caught up with them, and when that was */
+  commentsUnread?: number
+  commentsSeen?: number
+}
+
+/** A conversation among the people who can see a session, about it or one
+ *  of its timeline items. Comments never go to the agent, unless the
+ *  session's owner quotes one in a message. */
+export interface Thread {
+  id: string
+  anchor: Anchor
+  comments: Comment[]
+  resolvedBy?: string
+  resolvedAt?: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** What a thread is about: a timeline item (and a passage of its text), or the session as a whole (no item). */
+export interface Anchor {
+  item?: string
+  quote?: string
+  /** the item's kind, and what it showed when the thread started (a caption, the start of a message) */
+  kind?: 'user' | 'text' | 'media'
+  label?: string
+  /** upload id of the image media showed first */
+  media?: string
+}
+
+export interface Comment {
+  id: string
+  by: string
+  text: string
+  ts: number
+  edited?: number
+  mentions?: string[]
+  /** the owner's message that quoted it */
+  quotedIn?: string
+}
+
+/** A comment as the owner quoted it in a message of theirs. */
+export interface Quote {
+  comment: string
+  thread: string
+  by: string
+  text: string
 }
 
 /** Starts a session with the same instructions at set times (mine only). */
@@ -335,6 +387,8 @@ export interface Item {
   notes?: Note[]
   /** what one of Collie's own errors is about: oom (out of memory), interrupted (Collie stopped the container or restarted) */
   code?: 'oom' | 'interrupted'
+  /** comments the session's owner quoted in this message of theirs */
+  quotes?: Quote[]
 }
 
 /** A file a user attached to a message. */

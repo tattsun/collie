@@ -5,7 +5,7 @@ import type { Session } from '../types'
 import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
-import { IArchive, IBell, IBox, IClock, IFolder, IHome, IPlus, IBranch, ITrash, IUsers, Spinner } from './icons'
+import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHome, IPlus, IBranch, ITrash, IUsers, Spinner } from './icons'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
 import { ArchiveSessionsModal, RemoveWorktreesModal } from './Tidy'
@@ -70,6 +70,12 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep }: 
             {!!s.tasks?.length && (
               <span class="srow-bg" title={s.tasks.map((x) => x.title).join('\n')}>
                 {t('{n} in background', { n: s.tasks.length })}
+              </span>
+            )}
+            {!!s.commentsUnread && (
+              <span class="srow-cm" title={t('{n} new comments', { n: s.commentsUnread })}>
+                <IComment size={11} />
+                {s.commentsUnread}
               </span>
             )}
           </div>

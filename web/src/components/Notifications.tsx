@@ -1,8 +1,10 @@
 import { useState } from 'preact/hooks'
 import { t } from '../i18n'
 import { pushBlock, pushError, setNotify, testPush } from '../notify'
-import { notifyEnabled, pushID, toast, toastError } from '../store'
+import { notifyEnabled, pushID, sessionPrefs, toast, toastError } from '../store'
 import { IBell, ICheck, Spinner } from './icons'
+import { Toggle } from './ui'
+import { patchSessionPrefs } from './SessionPrefs'
 
 /** Notifications on this device: on/off, a test, and why they can't work here. */
 export function NotificationsCard() {
@@ -61,6 +63,12 @@ export function NotificationsCard() {
           {busy === 'test' && <Spinner size={12} />} {t('Send a test notification')}
         </button>
       </div>
+      <Toggle
+        checked={!sessionPrefs.value.noCommentPush}
+        onChange={(v) => patchSessionPrefs({ noCommentPush: !v }).catch(toastError)}
+        label={t('Comments')}
+        hint={t('A comment in a session of yours, a reply in a thread you wrote in, or a comment that mentions you. On all your devices; they say who wrote it, not what.')}
+      />
     </section>
   )
 }

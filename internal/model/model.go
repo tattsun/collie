@@ -186,6 +186,14 @@ type Session struct {
 	// Checks are the latest runs of the project's check command on the
 	// session's committed work, newest first (session/checks.go).
 	Checks []Check `json:"checks,omitempty"`
+	// Activity is what the agent is doing in its turn right now, for the
+	// room view: the kind of tool it runs ("edit", "run", "read", "web",
+	// "agent", "tool"), or "think" / "write" while it thinks or writes its
+	// reply. ActivityLabel says a little more: a file's name, a command's
+	// first words, a search, a site. Both are cleared when the turn ends
+	// (see session/activity.go).
+	Activity      string `json:"activity,omitempty"`
+	ActivityLabel string `json:"activityLabel,omitempty"`
 }
 
 // Check is a run of the project's check command on a session's

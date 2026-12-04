@@ -76,6 +76,20 @@ func TestSessionPrefs(t *testing.T) {
 	if _, err := m.PatchSessionPrefs("../alice", SessionPrefsPatch{Instructions: ptr("x")}); err == nil {
 		t.Error("a user id stepped out of the users folder")
 	}
+
+	// The room is off until turned on, and stays as set when other things change.
+	if m.SessionPrefs("alice").Room {
+		t.Error("the room is on by default")
+	}
+	if p, err := m.PatchSessionPrefs("alice", SessionPrefsPatch{Room: ptr(true)}); err != nil || !p.Room {
+		t.Errorf("turning the room on: %+v %v", p, err)
+	}
+	if p, _ := m.PatchSessionPrefs("alice", SessionPrefsPatch{Theme: ptr("dark")}); !p.Room || m.SessionPrefs("bob").Room {
+		t.Errorf("room after another change: %+v", p)
+	}
+	if p, _ := m.PatchSessionPrefs("alice", SessionPrefsPatch{Room: ptr(false)}); p.Room {
+		t.Error("the room stays on")
+	}
 }
 
 func TestSessionsTakeOnlyTheAgentsEfforts(t *testing.T) {

@@ -184,3 +184,12 @@ export const IReply = (p: P) => svg(<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v
 export const IQuote = (p: P) =>
   svg(<path d="M10 7H6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2M20 7h-4a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2" />, p)
 export const IExpand = (p: P) => svg(<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />, p)
+/** The room: a floor seen from the front, a door and two windows. */
+export const IRoom = (p: P) =>
+  svg(
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M10 20v-5h4v5M7 9h3M14 9h3" />
+    </>,
+    p,
+  )

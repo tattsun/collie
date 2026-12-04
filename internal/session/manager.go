@@ -637,6 +637,9 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 		case model.StatusStarting, model.StatusRunning:
 			s.Failed, s.ResetsAt = "", 0
 		}
+		if !inTurn(status) {
+			s.Activity, s.ActivityLabel = "", ""
+		}
 	})
 	ev := statusEvent(prev, status)
 	if ev == "done" && s.Failed != "" {

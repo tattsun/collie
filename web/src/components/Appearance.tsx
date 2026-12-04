@@ -1,9 +1,10 @@
 import { t } from '../i18n'
-import { toastError } from '../store'
+import { sessionPrefs, toastError } from '../store'
 import { chooseTheme, theme, THEMES, themeName, type ThemeId } from '../theme'
 import { cls } from '../util'
 import { patchSessionPrefs } from './SessionPrefs'
 import { ICheck } from './icons'
+import { Toggle } from './ui'
 
 /** A small picture of a theme: its page and a card with text, a button and the status colors. */
 function Preview({ id }: { id: Exclude<ThemeId, 'system'> }) {
@@ -56,6 +57,12 @@ export function AppearanceCard() {
         })}
       </div>
       <p class="dim small">{t('Saved to your account: your other devices follow. System matches each device’s light or dark mode.')}</p>
+      <Toggle
+        checked={!!sessionPrefs.value.room}
+        onChange={(v) => patchSessionPrefs({ room: v }).catch(toastError)}
+        label={t('Room')}
+        hint={t('Adds the Room to the sidebar: the agents of the sessions you can see, drawn at work in a pixel-art office, live.')}
+      />
     </section>
   )
 }

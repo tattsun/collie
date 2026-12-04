@@ -49,6 +49,16 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 - A schedule runs at most every 5 minutes. Times that a daylight-saving change skips don't run that day; times it repeats run once.
 - Moving a project to the host (Project → Settings) pauses its schedules. Turn them back on in **Schedules** once you've checked them. Schedules that Home made never run there.
 
+## Room
+
+The **Room** draws the agents of the sessions you can see as robots in a pixel-art office, live: at their desks while they work, waving at the front when they need you, on the couch when they are done. The collie dog is your Home. Turn it on in Account → **Appearance**, and it appears in the sidebar.
+
+- **Mine** has your own sessions. Each of your groups gets a tab too, with the sessions you can see in its projects. The Room shows no session you couldn't open anyway, and no Home conversations: the dog only shows whether your own Home is busy or waiting for you.
+- A bubble names what the agent is doing, with a short label: a file's name, a command's program and first word (`npm test`, never its options), a search, a site. It is taken from the session's timeline after secrets are masked there, so it shows nothing the session doesn't.
+- A session is in the Room while its agent works, waits or has background work, for 30 minutes after its last change, and, if it is yours, until you read what it did. At most 14 robots, those that need you first. With 7 or more, a lounge opens next door.
+- The pictures come with Collie (drawn with PixelLab). Opening the Room contacts no other service.
+- With reduced motion turned on in your device's settings, robots go straight to their places and the effects are left out.
+
 ## Screenshots, videos and HTML
 
 Agents in every session can show you files right in the chat. Try asking "make three design options and show me screenshots", "record the sign-in flow and show me" or "write it up as an HTML page and show me".

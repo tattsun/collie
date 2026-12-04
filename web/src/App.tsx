@@ -18,6 +18,10 @@ import { GitHubReturnPage, gitHubReturn } from './components/GitHub'
 import { OpsBanner } from './components/Ops'
 import { AlertBanners } from './components/Alerts'
 import { screens } from './modules'
+import { lazy, Suspense } from 'preact/compat'
+
+// Opt-in, and pictures of its own: loaded when opened.
+const RoomPage = lazy(() => import('./room/Room').then((m) => ({ default: m.RoomPage })))
 
 function Main() {
   const r = route.value
@@ -36,6 +40,18 @@ function Main() {
       return <AdminPage />
     case 'schedules':
       return <SchedulesPage key={r.id || ''} id={r.id} />
+    case 'room':
+      return (
+        <Suspense
+          fallback={
+            <div class="center pad">
+              <Spinner />
+            </div>
+          }
+        >
+          <RoomPage scope={r.id} />
+        </Suspense>
+      )
     case 'module': {
       const sc = screens.value.find((s) => s.path === r.id)
       if (sc) return <sc.view key={r.id} rest={r.tab ? r.tab.split('/') : []} query={r.query} />

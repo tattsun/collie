@@ -6,7 +6,7 @@ import { t } from '../i18n'
 import { Spinner } from './icons'
 
 /** Changes my preferences for new sessions (the server tells my other devices). */
-export async function patchSessionPrefs(patch: { agents?: Partial<Record<Agent, AgentDefaults>>; instructions?: string; theme?: string; noCommentPush?: boolean }) {
+export async function patchSessionPrefs(patch: { agents?: Partial<Record<Agent, AgentDefaults>>; instructions?: string; theme?: string; noCommentPush?: boolean; room?: boolean }) {
   sessionPrefs.value = await api<SessionPrefs>('PATCH', '/api/me/session-prefs', patch)
 }
 

@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { sessionPrefs, toastError } from '../store'
+import { roomDefault, roomOn, toastError } from '../store'
 import { chooseTheme, theme, THEMES, themeName, type ThemeId } from '../theme'
 import { cls } from '../util'
 import { patchSessionPrefs } from './SessionPrefs'
@@ -58,10 +58,14 @@ export function AppearanceCard() {
       </div>
       <p class="dim small">{t('Saved to your account: your other devices follow. System matches each device’s light or dark mode.')}</p>
       <Toggle
-        checked={!!sessionPrefs.value.room}
+        checked={roomOn.value}
         onChange={(v) => patchSessionPrefs({ room: v }).catch(toastError)}
         label={t('Room')}
-        hint={t('Adds the Room to the sidebar: the agents of the sessions you can see, drawn at work in a pixel-art office, live.')}
+        hint={
+          roomDefault.value
+            ? t('Adds the Room to the sidebar: the agents of the sessions you can see, drawn at work in a pixel-art office, live. An admin turned it on for everyone; you can still turn it off for yourself.')
+            : t('Adds the Room to the sidebar: the agents of the sessions you can see, drawn at work in a pixel-art office, live.')
+        }
       />
     </section>
   )

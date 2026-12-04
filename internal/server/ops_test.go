@@ -80,6 +80,19 @@ func TestAlertsAndSettingsAreForAdmins(t *testing.T) {
 	if w := s.do("PATCH", "/api/admin/settings", `{"archiveDays":-1}`, admin); w.Code != http.StatusBadRequest {
 		t.Fatalf("negative days: %d", w.Code)
 	}
+	// The room for everyone: only admins turn it on, and pages learn it.
+	if w := s.do("PATCH", "/api/admin/settings", `{"room":true}`, member); w.Code != http.StatusForbidden {
+		t.Fatalf("member turned the room on: %d", w.Code)
+	}
+	if w := s.do("PATCH", "/api/admin/settings", `{"room":true}`, admin); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"room":true`) {
+		t.Fatalf("room: %d %s", w.Code, w.Body.String())
+	}
+	if !s.m.Store().Settings().Room || s.m.Store().Settings().ArchiveDays != 30 {
+		t.Fatalf("stored %+v", s.m.Store().Settings())
+	}
+	if u, _ := s.users.User(bob.ID); s.stateFor(u, false)["roomDefault"] != true {
+		t.Fatal("the page's state doesn't say the room is on")
+	}
 	w = s.do("GET", "/api/admin/storage", "", admin)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"running"`) {
 		t.Fatalf("storage: %d %s", w.Code, w.Body.String())

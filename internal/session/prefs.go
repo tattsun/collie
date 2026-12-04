@@ -49,8 +49,9 @@ type SessionPrefs struct {
 	// shows them).
 	NoCommentPush bool `json:"noCommentPush,omitempty"`
 	// Room: the web UI shows the room, where the agents of the sessions
-	// the user can see are drawn at work (off unless they turn it on).
-	Room bool `json:"room,omitempty"`
+	// the user can see are drawn at work. Nil until they choose: then the
+	// server's setting (model.Settings.Room) decides.
+	Room *bool `json:"room,omitempty"`
 }
 
 // SessionPrefsPatch changes the defaults of the agents it lists, and the
@@ -158,7 +159,7 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 		p.NoCommentPush = *req.NoCommentPush
 	}
 	if req.Room != nil {
-		p.Room = *req.Room
+		p.Room = new(*req.Room)
 	}
 	b, err := json.Marshal(p)
 	if err != nil {

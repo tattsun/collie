@@ -819,6 +819,8 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"security":      s.securityFor(u),
 		// What the user may do that the server's settings decide.
 		"canCreateGroups": s.canCreateGroups(u),
+		// Whether the room shows for those who haven't chosen (prefs.room).
+		"roomDefault": s.m.Store().Settings().Room,
 	}
 	s.addedState(u, st)
 	return st

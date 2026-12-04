@@ -77,18 +77,22 @@ func TestSessionPrefs(t *testing.T) {
 		t.Error("a user id stepped out of the users folder")
 	}
 
-	// The room is off until turned on, and stays as set when other things change.
-	if m.SessionPrefs("alice").Room {
-		t.Error("the room is on by default")
+	// The room is unchosen (the server's setting decides) until turned on
+	// or off, and stays as set when other things change.
+	if m.SessionPrefs("alice").Room != nil {
+		t.Error("the room is chosen by default")
 	}
-	if p, err := m.PatchSessionPrefs("alice", SessionPrefsPatch{Room: ptr(true)}); err != nil || !p.Room {
+	if p, err := m.PatchSessionPrefs("alice", SessionPrefsPatch{Room: ptr(true)}); err != nil || p.Room == nil || !*p.Room {
 		t.Errorf("turning the room on: %+v %v", p, err)
 	}
-	if p, _ := m.PatchSessionPrefs("alice", SessionPrefsPatch{Theme: ptr("dark")}); !p.Room || m.SessionPrefs("bob").Room {
+	if p, _ := m.PatchSessionPrefs("alice", SessionPrefsPatch{Theme: ptr("dark")}); p.Room == nil || !*p.Room || m.SessionPrefs("bob").Room != nil {
 		t.Errorf("room after another change: %+v", p)
 	}
-	if p, _ := m.PatchSessionPrefs("alice", SessionPrefsPatch{Room: ptr(false)}); p.Room {
-		t.Error("the room stays on")
+	if p, _ := m.PatchSessionPrefs("alice", SessionPrefsPatch{Room: ptr(false)}); p.Room == nil || *p.Room {
+		t.Error("the room isn't turned off")
+	}
+	if p := m.SessionPrefs("alice"); p.Room == nil || *p.Room {
+		t.Error("turned off, the room isn't kept off (an admin's setting would show it)")
 	}
 }
 

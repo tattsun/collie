@@ -58,12 +58,14 @@ var (
 	errTooManyQuotes    = fmt.Errorf("at most %d comments can be quoted in one message", maxQuotes)
 )
 
-// commentBook is a session's threads, oldest first; lines counts the
-// lines of its log (it is compacted when they are many more than the
-// threads).
+// commentBook is a session's threads, oldest first, and the reactions to
+// its timeline's items (reactions.go); lines and rlines count the lines of
+// their logs (compacted when they are many more than what they hold).
 type commentBook struct {
 	threads []*model.Thread
 	lines   int
+	reacts  map[string][]model.Reaction // item id -> its reactions
+	rlines  int
 }
 
 // CommentReq writes a comment: a reply in Thread, else the start of a
@@ -96,7 +98,14 @@ func (m *Manager) bookLocked(sid string) *commentBook {
 	if err != nil {
 		log.Printf("session %s: comments: %v", sid, err)
 	}
-	b := &commentBook{threads: threads, lines: lines}
+	reacts, rlines, err := m.st.LoadReactions(sid)
+	if err != nil {
+		log.Printf("session %s: reactions: %v", sid, err)
+	}
+	if reacts == nil {
+		reacts = map[string][]model.Reaction{}
+	}
+	b := &commentBook{threads: threads, lines: lines, reacts: reacts, rlines: rlines}
 	m.books[sid] = b
 	return b
 }
@@ -226,7 +235,8 @@ func cloneThreads(list []*model.Thread) []*model.Thread {
 }
 
 // sendThreads gives a client that just subscribed to the session its
-// threads; later changes follow (saveLocked).
+// threads and its items' reactions; later changes follow (saveLocked,
+// saveReactionsLocked).
 func (m *Manager) sendThreads(c *Client, sid string) {
 	m.cmtMu.Lock()
 	defer m.cmtMu.Unlock()
@@ -236,7 +246,9 @@ func (m *Manager) sendThreads(c *Client, sid string) {
 	if !subscribed {
 		return
 	}
-	c.enqueue(mustJSON(map[string]any{"t": "threads", "sid": sid, "threads": m.bookLocked(sid).threads}))
+	b := m.bookLocked(sid)
+	c.enqueue(mustJSON(map[string]any{"t": "threads", "sid": sid, "threads": b.threads}))
+	c.enqueue(mustJSON(map[string]any{"t": "reactions", "sid": sid, "items": b.reacts}))
 }
 
 // cleanComment checks a comment's text.

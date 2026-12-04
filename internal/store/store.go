@@ -13,9 +13,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -472,6 +474,9 @@ func (s *Store) DeleteSession(id string) {
 	if path, err := s.commentsPath(id); err == nil {
 		_ = os.Remove(path)
 	}
+	if path, err := s.reactionsPath(id); err == nil {
+		_ = os.Remove(path)
+	}
 	s.logMu.Unlock()
 }
 
@@ -674,7 +679,13 @@ func (s *Store) commentsPath(sid string) (string, error) {
 
 // AppendThread writes a thread as it is now (Deleted: it is gone).
 func (s *Store) AppendThread(sid string, t *model.Thread) error {
-	b, err := json.Marshal(t)
+	return s.appendSide(sid, s.commentsPath, t)
+}
+
+// appendSide adds a line to one of the logs kept beside a session's
+// timeline.
+func (s *Store) appendSide(sid string, pathOf func(string) (string, error), v any) error {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
@@ -687,7 +698,7 @@ func (s *Store) AppendThread(sid string, t *model.Thread) error {
 	if _, ok := s.Session(sid); !ok {
 		return errNoSession // deleted meanwhile: don't leave a file behind
 	}
-	path, err := s.commentsPath(sid)
+	path, err := pathOf(sid)
 	if err != nil {
 		return err
 	}
@@ -749,6 +760,12 @@ func (s *Store) LoadThreads(sid string) (threads []*model.Thread, lines int, err
 // CompactThreads rewrites a session's comment log with one line per
 // thread.
 func (s *Store) CompactThreads(sid string, threads []*model.Thread) error {
+	return compactSide(s, sid, s.commentsPath, threads)
+}
+
+// compactSide rewrites one of the logs beside a session's timeline with
+// the given lines.
+func compactSide[T any](s *Store, sid string, pathOf func(string) (string, error), lines []T) error {
 	s.logMu.Lock()
 	defer s.logMu.Unlock()
 	if s.closed.Load() {
@@ -757,18 +774,82 @@ func (s *Store) CompactThreads(sid string, threads []*model.Thread) error {
 	if _, ok := s.Session(sid); !ok {
 		return errNoSession
 	}
-	path, err := s.commentsPath(sid)
+	path, err := pathOf(sid)
 	if err != nil {
 		return err
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
-	for _, t := range threads {
-		if err := enc.Encode(t); err != nil {
+	for _, v := range lines {
+		if err := enc.Encode(v); err != nil {
 			return err
 		}
 	}
 	return fsutil.WriteFile(path, b.Bytes(), 0o600)
+}
+
+// ---- reactions ----
+
+// The reactions to a session's timeline items are kept like its comments,
+// in their own log, where the latest line of an item wins.
+
+func (s *Store) reactionsPath(sid string) (string, error) {
+	if !sessionIDRe.MatchString(sid) {
+		return "", errBadSessionID
+	}
+	return filepath.Join(s.dir, "sessions", sid+".reactions.jsonl"), nil
+}
+
+// AppendReactions writes an item's reactions as they are now (none: it
+// has none left).
+func (s *Store) AppendReactions(sid string, r model.ItemReactions) error {
+	return s.appendSide(sid, s.reactionsPath, r)
+}
+
+// LoadReactions folds a session's reactions log into each item's
+// reactions; lines counts the log's lines.
+func (s *Store) LoadReactions(sid string) (items map[string][]model.Reaction, lines int, err error) {
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	path, err := s.reactionsPath(sid)
+	if err != nil {
+		return nil, 0, err
+	}
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string][]model.Reaction{}, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close()
+	items = map[string][]model.Reaction{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 1<<16), 16<<20)
+	for sc.Scan() {
+		lines++
+		var r model.ItemReactions
+		if json.Unmarshal(sc.Bytes(), &r) != nil || r.Item == "" {
+			continue
+		}
+		if len(r.Reactions) == 0 {
+			delete(items, r.Item)
+		} else {
+			items[r.Item] = r.Reactions
+		}
+	}
+	return items, lines, sc.Err()
+}
+
+// CompactReactions rewrites a session's reactions log with one line per
+// item that has any.
+func (s *Store) CompactReactions(sid string, items map[string][]model.Reaction) error {
+	ids := slices.Sorted(maps.Keys(items))
+	lines := make([]model.ItemReactions, 0, len(ids))
+	for _, id := range ids {
+		lines = append(lines, model.ItemReactions{Item: id, Reactions: items[id]})
+	}
+	return compactSide(s, sid, s.reactionsPath, lines)
 }
 
 func (s *Store) UploadsDir() string   { return filepath.Join(s.dir, "uploads") }

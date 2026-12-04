@@ -442,6 +442,34 @@ type Comment struct {
 	Mentions []string `json:"mentions,omitempty"`
 	// QuotedIn is the owner's message that quoted it, if one did.
 	QuotedIn string `json:"quotedIn,omitempty"`
+	// Reactions are the emoji people reacted to it with.
+	Reactions []Reaction `json:"reactions,omitempty"`
+}
+
+// Reaction is an emoji people reacted to something with, and who, in the
+// order they did. Reactions, like comments, never reach the agent.
+type Reaction struct {
+	Emoji string   `json:"emoji"`
+	By    []string `json:"by"`
+}
+
+// CloneReactions copies a list of reactions with their own lists of people.
+func CloneReactions(list []Reaction) []Reaction {
+	if list == nil {
+		return nil
+	}
+	out := make([]Reaction, len(list))
+	for i, r := range list {
+		out[i] = Reaction{Emoji: r.Emoji, By: append([]string(nil), r.By...)}
+	}
+	return out
+}
+
+// ItemReactions are the reactions to an item of a session's timeline (kept
+// beside it, see store.AppendReactions).
+type ItemReactions struct {
+	Item      string     `json:"item"`
+	Reactions []Reaction `json:"reactions"`
 }
 
 // Clone copies a thread with its own comments.
@@ -450,6 +478,7 @@ func (t *Thread) Clone() *Thread {
 	c.Comments = make([]Comment, len(t.Comments))
 	for i, x := range t.Comments {
 		x.Mentions = append([]string(nil), x.Mentions...)
+		x.Reactions = CloneReactions(x.Reactions)
 		c.Comments[i] = x
 	}
 	return &c

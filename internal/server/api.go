@@ -66,6 +66,7 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("PATCH /api/sessions/{id}/comments/{cid}", s.editComment)
 	mx.HandleFunc("DELETE /api/sessions/{id}/comments/{cid}", s.deleteComment)
 	mx.HandleFunc("POST /api/sessions/{id}/threads/{tid}/resolve", s.resolveThread)
+	mx.HandleFunc("POST /api/sessions/{id}/reactions", s.react)
 	mx.HandleFunc("PATCH /api/me/session-prefs", s.patchSessionPrefs)
 
 	mx.HandleFunc("POST /api/uploads", s.upload)
@@ -538,6 +539,20 @@ func (s *Server) resolveThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, t)
+}
+
+func (s *Server) react(w http.ResponseWriter, r *http.Request) {
+	var req session.ReactReq
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	res, err := s.m.React(actor(r), r.PathValue("id"), req)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, res)
 }
 
 func (s *Server) interrupt(w http.ResponseWriter, r *http.Request) {

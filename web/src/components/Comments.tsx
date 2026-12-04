@@ -13,6 +13,7 @@ import { ago, cls, isTouch } from '../util'
 import { t } from '../i18n'
 import { ICheck, IComment, IMore, IQuote, IReply, ISend, IUsers, IX, Spinner } from './icons'
 import { Menu, Segmented } from './ui'
+import { ReactButton, ReactionRow } from './Reactions'
 
 // ---------------------------------------------------------------- state
 
@@ -78,7 +79,7 @@ export function findComment(sid: string, cid: string): { thread: Thread; comment
   return null
 }
 
-function upsertThread(sid: string, th: Thread) {
+export function upsertThread(sid: string, th: Thread) {
   const tl = timeline(sid)
   const list = tl.threads.value.slice()
   const i = list.findIndex((x) => x.id === th.id)
@@ -184,6 +185,7 @@ function CommentRow({ s, th, c }: { s: Session; th: Thread; c: Comment }) {
           {c.edited && <span class="faint">{t('(edited)')}</span>}
           {isNew && <span class="new-dot" title={t('New')} />}
           <span class="grow" />
+          <ReactButton s={s} target={{ comment: c.id }} list={c.reactions} class="cm-rx" />
           {items.length > 0 && <Menu align="right" label={t('Comment menu')} trigger={<IMore size={15} />} items={items} />}
         </div>
         {editing ? (
@@ -201,6 +203,7 @@ function CommentRow({ s, th, c }: { s: Session; th: Thread; c: Comment }) {
         ) : (
           <CommentText text={c.text} />
         )}
+        <ReactionRow s={s} target={{ comment: c.id }} list={c.reactions} />
         {c.quotedIn ? (
           <button class="qmark" onClick={() => showInChat(s, c.quotedIn!)}>
             <IQuote size={12} /> {own ? t('You quoted it in a message') : t('{name} quoted it in a message', { name: userName(s.owner) })}

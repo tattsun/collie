@@ -251,6 +251,13 @@ export interface Comment {
   mentions?: string[]
   /** the owner's message that quoted it */
   quotedIn?: string
+  reactions?: Reaction[]
+}
+
+/** An emoji people reacted with, and who, in the order they did (see Reactions.tsx). */
+export interface Reaction {
+  emoji: string
+  by: string[]
 }
 
 /** A comment as the owner quoted it in a message of theirs. */

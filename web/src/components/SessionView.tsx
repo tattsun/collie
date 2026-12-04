@@ -4,6 +4,7 @@ import type { Project, Session } from '../types'
 import { api } from '../api'
 import { back, go, groupById, homeProject, markCommentsSeen, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName } from '../store'
 import { CommentComposer, CommentsTabLabel, CommentsView, commentsNewSince, commentsOn, ownerCommenting } from './Comments'
+import { ReactionLayer } from './Reactions'
 import { Timeline } from './Timeline'
 import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
@@ -619,6 +620,7 @@ export function SessionView({ id }: { id: string }) {
         </>
       )}
       {tab === 'comments' && comments && <CommentsView s={s} />}
+      {comments && <ReactionLayer />}
       {gone && <p class="pad dim small">{t('Nothing to show while the worktree isn’t there.')}</p>}
       {tab === 'changes' && !gone && (
         <div class="tab-body">

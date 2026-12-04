@@ -17,6 +17,7 @@ import { SchedulesPage } from './components/Schedules'
 import { GitHubReturnPage, gitHubReturn } from './components/GitHub'
 import { OpsBanner } from './components/Ops'
 import { AlertBanners } from './components/Alerts'
+import { screens } from './modules'
 
 function Main() {
   const r = route.value
@@ -35,6 +36,11 @@ function Main() {
       return <AdminPage />
     case 'schedules':
       return <SchedulesPage key={r.id || ''} id={r.id} />
+    case 'module': {
+      const sc = screens.value.find((s) => s.path === r.id)
+      if (sc) return <sc.view key={r.id} rest={r.tab ? r.tab.split('/') : []} query={r.query} />
+      return <NewSession />
+    }
     default:
       return <NewSession key={r.query.get('project') || ''} />
   }

@@ -381,10 +381,14 @@ func parkBlock(c context.Context, g guarded, path, branch string) (block, detail
 		_, err := os.Lstat(at(name))
 		return err == nil
 	}
-	switch {
-	case there("locked"):
+	locked := ""
+	if there("locked") {
 		why, _ := os.ReadFile(at("locked"))
-		return BlockLocked, strings.TrimSpace(string(why)), nil
+		locked = strings.TrimSpace(string(why))
+	}
+	switch {
+	case there("locked") && locked != CollieLock: // Collie's own lock holds nothing
+		return BlockLocked, locked, nil
 	case there("rebase-merge"), there("rebase-apply"):
 		return BlockRebase, "", nil
 	case there("MERGE_HEAD"):
@@ -453,6 +457,7 @@ func ParkWorktree(repo, path string, o ParkOpts) (Parked, error) {
 			return res, fmt.Errorf("%s is not a git worktree", path)
 		}
 		// Gone already: git forgets it.
+		unlockWorktree(c, g, repo, path)
 		_, _ = g.run(c, repo, "worktree", "prune")
 		res.Removed = true
 		return res, nil
@@ -492,7 +497,9 @@ func ParkWorktree(repo, path string, o ParkOpts) (Parked, error) {
 		}
 	}
 	trash := filepath.Join(filepath.Dir(path), TrashPrefix+filepath.Base(path)+"-"+randSuffix())
+	unlockWorktree(c, g, repo, path)
 	if err := os.Rename(path, trash); err != nil {
+		lockWorktree(c, repo, path)
 		if o.Keep != "" {
 			_, _ = g.run(c, repo, "update-ref", "-d", o.Keep)
 		}
@@ -551,6 +558,7 @@ func RestoreWorktree(repo, path, branch, tip, keep string) (Restored, error) {
 			return res, fmt.Errorf("%s is there but has no commit checked out: %w", path, err)
 		}
 		res.Tip, res.Already = strings.TrimSpace(out), true
+		lockWorktree(c, repo, path)
 		dropKeep()
 		return res, nil
 	}
@@ -564,12 +572,14 @@ func RestoreWorktree(repo, path, branch, tip, keep string) (Restored, error) {
 		return res, err
 	}
 	// What a restore cut off before left behind; then git forgets the
-	// removed worktree, else it says the branch is checked out there.
+	// removed worktree (Collie's lock off: its folder is gone), else it
+	// says the branch is checked out there.
 	if old, _ := filepath.Glob(filepath.Join(parent, NewPrefix+filepath.Base(path)+"-*")); len(old) > 0 {
 		for _, o := range old {
 			dropNew(c, g, repo, o)
 		}
 	}
+	unlockWorktree(c, g, repo, path)
 	_, _ = g.run(c, repo, "worktree", "prune")
 	tmp := filepath.Join(parent, NewPrefix+filepath.Base(path)+"-"+randSuffix())
 	// Hooks and filters run as for a new worktree (see AddWorktree).
@@ -603,6 +613,7 @@ func RestoreWorktree(repo, path, branch, tip, keep string) (Restored, error) {
 		dropNew(c, g, repo, tmp)
 		return res, fmt.Errorf("can't move the new worktree into place: %w", err)
 	}
+	lockWorktree(c, repo, path)
 	dropKeep()
 	return res, nil
 }

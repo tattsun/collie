@@ -35,6 +35,7 @@ cdi) echo "Error: setting up CDI devices: unresolvable CDI devices x.com/gpu=all
 notfound) echo "sh: 1: nosuch: not found" >&2; exit 127 ;;
 big) head -c 3000 /dev/zero | tr '\0' a; exit 0 ;;
 hang) echo started; echo $$ > ` + pid + `; exec sleep 30 ;;
+stdin) cat ;;
 esac
 `
 	p := filepath.Join(dir, "podman")

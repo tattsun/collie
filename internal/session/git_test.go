@@ -55,7 +55,11 @@ func (f fakeContainerGit) RetireWorktree(_, _ string, o gitutil.RetireOpts) (git
 	f.note("retire " + o.Branch)
 	return gitutil.Retired{Removed: true}, nil
 }
-func (f fakeContainerGit) PruneWorktrees(string) error { f.note("prune"); return nil }
+func (f fakeContainerGit) PruneWorktrees(string, ...string) error { f.note("prune"); return nil }
+func (f fakeContainerGit) LockWorktrees(_ string, paths []string) error {
+	f.note(fmt.Sprintf("lock %d", len(paths)))
+	return nil
+}
 func (f fakeContainerGit) ParkWorktree(_, path string, _ gitutil.ParkOpts) (gitutil.Parked, error) {
 	f.note("park")
 	return gitutil.Parked{Removed: true, Tip: strings.Repeat("c", 40)}, os.RemoveAll(path)
@@ -94,7 +98,9 @@ func trapRepo(t *testing.T) (repo, sprung string) {
 
 // Git on the server never touches an isolated project's repository: the
 // project's agents can rewrite its hooks and configuration. Each operation
-// runs in the container of whoever it is for.
+// runs in the container of whoever it is for, and git reads another
+// member's worktree, which none of the reader's containers has, in a
+// container of its own.
 func TestIsolatedProjectsGitRunsInTheirContainers(t *testing.T) {
 	// The trap works: plain git on the server springs it (gitutil's own
 	// reads are guarded against it too, see gitutil's tests).
@@ -109,6 +115,9 @@ func TestIsolatedProjectsGitRunsInTheirContainers(t *testing.T) {
 	var mu sync.Mutex
 	var logs []string
 	m.gitHelper = func(_ model.Project, uid string) gitutil.Ops { return fakeContainerGit{uid, &mu, &logs} }
+	m.viewHelper = func(_ model.Project, s model.Session) gitutil.Ops {
+		return fakeContainerGit{"its own container on " + s.Owner + "'s worktree", &mu, &logs}
+	}
 	m.st.PutProject(model.Project{ID: "pt", Name: "team", Path: repo, OwnerGroup: "team", Runtime: "container"})
 	alice, bob := Actor{ID: "alice", Name: "alice"}, Actor{ID: "bob", Name: "bob"}
 
@@ -134,7 +143,7 @@ func TestIsolatedProjectsGitRunsInTheirContainers(t *testing.T) {
 	if err := m.DeleteSession(alice, s.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"new-worktree by alice as alice", "diff as bob", "diff as bob", "check as alice", "retire " + s.Branch + " as alice"}
+	want := []string{"new-worktree by alice as alice", "diff as its own container on alice's worktree", "diff as bob", "check as alice", "retire " + s.Branch + " as alice"}
 	if !slices.Equal(logs, want) {
 		t.Errorf("container git:\n got %q\nwant %q", logs, want)
 	}

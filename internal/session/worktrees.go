@@ -14,6 +14,7 @@ import (
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/ops"
+	"github.com/tattsun/collie/internal/sandbox"
 )
 
 // Freeing the disk an archived session's worktree takes: its owner can
@@ -390,6 +391,9 @@ func (m *Manager) removeWorktreeOf(a Actor, sid string) (gitutil.Parked, error) 
 		x.WorktreeRemoved, x.WorktreeTip = true, tip
 	})
 	if t := res.Trash; t != "" && filepath.Dir(t) == filepath.Dir(s.Cwd) && strings.HasPrefix(filepath.Base(t), gitutil.TrashPrefix) {
+		if p.Isolated() && m.sb != nil {
+			t = m.sb.RealWorktree(p.ID, s.Owner, t) // a path in the container
+		}
 		m.goBg(func() { m.dropTrash(p, t) })
 	}
 	m.record(a, m.sessionEntry(s, audit.Entry{Action: audit.SessionWorktreeRemove, Detail: map[string]any{"branch": s.Branch, "tip": tip, "unpushed": res.Unpushed}}))
@@ -421,10 +425,19 @@ func (m *Manager) leftoverWorktrees() map[string][]string {
 		if !pd.IsDir() {
 			continue
 		}
-		ents, _ := os.ReadDir(filepath.Join(root, pd.Name()))
-		for _, e := range ents {
-			if n := e.Name(); e.IsDir() && (strings.HasPrefix(n, gitutil.TrashPrefix) || strings.HasPrefix(n, gitutil.NewPrefix)) {
-				out[pd.Name()] = append(out[pd.Name()], filepath.Join(root, pd.Name(), n))
+		// In the project's worktree folder (from before), and in each
+		// member's folder of worktrees in it.
+		dirs := []string{filepath.Join(root, pd.Name())}
+		members := filepath.Join(root, pd.Name(), sandbox.MembersDir)
+		for _, u := range subdirs(members) {
+			dirs = append(dirs, filepath.Join(members, u))
+		}
+		for _, dir := range dirs {
+			ents, _ := os.ReadDir(dir)
+			for _, e := range ents {
+				if n := e.Name(); e.IsDir() && (strings.HasPrefix(n, gitutil.TrashPrefix) || strings.HasPrefix(n, gitutil.NewPrefix)) {
+					out[pd.Name()] = append(out[pd.Name()], filepath.Join(dir, n))
+				}
 			}
 		}
 	}
@@ -525,6 +538,8 @@ func (m *Manager) restoreWorktreeLocked(sid string, a Actor, notice func(string)
 		}
 		return s, fmt.Errorf("its worktree was removed to free disk, and making it again from the branch %s failed: %w", s.Branch, err)
 	}
+	m.linkWorktree(p, s.Owner, s.Cwd)
+	m.lockAgain(p.ID, s.Cwd)
 	was := s.WorktreeTip
 	s, _ = m.updateSession(sid, func(x *model.Session) { x.WorktreeRemoved, x.WorktreeTip = false, "" })
 	if res.Already {

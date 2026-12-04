@@ -419,6 +419,7 @@ func TestParkKeepsWhatOnlyTheWorktreeHas(t *testing.T) {
 		t.Fatal(err)
 	}
 	wt["locked"] = other
+	git(t, repo, "worktree", "unlock", other) // Collie's own lock
 	git(t, repo, "worktree", "lock", "--reason", "on a USB disk", other)
 	kept("locked", "collie/locked", BlockLocked, "on a USB disk")
 }

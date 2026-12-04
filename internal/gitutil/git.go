@@ -254,8 +254,41 @@ func FreshBase(repo string, env []string) string {
 	return head
 }
 
+// CollieLock is the reason Collie locks the worktrees it makes with (`git
+// worktree lock`). Each member's containers for a group project see only
+// that member's own worktrees, so git there takes the others' for gone,
+// and `git worktree prune` (an agent's, Collie's own, or git gc's) would
+// make the repository forget them. Git never prunes a locked worktree.
+// Collie takes its own lock off before it removes a worktree; a lock with
+// any other reason is someone else's, and stays.
+const CollieLock = "collie: a session's worktree, which other members' containers don't see"
+
+// lockWorktree puts Collie's lock on the worktree in path (which needn't
+// be there in this container), unless it has a lock already.
+func lockWorktree(c context.Context, repo, path string) {
+	_, _ = run(c, repo, "worktree", "lock", "--reason", CollieLock, path)
+}
+
+// unlockWorktree takes Collie's lock off the worktree in path, and no
+// other lock.
+func unlockWorktree(c context.Context, g guarded, repo, path string) {
+	out, err := g.run(c, repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return
+	}
+	want, cur := filepath.Clean(path), ""
+	for _, line := range strings.Split(out, "\n") {
+		if p, ok := strings.CutPrefix(line, "worktree "); ok {
+			cur = filepath.Clean(p)
+		} else if cur == want && line == "locked "+CollieLock {
+			_, _ = g.run(c, repo, "worktree", "unlock", path)
+			return
+		}
+	}
+}
+
 // AddWorktree creates a new branch at base (a commit; "" means HEAD) checked
-// out in path.
+// out in path, with Collie's lock.
 func AddWorktree(repo, path, branch, base string) error {
 	if base == "" {
 		base = "HEAD"
@@ -265,13 +298,31 @@ func AddWorktree(repo, path, branch, base string) error {
 	// Hooks and filters run as the repository wants (Git LFS needs them):
 	// the session's own agent works there next anyway.
 	_, err := run(c, repo, "-c", "core.fsmonitor=false", "worktree", "add", "-q", "--no-track", "-b", branch, path, base)
+	if err == nil {
+		lockWorktree(c, repo, path)
+	}
 	return err
+}
+
+// LockWorktrees puts Collie's lock on the worktrees in paths that have
+// none (for those made before Collie locked them). They needn't be in this
+// container; ones git doesn't know are left out.
+func LockWorktrees(repo string, paths []string) error {
+	c, cancel := ctx(time.Minute)
+	defer cancel()
+	for _, p := range paths {
+		if filepath.IsAbs(p) {
+			lockWorktree(c, repo, p)
+		}
+	}
+	return c.Err()
 }
 
 func RemoveWorktree(repo, path string) error {
 	c, cancel := ctx(time.Minute)
 	defer cancel()
 	g := guard(c, repo)
+	unlockWorktree(c, g, repo, path)
 	_, err := g.run(c, repo, "worktree", "remove", "--force", path)
 	if err != nil {
 		_ = os.RemoveAll(path)
@@ -281,11 +332,18 @@ func RemoveWorktree(repo, path string) error {
 }
 
 // PruneWorktrees makes git forget worktrees whose folder is gone (`git
-// worktree prune`).
-func PruneWorktrees(repo string) error {
+// worktree prune`): of those Collie locked, only the ones in gone (whose
+// folders Collie deleted).
+func PruneWorktrees(repo string, gone ...string) error {
 	c, cancel := ctx(time.Minute)
 	defer cancel()
-	_, err := guard(c, repo).run(c, repo, "worktree", "prune")
+	g := guard(c, repo)
+	for _, p := range gone {
+		if filepath.IsAbs(p) && !isWorktreeDir(p) {
+			unlockWorktree(c, g, repo, p)
+		}
+	}
+	_, err := g.run(c, repo, "worktree", "prune")
 	return err
 }
 
@@ -320,6 +378,11 @@ func RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
 	g := guard(c, repo)
 	var res Retired
 	if fi, err := os.Lstat(path); err == nil && fi.IsDir() {
+		defer func() {
+			if !res.Removed {
+				lockWorktree(c, repo, path) // kept, with its work
+			}
+		}()
 		if o.KeepWork {
 			out, err := g.run(c, path, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none")
 			if err != nil {
@@ -330,6 +393,7 @@ func RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
 				return res, nil
 			}
 		}
+		unlockWorktree(c, g, repo, path)
 		if _, err := g.run(c, repo, "worktree", "remove", "--force", path); err != nil {
 			if err := os.RemoveAll(path); err != nil {
 				return res, err
@@ -337,6 +401,7 @@ func RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
 		}
 	}
 	res.Removed = true
+	unlockWorktree(c, g, repo, path) // gone already, or removed by hand
 	_, _ = g.run(c, repo, "worktree", "prune")
 	if o.DropRef != "" && validKeepRef(o.DropRef) {
 		_, _ = g.run(c, repo, "update-ref", "-d", o.DropRef)

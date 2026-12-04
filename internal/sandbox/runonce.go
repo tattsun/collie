@@ -49,6 +49,8 @@ type RunSpec struct {
 	// Stdout, if set, gets what Cmd prints on stdout, instead of
 	// RunResult.Stdout.
 	Stdout io.Writer
+	// Stdin, if set, is Cmd's standard input.
+	Stdin io.Reader
 	// Name starts the container's name (default "collie-once-"); a random
 	// ID follows. Labels are added to collie.once (see RemoveLeftoverRuns).
 	Name   string
@@ -121,7 +123,7 @@ func (m *Manager) RunOnce(ctx context.Context, sp RunSpec) (RunResult, error) {
 	}
 	out, errb := &keepFirst{max: max}, &keepFirst{max: max}
 	cmd := exec.Command(m.cfg.Podman, append(append([]string(nil), m.global...), args...)...)
-	cmd.Stdout, cmd.Stderr = out, errb
+	cmd.Stdout, cmd.Stderr, cmd.Stdin = out, errb, sp.Stdin
 	if sp.Stdout != nil {
 		cmd.Stdout = sp.Stdout
 	}
@@ -201,6 +203,9 @@ func (m *Manager) runOnceArgs(sp RunSpec, name, exe string) ([]string, error) {
 	}
 	if sp.User != "" {
 		args = append(args, "--user", sp.User)
+	}
+	if sp.Stdin != nil {
+		args = append(args, "-i")
 	}
 	if sp.Memory != "" && sp.Memory != "0" {
 		args = append(args, "--memory", sp.Memory, "--memory-swap", sp.Memory)

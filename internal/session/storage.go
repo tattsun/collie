@@ -260,9 +260,16 @@ func (m *Manager) scanStorage(ctx context.Context) StorageReport {
 			ss.Log = sz.Size(path)
 		}
 		if s.Worktree && within(s.Cwd, m.st.WorktreesDir()) && s.Cwd != m.st.WorktreesDir() {
+			// The path, and the folder in its owner's folder of
+			// worktrees it may lead to (sandbox/worktrees.go).
+			real := s.Cwd
+			if m.sb != nil {
+				real = m.sb.RealWorktree(s.ProjectID, s.Owner, s.Cwd)
+			}
 			knownWorktrees[filepath.Clean(s.Cwd)] = true
+			knownWorktrees[filepath.Clean(real)] = true
 			if ctx.Err() == nil && !s.WorktreeRemoved {
-				ss.Worktree = size(s.Cwd)
+				ss.Worktree = size(real)
 			}
 		}
 		if s.Archived && ss.Worktree > 0 {
@@ -428,7 +435,9 @@ func (m *Manager) leftovers(knownWorktrees map[string]bool) []Leftover {
 		// all containers share).
 		for _, pid := range subdirs(filepath.Join(data, d)) {
 			path := filepath.Join(data, d, pid)
-			if !dataIDRe.MatchString(pid) || holdsWorktree(path) {
+			// A known project's worktree folder holds its live worktrees:
+			// what else is in it is looked at below.
+			if !dataIDRe.MatchString(pid) || holdsWorktree(path) && (d != "worktrees" || !known[pid]) {
 				continue
 			}
 			if !known[pid] {
@@ -441,6 +450,14 @@ func (m *Manager) leftovers(knownWorktrees map[string]bool) []Leftover {
 			for _, sid := range subdirs(path) {
 				if wt := filepath.Join(path, sid); dataIDRe.MatchString(sid) && !holdsWorktree(wt) {
 					add(wt, "data", "")
+				}
+			}
+			members := filepath.Join(path, sandbox.MembersDir)
+			for _, uid := range subdirs(members) {
+				for _, sid := range subdirs(filepath.Join(members, uid)) {
+					if wt := filepath.Join(members, uid, sid); dataIDRe.MatchString(sid) && !holdsWorktree(wt) {
+						add(wt, "data", "")
+					}
 				}
 			}
 		}
@@ -498,7 +515,11 @@ func (m *Manager) DeleteLeftover(a Actor, path, confirm string) error {
 		return err
 	}
 	if found.Kind == "data" && filepath.Base(filepath.Dir(filepath.Dir(target))) == "worktrees" {
-		m.markPrune(filepath.Base(filepath.Dir(target)))
+		m.markPrune(filepath.Base(filepath.Dir(target)), target)
+	} else if pdir := filepath.Dir(filepath.Dir(filepath.Dir(target))); found.Kind == "data" &&
+		filepath.Base(filepath.Dir(filepath.Dir(target))) == sandbox.MembersDir && filepath.Base(filepath.Dir(pdir)) == "worktrees" {
+		// A member's: git knows it by its path in the project's folder.
+		m.markPrune(filepath.Base(pdir), filepath.Join(pdir, filepath.Base(target)))
 	}
 	ops.Emit(ops.Event{Kind: "storage.leftover_deleted", Actor: a.ID, Attrs: attrs,
 		Text: fmt.Sprintf("Deleted the leftover folder %s", target)})

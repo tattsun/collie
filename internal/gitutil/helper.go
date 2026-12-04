@@ -37,6 +37,7 @@ type helperReq struct {
 	States *StatesOpts `json:"states,omitempty"`
 	Park   *ParkOpts   `json:"park,omitempty"`
 	Keep   string      `json:"keep,omitempty"`
+	Paths  []string    `json:"paths,omitempty"`
 }
 
 type helperResp struct {
@@ -137,8 +138,13 @@ func (h Helper) RetireWorktree(repo, path string, o RetireOpts) (Retired, error)
 	return *resp.Retired, nil
 }
 
-func (h Helper) PruneWorktrees(repo string) error {
-	_, err := h.call(time.Minute, helperReq{Op: "prune-worktrees", Repo: repo})
+func (h Helper) PruneWorktrees(repo string, gone ...string) error {
+	_, err := h.call(time.Minute, helperReq{Op: "prune-worktrees", Repo: repo, Paths: gone})
+	return err
+}
+
+func (h Helper) LockWorktrees(repo string, paths []string) error {
+	_, err := h.call(2*time.Minute, helperReq{Op: "lock-worktrees", Repo: repo, Paths: paths})
 	return err
 }
 
@@ -256,7 +262,9 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 		res, err = l.RetireWorktree(req.Repo, req.Path, req.Retire)
 		resp.Retired = &res
 	case "prune-worktrees":
-		err = l.PruneWorktrees(req.Repo)
+		err = l.PruneWorktrees(req.Repo, req.Paths...)
+	case "lock-worktrees":
+		err = l.LockWorktrees(req.Repo, req.Paths)
 	case "diff":
 		resp.Changes, err = l.Diff(req.Repo, DiffOpts{Base: req.Base, To: req.To, Upstream: req.Upstream})
 	case "park-worktree":

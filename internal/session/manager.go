@@ -129,7 +129,7 @@ type Manager struct {
 
 	// Worktrees git is to forget (see cleanup.go), by project.
 	pruneMu   sync.Mutex
-	needPrune map[string]bool
+	needPrune map[string][]string // project → worktrees to forget despite Collie's lock
 	// cleanMu serializes the clean-ups of old sessions.
 	cleanMu sync.Mutex
 	// wtLocks: removing a session's worktree and making it again (before
@@ -149,6 +149,13 @@ type Manager struct {
 	// gitHelper, if set, stands in for git in isolated projects' containers
 	// (tests).
 	gitHelper func(p model.Project, uid string) gitutil.Ops
+	// viewHelper, if set, stands in for git in a container of its own on
+	// another member's worktree (tests; see sessionGit).
+	viewHelper func(p model.Project, s model.Session) gitutil.Ops
+	// lockedOld: the worktrees, by project, that have Collie's lock for
+	// sure (lockOldWorktrees). Under pruneMu.
+	lockedOld map[string]map[string]bool
+	locking   map[string]bool // projects lockOldWorktrees is at work on
 	// roMounts, if set, stands in for the read-only mounts of a user's
 	// container for a project (tests; see homeSees).
 	roMounts func(projectID, uid string) ([]string, error)
@@ -377,6 +384,8 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 	m.ctrEnsured[p.ID+"/"+uid] = now
 	m.ctrMu.Unlock()
 	m.setPending(p.ID, uid, m.sb.Stale(p.ID, uid))
+	// Before any prune, here or by git in this container (viewgit.go).
+	m.lockOldWorktrees(p, uid)
 	m.goBg(func() { m.pruneSoon(p, uid) })
 	return nil
 }
@@ -392,9 +401,11 @@ func (m *Manager) containerSpec(p model.Project, uid string) (sandbox.Spec, erro
 }
 
 func (m *Manager) specFor(p model.Project, uid, image string) (sandbox.Spec, error) {
+	// The user's own sessions only: no other member's worktree is in
+	// their container (sandbox/worktrees.go).
 	var dirs []string
 	for _, s := range m.st.Sessions() {
-		if s.ProjectID == p.ID {
+		if s.ProjectID == p.ID && s.Owner == uid {
 			dirs = append(dirs, s.Cwd)
 		}
 	}
@@ -781,8 +792,8 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		s.Title = deriveTitle(req.Prompt)
 	}
 	if req.Worktree {
-		// Grouped per project so an isolated project's container can mount
-		// all of its worktrees at once.
+		// Grouped per project; in an isolated project, its folder is in
+		// the starter's folder of worktrees (sandbox/worktrees.go).
 		wt := filepath.Join(m.st.WorktreesDir(), p.ID, sid)
 		if err := os.MkdirAll(filepath.Dir(wt), 0o700); err != nil {
 			return model.Session{}, err
@@ -797,6 +808,7 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		if err != nil {
 			return model.Session{}, err
 		}
+		m.linkWorktree(p, a.ID, wt)
 		s.Cwd, s.Worktree, s.Branch, s.Base = wt, true, branch, base
 	} else if p.Isolated() {
 		// Read rather than asked of git in the container, which the agent
@@ -1275,7 +1287,7 @@ func (m *Manager) WorktreeStatus(a Actor, sid string) (WorktreeStatus, error) {
 	if s.WorktreeRemoved {
 		return out, nil
 	}
-	ops := m.git(p, a.ID, true)
+	ops := m.sessionGit(p, s, a.ID)
 	ch, err := ops.Diff(s.Cwd, gitutil.DiffOpts{})
 	if err != nil {
 		return out, err
@@ -1293,7 +1305,7 @@ func (m *Manager) sessionChanges(a Actor, s model.Session, p model.Project, o gi
 	if err := worktreeThere(s); err != nil {
 		return nil, err
 	}
-	ops := m.git(p, a.ID, true)
+	ops := m.sessionGit(p, s, a.ID)
 	if o != (gitutil.DiffOpts{}) {
 		return ops.Diff(s.Cwd, o)
 	}

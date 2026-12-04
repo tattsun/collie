@@ -61,7 +61,11 @@ func (m *Manager) SessionWorkDir(a Actor, sid string) (*WorkDir, error) {
 	if err := worktreeThere(s); err != nil {
 		return nil, err
 	}
-	d, err := m.openWorkDir(a, p, s.Cwd, name)
+	dir := s.Cwd
+	if p.Isolated() && m.sb != nil && s.Worktree {
+		dir = m.sb.RealWorktree(p.ID, s.Owner, s.Cwd) // the path is a link to it
+	}
+	d, err := m.openWorkDir(a, p, dir, name)
 	if err == nil && s.Owner != a.ID {
 		// What is added there, the session's agent picks up and runs with
 		// its starter's accounts: other people's sessions are view-only.

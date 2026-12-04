@@ -52,6 +52,8 @@ export interface Project {
   cloneUrl?: string
   /** the user's Home: chats outside any project, coordinating the projects */
   home?: boolean
+  /** a project of another server, shown here: where it runs, and its GPUs */
+  elsewhere?: { name: string; gpus?: string[] }
   /** users whose container still runs with older settings or an older image (in use when they changed) */
   pending?: string[]
 }

@@ -4,6 +4,7 @@ package session
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -97,6 +99,12 @@ type Manager struct {
 	// Tools added with AddTool (tools.go).
 	toolsMu sync.Mutex
 	tools   []Tool
+
+	// Checks running, to stop them, by check (checks.go). checkRunner, in
+	// tests, runs them instead of Podman.
+	checkMu     sync.Mutex
+	checkStop   map[string]context.CancelFunc
+	checkRunner func(context.Context, sandbox.CheckSpec) (sandbox.CheckResult, error)
 
 	// OnChange's callers (watch.go).
 	watchMu  sync.Mutex
@@ -188,6 +196,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	// Nothing is running after a restart: sessions that were at work say
 	// why they stopped.
 	m.restarted = m.interruptedByRestart()
+	m.endInterruptedChecks()
 	m.settleAll()
 	for _, p := range st.Projects() {
 		git := isRepo(p)
@@ -306,6 +315,7 @@ func (m *Manager) stopStaleContainers() {
 	if !m.sb.Available() {
 		return
 	}
+	m.sb.RemoveLeftoverRuns()
 	var stale []sandbox.ContainerInfo
 	for _, c := range m.sb.All() {
 		if c.Running {
@@ -1189,6 +1199,8 @@ func (m *Manager) deleteSessionLocked(sid string, removeWorktree bool) error {
 	delete(m.rts, sid)
 	m.mu.Unlock()
 	m.deleteAttachments(s, rf)
+	m.stopChecks(s)
+	_ = os.RemoveAll(m.checksDir(sid))
 	m.st.DeleteSession(sid)
 	m.dropBook(sid)
 	m.dropWtLock(sid)
@@ -1365,8 +1377,9 @@ func (m *Manager) Shutdown() {
 
 // BusySessions counts the sessions a restart would interrupt: agents that
 // are starting or working, those with work running in the background (a
-// dev server, a build), and those waiting for an answer — unless the
-// question has gone unanswered for longer than staleWaiting.
+// dev server, a build), those waiting for an answer — unless the
+// question has gone unanswered for longer than staleWaiting — and those
+// with a check running.
 func (m *Manager) BusySessions(staleWaiting time.Duration) int {
 	cutoff := model.NowMs() - staleWaiting.Milliseconds()
 	n := 0
@@ -1378,6 +1391,8 @@ func (m *Manager) BusySessions(staleWaiting time.Duration) int {
 			n++
 		case len(s.Tasks) > 0 && s.Status != model.StatusStopped && s.Status != model.StatusError:
 			n++ // background work dies with the agent process
+		case slices.ContainsFunc(s.Checks, func(c model.Check) bool { return c.Status == model.CheckRunning }):
+			n++
 		}
 	}
 	return n
@@ -1415,6 +1430,7 @@ func (m *Manager) reaper() {
 		}
 		if time.Since(swept) > time.Hour {
 			m.sweepAttachments()
+			m.sweepChecks()
 			m.cleanMu.Lock()
 			m.expireArchived(time.Now())
 			m.cleanMu.Unlock()

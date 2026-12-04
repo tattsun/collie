@@ -24,6 +24,16 @@ A **project** is a folder on the server. You can create a new one, clone a repos
 - Deleting a session asks first and offers Archive instead. For a session with a worktree, it says how many files with uncommitted changes would be lost with the worktree, and asks you to confirm when there are any. The branch and its commits stay, unless the default branch already has all of them: then the branch goes too.
 - Deleting a session also deletes, from the server, the images and files in it: what was attached, the agent's screenshots and what it showed you, and the copies Collie gave the agent. Copies the agent made itself, for example into the project, stay.
 
+## Clean check
+
+A clean check runs a command you choose, such as your tests, on a session's committed work in a new container. It shows whether the work passes from a fresh clone, without what the agent installed or left behind in its own container.
+
+- Whoever manages the project sets the command in Project → Settings → **Clean check**. The session's owner runs it from the session's **Changes** tab. Everyone who can see the session sees the results and logs.
+- It runs on the session's branch, or, for a session without a worktree, on the commit the project's folder has checked out. Uncommitted changes aren't in the clone: have the agent commit first.
+- The container runs the project's image with the project's memory, CPU and process limits. It gets none of the project's secrets and none of anyone's Claude, Codex, GitHub or AWS credentials, and it can't write to the project. On **Allowlist only** it has no network; otherwise it reaches the internet through the same firewall as the agents.
+- Nothing the agents installed is there. If the project pins its toolchains with mise, start the command with `mise install &&`.
+- A check stops after 30 minutes. A session keeps its latest 3 checks and their logs (the first 4 MB of output and the last 256 KB), and they are deleted with the session. A check that is running when Collie restarts ends there and isn't run again.
+
 ## Schedules
 
 **Schedules** (in the sidebar) start a session with the same instructions at set times: every day, on weekdays, on chosen days of the week, monthly, hourly, or any cron expression, in the time zone you pick. "Run now" starts one right away.

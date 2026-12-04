@@ -9,6 +9,7 @@ import { EnvEditor } from './Editors'
 import { EffectivePlugins, PluginsEditor } from './Plugins'
 import { ImageLog, ProjectImage, customImageState, projectImage } from './Images'
 import { PendingBanner } from './Pending'
+import { ProjectCheck } from './Checks'
 import { cls, copyText } from '../util'
 import { IAlert, IBox, Spinner } from './icons'
 import { Segmented, Toggle, rich, ContainerUsage } from './ui'
@@ -235,6 +236,8 @@ export function ProjectSettings({ p }: { p: Project }) {
       {isolated && <NetworkSettings p={p} manager={manager} active={active} />}
 
       {isolated && !p.home && <ProjectImage p={p} />}
+
+      <ProjectCheck p={p} />
 
       {isolated && (
         <section class="card">

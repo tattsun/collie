@@ -1,7 +1,7 @@
 import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { Agent, AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
+import type { Agent, AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 import { moduleMessage, moduleState, screens } from './modules'
 
@@ -306,6 +306,8 @@ export class Timeline {
   idx = new Map<string, number>()
   /** its comment threads, oldest first (see Comments.tsx) */
   threads = signal<Thread[]>([])
+  /** the reactions to its items, by item id (see Reactions.tsx) */
+  reactions = signal<Record<string, Reaction[]>>({})
 
   reset(items: Item[], start: number) {
     this.idx.clear()
@@ -321,6 +323,14 @@ export class Timeline {
     const cur = this.items.value.filter((it) => !older.some((o) => o.id === it.id))
     this.reset([...older, ...cur], start)
   }
+}
+
+export function setItemReactions(sid: string, item: string, list: Reaction[] | null | undefined) {
+  const tl = timeline(sid)
+  const next = { ...tl.reactions.value }
+  if (list?.length) next[item] = list
+  else delete next[item]
+  tl.reactions.value = next
 }
 
 const timelines = new Map<string, Timeline>()
@@ -637,6 +647,12 @@ function onMessage(m: any) {
       tl.threads.value = tl.threads.value.filter((x) => x.id !== m.id)
       break
     }
+    case 'reactions':
+      timeline(m.sid).reactions.value = m.items || {}
+      break
+    case 'reaction':
+      setItemReactions(m.sid, m.item, m.reactions)
+      break
     case 'comment_note':
       maybeNotifyComment(m.sid, m.by, m.kind)
       break

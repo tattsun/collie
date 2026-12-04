@@ -544,6 +544,16 @@ const ja: Record<string, string> = {
   "you are not allowed to do that: only the people who wrote in a thread, or the session's owner, can resolve it": 'その操作は許可されていません: スレッドを解決済みにできるのは、そのスレッドに書いた人かセッションのオーナーだけです',
   'at most 10 comments can be quoted in one message': '1 つのメッセージに引用できるコメントは 10 件までです',
   'not found: the quoted comment is gone': '見つかりません: 引用したコメントはもうありません',
+  // reactions
+  'Add reaction': 'リアクションを追加',
+  Smileys: '顔',
+  Gestures: '手・人',
+  Symbols: '記号',
+  Objects: 'もの',
+  'that is not an emoji': '絵文字ではありません',
+  'this already has 20 different reactions: add yours to one of them': 'リアクションの種類が上限（20 種類）に達しています。今あるものから選んでください',
+  'react to a timeline item or to a comment': 'リアクションの対象は、チャットの項目かコメントです',
+  'reactions go on messages, replies and files the agent showed, and on comments': 'リアクションできるのは、メッセージ、返答、エージェントが見せたファイル、コメントです',
   // ---- Clean check (Checks.tsx, on the Changes tab)
   'Clean check': 'クリーンチェック',
   'Run check': 'チェックを実行',

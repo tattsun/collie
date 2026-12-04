@@ -7,7 +7,7 @@ import { api } from '../api'
 import { renderMarkdown } from '../markdown'
 import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
 import { describeTool, riskTags } from './tools'
-import { clockTime, cls, copyText, duration, firstLine, shortMode } from '../util'
+import { clockTime, cls, copyText, duration, firstLine, isTouch, shortMode } from '../util'
 import { t, ts } from '../i18n'
 import { ICheck, IX, IChevron, IBrain, IShield, IDown, IStop, IBell, Spinner } from './icons'
 import { MediaCard, Thumbstrip, imagesAsMedia, openViewer } from './Media'
@@ -16,6 +16,7 @@ import { rich } from './ui'
 import { deniedProfile } from '../awsConfig'
 import { CommentOn, ItemThreads, commentsOn, itemLabel, jumpTo, writeComment } from './Comments'
 import { IComment } from './icons'
+import { ReactButton, ReactionRow } from './Reactions'
 
 // ---------------------------------------------------------------- shared bits
 
@@ -787,13 +788,24 @@ function Working({ since, status, owner }: { since: number; status: string; owne
 /** Text items people can comment on (a passage of, too). */
 const commentable = (it: Item) => it.kind === 'media' || ((it.kind === 'text' || (it.kind === 'user' && it.via !== 'collie')) && !!it.text && !it.parent)
 
+/** Whether a tap on an item is on the item itself (to show its buttons):
+ *  not on a link, a button or an image, and not ending a text selection. */
+function tapShows(e: MouseEvent): boolean {
+  const el = e.target as Element | null
+  if (el?.closest('a, button, input, textarea, select, summary, label, img, video, [role="button"]')) return false
+  return !!getSelection()?.isCollapsed
+}
+
 export function Timeline({ session }: { session: Session }) {
   const tl = timeline(session.id)
   const items = tl.items.value
   const loaded = tl.loaded.value
   const start = tl.start.value
   const threads = tl.threads.value
+  const reactions = tl.reactions.value
   const comments = commentsOn(session)
+  // On touch screens (no hover), a tap on an item shows its buttons.
+  const [act, setAct] = useState<string | null>(null)
   const byItem = useMemo(() => {
     const m = new Map<string, typeof threads>()
     for (const th of threads) {
@@ -973,21 +985,38 @@ export function Timeline({ session }: { session: Session }) {
           const ths = comments ? byItem.get(it.id) : undefined
           const can = comments && commentable(it)
           const count = ths?.find((x) => !x.anchor.quote)?.comments.length
+          const rx = can ? reactions[it.id] : undefined
+          const target = { item: it.id }
           return (
-            <div key={it.id} class={cls('it it-' + it.kind, can && 'can-cmt')} data-item={it.id} data-done={it.done ? '1' : undefined}>
+            <div
+              key={it.id}
+              class={cls('it it-' + it.kind, can && 'can-cmt', act === it.id && 'act')}
+              data-item={it.id}
+              data-done={it.done ? '1' : undefined}
+              onClick={can && isTouch && it.kind !== 'media' ? (e) => setAct(tapShows(e) ? (act === it.id ? null : it.id) : act) : undefined}
+            >
               <ItemView
                 item={it}
                 kids={kids.get(it.id)}
                 sid={session.id}
                 cwd={session.cwd}
                 owner={session.owner}
-                action={can && it.kind === 'media' ? <CommentOn s={session} item={it} count={count} label={itemLabel(it)} /> : undefined}
+                action={
+                  can && it.kind === 'media' ? (
+                    <>
+                      <ReactButton s={session} target={target} list={rx} class="media-rx" />
+                      <CommentOn s={session} item={it} count={count} label={itemLabel(it)} />
+                    </>
+                  ) : undefined
+                }
               />
               {can && it.kind !== 'media' && it.done && (
                 <span class="hover-cmt">
+                  <ReactButton s={session} target={target} list={rx} />
                   <CommentOn s={session} item={it} label={itemLabel(it)} />
                 </span>
               )}
+              {rx && <ReactionRow s={session} target={target} list={rx} />}
               {ths && <ItemThreads s={session} list={ths} />}
             </div>
           )

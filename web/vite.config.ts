@@ -3,8 +3,12 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   resolve: {
-    // Screens another build adds (src/modules.ts): none in this one.
-    alias: { '@collie/modules': fileURLToPath(new URL('./src/modules-none.ts', import.meta.url)) },
+    alias: {
+      // Screens another build adds (src/modules.ts): none in this one.
+      '@collie/modules': fileURLToPath(new URL('./src/modules-none.ts', import.meta.url)),
+      // The mark and name in the header and on the sign-in page.
+      '@collie/brand': fileURLToPath(new URL('./src/brand-plain.tsx', import.meta.url)),
+    },
   },
   oxc: {
     jsx: { runtime: 'automatic', importSource: 'preact' },

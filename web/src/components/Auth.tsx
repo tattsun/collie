@@ -1,3 +1,4 @@
+import { Brand } from '@collie/brand'
 import { Modal, rich } from './ui'
 import { useEffect, useState } from 'preact/hooks'
 import { acceptInvite, addPasskey, authStatus, deviceName, inviteCode, reauthRequest, signInWithPasskey, verifyWithPasskey } from '../authflow'
@@ -12,8 +13,7 @@ function Shell({ children }: { children: any }) {
   return (
     <div class="login">
       <div class="card login-card">
-        <img src="/icon.svg" width={48} height={48} alt="" />
-        <h1>Collie</h1>
+        <Brand where="sign-in" />
         {children}
       </div>
     </div>

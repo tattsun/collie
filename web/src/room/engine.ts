@@ -95,7 +95,7 @@ export interface EngineOpts {
 
 type Pose = 'type' | 'idle' | 'wave' | 'sad' | 'sit' | 'sleep' | 'drink' | 'read' | 'think' | 'talk' | 'look'
 /** the animations a pose is drawn with, the first a character has */
-const POSE_ANIMS: Partial<Record<Pose, string[]>> = { sad: ['sad', 'rot'], sit: ['sit', 'idle'], think: ['think', 'read', 'idle'] }
+const POSE_ANIMS: Partial<Record<Pose, string[]>> = { sad: ['sad', 'rot'], sit: ['sit', 'idle'], think: ['think', 'idle'] }
 type BubbleKind = 'small' | 'ask' | 'done' | 'err' | 'say'
 interface Bubble {
   kind: BubbleKind

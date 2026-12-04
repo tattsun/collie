@@ -13,7 +13,7 @@
     "noUnusedLocals": true,
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"],
-    "paths": { "@collie/modules": ["./src/modules-none.ts"] }
+    "paths": { "@collie/modules": ["./src/modules-none.ts"], "@collie/brand": ["./src/brand-plain.tsx"] }
   },
   "include": ["src"]
 }

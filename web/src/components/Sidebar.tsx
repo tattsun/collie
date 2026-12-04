@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals'
+import { Brand } from '@collie/brand'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
@@ -379,8 +380,7 @@ export function Sidebar() {
     <aside class="sidebar">
       <header class="side-head">
         <a href="#/" class="brand">
-          <img src="/icon.svg" width={22} height={22} alt="" />
-          <span>Collie</span>
+          <Brand where="list" />
         </a>
         <span class={cls('conn', conn.value)} title={conn.value === 'online' ? t('online') : conn.value === 'offline' ? t('offline') : t('connecting')} />
         <span class="grow" />

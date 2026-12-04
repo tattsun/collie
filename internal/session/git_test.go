@@ -50,6 +50,15 @@ func (f fakeContainerGit) BranchWorktree(_, path, _, from string) (string, error
 	f.note("branch-worktree from " + from)
 	return strings.Repeat("b", 40), os.MkdirAll(path, 0o700)
 }
+func (f fakeContainerGit) OwnWorktree(_, _, path, _ string, o gitutil.OwnOpts) (string, error) {
+	f.note(fmt.Sprintf("own-worktree from %q (shared %v, drop %v)", o.From, o.FromShared, o.DropFrom))
+	return strings.Repeat("d", 40), os.MkdirAll(path, 0o700)
+}
+func (f fakeContainerGit) EnsureOwnRepo(string, string) error { f.note("own-repo"); return nil }
+func (f fakeContainerGit) FetchBranch(_, src, branch, ref string) error {
+	f.note("fetch " + branch + " from " + src + " into " + ref)
+	return nil
+}
 func (f fakeContainerGit) RemoveWorktree(string, string) error { f.note("remove"); return nil }
 func (f fakeContainerGit) RetireWorktree(_, _ string, o gitutil.RetireOpts) (gitutil.Retired, error) {
 	f.note("retire " + o.Branch)

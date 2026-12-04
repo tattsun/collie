@@ -222,6 +222,9 @@ func (m *Manager) checkIn(ctx context.Context, p model.Project, s model.Session,
 	cs := sandbox.CheckSpec{Project: p, Command: c.Command, Timeout: checkTimeout}
 	if s.Worktree {
 		cs.Rev = s.Branch
+		if s.OwnRepo && m.sb != nil {
+			cs.OwnRepo = m.sb.OwnRepoOnServer(p.ID, s.Owner)
+		}
 	}
 	path, err := m.checkLogPath(s.ID, c.ID)
 	if err != nil {

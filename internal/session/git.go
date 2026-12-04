@@ -146,10 +146,11 @@ func (b *cappedBuffer) String() string { return b.buf.String() }
 func (m *Manager) removeWorktree(p model.Project, s model.Session) {
 	ops := m.git(p, s.Owner, false)
 	// DropRef: what kept a removed worktree's commits for making it again.
-	_, err := ops.RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{Branch: s.Branch, DropRef: gitutil.KeepRef(s.ID)})
+	repo := m.sessionRepo(p, s)
+	_, err := ops.RetireWorktree(repo, s.Cwd, gitutil.RetireOpts{Branch: s.Branch, DropRef: gitutil.KeepRef(s.ID)})
 	if err != nil {
 		// E.g. a container still running an older Collie's helper.
-		err = ops.RemoveWorktree(p.Path, s.Cwd)
+		err = ops.RemoveWorktree(repo, s.Cwd)
 	}
 	if err == nil {
 		return

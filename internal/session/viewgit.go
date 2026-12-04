@@ -42,10 +42,32 @@ func (m *Manager) runViewGit(p model.Project, s model.Session, timeout time.Dura
 	if m.sb == nil || !m.sb.Available() {
 		return nil, errors.New("this project runs isolated, but podman is not installed on the server")
 	}
-	dir := m.sb.RealWorktree(p.ID, s.Owner, s.Cwd)
-	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
-		return nil, errors.New("the session's worktree folder is missing")
+	// A worktree from before worktrees were each member's is a folder at
+	// its path, which no container has any more. Any other is in its
+	// owner's folder of worktrees, mounted whole where their containers
+	// have it: its path there is the folder's own (not one an agent of
+	// theirs could swap for a link to somewhere else on the server), and
+	// links in it lead only to what this container has.
+	mounts := []sandbox.Mount{{Src: p.Path, Dst: p.Path}}
+	if dir := m.sb.RealWorktree(p.ID, s.Owner, s.Cwd); dir == s.Cwd {
+		if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+			return nil, errors.New("the session's worktree folder is missing")
+		}
+		mounts = append(mounts, sandbox.Mount{Src: dir, Dst: s.Cwd})
+	} else {
+		folder := m.sb.MemberWorktrees(p.ID, s.Owner)
+		if fi, err := os.Lstat(folder); err != nil || !fi.IsDir() {
+			return nil, errors.New("the session's worktree folder is missing")
+		}
+		mounts = append(mounts, sandbox.Mount{Src: folder, Dst: m.sb.WorktreeRoot(p.ID)})
 	}
+	return m.runOnceGit(p, mounts, timeout, req)
+}
+
+// runOnceGit runs `collie git-helper` in a throwaway container with only
+// mounts (and Collie's binary), as the server's user, without accounts,
+// tokens, home or network.
+func (m *Manager) runOnceGit(p model.Project, mounts []sandbox.Mount, timeout time.Duration, req []byte) ([]byte, error) {
 	image, err := m.sb.WaitImage(p.Image, 0, nil)
 	if err != nil {
 		return nil, err
@@ -58,7 +80,7 @@ func (m *Manager) runViewGit(p model.Project, s model.Session, timeout time.Dura
 		// No optional locks: git status would refresh the index, which is
 		// read-only here.
 		Env:       []string{"HOME=/tmp", "GIT_OPTIONAL_LOCKS=0"},
-		Mounts:    []sandbox.Mount{{Src: p.Path, Dst: p.Path}, {Src: dir, Dst: s.Cwd}},
+		Mounts:    mounts,
 		Dir:       "/",
 		Timeout:   timeout,
 		MaxOutput: maxHelperOutput,
@@ -111,7 +133,7 @@ func (m *Manager) lockOldWorktrees(p model.Project, uid string) {
 	done := m.lockedOld[p.ID]
 	var paths []string
 	for _, s := range m.st.Sessions() {
-		if s.ProjectID == p.ID && !s.WorktreeRemoved && m.ownWorktree(s) && !done[s.Cwd] {
+		if s.ProjectID == p.ID && !s.WorktreeRemoved && !s.OwnRepo && m.ownWorktree(s) && !done[s.Cwd] {
 			paths = append(paths, s.Cwd)
 		}
 	}

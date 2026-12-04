@@ -192,10 +192,7 @@ func (m *Manager) ArchivedWorktreesOf(a Actor, q WorktreesQuery) (ArchivedWorktr
 				for _, s := range ss {
 					o.Worktrees = append(o.Worktrees, gitutil.WorktreeRef{Path: s.Cwd, Branch: s.Branch, Base: s.Base})
 				}
-				st, err := m.git(p, a.ID, q.Check).WorktreeStates(p.Path, o)
-				if err == nil && len(st.Worktrees) != len(ss) {
-					err = errors.New("git reported on a different number of worktrees")
-				}
+				st, err := m.worktreeStates(m.git(p, a.ID, q.Check), p, ss, o)
 				if err != nil {
 					pc.Error = err.Error()
 				} else {
@@ -379,7 +376,7 @@ func (m *Manager) removeWorktreeOf(a Actor, sid string) (gitutil.Parked, error) 
 			return res, err
 		}
 	}
-	res, err = m.git(p, s.Owner, true).ParkWorktree(p.Path, s.Cwd, gitutil.ParkOpts{Branch: s.Branch, Base: s.Base, Keep: gitutil.KeepRef(s.ID)})
+	res, err = m.git(p, s.Owner, true).ParkWorktree(m.sessionRepo(p, s), s.Cwd, gitutil.ParkOpts{Branch: s.Branch, Base: s.Base, Keep: gitutil.KeepRef(s.ID)})
 	if err != nil || !res.Removed {
 		return res, err
 	}
@@ -531,7 +528,7 @@ func (m *Manager) restoreWorktreeLocked(sid string, a Actor, notice func(string)
 	if err := m.diskFull(); err != nil {
 		return s, err
 	}
-	res, err := m.git(p, s.Owner, true).RestoreWorktree(p.Path, s.Cwd, s.Branch, s.WorktreeTip, gitutil.KeepRef(s.ID))
+	res, err := m.git(p, s.Owner, true).RestoreWorktree(m.sessionRepo(p, s), s.Cwd, s.Branch, s.WorktreeTip, gitutil.KeepRef(s.ID))
 	if err != nil {
 		if !s.WorktreeRemoved {
 			return s, fmt.Errorf("its worktree folder is missing, and making it again from the branch %s failed: %w", s.Branch, err)

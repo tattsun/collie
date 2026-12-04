@@ -38,6 +38,9 @@ type helperReq struct {
 	Park   *ParkOpts   `json:"park,omitempty"`
 	Keep   string      `json:"keep,omitempty"`
 	Paths  []string    `json:"paths,omitempty"`
+	// Own is a member's own repository (ownrepo.go).
+	Own     string   `json:"own,omitempty"`
+	OwnOpts *OwnOpts `json:"ownOpts,omitempty"`
 }
 
 type helperResp struct {
@@ -70,7 +73,8 @@ func (h Helper) call(timeout time.Duration, req helperReq) (helperResp, error) {
 	}
 	// Only a new worktree fetches, and a look at worktrees' states that
 	// asks to.
-	fetch := req.Op == "new-worktree" || req.Op == "worktree-states" && req.States != nil && req.States.Fetch
+	fetch := req.Op == "new-worktree" || req.Op == "own-worktree" && req.OwnOpts != nil && req.OwnOpts.From == "" ||
+		req.Op == "worktree-states" && req.States != nil && req.States.Fetch
 	out, err := h.Run(timeout, fetch, b)
 	if err != nil {
 		return helperResp{}, err
@@ -120,6 +124,37 @@ func (h Helper) BranchWorktree(repo, path, branch, from string) (string, error) 
 		return "", fmt.Errorf("git in the project's container reported %q as the base commit", resp.Base)
 	}
 	return resp.Base, nil
+}
+
+func (h Helper) OwnWorktree(shared, own, path, branch string, o OwnOpts) (string, error) {
+	resp, err := h.call(5*time.Minute, helperReq{Op: "own-worktree", Repo: shared, Own: own, Path: path, Branch: branch, OwnOpts: &o})
+	if err != nil && strings.Contains(err.Error(), `unknown operation "own-worktree"`) {
+		return "", errOldHelper
+	}
+	if err != nil {
+		return "", err
+	}
+	// It becomes an argument of git commands later.
+	if !isCommitID(resp.Base) {
+		return "", fmt.Errorf("git in the project's container reported %q as the base commit", resp.Base)
+	}
+	return resp.Base, nil
+}
+
+func (h Helper) EnsureOwnRepo(shared, own string) error {
+	_, err := h.call(time.Minute, helperReq{Op: "own-repo", Repo: shared, Own: own})
+	if err != nil && strings.Contains(err.Error(), `unknown operation "own-repo"`) {
+		return errOldHelper
+	}
+	return err
+}
+
+func (h Helper) FetchBranch(own, src, branch, ref string) error {
+	_, err := h.call(5*time.Minute, helperReq{Op: "fetch-branch", Own: own, Path: src, Branch: branch, Keep: ref})
+	if err != nil && strings.Contains(err.Error(), `unknown operation "fetch-branch"`) {
+		return errOldHelper
+	}
+	return err
 }
 
 func (h Helper) RemoveWorktree(repo, path string) error {
@@ -255,6 +290,16 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 		resp.Base, err = l.NewWorktree(req.Repo, req.Path, req.Branch, req.Author)
 	case "branch-worktree":
 		resp.Base, err = l.BranchWorktree(req.Repo, req.Path, req.Branch, req.Base)
+	case "own-worktree":
+		var o OwnOpts
+		if req.OwnOpts != nil {
+			o = *req.OwnOpts
+		}
+		resp.Base, err = l.OwnWorktree(req.Repo, req.Own, req.Path, req.Branch, o)
+	case "own-repo":
+		err = l.EnsureOwnRepo(req.Repo, req.Own)
+	case "fetch-branch":
+		err = l.FetchBranch(req.Own, req.Path, req.Branch, req.Keep)
 	case "remove-worktree":
 		err = l.RemoveWorktree(req.Repo, req.Path)
 	case "retire-worktree":

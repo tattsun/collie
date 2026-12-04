@@ -105,6 +105,10 @@ type Session struct {
 	Worktree  bool   `json:"worktree,omitempty"`
 	Branch    string `json:"branch,omitempty"`
 	Base      string `json:"base,omitempty"` // commit the worktree branch was created from
+	// OwnRepo: the worktree is from its owner's own repository for the
+	// project (group projects; gitutil/ownrepo.go), so its branch and
+	// commits are there, not in the project's repository.
+	OwnRepo bool `json:"ownRepo,omitempty"`
 	// WorktreeRemoved: its owner removed the worktree's folder to free
 	// disk (it was archived, with nothing uncommitted). The branch stays,
 	// and the worktree is made again from it, at Cwd, before the agent

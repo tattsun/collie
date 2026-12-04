@@ -51,7 +51,7 @@ func (m *Manager) retireSession(sid string) error {
 	if s.Worktree {
 		p, ok := m.st.Project(s.ProjectID)
 		if ok {
-			res, err := m.git(p, s.Owner, false).RetireWorktree(p.Path, s.Cwd, gitutil.RetireOpts{KeepWork: true, Branch: s.Branch, DropRef: gitutil.KeepRef(s.ID)})
+			res, err := m.git(p, s.Owner, false).RetireWorktree(m.sessionRepo(p, s), s.Cwd, gitutil.RetireOpts{KeepWork: true, Branch: s.Branch, DropRef: gitutil.KeepRef(s.ID)})
 			switch {
 			case err != nil:
 				return fmt.Errorf("its worktree couldn't be checked: %w", err)

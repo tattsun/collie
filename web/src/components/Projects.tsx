@@ -191,7 +191,7 @@ export function ProjectsPage() {
             <IFolder size={18} />
             <div class="grow">
               <div class="b">{p.name}</div>
-              <div class="dim small mono">{home(p.path)}</div>
+              <div class="dim small mono">{(p.elsewhere ? p.elsewhere.name + ' · ' : '') + home(p.path)}</div>
               {p.status === 'error' && <div class="err small">{ts(p.error || '')}</div>}
             </div>
             {p.runtime === 'container' && (
@@ -260,6 +260,7 @@ export function ProjectPage({ id }: { id: string }) {
               )}
             </span>
             {ownerLabel(p) && <span class="sub-item">{ownerLabel(p)}</span>}
+            {p.elsewhere && <span class="sub-item where" title={t('Runs on another server')}>{p.elsewhere.name}</span>}
             <span class="sub-item mono">{home(p.path)}</span>
             {p.status === 'cloning' && (
               <span class="sub-item">

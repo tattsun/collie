@@ -112,7 +112,8 @@ export function ProjectSettings({ p }: { p: Project }) {
   const [pids, setPids] = useState(p.pids ? String(p.pids) : '')
   const [nested, setNested] = useState(!!p.nested)
   const [gpu, setGpu] = useState(p.gpu || '')
-  const gpus = sb.gpus || []
+  // A project of another server gets that server's GPUs.
+  const gpus = (p.elsewhere ? p.elsewhere.gpus : sb.gpus) || []
   const [ctrs, setCtrs] = useState<(ContainerInfo & { userName?: string; mine?: boolean })[] | null>(null)
   const [busy, setBusy] = useState('')
   const [showLog, setShowLog] = useState(false)
@@ -226,7 +227,7 @@ export function ProjectSettings({ p }: { p: Project }) {
                   {[...new Set([...gpus, ...(p.gpu ? [p.gpu] : [])])].map((d) => (
                     <option key={d} value={d}>
                       {d}
-                      {gpus.includes(d) ? '' : ' ' + t('(not on this server)')}
+                      {gpus.includes(d) ? '' : ' ' + (p.elsewhere ? t('(not on {name})', { name: p.elsewhere.name }) : t('(not on this server)'))}
                     </option>
                   ))}
                 </select>

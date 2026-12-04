@@ -64,6 +64,16 @@ type Project struct {
 	// restarts it). It lives only as long as the containers (see
 	// session/pending.go).
 	Pending []string `json:"pending,omitempty"`
+	// Elsewhere is set, by a build that shows projects of another server
+	// (session.Remote), on those: where they run. Never stored.
+	Elsewhere *Elsewhere `json:"elsewhere,omitempty"`
+}
+
+// Elsewhere is where a project of another server runs.
+type Elsewhere struct {
+	Name string `json:"name"` // the server's, as users know it
+	// GPUs are the devices there a project's containers may get (see GPU).
+	GPUs []string `json:"gpus,omitempty"`
 }
 
 // Project.Status values.

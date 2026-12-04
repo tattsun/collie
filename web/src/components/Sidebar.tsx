@@ -280,7 +280,7 @@ function ProjectList() {
                 {p.status === 'cloning' && <Spinner size={12} />}
                 {c && <span class="srow-time">{c.busy ? t('{busy} active · {n}', { busy: c.busy, n: c.n }) : c.n}</span>}
               </div>
-              <div class="srow-preview mono">{p.status === 'error' ? ts(p.error || '') : home(p.path)}</div>
+              <div class="srow-preview mono">{p.status === 'error' ? ts(p.error || '') : (p.elsewhere ? p.elsewhere.name + ' · ' : '') + home(p.path)}</div>
             </div>
           </a>
         )

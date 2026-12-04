@@ -2,7 +2,9 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"regexp"
 	"time"
 
 	"github.com/tattsun/collie/internal/gitutil"
@@ -16,6 +18,9 @@ import (
 // branches and commits are not in the project's repository, which every
 // member's container can read. Sessions from before keep theirs there
 // (Session.OwnRepo is false).
+
+// memberDirRe: the ids a member's folder of worktrees is named by.
+var memberDirRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // fromMount is where the member's folder of worktrees that a session
 // continues the work of is in the container that fetches from it.
@@ -102,6 +107,12 @@ func (m *Manager) fetchFromMember(p model.Project, owner, uid, branch, ref strin
 	} else {
 		if m.sb == nil || !m.sb.Available() {
 			return errors.New("this project runs isolated, but podman is not installed on the server")
+		}
+		// Ids from Collie's own records, checked where they make paths.
+		for _, id := range []string{p.ID, owner, uid} {
+			if !memberDirRe.MatchString(id) {
+				return fmt.Errorf("bad id %q", id)
+			}
 		}
 		from, to := m.sb.MemberWorktrees(p.ID, owner), m.sb.OwnRepoOnServer(p.ID, uid)
 		for _, d := range []string{from, to} {

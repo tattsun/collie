@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
@@ -165,7 +166,13 @@ func TestBuildHooksKept(t *testing.T) {
 	var told []string
 	mgr.Notify = func(s model.Session, ev string) { told = append(told, ev) }
 	mgr.NotifyComment = func(s model.Session, by string, to map[string]string) { told = append(told, "comment") }
-	New(mgr, term.NewManager(), users, Options{Token: "x"})
+	choices := fakeChoices{}
+	mgr.SetGitHub(choices)
+	gh := github.New(github.Config{DataDir: t.TempDir(), UserDir: func(uid string) string { return t.TempDir() }})
+	New(mgr, term.NewManager(), users, Options{Token: "x", GitHub: gh})
+	if mgr.GitHubChoices() != choices {
+		t.Fatal("the build's GitHub choices were replaced")
+	}
 	if !mgr.UserActive("from-elsewhere") {
 		t.Fatal("the build's UserActive was replaced")
 	}
@@ -175,3 +182,8 @@ func TestBuildHooksKept(t *testing.T) {
 		t.Fatalf("the build's Notify / NotifyComment were replaced: %v", told)
 	}
 }
+
+type fakeChoices struct{}
+
+func (fakeChoices) CheckChoice(uid, id string) error           { return nil }
+func (fakeChoices) SetProject(uid, projectID, id string) error { return nil }

@@ -46,6 +46,9 @@ func (m *Manager) SetGitHub(src GitHubTokens) {
 	m.gh = src
 }
 
+// GitHubTokens is where GitHub tokens come from (nil until set).
+func (m *Manager) GitHubTokens() GitHubTokens { return m.gitHubSource() }
+
 func (m *Manager) gitHubSource() GitHubTokens {
 	m.mu.Lock()
 	defer m.mu.Unlock()

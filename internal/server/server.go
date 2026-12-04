@@ -136,9 +136,12 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		if u, err := url.Parse(opt.GitHub.Web()); err == nil && u.Host != "" {
 			s.formTargets = " " + u.Scheme + "://" + u.Host
 		}
-		// Which GitHub connection each project of a user's gets.
-		m.SetGitHub(opt.GitHub)
-		if sb := m.Sandbox(); sb != nil {
+		// Which GitHub connection each project of a user's gets (unless a
+		// build set where those come from itself).
+		if m.GitHubChoices() == nil {
+			m.SetGitHub(opt.GitHub)
+		}
+		if sb := m.Sandbox(); sb != nil && sb.GitHubTokens() == nil {
 			sb.SetGitHub(opt.GitHub)
 		}
 	}

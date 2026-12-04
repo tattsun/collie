@@ -167,8 +167,8 @@ func newTestUpdater(t *testing.T, f *fakeRelease, launch func([]string) error) *
 	exe := filepath.Join(dir, "bin", "collie")
 	_ = os.MkdirAll(filepath.Dir(exe), 0o755)
 	_ = os.WriteFile(exe, []byte("old"), 0o755)
-	return New(Config{Repo: "o/r", API: f.srv.URL, DataDir: filepath.Join(dir, "data"), Current: "0.2.0",
-		Keys: []ed25519.PublicKey{f.pub}, Exe: exe, Unit: "collie.service", Launch: launch,
+	return New(Config{Source: Source{Repo: "o/r", API: f.srv.URL, Keys: []ed25519.PublicKey{f.pub}},
+		DataDir: filepath.Join(dir, "data"), Current: "0.2.0", Exe: exe, Unit: "collie.service", Launch: launch,
 		Quiet: 50 * time.Millisecond, Poll: 10 * time.Millisecond})
 }
 
@@ -225,6 +225,49 @@ func TestUpdaterAppliesVerifiedRelease(t *testing.T) {
 	}
 	if st := u.Status(); st.Phase != PhaseRestarting {
 		t.Errorf("phase %q", st.Phase)
+	}
+}
+
+// headerTransport adds an Authorization header to every request.
+type headerTransport string
+
+func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", string(h))
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// Another build names its binary differently and may need its own client
+// (credentials, a proxy).
+func TestUpdaterUsesTheSourcesAssetAndClient(t *testing.T) {
+	f := newFakeRelease(t, "v0.3.0")
+	bin := f.files[AssetName()]
+	delete(f.files, AssetName())
+	f.files["other-build"] = bin
+	sum := sha256.Sum256(bin)
+	f.files[assetSums] = []byte(fmt.Sprintf("%s  other-build\n", hex.EncodeToString(sum[:])))
+	f.files[assetSig] = Sign(f.priv, f.tag, f.files[assetSums])
+
+	launched := make(chan []string, 1)
+	u := newTestUpdater(t, f, func(args []string) error { launched <- args; return nil })
+	u.cfg.Asset = "other-build"
+	u.cfg.Client = &http.Client{Transport: headerTransport("Bearer for-this-build")}
+	if err := u.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.auth.Load().(string); got != "Bearer for-this-build" {
+		t.Errorf("the API saw Authorization %q", got)
+	}
+	if err := u.Apply(false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case args := <-launched:
+		if staged, _ := os.ReadFile(argValue(args, "--staged")); string(staged) != string(bin) {
+			t.Errorf("staged %q", staged)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("not launched: %+v", u.Status())
 	}
 }
 
@@ -395,7 +438,7 @@ func TestLaunchFailureIsReported(t *testing.T) {
 
 func TestCannotApplyOutsideSystemd(t *testing.T) {
 	f := newFakeRelease(t, "v0.3.0")
-	u := New(Config{Repo: "o/r", API: f.srv.URL, DataDir: t.TempDir(), Current: "0.2.0", Keys: []ed25519.PublicKey{f.pub},
+	u := New(Config{Source: Source{Repo: "o/r", API: f.srv.URL, Keys: []ed25519.PublicKey{f.pub}}, DataDir: t.TempDir(), Current: "0.2.0",
 		Exe: "/nonexistent/collie", Unit: "", Launch: func([]string) error { return nil }})
 	if st := u.Status(); st.CanApply || st.Why == "" {
 		t.Errorf("%+v", st)

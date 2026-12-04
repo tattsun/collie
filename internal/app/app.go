@@ -86,6 +86,11 @@ type Parts struct {
 	Users    *auth.Store
 	Audit    *audit.Log
 	Push     *push.Service // nil: no Web Push
+	// GitHub is the server's GitHub connections. A build may set where
+	// Sessions' GitHub choices and Sandbox's GitHub tokens come from
+	// itself (the server then keeps those), passing on to this what it
+	// doesn't handle.
+	GitHub *github.Service
 	// Notify tells a user something on their devices and open pages (see
 	// server.Notice). It does nothing until the server serves.
 	Notify func(userID string, n server.Notice)
@@ -443,7 +448,7 @@ func Main(o Options) {
 	var ext Extension
 	var notify atomic.Pointer[server.Server]
 	if o.Extend != nil {
-		ext, err = o.Extend(Parts{DataDir: *dataDir, Store: st, Sandbox: sb, Sessions: mgr, Users: users, Audit: auditLog, Push: pushSvc,
+		ext, err = o.Extend(Parts{DataDir: *dataDir, Store: st, Sandbox: sb, Sessions: mgr, Users: users, Audit: auditLog, Push: pushSvc, GitHub: gh,
 			Notify: func(uid string, n server.Notice) {
 				if s := notify.Load(); s != nil {
 					s.Notify(uid, n)

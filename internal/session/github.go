@@ -16,6 +16,9 @@ type GitHubChoices interface {
 // SetGitHub tells the manager where GitHub choices are kept.
 func (m *Manager) SetGitHub(g GitHubChoices) { m.gh = g }
 
+// GitHubChoices is where GitHub choices are kept (nil until set).
+func (m *Manager) GitHubChoices() GitHubChoices { return m.gh }
+
 // checkGitHub checks a GitHub connection chosen with a request ("" =
 // none chosen: the user's default applies).
 func (m *Manager) checkGitHub(uid, id string) error {

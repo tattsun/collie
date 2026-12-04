@@ -1,0 +1,136 @@
+# For admins
+
+**English** | [日本語](admin.ja.md) · [Contents](README.md)
+
+Admins run Collie for everyone: they invite people, decide who else is an admin, set what every agent gets, and keep the server healthy. This chapter walks through the **Admin** screen. Installing Collie, moving it and updating it by hand are in [Setup](../setup.md); backups, disk space and offboarding in detail are in [Running Collie for a team](../operations.md).
+
+## What admins can and can't see
+
+Admins manage people, groups and the server. They don't get to read other people's work:
+
+- Other people's personal projects and conversations are invisible to admins too.
+- A group's projects and sessions are visible to its members only. Admins see every group on the **Groups** page and can change its members; an admin who manages a group they don't own shows up as such in the activity log.
+- A session someone else started is view-only for an admin, as for everyone ([Working as a team](teams.md)).
+- Admin screens show names and sizes (containers, disk use), not file contents or conversations.
+
+> [!NOTE]
+> **How it works:** every permission check runs on the server, and what you aren't allowed to see is treated as if it didn't exist. The one way around it is a project that runs directly on the server, whose agents can read Collie's own data: only admins can make one, and the audit log records who did ([Security](../security.md#passkey-recovery-links)).
+
+## Open the Admin screen
+
+Open **Account** at the bottom of the sidebar, then **Admin**. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Updates** and **Activity**.
+
+Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
+
+## Invite people
+
+1. In **Admin** → **Users**, press **Invite…**.
+2. Under **Who is it for? (note)**, write who the link is for, for example "Hanako (design)", so you can tell the open invitations apart.
+3. Choose the **Role**: **Member** or **Administrator**.
+4. Under **Groups to join**, choose **Member** or **Owner** for each group they should be in from the start, or leave **Not a member**.
+5. Press **Create invitation link**, then **Copy**.
+6. Send them the link, and tell them to open it in Safari or Chrome. The browsers built into LINE, Slack and similar apps often can't create passkeys.
+
+They choose a user name and create a passkey on their device ([Signing in and your devices](sign-in.md)). Then each person connects their own Claude account (their agents run, and are billed, on it), GitHub and notifications ([Connecting your accounts](accounts.md)).
+
+- An invitation works for 7 days, for anyone who has the link, until it is used. **Open invitations & links** lists the ones not used yet; the trash icon revokes one.
+- Skip inviting on a Mac, where people you invite can sign in but can't start anything ([On a Mac](../setup.md#on-a-mac)), and over plain HTTP, which has no passkeys.
+
+## Make someone an admin
+
+In **Admin** → **Users**, open **Actions…** next to the person and choose **Make admin** (or **Remove admin**). There must always be at least one admin who isn't disabled.
+
+Group roles (owner and member) are separate from this: each group's owners manage them ([Working as a team](teams.md#add-members-and-choose-owners)).
+
+## Help someone who lost their passkey
+
+1. In **Admin** → **Users**, open **Actions…** next to the person and choose **Passkey recovery link**.
+2. Confirm. Whoever opens the link can sign in as them.
+3. Either you get the link, or Collie says another admin has to approve it. In that case the other admin sees **Recovery links waiting for approval** in **Admin** → **Users**, presses **Approve**, and gets the link.
+4. Give the link to the person over a channel where you know it's them, such as a phone call. It works for 30 minutes.
+
+The person is notified when the link is made and when it is used, and Collie shows them a notice until they confirm the new passkey is theirs. A link for an admin, or for yourself, may have to be made on the server: `collie link --user NAME` ([Lost passkeys](../setup.md#lost-passkeys)).
+
+> [!NOTE]
+> **How it works:** a recovery link is a key to someone's account. When the server has another admin besides you and the person it is for, that admin's approval keeps a single admin account (stolen, or made for the purpose) from quietly taking over another one. The rules are in [Security](../security.md#passkey-recovery-links).
+
+## When someone leaves
+
+Do it in this order. [Offboarding](../operations.md#offboarding) has the details.
+
+1. **Disable** them: **Actions…** → **Disable**. This signs them out everywhere, stops their agents, terminals and containers, and revokes their GitHub connections. Nothing is deleted; **Enable** brings them back.
+2. **Replace their tokens** at the provider (GitHub, cloud accounts) if any of theirs are in project secrets or the global environment, or were ever visible to an agent.
+3. **Move their projects and schedules**: **Actions…** → **Move projects & schedules…**, choose who gets them under **Move to**, and press **Move**. Schedules arrive paused, for the new owner to check.
+4. **Delete** them: **Actions…** → **Delete…**. The dialog lists what goes and what stays; type their user name to confirm.
+
+Their shared sessions in group projects stay as the group's read-only history. Someone who is a group's only owner can't be deleted until another member is made an owner. When the web UI can't be reached, `collie disable NAME` on the server does step 1.
+
+## Settings for every agent
+
+Three tabs set what everyone's agents get. Each person's own settings come on top ([Making the agents yours](customize.md)).
+
+- **Global skills & MCP**: skills, MCP servers, instructions and settings for every user's isolated projects. Personal ones win when names clash.
+- **Global plugins**: Claude Code plugins for every user's agents in isolated projects. Groups, people and projects can add more or turn these off.
+- **Global environment**: `KEY=VALUE` lines for every user's agents and shells, in containers and host-run projects. Personal and project values override them.
+
+> [!WARNING]
+> Every agent can read what is in the global environment. Don't put a personal token there: it would work for everyone, and stay usable after its owner leaves. A `GH_TOKEN` there isn't used for people who connected GitHub. Put a project's tokens in its own project secrets instead.
+
+## Set up GitHub for everyone
+
+So that agents can push and open pull requests as each person, an admin creates Collie's GitHub App once: **Admin** → **GitHub** → **Create GitHub App**, then follow GitHub's form. After that, each person connects their own account. [Connect GitHub](../github.md) has the steps.
+
+## Containers and agent images
+
+**Admin** → **Containers** has three parts:
+
+- **Agent images**: the image projects run. **Collie standard** → **Details** → **Rebuild (update agents)** installs the latest Claude Code and Codex. **New image** adds your own on top of the standard one: a name and a few Containerfile lines (system packages, your company's CA certificate, internal tools), then **Create & build**. **Default image** chooses what projects that don't pick one, and everyone's Home, run. More in [How it works](../how-it-works.md#agent-images).
+- **Running containers per person**: how many project containers one person can have running at once. No limit by default; over it, starting another asks them to stop one first.
+- **Containers**: every project's container for each person, with its memory and CPU use and a **Kill** button. Admins see usage, not content.
+
+Memory, CPU and process limits, containers inside, GPUs and moving a project to the host are in each project's **Settings** ([Project settings](project-settings.md)). You can change them only in projects you can see; the others use the server's defaults ([Memory](../operations.md#memory)).
+
+## Disk space
+
+**Admin** → **Storage** shows how full the disk is, and after **Scan**, what takes the space: each project, each person, the largest sessions, Podman's images.
+
+- At 85% full, admins get a banner and a notification. At 95%, Collie starts no new sessions, containers or clones until space is freed.
+- **Clean-up**: how many sessions of each schedule's latest runs to keep, and whether to **Delete archived sessions** some days after their last activity. Sessions still at work and worktrees with uncommitted changes are always kept.
+- **Left over** lists folders no project uses any more, such as what a deleted project left on disk. Delete one by typing its name.
+- Archived sessions' worktrees can be removed only by their owners, from the session list ([Reviewing and landing the work](changes.md)).
+
+More in [Disk space](../operations.md#disk-space).
+
+## Update Collie
+
+When a new release is out, admins see `vX → vY` at the bottom of the sidebar.
+
+1. Open **Admin** → **Updates** and press **Update to vY**.
+2. Choose when Collie restarts into it: **In 5 minutes, telling everyone**, **When nothing is in use**, or **Now**.
+
+Running agents stop at the restart and pick up again on the next message. If the new version doesn't come up, Collie goes back to the previous one by itself. **Install updates automatically** installs each new release once nothing has been in use for 10 minutes. More in [Update](../setup.md#update).
+
+## The Room and who can create groups
+
+In **Admin** → **Users**:
+
+- **Only admins can create groups**: by default anyone can create a group. A group's owners decide what runs in every member's containers, so you may want to keep this to admins.
+- **Show the Room to everyone**: on by default. Turned off, the Room shows only to people who turned it on for themselves in **Account** → their name → **Appearance**.
+
+## Alerts and activity
+
+Admins get a banner in Collie, and a notification, when the disk is filling up, Collie can't save its data or had to start from the previous copy, Collie or the server stopped unexpectedly, an agent image failed to build, an update failed, a process was killed for lack of memory, or a health check fails. Dismiss each with ✕ once handled. The list is in [Monitoring](../operations.md#monitoring).
+
+The warnings about the firewall that keeps agents off your network are the most important ones: "Agents can reach places they must never reach." or "Collie couldn’t confirm the firewall that keeps agents off your network." Run the setup again on the server, then tap **Check again** ([The firewall warning](../setup.md#the-firewall-warning)).
+
+**Admin** → **Activity** shows sign-ins, users, groups, group projects and server settings for everyone, filtered by person or by kind. People's own projects, sessions and settings aren't there; each person sees theirs on the **Activity** tab of their account page. The full audit log is on the server ([Audit log](../security.md#audit-log)).
+
+## Backups and commands on the server
+
+Back up Collie's data folder and the projects' folders, for example with snapshots of the volume they live on. `collie backup DIR` copies Collie's state files while it runs. [Backups](../operations.md#backups) says what to keep and how to restore.
+
+Some tasks are done on the server, as the `collie` user (`sudo machinectl shell collie@`, see [Commands on the server](../setup.md#commands-on-the-server)): `collie link` for a lost passkey, `collie disable NAME`, `collie make-admin NAME`, `collie update --rollback`. `collie --help` lists them all.
+
+---
+
+**Next:** [When something goes wrong](troubleshooting.md)

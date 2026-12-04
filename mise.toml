@@ -97,6 +97,17 @@ run = [
   "node shoot.mjs",
 ]
 
+[tasks.manual-shots]
+description = "Re-shoot the user manual's phone screenshots in docs/manual/images, in English and Japanese, the same way as the README's (`mise run manual-shots sidebar,home` for some only)"
+depends = ["web"]
+dir = "{{config_root}}/tools/demo"
+tools = { "conda:ffmpeg" = "8.1.2", "conda:font-ttf-noto-cjk" = "2.004" }
+usage = 'arg "[shots]" help="only these screenshots, comma-separated (default: all)" default=""'
+run = [
+  "npm ci --no-audit --no-fund",
+  'DEMO_FONTS="$(mise where conda:font-ttf-noto-cjk@2.004)/fonts" node shoot.mjs --only=manual ${usage_shots:+--shots=$usage_shots}',
+]
+
 [tasks.video]
 description = "Film the launch video into tools/demo/out (MP4, WebM, GIF and stills), the same way as the screenshots"
 depends = ["web"]

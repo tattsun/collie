@@ -1,0 +1,295 @@
+# When something goes wrong
+
+**English** | [日本語](troubleshooting.ja.md) · [Contents](README.md)
+
+When Collie stops or blocks something, it says so in the session, often with what to do next. This chapter collects those messages and the other common problems: for each, what you see, why it happens, and what to do. Search the page for the words of the message you got. If nothing here fits, [ask Home](#ask-home-for-help), or [report a bug](#report-a-bug).
+
+## A session doesn't start
+
+### Claude Code has no usable account for you
+
+The session says "Claude Code has no usable account for you. Add one under Account → Agent accounts…".
+
+Why: agents run on your own Claude account, never on someone else's or the server's. Collie found none for you, or none for this project.
+
+1. Open **Account** → **Agent accounts** and add a Claude account ([Connecting your accounts](accounts.md)).
+2. If you already have one, open the project's **Settings** → **Claude account** and check which account it uses.
+3. Send your message again.
+
+A Codex session needs Codex signed in first ([Connecting your accounts](accounts.md)).
+
+### Your Claude token was rejected
+
+The session says "Your Claude token was rejected — it may have been copied incompletely or revoked."
+
+Why: Claude no longer accepts the sign-in Collie holds for that account. It may have been revoked, or a pasted token was cut short.
+
+1. Open **Account** → **Agent accounts**.
+2. Tap **Sign in again** on that account and follow the steps.
+3. Send your message again.
+
+### The AWS sign-in has ended
+
+The session says "The AWS sign-in of this project's Claude account has ended, so the agent can't use Amazon Bedrock."
+
+Why: an AWS sign-in lasts only so many hours, as your AWS administrator set it. Collie notifies you before it ends.
+
+Sign in again under **Account** → **Agent accounts**, then send your message again ([Connecting your accounts](accounts.md)).
+
+### Too many of your containers are running
+
+The message says "you already have 3 project containers running, the most an admin allows per person" (with your number).
+
+Why: an admin limited how many project containers one person runs at once, so that a few people can't take all of the server's memory.
+
+1. Open a project you don't need right now, then **Settings** → **Containers**.
+2. Tap **Stop mine**.
+3. Send your message again, or start your session again.
+
+Containers also stop by themselves after 30 minutes without use.
+
+### The server's disk is almost full
+
+A banner says "The server's disk is almost full: new sessions and containers don't start until an admin frees space."
+
+Why: at 95% full, Collie starts no new sessions, containers or clones, and keeps the space left for the work already running, which goes on.
+
+- Tell an admin. They see what takes the space in **Admin** → **Storage** ([For admins](admin.md#disk-space)).
+- You can help: remove the worktrees of your archived sessions ([Reviewing and landing the work](changes.md)). Their branches and conversations are kept.
+
+### The first start takes a few minutes
+
+The session says "Building the agent container image (first time only — this takes a few minutes)…" or "Starting the container. The first start after an image update can take a few minutes…".
+
+Why: the first agent after installing Collie, or after an update of the agent image, waits until the image is ready.
+
+Wait. The agent starts on its own once the container is ready, with the message you sent.
+
+### Isolated projects don't start at all
+
+The message starts with "isolated projects don't start: Collie's firewall for agents isn't working on this server".
+
+Why: Collie checks every hour that agents can't reach your network, the server itself or a cloud's metadata service. When an agent could, it starts no isolated project, rather than let agents out.
+
+Tell an admin. They see a warning at the top of Collie, run the setup again on the server, then tap **Check again** ([The firewall warning](../setup.md#the-firewall-warning)).
+
+### The project says the clone failed
+
+The project's page shows **The clone failed**, with the reason, and no session can start in it.
+
+Why: the clone runs in your container with your own accounts. A private repository needs your GitHub connection, the address must start with `https://`, and on **Allowlist only** the repository's host must be on the list.
+
+Fix the cause, then tap **Clone again** on the project's page. The steps are in [Projects](projects.md).
+
+## While the agent works
+
+### The agent was killed for using too much memory
+
+The session says "The agent was killed because the project's container went over its memory limit (4 GB). Send a message to resume." (with the project's limit).
+
+Why: each person's container for a project has a memory limit, and there is no swap. When the processes in it need more, the kernel kills one, often the agent itself. This protects everyone else's agents on the same server.
+
+1. Send a message. The conversation resumes.
+2. Ask the agent to run one build or test run at a time, and to close browsers it no longer needs.
+3. If it keeps happening, ask an admin to raise the project's memory limit.
+
+When the session says instead that "the server ran out of memory", the whole server was short of memory: tell an admin.
+
+More in [Project settings](project-settings.md#memory-cpu-and-process-limits).
+
+### A host is blocked
+
+A command fails with "Blocked by Collie (not on the project's network allowlist)", "Collie: registry.example.com:443 is not on this project's network allowlist, so this container can't connect to it." (with the host's name), or only an error 403 from the proxy.
+
+Why: the project is set to **Allowlist only**, so agents reach only the hosts on its list. This keeps an agent that was misled by something it read from sending your code or tokens elsewhere.
+
+1. The project's owner opens **Settings** → **Network**.
+2. Under **Recent connections**, they tap **Allow** next to the host.
+3. Ask the agent to try again. No restart is needed.
+
+If you aren't the project's owner, ask them. The steps are in [Project settings](project-settings.md#allow-a-host-that-was-blocked).
+
+### The agent can't reach a server on your network
+
+A connection to a NAS, an internal API or the Collie server itself fails or times out. On **Allowlist only**, the message can be "Blocked by Collie (private or local address)".
+
+Why: agents in isolated projects are kept off your LAN, your tailnet, the server and a cloud's metadata service, so that an agent can't reach your other machines.
+
+- An admin can open a range of your network, such as a NAS, when running the setup on the server. On **Allowlist only**, the project's owner then also lists that address itself, not its name.
+- The server itself and your tailnet's names stay out of reach. Run what the agent needs in the project's container instead.
+
+Details in [Security](../security.md#what-agents-can-reach).
+
+### Reached the plan's usage limit
+
+The session says "Reached the plan's usage limit. It can continue around 15:00." and the session list says **Usage limit reached · resumes around 15:00**.
+
+Why: your Claude or Codex plan allows so much use per period. Collie runs on your plan, so it stops where your plan stops.
+
+After that time, send a message such as "continue". Collie doesn't continue by itself. The bars at the bottom of the sidebar show when each period resets ([Connecting your accounts](accounts.md)).
+
+### The agent stopped, and the session says why
+
+The session says "Stopped …" with a reason, for example "Stopped by a restart of the project's container (reason: applying changed settings or a new image). Send a message to resume." or "Stopped because Collie restarted (for an update, say)."
+
+Why: the agent's process ended, because its container restarted, someone stopped the containers, it was idle, or Collie updated. The conversation is kept on the server.
+
+Send a message. The agent picks up the conversation where it left off. If the container stopped or restarted, the dev servers in it stopped too: ask the agent to start them again.
+
+"Stopped because access to the project changed." is different: the session's starter can no longer use the project, because they left its group, for example. If that is you, ask the project's owner.
+
+### The agent seems to have forgotten the conversation
+
+The session says "Could not resume the previous Claude conversation; started a fresh one."
+
+Why: Claude Code couldn't load its saved copy of this conversation, so it started over. The conversation still shows in Collie, but the agent doesn't have it.
+
+Tell the agent what it needs to know, or ask it to look at the branch's commits and changes to see where the work stands.
+
+### You can't type in a session
+
+Instead of the message box, the session shows someone's name and "**session (view only)**".
+
+Why: a teammate started it. Their agent runs with their accounts and tokens, so only they can instruct it or answer its approvals.
+
+To work on it yourself, tap **Continue as my own session** ([Working as a team](teams.md#carry-on-someone-elses-work)).
+
+## Getting the work out
+
+### git push fails
+
+Why: in a container, git reaches GitHub only over `https://`, with your GitHub connection (or a `GH_TOKEN` you set yourself). Look at git's message:
+
+- **`could not read Username for 'https://github.com'`**: the project has no GitHub connection. Connect GitHub in **Account** → **Agent accounts**, and check the project's **Settings** → **GitHub** ([Connecting your accounts](accounts.md)). An agent that was already running gets the connection when it next starts: use ⋯ → **Stop agent process**, then send your message again.
+- **`Repository not found`, or permission denied**: Collie's GitHub App isn't installed on that repository. Under **Agent accounts** → **GitHub**, tap **Choose repositories** and add it ([Connect GitHub](../github.md#2-connect-your-account-each-person)).
+- **The remote starts with `git@github.com:`**: containers have no SSH keys. Switch the remote to `https://`, for example `git remote set-url origin https://github.com/OWNER/REPO.git`.
+- **GitHub refuses to let a GitHub App create or update a workflow**: Collie's connection can't change files in `.github/workflows/`. Push that change from your own computer. An admin can add the permission to the app, after reading [GitHub](../security.md#github).
+- **"Blocked by Collie (not on the project's network allowlist)"**: github.com isn't on the project's list. See [A host is blocked](#a-host-is-blocked).
+
+### The Changes tab is empty
+
+The session shows "Its worktree was removed to free disk." and the **Changes** tab says "Nothing to show while the worktree isn't there."
+
+Why: the session's worktree (its folder) was removed to free disk space. Its branch and conversation are kept, and the branch holds the committed work.
+
+Tap **Recreate worktree**, or send a message: Collie makes the worktree again from the branch. Only the session's starter can. What was never committed isn't on the branch, so it doesn't come back.
+
+### A preview doesn't open
+
+The **Preview** tab opens the servers an agent started (`npm run dev` and the like) in a new tab.
+
+- **"Previews aren't set up on this server yet."**: an admin has to set them up on the server ([Previews](../setup.md#previews)).
+- **The list is empty**: nothing is listening yet. Tap **Start the app**, or ask the agent to start it and keep it running. Containers stop after 30 minutes without use, and their servers with them.
+- **The app runs in a container started inside the project** (`docker compose`): it isn't listed. Type its port in the box below the list and tap **Open**.
+- **"Nothing answers on port … in the session yet"**: the server is still starting, or it stopped. The page tries again every few seconds. Ask the agent to check that it runs.
+- **"This preview link has expired or was already used."**, **"This preview is closed"**, or **"This preview link was made for another browser"**: open it again from the session's **Preview** tab, in the browser you want it in.
+- **"Your browser blocked the new tab."**: tap the **Open port** link it shows.
+- **A teammate can't open your preview**: only you open your sessions' servers, even in a shared session.
+
+More in [Reviewing and landing the work](changes.md).
+
+## Settings and projects
+
+### A setting has no controls for you
+
+Why: some settings belong to the project's owner, and some to admins ([Who can change what](project-settings.md#who-can-change-what)).
+
+Ask the project's owner (for a group project, one of the group's owners) or an admin.
+
+### A banner says changes apply at the next restart
+
+The project's settings or session show "Changes to the settings or image apply at the next restart, as the container is in use.", and **Containers** says **waiting to restart**.
+
+Why: a new memory limit, agent image, GPU or containers-inside setting takes a container restart. Collie doesn't restart a container under an agent at work or an open terminal.
+
+Wait, and Collie restarts it once nothing is at work in it. Or tap **Restart now**: agents at work stop, terminals close, and conversations resume on the next message ([When changes take effect](project-settings.md#when-changes-take-effect)).
+
+### A project's name can't be used again
+
+Creating a project says "… already exists: the files of a deleted project stay on the server."
+
+Why: removing a project leaves its folder on the server, so nothing is lost by mistake.
+
+Pick another name, or ask an admin to delete the old folder in **Admin** → **Storage**.
+
+### A schedule was paused
+
+The schedule says "Paused after 3 failed runs in a row." (with its number), "Paused: an admin moved this schedule to you.", or "Paused: the project now runs directly on the server."
+
+Why: Collie pauses a schedule rather than keep running something that fails, or that now runs somewhere else or for someone else.
+
+Open the latest run, fix what went wrong, then turn the schedule on again in **Schedules** ([Schedules](schedules.md)).
+
+## Notifications don't arrive
+
+1. Open **Account** → your name → **Notifications** on that device and tap **Send a test notification**.
+2. Follow the steps in [Notifications and your phone](notifications.md). On an iPhone, Collie has to be on the Home Screen, and notifications turned on from there.
+
+Some notifications don't come, on purpose:
+
+- While you use Collie on one device (in the last 3 minutes), your other devices get almost nothing.
+- When Home started the turn, Home tells you how it ended, in its conversation.
+- Teammates' sessions don't notify you about their approvals and questions: those are theirs to answer.
+- Comments and mentions stop when **Comments** is off in **Account** → your name → **Notifications**.
+
+## Signing in
+
+### Collie asks for your passkey again
+
+A dialog **Confirm it's you** appears before a change.
+
+Why: some changes could let someone who got hold of a signed-in device lock you out, let themselves back in, or leave something running with your accounts: passkeys, your Claude accounts, **My environment**, skills & MCP, plugins, project secrets, group members, invitations. Collie asks for these when your last passkey check is more than 15 minutes old.
+
+1. Tap **Use passkey**.
+2. Confirm on your device (fingerprint, face or PIN). The change goes through.
+
+If you cancel, Collie says "Not confirmed — nothing was changed." If it asks you to tap again, tap the same button again: some browsers allow one passkey prompt per tap. More in [Signing in and your devices](sign-in.md) and the full list in [Security](../security.md#changes-that-need-your-passkey-again).
+
+### The passkey doesn't work
+
+- **"Cancelled or timed out."**: the device's passkey prompt was closed or waited too long. Try again.
+- **"Passkeys need the HTTPS address of Collie."**: open Collie at its `https://` address.
+- **"This device already has a passkey for this account."**: sign in with it instead.
+- **An invite link opened in LINE, Slack or a similar app**: their built-in browsers often can't create passkeys. Open the link in Safari or Chrome.
+
+### You lost your passkey
+
+Sign in on another device you still have and add a passkey from there, or ask an admin for a **Passkey recovery link**. The steps are in [Signing in and your devices](sign-in.md).
+
+### You were signed out
+
+Why: a sign-in ends after 30 days without use, when you sign the device out from another one (**Signed-in devices**), or when an admin disables your account.
+
+Sign in again with your passkey. If you didn't sign it out yourself, check **Signed-in devices** and **Recent changes to your account** on your account page (**Account** → your name). If signing in fails, ask an admin.
+
+### Collie says Reconnecting…
+
+Why: your phone or computer lost its connection to the server, or Collie is restarting, for an update say.
+
+Wait: Collie reconnects by itself. If your server is on Tailscale, check that Tailscale is connected on your device. Agents stopped by a restart say so in their sessions; send a message to resume them.
+
+## Ask Home for help
+
+Home has this manual and Collie's other docs at hand, for the version your server runs, and can read your sessions, so it can tell you what a message means and what to do.
+
+1. Tap **Home** at the top of the sidebar, then **New chat**.
+2. Ask in your own words, with the message you saw if there is one. For example: "Why was my agent in the web project killed?"
+3. Home answers from the manual and links the page. The link opens in Collie's **Help**.
+
+Home doesn't change settings, answer approvals or sign in for you: it tells you where to do it, and says when only an admin can. More in [Home](home.md).
+
+You can also read this manual in Collie: tap the **?** button at the bottom of the sidebar, or open **Account** → **Help**.
+
+## Report a bug
+
+If Collie does something this manual says it shouldn't, or shows an error nothing here explains, open an issue on GitHub: [github.com/tattsun/collie/issues](https://github.com/tattsun/collie/issues).
+
+- Say what you did, what you expected, and what happened, with the exact message.
+- Add Collie's version (at the bottom of the sidebar), and your browser and device.
+- Leave out tokens, private code and anything else you wouldn't publish: issues are public.
+
+Report security problems privately, never in a public issue: see the [security policy](../../SECURITY.md).
+
+---
+
+**Next:** [Glossary](glossary.md)

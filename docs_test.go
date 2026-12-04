@@ -100,7 +100,11 @@ func docFiles(t *testing.T) []string {
 	if len(more) == 0 {
 		t.Fatal("no docs/*.md")
 	}
-	return files
+	manual, _ := filepath.Glob("docs/manual/*.md")
+	if len(manual) == 0 {
+		t.Fatal("no docs/manual/*.md")
+	}
+	return append(files, manual...)
 }
 
 func TestDocsGithubSlug(t *testing.T) {
@@ -145,6 +149,29 @@ func TestDocsLinks(t *testing.T) {
 			}
 			if frag != "" && strings.HasSuffix(target, ".md") && !anchorsOf(target)[frag] {
 				t.Errorf("%s: %s: no such heading in %s", f, link, target)
+			}
+		}
+	}
+}
+
+// Every chapter of the manual is in its contents (Help and the docs site
+// take the chapters' order from there), in the same language.
+func TestManualContents(t *testing.T) {
+	for _, index := range []string{"docs/manual/README.md", "docs/manual/README.ja.md"} {
+		ja := strings.HasSuffix(index, ".ja.md")
+		linked := map[string]bool{}
+		for _, m := range mdLink.FindAllStringSubmatch(mdText(t, index), -1) {
+			file, _, _ := strings.Cut(m[1], "#")
+			linked[file] = true
+		}
+		pages, _ := filepath.Glob("docs/manual/*.md")
+		for _, p := range pages {
+			name := filepath.Base(p)
+			if name == filepath.Base(index) || strings.HasSuffix(name, ".ja.md") != ja {
+				continue
+			}
+			if !linked[name] {
+				t.Errorf("%s doesn't list %s", index, name)
 			}
 		}
 	}

@@ -1,0 +1,117 @@
+# Reviewing and landing the work
+
+**English** | [日本語](changes.ja.md) · [Contents](README.md)
+
+When an agent says it is done, its work is not in your project yet: it waits on a branch of its own. This chapter shows how to look at what changed, try the app, check that the work passes from a clean clone, get it into your main branch or a pull request, and clean up afterwards.
+
+## Why the work waits on its own branch
+
+In a git project, a session works in a **worktree** of its own (unless you turned **Worktree** off under **Advanced settings** when you started it). It gets its own branch, named `collie/` and an id, and its own checkout of the files. The session list and the session's header show the branch, without the `collie/` part.
+
+> [!NOTE]
+> **How it works:** Several sessions often work on the same repository at once. If they all edited the same folder, they would trip over each other's half-done changes. With a branch and a checkout each, they can't. It also means nothing reaches your main branch until someone merges it or opens a pull request: you decide what lands, after you have looked at it. When a session starts, Collie fetches the latest commits from the remote and starts from there if your local branch is behind. Your local branch itself is never moved.
+
+A session without a worktree works directly in the project's folder, on whatever branch is checked out there. Its changes are in the project right away, mixed with those of any other session working in that folder.
+
+## See what changed
+
+1. Open the session and tap the **Changes** tab.
+2. At the top you see the branch and how many files changed. **Refresh** loads it again; it also refreshes by itself when the agent finishes a turn.
+3. Under **Commits on this branch** are the session's commits.
+4. Below them is each changed file, with a word for what happened (**modified**, **added**, **deleted**, **renamed**, **new** …) and the number of lines added and removed. Tap a file to see its diff.
+
+![A session's Changes tab with its commits and a file's diff](images/changes.webp)
+
+The tab shows everything on the session's branch, committed or not. Commits that the remote's default branch (origin/main) already has are left out, as a pull request would show it. When that happens, a line says it is **Compared from where it meets** origin/main.
+
+For a session without a worktree, the list is **Commits since this session started**, and the files are everything that changed in the project's folder since then, including other sessions' work there.
+
+## Look at the files
+
+The **Files** tab shows the session's folder as a tree.
+
+1. Tap a folder to open it, and a file to see it. On a computer it shows next to the tree.
+2. **Download** saves a file. **More** → **Download this folder (.zip)** saves a whole folder.
+3. **Upload** puts files into the folder you chose last. **More** → **New folder…** makes a folder.
+
+The agent isn't told about what you upload. Say so in your next message ("I put the logo in `assets/`"). Details and limits are in [Files](../how-it-works.md#files).
+
+## Try the app in Preview
+
+1. Tap the **Preview** tab.
+2. If nothing is listed, tap **Start the app**. This asks the agent to start the app's development server (`npm run dev` and the like) and keep it running. You can also ask in your own words.
+3. When the server is up, it shows in the list, by its page title when it has one. Tap it. It opens in a new browser tab.
+4. To open a port the list doesn't show, type its number in **Port, e.g. 5173** and tap **Open**.
+
+![A session's Preview tab listing a dev server](images/preview.webp)
+
+The page opens on an address of its own, not Collie's, so a page the agent wrote can't use your Collie sign-in. Only you can open your sessions' servers, even in a shared session. Where previews open is set up on the server ([Previews](../setup.md#previews)), and the details are in [Dev servers](../how-it-works.md#dev-servers).
+
+> [!TIP]
+> A project's container stops after 30 minutes with no agent, terminal or preview in use, and the dev servers stop with it. Ask the agent to start the app again when you come back.
+
+## Run commands yourself in the Terminal
+
+The **Terminal** tab opens a shell in the session's folder, in the same container as its agent (on the server itself, for a project that runs there). Use it to run the tests, look at `git log`, or try something by hand.
+
+- **+** opens another shell. Each shell has a tab.
+- On a phone, a row of keys shows under the terminal: **Paste** sends the text you copied, **Select** shows the terminal's text so you can select and copy it, and **Ctrl** and the other keys work as on a keyboard.
+- Only the person who started the session can open its terminal, and a terminal is visible only to whoever opened it.
+
+## Check the work from a clean clone
+
+The agent's container collects things over time: tools it installed by hand, build caches, files it forgot to commit. Its tests may pass there and still fail for everyone else. A **clean check** runs a command you choose, such as your tests, on the session's committed work in a brand-new container.
+
+1. In the **Changes** tab, find **Clean check** at the top. It shows the command.
+2. Tap **Run check**. (After the first time, **Run again**.)
+3. Wait for the result: **Passed**, or **Failed** with the command's exit code, or **Timed out** after 30 minutes.
+4. Tap **Show log** to read the output, or **Download the log**.
+
+> [!NOTE]
+> **How it works:** The check clones the session's branch into a new container that runs the project's image with its memory and CPU limits. It gets none of what the agent installed, none of the project's secrets and nobody's Claude, Codex, GitHub or AWS credentials. So a pass means: this commit, as it is, passes your command from a fresh clone, as it would on a teammate's computer or in CI. It doesn't cover uncommitted changes (have the agent commit first), or anything your command doesn't test. Each result shows the commit it ran on.
+
+Clean checks are for git projects. If the **Changes** tab shows no **Clean check**, the project has no check command yet. Whoever manages the project (its owner, or the group's owners) sees a link to **Project settings** there, and sets the command in Project → **Settings** → **Clean check** → **Check command**, then **Save**. Only the person who started a session can run its check; everyone who can see the session sees the results and logs. If the project pins its tools with mise, start the command with `mise install &&`. On a network **Allowlist only**, the check runs with no network at all. More in [Clean check](../how-it-works.md#clean-check).
+
+## Get the work in
+
+Collie has no merge button of its own: you ask the agent, which knows git, or you run git yourself in the **Terminal**. Pick the way your project works:
+
+- **Merge into your main branch** on the server: "Merge this branch into main." The commits then reach the branch checked out in the project's folder.
+- **Push and open a pull request** on GitHub: "Push this branch and open a pull request." (One of the example prompts on the **New session** page, **Turn the changes into a pull request**, does this.) This needs your GitHub connection ([Connecting your accounts](accounts.md)) and a remote that starts with `https://`.
+
+Once the remote's default branch has all of the session's commits (the pull request was merged, or you pushed main), **Archive sessions…** counts the session as finished ([below](#archive-the-finished-sessions)).
+
+In a group project, a session's branch is in your own copy of the repository, which the other members can't see. Push it to share it ([Working as a team](teams.md)).
+
+## Archive the finished sessions
+
+**Archive sessions…**, at the bottom of the session list, archives several of your sessions at once, in the project the list is filtered to.
+
+1. Tap **Archive sessions…**. Collie fetches each project's remote and looks at your sessions.
+2. Finished sessions are already ticked: the agent is idle or stopped, the default branch has every commit of the session's branch, and nothing is uncommitted.
+3. Tick others too if you want. Branches merged by squash or rebase aren't recognized as merged (their commits were copied), so tick those yourself.
+4. To free their disk space at the same time, tick **Also remove their worktrees**.
+5. Tap **Archive** with the number. The message that confirms it has **Undo**.
+
+Archiving only takes sessions out of the list. Conversations, worktrees and branches stay, and a message to an archived session brings it back. Archiving one session at a time is in [Sessions and conversations](sessions.md).
+
+An admin can have Collie delete archived sessions some days after their last activity (it is off unless turned on, see [Disk space](../operations.md#disk-space)). Even then, a session whose agent is at work or whose worktree has uncommitted changes stays, and its branch stays unless the default branch has all of its commits.
+
+## Free disk space: remove worktrees
+
+An archived session's worktree still takes disk space, often a lot with dependencies installed.
+
+1. At the bottom of the session list, tap **Show archived**, then **Remove worktrees…**. (For one session: its **⋯** menu → **Remove worktree…**.)
+2. Collie checks each worktree and shows what it takes, and which files git ignores (dependencies, build output, `.env` files). Those go with the folder and don't come back.
+3. Worktrees that would lose something are kept and say why: uncommitted changes, commits made off the branch, a rebase or merge in progress, submodules, a lock.
+4. If your container for a project isn't running, its worktrees aren't checked yet: tap **Check … first** (this starts the container).
+5. Tap **Remove** with the number and the size.
+
+To work in the session again, send it a message: Collie makes the worktree again from its branch first. **Recreate worktree** in the session's **⋯** menu does it without a message. Until then the **Changes**, **Files**, **Terminal** and **Preview** tabs have nothing to show. Install the dependencies again afterwards, since ignored files aren't restored.
+
+> [!NOTE]
+> **How it works:** The branch, not the folder, is what holds the work. Removing a worktree keeps the branch and the conversation, and deleting a session keeps its branch too, unless the default branch already has all of its commits. Commits that were never pushed exist only on that branch on this server, so push what you want to keep elsewhere. The exact rules are in [Projects and sessions](../how-it-works.md#projects-and-sessions).
+
+---
+
+**Next:** [Notifications and your phone](notifications.md)

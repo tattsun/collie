@@ -17,7 +17,7 @@ export interface SSOView extends SSOFields, Partial<LoginFields> {
   status: 'signed-in' | 'signed-out' | 'ended'
   signedInAt?: number
   endedAt?: number
-  /** When the sign-in is expected to end, if Collie knows. */
+  /** When the sign-in is expected to end, from how long the previous one lasted (none on a first sign-in). */
   endsAt?: number
   /** Who signed in (console sign-ins): an IAM user's or role session's ARN. */
   identity?: string
@@ -906,7 +906,7 @@ export function ClaudeAccountsCard() {
               <span class={cls('small', a.sso.endsAt && a.sso.endsAt - Date.now() < 3600_000 ? 'warn' : 'dim')}>
                 {' '}
                 · {awsMethodLabel(a.sso)}
-                {a.sso.endsAt ? ` · ${t('until {time}', { time: endTime(a.sso.endsAt) })}` : ''}
+                {a.sso.endsAt ? ` · ${t('until about {time}', { time: endTime(a.sso.endsAt) })}` : ''}
               </span>
             )}
             {a.sso && a.sso.status !== 'signed-in' && <span class="chip warn-chip">{t('Sign-in needed')}</span>}

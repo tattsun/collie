@@ -6,8 +6,8 @@ package awssso
 // the code for the identity's own credentials (15 minutes) and a refresh
 // token, both bound to a key only Collie holds (DPoP, RFC 9449). The
 // refresh token renews the credentials for as long as AWS's sign-in session
-// lasts (the "sign-in duration" of the IAM user or role: 12 hours unless an
-// administrator changed it, at most 90 days).
+// lasts (the "sign-in duration" of the IAM user or role, at most 90 days).
+// AWS doesn't tell Collie how long that is.
 //
 // The endpoints are AWS Sign-In's AuthorizeOAuth2Access and
 // CreateOAuth2Token, with the public client AWS's own tools use for the
@@ -346,10 +346,7 @@ func dpopProof(key *ecdsa.PrivateKey, htu string, now time.Time) (string, error)
 	return msg + "." + enc.EncodeToString(sig), nil
 }
 
-var (
-	arnRe     = regexp.MustCompile(`^arn:aws:(iam|sts)::[0-9]{12}:[A-Za-z0-9+=,.@_/:-]+$`)
-	iamUserRe = regexp.MustCompile(`^arn:aws:iam::[0-9]{12}:(user/.+|root)$`)
-)
+var arnRe = regexp.MustCompile(`^arn:aws:(iam|sts)::[0-9]{12}:[A-Za-z0-9+=,.@_/:-]+$`)
 
 // idTokenSubject is who signed in, from the ID token AWS sent with the
 // first tokens ("" if it can't be read). It came straight from AWS over
@@ -370,11 +367,4 @@ func idTokenSubject(tok string) string {
 		return ""
 	}
 	return v.Sub
-}
-
-// IAMUser reports whether identity is an IAM user or the root user (not a
-// role session): its sign-in lasts 12 hours unless an administrator set
-// another sign-in duration.
-func IAMUser(identity string) bool {
-	return iamUserRe.MatchString(identity)
 }

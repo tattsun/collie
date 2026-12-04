@@ -69,25 +69,15 @@ func (s State) signedIn() bool {
 }
 
 // EndsAt is when the sign-in is expected to end, if Collie can tell: as
-// long after the sign-in as the last one lasted, or, for an IAM user
-// signed in with console credentials, AWS's default of 12 hours.
+// long after the sign-in as the last one lasted. Without that (a first
+// sign-in, or one that outlasted the guess) it's zero: AWS doesn't say how
+// long a sign-in lasts, and administrators often change it.
 func (s State) EndsAt() time.Time {
-	if s.Status() != StatusSignedIn || s.SignedInAt.IsZero() || s.LengthSec < 0 {
+	if s.Status() != StatusSignedIn || s.SignedInAt.IsZero() || s.LengthSec <= 0 {
 		return time.Time{}
 	}
-	d := time.Duration(s.LengthSec) * time.Second
-	if d == 0 {
-		if !s.IsLogin() || s.Login == nil || !IAMUser(s.Login.Identity) {
-			return time.Time{}
-		}
-		d = DefaultLoginLength
-	}
-	return s.SignedInAt.Add(d)
+	return s.SignedInAt.Add(time.Duration(s.LengthSec) * time.Second)
 }
-
-// DefaultLoginLength is how long AWS keeps an IAM user's console sign-in
-// for tools unless an administrator set another sign-in duration.
-const DefaultLoginLength = 12 * time.Hour
 
 // Store keeps each account's State.
 type Store interface {

@@ -24,6 +24,9 @@ type RunSpec struct {
 	Cmd   []string
 	Dir   string   // working directory ("" = the image's)
 	Env   []string // KEY=value
+	// EnvFiles are files of KEY=value lines whose variables the container
+	// gets too (Env comes after them), keeping secrets off the command line.
+	EnvFiles []string
 	// Mounts are folders (or files) of this machine to put in the
 	// container, read-only unless Write is set.
 	Mounts []Mount
@@ -234,6 +237,12 @@ func (m *Manager) runOnceArgs(sp RunSpec, name, exe string) ([]string, error) {
 	}
 	if exe != "" {
 		args = append(args, "-v", exe+":"+CollieBinPath+":ro")
+	}
+	for _, f := range sp.EnvFiles {
+		if f == "" {
+			return nil, errors.New("empty env file name")
+		}
+		args = append(args, "--env-file", f)
 	}
 	for _, e := range sp.Env {
 		args = append(args, "-e", e)

@@ -137,11 +137,12 @@ func TestRunOnceArgs(t *testing.T) {
 	m := newTestManager(t)
 	m.tag = "collie-agent:test"
 	args, err := m.runOnceArgs(RunSpec{
-		Cmd:    []string{"sh", "-c", "make test"},
-		Dir:    "/work",
-		Env:    []string{"CI=1"},
-		Mounts: []Mount{{Src: "/tmp/src", Dst: "/work", Write: true}, {Src: "/tmp/cache", Dst: "/cache"}},
-		Memory: "2g", CPUs: "2", Pids: 512,
+		Cmd:      []string{"sh", "-c", "make test"},
+		Dir:      "/work",
+		Env:      []string{"CI=1"},
+		EnvFiles: []string{"/tmp/a.env", "/tmp/b.env"},
+		Mounts:   []Mount{{Src: "/tmp/src", Dst: "/work", Write: true}, {Src: "/tmp/cache", Dst: "/cache"}},
+		Memory:   "2g", CPUs: "2", Pids: 512,
 		Labels: map[string]string{"b": "2", "a": "1"},
 	}, "collie-once-x", "")
 	if err != nil {
@@ -154,7 +155,7 @@ func TestRunOnceArgs(t *testing.T) {
 		"--network none",
 		"--memory 2g --memory-swap 2g --cpus 2 --pids-limit 512",
 		"-v /tmp/src:/work -v /tmp/cache:/cache:ro",
-		"-e CI=1 -w /work --entrypoint  collie-agent:test sh -c make test",
+		"--env-file /tmp/a.env --env-file /tmp/b.env -e CI=1 -w /work --entrypoint  collie-agent:test sh -c make test",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)

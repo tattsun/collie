@@ -109,16 +109,13 @@ func (m *Manager) fetchFromMember(p model.Project, owner, uid, branch, ref strin
 			return errors.New("this project runs isolated, but podman is not installed on the server")
 		}
 		// Ids from Collie's own records, checked where they make paths.
-		for _, id := range []string{p.ID, owner, uid} {
-			if !memberDirRe.MatchString(id) {
-				return fmt.Errorf("bad id %q", id)
-			}
+		pid := p.ID
+		if !memberDirRe.MatchString(pid) || !memberDirRe.MatchString(owner) || !memberDirRe.MatchString(uid) {
+			return fmt.Errorf("bad ids %q, %q, %q", pid, owner, uid)
 		}
-		from, to := m.sb.MemberWorktrees(p.ID, owner), m.sb.OwnRepoOnServer(p.ID, uid)
-		for _, d := range []string{from, to} {
-			if fi, err := os.Lstat(d); err != nil || !fi.IsDir() {
-				return errors.New("a repository to continue the session's work from or in is missing")
-			}
+		from, to := m.sb.MemberWorktrees(pid, owner), m.sb.OwnRepoOnServer(pid, uid)
+		if !isDir(from) || !isDir(to) {
+			return errors.New("a repository to continue the session's work from or in is missing")
 		}
 		mounts := []sandbox.Mount{{Src: p.Path, Dst: p.Path}, {Src: from, Dst: fromMount}, {Src: to, Dst: m.sb.OwnRepo(p.ID), Write: true}}
 		ops = gitutil.Helper{Run: func(timeout time.Duration, _ bool, req []byte) ([]byte, error) {
@@ -168,4 +165,10 @@ func (m *Manager) worktreeStates(ops gitutil.Ops, p model.Project, ss []model.Se
 		}
 	}
 	return res, nil
+}
+
+// isDir: path is a folder itself, not a link to one.
+func isDir(path string) bool {
+	fi, err := os.Lstat(path)
+	return err == nil && fi.IsDir()
 }

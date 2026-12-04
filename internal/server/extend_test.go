@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
 	"github.com/tattsun/collie/internal/term"
@@ -150,7 +151,7 @@ func TestInterceptAndServeAs(t *testing.T) {
 }
 
 // A build's own UserActive stays; without one, the server's applies.
-func TestUserActiveKept(t *testing.T) {
+func TestBuildHooksKept(t *testing.T) {
 	s := newTestServer(t, Options{})
 	if !s.m.UserActive(s.owner) || s.m.UserActive("nobody") {
 		t.Fatal("default UserActive")
@@ -161,8 +162,16 @@ func TestUserActiveKept(t *testing.T) {
 	mgr := session.NewManager(session.Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex", ProjectRoot: t.TempDir()}, st, session.NewHub(), nil)
 	t.Cleanup(mgr.Close)
 	mgr.UserActive = func(uid string) bool { return uid == "from-elsewhere" }
+	var told []string
+	mgr.Notify = func(s model.Session, ev string) { told = append(told, ev) }
+	mgr.NotifyComment = func(s model.Session, by string, to map[string]string) { told = append(told, "comment") }
 	New(mgr, term.NewManager(), users, Options{Token: "x"})
 	if !mgr.UserActive("from-elsewhere") {
 		t.Fatal("the build's UserActive was replaced")
+	}
+	mgr.Notify(model.Session{}, "done")
+	mgr.NotifyComment(model.Session{}, "", nil)
+	if strings.Join(told, ",") != "done,comment" {
+		t.Fatalf("the build's Notify / NotifyComment were replaced: %v", told)
 	}
 }

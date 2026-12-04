@@ -39,6 +39,7 @@ import (
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/healthcheck"
+	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/mountguard"
 	"github.com/tattsun/collie/internal/netprobe"
 	"github.com/tattsun/collie/internal/ops"
@@ -91,6 +92,12 @@ type Parts struct {
 	// ServeAs serves a request as u's (see server.Server.ServeAs). It
 	// answers 503 until the server serves.
 	ServeAs func(w http.ResponseWriter, r *http.Request, u auth.User, confirmed bool)
+	// NotifySession and NotifyComment tell users about sessions as the
+	// server does (see server.Server.NotifySession): a build that sets
+	// Sessions.Notify or NotifyComment itself passes on what it doesn't
+	// handle. They do nothing until the server serves.
+	NotifySession func(sess model.Session, project, event string)
+	NotifyComment func(sess model.Session, project, by string, to map[string]string)
 }
 
 // Extension is what Options.Extend adds to the server.
@@ -448,6 +455,16 @@ func Main(o Options) {
 					return
 				}
 				http.Error(w, "starting", http.StatusServiceUnavailable)
+			},
+			NotifySession: func(sess model.Session, project, event string) {
+				if s := notify.Load(); s != nil {
+					s.NotifySession(sess, project, event)
+				}
+			},
+			NotifyComment: func(sess model.Session, project, by string, to map[string]string) {
+				if s := notify.Load(); s != nil {
+					s.NotifyComment(sess, project, by, to)
+				}
 			}})
 		if err != nil {
 			log.Fatalf("extend: %v", err)

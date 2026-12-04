@@ -291,5 +291,13 @@ const ja: Record<string, string> = {
   'Other items (folders, links, or more files than shown): {n}. Deleting removes them too.': 'ほかの項目（フォルダ、リンク、表示しきれないファイル）: {n} 件。削除するとこれらも消えます。',
   'To have an agent do the moving, copy everything and paste it into a session.': 'エージェントに移してもらうときは、すべてコピーしてセッションに貼り付けてください。',
   'Delete the old shared auto memory of “{name}”? This can’t be undone.': '「{name}」の以前の共有 auto memory を削除しますか？元に戻せません。',
+  // ---- GPU (ProjectSettings)
+  GPU: 'GPU',
+  None: 'なし',
+  '(not on this server)': '（このサーバーにはありません）',
+  'The containers get this GPU of the server’s, shared with every project that has it. Agents then reach the GPU’s kernel driver, so give it only to projects whose agents and images you trust.':
+    'コンテナにサーバーのこの GPU を渡します。同じ GPU を持つほかのプロジェクトと共有します。エージェントが GPU のカーネルドライバに触れるようになるので、エージェントとイメージを信頼できるプロジェクトにだけ渡してください。',
+  'The containers get the GPU {gpu}.': 'コンテナには GPU {gpu} が渡されます。',
+  'GPUs are for isolated projects': 'GPU はコンテナで動くプロジェクト用です',
 }
 export default ja

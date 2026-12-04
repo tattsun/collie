@@ -241,6 +241,12 @@ export default ja
 
 // Server messages with variable parts: [pattern, Japanese ($1… = captures)].
 export const patterns: [RegExp, string][] = [
+  // GPUs (sandbox/gpu.go, session/projects.go)
+  [/^no GPU "(.+)" on this server$/, 'このサーバーに GPU「$1」はありません'],
+  [
+    /^the project's GPU (\S+) is not on this server \(no CDI spec describes it\): regenerate the spec \(nvidia-ctk cdi generate\), or an admin turns the GPU off in Project → Settings$/,
+    'プロジェクトの GPU $1 がこのサーバーにありません（CDI の spec に書かれていません）。spec を作り直す（nvidia-ctk cdi generate）か、管理者がプロジェクト → 設定で GPU をオフにしてください',
+  ],
   // clean checks (session/checks.go, sandbox/check.go)
   [/^branch (\S+) is not there$/, 'ブランチ $1 がありません'],
   [/^the check command is longer than (\d+) characters$/, 'チェックコマンドが $1 文字を超えています'],

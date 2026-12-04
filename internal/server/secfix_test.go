@@ -242,6 +242,27 @@ func TestContainersInsideNeedRecentPasskey(t *testing.T) {
 	}
 }
 
+// Giving a project a GPU (its kernel driver within reach) needs a recent
+// passkey check too; keeping or removing the one it has doesn't.
+func TestGPUNeedsRecentPasskey(t *testing.T) {
+	s := newTestServer(t, Options{})
+	_ = s.users.AddPasskey(s.owner, webauthn.Credential{ID: []byte("c0")}, "")
+	s.m.Store().PutProject(model.Project{ID: "plain", Name: "plain", Path: t.TempDir(), OwnerUser: s.owner, Runtime: "container"})
+	s.m.Store().PutProject(model.Project{ID: "gpu", Name: "gpu", Path: t.TempDir(), OwnerUser: s.owner, Runtime: "container", GPU: "nvidia.com/gpu=all"})
+	secret, _ := s.users.NewSession(s.owner, "x", "")
+	s.stalePasskeyCheck(t)
+	me := cookie(sessionCookie, secret)
+	w := s.do("PATCH", "/api/projects/plain", `{"gpu":"nvidia.com/gpu=all"}`, me)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "reauth") {
+		t.Fatalf("giving a GPU: %d %s", w.Code, w.Body.String())
+	}
+	for _, body := range []string{`{"gpu":"nvidia.com/gpu=all","memory":"8g"}`, `{"gpu":""}`} {
+		if w := s.do("PATCH", "/api/projects/gpu", body, me); strings.Contains(w.Body.String(), "reauth") {
+			t.Errorf("%s on a project with the GPU asked for a passkey: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+}
+
 // On a server without podman a project that names no runtime runs on the
 // host, so it needs the same passkey check as asking for the host; and an
 // admin's clone of a local path (another user's project) is refused.

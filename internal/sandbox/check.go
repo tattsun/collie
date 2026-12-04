@@ -91,6 +91,13 @@ func (m *Manager) RunCheck(ctx context.Context, cs CheckSpec) (CheckResult, erro
 	if p.Pids > 0 {
 		pids = p.Pids
 	}
+	var devices []string
+	if p.GPU != "" {
+		if !HasGPU(p.GPU) {
+			return CheckResult{}, errGPUGone(p.GPU)
+		}
+		devices = []string{p.GPU}
+	}
 	network := NetInternet
 	if p.Allowlisted() {
 		network = NetNone
@@ -105,6 +112,7 @@ func (m *Manager) RunCheck(ctx context.Context, cs CheckSpec) (CheckResult, erro
 		Env:     []string{"CI=true", "COLLIE_CHECK_NAME=" + name, "COLLIE_CHECK_REV=" + cs.Rev, "COLLIE_CHECK_CMD=" + cs.Command},
 		Mounts:  []Mount{{Src: gitDir, Dst: checkRepo}},
 		Network: network,
+		Devices: devices,
 		// As the server's user, like the agents (and the repository's owner).
 		User:    userSpec(),
 		Memory:  mem,

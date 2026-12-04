@@ -63,6 +63,8 @@ type Status struct {
 	// Allowlists: the hosts always allowed and a suggested starting list.
 	NetAgents    []string `json:"netAgents"`
 	NetSuggested []string `json:"netSuggested"`
+	// GPUs are the devices projects can get (CDI names, see gpu.go).
+	GPUs []string `json:"gpus,omitempty"`
 }
 
 type Manager struct {
@@ -167,6 +169,9 @@ func (m *Manager) Status() Status {
 		Images: m.imageStatusesLocked(), DefaultImage: m.defs.Default}
 	if m.building || m.buildErr != "" {
 		st.Log = m.buildLog.String()
+	}
+	if m.available {
+		st.GPUs = GPUs()
 	}
 	return st
 }

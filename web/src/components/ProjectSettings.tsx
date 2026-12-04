@@ -111,6 +111,8 @@ export function ProjectSettings({ p }: { p: Project }) {
   const [cpus, setCpus] = useState(p.cpus || '')
   const [pids, setPids] = useState(p.pids ? String(p.pids) : '')
   const [nested, setNested] = useState(!!p.nested)
+  const [gpu, setGpu] = useState(p.gpu || '')
+  const gpus = sb.gpus || []
   const [ctrs, setCtrs] = useState<(ContainerInfo & { userName?: string; mine?: boolean })[] | null>(null)
   const [busy, setBusy] = useState('')
   const [showLog, setShowLog] = useState(false)
@@ -126,7 +128,7 @@ export function ProjectSettings({ p }: { p: Project }) {
     return () => clearInterval(timer)
   }, [p.id, isolated])
 
-  const changed = runtime !== (isolated ? 'container' : 'host') || memory !== (p.memory || '') || cpus !== (p.cpus || '') || pids !== (p.pids ? String(p.pids) : '') || nested !== !!p.nested
+  const changed = runtime !== (isolated ? 'container' : 'host') || memory !== (p.memory || '') || cpus !== (p.cpus || '') || pids !== (p.pids ? String(p.pids) : '') || nested !== !!p.nested || gpu !== (p.gpu || '')
 
   const save = async () => {
     // Moving the project stops its agents now; the other settings wait
@@ -135,7 +137,7 @@ export function ProjectSettings({ p }: { p: Project }) {
     if (moving && active && !confirm(t('Agents in this project are working. Saving restarts them in the new environment. Continue?'))) return
     setBusy('save')
     try {
-      await api('PATCH', `/api/projects/${p.id}`, { runtime, memory, cpus, pids: pids ? Number(pids) : 0, nested: runtime === 'container' && nested })
+      await api('PATCH', `/api/projects/${p.id}`, { runtime, memory, cpus, pids: pids ? Number(pids) : 0, nested: runtime === 'container' && nested, gpu: runtime === 'container' ? gpu : '' })
       toast(moving ? t('Saved — agents use the new settings on their next message') : t('Saved — each container applies it when it next restarts'))
     } catch (e) {
       toastError(e)
@@ -216,6 +218,21 @@ export function ProjectSettings({ p }: { p: Project }) {
                 hint={t('For projects that run containers, such as a docker compose setup, or that develop container tooling such as Collie itself. The containers keep running as the server user’s ids, but can switch between their own ids and reach more of the kernel (FUSE, tun devices, nested namespaces with their own /proc). Only for projects whose agents and images you trust.')}
               />
             )}
+            {runtime === 'container' && !p.home && (gpus.length > 0 || p.gpu) && (
+              <label class="field">
+                <span class="field-l">{t('GPU')}</span>
+                <select class="select" value={gpu} onChange={(e) => setGpu((e.target as HTMLSelectElement).value)}>
+                  <option value="">{t('None')}</option>
+                  {[...new Set([...gpus, ...(p.gpu ? [p.gpu] : [])])].map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                      {gpus.includes(d) ? '' : ' ' + t('(not on this server)')}
+                    </option>
+                  ))}
+                </select>
+                <span class="dim small">{t('The containers get this GPU of the server’s, shared with every project that has it. Agents then reach the GPU’s kernel driver, so give it only to projects whose agents and images you trust.')}</span>
+              </label>
+            )}
             <div class="modal-actions">
               <button class="btn primary" disabled={!changed || !!busy} onClick={save}>
                 {busy === 'save' && <Spinner size={12} />} {t('Save')}
@@ -228,6 +245,7 @@ export function ProjectSettings({ p }: { p: Project }) {
               ? t('Isolated: your agents run in your own container for this project (limits {memory} memory, {cpus} CPUs).', { memory: p.memory || sb.memory || '—', cpus: p.cpus || sb.cpus || '—' })
               : t('Runs directly on the server.')}{' '}
             {isolated && p.nested && t('Podman works inside the containers.') + ' '}
+            {isolated && p.gpu && t('The containers get the GPU {gpu}.', { gpu: p.gpu }) + ' '}
             {t('Admins manage this setting.')}
           </p>
         )}

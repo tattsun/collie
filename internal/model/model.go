@@ -29,6 +29,10 @@ type Project struct {
 	// Nested lets the project's containers run Podman inside (see
 	// sandbox/nested.go); an admin decision, as it widens what agents reach.
 	Nested bool `json:"nested,omitempty"`
+	// GPU is a device of the server's the project's containers get, by its
+	// CDI name ("nvidia.com/gpu=all"; see sandbox/gpu.go), "" none. An
+	// admin decision, as it lets agents reach the GPU's kernel driver.
+	GPU string `json:"gpu,omitempty"`
 	// Network is what the project's containers can connect to: "" the
 	// internet (as far as the server's firewall allows), NetAllowlist only
 	// the hosts in NetAllow and the agents' own services (sandbox/network.go).

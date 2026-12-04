@@ -94,6 +94,11 @@ type Manager struct {
 	rts map[string]*Runtime
 	bmu sync.Mutex // serializes session update+broadcast so clients never see stale order
 
+	// OnChange's callers (watch.go).
+	watchMu  sync.Mutex
+	watchers []watcher
+	watchSeq int
+
 	// What agents offer (models, commands) by user, then agent, and what
 	// Collie's own probe found (see caps.go).
 	cmu    sync.Mutex
@@ -556,6 +561,7 @@ func (m *Manager) updateSession(sid string, fn func(*model.Session)) (model.Sess
 		m.trackRun(before, s)
 		m.noteChange(before, s)
 		m.pendingFreed(before, s)
+		m.tellWatchers(before, s)
 	}
 	return s, ok
 }
@@ -691,14 +697,19 @@ type CreateSessionReq struct {
 	Images    []string `json:"images"`
 	Files     []string `json:"files"`
 	Worktree  bool     `json:"worktree"`
+	// FromRev, with Worktree, is the revision (a commit, branch or tag) the
+	// session's worktree branches from instead of the project's HEAD. Only
+	// for callers in Go: ContinueSession sets it to the session it
+	// continues.
+	FromRev string `json:"-"`
+	// Created, if set, is called once the session exists, before its first
+	// message goes out: Home's start_session watches it from its first
+	// turn on.
+	Created func(model.Session) `json:"-"`
 	// Set by schedules: the new session's id, and the schedule starting it.
 	id, schedule string
-	// Set by ContinueSession: the session continued, and the revision its
-	// worktree branches from.
-	from, fromRev string
-	// Set by Home's start_session: called once the session exists, before
-	// its first message goes out (to watch it from its first turn on).
-	created func(model.Session)
+	// Set by ContinueSession: the session continued.
+	from string
 	// Set by Home's start_session and the runs of schedules Home made:
 	// Session.StartedByHome.
 	home string
@@ -714,6 +725,9 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	p, err := m.visibleProject(a.ID, req.ProjectID)
 	if err != nil {
 		return model.Session{}, err
+	}
+	if req.FromRev != "" && !req.Worktree {
+		return model.Session{}, errors.New("a session starts from a given revision only in a worktree of its own")
 	}
 	if !p.Isolated() && !a.Admin {
 		return model.Session{}, errHostOnly
@@ -761,8 +775,8 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		}
 		branch := "collie/" + sid[:8]
 		var base string
-		if req.fromRev != "" {
-			base, err = m.git(p, a.ID, true).BranchWorktree(p.Path, wt, branch, req.fromRev)
+		if req.FromRev != "" {
+			base, err = m.git(p, a.ID, true).BranchWorktree(p.Path, wt, branch, req.FromRev)
 		} else {
 			base, err = m.git(p, a.ID, true).NewWorktree(p.Path, wt, branch, m.initialAuthor(a, p))
 		}
@@ -782,10 +796,13 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	if s.Agent == "claude" {
 		s.AgentRef = model.NewUUID()
 	}
+	m.bmu.Lock()
 	m.st.PutSession(s)
 	m.pushSession(s)
-	if req.created != nil {
-		req.created(s)
+	m.tellWatchers(model.Session{}, s)
+	m.bmu.Unlock()
+	if req.Created != nil {
+		req.Created(s)
 	}
 	if strings.TrimSpace(req.Prompt) != "" || len(req.Images) > 0 || len(req.Files) > 0 {
 		if err := m.send(a, sid, req.Prompt, req.Images, req.Files, via, nil); err != nil {
@@ -1172,6 +1189,9 @@ func (m *Manager) deleteSessionLocked(sid string, removeWorktree bool) error {
 	m.dropBook(sid)
 	m.dropWtLock(sid)
 	m.pushSessionDeleted(sid)
+	m.bmu.Lock()
+	m.tellWatchers(s, model.Session{})
+	m.bmu.Unlock()
 	return nil
 }
 

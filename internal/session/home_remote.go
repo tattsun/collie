@@ -1,0 +1,311 @@
+package session
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// The Home tools across servers: with a Remote that also answers them
+// (RemoteTools), Home lists the projects, sessions and schedules there
+// with this server's own, and a tool about one of them runs there, as the
+// user (CallToolHere on the other server).
+
+// RemoteTools is a Remote whose projects, sessions and schedules the Home
+// tools reach too: Collie asks it about those it doesn't have, and adds
+// what it lists to its own lists.
+type RemoteTools interface {
+	// ToolLists are a listing tool's answers elsewhere (list_projects,
+	// list_sessions, list_schedules), for a, called with args.
+	ToolLists(a Actor, tool string, args json.RawMessage) []RemoteList
+	// CallTool runs tool elsewhere, where the project, session or
+	// schedule args names is (see CallToolHere); found is false when it
+	// isn't anywhere there.
+	CallTool(a Actor, tool string, args json.RawMessage) (text string, found bool, err error)
+}
+
+// RemoteList is one place's answer to a listing tool.
+type RemoteList struct {
+	Where string // its name, each item's "server"
+	Text  string // the tool's answer there
+	Err   string // why there is none
+}
+
+// homeTool runs a Home tool: here, or where what it names is.
+func (m *Manager) homeTool(tc *toolConn, name string, raw json.RawMessage) (string, error) {
+	rt, ok := m.remote.(RemoteTools)
+	if !ok {
+		return m.homeToolHere(tc, name, raw)
+	}
+	a := m.toolActor(tc.scope.uid)
+	kind, ref := toolRef(name, raw)
+	switch {
+	case name == "archive_session":
+		return m.archiveAcross(tc, rt, a, raw)
+	case ref != "":
+		if !m.hasRef(a.ID, kind, ref) {
+			if text, found, err := rt.CallTool(a, name, orEmpty(raw)); found {
+				return text, err
+			}
+		}
+	case name == "list_projects" || name == "list_sessions" || name == "list_schedules":
+		text, err := m.homeToolHere(tc, name, raw)
+		if err != nil {
+			return "", err
+		}
+		return mergeLists(text, rt.ToolLists(a, name, orEmpty(raw))), nil
+	}
+	return m.homeToolHere(tc, name, raw)
+}
+
+// homeToolHere runs a Home tool on this server's projects and sessions.
+func (m *Manager) homeToolHere(tc *toolConn, name string, raw json.RawMessage) (string, error) {
+	if homeFollowTool(name) {
+		return m.callFollowTool(tc, name, orEmpty(raw))
+	}
+	return m.callTool(tc, name, raw)
+}
+
+// toolRef is what a tool's arguments name: a "session", "project" or
+// "schedule", and how ("" when nothing: lists, and what is answered here).
+func toolRef(name string, raw json.RawMessage) (kind, ref string) {
+	var p struct {
+		Session  string `json:"session"`
+		Project  string `json:"project"`
+		Schedule string `json:"schedule"`
+	}
+	_ = json.Unmarshal(orEmpty(raw), &p)
+	switch name {
+	case "read_session", "send_message", "read_diff", "stop_session", "watch_session", "unwatch_session":
+		return "session", strings.TrimSpace(p.Session)
+	case "start_session", "create_schedule", "list_sessions":
+		return "project", strings.TrimSpace(p.Project)
+	case "delete_schedule":
+		return "schedule", strings.TrimSpace(p.Schedule)
+	}
+	return "", ""
+}
+
+// hasRef says whether a session, project or schedule is this server's.
+// One that is but that uid may not use is too: its own error says so.
+func (m *Manager) hasRef(uid, kind, ref string) bool {
+	switch kind {
+	case "session":
+		_, ok := m.st.Session(ref)
+		return ok
+	case "project":
+		_, err := m.scheduleProject(uid, ref)
+		return err == nil
+	case "schedule":
+		_, ok := m.st.Schedule(ref)
+		return ok
+	}
+	return true
+}
+
+// archiveAcross archives sessions here and elsewhere: those that aren't
+// this server's one at a time where they are.
+func (m *Manager) archiveAcross(tc *toolConn, rt RemoteTools, a Actor, raw json.RawMessage) (string, error) {
+	var p struct {
+		Session  string     `json:"session"`
+		Sessions stringList `json:"sessions"`
+		Archived *bool      `json:"archived"`
+	}
+	if err := json.Unmarshal(orEmpty(raw), &p); err != nil {
+		return "", err
+	}
+	archived := p.Archived == nil || *p.Archived
+	ids := uniqueIDs(append([]string{p.Session}, p.Sessions...))
+	if len(ids) == 0 {
+		return m.homeToolHere(tc, "archive_session", raw)
+	}
+	var here []string
+	var parts []string
+	for _, id := range ids {
+		if m.hasRef(a.ID, "session", id) {
+			here = append(here, id)
+			continue
+		}
+		text, found, err := rt.CallTool(a, "archive_session", mustJSON(map[string]any{"session": id, "archived": archived}))
+		switch {
+		case !found:
+			here = append(here, id) // this server says there's no such session
+		case err != nil:
+			parts = append(parts, id+": "+err.Error())
+		default:
+			parts = append(parts, text)
+		}
+	}
+	if len(here) > 0 {
+		text, err := m.homeToolHere(tc, "archive_session", mustJSON(map[string]any{"sessions": here, "archived": archived}))
+		if err != nil {
+			if len(parts) == 0 {
+				return "", err
+			}
+			text = err.Error()
+		}
+		parts = append([]string{text}, parts...)
+	}
+	return strings.Join(parts, "\n"), nil
+}
+
+// mergeLists adds the answers elsewhere to a listing tool's answer here:
+// each item names where it is ("server"); a place that didn't answer is
+// an item (or, for finished sessions, a note) saying why.
+func mergeLists(here string, there []RemoteList) string {
+	if len(there) == 0 {
+		return here
+	}
+	// (Not a list: none here, as "The user has no schedules.")
+	items, notes, finished, _ := listItems(here)
+	for _, l := range there {
+		if l.Err != "" {
+			if finished {
+				notes = append(notes, l.Where+": "+l.Err)
+			} else {
+				items = append(items, mustJSON(map[string]string{"server": l.Where, "unreachable": l.Err}))
+			}
+			continue
+		}
+		its, ns, _, ok := listItems(l.Text)
+		if !ok {
+			continue
+		}
+		for _, it := range its {
+			items = append(items, withServer(it, l.Where))
+		}
+		for _, n := range ns {
+			notes = append(notes, l.Where+": "+n)
+		}
+	}
+	switch {
+	case finished:
+		return pretty(map[string]any{"finished": items, "notes": notes})
+	case len(items) == 0:
+		return here
+	}
+	return pretty(items)
+}
+
+// listItems reads a listing tool's answer: a list, or list_sessions'
+// finished sessions and notes.
+func listItems(text string) (items []json.RawMessage, notes []string, finished, ok bool) {
+	if json.Unmarshal([]byte(text), &items) == nil {
+		return items, nil, false, true
+	}
+	var o struct {
+		Finished []json.RawMessage `json:"finished"`
+		Notes    []string          `json:"notes"`
+	}
+	if json.Unmarshal([]byte(text), &o) != nil {
+		return nil, nil, false, false
+	}
+	return o.Finished, o.Notes, true, true
+}
+
+// withServer is a listed object with "server" first.
+func withServer(item json.RawMessage, where string) json.RawMessage {
+	b := bytes.TrimSpace(item)
+	if len(b) < 2 || b[0] != '{' {
+		return item
+	}
+	w, _ := json.Marshal(where)
+	rest := bytes.TrimSpace(b[1:])
+	sep := ","
+	if rest[0] == '}' {
+		sep = ""
+	}
+	return json.RawMessage(`{"server":` + string(w) + sep + string(rest))
+}
+
+// errWatchElsewhere: Home follows only this server's sessions.
+var errWatchElsewhere = errors.New("that session runs on another server, and Home can't watch sessions there yet: check on it with read_session")
+
+// CallToolHere runs Home tool name for uid as their Home would here, for
+// a build that answers another server's Home tools with this one's (see
+// RemoteTools). It runs outside any Home conversation: nothing gets
+// watched, and the user's Home conversations here are left out. found is
+// false when the project, session or schedule args names isn't this
+// server's (for archive_session, when none of its sessions is; only
+// those that are get archived).
+func (m *Manager) CallToolHere(uid, name string, args json.RawMessage) (text string, found bool, err error) {
+	if m.UserActive != nil && !m.UserActive(uid) {
+		return "", true, errors.New("this user can no longer use Collie")
+	}
+	args = orEmpty(args)
+	tc := &toolConn{scope: toolScope{uid: uid}, elsewhere: true}
+	kind, ref := toolRef(name, args)
+	switch {
+	case !homeToolNames[name]:
+		return "", true, fmt.Errorf("unknown tool %q", name)
+	case name == "archive_session":
+		var p struct {
+			Session  string     `json:"session"`
+			Sessions stringList `json:"sessions"`
+			Archived *bool      `json:"archived"`
+		}
+		if err := json.Unmarshal(args, &p); err != nil {
+			return "", true, err
+		}
+		var mine []string
+		for _, id := range uniqueIDs(append([]string{p.Session}, p.Sessions...)) {
+			if m.projectSessionHere(uid, id) {
+				mine = append(mine, id)
+			}
+		}
+		if len(mine) == 0 {
+			return "", false, nil
+		}
+		args = mustJSON(map[string]any{"sessions": mine, "archived": p.Archived == nil || *p.Archived})
+	case kind == "session" && ref != "":
+		if !m.projectSessionHere(uid, ref) {
+			return "", false, nil
+		}
+		if name == "watch_session" || name == "unwatch_session" {
+			return "", true, errWatchElsewhere
+		}
+	case kind == "project" && ref != "":
+		if _, err := m.workProject(uid, ref); err != nil {
+			return "", false, nil
+		}
+	case kind == "schedule" && ref != "":
+		if _, err := m.ownSchedule(uid, ref); err != nil {
+			return "", false, nil
+		}
+	case name == "watch_session" || name == "unwatch_session":
+		return "", false, nil
+	}
+	text, err = m.homeToolHere(tc, name, args)
+	if err == nil && name == "start_session" {
+		var out map[string]any
+		if json.Unmarshal([]byte(text), &out) == nil {
+			out["watched"], out["watchError"] = false, errWatchElsewhere.Error()
+			text = pretty(out)
+		}
+	}
+	return text, true, err
+}
+
+// projectSessionHere: sid is one of this server's sessions in a project
+// (not a Home conversation).
+func (m *Manager) projectSessionHere(uid, sid string) bool {
+	s, ok := m.st.Session(strings.TrimSpace(sid))
+	if !ok {
+		return false
+	}
+	p, ok := m.st.Project(s.ProjectID)
+	return ok && !p.Home
+}
+
+// homeToolNames are the Home tools CallToolHere runs.
+var homeToolNames = func() map[string]bool {
+	out := map[string]bool{}
+	for _, defs := range [][]map[string]any{homeToolDefs, scheduleToolDefs, homeFollowToolDefs} {
+		for _, d := range defs {
+			out[d["name"].(string)] = true
+		}
+	}
+	return out
+}()

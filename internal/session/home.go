@@ -337,10 +337,8 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 			text, err = added.Call(s, orEmpty(p.Arguments))
 		case p.Name == "show_media":
 			text, err = m.toolShowMedia(tc, orEmpty(p.Arguments))
-		case home && homeFollowTool(p.Name):
-			text, err = m.callFollowTool(tc, p.Name, orEmpty(p.Arguments))
 		case home:
-			text, err = m.callTool(tc, p.Name, p.Arguments)
+			text, err = m.homeTool(tc, p.Name, p.Arguments)
 		default:
 			err = fmt.Errorf("unknown tool %q", p.Name)
 		}
@@ -489,7 +487,7 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		return m.toolListSessions(a, tc.session, listReq{project: p.Project, archived: p.Archived, finished: p.Finished, limit: p.Limit})
+		return m.toolListSessions(a, tc.session, listReq{project: p.Project, archived: p.Archived, finished: p.Finished, limit: p.Limit, noHome: tc.elsewhere})
 	case "read_session":
 		var p readReq
 		if err := json.Unmarshal(raw, &p); err != nil {
@@ -678,6 +676,7 @@ type listReq struct {
 	project            string
 	archived, finished bool
 	limit              int
+	noHome             bool // leave the user's Home conversations out
 }
 
 func (m *Manager) toolListSessions(a Actor, here string, req listReq) (string, error) {
@@ -731,7 +730,7 @@ func (m *Manager) toolListSessions(a Actor, here string, req listReq) (string, e
 	var ss []model.Session
 	for _, s := range m.VisibleSessions(a.ID) {
 		p, ok := m.st.Project(s.ProjectID)
-		if !ok || (p.Home && !ownHome(a.ID, p, s)) || (only != "" && s.ProjectID != only) || (s.Archived && !archived) {
+		if !ok || (p.Home && (req.noHome || !ownHome(a.ID, p, s))) || (only != "" && s.ProjectID != only) || (s.Archived && !archived) {
 			continue
 		}
 		if req.finished && why[s.ID] == "" {

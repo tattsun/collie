@@ -43,6 +43,8 @@ type Runtime struct {
 	// Who sent the messages since the agent's last turn ended: the user's
 	// Home agent, someone else (see endTurn).
 	sentHome, sentOther bool
+	// act: what the agent does now, going on the session (activity.go).
+	act activityState
 
 	queue chan queued
 	once  sync.Once
@@ -147,6 +149,7 @@ func (r *Runtime) put(it *model.Item) {
 		}
 	}
 	r.publishItem(it)
+	r.noteActivity(it)
 	if it.Kind == model.KindResult || it.Kind == model.KindError {
 		r.m.noteRunItem(r.id, it)
 	}
@@ -820,6 +823,9 @@ func (s *sink) Status(st string) {
 	s.r.mu.Lock()
 	ok := s.r.gen == s.gen
 	s.r.lastActive = time.Now()
+	if ok && !inTurn(st) {
+		s.r.forgetActivity()
+	}
 	var fail turnFail
 	if ok && st == model.StatusIdle && s.r.loaded {
 		s.flushStreams("", nil)

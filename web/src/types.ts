@@ -17,6 +17,8 @@ export interface SessionPrefs {
   timezone?: string
   /** no Web Push about comments */
   noCommentPush?: boolean
+  /** show the room (opt-in) */
+  room?: boolean
 }
 
 export interface Project {
@@ -201,6 +203,10 @@ export interface Session {
   commentsSeen?: number
   /** the latest runs of the project's check command on its committed work, newest first */
   checks?: Check[]
+  /** what its agent does in its turn right now (the room draws it): edit, run, read, web, agent, tool, think, write */
+  activity?: string
+  /** a word or two on it: a file's name, a command, a search, a site */
+  activityLabel?: string
 }
 
 /** A run of the project's check command on a session's committed work, in a new container. */

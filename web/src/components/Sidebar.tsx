@@ -2,10 +2,10 @@ import { signal } from '@preact/signals'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessions, turnFailed, userName, users, version } from '../store'
+import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessionPrefs, sessions, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
-import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHome, IPlus, IBranch, ITrash, IUsers, Spinner } from './icons'
+import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHome, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
 import { ArchiveSessionsModal, RemoveWorktreesModal } from './Tidy'
@@ -333,6 +333,20 @@ function SchedulesRow() {
   )
 }
 
+// The room (opt-in): the agents at work, drawn in a pixel-art office.
+function RoomRow() {
+  if (!sessionPrefs.value.room) return null
+  const r = route.value
+  const n = sessions.value.filter((s) => !s.archived && !homeChat(s) && (s.status === 'running' || s.status === 'starting')).length
+  return (
+    <a href="#/room" class={cls('prow sched-row', r.name === 'room' && 'active')}>
+      <IRoom size={15} />
+      <span class="srow-title">{t('Room')}</span>
+      <span class="srow-time">{n ? t('{n} at work', { n }) : ''}</span>
+    </a>
+  )
+}
+
 // Screens another build adds (modules.ts), one line each like Schedules.
 function ModuleRows() {
   const r = route.value
@@ -393,6 +407,7 @@ export function Sidebar() {
         <Checklist />
         <HomeRow />
         <SchedulesRow />
+        <RoomRow />
         <ModuleRows />
         {tab === 'sessions' ? <SessionList /> : <ProjectList />}
       </div>

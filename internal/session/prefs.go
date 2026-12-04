@@ -48,10 +48,14 @@ type SessionPrefs struct {
 	// NoCommentPush: no Web Push about comments (the open page still
 	// shows them).
 	NoCommentPush bool `json:"noCommentPush,omitempty"`
+	// Room: the web UI shows the room, where the agents of the sessions
+	// the user can see are drawn at work (off unless they turn it on).
+	Room bool `json:"room,omitempty"`
 }
 
 // SessionPrefsPatch changes the defaults of the agents it lists, and the
-// instructions, theme, time zone and comment notifications when given.
+// instructions, theme, time zone, comment notifications and the room when
+// given.
 type SessionPrefsPatch struct {
 	Agents       map[string]AgentDefaults `json:"agents"`
 	Instructions *string                  `json:"instructions"`
@@ -59,6 +63,8 @@ type SessionPrefsPatch struct {
 	TimeZone     *string                  `json:"timezone"`
 	// NoCommentPush turns Web Push about comments off (true) or on.
 	NoCommentPush *bool `json:"noCommentPush"`
+	// Room shows the room in the web UI (true) or not.
+	Room *bool `json:"room"`
 }
 
 // maxInstructions keeps the instructions well within what one command-line
@@ -150,6 +156,9 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 	}
 	if req.NoCommentPush != nil {
 		p.NoCommentPush = *req.NoCommentPush
+	}
+	if req.Room != nil {
+		p.Room = *req.Room
 	}
 	b, err := json.Marshal(p)
 	if err != nil {

@@ -382,11 +382,12 @@ func (m *Manager) interruptedByRestart() []string {
 			}
 			m.st.UpdateSession(s.ID, func(x *model.Session) {
 				x.Status, x.Tasks, x.UpdatedAt, x.HomeTells = model.StatusError, nil, now, false
+				x.Activity, x.ActivityLabel = "", ""
 				markUnread(x)
 			})
 			ids = append(ids, s.ID)
 		case s.Status != model.StatusStopped && s.Status != model.StatusError:
-			m.st.UpdateSession(s.ID, func(x *model.Session) { x.Status = model.StatusStopped })
+			m.st.UpdateSession(s.ID, func(x *model.Session) { x.Status, x.Activity, x.ActivityLabel = model.StatusStopped, "", "" })
 		}
 	}
 	return ids

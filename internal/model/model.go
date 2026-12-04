@@ -257,10 +257,14 @@ type Settings struct {
 	// MaxContainers is how many project containers one person may have
 	// running at once, their Home's aside (0: no limit).
 	MaxContainers int `json:"maxContainers,omitempty"`
-	// Room: the web UI shows everyone the room (the agents drawn at work),
-	// except those who turned it off for themselves (SessionPrefs.Room).
-	Room bool `json:"room,omitempty"`
+	// NoRoom: the web UI doesn't show the room (the agents drawn at work)
+	// to those who haven't chosen for themselves (SessionPrefs.Room). By
+	// default it does.
+	NoRoom bool `json:"noRoom,omitempty"`
 }
+
+// RoomOn reports whether the room shows for those who haven't chosen.
+func (s Settings) RoomOn() bool { return !s.NoRoom }
 
 // DefaultKeepScheduleRuns is Settings.KeepScheduleRuns's default.
 const DefaultKeepScheduleRuns = 10

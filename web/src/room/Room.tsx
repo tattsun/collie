@@ -1,5 +1,6 @@
 // The room: the agents of the sessions I can see, drawn at work in a
-// pixel-art office (engine.ts). Opt-in (Account → Appearance); loaded only
+// pixel-art office (engine.ts). On unless turned off (Account → Appearance,
+// or an admin for everyone who hasn't chosen: Admin → Users); loaded only
 // when opened.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { t } from '../i18n'

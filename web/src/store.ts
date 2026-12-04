@@ -47,7 +47,7 @@ export const groups = signal<GroupInfo[]>([])
 export const security = signal<SecurityAlerts>({ notices: [] })
 /** Whether this user may create groups (admins can keep that to themselves). */
 export const canCreateGroups = signal(true)
-/** The room for everyone: an admin's setting, for those who haven't chosen. */
+/** The room for those who haven't chosen: on, unless an admin turned it off. */
 export const roomDefault = signal(false)
 /** Whether the room shows: my own choice, else the server's. */
 export const roomOn = computed(() => sessionPrefs.value.room ?? roomDefault.value)
@@ -525,7 +525,7 @@ export function applyState(d: any) {
     opsStatus.value = d.ops || { diskFull: false }
     security.value = d.security || { notices: [] }
     canCreateGroups.value = d.canCreateGroups !== false
-    roomDefault.value = d.roomDefault === true
+    roomDefault.value = d.roomDefault !== false
   })
   moduleState(d)
 }
@@ -599,7 +599,7 @@ function onMessage(m: any) {
       claudeMissing.value = m.projects || []
       break
     case 'roomDefault':
-      roomDefault.value = m.on === true
+      roomDefault.value = m.on !== false
       break
     case 'sessionPrefs':
       sessionPrefs.value = m.prefs || { agents: {} }

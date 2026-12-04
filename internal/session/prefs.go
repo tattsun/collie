@@ -50,7 +50,7 @@ type SessionPrefs struct {
 	NoCommentPush bool `json:"noCommentPush,omitempty"`
 	// Room: the web UI shows the room, where the agents of the sessions
 	// the user can see are drawn at work. Nil until they choose: then the
-	// server's setting (model.Settings.Room) decides.
+	// server's setting (model.Settings.RoomOn) decides.
 	Room *bool `json:"room,omitempty"`
 }
 

@@ -155,7 +155,9 @@ There are two layers, and they are combined when an agent starts:
 
 Personal settings win when names clash. The repository's own `.claude/`, `.mcp.json` and `AGENTS.md` apply on top. Environment variables override in the order global < personal < project < the Claude account you chose for the project. Playwright MCP is enabled from the start.
 
-Claude's auto memory is shared across your sessions in a project. In a group project, it is shared by all members.
+Claude's auto memory is shared across your sessions in a project. In a group project it is yours alone too: other members' agents don't read it. Put what everyone in the group should know in the repository's `CLAUDE.md`.
+
+Earlier versions shared the auto memory of a group project among all its members. A container started before the update keeps sharing it until nothing is at work in it, when Collie restarts it. The group's owners find what was shared in Project → Settings → **Old shared auto memory**: move what still helps everyone into `CLAUDE.md`, then delete it.
 
 **Your defaults for new sessions** are in Account → Agent accounts → New sessions: a model and reasoning effort for each agent, and instructions for all of your sessions (e.g. "Write PR titles in English").
 

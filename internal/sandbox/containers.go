@@ -49,8 +49,8 @@ func (m *Manager) WorktreeRoot(projectID string) string {
 	return filepath.Join(m.cfg.DataDir, "worktrees", projectID)
 }
 
-// MemoryDir is the Claude Code memory shared by the members of a group
-// project.
+// MemoryDir is where the members of a group project shared Claude Code's
+// memory before each got their own (see oldmemory.go).
 func (m *Manager) MemoryDir(projectID string) string {
 	return filepath.Join(m.cfg.DataDir, "projmem", projectID)
 }
@@ -444,10 +444,8 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 	ro(filepath.Join(eff, "codex", "AGENTS.md"), Home+"/.codex/AGENTS.md")
 	ro(filepath.Join(eff, "codex", "skills"), Home+"/.codex/skills")
 	ro(filepath.Join(eff, "gitconfig"), Home+"/.gitconfig")
-	if p.OwnerGroup != "" {
-		// Members of a group project share Claude Code's project memory.
-		args = append(args, "-v", m.MemoryDir(p.ID)+":"+Home+"/.claude/projects/"+claudeKey(p.Path)+"/memory")
-	}
+	// Claude Code's memory stays in the home, each member's own, in group
+	// projects too (see oldmemory.go).
 	if mem != "" && mem != "0" {
 		args = append(args, "--memory", mem, "--memory-swap", mem)
 	}
@@ -654,11 +652,6 @@ func (m *Manager) prepare(sp Spec) error {
 			return err
 		}
 	}
-	if p.OwnerGroup != "" {
-		if err := os.MkdirAll(m.MemoryDir(p.ID), 0o700); err != nil {
-			return err
-		}
-	}
 	if p.Nested {
 		if err := m.prepareNested(p, uid); err != nil {
 			return err
@@ -700,9 +693,6 @@ func (m *Manager) prepare(sp Spec) error {
 		return nil
 	}
 	homeDirs := []string{".claude", ".claude/skills", ".claude/agents", ".claude/commands", ".codex", ".codex/skills", ".codex-auth"}
-	if p.OwnerGroup != "" {
-		homeDirs = append(homeDirs, ".claude/projects/"+claudeKey(p.Path)+"/memory")
-	}
 	if p.Nested {
 		homeDirs = append(homeDirs, strings.TrimPrefix(nestedStorageMount, Home+"/"))
 	}

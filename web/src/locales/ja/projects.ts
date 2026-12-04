@@ -274,5 +274,14 @@ const ja: Record<string, string> = {
   'This project has no secrets for your agents.': 'このプロジェクトには、あなたのエージェントに渡されるシークレットはありません。',
   'Only the project’s owner sees and changes their values. They never take the place of your own Claude account.':
     '値を見たり変えたりできるのはプロジェクトのオーナーだけです。あなた自身の Claude アカウントの代わりに使われることはありません。',
+
+  // ---- ProjectSettings: old shared auto memory of group projects
+  'Old shared auto memory': '以前の共有 auto memory',
+  'Claude’s auto memory in this project used to be shared by all members, so what one member’s agent noted about them (their accounts, how they like to work) reached everyone’s agents. Now each member has their own, and agents no longer read these notes. Move what still helps everyone into the repository’s {file}, then delete them. Only the group’s owners see this.':
+    'このプロジェクトの Claude の auto memory は、以前はメンバー全員で共有していました。そのため、あるメンバーのエージェントがその人について書いたこと（アカウントや、仕事の進め方の好み）が、全員のエージェントに届いていました。今はメンバーごとに別になり、エージェントはここにあるメモを読みません。全員に役立つものはリポジトリの {file} に移してから、削除してください。これが見えるのはグループのオーナーだけです。',
+  'Only the start of this file is shown.': 'このファイルは先頭だけを表示しています。',
+  'Other items (folders, links, or more files than shown): {n}. Deleting removes them too.': 'ほかの項目（フォルダ、リンク、表示しきれないファイル）: {n} 件。削除するとこれらも消えます。',
+  'To have an agent do the moving, copy everything and paste it into a session.': 'エージェントに移してもらうときは、すべてコピーしてセッションに貼り付けてください。',
+  'Delete the old shared auto memory of “{name}”? This can’t be undone.': '「{name}」の以前の共有 auto memory を削除しますか？元に戻せません。',
 }
 export default ja

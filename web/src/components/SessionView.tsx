@@ -8,6 +8,7 @@ import { Timeline } from './Timeline'
 import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
 import { ChangesView } from './Changes'
+import { CheckPanel } from './Checks'
 import { HomeChip, HomeSub, StartedByHomeInfo } from './Marks'
 import { PortsView } from './Ports'
 import { FilesView } from './Files'
@@ -621,6 +622,7 @@ export function SessionView({ id }: { id: string }) {
       {gone && <p class="pad dim small">{t('Nothing to show while the worktree isn’t there.')}</p>}
       {tab === 'changes' && !gone && (
         <div class="tab-body">
+          <CheckPanel s={s} p={project} own={own} />
           <ChangesView url={`/api/sessions/${id}/changes`} refreshKey={s.status === 'idle' ? s.updatedAt : 0} />
         </div>
       )}

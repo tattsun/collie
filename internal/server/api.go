@@ -54,6 +54,9 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/sessions/{id}/asks/{ask}", s.reply)
 	mx.HandleFunc("GET /api/sessions/{id}/items", s.items)
 	mx.HandleFunc("GET /api/sessions/{id}/changes", s.sessionChanges)
+	mx.HandleFunc("POST /api/sessions/{id}/checks", s.startCheck)
+	mx.HandleFunc("POST /api/sessions/{id}/checks/{cid}/stop", s.stopCheck)
+	mx.HandleFunc("GET /api/sessions/{id}/checks/{cid}/log", s.checkLog)
 	mx.HandleFunc("GET /api/sessions/{id}/worktree-status", s.worktreeStatus)
 	mx.HandleFunc("POST /api/sessions/{id}/worktree", s.restoreWorktree)
 	mx.HandleFunc("GET /api/sessions/{id}/comments", s.listComments)
@@ -586,6 +589,50 @@ func (s *Server) sessionChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, ch)
+}
+
+// startCheck runs the project's check command on the session's committed
+// work (session/checks.go); the session's record follows how it goes.
+func (s *Server) startCheck(w http.ResponseWriter, r *http.Request) {
+	c, err := s.m.StartCheck(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, c)
+}
+
+func (s *Server) stopCheck(w http.ResponseWriter, r *http.Request) {
+	if err := s.m.StopCheck(actor(r), r.PathValue("id"), r.PathValue("cid")); err != nil {
+		fail(w, err)
+		return
+	}
+	ok(w)
+}
+
+// checkLog is the end of what a check printed, or, with ?download=1, all
+// its log keeps, as a text file.
+func (s *Server) checkLog(w http.ResponseWriter, r *http.Request) {
+	sid, cid := r.PathValue("id"), r.PathValue("cid")
+	if r.URL.Query().Get("download") == "" {
+		out, err := s.m.CheckLog(actor(r), sid, cid)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, out)
+		return
+	}
+	text, err := s.m.CheckLogFile(actor(r), sid, cid)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="check-`+cid+`.log"`)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = io.WriteString(w, text)
 }
 
 // worktreeStatus says what deleting the session would lose (asked before

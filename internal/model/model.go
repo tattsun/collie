@@ -38,6 +38,10 @@ type Project struct {
 	// server's default, "standard" is Collie's own, anything else the ID of
 	// an admin-defined image (see sandbox/images.go).
 	Image string `json:"image,omitempty"`
+	// CheckCommand is what checks a session's committed work in a new
+	// container (session/checks.go), as a shell command line: the tests,
+	// say. "" = no check.
+	CheckCommand string `json:"checkCommand,omitempty"`
 	// Home marks a user's Home: a workspace outside any project where the
 	// Home agent chats with the user and coordinates their project agents.
 	Home bool `json:"home,omitempty"`
@@ -171,7 +175,33 @@ type Session struct {
 	CommentSeenBy  map[string]int64 `json:"-"`
 	CommentsUnread int              `json:"commentsUnread,omitempty"`
 	CommentsSeen   int64            `json:"commentsSeen,omitempty"`
+	// Checks are the latest runs of the project's check command on the
+	// session's committed work, newest first (session/checks.go).
+	Checks []Check `json:"checks,omitempty"`
 }
+
+// Check is a run of the project's check command on a session's
+// committed work, in a new container.
+type Check struct {
+	ID      string `json:"id"`
+	Status  string `json:"status"` // CheckRunning, CheckPassed, CheckFailed or CheckError
+	Command string `json:"command"`
+	// Commit is the commit it ran on (once it is checked out), Exit the
+	// command's exit code. Error says why it could not run (CheckError).
+	Commit    string `json:"commit,omitempty"`
+	Exit      int    `json:"exit,omitempty"`
+	Error     string `json:"error,omitempty"`
+	StartedAt int64  `json:"startedAt"`
+	EndedAt   int64  `json:"endedAt,omitempty"`
+}
+
+// Check.Status values.
+const (
+	CheckRunning = "running"
+	CheckPassed  = "passed"
+	CheckFailed  = "failed"
+	CheckError   = "error"
+)
 
 // HomeUnknown is Session.StartedByHome when the owner's Home agent started
 // the session but no one Home conversation is known to have.

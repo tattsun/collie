@@ -241,6 +241,9 @@ export default ja
 
 // Server messages with variable parts: [pattern, Japanese ($1… = captures)].
 export const patterns: [RegExp, string][] = [
+  // clean checks (session/checks.go, sandbox/check.go)
+  [/^branch (\S+) is not there$/, 'ブランチ $1 がありません'],
+  [/^the check command is longer than (\d+) characters$/, 'チェックコマンドが $1 文字を超えています'],
   // removed worktrees (session notices and errors)
   [
     /^Made the worktree again from the branch (\S+) \(at (\S+)\)\. The branch moved while the worktree was gone: it was at (\S+)\. Files git ignores \(dependencies, build output\) aren't in it\.$/,

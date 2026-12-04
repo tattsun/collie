@@ -2597,6 +2597,114 @@ pre.out.error-box {
 .commits {
   margin-bottom: 12px;
 }
+/* clean check (Checks.tsx), above the Changes tab's diff */
+.check-panel,
+.check-hint {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 12px 16px 0;
+}
+.check-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.check-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.check-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.check-title strong {
+  flex: none;
+  white-space: nowrap;
+}
+.check-command {
+  font-size: 12px;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.check-about {
+  margin: 0;
+}
+.check {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  padding: 7px 10px;
+}
+.check:not(.latest) {
+  padding: 2px 10px;
+  border-color: transparent;
+  background: transparent;
+}
+.check:not(.latest) .check-outcome {
+  font-size: 12px;
+  font-weight: 500;
+}
+.check-line .link-btn {
+  font-size: 12px;
+}
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.check-mark {
+  display: inline-flex;
+  color: var(--dim);
+}
+.check-outcome {
+  font-size: 13px;
+  font-weight: 600;
+}
+.check-passed .check-mark,
+.check-passed .check-outcome {
+  color: var(--green);
+}
+.check-failed .check-mark,
+.check-failed .check-outcome,
+.check-error .check-mark,
+.check-error .check-outcome {
+  color: var(--red);
+}
+.check-running .check-outcome {
+  color: var(--blue);
+}
+.check-meta {
+  font-variant-numeric: tabular-nums;
+}
+.check-err {
+  margin-top: 4px;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.check-cmd {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.check-out {
+  margin: 8px 0 2px;
+}
+.check-out .task-out-text {
+  max-height: 50vh;
+}
+.check-hint {
+  padding-bottom: 0;
+}
+
 .commit {
   padding: 3px 12px;
   color: var(--dim);

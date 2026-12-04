@@ -394,6 +394,9 @@ type PatchProjectReq struct {
 	Network  *string   `json:"network"`
 	NetAllow *[]string `json:"netAllow"`
 	Image    *string   `json:"image"` // agent image (the project's managers pick it)
+	// CheckCommand checks sessions' committed work (checks.go); the
+	// project's managers set it.
+	CheckCommand *string `json:"checkCommand"`
 }
 
 var limitRe = regexp.MustCompile(`^(|[0-9]+(\.[0-9]+)?[kmgKMG]?)$`)
@@ -410,6 +413,9 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	}
 	if p.Home && (req.Name != nil || req.Runtime != nil || req.Nested != nil || req.Network != nil || req.NetAllow != nil || req.Image != nil) {
 		return p, errHomeFixed
+	}
+	if p.Home && req.CheckCommand != nil {
+		return p, errors.New("Home has no checks")
 	}
 	if !m.ProjectManageable(a.ID, p) {
 		return p, ErrForbidden
@@ -466,6 +472,9 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	if req.Pids != nil && *req.Pids < 0 {
 		return p, errors.New("invalid process limit")
 	}
+	if c := req.CheckCommand; c != nil && (len(*c) > maxCheckCommand || strings.ContainsRune(*c, 0)) {
+		return p, fmt.Errorf("the check command is longer than %d characters", maxCheckCommand)
+	}
 	image := p.Image
 	if req.Image != nil {
 		image = *req.Image
@@ -521,6 +530,9 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 		// connection, and ends open ones it no longer allows (below).
 		x.Network, x.NetAllow = network, netAllow
 		x.Image = image
+		if req.CheckCommand != nil {
+			x.CheckCommand = strings.TrimSpace(*req.CheckCommand)
+		}
 	})
 	if m.sb != nil && (req.NetAllow != nil || req.Network != nil) {
 		m.sb.Egress().Recheck(id)
@@ -553,6 +565,7 @@ func (m *Manager) recordProjectPatch(a Actor, was, p model.Project, req PatchPro
 	}{
 		{"name", req.Name != nil && was.Name != p.Name}, {"memory", was.Memory != p.Memory}, {"cpus", was.CPUs != p.CPUs},
 		{"pids", was.Pids != p.Pids}, {"nested", was.Nested != p.Nested}, {"image", was.Image != p.Image},
+		{"checkCommand", was.CheckCommand != p.CheckCommand},
 	} {
 		if c.diff {
 			changed = append(changed, c.name)
@@ -565,6 +578,9 @@ func (m *Manager) recordProjectPatch(a Actor, was, p model.Project, req PatchPro
 		}
 		if was.Nested != p.Nested {
 			d["nested"] = p.Nested
+		}
+		if was.CheckCommand != p.CheckCommand {
+			d["checkCommand"] = p.CheckCommand
 		}
 		m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectSettings, Detail: d}))
 	}

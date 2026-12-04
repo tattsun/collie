@@ -182,6 +182,9 @@ func (m *Manager) toolDir(sc toolScope) string {
 type toolConn struct {
 	scope   toolScope
 	session string // set once the bridge has named a session it may serve
+	// elsewhere: another server's Home calls (CallToolHere), so the
+	// user's Home conversations here are left out.
+	elsewhere bool
 }
 
 // toolSocket starts the scope's tools socket (once per process) and

@@ -90,7 +90,7 @@ type Parts struct {
 	Notify func(userID string, n server.Notice)
 	// ServeAs serves a request as u's (see server.Server.ServeAs). It
 	// answers 503 until the server serves.
-	ServeAs func(w http.ResponseWriter, r *http.Request, u auth.User)
+	ServeAs func(w http.ResponseWriter, r *http.Request, u auth.User, confirmed bool)
 }
 
 // Extension is what Options.Extend adds to the server.
@@ -442,9 +442,9 @@ func Main(o Options) {
 					s.Notify(uid, n)
 				}
 			},
-			ServeAs: func(w http.ResponseWriter, r *http.Request, u auth.User) {
+			ServeAs: func(w http.ResponseWriter, r *http.Request, u auth.User, confirmed bool) {
 				if s := notify.Load(); s != nil {
-					s.ServeAs(w, r, u)
+					s.ServeAs(w, r, u, confirmed)
 					return
 				}
 				http.Error(w, "starting", http.StatusServiceUnavailable)

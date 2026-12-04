@@ -103,7 +103,7 @@ func TestInterceptAndServeAs(t *testing.T) {
 			return false
 		},
 		Routes: []Route{{Pattern: "GET /api/added/who", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			fmt.Fprintf(w, "%s admin=%v cookie=%q origin=%q", Current(r).Name, Current(r).Admin, r.Header.Get("Cookie"), r.Header.Get("Origin"))
+			fmt.Fprintf(w, "%s admin=%v verified=%v cookie=%q origin=%q", Current(r).Name, Current(r).Admin, Verified(r), r.Header.Get("Cookie"), r.Header.Get("Origin"))
 		})}},
 	})
 	token := header("Authorization", "Bearer the-setup-token")
@@ -129,9 +129,14 @@ func TestInterceptAndServeAs(t *testing.T) {
 	r.Header.Set("Origin", "https://main.example")
 	r.Header.Set("Cookie", "collie_sess=x")
 	w := httptest.NewRecorder()
-	s.ServeAs(w, r, auth.User{ID: "u-remote", Name: "remote"})
-	if w.Code != 200 || w.Body.String() != `remote admin=false cookie="" origin=""` {
+	s.ServeAs(w, r, auth.User{ID: "u-remote", Name: "remote"}, false)
+	if w.Code != 200 || w.Body.String() != `remote admin=false verified=false cookie="" origin=""` {
 		t.Fatalf("ServeAs: %d %q", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	s.ServeAs(w, httptest.NewRequest("GET", "/api/added/who", nil), auth.User{ID: "u-remote", Name: "remote", Admin: true}, true)
+	if w.Body.String() != `remote admin=true verified=true cookie="" origin=""` {
+		t.Fatalf("ServeAs, confirmed: %q", w.Body.String())
 	}
 	if !s.signInCheck(r.WithContext(context.WithValue(context.WithValue(r.Context(), userKey, auth.User{ID: "u-remote"}), vouchedKey, true)))() {
 		t.Fatal("a vouched-for connection was signed out")

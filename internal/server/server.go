@@ -229,6 +229,7 @@ const (
 	sessionKey        // the login session (auth.Session)
 	legacyKey         // signed in with the setup token (no passkey exists yet)
 	vouchedKey        // served by ServeAs: whoever called it answers for the user
+	confirmedKey      // ServeAs's caller says the user confirmed it's them with a passkey
 )
 
 const (
@@ -323,14 +324,7 @@ func (s *Server) verified(w http.ResponseWriter, r *http.Request) bool {
 	if s.opt.NoAuth {
 		return true
 	}
-	if legacy, _ := r.Context().Value(legacyKey).(bool); legacy {
-		return true // setup: no passkey exists yet, the setup token is the only key
-	}
-	// (A signed-in user always has a passkey: the last one can't be
-	// removed. Without one there would be nothing to check, so nothing
-	// passes after the check made by signing in has gone stale.)
-	sess, _ := r.Context().Value(sessionKey).(auth.Session)
-	if sess.Verified() {
+	if Verified(r) {
 		return true
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -470,9 +464,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // (for instance a server it trusts, relaying u's request): r needs no
 // sign-in cookie and isn't checked for its origin, and the WebSockets it
 // opens aren't closed when a sign-in ends: the caller closes them. u is
-// taken as given, admin or not.
-func (s *Server) ServeAs(w http.ResponseWriter, r *http.Request, u auth.User) {
-	r = r.Clone(context.WithValue(context.WithValue(r.Context(), userKey, u), vouchedKey, true))
+// taken as given, admin or not; confirmed says whether u recently
+// confirmed it's them with a passkey, as some changes require (see
+// Verified).
+func (s *Server) ServeAs(w http.ResponseWriter, r *http.Request, u auth.User, confirmed bool) {
+	ctx := context.WithValue(context.WithValue(r.Context(), userKey, u), vouchedKey, true)
+	r = r.Clone(context.WithValue(ctx, confirmedKey, confirmed))
 	r.Header.Del("Cookie")
 	r.Header.Del("Authorization")
 	r.Header.Del("Origin") // the WebSocket library's own check

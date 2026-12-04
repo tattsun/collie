@@ -27,6 +27,24 @@ func Current(r *http.Request) auth.User { return current(r) }
 // Actor is who r comes from, as the session package records it.
 func Actor(r *http.Request) session.Actor { return actor(r) }
 
+// Verified says whether r's user recently confirmed it's them with their
+// passkey, as changes that reach beyond their containers require (or
+// needn't: signed in with the setup token, before any passkey exists, or
+// without sign-in).
+func Verified(r *http.Request) bool {
+	if legacy, _ := r.Context().Value(legacyKey).(bool); legacy {
+		return true // setup: no passkey exists yet, the setup token is the only key
+	}
+	if c, _ := r.Context().Value(confirmedKey).(bool); c {
+		return true // ServeAs's caller checked
+	}
+	// (A signed-in user always has a passkey: the last one can't be
+	// removed. Without one there would be nothing to check, so nothing
+	// passes after the check made by signing in has gone stale.)
+	sess, _ := r.Context().Value(sessionKey).(auth.Session)
+	return sess.Verified()
+}
+
 func (s *Server) addedRoutes() {
 	for _, rt := range s.opt.Routes {
 		h := rt.Handler

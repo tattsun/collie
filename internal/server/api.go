@@ -963,9 +963,7 @@ func (s *Server) termWS(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 404, "terminal not found")
 		return
 	}
-	u := current(r)
-	sessHash, _ := r.Context().Value(sessKey).(string)
-	legacy, _ := r.Context().Value(legacyKey).(bool)
+	signedIn := s.signInCheck(r)
 	c, err := s.acceptWS(w, r)
 	if err != nil {
 		return
@@ -1010,7 +1008,7 @@ func (s *Server) termWS(w http.ResponseWriter, r *http.Request) {
 			case <-ctx.Done():
 				return
 			case <-check.C:
-				if !s.stillSignedIn(u.ID, sessHash, legacy) {
+				if !signedIn() {
 					_ = c.Close(4401, "signed out")
 					return
 				}

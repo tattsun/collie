@@ -22,6 +22,8 @@ type Client struct {
 	known  map[string]bool // "p:<id>" / "s:<id>" the client has been sent
 	closed bool
 	kill   func()
+	done   chan struct{} // closed when it leaves the hub
+	gone   sync.Once
 
 	// What the page last reported (SetPresence), and when.
 	page  Page
@@ -32,8 +34,11 @@ type Client struct {
 
 func NewClient(userID, sessionHash string, kill func()) *Client {
 	return &Client{Send: make(chan []byte, 2048), UserID: userID, SessionHash: sessionHash,
-		subs: map[string]bool{}, known: map[string]bool{}, kill: kill}
+		subs: map[string]bool{}, known: map[string]bool{}, kill: kill, done: make(chan struct{})}
 }
+
+// Done is closed once the client has left the hub (its page went).
+func (c *Client) Done() <-chan struct{} { return c.done }
 
 // enqueue never blocks: a client that cannot keep up is disconnected and
 // will resynchronise from a fresh snapshot when it reconnects.
@@ -195,6 +200,7 @@ func (c *Client) Init(projects []model.Project, sessions []model.Session) {
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[*Client]struct{}
+	onAdd   func(*Client) // Remote.Connected
 }
 
 func NewHub() *Hub { return &Hub{clients: map[*Client]struct{}{}} }
@@ -203,6 +209,9 @@ func (h *Hub) Add(c *Client) {
 	h.mu.Lock()
 	h.clients[c] = struct{}{}
 	h.mu.Unlock()
+	if h.onAdd != nil {
+		h.onAdd(c)
+	}
 }
 
 func (h *Hub) Remove(c *Client) {
@@ -210,6 +219,7 @@ func (h *Hub) Remove(c *Client) {
 	delete(h.clients, c)
 	h.mu.Unlock()
 	c.Close()
+	c.gone.Do(func() { close(c.done) })
 }
 
 func (h *Hub) each(fn func(c *Client)) {

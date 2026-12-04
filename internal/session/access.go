@@ -278,7 +278,7 @@ func (m *Manager) Revalidate(stateFor func(uid string) any) {
 			go c.kill()
 			return
 		}
-		c.resetKnown(m.VisibleProjects(c.UserID), m.VisibleSessions(c.UserID))
+		c.resetKnown(m.ClientProjects(c.UserID), m.ClientSessions(c.UserID))
 		c.enqueue(mustJSON(st))
 	})
 }

@@ -88,12 +88,17 @@ type Parts struct {
 	// Notify tells a user something on their devices and open pages (see
 	// server.Notice). It does nothing until the server serves.
 	Notify func(userID string, n server.Notice)
+	// ServeAs serves a request as u's (see server.Server.ServeAs). It
+	// answers 503 until the server serves.
+	ServeAs func(w http.ResponseWriter, r *http.Request, u auth.User, confirmed bool)
 }
 
 // Extension is what Options.Extend adds to the server.
 type Extension struct {
 	Routes []server.Route                   // see server.Route
 	State  func(u auth.User) map[string]any // see server.Options.State
+	// Intercept, see server.Options.Intercept.
+	Intercept func(w http.ResponseWriter, r *http.Request) bool
 	// Close runs at shutdown, before the sessions stop.
 	Close func()
 }
@@ -436,6 +441,13 @@ func Main(o Options) {
 				if s := notify.Load(); s != nil {
 					s.Notify(uid, n)
 				}
+			},
+			ServeAs: func(w http.ResponseWriter, r *http.Request, u auth.User, confirmed bool) {
+				if s := notify.Load(); s != nil {
+					s.ServeAs(w, r, u, confirmed)
+					return
+				}
+				http.Error(w, "starting", http.StatusServiceUnavailable)
 			}})
 		if err != nil {
 			log.Fatalf("extend: %v", err)
@@ -444,7 +456,7 @@ func Main(o Options) {
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: o.web(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
-		Routes: ext.Routes, State: ext.State})
+		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept})
 	notify.Store(srv)
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	// Before serving: every request reads the firewall check's state.

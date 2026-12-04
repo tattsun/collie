@@ -550,13 +550,16 @@ var imageNeeds = []string{"bash", "sleep", "claude", "codex", "collie-exec", "co
 // checkImage makes sure a custom build can still run Collie's agents.
 func (m *Manager) checkImage(ctx context.Context, tag string) error {
 	script := `for c in "$@"; do command -v "$c" >/dev/null || { echo "$c"; exit 3; }; done`
-	args := []string{"run", "--rm", "--network", "none", "--userns=keep-id", "--user", userSpec(), "--entrypoint", "", tag, "/bin/sh", "-c", script, "sh"}
-	out, err := m.podman(ctx, append(args, imageNeeds...)...)
-	if err == nil {
+	run, err := m.RunOnce(ctx, RunSpec{Image: tag, User: userSpec(), Name: "collie-imagecheck-",
+		Cmd: append([]string{"/bin/sh", "-c", script, "sh"}, imageNeeds...), Timeout: 5 * time.Minute})
+	if err == nil && run.Exit == 0 {
 		return nil
 	}
-	if missing := strings.TrimSpace(out); missing != "" {
+	if missing := strings.TrimSpace(run.Stdout); err == nil && run.Exit == 3 && missing != "" {
 		return fmt.Errorf("the image has no %s: keep Collie's standard image as the base (FROM ${COLLIE_BASE})", missing)
+	}
+	if err == nil {
+		err = fmt.Errorf("exit status %d: %s", run.Exit, strings.TrimSpace(run.Stderr))
 	}
 	return fmt.Errorf("the image does not run: %v", err)
 }

@@ -664,16 +664,16 @@ func (m *Manager) fetchCatalog() ([]CatalogPlugin, error) {
 	if !m.Status().Ready {
 		return nil, errors.New("the agent image is not built yet")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
 	// The network of a project with internet access.
-	args := append([]string{"run", "--rm"}, m.networkArgs(model.Project{}, "")...)
-	args = append(args, "--no-hosts", "--cap-drop", "all", "--security-opt", "no-new-privileges",
-		m.tag, "claude", "plugin", "list", "--available", "--json")
-	out, err := m.podman(ctx, args...)
+	run, err := m.RunOnce(context.Background(), RunSpec{Cmd: []string{"claude", "plugin", "list", "--available", "--json"},
+		Network: NetInternet, Name: "collie-plugins-", Timeout: 2 * time.Minute})
+	if err == nil && run.Exit != 0 {
+		err = fmt.Errorf("claude plugin list exited with %d: %s", run.Exit, strings.TrimSpace(run.Stderr))
+	}
 	if err != nil {
 		return nil, err
 	}
+	out := run.Stdout
 	var raw struct {
 		Available []struct {
 			PluginID    string `json:"pluginId"`

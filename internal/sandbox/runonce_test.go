@@ -1,0 +1,195 @@
+package sandbox
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// onceFake is a podman whose `run` does what the file mode says, and whose
+// `rm` stops a run in progress, as `podman rm -f` does.
+func onceFake(t *testing.T) (m *Manager, mode, log string) {
+	t.Helper()
+	dir := t.TempDir()
+	mode, log = filepath.Join(dir, "mode"), filepath.Join(dir, "log")
+	pid := filepath.Join(dir, "pid")
+	script := `#!/bin/sh
+echo "$*" >> ` + log + `
+case "$1" in
+rm) kill "$(cat ` + pid + `)" 2>/dev/null; exit 0 ;;
+run) ;;
+*) exit 0 ;;
+esac
+case "$(cat ` + mode + `)" in
+ok) echo out; echo err >&2; exit 0 ;;
+fail) echo half; exit 3 ;;
+podman) echo "Error: image not known" >&2; exit 125 ;;
+big) head -c 3000 /dev/zero | tr '\0' a; exit 0 ;;
+hang) echo started; echo $$ > ` + pid + `; exec sleep 30 ;;
+esac
+`
+	p := filepath.Join(dir, "podman")
+	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m = newTestManager(t)
+	m.cfg.Podman, m.available, m.tag = p, true, "collie-agent:test"
+	return m, mode, log
+}
+
+func TestRunOnce(t *testing.T) {
+	m, mode, log := onceFake(t)
+	set := func(s string) { _ = os.WriteFile(mode, []byte(s), 0o644) }
+	ctx := context.Background()
+
+	set("ok")
+	r, err := m.RunOnce(ctx, RunSpec{Cmd: []string{"go", "test", "./..."}})
+	if err != nil || r.Exit != 0 || r.Stdout != "out\n" || r.Stderr != "err\n" || r.Truncated {
+		t.Errorf("ok: %+v %v", r, err)
+	}
+
+	set("fail")
+	r, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"false"}})
+	if err != nil || r.Exit != 3 || r.Stdout != "half\n" {
+		t.Errorf("a failing command is a result, not an error: %+v %v", r, err)
+	}
+
+	set("podman")
+	if _, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"true"}}); err == nil || !strings.Contains(err.Error(), "image not known") {
+		t.Errorf("podman's own failure: %v", err)
+	}
+
+	set("big")
+	r, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"yes"}, MaxOutput: 1000})
+	if err != nil || len(r.Stdout) != 1000 || !r.Truncated {
+		t.Errorf("output cap: %d bytes, truncated %v, %v", len(r.Stdout), r.Truncated, err)
+	}
+
+	set("hang")
+	_ = os.Remove(log)
+	start := time.Now()
+	r, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"sleep", "inf"}, Timeout: 300 * time.Millisecond, Name: "collie-x-"})
+	if !errors.Is(err, context.DeadlineExceeded) || r.Exit != -1 || r.Stdout != "started\n" {
+		t.Errorf("timeout: %+v %v", r, err)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Errorf("the timed-out run took %v", time.Since(start))
+	}
+	b, _ := os.ReadFile(log)
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[1], "rm -f -t 0 collie-x-") || !strings.Contains(lines[0], "--name "+strings.Fields(lines[1])[4]) {
+		t.Errorf("the container wasn't removed by its name:\n%s", b)
+	}
+
+	if _, err := m.RunOnce(ctx, RunSpec{}); err == nil {
+		t.Error("ran nothing")
+	}
+	m.available = false
+	if _, err := m.RunOnce(ctx, RunSpec{Cmd: []string{"true"}}); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("without podman: %v", err)
+	}
+}
+
+func TestRunOnceArgs(t *testing.T) {
+	withFirewallConfig(t, "")
+	m := newTestManager(t)
+	m.tag = "collie-agent:test"
+	args, err := m.runOnceArgs(RunSpec{
+		Cmd:    []string{"sh", "-c", "make test"},
+		Dir:    "/work",
+		Env:    []string{"CI=1"},
+		Mounts: []Mount{{Src: "/tmp/src", Dst: "/work", Write: true}, {Src: "/tmp/cache", Dst: "/cache"}},
+		Memory: "2g", CPUs: "2", Pids: 512,
+		Labels: map[string]string{"b": "2", "a": "1"},
+	}, "collie-once-x", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(args, " ")
+	for _, want := range []string{
+		"run --rm --name collie-once-x --label collie.once=1 --userns=keep-id --cap-drop all --security-opt no-new-privileges --no-hosts",
+		"--label a=1 --label b=2",
+		"--network none",
+		"--memory 2g --memory-swap 2g --cpus 2 --pids-limit 512",
+		"-v /tmp/src:/work -v /tmp/cache:/cache:ro",
+		"-e CI=1 -w /work --entrypoint  collie-agent:test sh -c make test",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	if slices.Contains(args, "--user") {
+		t.Errorf("--user without asking: %s", got)
+	}
+
+	args, _ = m.runOnceArgs(RunSpec{Cmd: []string{"x"}, Network: NetInternet, User: "1000:1000", Image: "other:1"}, "n", "/usr/bin/collie")
+	got = strings.Join(args, " ")
+	for _, want := range []string{"--network pasta:", "--user 1000:1000", "-v /usr/bin/collie:" + CollieBinPath + ":ro", "--entrypoint  other:1 x"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	for _, bad := range []RunSpec{
+		{Cmd: []string{"x"}, Network: "host"},
+		{Cmd: []string{"x"}, Mounts: []Mount{{Src: "/a:/b", Dst: "/c"}}},
+		{Cmd: []string{"x"}, Mounts: []Mount{{Src: "/a", Dst: ""}}},
+	} {
+		if _, err := m.runOnceArgs(bad, "n", ""); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+// With the real podman and Collie's agent image (COLLIE_PODMAN_E2E=1, and
+// COLLIE_PODMAN_E2E_IMAGE if it isn't localhost/collie-agent:latest).
+func TestRunOnceRealPodman(t *testing.T) {
+	if os.Getenv("COLLIE_PODMAN_E2E") == "" {
+		t.Skip("set COLLIE_PODMAN_E2E=1 to run in a real container")
+	}
+	m := newTestManager(t)
+	m.cfg.Podman, m.available, m.tag = "podman", true, "localhost/collie-agent:latest"
+	if img := os.Getenv("COLLIE_PODMAN_E2E_IMAGE"); img != "" {
+		m.tag = img
+	}
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "in.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	script := `cat /w/in.txt; echo; id -u; touch /w/new 2>/dev/null && echo writable || echo read-only; ` +
+		`grep CapEff /proc/self/status; grep NoNewPrivs /proc/self/status; tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d " "; echo to-stderr >&2; exit 7`
+	r, err := m.RunOnce(ctx, RunSpec{Cmd: []string{"/bin/sh", "-c", script}, Mounts: []Mount{{Src: src, Dst: "/w"}}, Name: "collie-e2e-"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"hello", strconv.Itoa(os.Getuid()), "read-only", "CapEff:\t0000000000000000", "NoNewPrivs:\t1", "lo"}
+	if got := strings.Split(strings.TrimSpace(r.Stdout), "\n"); !slices.Equal(got, want) || r.Stderr != "to-stderr\n" || r.Exit != 7 {
+		t.Errorf("got %q / %q / exit %d, want %q", got, r.Stderr, r.Exit, want)
+	}
+
+	// The agents' network, Collie's binary (here: this test's), and the
+	// custom image check, which all run through RunOnce.
+	r, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"/bin/sh", "-c", "tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | grep -vx lo | head -1; " +
+		CollieBinPath + " -test.run='^$' >/dev/null && echo ran"}, Network: NetInternet, CollieBin: true, Name: "collie-e2e-net-"})
+	if lines := strings.Fields(r.Stdout); err != nil || len(lines) != 2 || lines[1] != "ran" {
+		t.Errorf("internet + Collie's binary: %q %q %v", r.Stdout, r.Stderr, err)
+	}
+	if err := m.checkImage(ctx, m.tag); err != nil {
+		t.Errorf("the agent image fails the check: %v", err)
+	}
+
+	r, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"/bin/sh", "-c", "echo up; exec sleep 60"}, Timeout: 3 * time.Second, Name: "collie-e2e-hang-"})
+	if !errors.Is(err, context.DeadlineExceeded) || r.Stdout != "up\n" {
+		t.Errorf("timeout: %+v %v", r, err)
+	}
+	out, _ := m.podman(ctx, "ps", "-a", "--filter", "name=collie-e2e-", "--format", "{{.Names}}")
+	if strings.TrimSpace(out) != "" {
+		t.Errorf("left behind: %s", out)
+	}
+}

@@ -44,11 +44,21 @@ func (m *Manager) homeTool(tc *toolConn, name string, raw json.RawMessage) (stri
 	switch {
 	case name == "archive_session":
 		return m.archiveAcross(tc, rt, a, raw)
+	case (name == "watch_session" || name == "unwatch_session") && m.remoteWatch() != nil:
+		// Watched from here (home_watch_elsewhere.go).
 	case ref != "":
-		if !m.hasRef(a.ID, kind, ref) {
-			if text, found, err := rt.CallTool(a, name, orEmpty(raw)); found {
-				return text, err
+		if m.hasRef(a.ID, kind, ref) {
+			break
+		}
+		watches := name == "start_session" && m.remoteWatch() != nil
+		if watches && tc.session == "" {
+			raw = withField(orEmpty(raw), "watch", false) // no conversation to tell
+		}
+		if text, found, err := rt.CallTool(a, name, orEmpty(raw)); found {
+			if err == nil && watches {
+				text = m.watchStarted(a, tc.session, text)
 			}
+			return text, err
 		}
 	case name == "list_projects" || name == "list_sessions" || name == "list_schedules":
 		text, err := m.homeToolHere(tc, name, raw)
@@ -205,6 +215,16 @@ func listItems(text string) (items []json.RawMessage, notes []string, finished, 
 	return o.Finished, o.Notes, true, true
 }
 
+// withField sets a field of a tool's JSON arguments.
+func withField(raw json.RawMessage, key string, v any) json.RawMessage {
+	var o map[string]json.RawMessage
+	if json.Unmarshal(raw, &o) != nil || o == nil {
+		o = map[string]json.RawMessage{}
+	}
+	o[key] = mustJSON(v)
+	return mustJSON(o)
+}
+
 // withServer is a listed object with "server" first.
 func withServer(item json.RawMessage, where string) json.RawMessage {
 	b := bytes.TrimSpace(item)
@@ -278,7 +298,7 @@ func (m *Manager) CallToolHere(uid, name string, args json.RawMessage) (text str
 		return "", false, nil
 	}
 	text, err = m.homeToolHere(tc, name, args)
-	if err == nil && name == "start_session" {
+	if err == nil && name == "start_session" && m.notesFar == nil {
 		text = notWatched(text)
 	}
 	return text, true, err

@@ -512,7 +512,7 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 		// Watched by the conversation calling, unless asked not to (or it
 		// is not known).
 		return m.toolStartSession(a, p.Project, CreateSessionReq{Prompt: p.Prompt, Agent: p.Agent, Mode: p.Mode,
-			Model: p.Model, Effort: p.Effort, Title: p.Title}, p.Worktree, tc.session, p.Watch == nil || *p.Watch)
+			Model: p.Model, Effort: p.Effort, Title: p.Title}, p.Worktree, tc.session, p.Watch == nil || *p.Watch, tc.elsewhere)
 	case "send_message":
 		var p struct {
 			Session string `json:"session"`
@@ -808,8 +808,9 @@ func clip(s string, n int) string {
 }
 
 // toolStartSession starts a session for the Home conversation conv ("" if
-// it isn't known), watched by it if watch.
-func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq, worktree *bool, conv string, watch bool) (string, error) {
+// it isn't known), watched by it if watch; far: for the user's Home on
+// another server (CallToolHere), which watches it from there if it can.
+func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq, worktree *bool, conv string, watch, far bool) (string, error) {
 	p, err := m.workProject(a.ID, project)
 	if err != nil {
 		return "", err
@@ -841,6 +842,10 @@ func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq
 		// notified of it besides (see homeTells).
 		req.Created = func(s model.Session) { watchErr = m.watch(watchBy, s.ID) }
 	}
+	farWatch := far && watch && m.notesFar != nil
+	if farWatch {
+		req.Created = m.startedFar(a.ID)
+	}
 	s, err := m.createSession(a, req, "home")
 	if err != nil {
 		return "", err
@@ -852,6 +857,9 @@ func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq
 		if watchErr != nil {
 			out["watchError"] = watchErr.Error()
 		}
+	}
+	if farWatch {
+		out["watched"] = true
 	}
 	return pretty(out), nil
 }

@@ -16,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/netprobe"
 )
 
@@ -302,26 +301,19 @@ func (m *Manager) probe(ctx context.Context, targets []netprobe.Target) ([]netpr
 	if !m.imageExists() {
 		return nil, ErrNoProbeImage
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-	args := []string{"run", "--rm", "--name", "collie-netprobe-" + model.NewID(), "--label", "collie.probe=1",
-		"--userns=keep-id", "--cap-drop", "all", "--no-hosts"}
-	if m.selinux {
-		args = append(args, "--security-opt", "label=disable")
-	}
-	args = append(args, pastaNetwork()...)
-	args = append(args, "-v", exe+":"+CollieBinPath+":ro", "--entrypoint", "", m.tag, CollieBinPath, "net-probe")
+	cmd := []string{CollieBinPath, "net-probe"}
 	for _, t := range targets {
-		args = append(args, t.Kind+"="+t.Addr)
+		cmd = append(cmd, t.Kind+"="+t.Addr)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	out, err := m.podman(ctx, args...)
+	run, err := m.RunOnce(ctx, RunSpec{Cmd: cmd, Network: NetInternet, CollieBin: true,
+		Name: "collie-netprobe-", Labels: map[string]string{"collie.probe": "1"}, Timeout: 2 * time.Minute})
+	if err == nil && run.Exit != 0 {
+		err = fmt.Errorf("net-probe exited with %d: %s", run.Exit, strings.TrimSpace(run.Stderr))
+	}
 	if err != nil {
 		return nil, err
 	}
+	out := run.Stdout
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	var res []netprobe.Result
 	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &res); err != nil {

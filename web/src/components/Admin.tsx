@@ -10,6 +10,7 @@ import { PluginsEditor } from './Plugins'
 import { AgentImages } from './Images'
 import { UpdatesPanel } from './Updates'
 import { ActivityList } from './Activity'
+import { adminTabs } from '../modules'
 import { GitHubAdmin } from './GitHub'
 import { ContainerLimit, StoragePanel } from './Ops'
 import { IBack, IPlus, IRefresh, ITrash, Spinner } from './icons'
@@ -130,8 +131,13 @@ function RecoveryRequests({ run, setLink }: { run: (key: string, fn: () => Promi
   )
 }
 
+const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github', 'storage', 'updates', 'activity']
+
 export function AdminPage() {
   const tab = route.value.tab || 'users'
+  // Tabs another build adds (modules.ts), never in place of Collie's own.
+  const extraTabs = adminTabs.value.filter((m) => !builtinTabs.includes(m.id))
+  const extra = extraTabs.find((m) => m.id === tab)
   const [d, setD] = useState<Overview | null>(null)
   const [busy, setBusy] = useState('')
   const [link, setLink] = useState('')
@@ -178,6 +184,7 @@ export function AdminPage() {
           ['github', 'GitHub'],
           ['storage', t('Storage')],
           ['updates', t('Updates')],
+          ...extraTabs.map((m) => [m.id, m.label()]),
           ['activity', t('Activity')],
         ].map(([k, label]) => (
           <TabLink key={k} href={`#/admin/${k}`} on={tab === k}>
@@ -185,7 +192,7 @@ export function AdminPage() {
           </TabLink>
         ))}
       </nav>
-      {!d && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && tab !== 'activity' && <Spinner />}
+      {!d && !extra && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && tab !== 'activity' && <Spinner />}
 
       {d && tab === 'users' && (
         <div class="col gap-l">
@@ -385,6 +392,7 @@ export function AdminPage() {
       {tab === 'storage' && <StoragePanel />}
       {tab === 'updates' && <UpdatesPanel />}
       {tab === 'activity' && <ActivityList admin />}
+      {extra && <extra.view />}
     </div>
   )
 }

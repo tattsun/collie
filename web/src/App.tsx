@@ -20,7 +20,7 @@ import { AlertBanners } from './components/Alerts'
 import { screens } from './modules'
 import { lazy, Suspense } from 'preact/compat'
 
-// Opt-in, and pictures of its own: loaded when opened.
+// Pictures of its own: loaded when opened.
 const RoomPage = lazy(() => import('./room/Room').then((m) => ({ default: m.RoomPage })))
 
 function Main() {

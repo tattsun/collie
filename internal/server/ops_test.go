@@ -80,18 +80,29 @@ func TestAlertsAndSettingsAreForAdmins(t *testing.T) {
 	if w := s.do("PATCH", "/api/admin/settings", `{"archiveDays":-1}`, admin); w.Code != http.StatusBadRequest {
 		t.Fatalf("negative days: %d", w.Code)
 	}
-	// The room for everyone: only admins turn it on, and pages learn it.
-	if w := s.do("PATCH", "/api/admin/settings", `{"room":true}`, member); w.Code != http.StatusForbidden {
-		t.Fatalf("member turned the room on: %d", w.Code)
+	// The room for everyone: on by default; only admins turn it off, and
+	// pages learn it.
+	state := func() any {
+		u, _ := s.users.User(bob.ID)
+		return s.stateFor(u, false)["roomDefault"]
 	}
-	if w := s.do("PATCH", "/api/admin/settings", `{"room":true}`, admin); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"room":true`) {
+	if state() != true {
+		t.Fatal("the room isn't on by default")
+	}
+	if w := s.do("PATCH", "/api/admin/settings", `{"room":false}`, member); w.Code != http.StatusForbidden {
+		t.Fatalf("member turned the room off: %d", w.Code)
+	}
+	if w := s.do("PATCH", "/api/admin/settings", `{"room":false}`, admin); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"room":false`) {
 		t.Fatalf("room: %d %s", w.Code, w.Body.String())
 	}
-	if !s.m.Store().Settings().Room || s.m.Store().Settings().ArchiveDays != 30 {
-		t.Fatalf("stored %+v", s.m.Store().Settings())
+	if st := s.m.Store().Settings(); st.RoomOn() || st.ArchiveDays != 30 {
+		t.Fatalf("stored %+v", st)
 	}
-	if u, _ := s.users.User(bob.ID); s.stateFor(u, false)["roomDefault"] != true {
-		t.Fatal("the page's state doesn't say the room is on")
+	if state() != false {
+		t.Fatal("the page's state doesn't say the room is off")
+	}
+	if w := s.do("PATCH", "/api/admin/settings", `{"room":true}`, admin); w.Code != http.StatusOK || state() != true {
+		t.Fatalf("room back on: %d %s", w.Code, w.Body.String())
 	}
 	w = s.do("GET", "/api/admin/storage", "", admin)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"running"`) {

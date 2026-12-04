@@ -63,8 +63,8 @@ export function AppearanceCard() {
         label={t('Room')}
         hint={
           roomDefault.value
-            ? t('Adds the Room to the sidebar: the agents of the sessions you can see, drawn at work in a pixel-art office, live. An admin turned it on for everyone; you can still turn it off for yourself.')
-            : t('Adds the Room to the sidebar: the agents of the sessions you can see, drawn at work in a pixel-art office, live.')
+            ? t('Adds the Room to the sidebar: the agents of the sessions you can see, drawn at work in a pixel-art office, live.')
+            : t('Adds the Room to the sidebar: the agents of the sessions you can see, drawn at work in a pixel-art office, live. An admin turned it off for everyone; you can still turn it on for yourself.')
         }
       />
     </section>

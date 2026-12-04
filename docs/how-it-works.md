@@ -51,9 +51,9 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 
 ## Room
 
-The **Room** draws the agents of the sessions you can see as robots in a pixel-art office, live: at their desks while they work, waving at the front when they need you, on the couch when they are done. The collie dog is your Home. Turn it on in Account → **Appearance**, and it appears in the sidebar.
+The **Room** draws the agents of the sessions you can see as robots in a pixel-art office, live: at their desks while they work, waving at the front when they need you, on the couch when they are done. The collie dog is your Home. It is in the sidebar; turn it off in Account → **Appearance** if you don't want it.
 
-- An admin can show it to everyone in Admin → Users → **Room**. Each person can still turn it off for themselves in Account → **Appearance**, and whoever turned it on themselves keeps it when the admin turns it off.
+- An admin can turn it off for everyone in Admin → Users → **Room**. Then it shows only to those who turned it on for themselves in Account → **Appearance**. Whoever turned it off for themselves doesn't get it back when the admin turns it on again.
 - **Mine** has your own sessions. Each of your groups gets a tab too, with the sessions you can see in its projects. The Room shows no session you couldn't open anyway, and no Home conversations: the dog only shows whether your own Home is busy or waiting for you.
 - A bubble names what the agent is doing, with a short label: a file's name, a command's program and first word (`npm test`, never its options), a search, a site. It is taken from the session's timeline after secrets are masked there, so it shows nothing the session doesn't.
 - A session is in the Room while its agent works, waits or has background work, for 30 minutes after its last change, and, if it is yours, until you read what it did. At most 14 robots, those that need you first. With 7 or more, a lounge opens next door.

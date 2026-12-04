@@ -290,7 +290,7 @@ export function AdminPage() {
               />
               <span>{t('Show the Room to everyone')}</span>
             </label>
-            <p class="dim small">{t('Everyone gets the Room in their sidebar, unless they turn it off in Account → Appearance. Those who turned it on themselves keep it when this is off.')}</p>
+            <p class="dim small">{t('On by default: everyone gets the Room in their sidebar, unless they turn it off in Account → Appearance. Turned off here, it shows only to those who turned it on themselves.')}</p>
           </section>
           {d.invites.length > 0 && (
             <section class="card col gap">

@@ -333,7 +333,7 @@ function SchedulesRow() {
   )
 }
 
-// The room (opt-in, or on for everyone by an admin): the agents at work,
+// The room (on unless turned off, by the user or an admin): the agents at work,
 // drawn in a pixel-art office.
 function RoomRow() {
   if (!roomOn.value) return null

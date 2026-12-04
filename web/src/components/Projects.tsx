@@ -260,7 +260,7 @@ export function ProjectPage({ id }: { id: string }) {
               )}
             </span>
             {ownerLabel(p) && <span class="sub-item">{ownerLabel(p)}</span>}
-            {p.elsewhere && <span class="sub-item" title={t('Runs on another server')}>{p.elsewhere.name}</span>}
+            {p.elsewhere && <span class="sub-item where" title={t('Runs on another server')}>{p.elsewhere.name}</span>}
             <span class="sub-item mono">{home(p.path)}</span>
             {p.status === 'cloning' && (
               <span class="sub-item">

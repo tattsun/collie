@@ -1155,6 +1155,10 @@ button.chip {
 .sess-sub .home-mark {
   flex: none;
 }
+/* where a project of another server runs: the path gives way first */
+.sess-sub .sub-item.where {
+  flex-shrink: 1;
+}
 .sub-item {
   display: inline-flex;
   align-items: center;

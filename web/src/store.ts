@@ -1,7 +1,7 @@
 import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { Agent, AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
+import type { Agent, AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 import { moduleMessage, moduleState, screens } from './modules'
 
@@ -103,10 +103,16 @@ export const homeChat = (s: Session) => !!homeProject.value && s.projectId === h
 export const sessionById = computed(() => new Map(sessions.value.map((s) => [s.id, s])))
 export const scheduleById = computed(() => new Map(schedules.value.map((s) => [s.id, s])))
 
-/** How its last turn failed, while nothing new has started since. */
-export const turnFailed = (s: Session) => (s.status === 'idle' || s.status === 'stopped' ? s.failed : undefined)
-/** Stopped with an error: the agent itself, or its last turn (a usage limit…). */
-export const failed = (s: Session) => s.status === 'error' || !!turnFailed(s)
+// A failure shows until I've seen it (the session is unread for me till
+// then): after that the session looks as it is, ready for a message, and
+// its timeline still says what went wrong.
+
+/** How its last turn failed, while nothing new has started since and I haven't seen it. */
+export const turnFailed = (s: Session) => (s.unread && (s.status === 'idle' || s.status === 'stopped') ? s.failed : undefined)
+/** Stopped with an error I haven't seen: the agent itself, or its last turn (a usage limit…). */
+export const failed = (s: Session) => (s.status === 'error' && !!s.unread) || !!turnFailed(s)
+/** The status to show: an agent's error I've seen shows as stopped. */
+export const shownStatus = (s: Session): Status => (s.status === 'error' && !s.unread ? 'stopped' : s.status)
 
 /** My sessions that need me (other people's are theirs to answer). */
 export const attention = computed(() =>

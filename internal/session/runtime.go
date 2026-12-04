@@ -964,9 +964,15 @@ func (s *sink) Exited(err error) {
 	wasBusy := sess.Status == model.StatusRunning || sess.Status == model.StatusWaiting
 	// Background tasks end with the agent too.
 	atWork := wasBusy || len(sess.Tasks) > 0
-	interrupted := closing && why != "" && atWork && !duringStart
-	if interrupted {
+	byCollie := closing && why != "" && !duringStart
+	interrupted := byCollie && wasBusy
+	switch {
+	case interrupted:
 		r.put(&model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: interruptedText(why), Code: "interrupted", By: by})
+	case byCollie && atWork:
+		// Its turn was over: only what it left running in the background
+		// stopped, which is no error.
+		r.put(&model.Item{ID: model.NewID(), Kind: model.KindNotice, Done: true, Text: bgStoppedText(why, sess.Tasks), Code: "interrupted", By: by})
 	}
 	if err != nil && !closing && !duringStart {
 		if msg == "" {

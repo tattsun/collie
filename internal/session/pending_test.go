@@ -46,10 +46,11 @@ func status(m *Manager, sid string) string {
 	return s.Status
 }
 
-// When Collie stops a project's containers, the sessions that were at work
-// (a turn going on, or work in the background) say why, show up as
-// needing the user, and the Home conversation watching them is told once.
-// Idle ones just stop.
+// When Collie stops a project's containers, the sessions that were in a
+// turn say why, show up as needing the user, and the Home conversation
+// watching them is told once. Those whose turn was over but had work in
+// the background (a dev server) only say what stopped: no error, no push,
+// and Home hears of the turn's end it held back. Idle ones just stop.
 func TestStoppedContainersLeaveARecord(t *testing.T) {
 	fastNotes(t, 100*time.Millisecond, 0, 30)
 	fastBackground(t, 150*time.Millisecond, time.Hour)
@@ -82,13 +83,18 @@ func TestStoppedContainersLeaveARecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := interruptedText(whyStop)
-	for _, sid := range []string{"a1", "a2"} {
-		if it := lastItem(t, m, sid); it.Kind != model.KindError || it.Code != "interrupted" || it.Text != want || it.By != "alice" {
-			t.Errorf("%s: last item %+v", sid, it)
-		}
-		if st := status(m, sid); st != model.StatusError {
-			t.Errorf("%s: status %s", sid, st)
-		}
+	if it := lastItem(t, m, "a1"); it.Kind != model.KindError || it.Code != "interrupted" || it.Text != want || it.By != "alice" {
+		t.Errorf("a1: last item %+v", it)
+	}
+	if s, _ := m.st.Session("a1"); s.Status != model.StatusError || !s.UnreadFor("alice") {
+		t.Errorf("a1: %+v", s)
+	}
+	bgWant := "Background work stopped when the project's containers were stopped (Stop everything): npm run dev"
+	if it := lastItem(t, m, "a2"); it.Kind != model.KindNotice || it.Code != "interrupted" || it.Text != bgWant || it.By != "alice" {
+		t.Errorf("a2: last item %+v", it)
+	}
+	if s, _ := m.st.Session("a2"); s.Status != model.StatusStopped || len(s.Tasks) != 0 || s.Failed != "" {
+		t.Errorf("a2: %+v", s)
 	}
 	if st := status(m, "a3"); st != model.StatusStopped {
 		t.Errorf("idle session: status %s", st)
@@ -98,22 +104,23 @@ func TestStoppedContainersLeaveARecord(t *testing.T) {
 	}
 	// ...and Home hears of both once, as stopped, not also as finished.
 	in := received(t, home, 2*time.Second)
-	if strings.Count(in.Text, "stopped with an error") != 2 || !strings.Contains(in.Text, want) || strings.Contains(in.Text, "finished its turn") {
+	if strings.Count(in.Text, "stopped with an error") != 1 || !strings.Contains(in.Text, want) || strings.Count(in.Text, "finished its turn") != 1 || !strings.Contains(in.Text, "The dev server is up.") {
 		t.Errorf("notification:\n%s", in.Text)
 	}
 	nothing(t, home, 400*time.Millisecond)
 	time.Sleep(50 * time.Millisecond)
 	mu.Lock()
-	slices.Sort(pushed)
-	if !slices.Equal(pushed, []string{"a1:error", "a2:error"}) {
+	if !slices.Equal(pushed, []string{"a1:error"}) {
 		t.Errorf("pushed %v", pushed)
 	}
 	mu.Unlock()
 }
 
 // While Collie shuts down, sessions keep their status; when it starts
-// again, those that were at work say so, and are told about like failures
-// once the server is set up.
+// again, those that were in a turn say so, and are told about like
+// failures once the server is set up. Those whose turn was over but had
+// work in the background only say what stopped: no error, no push, and a
+// Home watching them hears of the turn's end.
 func TestRestartLeavesARecord(t *testing.T) {
 	fastNotes(t, 20*time.Millisecond, 0, 30)
 	m := homeFixture(t)
@@ -134,37 +141,50 @@ func TestRestartLeavesARecord(t *testing.T) {
 	// The next start.
 	m.shutdown.Store(false)
 	m.rts = map[string]*Runtime{}
-	m.restarted = m.interruptedByRestart()
+	m.restarted, m.restartedBg = m.interruptedByRestart()
 	slices.Sort(m.restarted)
-	if !slices.Equal(m.restarted, []string{"a1", "a2", "t-alice"}) {
-		t.Fatalf("cut off: %v", m.restarted)
+	if !slices.Equal(m.restarted, []string{"a1", "t-alice"}) || !slices.Equal(m.restartedBg, []string{"a2"}) {
+		t.Fatalf("cut off: %v, background work stopped: %v", m.restarted, m.restartedBg)
 	}
 	for _, sid := range m.restarted {
 		s, _ := m.st.Session(sid)
-		if it := lastItem(t, m, sid); s.Status != model.StatusError || len(s.Tasks) != 0 || it.Text != interruptedText(whyRestart) || it.Code != "interrupted" {
+		if it := lastItem(t, m, sid); s.Status != model.StatusError || len(s.Tasks) != 0 || !s.UnreadFor("alice") || it.Text != interruptedText(whyRestart) || it.Code != "interrupted" {
 			t.Errorf("%s: %+v, last item %+v", sid, s, it)
 		}
+	}
+	if s, _ := m.st.Session("a2"); s.Status != model.StatusStopped || len(s.Tasks) != 0 {
+		t.Errorf("a2: %+v", s)
+	}
+	if it := lastItem(t, m, "a2"); it.Kind != model.KindNotice || it.Text != "Background work stopped because Collie restarted: build" {
+		t.Errorf("a2: last item %+v", it)
 	}
 	if st := status(m, "h1"); st != model.StatusIdle && st != model.StatusStopped {
 		t.Errorf("idle Home: %s", st)
 	}
 
 	home := attach(t, m, "h1")
-	if _, err := watchAs(m, "h1", "a1"); err != nil {
-		t.Fatal(err)
+	for _, sid := range []string{"a1", "a2"} {
+		if _, err := watchAs(m, "h1", sid); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var pushed []string
 	var mu sync.Mutex
 	m.Notify = func(s model.Session, ev string) { mu.Lock(); pushed = append(pushed, s.ID+":"+ev); mu.Unlock() }
 	m.ReportRestart()
-	if in := received(t, home, 2*time.Second); !strings.Contains(in.Text, "stopped with an error") || !strings.Contains(in.Text, "Collie restarted") {
-		t.Errorf("notification:\n%s", in.Text)
+	// Told together, or one after the other.
+	var told string
+	for !strings.Contains(told, "stopped with an error") || !strings.Contains(told, "finished its turn") {
+		told += received(t, home, 2*time.Second).Text
+	}
+	if !strings.Contains(told, "Collie restarted") || strings.Count(told, "stopped with an error") != 1 || strings.Count(told, "finished its turn") != 1 || !strings.Contains(told, `"add tests"`) {
+		t.Errorf("notification:\n%s", told)
 	}
 	m.ReportRestart() // once only
 	nothing(t, home, 200*time.Millisecond)
 	mu.Lock()
 	slices.Sort(pushed)
-	if !slices.Equal(pushed, []string{"a1:error", "a2:error", "t-alice:error"}) {
+	if !slices.Equal(pushed, []string{"a1:error", "t-alice:error"}) {
 		t.Errorf("pushed %v", pushed)
 	}
 	mu.Unlock()
@@ -374,5 +394,28 @@ func TestSettingsWaitButTheNetworkCannot(t *testing.T) {
 	}
 	if q, _ := m.st.Project(p.ID); len(q.Pending) != 0 {
 		t.Errorf("still pending: %v", q.Pending)
+	}
+}
+
+// A session that stops with an error is news, like the end of a turn: it
+// becomes unread (the web app shows a failure only until it is seen).
+func TestErrorIsUnreadUntilSeen(t *testing.T) {
+	m := homeFixture(t)
+	alice := Actor{ID: "alice"}
+	unread := func() bool { s, _ := m.st.Session("a1"); return s.UnreadFor("alice") }
+	m.setStatus("a1", model.StatusRunning)
+	m.setStatus("a1", model.StatusIdle)
+	m.Seen(alice, "a1")
+	if unread() {
+		t.Fatal("unread after Seen")
+	}
+	m.setStatus("a1", model.StatusError)
+	if !unread() {
+		t.Fatal("an error left the session read")
+	}
+	m.Seen(alice, "a1")
+	m.setStatus("a1", model.StatusError) // no change
+	if unread() {
+		t.Error("unread again without a new error")
 	}
 }

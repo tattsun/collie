@@ -355,6 +355,15 @@ export const patterns: [RegExp, string][] = [
   [/^Background task finished: ([\s\S]*)$/, 'バックグラウンドのタスクが完了しました: $1'],
   [/^Background task failed: ([\s\S]*)$/, 'バックグラウンドのタスクが失敗しました: $1'],
   [/^Background task stopped: ([\s\S]*)$/, 'バックグラウンドのタスクを停止しました: $1'],
+  // a turn's background work that Collie stopped with the agent (session/pending.go)
+  [/^Background work stopped with a restart of the project's container: ([\s\S]*)$/, 'プロジェクトのコンテナの再起動で、バックグラウンドの作業が止まりました: $1'],
+  [/^Background work stopped because the project moved between a container and the server: ([\s\S]*)$/, 'エージェントの実行場所（コンテナかサーバーか）が変わったため、バックグラウンドの作業が止まりました: $1'],
+  [/^Background work stopped when the project's containers were stopped \(Stop everything\): ([\s\S]*)$/, 'プロジェクトのコンテナが止められたため（「すべて停止」）、バックグラウンドの作業が止まりました: $1'],
+  [/^Background work stopped when the project's containers were killed \(Kill now\): ([\s\S]*)$/, 'プロジェクトのコンテナが強制停止されたため（「今すぐ強制停止」）、バックグラウンドの作業が止まりました: $1'],
+  [/^Background work stopped when an admin killed the project's container: ([\s\S]*)$/, '管理者がプロジェクトのコンテナを強制停止したため、バックグラウンドの作業が止まりました: $1'],
+  [/^Background work stopped when the project's container was stopped for being idle: ([\s\S]*)$/, '使われていないプロジェクトのコンテナが自動で止められたため、バックグラウンドの作業が止まりました: $1'],
+  [/^Background work stopped because access to the project changed: ([\s\S]*)$/, 'プロジェクトへのアクセス権が変わったため、バックグラウンドの作業が止まりました: $1'],
+  [/^Background work stopped because Collie restarted: ([\s\S]*)$/, 'Collie の再起動で、バックグラウンドの作業が止まりました: $1'],
   [/^Could not resume the previous Codex thread \(([\s\S]*)\); starting a new one\.$/, '前の Codex スレッドを再開できませんでした（$1）。新しいスレッドで続けます。'],
   [/^The agent process was killed by signal (\d+) \((\w+)\)\.(\n[\s\S]*)?$/, 'エージェントのプロセスがシグナル $1（$2）で終了しました。$3'],
   [

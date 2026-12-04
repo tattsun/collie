@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import type { Project, Session } from '../types'
 import { api } from '../api'
-import { back, go, groupById, homeProject, markCommentsSeen, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName } from '../store'
+import { back, conn, go, groupById, homeProject, markCommentsSeen, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, shownStatus, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName } from '../store'
 import { CommentComposer, CommentsTabLabel, CommentsView, commentsNewSince, commentsOn, ownerCommenting } from './Comments'
 import { ReactionLayer } from './Reactions'
 import { Timeline } from './Timeline'
@@ -417,17 +417,21 @@ export function SessionView({ id }: { id: string }) {
 
   // Mine: I drive it (other people's are view-only).
   const own = !!s && mine(s)
+  // Marks go over the socket: once it is up (the page shows the session
+  // before that when opened from a notification or reloaded), and again
+  // after it reconnects.
+  const online = conn.value === 'online'
   useEffect(() => {
     // Read state is each person's own: anyone looking marks it seen for them.
-    if (s?.unread && visible) markSeen(id)
-  }, [s?.unread, visible, id])
+    if (s?.unread && visible && online) markSeen(id)
+  }, [s?.unread, visible, id, online])
   // Comments others wrote since I last looked are marked new while it's open.
   useEffect(() => {
     commentsNewSince.value = { sid: id, at: s?.commentsSeen || 0 }
   }, [id])
   useEffect(() => {
-    if (s?.commentsUnread && visible && (tab === 'chat' || tab === 'comments')) markCommentsSeen(id)
-  }, [s?.commentsUnread, visible, id, tab])
+    if (s?.commentsUnread && visible && online && (tab === 'chat' || tab === 'comments')) markCommentsSeen(id)
+  }, [s?.commentsUnread, visible, id, tab, online])
 
   if (!s) {
     return (
@@ -527,7 +531,7 @@ export function SessionView({ id }: { id: string }) {
             )}
           </div>
         </div>
-        <StatusPill status={s.status} bg={!!s.tasks?.length} failed={turnFailed(s)} />
+        <StatusPill status={shownStatus(s)} bg={!!s.tasks?.length} failed={turnFailed(s)} />
         <Menu
           align="right"
           label={t('Session menu')}

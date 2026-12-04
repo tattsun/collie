@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, turnFailed, userName, users, version } from '../store'
+import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
 import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHome, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
@@ -45,7 +45,7 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep }: 
   return (
     <Archivable s={s} keep={keep}>
       <a href={`#/s/${s.id}`} class={cls('srow', active && 'active', unread && 'unread', s.archived && 'archived')}>
-        <StatusDot status={s.status} unread={unread} bg={!!s.tasks?.length} failed={turnFailed(s)} />
+        <StatusDot status={shownStatus(s)} unread={unread} bg={!!s.tasks?.length} failed={turnFailed(s)} />
         <div class="srow-main">
           <div class="srow-top">
             <span class="srow-title">{s.title}</span>

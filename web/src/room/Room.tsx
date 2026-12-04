@@ -4,7 +4,7 @@
 // when opened.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { t } from '../i18n'
-import { back, clock, go, groups, homeChat, homeProject, mine, projectById, projects, sessions, turnFailed, userName } from '../store'
+import { back, clock, failed, go, groups, homeChat, homeProject, mine, projectById, projects, sessions, shownStatus, turnFailed, userName } from '../store'
 import type { Session } from '../types'
 import { ago, cls } from '../util'
 import { IBack, Spinner } from '../components/icons'
@@ -25,18 +25,18 @@ const SCOPE_KEY = 'collie.room'
 const atWork = (s: Session) => s.status === 'starting' || s.status === 'running' || s.status === 'waiting' || !!s.tasks?.length
 
 /** Whether s's robot is in the room: at work, or something new not long ago
- *  (mine also while it waits to be read or failed). */
+ *  (mine also while it is unread: done, waiting or failed). */
 function inRoom(s: Session, now: number): boolean {
   if (s.archived || homeChat(s)) return false
   if (atWork(s)) return true
-  if (mine(s) && (s.unread || turnFailed(s) || s.status === 'error')) return true
+  if (mine(s) && s.unread) return true // a failure is unread until seen
   return now - s.updatedAt < RESTING
 }
 
 /** Who needs looking at first: mine waiting, failed, at work, done, the rest. */
 function rank(s: Session): number {
   if (s.status === 'waiting') return mine(s) ? 0 : 2
-  if (s.status === 'error' || turnFailed(s)) return 1
+  if (failed(s)) return 1
   if (atWork(s)) return 2
   if (s.unread) return 3
   return 4
@@ -46,7 +46,7 @@ function rank(s: Session): number {
 export function doing(s: Session): string {
   if (s.status === 'waiting') return mine(s) ? t('Needs your input') : t('Waiting for {name}', { name: userName(s.owner) })
   if (turnFailed(s)) return failedText(s)
-  if (s.status === 'error') return t('Ended with an error')
+  if (failed(s)) return t('Ended with an error')
   if (s.status === 'starting') return t('Starting')
   if (s.status === 'running') {
     const what = s.activityLabel || ''
@@ -83,9 +83,9 @@ function scopeOf(param: string | undefined): string {
 export function RoomPage({ scope: param }: { scope?: string }) {
   const scope = scopeOf(param)
   const [art, setArt] = useState<Art | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [artFailed, setArtFailed] = useState(false)
   useEffect(() => {
-    loadArt().then(setArt, () => setFailed(true))
+    loadArt().then(setArt, () => setArtFailed(true))
   }, [])
   useEffect(() => localStorage.setItem(SCOPE_KEY, scope), [scope])
   // The groups whose sessions I can see: theirs is a room each.
@@ -106,7 +106,7 @@ export function RoomPage({ scope: param }: { scope?: string }) {
           />
         )}
       </div>
-      {failed ? (
+      {artFailed ? (
         <p class="dim">{t('The room’s pictures could not be loaded.')}</p>
       ) : !art ? (
         <div class="center pad">
@@ -183,7 +183,7 @@ function RoomView({ art, scope }: { art: Art; scope: string }) {
           id: s.id,
           agent: s.agent === 'codex' ? 'codex' : 'claude',
           owner: mine(s) ? '' : userName(s.owner),
-          status: s.status,
+          status: shownStatus(s),
           activity: s.activity,
           label: s.activityLabel,
           unread: !!s.unread,
@@ -210,7 +210,7 @@ function RoomView({ art, scope }: { art: Art; scope: string }) {
           {sel && (
             <div class="room-card">
               <div class="room-card-t">
-                <StatusDot status={sel.status} unread={sel.unread} bg={!!sel.tasks?.length} failed={turnFailed(sel)} />
+                <StatusDot status={shownStatus(sel)} unread={sel.unread} bg={!!sel.tasks?.length} failed={turnFailed(sel)} />
                 <span class="grow ellipsis">{sel.title}</span>
                 <AgentBadge agent={sel.agent} small />
               </div>
@@ -260,7 +260,7 @@ function RoomView({ art, scope }: { art: Art; scope: string }) {
                   {!mine(s) && <span class="room-row-who">{userName(s.owner)}</span>}
                 </span>
                 <span class="room-row-s">
-                  <StatusDot status={s.status} unread={s.unread} bg={!!s.tasks?.length} failed={turnFailed(s)} />
+                  <StatusDot status={shownStatus(s)} unread={s.unread} bg={!!s.tasks?.length} failed={turnFailed(s)} />
                   <span class="ellipsis">{doing(s)}</span>
                 </span>
               </span>

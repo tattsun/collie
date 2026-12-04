@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
@@ -69,6 +70,37 @@ func interruptedText(why string) string {
 		return "Stopped because Collie restarted (for an update, say). Send a message to resume."
 	}
 	return "Stopped by a restart of the project's container. Send a message to resume."
+}
+
+// bgStoppedText is what a session whose turn was over is told when Collie
+// stopped its agent (why: see interruptedText) with work still running in
+// the background, a dev server say. That is no error: the turn's work was
+// done (the web app translates these too).
+func bgStoppedText(why string, tasks []model.Task) string {
+	names := make([]string, 0, len(tasks))
+	for _, t := range tasks {
+		names = append(names, cmp.Or(t.Title, t.Kind))
+	}
+	list := strings.Join(names, ", ")
+	switch why {
+	case whyApply, whyNetwork:
+		return "Background work stopped with a restart of the project's container: " + list
+	case whyRuntime:
+		return "Background work stopped because the project moved between a container and the server: " + list
+	case whyStop:
+		return "Background work stopped when the project's containers were stopped (Stop everything): " + list
+	case whyKill:
+		return "Background work stopped when the project's containers were killed (Kill now): " + list
+	case whyAdmin:
+		return "Background work stopped when an admin killed the project's container: " + list
+	case whyIdle:
+		return "Background work stopped when the project's container was stopped for being idle: " + list
+	case whyAccess:
+		return "Background work stopped because access to the project changed: " + list
+	case whyRestart:
+		return "Background work stopped because Collie restarted: " + list
+	}
+	return "Background work stopped with a restart of the project's container: " + list
 }
 
 // atWork reports whether anything of the user's in the project is at work
@@ -368,14 +400,15 @@ func formatBytes(n int64) string {
 
 // interruptedByRestart records, when Collie starts, that the sessions
 // whose agents were at work when it stopped (or crashed) were cut off,
-// and returns them; see ReportRestart.
-func (m *Manager) interruptedByRestart() []string {
-	var ids []string
+// and returns them; see ReportRestart. Sessions whose turn was over but
+// whose agent had work running in the background (a dev server, say) only
+// say what stopped (bgStoppedText): they are returned in bg, for the Home
+// conversations watching them.
+func (m *Manager) interruptedByRestart() (cut, bg []string) {
 	now := model.NowMs()
 	for _, s := range m.st.Sessions() {
-		atWork := s.Status == model.StatusStarting || s.Status == model.StatusRunning || s.Status == model.StatusWaiting || len(s.Tasks) > 0
 		switch {
-		case atWork:
+		case s.Status == model.StatusStarting || s.Status == model.StatusRunning || s.Status == model.StatusWaiting:
 			it := &model.Item{ID: model.NewID(), Kind: model.KindError, TS: now, Done: true, Text: interruptedText(whyRestart), Code: "interrupted"}
 			if err := m.st.AppendItem(s.ID, it); err != nil {
 				log.Printf("session %s: append: %v", s.ID, err)
@@ -385,22 +418,38 @@ func (m *Manager) interruptedByRestart() []string {
 				x.Activity, x.ActivityLabel = "", ""
 				markUnread(x)
 			})
-			ids = append(ids, s.ID)
+			cut = append(cut, s.ID)
+		case len(s.Tasks) > 0:
+			it := &model.Item{ID: model.NewID(), Kind: model.KindNotice, TS: now, Done: true, Text: bgStoppedText(whyRestart, s.Tasks), Code: "interrupted"}
+			if err := m.st.AppendItem(s.ID, it); err != nil {
+				log.Printf("session %s: append: %v", s.ID, err)
+			}
+			m.st.UpdateSession(s.ID, func(x *model.Session) {
+				x.Tasks, x.Activity, x.ActivityLabel = nil, "", ""
+				if x.Status != model.StatusError {
+					x.Status = model.StatusStopped
+				}
+			})
+			bg = append(bg, s.ID)
 		case s.Status != model.StatusStopped && s.Status != model.StatusError:
 			m.st.UpdateSession(s.ID, func(x *model.Session) { x.Status, x.Activity, x.ActivityLabel = model.StatusStopped, "", "" })
 		}
 	}
-	return ids
+	return cut, bg
 }
 
 // ReportRestart tells the owners of the sessions Collie's restart cut off
 // (on their devices, see Notify; also when their Home started the turn,
 // see homeTells) and the Home conversations watching them, as for a
-// session that failed. The server calls it once it is set up.
+// session that failed. Sessions that only lost their background work are
+// told to the Home conversations watching them as a turn end, as when
+// their agent is stopped (see holdBackground): one may have been held
+// until that work ended, and that hold went with the restart. The server
+// calls it once it is set up.
 func (m *Manager) ReportRestart() {
 	m.restartMu.Lock()
-	ids := m.restarted
-	m.restarted = nil
+	ids, bg := m.restarted, m.restartedBg
+	m.restarted, m.restartedBg = nil, nil
 	m.restartMu.Unlock()
 	for _, sid := range ids {
 		s, ok := m.st.Session(sid)
@@ -413,6 +462,20 @@ func (m *Manager) ReportRestart() {
 		if notify := m.Notify; notify != nil {
 			m.goBg(func() { notify(s, "error") })
 		}
+	}
+	for _, sid := range bg {
+		s, ok := m.st.Session(sid)
+		if !ok || s.Status != model.StatusStopped {
+			continue // it went on in the meantime
+		}
+		if p, ok := m.st.Project(s.ProjectID); !ok || p.Home {
+			continue
+		}
+		m.bmu.Lock()
+		m.noteMu.Lock()
+		m.queueNote(sid, "background")
+		m.noteMu.Unlock()
+		m.bmu.Unlock()
 	}
 }
 

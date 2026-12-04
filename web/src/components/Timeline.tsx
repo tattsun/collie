@@ -735,7 +735,7 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
     case 'plan':
       return <Plan steps={item.plan || []} text={item.text} />
     case 'notice':
-      return <div class="notice">{ts(item.text || '')}</div>
+      return <div class="notice">{ts(item.text || '') + (item.code === 'interrupted' && item.by ? ' ' + stoppedBy(item.by) : '')}</div>
     case 'error':
       return (
         <>

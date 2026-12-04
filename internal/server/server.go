@@ -181,7 +181,9 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		b.OnEnded = s.notifyAWSSignIn
 		b.OnEnding = s.notifyAWSEnding
 	}
-	m.NotifySchedule = s.notifySchedule
+	if m.NotifySchedule == nil { // (see NotifySchedule)
+		m.NotifySchedule = s.notifySchedule
+	}
 	m.Audit = opt.Audit
 	s.recordOps()
 	m.ReportRestart()
@@ -840,7 +842,7 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"me":        userInfo{ID: u.ID, Name: u.Name, DisplayName: u.DisplayName, Admin: u.Admin},
 		"projects":  s.m.ClientProjects(u.ID),
 		"sessions":  s.m.ClientSessions(u.ID),
-		"schedules": s.m.Schedules(u.ID),
+		"schedules": s.m.ClientSchedules(u.ID),
 		"groups":    s.groupsFor(u),
 		"users":     s.directory(),
 		"agentCaps": s.m.AgentCapsFor(u.ID),

@@ -103,6 +103,9 @@ type Parts struct {
 	// handle. They do nothing until the server serves.
 	NotifySession func(sess model.Session, project, event string)
 	NotifyComment func(sess model.Session, project, by string, to map[string]string)
+	// NotifySchedule is server.Server.NotifySchedule, likewise: a build
+	// that sets Sessions.NotifySchedule passes on what it doesn't handle.
+	NotifySchedule func(sc model.Schedule, project, event string)
 	// PreviewDial and PreviewTouch are server.Server's, for previews of
 	// this server's sessions from another one. They fail until the server
 	// serves.
@@ -479,6 +482,11 @@ func Main(o Options) {
 			NotifyComment: func(sess model.Session, project, by string, to map[string]string) {
 				if s := notify.Load(); s != nil {
 					s.NotifyComment(sess, project, by, to)
+				}
+			},
+			NotifySchedule: func(sc model.Schedule, project, event string) {
+				if s := notify.Load(); s != nil {
+					s.NotifySchedule(sc, project, event)
 				}
 			},
 			PreviewDial: func(ctx context.Context, uid, sid string, port int) (net.Conn, error) {

@@ -19,7 +19,7 @@ func (s *Server) scheduleRoutes() {
 }
 
 func (s *Server) listSchedules(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.m.Schedules(actor(r).ID))
+	writeJSON(w, s.m.ClientSchedules(actor(r).ID))
 }
 
 func (s *Server) createSchedule(w http.ResponseWriter, r *http.Request) {

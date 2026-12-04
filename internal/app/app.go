@@ -103,7 +103,15 @@ type Parts struct {
 	// handle. They do nothing until the server serves.
 	NotifySession func(sess model.Session, project, event string)
 	NotifyComment func(sess model.Session, project, by string, to map[string]string)
+	// PreviewDial and PreviewTouch are server.Server's, for previews of
+	// this server's sessions from another one. They fail until the server
+	// serves.
+	PreviewDial  func(ctx context.Context, uid, sid string, port int) (net.Conn, error)
+	PreviewTouch func(uid, sid string) error
 }
+
+// errStarting is what Parts' calls into the server say before it serves.
+var errStarting = errors.New("the server is starting")
 
 // Extension is what Options.Extend adds to the server.
 type Extension struct {
@@ -111,6 +119,8 @@ type Extension struct {
 	State  func(u auth.User) map[string]any // see server.Options.State
 	// Intercept, see server.Options.Intercept.
 	Intercept func(w http.ResponseWriter, r *http.Request) bool
+	// Preview, see server.Options.PreviewElsewhere.
+	Preview server.PreviewElsewhere
 	// Close runs at shutdown, before the sessions stop.
 	Close func()
 }
@@ -470,6 +480,18 @@ func Main(o Options) {
 				if s := notify.Load(); s != nil {
 					s.NotifyComment(sess, project, by, to)
 				}
+			},
+			PreviewDial: func(ctx context.Context, uid, sid string, port int) (net.Conn, error) {
+				if s := notify.Load(); s != nil {
+					return s.PreviewDial(ctx, uid, sid, port)
+				}
+				return nil, errStarting
+			},
+			PreviewTouch: func(uid, sid string) error {
+				if s := notify.Load(); s != nil {
+					return s.PreviewTouch(uid, sid)
+				}
+				return errStarting
 			}})
 		if err != nil {
 			log.Fatalf("extend: %v", err)
@@ -478,7 +500,7 @@ func Main(o Options) {
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: o.web(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
-		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept})
+		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview})
 	notify.Store(srv)
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	// Before serving: every request reads the firewall check's state.

@@ -132,6 +132,53 @@ func targetKey(p model.Project, owner string) string {
 	return "c:" + p.ID + "/" + owner
 }
 
+// ownKey says whether a target key is of the kind targetKey makes.
+func ownKey(k string) bool { return strings.HasPrefix(k, "host:") || strings.HasPrefix(k, "c:") }
+
+// PreviewElsewhere lets this server preview the servers of sessions that
+// run on another one (see session.Remote, Options.PreviewElsewhere): the
+// links, preview origins and sign-in checks stay this server's, as for
+// its own sessions; the other server only connects to the servers.
+type PreviewElsewhere interface {
+	// Preview is where the servers of uid's session sid are reached: ok
+	// is false when sid isn't such a session, err set when uid may not
+	// open them (only a session's owner may). Asked again for every
+	// request a preview makes.
+	Preview(uid, sid string) (p RemotePreview, ok bool, err error)
+	// Keys are the target keys of all such sessions (see PreviewHost).
+	Keys() []string
+}
+
+// RemotePreview is where a session's servers on another server are
+// reached.
+type RemotePreview struct {
+	// Target.Key must be unique to where they run, and never of the kind
+	// this server's own sessions have ("host:…", "c:…").
+	Target preview.Target
+	// Ports lists them as the other server describes them; running is
+	// false when the session's container there isn't.
+	Ports func(ctx context.Context) (ports []PortInfo, running bool, err error)
+}
+
+// remotePreview is the preview of a session another server runs, if sid
+// is one (this server's own sessions are never asked about).
+func (s *Server) remotePreview(uid, sid string) (RemotePreview, bool, error) {
+	if s.opt.PreviewElsewhere == nil {
+		return RemotePreview{}, false, nil
+	}
+	if _, ok := s.m.Store().Session(sid); ok {
+		return RemotePreview{}, false, nil
+	}
+	rp, ok, err := s.opt.PreviewElsewhere.Preview(uid, sid)
+	if !ok || err != nil {
+		return rp, ok, err
+	}
+	if rp.Target.Upstream == nil || rp.Target.Key == "" || ownKey(rp.Target.Key) || rp.Ports == nil {
+		return RemotePreview{}, true, errors.New("this session's servers can't be reached from here")
+	}
+	return rp, true, nil
+}
+
 // PreviewHost reports whether Collie serves previews for this host name on
 // its own HTTPS listener (--domain): a wildcard name of one of the
 // containers that sessions run in, so certificates are only ever asked
@@ -148,6 +195,13 @@ func (s *Server) PreviewHost(host string) bool {
 	for _, sess := range s.m.Store().Sessions() {
 		if p, ok := s.m.Store().Project(sess.ProjectID); ok && previewLabel(targetKey(p, sess.Owner)) == l {
 			return true
+		}
+	}
+	if s.opt.PreviewElsewhere != nil {
+		for _, k := range s.opt.PreviewElsewhere.Keys() {
+			if !ownKey(k) && previewLabel(k) == l {
+				return true
+			}
 		}
 	}
 	return false
@@ -324,6 +378,9 @@ func (s *Server) resolvePreview(g preview.Grant) (preview.Target, error) {
 // previewTarget is where a user's session's servers are reached, if the
 // user may open them.
 func (s *Server) previewTarget(uid, sid string) (preview.Target, error) {
+	if rp, ok, err := s.remotePreview(uid, sid); ok {
+		return rp.Target, err
+	}
 	sess, p, err := s.m.PreviewSession(uid, sid)
 	if err != nil {
 		return preview.Target{}, err
@@ -433,8 +490,8 @@ func (s *Server) hostFolders() ([]preview.Folder, map[string]bool) {
 	return folders(projects, sessions)
 }
 
-// portInfo is a listening port as the Preview tab shows it.
-type portInfo struct {
+// PortInfo is a listening port as the Ports tab shows it.
+type PortInfo struct {
 	Port    int    `json:"port"`
 	Addr    string `json:"addr"`
 	Process string `json:"process,omitempty"`
@@ -454,16 +511,34 @@ type portInfo struct {
 func (s *Server) sessionPorts(w http.ResponseWriter, r *http.Request) {
 	a := actor(r)
 	sid := r.PathValue("id")
-	t, err := s.previewTarget(a.ID, sid)
+	rp, remote, err := s.remotePreview(a.ID, sid)
+	t := rp.Target
+	if !remote {
+		t, err = s.previewTarget(a.ID, sid)
+	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	_, own := parseWildcard(s.opt.PreviewURL)
 	out := map[string]any{"enabled": s.previewBase(r, t.Key, 0) != "", "shared": !own, "slots": s.previewSlots(),
-		"running": true, "ports": []portInfo{}}
+		"running": true, "ports": []PortInfo{}}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
+	if remote {
+		// Another server runs it: it says what listens there.
+		list, running, err := rp.Ports(ctx)
+		switch {
+		case err != nil:
+			out["error"] = err.Error()
+		case !running:
+			out["running"] = false
+		case list != nil:
+			out["ports"] = list
+		}
+		writeJSON(w, out)
+		return
+	}
 	ports, err := t.Upstream.Ports(ctx)
 	sess, _ := s.m.Store().Session(sid)
 	p, _ := s.m.Store().Project(sess.ProjectID)
@@ -494,7 +569,7 @@ func (s *Server) sessionPorts(w http.ResponseWriter, r *http.Request) {
 
 // pageTitles names the servers by their pages' titles, giving up on those
 // that take too long (asked again some seconds later: see Upstream.Title).
-func pageTitles(ctx context.Context, up *preview.Upstream, list []portInfo) {
+func pageTitles(ctx context.Context, up *preview.Upstream, list []PortInfo) {
 	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 	defer cancel()
 	var mu sync.Mutex
@@ -526,10 +601,10 @@ func pageTitles(ctx context.Context, up *preview.Upstream, list []portInfo) {
 
 // describePorts says for each port which of the user's sessions (mine)
 // work in the folder its server runs in.
-func describePorts(ports []preview.Port, fs []preview.Folder, project map[string]bool, mine func(string) bool) []portInfo {
-	list := []portInfo{}
+func describePorts(ports []preview.Port, fs []preview.Folder, project map[string]bool, mine func(string) bool) []PortInfo {
+	list := []PortInfo{}
 	for _, x := range ports {
-		pi := portInfo{Port: x.Port, Addr: x.Addr, Process: x.Cmd, Sessions: []string{}}
+		pi := PortInfo{Port: x.Port, Addr: x.Addr, Process: x.Cmd, Sessions: []string{}}
 		if fo, ok := preview.Where(x.Dirs, fs); ok {
 			pi.Folder = "worktree"
 			if project[fo.Path] {
@@ -589,4 +664,30 @@ func (s *Server) openPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"url": base + preview.OpenPath + "?t=" + url.QueryEscape(tok)})
+}
+
+// PreviewDial connects, for uid, to the server on a port of session sid,
+// as a preview of it does: only the session's owner may (see
+// PreviewElsewhere, for the server that previews this one's sessions;
+// the caller vouches for uid, as for ServeAs). It counts as using the
+// session's container.
+func (s *Server) PreviewDial(ctx context.Context, uid, sid string, port int) (net.Conn, error) {
+	t, err := s.previewTarget(uid, sid)
+	if err != nil {
+		return nil, err
+	}
+	if t.Touch != nil {
+		t.Touch()
+	}
+	return t.Upstream.Dial(ctx, port)
+}
+
+// PreviewTouch counts a preview of uid's session sid as in use, so its
+// container isn't stopped as idle (see PreviewDial).
+func (s *Server) PreviewTouch(uid, sid string) error {
+	t, err := s.previewTarget(uid, sid)
+	if err == nil && t.Touch != nil {
+		t.Touch()
+	}
+	return err
 }

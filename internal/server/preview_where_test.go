@@ -74,7 +74,7 @@ func startHelper(t *testing.T, dir string) int {
 }
 
 type listed struct {
-	Ports []portInfo
+	Ports []PortInfo
 	Slots int
 }
 
@@ -86,13 +86,13 @@ func (f *previewFixture) ports(t *testing.T, sess, sid string) (int, listed) {
 	return w.Code, out
 }
 
-func has(ps []portInfo, port int) (portInfo, bool) {
+func has(ps []PortInfo, port int) (PortInfo, bool) {
 	for _, p := range ps {
 		if p.Port == port {
 			return p, true
 		}
 	}
-	return portInfo{}, false
+	return PortInfo{}, false
 }
 
 // On the host, every host-run session's agent runs as the same user: a
@@ -190,7 +190,7 @@ func TestDescribePorts(t *testing.T) {
 		{Port: 5}, // an old bridge, or a process we may not look at
 	}
 	got := describePorts(ports, fs, project, func(id string) bool { return id != "s3" })
-	want := []portInfo{
+	want := []PortInfo{
 		{Port: 1, Sessions: []string{"s1"}, Folder: "worktree"},
 		{Port: 2, Sessions: []string{"s2"}, Folder: "project"}, // (s3: not shown to this user)
 		{Port: 3, Sessions: []string{}},

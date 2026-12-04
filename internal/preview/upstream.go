@@ -69,6 +69,25 @@ func HostUpstream(f Filter) *Upstream {
 // BridgeUpstream reaches the servers in a container through its bridge.
 func BridgeUpstream(b *Bridge) *Upstream { return newUpstream(b.Dial, b.Ports, b.Close) }
 
+// NewUpstream reaches servers some other way: dial connects to one of
+// them (it is only asked for valid ports), ports lists them, check (nil:
+// any port may be opened) is Check, stop (nil: nothing) runs when the
+// upstream is closed.
+func NewUpstream(dial func(ctx context.Context, port int) (net.Conn, error), ports func(ctx context.Context) ([]Port, error), check func(port int) error, stop func()) *Upstream {
+	u := newUpstream(dial, ports, stop)
+	u.check = check
+	return u
+}
+
+// Dial connects to the server on a port, as a preview does (on the host:
+// only to a server of the session's own folder).
+func (u *Upstream) Dial(ctx context.Context, port int) (net.Conn, error) {
+	if !ValidPort(port) {
+		return nil, ErrNotListening
+	}
+	return u.dial(ctx, port)
+}
+
 // Ports lists the ports something listens on.
 func (u *Upstream) Ports(ctx context.Context) ([]Port, error) { return u.ports(ctx) }
 

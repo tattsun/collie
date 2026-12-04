@@ -92,6 +92,8 @@ type Options struct {
 	// it returns true: for instance a request about a project or session
 	// that lives elsewhere (see session.Remote).
 	Intercept func(w http.ResponseWriter, r *http.Request) bool
+	// PreviewElsewhere previews sessions another server runs (nil: none).
+	PreviewElsewhere PreviewElsewhere
 }
 
 type Server struct {

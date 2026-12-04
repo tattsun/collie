@@ -126,7 +126,8 @@ type Session struct {
 	Started  bool   `json:"started,omitempty"` // agent has persisted the conversation at least once
 	Status   string `json:"status"`
 	// Unread is whether the user it is sent to has not seen the session
-	// since it last finished a turn or started waiting (see ForUser). Read
+	// since it last finished a turn, started waiting or stopped with an
+	// error (see ForUser). The web app shows a failure only until then. Read
 	// state is kept per user: UnreadAt is when that last happened, SeenBy
 	// when each user caught up with it (persisted by the store, never sent).
 	Unread   bool             `json:"unread,omitempty"`
@@ -397,9 +398,10 @@ type Item struct {
 	Via string `json:"via,omitempty"` // "home": sent for the user by their Home agent, "schedule": by a schedule, "collie": Collie's notification to a Home agent
 	// Notes are what a Collie notification (Via "collie") reports.
 	Notes []Note `json:"notes,omitempty"`
-	// Code says what one of Collie's own errors is about: "oom" (the
-	// container ran out of memory), "interrupted" (Collie stopped the
-	// agent's container, or restarted).
+	// Code says what one of Collie's own errors (or notices) is about:
+	// "oom" (the container ran out of memory), "interrupted" (Collie
+	// stopped the agent's container, or restarted: an error when the agent
+	// was at work, a notice when only its background work stopped).
 	Code string `json:"code,omitempty"`
 	// Quotes are the comments the session's owner quoted in a message of
 	// theirs (see session/comments.go): the agent gets them before the

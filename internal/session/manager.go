@@ -73,9 +73,11 @@ type Manager struct {
 	// oomSeen is the OOM kill count last reported per container (it
 	// starts at 0 with each container this process starts).
 	oomSeen map[string]int64
-	// Sessions Collie's last restart cut off, to be told (ReportRestart).
-	restartMu sync.Mutex
-	restarted []string
+	// Sessions Collie's last restart cut off, to be told (ReportRestart),
+	// and those whose background work it ended.
+	restartMu   sync.Mutex
+	restarted   []string
+	restartedBg []string
 	// shutdown: Collie is stopping, so agents that end leave their
 	// sessions as they were (see interruptedByRestart).
 	shutdown atomic.Bool
@@ -208,7 +210,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	m.migrateUnread()
 	// Nothing is running after a restart: sessions that were at work say
 	// why they stopped.
-	m.restarted = m.interruptedByRestart()
+	m.restarted, m.restartedBg = m.interruptedByRestart()
 	m.endInterruptedChecks()
 	m.settleAll()
 	for _, p := range st.Projects() {
@@ -636,6 +638,13 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 			s.Failed, s.ResetsAt = "", 0
 		case model.StatusStarting, model.StatusRunning:
 			s.Failed, s.ResetsAt = "", 0
+		case model.StatusError:
+			// News until seen, like a turn's end: the web app shows a
+			// failure only while it is unread.
+			if prev != model.StatusError {
+				markUnread(s)
+				s.UpdatedAt = model.NowMs()
+			}
 		}
 		if !inTurn(status) {
 			s.Activity, s.ActivityLabel = "", ""

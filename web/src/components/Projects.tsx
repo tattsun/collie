@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Project } from '../types'
 import { api } from '../api'
-import { back, backTo, go, groupById, groups, me, ownerLabel, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, toastError, turnFailed } from '../store'
+import { back, backTo, go, groupById, groups, me, ownerLabel, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
 import { ago, cls, home } from '../util'
 import { ChangesView } from './Changes'
 import { FilesView } from './Files'
@@ -316,7 +316,7 @@ export function ProjectPage({ id }: { id: string }) {
             {list.map((s) => (
               <Archivable key={s.id} s={s} card keep>
                 <a href={`#/s/${s.id}`} class={cls('card prow-card', s.archived && 'archived')}>
-                  <StatusDot status={s.status} unread={s.unread} failed={turnFailed(s)} />
+                  <StatusDot status={shownStatus(s)} unread={s.unread} failed={turnFailed(s)} />
                   <div class="grow minw0">
                     <div class="b ellipsis">{s.title}</div>
                     <div class="dim small ellipsis">

@@ -63,7 +63,8 @@ export function loadModules(): Promise<void> {
 
 /** Hands a WebSocket message Collie doesn't handle to the module asking for it. */
 export function moduleMessage(m: any) {
-  messageHandlers.get(m.t)?.(m)
+  const f = typeof m?.t === 'string' ? messageHandlers.get(m.t) : undefined
+  if (typeof f === 'function') f(m)
 }
 
 /** Hands each state from the server to the modules. */

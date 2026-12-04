@@ -94,6 +94,10 @@ type Manager struct {
 	rts map[string]*Runtime
 	bmu sync.Mutex // serializes session update+broadcast so clients never see stale order
 
+	// Tools added with AddTool (tools.go).
+	toolsMu sync.Mutex
+	tools   []Tool
+
 	// OnChange's callers (watch.go).
 	watchMu  sync.Mutex
 	watchers []watcher

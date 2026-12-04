@@ -308,6 +308,10 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 		if home {
 			tools = append(withModels(slices.Concat(homeToolDefs, scheduleToolDefs, homeFollowToolDefs), m.AgentCapsFor(tc.scope.uid)), showMediaDef)
 		}
+		_, added := m.addedTools(tc)
+		for _, t := range added {
+			tools = append(tools, t.Def)
+		}
 		return rpcResult(req.ID, map[string]any{"tools": tools})
 	case "tools/call":
 		var p struct {
@@ -325,9 +329,12 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 		}()
 		var text string
 		var err error
+		s, added := m.addedTool(tc, p.Name)
 		switch {
 		case m.UserActive != nil && !m.UserActive(tc.scope.uid):
 			err = errors.New("this user can no longer use Collie")
+		case added != nil:
+			text, err = added.Call(s, orEmpty(p.Arguments))
 		case p.Name == "show_media":
 			text, err = m.toolShowMedia(tc, orEmpty(p.Arguments))
 		case home && homeFollowTool(p.Name):

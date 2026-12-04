@@ -159,9 +159,11 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 			}
 		}
 	}
-	m.UserActive = func(uid string) bool {
-		u, ok := users.User(uid)
-		return ok && !u.Disabled
+	if m.UserActive == nil { // a build may have set its own (see there)
+		m.UserActive = func(uid string) bool {
+			u, ok := users.User(uid)
+			return ok && !u.Disabled
+		}
 	}
 	m.Notify = s.notifySession
 	m.NotifyComment = s.notifyComment

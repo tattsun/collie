@@ -1,6 +1,7 @@
-// Command collie is a small self-hosted web UI for running and steering many
-// Claude Code / Codex sessions from any device on your tailnet.
-package main
+// Package app is the collie command: the server and its subcommands. The
+// main package only calls Main, so other builds of Collie can start the
+// same program with their own Options.
+package app
 
 import (
 	"bufio"
@@ -55,6 +56,38 @@ import (
 // defaultUpdateRepo is where releases (and so updates) come from.
 const defaultUpdateRepo = "tattsun/collie"
 
+// Options are what a build of Collie sets for itself. The zero value is the
+// collie command in this repository.
+type Options struct {
+	// Update is where the build's updates come from. Unset fields mean this
+	// repository's releases ("off" as Repo turns update checks off), the
+	// release keys in internal/update/release.pub, the asset named by
+	// update.AssetName and api.github.com. --update-repo and
+	// COLLIE_UPDATE_REPO still choose the repository.
+	Update update.Source
+}
+
+// updateRepoDefault is the repository updates come from unless
+// --update-repo or COLLIE_UPDATE_REPO says otherwise.
+func (o Options) updateRepoDefault() string {
+	if o.Update.Repo != "" {
+		return o.Update.Repo
+	}
+	return defaultUpdateRepo
+}
+
+// updateSource is o.Update with its defaults filled in and repo, as chosen
+// on the command line ("off" or "" turns update checks off), as the
+// repository.
+func (o Options) updateSource(repo string) update.Source {
+	src := o.Update
+	src.Repo = updateRepo(repo)
+	if src.Keys == nil {
+		src.Keys = update.Keys()
+	}
+	return src
+}
+
 func envInt(k string, def int) int {
 	if n, err := strconv.Atoi(os.Getenv(k)); err == nil {
 		return n
@@ -69,7 +102,9 @@ func env(k, def string) string {
 	return def
 }
 
-func main() {
+// Main runs the collie command with os.Args. It returns only when the
+// server shuts down, and exits the process for subcommands and errors.
+func Main(o Options) {
 	// Run by the Home agent (inside its container): connects the agent's MCP
 	// stdio to Collie's tools socket.
 	if (len(os.Args) == 3 || len(os.Args) == 4) && os.Args[1] == "mcp-bridge" {
@@ -116,8 +151,11 @@ func main() {
 	}
 	home, _ := os.UserHomeDir()
 	if len(os.Args) > 1 && os.Args[1] == "update" {
-		os.Exit(update.Main(os.Args[2:], version.Version, updateRepo(env("COLLIE_UPDATE_REPO", defaultUpdateRepo)),
-			env("COLLIE_DATA", filepath.Join(home, ".collie"))))
+		os.Exit(update.Main(os.Args[2:], update.Config{
+			Source:  o.updateSource(env("COLLIE_UPDATE_REPO", o.updateRepoDefault())),
+			DataDir: env("COLLIE_DATA", filepath.Join(home, ".collie")),
+			Current: version.Version,
+		}))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "backup" {
 		os.Exit(backupCmd(os.Args[2:], env("COLLIE_DATA", filepath.Join(home, ".collie"))))
@@ -144,7 +182,7 @@ func main() {
 	loginURL := flag.Bool("login-url", false, "print sign-in links (containing the access token) and exit")
 	buildImage := flag.Bool("build-image", false, "build (or update) the agent container images (Collie's and the admins' custom ones) and exit")
 	prepareImage := flag.Bool("prepare-image", false, "build the agent container image if it is missing and exit (used by updates)")
-	repo := flag.String("update-repo", env("COLLIE_UPDATE_REPO", defaultUpdateRepo), "GitHub repository (owner/name) whose releases Collie updates to; \"off\" to disable")
+	repo := flag.String("update-repo", env("COLLIE_UPDATE_REPO", o.updateRepoDefault()), "GitHub repository (owner/name) whose releases Collie updates to; \"off\" to disable")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	publicURL := flag.String("public-url", os.Getenv("COLLIE_PUBLIC_URL"), "URL users open (passkeys are bound to it; default: the host of the first registration)")
 	previewAddr := flag.String("preview-addr", os.Getenv("COLLIE_PREVIEW_ADDR"), "listen address of the first preview port for the agents' servers (default: the port after --addr's, or :8443 with --domain; \"off\" turns previews off)")
@@ -273,7 +311,7 @@ func main() {
 		podman = *podmanBin
 	}
 	upd := update.New(update.Config{
-		Repo: updateRepo(*repo), DataDir: *dataDir, Current: version.Version, Keys: update.Keys(), Podman: podman,
+		Source: o.updateSource(*repo), DataDir: *dataDir, Current: version.Version, Podman: podman,
 		// What a restart would interrupt: agents at work (or asking something
 		// in the last day) and terminals in use in the last half hour.
 		Busy: func() int {

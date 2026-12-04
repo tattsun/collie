@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,12 +57,31 @@ const (
 	WhenQuiet = "quiet" // once nothing has been busy for Config.Quiet
 )
 
+// Source is where updates come from: the releases of a GitHub repository,
+// or of a server that answers the same API, signed with one of Keys.
+type Source struct {
+	Repo   string              // owner/name the releases come from ("" = no update checks)
+	API    string              // API base URL (default https://api.github.com)
+	Asset  string              // the release file with the binary (default AssetName())
+	Keys   []ed25519.PublicKey // keys a release's checksums may be signed with
+	Client *http.Client        // for the requests (default: a client with a 10-minute timeout)
+}
+
+func (s Source) asset() string {
+	if s.Asset != "" {
+		return s.Asset
+	}
+	return AssetName()
+}
+
+func (s Source) github() github {
+	return newGitHub(s.API, s.Repo, s.Client)
+}
+
 type Config struct {
-	Repo    string // GitHub owner/name the releases come from ("" = no update checks)
-	API     string // GitHub API base URL (default https://api.github.com)
+	Source
 	DataDir string
 	Current string // the running version
-	Keys    []ed25519.PublicKey
 	// Podman is the podman executable when isolated projects are possible:
 	// the new version's agent image is built before switching to it.
 	Podman string
@@ -335,7 +355,7 @@ func (u *Updater) Check(ctx context.Context) error {
 	if u.cfg.Repo == "" {
 		return errors.New("update checks are turned off")
 	}
-	rel, err := newGitHub(u.cfg.API, u.cfg.Repo).latest(ctx)
+	rel, err := u.cfg.github().latest(ctx)
 	u.mu.Lock()
 	u.checked = time.Now()
 	if err != nil {
@@ -523,8 +543,8 @@ func (u *Updater) run(ctx context.Context, rel release, when string) error {
 // download fetches the binary for this machine into update/staged/ and
 // checks it against the release's signed checksums.
 func (u *Updater) download(ctx context.Context, rel release) (path, sum string, err error) {
-	gh := newGitHub(u.cfg.API, u.cfg.Repo)
-	name := AssetName()
+	gh := u.cfg.github()
+	name := u.cfg.asset()
 	bin, ok := rel.assets[name]
 	if !ok {
 		return "", "", fmt.Errorf("release %s has no build for this machine (%s)", rel.Tag, name)

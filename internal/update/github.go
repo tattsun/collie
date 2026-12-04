@@ -33,12 +33,16 @@ type github struct {
 
 var repoRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
-// newGitHub reads releases anonymously: the repository is public.
-func newGitHub(api, repo string) github {
+// newGitHub reads releases anonymously: the repository is public. hc nil
+// is a client with a 10-minute timeout.
+func newGitHub(api, repo string, hc *http.Client) github {
 	if api == "" {
 		api = "https://api.github.com"
 	}
-	return github{api: api, repo: repo, hc: &http.Client{Timeout: 10 * time.Minute}}
+	if hc == nil {
+		hc = &http.Client{Timeout: 10 * time.Minute}
+	}
+	return github{api: api, repo: repo, hc: hc}
 }
 
 func (g github) request(ctx context.Context, url, accept string) (*http.Response, error) {

@@ -100,7 +100,7 @@ The server log gets a line for each new refusal with the identity, the sign-in r
 
 ## When the sign-in ends
 
-While a sign-in lasts, Collie renews it by itself. An hour before Collie expects it to end, you get a notification, so you can sign in again before agents stop. Collie goes by how long the account's previous sign-in lasted; for an IAM user's first `aws login`, 12 hours. The account list shows the expected end.
+While a sign-in lasts, Collie renews it by itself. AWS doesn't tell Collie when a sign-in will end, so Collie expects it to last as long as the account's previous sign-in did. The account list then shows about when it ends, and you get a notification an hour before, so you can sign in again before agents stop. A first sign-in has no expected end, so there's no notification before it ends. The same goes for a sign-in that is still going after its expected end.
 
 When the sign-in ends, Collie marks the account **Sign-in needed**, and you get a notification on the devices where you turned notifications on. Sessions that need Bedrock then stop with a message saying to sign in again, and scheduled runs that use the account are skipped (not counted as failures) until you do. Press **Sign in again** on the account under Account → **Agent accounts**. Your next message continues the conversation.
 

@@ -334,7 +334,7 @@ const ja: Record<string, string> = {
   'Signed in to AWS as {who}.': '{who} として AWS にサインイン済みです。',
   'Signed in to AWS.': 'AWS にサインイン済みです。',
   'Expected to end around {time}.': '{time} ごろに切れる見込みです。',
-  'until {time}': '{time} まで',
+  'until about {time}': '{time} ごろまで',
   'AWS then shows a code. Copy all of it and paste it here.': 'サインインすると AWS がコードを表示します。全体をコピーして、ここに貼り付けてください。',
   'Code from AWS': 'AWS のコード',
   'Finish sign-in': 'サインインを完了',

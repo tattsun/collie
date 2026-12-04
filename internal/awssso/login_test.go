@@ -66,8 +66,8 @@ func TestLoginSignsInAndAssumesTheRole(t *testing.T) {
 		st.Identity() != "arn:aws:iam::123456789012:user/alice" || st.SignedInAt.IsZero() {
 		t.Fatalf("after sign-in: %+v", st)
 	}
-	if got := st.EndsAt(); got.Sub(st.SignedInAt) != DefaultLoginLength {
-		t.Errorf("an IAM user's sign-in is expected to last 12 hours: %v", got.Sub(st.SignedInAt))
+	if got := st.EndsAt(); !got.IsZero() {
+		t.Errorf("AWS doesn't say how long a first sign-in lasts: expected to end %v", got)
 	}
 	cr, err := b.Credentials(context.Background(), "u1", "a1")
 	if err != nil {
@@ -453,7 +453,7 @@ func TestLoginSettingsChangedDuringSignIn(t *testing.T) {
 	}
 }
 
-func TestCheckWarnsBeforeTheEndAndLearnsItsLength(t *testing.T) {
+func TestCheckLearnsTheLengthThenWarnsBeforeTheEnd(t *testing.T) {
 	b, store, f := newLoginBroker(t)
 	loginSignIn(t, b, f)
 	st, _ := store.LoadSSO("u1", "a1")
@@ -463,26 +463,24 @@ func TestCheckWarnsBeforeTheEndAndLearnsItsLength(t *testing.T) {
 	b.OnEnding = func(uid, id string, at time.Time) { warned <- at }
 	b.OnEnded = func(uid, id string) { ended <- uid + "/" + id }
 	at := func(d time.Duration) { b.now = func() time.Time { return start.Add(d) } }
+	noWarning := func(why string) {
+		t.Helper()
+		select {
+		case got := <-warned:
+			t.Fatalf("%s: warned about %v", why, got)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 
-	at(10 * time.Hour)
-	b.CheckAll(context.Background())
-	select {
-	case <-warned:
-		t.Fatal("too early")
-	default:
+	// A first sign-in: its length isn't known, so no end and no warning.
+	for _, d := range []time.Duration{10 * time.Hour, 11*time.Hour + 5*time.Minute, 11*time.Hour + 50*time.Minute} {
+		at(d)
+		b.CheckAll(context.Background()) // renews
+		if st, _ := store.LoadSSO("u1", "a1"); st.Status() != StatusSignedIn || !st.EndsAt().IsZero() || !st.WarnedAt.IsZero() {
+			t.Fatalf("at %v: status %s, expected end %v, warned %v", d, st.Status(), st.EndsAt(), st.WarnedAt)
+		}
 	}
-	at(11*time.Hour + 5*time.Minute)
-	b.CheckAll(context.Background())
-	if got := <-warned; !got.Equal(start.Add(12 * time.Hour)) {
-		t.Fatalf("warned about %v", got)
-	}
-	at(11*time.Hour + 50*time.Minute)
-	b.CheckAll(context.Background()) // renews; no second warning
-	select {
-	case <-warned:
-		t.Fatal("warned twice")
-	case <-time.After(20 * time.Millisecond):
-	}
+	noWarning("a first sign-in")
 	// It ends: Collie finds out at its next check, not when an agent asks.
 	f.LoginEnded = true
 	at(12*time.Hour + 2*time.Minute)
@@ -494,26 +492,42 @@ func TestCheckWarnsBeforeTheEndAndLearnsItsLength(t *testing.T) {
 	if st.Status() != StatusEnded || st.LengthSec != int64((11*time.Hour+50*time.Minute)/time.Second) {
 		t.Fatalf("status %s, learned %ds", st.Status(), st.LengthSec)
 	}
-	// The next sign-in is expected to last as long.
+
+	// The next sign-in is expected to last as long, and its owner hears
+	// an hour before.
 	f.LoginEnded = false
 	b.now = nil
 	loginSignIn(t, b, f)
 	st, _ = store.LoadSSO("u1", "a1")
-	if st.EndsAt().Sub(st.SignedInAt) != 11*time.Hour+50*time.Minute {
-		t.Fatalf("expected end %v", st.EndsAt().Sub(st.SignedInAt))
+	start = st.SignedInAt
+	if st.EndsAt().Sub(start) != 11*time.Hour+50*time.Minute {
+		t.Fatalf("expected end %v", st.EndsAt().Sub(start))
 	}
+	at(10*time.Hour + 45*time.Minute)
+	b.CheckAll(context.Background())
+	noWarning("too early")
+	at(10*time.Hour + 55*time.Minute)
+	b.CheckAll(context.Background())
+	if got := <-warned; !got.Equal(start.Add(11*time.Hour + 50*time.Minute)) {
+		t.Fatalf("warned about %v", got)
+	}
+	at(11*time.Hour + 30*time.Minute)
+	b.CheckAll(context.Background()) // renews; no second warning
+	noWarning("warned twice")
 }
 
 func TestCheckDropsAnExpectedEndThatPassed(t *testing.T) {
 	b, store, f := newLoginBroker(t)
 	loginSignIn(t, b, f)
 	st, _ := store.LoadSSO("u1", "a1")
+	st.LengthSec = int64(12 * time.Hour / time.Second) // learned from the last one
+	_ = store.SaveSSO("u1", "a1", st)
 	start := st.SignedInAt
 	b.now = func() time.Time { return start.Add(12*time.Hour + 15*time.Minute) }
 	b.CheckAll(context.Background()) // renews fine: it lasts longer
 	st, _ = store.LoadSSO("u1", "a1")
-	if st.Status() != StatusSignedIn || st.LengthSec != -1 || !st.EndsAt().IsZero() {
-		t.Fatalf("status %s, length %d", st.Status(), st.LengthSec)
+	if st.Status() != StatusSignedIn || st.LengthSec != -1 || !st.EndsAt().IsZero() || !st.WarnedAt.IsZero() {
+		t.Fatalf("status %s, length %d, warned %v", st.Status(), st.LengthSec, st.WarnedAt)
 	}
 }
 

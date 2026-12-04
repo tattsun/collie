@@ -161,8 +161,16 @@ func TestConsoleSignInAccount(t *testing.T) {
 	}
 	sv := v.Accounts[0].SSO
 	if sv == nil || sv.Method != "login" || sv.Status != awssso.StatusSignedIn || sv.Identity != "arn:aws:iam::123456789012:user/alice" || sv.RoleError != st.RoleError || sv.RoleSession != "alice" ||
-		sv.EndsAt != st.SignedInAt.Add(awssso.DefaultLoginLength).UnixMilli() {
+		sv.EndsAt != 0 {
 		t.Fatalf("view: %+v", sv)
+	}
+	// An expected end only from how long the last sign-in lasted.
+	st.LengthSec = int64(7 * 24 * time.Hour / time.Second)
+	if err := m.SaveSSO("u1", id, st); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := m.Accounts("u1"); v.Accounts[0].SSO.EndsAt != st.SignedInAt.Add(7*24*time.Hour).UnixMilli() {
+		t.Fatalf("view with a learned length: %+v", v.Accounts[0].SSO)
 	}
 	// Another role or external ID keeps the sign-in; another region doesn't.
 	login.ExternalID = "ext-1"

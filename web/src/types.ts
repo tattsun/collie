@@ -38,6 +38,8 @@ export interface Project {
   netAllow?: string[]
   /** agent image: '' = the server's default, 'standard' = Collie's, else a custom image's id */
   image?: string
+  /** what checks a session's committed work in a new container (its managers set it) */
+  checkCommand?: string
   git: boolean
   /** a project made from a repository: 'cloning' while it is cloned, 'error' once that failed (why: error) */
   status?: '' | 'cloning' | 'error'
@@ -193,6 +195,23 @@ export interface Session {
   /** how many comments others wrote since I last caught up with them, and when that was */
   commentsUnread?: number
   commentsSeen?: number
+  /** the latest runs of the project's check command on its committed work, newest first */
+  checks?: Check[]
+}
+
+/** A run of the project's check command on a session's committed work, in a new container. */
+export interface Check {
+  id: string
+  status: 'running' | 'passed' | 'failed' | 'error'
+  command: string
+  /** the commit it ran on, once checked out */
+  commit?: string
+  /** the command's exit code */
+  exit?: number
+  /** why it could not run ('stopped': its owner stopped it) */
+  error?: string
+  startedAt: number
+  endedAt?: number
 }
 
 /** A conversation among the people who can see a session, about it or one

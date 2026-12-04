@@ -274,5 +274,13 @@ const ja: Record<string, string> = {
   'This project has no secrets for your agents.': 'このプロジェクトには、あなたのエージェントに渡されるシークレットはありません。',
   'Only the project’s owner sees and changes their values. They never take the place of your own Claude account.':
     '値を見たり変えたりできるのはプロジェクトのオーナーだけです。あなた自身の Claude アカウントの代わりに使われることはありません。',
+  // ---- Clean check (ProjectCheck in Checks.tsx)
+  'Check command': 'チェックコマンド',
+  'A shell command that checks a session’s committed work, such as its tests. Run it from a session’s Changes tab. It runs in a new container: a fresh clone of the session’s branch, with the project’s image and limits, without the agents’ files, anyone’s accounts or the project’s secrets.':
+    'セッションのコミット済みの作業をチェックするシェルコマンドです（テストなど）。セッションの「変更」タブから実行します。新しいコンテナで、セッションのブランチを新しくクローンして動きます。プロジェクトのイメージと上限を使い、エージェントのファイル、誰のアカウントも、プロジェクトのシークレットも入りません。',
+  'This project’s containers reach only allowed hosts, so the check has no network.': 'このプロジェクトのコンテナは許可したホストにしか接続できないため、チェックはネットワークなしで動きます。',
+  'It can reach the internet, as the project’s containers do.': 'プロジェクトのコンテナと同じく、インターネットに接続できます。',
+  'None set. The project’s owner can set one.': '未設定です。プロジェクトのオーナーが設定できます。',
+  'Home has no checks': 'Home にはチェックはありません',
 }
 export default ja

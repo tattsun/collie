@@ -101,6 +101,7 @@ This assumes the configuration from the [setup guide](setup.md): a dedicated `co
 
 - Agents look up names only through the resolvers in use: the one containers are given (this server's upstream resolver, never Tailscale's MagicDNS) and this server's own. Containers get no search domain from the server. So they can't look up your tailnet's names or reach DNS servers on your network. On EC2, the VPC's resolver also answers for the private Route 53 zones of that VPC: run `setup-host.sh --dns 1.1.1.1` (or another public resolver) if agents shouldn't see those names. Where Tailscale writes `/etc/resolv.conf` itself (no systemd-resolved), Collie needs MagicDNS too, so agents can still query it directly.
 - Agent images are built on the same network as agents, behind the same firewall.
+- A [clean check](how-it-works.md#clean-check) runs in a new container of its own, removed when it ends. It gets the project's git folder read-only and clones the session's commit from it, with no capabilities, none of the project's secrets and none of anyone's accounts or tokens. Its network follows the project's setting, with no network at all on an allowlist. What it prints is masked like a session's timeline, as everyone who sees the session can read it.
 
 ## Firewall check
 

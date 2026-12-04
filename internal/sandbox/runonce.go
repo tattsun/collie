@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,8 +44,11 @@ type RunSpec struct {
 	// MaxOutput is how much of each of stdout and stderr is kept (default
 	// 1 MiB); the rest is read and dropped.
 	MaxOutput int
+	// Stdout, if set, gets what Cmd prints on stdout, instead of
+	// RunResult.Stdout.
+	Stdout io.Writer
 	// Name starts the container's name (default "collie-once-"); a random
-	// ID follows. Labels are added to collie.once=1.
+	// ID follows. Labels are added to collie.once (see RemoveLeftoverRuns).
 	Name   string
 	Labels map[string]string
 }
@@ -115,6 +120,9 @@ func (m *Manager) RunOnce(ctx context.Context, sp RunSpec) (RunResult, error) {
 	out, errb := &keepFirst{max: max}, &keepFirst{max: max}
 	cmd := exec.Command(m.cfg.Podman, append(append([]string(nil), m.global...), args...)...)
 	cmd.Stdout, cmd.Stderr = out, errb
+	if sp.Stdout != nil {
+		cmd.Stdout = sp.Stdout
+	}
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		return RunResult{}, err
@@ -164,8 +172,10 @@ func (m *Manager) runOnceArgs(sp RunSpec, name, exe string) ([]string, error) {
 	if image == "" {
 		image = m.tag
 	}
-	args := []string{"run", "--rm", "--name", name, "--label", "collie.once=1",
-		"--userns=keep-id", "--cap-drop", "all", "--security-opt", "no-new-privileges", "--no-hosts"}
+	args := []string{"run", "--rm", "--name", name, "--label", onceLabel + "=" + onceRun,
+		"--userns=keep-id", "--cap-drop", "all", "--security-opt", "no-new-privileges", "--no-hosts",
+		// Ended before Collie when memory runs out, like the agents' containers.
+		"--oom-score-adj", strconv.Itoa(OOMScoreAdj)}
 	keys := make([]string, 0, len(sp.Labels))
 	for k := range sp.Labels {
 		keys = append(keys, k)
@@ -218,6 +228,33 @@ func (m *Manager) runOnceArgs(sp RunSpec, name, exe string) ([]string, error) {
 	}
 	args = append(args, "--entrypoint", "", image)
 	return append(args, sp.Cmd...), nil
+}
+
+// onceLabel marks the containers RunOnce makes, with the run of Collie
+// that made them (onceRun) as its value.
+const onceLabel = "collie.once"
+
+var onceRun = model.NewID()
+
+// RemoveLeftoverRuns removes the containers of RunOnce calls that an
+// earlier run of Collie left behind (it stopped while they ran: nothing
+// waits for them any more).
+func (m *Manager) RemoveLeftoverRuns() {
+	if !m.available {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	out, err := m.podman(ctx, "ps", "-a", "--filter", "label="+onceLabel, "--format", `{{.Names}} {{index .Labels "`+onceLabel+`"}}`)
+	if err != nil {
+		return
+	}
+	for _, l := range strings.Split(out, "\n") {
+		name, run, _ := strings.Cut(strings.TrimSpace(l), " ")
+		if name != "" && run != onceRun {
+			_, _ = m.podman(ctx, "rm", "-f", "-t", "0", name)
+		}
+	}
 }
 
 // keepFirst keeps the first max bytes written to it and drops the rest.

@@ -23,6 +23,7 @@ func onceFake(t *testing.T) (m *Manager, mode, log string) {
 echo "$*" >> ` + log + `
 case "$1" in
 rm) kill "$(cat ` + pid + `)" 2>/dev/null; exit 0 ;;
+ps) cat ` + filepath.Join(dir, "ps") + `; exit 0 ;;
 run) ;;
 *) exit 0 ;;
 esac
@@ -52,6 +53,12 @@ func TestRunOnce(t *testing.T) {
 	r, err := m.RunOnce(ctx, RunSpec{Cmd: []string{"go", "test", "./..."}})
 	if err != nil || r.Exit != 0 || r.Stdout != "out\n" || r.Stderr != "err\n" || r.Truncated {
 		t.Errorf("ok: %+v %v", r, err)
+	}
+
+	var w strings.Builder
+	r, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"go", "test", "./..."}, Stdout: &w})
+	if err != nil || w.String() != "out\n" || r.Stdout != "" || r.Stderr != "err\n" {
+		t.Errorf("stdout to a writer: %q %+v %v", w.String(), r, err)
 	}
 
 	set("fail")
@@ -96,6 +103,23 @@ func TestRunOnce(t *testing.T) {
 	}
 }
 
+func TestRemoveLeftoverRuns(t *testing.T) {
+	m, _, log := onceFake(t)
+	ps := filepath.Join(filepath.Dir(log), "ps")
+	_ = os.WriteFile(ps, []byte("collie-check-a oldrun\ncollie-once-b "+onceRun+"\ncollie-once-c \n"), 0o644)
+	m.RemoveLeftoverRuns()
+	b, _ := os.ReadFile(log)
+	var removed []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if f := strings.Fields(l); len(f) == 5 && f[0] == "rm" {
+			removed = append(removed, f[4])
+		}
+	}
+	if !slices.Equal(removed, []string{"collie-check-a", "collie-once-c"}) {
+		t.Errorf("removed %v, want the runs of earlier Collies only:\n%s", removed, b)
+	}
+}
+
 func TestRunOnceArgs(t *testing.T) {
 	withFirewallConfig(t, "")
 	m := newTestManager(t)
@@ -113,7 +137,7 @@ func TestRunOnceArgs(t *testing.T) {
 	}
 	got := strings.Join(args, " ")
 	for _, want := range []string{
-		"run --rm --name collie-once-x --label collie.once=1 --userns=keep-id --cap-drop all --security-opt no-new-privileges --no-hosts",
+		"run --rm --name collie-once-x --label collie.once=" + onceRun + " --userns=keep-id --cap-drop all --security-opt no-new-privileges --no-hosts --oom-score-adj 500",
 		"--label a=1 --label b=2",
 		"--network none",
 		"--memory 2g --memory-swap 2g --cpus 2 --pids-limit 512",

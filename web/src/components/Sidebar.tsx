@@ -20,6 +20,7 @@ import { AlertBanners } from './Alerts'
 import { PasskeyBanner } from './Auth'
 import { OpsBanner } from './Ops'
 import { HomeChip, HomeMark, sharedByMe, WhoMark } from './Marks'
+import { screens } from '../modules'
 
 export const listTab = signal<'sessions' | 'projects'>((localStorage.getItem('collie.tab') as any) || 'sessions')
 /** Which project's sessions the list shows: '' all, a project's id (Home's too), or NOT_HOME.
@@ -332,6 +333,26 @@ function SchedulesRow() {
   )
 }
 
+// Screens another build adds (modules.ts), one line each like Schedules.
+function ModuleRows() {
+  const r = route.value
+  return (
+    <>
+      {screens.value.map((s) => {
+        const Icon = s.icon
+        const note = s.note?.()
+        return (
+          <a key={s.path} href={`#/${s.path}`} class={cls('prow sched-row', r.name === 'module' && r.id === s.path && 'active')}>
+            {Icon && <Icon size={15} />}
+            <span class="srow-title">{s.label()}</span>
+            {note && <span class="srow-time">{note}</span>}
+          </a>
+        )
+      })}
+    </>
+  )
+}
+
 export function Sidebar() {
   const tab = listTab.value
   const setTab = (t: 'sessions' | 'projects') => {
@@ -372,6 +393,7 @@ export function Sidebar() {
         <Checklist />
         <HomeRow />
         <SchedulesRow />
+        <ModuleRows />
         {tab === 'sessions' ? <SessionList /> : <ProjectList />}
       </div>
       <UsagePanel />

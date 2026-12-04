@@ -1,6 +1,7 @@
 import { t } from './i18n'
 import { api, ApiError } from './api'
-import { applyState, authed, connect, seedHistory, sessionPrefs, toast } from './store'
+import { applyState, authed, connect, reroute, seedHistory, sessionPrefs, toast } from './store'
+import { loadModules } from './modules'
 import { fetchAuthStatus, inviteCode } from './authflow'
 import { syncPush } from './notify'
 import { browserTZ } from './schedule'
@@ -29,6 +30,7 @@ export async function boot() {
     applyState(await api('GET', '/api/state'))
     seedHistory()
     authed.value = true
+    void loadModules().then(reroute)
     connect()
     syncPush()
     syncTimeZone()

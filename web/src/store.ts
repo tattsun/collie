@@ -3,6 +3,7 @@ import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
 import type { Agent, AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
+import { moduleMessage, moduleState, screens } from './modules'
 
 // ---------------------------------------------------------------- state
 
@@ -111,7 +112,8 @@ export const attention = computed(() =>
 // ---------------------------------------------------------------- routing
 
 export interface Route {
-  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules'
+  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'module'
+  /** A module's screen: its path (modules.ts), with the rest of the address in tab. */
   id?: string
   tab?: string
   query: URLSearchParams
@@ -130,7 +132,14 @@ function parseHash(hash = location.hash): Route {
   if (parts[0] === 'admin') return { name: 'admin', tab: parts[1] || 'users', query }
   if (parts[0] === 'schedules') return { name: 'schedules', id: parts[1], query }
   if (parts[0] === 'new') return { name: 'new', query }
+  if (parts[0] && screens.value.some((s) => s.path === parts[0])) return { name: 'module', id: parts[0], tab: parts.slice(1).join('/'), query }
   return { name: 'home', query }
+}
+
+/** Reads the address again: once the modules' screens are known, one of
+ *  theirs may be open. */
+export function reroute() {
+  route.value = parseHash()
 }
 
 export const route = signal<Route>(parseHash())
@@ -502,6 +511,7 @@ export function applyState(d: any) {
     security.value = d.security || { notices: [] }
     canCreateGroups.value = d.canCreateGroups !== false
   })
+  moduleState(d)
 }
 
 function upsertSession(s: Session) {
@@ -630,6 +640,8 @@ function onMessage(m: any) {
     case 'comment_note':
       maybeNotifyComment(m.sid, m.by, m.kind)
       break
+    default:
+      moduleMessage(m)
   }
 }
 

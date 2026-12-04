@@ -1,6 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  resolve: {
+    // Screens another build adds (src/modules.ts): none in this one.
+    alias: { '@collie/modules': fileURLToPath(new URL('./src/modules-none.ts', import.meta.url)) },
+  },
   oxc: {
     jsx: { runtime: 'automatic', importSource: 'preact' },
   },

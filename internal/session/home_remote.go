@@ -279,13 +279,24 @@ func (m *Manager) CallToolHere(uid, name string, args json.RawMessage) (text str
 	}
 	text, err = m.homeToolHere(tc, name, args)
 	if err == nil && name == "start_session" {
-		var out map[string]any
-		if json.Unmarshal([]byte(text), &out) == nil {
-			out["watched"], out["watchError"] = false, errWatchElsewhere.Error()
-			text = pretty(out)
-		}
+		text = notWatched(text)
 	}
 	return text, true, err
+}
+
+// notWatched adds to start_session's answer that Home doesn't watch the
+// session (its fields kept in their order).
+func notWatched(text string) string {
+	b := bytes.TrimSpace([]byte(text))
+	if len(b) < 2 || b[len(b)-1] != '}' {
+		return text
+	}
+	why, _ := json.Marshal(errWatchElsewhere.Error())
+	var out bytes.Buffer
+	if json.Indent(&out, append(append(b[:len(b)-1:len(b)-1], `,"watched":false,"watchError":`...), append(why, '}')...), "", "  ") != nil {
+		return text
+	}
+	return out.String()
 }
 
 // projectSessionHere: sid is one of this server's sessions in a project

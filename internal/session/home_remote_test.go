@@ -114,6 +114,16 @@ func TestHomeToolsElsewhere(t *testing.T) {
 	}
 }
 
+func TestNotWatched(t *testing.T) {
+	got := notWatched("{\n  \"id\": \"s1\",\n  \"title\": \"x\"\n}")
+	if !strings.HasPrefix(got, "{\n  \"id\": \"s1\",\n  \"title\": \"x\",\n  \"watched\": false,\n  \"watchError\": \"that session runs on another server") {
+		t.Errorf("%s", got)
+	}
+	if notWatched("odd") != "odd" {
+		t.Error("not JSON")
+	}
+}
+
 func TestWithServer(t *testing.T) {
 	for in, want := range map[string]string{
 		`{"id":"x"}`: `{"server":"far","id":"x"}`,

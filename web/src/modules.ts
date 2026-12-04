@@ -19,6 +19,13 @@ export interface Screen {
   view: ComponentType<{ rest: string[]; query: URLSearchParams }>
 }
 
+/** A tab of its own in Admin, at #/admin/<id> (before Activity). */
+export interface AdminTab {
+  id: string
+  label: () => string
+  view: ComponentType
+}
+
 /** A card on one of Collie's own screens. */
 export interface Section {
   /** Where it goes: 'admin-updates' is Admin → Updates, above the version. */
@@ -31,6 +38,7 @@ export interface Section {
 /** What a module's register gets. */
 export interface ModuleAPI {
   addScreen(s: Screen): void
+  addAdminTab(t: AdminTab): void
   addSection(s: Section): void
   /** WebSocket messages of type t (types Collie handles itself never come here). */
   onMessage(t: string, f: (m: any) => void): void
@@ -40,6 +48,7 @@ export interface ModuleAPI {
 }
 
 export const screens = signal<Screen[]>([])
+export const adminTabs = signal<AdminTab[]>([])
 export const sections = signal<Section[]>([])
 
 const messageHandlers = new Map<string, (m: any) => void>()
@@ -49,6 +58,9 @@ let lastState: any = null
 const moduleAPI: ModuleAPI = {
   addScreen(s) {
     screens.value = [...screens.value.filter((x) => x.path !== s.path), s]
+  },
+  addAdminTab(a) {
+    adminTabs.value = [...adminTabs.value.filter((x) => x.id !== a.id), a]
   },
   addSection(s) {
     sections.value = [...sections.value.filter((x) => x.where !== s.where || x.id !== s.id), s]

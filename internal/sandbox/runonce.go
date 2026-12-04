@@ -35,6 +35,8 @@ type RunSpec struct {
 	User string
 	// CollieBin puts Collie's own binary in the container, at CollieBinPath.
 	CollieBin bool
+	// Devices are CDI devices to pass in (a project's GPU).
+	Devices []string
 	// Limits ("" or 0: none of its own).
 	Memory string
 	CPUs   string
@@ -154,7 +156,9 @@ func (m *Manager) RunOnce(ctx context.Context, sp RunSpec) (RunResult, error) {
 	case waitErr == nil:
 	case errors.As(waitErr, &ee):
 		res.Exit = ee.ExitCode()
-		if res.Exit == 125 { // podman's own failure, not Cmd's
+		// Podman's own failure, not Cmd's: 125, or 126/127 with its
+		// "Error: " (a device it couldn't set up, a runtime failure).
+		if res.Exit == 125 || (res.Exit == 126 || res.Exit == 127) && strings.HasPrefix(res.Stderr, "Error: ") {
 			msg := strings.TrimSpace(res.Stderr)
 			if msg == "" {
 				msg = waitErr.Error()
@@ -206,6 +210,12 @@ func (m *Manager) runOnceArgs(sp RunSpec, name, exe string) ([]string, error) {
 	}
 	if sp.Pids > 0 {
 		args = append(args, "--pids-limit", fmt.Sprint(sp.Pids))
+	}
+	for _, d := range sp.Devices {
+		if !ValidDeviceName(d) {
+			return nil, fmt.Errorf("bad device %q", d)
+		}
+		args = append(args, "--device", d)
 	}
 	for _, mt := range sp.Mounts {
 		if mt.Src == "" || mt.Dst == "" || strings.Contains(mt.Src+mt.Dst, ":") {

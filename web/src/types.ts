@@ -33,6 +33,8 @@ export interface Project {
   pids?: number
   /** the containers may run Podman inside (admins decide) */
   nested?: boolean
+  /** a GPU of the server's the containers get, by its CDI name (admins decide) */
+  gpu?: string
   /** what the containers can connect to: '' the internet, 'allowlist' only netAllow's hosts */
   network?: '' | 'allowlist'
   netAllow?: string[]
@@ -98,6 +100,8 @@ export interface SandboxStatus {
   netAgents?: string[]
   /** a starting list for a new allowlist */
   netSuggested?: string[]
+  /** GPUs (CDI devices) projects can get */
+  gpus?: string[]
 }
 
 /** A destination a project's containers asked for recently. */

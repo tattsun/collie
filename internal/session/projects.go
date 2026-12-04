@@ -389,6 +389,7 @@ type PatchProjectReq struct {
 	CPUs    *string `json:"cpus"`
 	Pids    *int    `json:"pids"`
 	Nested  *bool   `json:"nested"` // allow Podman inside the containers
+	GPU     *string `json:"gpu"`    // a CDI device of the server's for the containers ("" none)
 	// What the containers can connect to (the project's managers decide):
 	// "" the internet, "allowlist" only NetAllow's hosts.
 	Network  *string   `json:"network"`
@@ -411,7 +412,7 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	if err != nil {
 		return p, err
 	}
-	if p.Home && (req.Name != nil || req.Runtime != nil || req.Nested != nil || req.Network != nil || req.NetAllow != nil || req.Image != nil) {
+	if p.Home && (req.Name != nil || req.Runtime != nil || req.Nested != nil || req.GPU != nil || req.Network != nil || req.NetAllow != nil || req.Image != nil) {
 		return p, errHomeFixed
 	}
 	if p.Home && req.CheckCommand != nil {
@@ -420,7 +421,7 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	if !m.ProjectManageable(a.ID, p) {
 		return p, ErrForbidden
 	}
-	envReq := req.Runtime != nil || req.Memory != nil || req.CPUs != nil || req.Pids != nil || req.Nested != nil
+	envReq := req.Runtime != nil || req.Memory != nil || req.CPUs != nil || req.Pids != nil || req.Nested != nil || req.GPU != nil
 	if envReq && !a.Admin {
 		return p, errors.New("only admins can change where agents run and their limits")
 	}
@@ -435,6 +436,18 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	}
 	if nested && runtime != "container" {
 		return p, errors.New("containers inside are only for isolated projects")
+	}
+	gpu := p.GPU
+	if req.GPU != nil {
+		gpu = strings.TrimSpace(*req.GPU)
+		if gpu != "" && gpu != p.GPU && !sandbox.HasGPU(gpu) {
+			return p, fmt.Errorf("no GPU %q on this server", gpu)
+		}
+	} else if runtime != "container" {
+		gpu = "" // moving to the host drops it
+	}
+	if gpu != "" && runtime != "container" {
+		return p, errors.New("GPUs are for isolated projects")
 	}
 	network, netAllow := p.Network, p.NetAllow
 	if req.Network != nil {
@@ -494,7 +507,7 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	apply := (req.Memory != nil && strings.TrimSpace(*req.Memory) != p.Memory) ||
 		(req.CPUs != nil && strings.TrimSpace(*req.CPUs) != p.CPUs) ||
 		(req.Pids != nil && *req.Pids != p.Pids) ||
-		nested != p.Nested || image != p.Image
+		nested != p.Nested || gpu != p.GPU || image != p.Image
 	if restart {
 		why := whyNetwork
 		if moved {
@@ -526,6 +539,7 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 			x.Pids = *req.Pids
 		}
 		x.Nested = nested
+		x.GPU = gpu
 		// The list applies at once: the proxy looks it up for every
 		// connection, and ends open ones it no longer allows (below).
 		x.Network, x.NetAllow = network, netAllow
@@ -565,7 +579,7 @@ func (m *Manager) recordProjectPatch(a Actor, was, p model.Project, req PatchPro
 	}{
 		{"name", req.Name != nil && was.Name != p.Name}, {"memory", was.Memory != p.Memory}, {"cpus", was.CPUs != p.CPUs},
 		{"pids", was.Pids != p.Pids}, {"nested", was.Nested != p.Nested}, {"image", was.Image != p.Image},
-		{"checkCommand", was.CheckCommand != p.CheckCommand},
+		{"checkCommand", was.CheckCommand != p.CheckCommand}, {"gpu", was.GPU != p.GPU},
 	} {
 		if c.diff {
 			changed = append(changed, c.name)
@@ -578,6 +592,9 @@ func (m *Manager) recordProjectPatch(a Actor, was, p model.Project, req PatchPro
 		}
 		if was.Nested != p.Nested {
 			d["nested"] = p.Nested
+		}
+		if was.GPU != p.GPU {
+			d["gpu"] = p.GPU
 		}
 		if was.CheckCommand != p.CheckCommand {
 			d["checkCommand"] = p.CheckCommand

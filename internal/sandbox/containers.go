@@ -235,6 +235,9 @@ func (m *Manager) Ensure(sp Spec, recreate bool) error {
 			return err
 		}
 	}
+	if p.GPU != "" && !HasGPU(p.GPU) {
+		return errGPUGone(p.GPU)
+	}
 	full := append([]string{"run", "-d", "--label", "collie.config=" + want}, args...)
 	runCtx, cancelRun := context.WithTimeout(context.Background(), containerCreateTimeout)
 	defer cancelRun()
@@ -454,6 +457,9 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 	}
 	if pids > 0 {
 		args = append(args, "--pids-limit", strconv.Itoa(pids))
+	}
+	if p.GPU != "" {
+		args = append(args, "--device", p.GPU)
 	}
 	// When the server (or the cap on Collie's user, see setup-host.sh) runs
 	// out of memory, the kernel ends a container's processes before Collie

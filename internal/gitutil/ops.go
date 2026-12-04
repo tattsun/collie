@@ -37,8 +37,12 @@ type Ops interface {
 	// RetireOpts (it keeps uncommitted work if asked to, and deletes a
 	// branch the default branch has).
 	RetireWorktree(repo, path string, o RetireOpts) (Retired, error)
-	// PruneWorktrees makes git forget worktrees whose folder is gone.
-	PruneWorktrees(repo string) error
+	// PruneWorktrees makes git forget worktrees whose folder is gone: of
+	// those Collie locked, only the ones in gone.
+	PruneWorktrees(repo string, gone ...string) error
+	// LockWorktrees puts Collie's lock (CollieLock) on worktrees made
+	// before Collie locked them.
+	LockWorktrees(repo string, paths []string) error
 	Diff(dir string, o DiffOpts) (*Changes, error)
 	// WorktreeStates says, for each of some session worktrees, whether
 	// the default branch has all its commits and whether anything is
@@ -243,8 +247,11 @@ func (Local) RemoveWorktree(repo, path string) error { return RemoveWorktree(rep
 func (Local) RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
 	return RetireWorktree(repo, path, o)
 }
-func (Local) PruneWorktrees(repo string) error              { return PruneWorktrees(repo) }
-func (Local) Diff(dir string, o DiffOpts) (*Changes, error) { return Diff(dir, o) }
+func (Local) PruneWorktrees(repo string, gone ...string) error {
+	return PruneWorktrees(repo, gone...)
+}
+func (Local) LockWorktrees(repo string, paths []string) error { return LockWorktrees(repo, paths) }
+func (Local) Diff(dir string, o DiffOpts) (*Changes, error)   { return Diff(dir, o) }
 func (l Local) WorktreeStates(repo string, o StatesOpts) (States, error) {
 	return WorktreeStates(repo, l.Env, o)
 }

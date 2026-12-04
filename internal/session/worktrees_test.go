@@ -443,6 +443,7 @@ func TestAgentDoesntStartWithoutItsFolder(t *testing.T) {
 	// An older Collie's worktree, outside Collie's folder.
 	old := s["old"]
 	elsewhere := filepath.Join(t.TempDir(), "old")
+	gitIn(t, p.Path, "worktree", "unlock", old.Cwd) // older Collies didn't lock
 	gitIn(t, p.Path, "worktree", "move", old.Cwd, elsewhere)
 	if err := os.RemoveAll(elsewhere); err != nil {
 		t.Fatal(err)
@@ -496,6 +497,7 @@ func TestRemoveWorktreeKeepsWhatOnlyItHas(t *testing.T) {
 	gitIn(t, s["detached"].Cwd, "add", ".")
 	gitIn(t, s["detached"].Cwd, "commit", "-q", "-m", "off the branch")
 	gitIn(t, s["rebase"].Cwd, "-c", "sequence.editor=sed -i '1i break'", "rebase", "-q", "-i", "main")
+	gitIn(t, p.Path, "worktree", "unlock", s["locked"].Cwd) // Collie's own lock
 	gitIn(t, p.Path, "worktree", "lock", "--reason", "on a USB disk", s["locked"].Cwd)
 	archiveAll(t, m, s, "detached", "rebase", "locked", "plain")
 	want := map[string]string{"detached": gitutil.BlockDetached, "rebase": gitutil.BlockRebase, "locked": gitutil.BlockLocked}

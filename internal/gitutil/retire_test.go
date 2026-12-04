@@ -90,25 +90,49 @@ func TestRetireWorktree(t *testing.T) {
 	}
 }
 
+// Collie's worktrees carry its lock, so a prune where their folders
+// aren't (another member's container) keeps them; Collie prunes those whose
+// folders it deleted by naming them.
 func TestPruneWorktrees(t *testing.T) {
 	repo, wt := retireRepo(t)
 	if err := os.RemoveAll(wt["clean"]); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(gitOut(t, repo, "worktree", "list", "--porcelain"), "prunable") {
-		t.Fatal("git doesn't see the missing worktree, so this test proves nothing")
+	list := func() string { return gitOut(t, repo, "worktree", "list", "--porcelain") }
+	if !strings.Contains(list(), "locked "+CollieLock) {
+		t.Fatalf("Collie's worktrees aren't locked:\n%s", list())
 	}
-	if err := PruneWorktrees(repo); err != nil {
+	git(t, repo, "worktree", "prune")
+	if !strings.Contains(list(), wt["clean"]) {
+		t.Fatal("git pruned a locked worktree")
+	}
+	if err := PruneWorktrees(repo, wt["committed"]); err != nil { // still there: stays locked
 		t.Fatal(err)
 	}
-	if strings.Contains(gitOut(t, repo, "worktree", "list", "--porcelain"), "prunable") {
-		t.Fatal("still prunable")
+	if !strings.Contains(list(), wt["clean"]) || strings.Count(list(), "locked "+CollieLock) != strings.Count(list(), "worktree ")-1 {
+		t.Fatalf("pruned or unlocked what it wasn't told to:\n%s", list())
+	}
+	if err := PruneWorktrees(repo, wt["clean"]); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(list(), wt["clean"]) {
+		t.Fatal("still known")
+	}
+	// Someone else's lock stays.
+	_ = os.RemoveAll(wt["merged"])
+	git(t, repo, "worktree", "unlock", wt["merged"])
+	git(t, repo, "worktree", "lock", "--reason", "on a USB disk", wt["merged"])
+	if err := PruneWorktrees(repo, wt["merged"]); err != nil || !strings.Contains(list(), wt["merged"]) {
+		t.Fatalf("pruned a worktree someone locked: %v", err)
 	}
 	// Through the helper too.
 	_ = os.RemoveAll(wt["committed"])
 	h := inProcess(t)
-	if err := h.PruneWorktrees(repo); err != nil {
+	if err := h.PruneWorktrees(repo, wt["committed"]); err != nil {
 		t.Fatal(err)
+	}
+	if strings.Contains(list(), wt["committed"]) {
+		t.Fatal("the helper didn't prune it")
 	}
 	res, err := h.RetireWorktree(repo, wt["dirty"], RetireOpts{KeepWork: true, Branch: "collie/dirty"})
 	if err != nil || !res.Dirty {

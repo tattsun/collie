@@ -333,7 +333,14 @@ func (m *Manager) deleteProject(id string) {
 	}
 	if m.sb != nil {
 		m.sb.Remove(id)
-		_ = os.Remove(m.sb.WorktreeRoot(id)) // only if empty
+		// Only what is empty: the members' folders of worktrees, then
+		// the project's.
+		members := filepath.Join(m.sb.WorktreeRoot(id), sandbox.MembersDir)
+		for _, u := range subdirs(members) {
+			_ = os.Remove(filepath.Join(members, u))
+		}
+		_ = os.Remove(members)
+		_ = os.Remove(m.sb.WorktreeRoot(id))
 	}
 	m.closeToolSockets(id)
 	m.deleteSchedulesWhere(func(sc model.Schedule) bool { return sc.ProjectID == id })

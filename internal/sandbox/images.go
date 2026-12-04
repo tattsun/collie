@@ -566,6 +566,10 @@ func (m *Manager) checkImage(ctx context.Context, tag string) error {
 
 func userSpec() string { return strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()) }
 
+// ServerUser is the server's user as uid:gid, to run a container's command
+// as (RunSpec.User).
+func ServerUser() string { return userSpec() }
+
 // buildImagesSync builds the custom images in the foreground (CLI): all
 // of them, or only what is missing. Failures are reported, not fatal:
 // projects keep running the last good build. With a budget, what doesn't

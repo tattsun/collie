@@ -171,12 +171,15 @@ func (m *Manager) expireArchived(now time.Time) {
 // repository only by git in its containers, so it is pruned the next time
 // one of them starts.
 
-func (m *Manager) markPrune(projectID string) {
+// markPrune notes that the project's worktrees need a prune. gone are
+// worktrees whose folders Collie deleted without git: git forgets them
+// despite Collie's lock (gitutil.CollieLock).
+func (m *Manager) markPrune(projectID string, gone ...string) {
 	m.pruneMu.Lock()
 	if m.needPrune == nil {
-		m.needPrune = map[string]bool{}
+		m.needPrune = map[string][]string{}
 	}
-	m.needPrune[projectID] = true
+	m.needPrune[projectID] = append(m.needPrune[projectID], gone...)
 	m.pruneMu.Unlock()
 }
 
@@ -184,13 +187,13 @@ func (m *Manager) markPrune(projectID string) {
 // container for it, in an isolated project, is running).
 func (m *Manager) pruneSoon(p model.Project, uid string) {
 	m.pruneMu.Lock()
-	need := m.needPrune[p.ID]
+	gone, need := m.needPrune[p.ID]
 	delete(m.needPrune, p.ID)
 	m.pruneMu.Unlock()
 	if !need || !p.Git {
 		return
 	}
-	if err := m.git(p, uid, false).PruneWorktrees(p.Path); err != nil {
+	if err := m.git(p, uid, false).PruneWorktrees(p.Path, gone...); err != nil {
 		log.Printf("project %s: git worktree prune: %v", p.ID, err)
 	}
 }

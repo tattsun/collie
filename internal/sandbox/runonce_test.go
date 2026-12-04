@@ -33,6 +33,7 @@ fail) echo half; exit 3 ;;
 podman) echo "Error: image not known" >&2; exit 125 ;;
 big) head -c 3000 /dev/zero | tr '\0' a; exit 0 ;;
 hang) echo started; echo $$ > ` + pid + `; exec sleep 30 ;;
+stdin) cat ;;
 esac
 `
 	p := filepath.Join(dir, "podman")

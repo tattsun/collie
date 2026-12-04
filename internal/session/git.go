@@ -158,14 +158,18 @@ func (m *Manager) removeWorktree(p model.Project, s model.Session) {
 	if !p.Isolated() || m.sb == nil {
 		return
 	}
-	m.markPrune(p.ID)
+	m.markPrune(p.ID, s.Cwd)
 	root := m.sb.WorktreeRoot(p.ID)
 	if rel, rerr := filepath.Rel(root, s.Cwd); rerr != nil || rel == "." || strings.Contains(rel, string(filepath.Separator)) || strings.HasPrefix(rel, "..") {
 		return
 	}
-	// RemoveAll doesn't follow symlinks, and root itself (the mount's
-	// source) is out of the agents' reach.
-	if err := os.RemoveAll(s.Cwd); err != nil {
-		log.Printf("remove worktree %s: %v", s.Cwd, err)
+	// RemoveAll doesn't follow symlinks, and neither root nor the owner's
+	// folder of worktrees in it (the mounts' sources) is in the agents'
+	// reach. The path itself is a link to the folder (or, from before,
+	// the folder).
+	for _, dir := range []string{m.sb.RealWorktree(p.ID, s.Owner, s.Cwd), s.Cwd} {
+		if err := os.RemoveAll(dir); err != nil {
+			log.Printf("remove worktree %s: %v", dir, err)
+		}
 	}
 }

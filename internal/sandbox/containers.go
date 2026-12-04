@@ -109,9 +109,12 @@ func (m *Manager) inspect(ctx context.Context, name string) containerState {
 
 // Spec describes the container to run for a user in a project.
 type Spec struct {
-	Project     model.Project
-	UserID      string
-	SessionDirs []string // working dirs of the project's sessions (legacy worktrees get mounted)
+	Project model.Project
+	UserID  string
+	// SessionDirs are the working folders of the user's own sessions in
+	// the project: worktrees from before move into the user's folder
+	// (worktrees.go), and those Collie didn't make are mounted.
+	SessionDirs []string
 	// MigrateHostState copies the server user's Claude Code state for this
 	// project into the home on first use; only for the user who owns that
 	// state (the server's owner), never for anyone else.
@@ -235,6 +238,7 @@ func (m *Manager) Ensure(sp Spec, recreate bool) error {
 			return err
 		}
 	}
+	m.adoptWorktrees(sp)
 	full := append([]string{"run", "-d", "--label", "collie.config=" + want}, args...)
 	runCtx, cancelRun := context.WithTimeout(context.Background(), containerCreateTimeout)
 	defer cancelRun()
@@ -413,7 +417,8 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 		// The Codex login only: CODEX_HOME is ~/.codex, per project (codex.go).
 		"-v", m.CodexAuthDir(uid)+":"+codexAuthMount,
 		"-v", p.Path+":"+p.Path,
-		"-v", m.WorktreeRoot(p.ID)+":"+m.WorktreeRoot(p.ID),
+		// The user's own worktrees, at the paths they have (worktrees.go).
+		"-v", m.MemberWorktrees(p.ID, uid)+":"+m.WorktreeRoot(p.ID),
 		"-v", eff+":"+ProfileDir+":ro",
 		// The token of the GitHub connection the user chose for the
 		// project, and only that one (github.go).
@@ -647,7 +652,7 @@ func (m *Manager) prepare(sp Spec) error {
 	p, uid := sp.Project, sp.UserID
 	home := m.HomeDir(p.ID, uid)
 	codexAuth := m.CodexAuthDir(uid)
-	for _, d := range []string{home, codexAuth, m.WorktreeRoot(p.ID)} {
+	for _, d := range []string{home, codexAuth, m.MemberWorktrees(p.ID, uid)} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
 		}

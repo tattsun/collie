@@ -48,9 +48,10 @@ func TestCrew(t *testing.T) {
 		t.Errorf("a got %d while at work", crew("a"))
 	}
 
-	// a rests long enough to leave the room; its member goes to a new session
+	// a rests long enough to leave the room, read; its member goes to a new
+	// session
 	end("a")
-	m.st.UpdateSession("a", func(s *model.Session) { s.UpdatedAt = old; s.SeenBy = map[string]int64{"alice": now + 1} })
+	m.st.UpdateSession("a", func(s *model.Session) { s.UpdatedAt = old; s.SeenBy = map[string]int64{"alice": s.UnreadAt} })
 	put("d", "alice", now)
 	start("d")
 	if crew("d") != 1 {

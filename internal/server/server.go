@@ -81,6 +81,12 @@ type Options struct {
 	Disk *ops.DiskWatch
 	// Audit records who did what (nil: nothing is recorded).
 	Audit *audit.Log
+	// Routes are handlers another build of Collie adds (see Route).
+	Routes []Route
+	// State adds fields to each user's state (/api/state and the
+	// WebSocket's state messages). Collie's own fields win, and nil values
+	// are left out.
+	State func(u auth.User) map[string]any
 }
 
 type Server struct {
@@ -783,7 +789,7 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 	// Every user has a Home (without podman only admins, as it then runs on the host).
 	_, _ = s.m.EnsureHome(a)
 	root, _ := s.m.OwnerRoot(a, "")
-	return map[string]any{
+	st := map[string]any{
 		"t":         "state",
 		"me":        userInfo{ID: u.ID, Name: u.Name, DisplayName: u.DisplayName, Admin: u.Admin},
 		"projects":  s.m.VisibleProjects(u.ID),
@@ -813,6 +819,8 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		// What the user may do that the server's settings decide.
 		"canCreateGroups": s.canCreateGroups(u),
 	}
+	s.addedState(u, st)
+	return st
 }
 
 // updateStatus is shown to admins only.
@@ -1012,6 +1020,7 @@ func (s *Server) routes() {
 	s.previewRoutes()
 	s.opsRoutes()
 	s.auditRoutes()
+	s.addedRoutes()
 	mx.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { httpError(w, 404, "not found") })
 	mx.HandleFunc("/", s.static)
 }

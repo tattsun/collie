@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/session"
+	"github.com/tattsun/collie/internal/store"
+	"github.com/tattsun/collie/internal/term"
 )
 
 // Routes and state another build adds get Collie's own sign-in rules.
@@ -143,5 +146,23 @@ func TestInterceptAndServeAs(t *testing.T) {
 	}
 	if s.signInCheck(r.WithContext(context.WithValue(r.Context(), userKey, auth.User{ID: "u-remote"})))() {
 		t.Fatal("a connection without sign-in passed the check")
+	}
+}
+
+// A build's own UserActive stays; without one, the server's applies.
+func TestUserActiveKept(t *testing.T) {
+	s := newTestServer(t, Options{})
+	if !s.m.UserActive(s.owner) || s.m.UserActive("nobody") {
+		t.Fatal("default UserActive")
+	}
+	data := t.TempDir()
+	st, _ := store.Open(data)
+	users, _ := auth.Open(data)
+	mgr := session.NewManager(session.Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex", ProjectRoot: t.TempDir()}, st, session.NewHub(), nil)
+	t.Cleanup(mgr.Close)
+	mgr.UserActive = func(uid string) bool { return uid == "from-elsewhere" }
+	New(mgr, term.NewManager(), users, Options{Token: "x"})
+	if !mgr.UserActive("from-elsewhere") {
+		t.Fatal("the build's UserActive was replaced")
 	}
 }

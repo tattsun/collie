@@ -61,8 +61,10 @@ type Manager struct {
 	TermOpenIn func(sessionID string) bool
 	// CloseTerms closes a user's terminals in a project (set by the server).
 	CloseTerms func(projectID, userID string)
-	// UserActive reports whether a user may still use Collie (set by the
-	// server); schedules of those who may not are skipped.
+	// UserActive reports whether a user may still use Collie; schedules of
+	// those who may not are skipped and their sessions can't be driven.
+	// The server sets it to "exists and isn't disabled", unless a build of
+	// Collie set it first (one that also knows users from elsewhere).
 	UserActive func(userID string) bool
 	ctrMu      sync.Mutex
 	ctrActive  map[string]time.Time // "project/user" containers started by this process

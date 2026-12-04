@@ -31,6 +31,8 @@ case "$(cat ` + mode + `)" in
 ok) echo out; echo err >&2; exit 0 ;;
 fail) echo half; exit 3 ;;
 podman) echo "Error: image not known" >&2; exit 125 ;;
+cdi) echo "Error: setting up CDI devices: unresolvable CDI devices x.com/gpu=all" >&2; exit 126 ;;
+notfound) echo "sh: 1: nosuch: not found" >&2; exit 127 ;;
 big) head -c 3000 /dev/zero | tr '\0' a; exit 0 ;;
 hang) echo started; echo $$ > ` + pid + `; exec sleep 30 ;;
 stdin) cat ;;
@@ -71,6 +73,15 @@ func TestRunOnce(t *testing.T) {
 	set("podman")
 	if _, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"true"}}); err == nil || !strings.Contains(err.Error(), "image not known") {
 		t.Errorf("podman's own failure: %v", err)
+	}
+
+	set("cdi")
+	if _, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"true"}}); err == nil || !strings.Contains(err.Error(), "CDI devices") {
+		t.Errorf("a device podman couldn't set up: %v", err)
+	}
+	set("notfound")
+	if r, err = m.RunOnce(ctx, RunSpec{Cmd: []string{"nosuch"}}); err != nil || r.Exit != 127 {
+		t.Errorf("the command's own 127: %+v %v", r, err)
 	}
 
 	set("big")

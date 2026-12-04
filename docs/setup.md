@@ -453,6 +453,20 @@ This deletes Collie's data and every project on the server. [Back up](operations
 
 Podman, nftables and the other packages stay installed.
 
+## GPUs
+
+A project's containers can use a GPU of the server's. Collie passes it in through Podman's CDI support, so the server needs the GPU's driver and a CDI spec that describes the GPU. For NVIDIA:
+
+1. Install the NVIDIA driver (on Ubuntu, `sudo ubuntu-drivers install --gpgpu`, then reboot) and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). `nvidia-smi` should list the GPU.
+2. `nvidia-ctk cdi list` should show `nvidia.com/gpu=all`. Toolkit 1.18 and later writes the spec when it is installed and again when the driver changes (the `nvidia-cdi-refresh` service). With an older toolkit, run `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, and again after each driver update.
+3. In Project → Settings → **Where agents run**, an admin picks the GPU and saves (after a passkey check). The project's containers get it when they next restart. `nvidia-smi` in the project's **Terminal** shows it.
+
+- Collie reads the specs in `/etc/cdi` and `/var/run/cdi`, the folders Podman uses by default.
+- Every project with the GPU shares it. The project's memory limit doesn't count GPU memory.
+- The spec brings the driver's libraries and `nvidia-smi` into the container. CUDA libraries come from the project; PyTorch's wheels, for example, bring their own.
+- The project's [clean checks](how-it-works.md#clean-check) get the GPU too. Containers started inside the project's container don't.
+- If the spec no longer describes the GPU (a driver removed, say), the project's containers don't start until it does again or an admin turns the GPU off.
+
 ## Host-run projects (optional)
 
 Admins can set a project to run on the host instead of in a container (Project → Settings). Those agents use the `collie` user's CLIs, so install them as `collie`. A host-run project's Terminal in Collie is a shell of that user, so you can do it there:

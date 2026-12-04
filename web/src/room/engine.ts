@@ -1,15 +1,28 @@
-// The room: one robot per session, going about what its agent does (its
-// session's status and activity), and the user's Home as a collie. Drawn
-// on a canvas at the pictures' own size (CSS scales it up, pixelated),
-// with the speech bubbles and name tags in an HTML layer over it.
+// The room: one character per crew member in it (crew.ts), drawn as the
+// avatar its owner picked (avatars.ts), going about
+// what its session's agent does (status and activity), or, off duty, about
+// what it likes; and the user's Home as a collie. The office is where they
+// work, the lounge where they rest. Drawn on a canvas at the pictures' own
+// size (CSS scales it up, pixelated), with the speech bubbles and name tags
+// in an HTML layer over it.
 import { DOORS, FOOT, ROOMS, SIZE, route, type Dir, type Pt, type RoomId, type Spot } from './world'
-import { drawFrame, framesOf, type Art, type Frame, type Sheet } from './sprites'
+import { charSheet, drawFrame, drawTopper, framesOf, type Art, type Frame, type Sheet } from './sprites'
+import type { Crewmate, Like } from './crew'
+import type { Sfx } from './sound'
 
 export type AgentStatus = 'starting' | 'running' | 'waiting' | 'idle' | 'stopped' | 'error'
 
-/** A session, as the room sees it. */
+/** A crew member in the room, with the session it works on if it does. */
 export interface AgentIn {
-  id: string
+  /** the crew member's key (owner:n) */
+  key: string
+  /** its session; '' off duty */
+  sid: string
+  crew: Crewmate
+  /** the character its owner picked (avatars.ts), and what it says when
+   *  tapped (with the sound on) */
+  avatar: string
+  voice: Sfx
   agent: 'claude' | 'codex'
   /** the owner's name for a tag; '' for mine */
   owner: string
@@ -22,12 +35,37 @@ export interface AgentIn {
   tasks: number
   updatedAt: number
   commentAt?: number
+  /** no session of its own at the moment: it is at leisure */
+  offDuty: boolean
 }
 
 /** The user's Home agent, drawn as a collie. */
 export interface HomeIn {
   busy: boolean
   waiting: boolean
+}
+
+/** What the crew say, by occasion: one of each list is picked. */
+export interface Lines {
+  /** two at leisure, side by side: a line and its answer */
+  chats: [string, string][]
+  /** at what it likes best */
+  likes: Record<Like, string[]>
+  /** tapped: at leisure, at work, waiting for the user, done */
+  tapIdle: string[]
+  tapWork: string[]
+  tapWaiting: string[]
+  tapDone: string[]
+  /** setting off to work */
+  arrive: string[]
+  /** its turn done */
+  done: string[]
+  /** another's turn done, next to it */
+  cheer: string[]
+  /** its turn failed */
+  oops: string[]
+  /** woken up */
+  woken: string[]
 }
 
 /** Texts the room shows, from the page (translated there). */
@@ -40,19 +78,25 @@ export interface Words {
   starting: string
   background: (n: number) => string
   home: string
+  lines: Lines
 }
 
 export interface EngineOpts {
   words: Words
-  /** a robot (session id) or the collie ('home') was tapped; null: nothing */
-  onSelect: (id: string | null) => void
+  /** a crew member (its key) or the collie ('home') was tapped; null: nothing */
+  onSelect: (key: string | null) => void
   /** the world's size changed (pixels at scale 1) */
   onLayout: (w: number, h: number) => void
+  /** a sound to play (sound.ts): pan from -1 (left) to 1, and whether it
+   *  is one of my crew's */
+  onSound?: (name: Sfx, pan: number, mine: boolean) => void
   reduced: boolean
 }
 
 type Pose = 'type' | 'idle' | 'wave' | 'sad' | 'sit' | 'sleep' | 'drink' | 'read' | 'think' | 'talk' | 'look'
-type BubbleKind = 'small' | 'ask' | 'done' | 'err'
+/** the animations a pose is drawn with, the first a character has */
+const POSE_ANIMS: Partial<Record<Pose, string[]>> = { sad: ['sad', 'rot'], sit: ['sit', 'idle'], think: ['think', 'read', 'idle'] }
+type BubbleKind = 'small' | 'ask' | 'done' | 'err' | 'say'
 interface Bubble {
   kind: BubbleKind
   text: string
@@ -82,17 +126,28 @@ interface Agent extends Mover {
   face: Dir
   desk: number
   bubble: Bubble | null
+  /** what it says, until when */
+  say: Bubble | null
+  sayUntil: number
   alpha: number
   leaving: boolean
   gone: boolean
   cheerUntil: number
+  hopUntil: number
+  /** awake (tapped) until then, whatever the hour */
+  awakeUntil: number
   /** what it does at leisure, and until when */
   leisure: string
   leisureUntil: number
+  /** last work pop, and the next spark off its screen */
+  popAt: number
+  sparkAt: number
+  /** its next work sound */
+  noiseAt: number
   phase: number
 }
 interface Dog extends Mover {
-  mode: 'roam' | 'visit' | 'call'
+  mode: 'roam' | 'visit' | 'call' | 'come'
   target: string | null
   wait: number
   rest: boolean
@@ -108,17 +163,94 @@ interface Fx {
   loop: boolean
   owner?: string
 }
+/** a bit of light off a screen at work */
+interface Spark {
+  room: RoomId
+  x: number
+  y: number
+  vx: number
+  vy: number
+  life: number
+  color: string
+}
 
 const WALK = 34
 const HURRY = 54
-const LOUNGE_ON = 7 // agents in the room before the lounge opens
-const LOUNGE_OFF = 4
 /** A command or thinking that goes on this long (s) takes it from its desk
  *  to the rack or the whiteboard; shorter ones it does at the desk. */
 const LINGER = 4
-const SLEEPY = 10 * 60_000 // idle this long: asleep
+/** The sound of each activity at a desk, and about how often (seconds). */
+const NOISE: Record<string, [Sfx | '', number]> = {
+  edit: ['type', 1.4],
+  write: ['type', 1.4],
+  run: ['beep', 4],
+  tool: ['beep', 5],
+  agent: ['beep', 4],
+  read: ['page', 4],
+  web: ['page', 5],
+  think: ['', 3],
+}
+const SLEEPY = 10 * 60_000 // a session idle this long: its crew member asleep
+/** Seated, its feet sink this far into the seat; lying down, its middle is
+ *  this far above where its feet were. */
+const SINK = 5
+const LIE = 9
+
+/** The desks' screens in the office picture, [x, y] of a 13x9 screen, by desk. */
+const SCREENS: [number, number][] = [
+  [89, 48],
+  [128, 48],
+  [167, 48],
+  [89, 120],
+  [128, 120],
+  [167, 120],
+]
+/** The server rack's lights. */
+const LEDS: [number, number][] = [
+  [27, 44],
+  [44, 44],
+  [27, 49],
+  [44, 49],
+  [27, 54],
+  [44, 54],
+]
+/** What a screen shows, by activity: background, then its lines' colors. */
+const SCREEN: Record<string, [string, string[]]> = {
+  edit: ['#16233b', ['#7ee787', '#79c0ff', '#ffa657', '#d2a8ff']],
+  run: ['#0b140d', ['#5df27a', '#5df27a', '#b6f5c3']],
+  read: ['#e7ecf2', ['#8794a6', '#a9b4c4']],
+  web: ['#2a64c8', ['#ffffff', '#bfe0ff', '#ffd84a']],
+  think: ['#33264f', ['#c9a7ff', '#e2d2ff']],
+  write: ['#1f2b35', ['#e6edf3', '#b8c4cf']],
+  agent: ['#103a37', ['#5eead4', '#99f6e4']],
+  tool: ['#38260f', ['#ffb86b', '#ffd9a8']],
+  waiting: ['#5a3b00', ['#ffcc4d']],
+  error: ['#5a1620', ['#ff7b86']],
+}
 
 const rnd = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)]
+const ease = (k: number) => k * k * (3 - 2 * k)
+
+/** The light at an hour of the day (0-24): the color the room is
+ *  multiplied by, and how much screens and the arcade glow. */
+function lightAt(h: number): { tint: number[]; glow: number } {
+  const keys: [number, number[], number][] = [
+    [0, [92, 104, 170], 1],
+    [5, [92, 104, 170], 1],
+    [6.5, [236, 214, 240], 0.25],
+    [8, [255, 255, 255], 0],
+    [16, [255, 255, 255], 0],
+    [17.5, [255, 214, 168], 0.2],
+    [19, [150, 130, 190], 0.7],
+    [20.5, [92, 104, 170], 1],
+    [24, [92, 104, 170], 1],
+  ]
+  let i = 0
+  while (i < keys.length - 2 && h >= keys[i + 1][0]) i++
+  const [h0, c0, g0] = keys[i], [h1, c1, g1] = keys[i + 1]
+  const k = ease(Math.min(1, Math.max(0, (h - h0) / (h1 - h0))))
+  return { tint: c0.map((v, j) => v + (c1[j] - v) * k), glow: g0 + (g1 - g0) * k }
+}
 
 export class RoomEngine {
   private ctx: CanvasRenderingContext2D
@@ -129,17 +261,23 @@ export class RoomEngine {
   /** desk index → the agent whose desk it is */
   private desks = new Map<number, string>()
   private fx: Fx[] = []
+  private sparks: Spark[] = []
+  /** z's over those asleep */
+  private zs: Spark[] = []
   private els = new Map<string, HTMLElement>()
   /** this frame's bubbles, placed once all are known (placeBubbles) */
   private bubbles: { e: HTMLElement; x: number; y: number }[] = []
   private T = 0
-  private last = 0
   private raf = 0
+  private last = 0
   private first = true
-  lounge = false
+  private light = lightAt(12)
+  private lightT = -1
   horizontal = true
   private width = 0
   selected: string | null = null
+  /** the hour of the day, for tests and screenshots; null: the clock's */
+  hour: number | null = null
 
   constructor(
     private art: Art,
@@ -154,24 +292,32 @@ export class RoomEngine {
 
   // ------------------------------------------------------------ input
 
-  /** The sessions in the room now (and the Home), from the page. */
+  /** The crew in the room now (and the Home), from the page. */
   update(list: AgentIn[], home: HomeIn | null) {
     const seen = new Set<string>()
     for (const inp of list) {
-      seen.add(inp.id)
-      const a = this.agents.get(inp.id)
+      seen.add(inp.key)
+      const a = this.agents.get(inp.key)
       if (!a) this.arrive(inp)
       else this.change(a, inp)
     }
     for (const a of this.agents.values()) {
-      if (!seen.has(a.in.id) && !a.leaving) this.leave(a)
+      if (!seen.has(a.in.key) && !a.leaving) this.leave(a)
     }
     this.setHome(home)
-    const n = [...this.agents.values()].filter((a) => !a.leaving).length
-    if (!this.lounge && n >= LOUNGE_ON) this.setLounge(true)
-    else if (this.lounge && n <= LOUNGE_OFF) this.setLounge(false)
     for (const a of this.agents.values()) this.plan(a)
     this.first = false
+  }
+
+  /** Something to cheer about for a crew member (a new level, say): it
+   *  says so, with a sparkle. */
+  announce(key: string, text: string) {
+    const a = this.agents.get(key)
+    if (!a || a.leaving) return
+    a.cheerUntil = this.T + 2.4
+    this.talk(a, text, 4)
+    this.sound('level', a)
+    if (!this.opts.reduced) this.fx.push({ name: 'sparkle', room: a.room, x: a.x, y: a.y - FOOT, t0: this.T, loop: false })
   }
 
   /** The stage's width in CSS pixels: wide enough, the rooms go side by side. */
@@ -182,8 +328,8 @@ export class RoomEngine {
     this.layout()
   }
 
-  select(id: string | null) {
-    this.selected = id
+  select(key: string | null) {
+    this.selected = key
   }
 
   start() {
@@ -217,15 +363,15 @@ export class RoomEngine {
   // ------------------------------------------------------------ layout
 
   private offset(room: RoomId): Pt {
-    if (room === 'office' || !this.lounge) return { x: 0, y: 0 }
+    if (room === 'office') return { x: 0, y: 0 }
     return this.horizontal ? { x: SIZE, y: 0 } : { x: 0, y: SIZE }
   }
 
   private layout() {
     const horizontal = this.width === 0 || this.width >= 600
     this.horizontal = horizontal
-    const w = this.lounge && horizontal ? 2 * SIZE : SIZE
-    const h = this.lounge && !horizontal ? 2 * SIZE : SIZE
+    const w = horizontal ? 2 * SIZE : SIZE
+    const h = horizontal ? SIZE : 2 * SIZE
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w
       this.canvas.height = h
@@ -234,29 +380,24 @@ export class RoomEngine {
     this.opts.onLayout(w, h)
   }
 
-  private setLounge(on: boolean) {
-    this.lounge = on
-    if (!on) {
-      // Everyone in the lounge comes back through the door.
-      for (const a of [...this.agents.values()]) {
-        if (a.room === 'lounge') this.place(a, 'office', DOORS.officeEast.in)
-        a.goal = null
-        a.leisureUntil = 0
-      }
-      if (this.dog?.room === 'lounge') this.place(this.dog, 'office', DOORS.officeEast.in)
-      for (const k of [...this.claims.keys()]) if (k.startsWith('lounge:')) this.claims.delete(k)
-    } else {
-      for (const a of this.agents.values()) a.leisureUntil = 0
-    }
-    this.layout()
-  }
-
   private place(m: Mover, room: RoomId, p: Pt) {
     m.room = room
     m.x = p.x
     m.y = p.y
     m.path = []
     m.moving = false
+  }
+
+  private hourNow(): number {
+    if (this.hour !== null) return this.hour
+    const d = new Date()
+    return d.getHours() + d.getMinutes() / 60
+  }
+
+  /** Late at night: those at leisure sleep. */
+  private night(): boolean {
+    const h = this.hourNow()
+    return h >= 23 || h < 6
   }
 
   // ------------------------------------------------------------ agents
@@ -280,63 +421,124 @@ export class RoomEngine {
       face: 'south',
       desk: -1,
       bubble: null,
+      say: null,
+      sayUntil: 0,
       alpha: this.first ? 1 : 0,
       leaving: false,
       gone: false,
       cheerUntil: 0,
+      hopUntil: 0,
+      awakeUntil: -1,
       leisure: '',
       leisureUntil: 0,
+      popAt: 0,
+      sparkAt: 0,
+      noiseAt: 0,
       phase: Math.random() * 10,
     }
-    this.agents.set(inp.id, a)
+    this.agents.set(inp.key, a)
     if (this.first) {
       // Already here when the room opened: at its place, no walking in.
       this.plan(a)
       if (a.goal) this.place(a, a.goal.room, a.goal)
-    } else if (!this.opts.reduced) {
-      this.fx.push({ name: 'sparkle', room: 'office', x: DOORS.outside.in.x, y: DOORS.outside.in.y - FOOT, t0: this.T, loop: false })
+    } else {
+      if (!this.opts.reduced) this.fx.push({ name: 'sparkle', room: 'office', x: DOORS.outside.in.x, y: DOORS.outside.in.y - FOOT, t0: this.T, loop: false })
+      if (!inp.offDuty) this.talk(a, rnd(this.opts.words.lines.arrive))
+      this.sound('door', a)
     }
   }
 
   private change(a: Agent, inp: AgentIn) {
     const was = a.in
     a.in = inp
-    if (inp.activity !== was.activity || inp.label !== was.label || inp.status !== was.status) a.actSince = this.T
+    const lines = this.opts.words.lines
+    if (was.offDuty && !inp.offDuty) {
+      // called to work: up and off to its desk
+      a.hopUntil = this.T + 0.5
+      a.leisureUntil = 0
+      a.awakeUntil = this.T + 5
+      this.talk(a, rnd(lines.arrive))
+    }
+    if (inp.activity !== was.activity || inp.label !== was.label || inp.status !== was.status) {
+      a.actSince = this.T
+      if (inp.status === 'running' && inp.activity && this.T - a.popAt > 1.2 && !this.opts.reduced) {
+        a.popAt = this.T
+        a.pops.push(ICONS[inp.activity] || '⌨️')
+      }
+    }
     const turnEnded = (was.status === 'running' || was.status === 'waiting' || was.status === 'starting') && (inp.status === 'idle' || inp.status === 'stopped')
     if (turnEnded && inp.unread && !inp.failed) this.celebrate(a)
-    if (inp.status === 'waiting' && was.status !== 'waiting' && !inp.owner) this.dogVisit(a.in.id)
-    if ((inp.status === 'error' || inp.failed === 'error') && was.status !== 'error' && was.failed !== 'error') a.pops.push('💥')
-    if (inp.commentAt && was.commentAt && inp.commentAt > was.commentAt) a.pops.push('💬')
+    if (inp.status === 'waiting' && was.status !== 'waiting') {
+      if (!inp.owner) this.dogVisit(a.in.key)
+      this.sound('ask', a)
+    }
+    if ((inp.status === 'error' || inp.failed === 'error') && was.status !== 'error' && was.failed !== 'error') {
+      a.pops.push('💥')
+      this.talk(a, rnd(lines.oops))
+      this.sound('oops', a)
+    }
+    if (inp.commentAt && was.commentAt && inp.commentAt > was.commentAt) {
+      a.pops.push('💬')
+      this.sound('pop', a)
+    }
     if (inp.status !== was.status) a.leisureUntil = 0
   }
 
   private leave(a: Agent) {
     a.leaving = true
+    this.sound('door', a)
     this.release(a)
-    if (a.desk >= 0 && this.desks.get(a.desk) === a.in.id) this.desks.delete(a.desk)
+    if (a.desk >= 0 && this.desks.get(a.desk) === a.in.key) this.desks.delete(a.desk)
     a.desk = -1
     a.goal = null
   }
 
   private celebrate(a: Agent) {
+    const lines = this.opts.words.lines
     a.cheerUntil = this.T + 2.4
+    a.hopUntil = this.T + 0.5
     if (!this.opts.reduced) this.fx.push({ name: 'confetti', room: a.room, x: a.x, y: a.y - FOOT - 10, t0: this.T, loop: false })
     a.pops.push('🎉')
+    this.talk(a, rnd(lines.done))
+    this.sound('done', a)
+    let said = false
     for (const b of this.agents.values()) {
-      if (b === a || b.leaving || !(b.in.status === 'idle' || b.in.status === 'stopped') || b.room !== a.room) continue
+      if (b === a || b.leaving || !this.atLeisure(b) || b.room !== a.room || b.pose === 'sleep') continue
       if (Math.random() < 0.7) {
-        const delay = 0.3 + Math.random() * 0.8
+        const delay = 0.6 + Math.random() * 1.2
+        const say = !said
+        said = true
         setTimeout(() => {
           b.cheerUntil = this.T + 1.6
-          b.pops.push(rnd(['👏', '✨', '🎉']))
+          if (say) this.talk(b, rnd(lines.cheer))
+          else b.pops.push(rnd(['👏', '✨', '🎉']))
         }, delay * 1000)
       }
     }
-    if (!a.in.owner) this.dogVisit(a.in.id)
+    if (!a.in.owner) this.dogVisit(a.in.key)
+  }
+
+  /** Plays a sound where m is. */
+  private sound(name: Sfx, m: Mover) {
+    if (!this.opts.onSound || this.first) return
+    const o = this.offset(m.room)
+    const pan = ((m.x + o.x) / this.canvas.width) * 2 - 1
+    this.opts.onSound(name, pan, !('in' in m) || !(m as Agent).in.owner)
+  }
+
+  /** a says text for a few seconds. */
+  private talk(a: Agent, text: string | undefined, secs = 2.8) {
+    if (!text) return
+    a.say = { kind: 'say', text }
+    a.sayUntil = this.T + secs
+  }
+
+  private atLeisure(a: Agent): boolean {
+    return a.in.offDuty || ((a.in.status === 'idle' || a.in.status === 'stopped') && !a.in.tasks)
   }
 
   private release(a: Agent) {
-    if (a.claim && this.claims.get(a.claim) === a.in.id) this.claims.delete(a.claim)
+    if (a.claim && this.claims.get(a.claim) === a.in.key) this.claims.delete(a.claim)
     a.claim = ''
   }
 
@@ -351,7 +553,7 @@ export class RoomEngine {
     if (!free.length) return null
     const i = rnd(free)
     this.release(a)
-    this.claims.set(key(i), a.in.id)
+    this.claims.set(key(i), a.in.key)
     a.claim = key(i)
     return spots[i]
   }
@@ -359,18 +561,18 @@ export class RoomEngine {
   /** a's own desk; one that is free, or one whose agent is at leisure, if it has none. */
   private deskOf(a: Agent): Spot | null {
     const desks = ROOMS.office.spots.desk
-    if (a.desk < 0 || this.desks.get(a.desk) !== a.in.id) {
+    if (a.desk < 0 || this.desks.get(a.desk) !== a.in.key) {
       a.desk = -1
-      const atWork = (id: string) => {
-        const b = this.agents.get(id)
-        return !!b && !b.leaving && (b.in.status !== 'idle' && b.in.status !== 'stopped' || b.in.tasks > 0)
+      const atWork = (key: string) => {
+        const b = this.agents.get(key)
+        return !!b && !b.leaving && !this.atLeisure(b)
       }
       let i = desks.findIndex((_, i) => !this.desks.has(i))
       if (i < 0) i = desks.findIndex((_, i) => !atWork(this.desks.get(i)!))
       if (i < 0) return null
       const was = this.agents.get(this.desks.get(i) || '')
       if (was) was.desk = -1
-      this.desks.set(i, a.in.id)
+      this.desks.set(i, a.in.key)
       a.desk = i
     }
     this.release(a) // the spot it held elsewhere
@@ -386,7 +588,7 @@ export class RoomEngine {
     let pose: Pose = 'idle'
     let bubble: Bubble | null = null
     // At work, it stays where it is a few seconds before going elsewhere.
-    const hold = inp.status === 'running' && !!a.goal && a.goal.room === 'office' && this.T - a.goalAt < 6
+    const hold = inp.status === 'running' && !inp.offDuty && !!a.goal && a.goal.room === 'office' && this.T - a.goalAt < 6
     const take = (list: string): Spot | null => {
       if (hold) return null
       return list === 'desk' ? this.deskOf(a) : this.pick(a, 'office', list)
@@ -403,8 +605,15 @@ export class RoomEngine {
       }
       return
     }
+    if (a.desk >= 0 && this.atLeisure(a)) {
+      // off work: its desk is free for another
+      if (this.desks.get(a.desk) === inp.key) this.desks.delete(a.desk)
+      a.desk = -1
+    }
     const failedError = inp.status === 'error' || (inp.failed === 'error' && inp.status !== 'running' && inp.status !== 'starting')
-    if (inp.status === 'waiting') {
+    if (inp.offDuty) {
+      ;({ room, spot, pose } = this.leisure(a))
+    } else if (inp.status === 'waiting') {
       spot = this.pick(a, 'office', 'front')
       pose = 'wave'
       bubble = { kind: 'ask', text: '✋ ' + (inp.owner ? w.waitingFor(inp.owner) : w.needsYou) }
@@ -440,8 +649,7 @@ export class RoomEngine {
         default: {
           desk()
           pose = 'type'
-          const icon: Record<string, string> = { edit: '✏️', web: '🌐', agent: '👥', write: '💬', tool: '🔧' }
-          bubble = { kind: 'small', text: (icon[inp.activity || ''] || '⌨️') + label }
+          bubble = { kind: 'small', text: (ICONS[inp.activity || ''] || '⌨️') + label }
         }
       }
     } else if (inp.tasks > 0) {
@@ -450,16 +658,15 @@ export class RoomEngine {
       pose = 'look'
       bubble = { kind: 'small', text: '⏳ ' + w.background(inp.tasks) }
     } else {
-      // At leisure: the lounge when it is open, else the office's couch and floor.
+      // At leisure: in the lounge, at what it likes.
       ;({ room, spot, pose } = this.leisure(a))
       if (inp.failed === 'limit') {
         pose = 'sleep'
         bubble = { kind: 'small', text: '⏳ ' + w.limit }
       } else if (inp.unread && !inp.owner) {
         bubble = { kind: 'done', text: '✅ ' + w.done }
-      } else if (Date.now() - inp.updatedAt > SLEEPY && (pose === 'sit' || pose === 'idle')) {
+      } else if (Date.now() - inp.updatedAt > SLEEPY && (pose === 'sit' || pose === 'idle') && this.T > a.awakeUntil) {
         pose = 'sleep'
-        bubble = { kind: 'small', text: '💤' }
       }
     }
     a.pose = pose
@@ -479,43 +686,65 @@ export class RoomEngine {
     }
   }
 
+  /** What a does at leisure: what it likes most of the time, else something
+   *  else; late at night, it sleeps. */
   private leisure(a: Agent): { room: RoomId; spot: Spot | null; pose: Pose } {
+    const night = this.night() && this.T > a.awakeUntil
+    const posed = (room: RoomId, list: string): Pose => (night && !list.startsWith('pair') ? 'sleep' : this.leisurePose(a, room, list))
     const held = a.claim.split(':')
-    if (this.T < a.leisureUntil && a.leisure && held[1] && (held[0] === 'office' || this.lounge)) {
+    if (this.T < a.leisureUntil && a.leisure && held[1]) {
       const room = held[0] as RoomId
       const spot = held[1].startsWith('pair') ? ROOMS[room].pairs[Number(held[1][4])][Number(held[1][5])] : this.pick(a, room, held[1])
-      if (spot) return { room, spot, pose: this.leisurePose(a, room, held[1]) }
+      if (spot) return { room, spot, pose: posed(room, held[1]) }
     }
-    a.leisureUntil = this.T + 18 + Math.random() * 30
-    // Unread: sits where it is easily seen; asleep: stays seated.
-    const options: [RoomId, string][] = this.lounge
+    if (a.leisure === 'dog' && this.T < a.leisureUntil && this.dog) {
+      return { room: this.dog.room, spot: this.byDog(), pose: 'idle' }
+    }
+    a.leisureUntil = this.T + (a.in.offDuty ? 25 + Math.random() * 40 : 18 + Math.random() * 30)
+    const likes = a.in.crew.likes
+    const options: [RoomId, string, number][] = night
       ? [
-          ['lounge', 'couch'],
-          ['lounge', 'couch'],
-          ['lounge', 'beanbag'],
-          ['lounge', 'coffee'],
-          ['lounge', 'arcade'],
-          ['lounge', 'shelf'],
-          ['lounge', 'pair'],
-          ['lounge', 'pair'],
-          ['lounge', 'floor'],
+          ['lounge', 'couch', 3],
+          ['lounge', 'beanbag', 3],
+          ['office', 'couch', 2],
+          ['lounge', 'floor', 1],
         ]
       : [
-          ['office', 'couch'],
-          ['office', 'pair'],
-          ['office', 'floor'],
+          ['lounge', 'couch', likes === 'naps' ? 4 : 2],
+          ['lounge', 'beanbag', likes === 'naps' ? 4 : 1],
+          ['lounge', 'coffee', likes === 'coffee' ? 6 : 1],
+          ['lounge', 'arcade', likes === 'games' ? 6 : 1],
+          ['lounge', 'shelf', likes === 'books' ? 6 : 1],
+          ['lounge', 'pair', likes === 'chats' ? 6 : 2],
+          ['lounge', 'floor', 1],
+          ['office', 'couch', 0.5],
+          ['office', 'pair', 0.5],
+          ['lounge', 'dog', this.dog ? (likes === 'dog' ? 6 : 0.5) : 0],
         ]
+    const total = options.reduce((n, o) => n + o[2], 0)
     for (let tries = 0; tries < 6; tries++) {
-      const [room, list] = rnd(options)
+      let r = Math.random() * total
+      const [room, list] = options.find((o) => (r -= o[2]) < 0) ?? options[0]
+      if (list === 'dog') {
+        this.release(a)
+        a.leisure = 'dog'
+        return { room: this.dog!.room, spot: this.byDog(), pose: 'idle' }
+      }
       const spot = list === 'pair' ? this.pickPair(a, room) : this.pick(a, room, list)
       if (spot) {
         a.leisure = list
-        return { room, spot, pose: this.leisurePose(a, room, a.claim.split(':')[1]) }
+        return { room, spot, pose: posed(room, a.claim.split(':')[1]) }
       }
     }
     a.leisure = 'floor'
-    const room: RoomId = this.lounge ? 'lounge' : 'office'
-    return { room, spot: this.pick(a, room, 'floor'), pose: 'idle' }
+    return { room: 'lounge', spot: this.pick(a, 'lounge', 'floor'), pose: night ? 'sleep' : 'idle' }
+  }
+
+  /** A spot by the dog, facing it. */
+  private byDog(): Spot {
+    const d = this.dog!
+    const left = d.x > 128
+    return { x: Math.max(24, Math.min(232, d.x + (left ? -20 : 20))), y: Math.max(100, Math.min(236, d.y)), face: left ? 'east' : 'west' }
   }
 
   /** A spot of a chat pair, the other half taken first if someone is there. */
@@ -537,7 +766,7 @@ export class RoomEngine {
   private claimPair(a: Agent, room: RoomId, p: number, h: number): Spot {
     this.release(a)
     a.claim = `${room}:pair${p}${h}:0`
-    this.claims.set(a.claim, a.in.id)
+    this.claims.set(a.claim, a.in.key)
     return ROOMS[room].pairs[p][h]
   }
 
@@ -570,6 +799,34 @@ export class RoomEngine {
     m.path = legs
   }
 
+  /** Tapped: it hops, and says something. */
+  private react(a: Agent) {
+    const lines = this.opts.words.lines
+    a.hopUntil = this.T + 0.5
+    a.pops.push('💖')
+    this.sound(a.in.voice, a)
+    const inp = a.in
+    if (a.pose === 'sleep' && !inp.failed) {
+      a.awakeUntil = this.T + 20
+      a.leisureUntil = 0
+      this.talk(a, rnd(lines.woken))
+      this.plan(a)
+      return
+    }
+    const list = inp.offDuty
+      ? lines.tapIdle
+      : inp.status === 'waiting'
+        ? lines.tapWaiting
+        : inp.status === 'running' || inp.status === 'starting' || inp.tasks
+          ? lines.tapWork
+          : inp.status === 'error' || inp.failed
+            ? lines.oops
+            : inp.unread
+              ? lines.tapDone
+              : lines.tapIdle
+    this.talk(a, rnd(list))
+  }
+
   // ------------------------------------------------------------ Home
 
   private setHome(home: HomeIn | null) {
@@ -595,14 +852,24 @@ export class RoomEngine {
     }
   }
 
-  private dogVisit(id: string) {
+  private dogVisit(key: string) {
     const d = this.dog
     if (!d || d.mode === 'call') return
     d.mode = 'visit'
-    d.target = id
+    d.target = key
     d.rest = false
     d.wait = 0
     d.path = []
+  }
+
+  /** The dog comes to where the user tapped. */
+  private dogCome(room: RoomId, p: Pt) {
+    const d = this.dog
+    if (!d || d.mode === 'call') return
+    d.mode = 'come'
+    d.rest = false
+    d.wait = 0
+    this.walk(d, room, p)
   }
 
   private dogTick(dt: number) {
@@ -628,19 +895,35 @@ export class RoomEngine {
           }
         }
       }
+    } else if (d.mode === 'come') {
+      if (!d.path.length) {
+        d.wait += dt
+        if (d.wait > 0.2 && d.barkUntil < this.T - 3) {
+          d.barkUntil = this.T + 1.2
+          d.pops.push('💕')
+        }
+        if (d.wait > 7) {
+          d.mode = 'roam'
+          d.wait = 3
+        }
+      }
     } else if (d.mode === 'roam' && !d.path.length) {
       d.wait -= dt
       if (d.wait <= 0) {
         const busy = this.home?.busy
-        const mine = [...this.agents.values()].filter((a) => !a.in.owner && !a.leaving && a.in.status === 'running')
+        const mine = [...this.agents.values()].filter((a) => !a.in.owner && !a.leaving && a.in.status === 'running' && !a.in.offDuty)
+        // those who like it best
+        const fans = [...this.agents.values()].filter((a) => !a.leaving && a.in.crew.likes === 'dog' && this.atLeisure(a) && a.pose !== 'sleep')
         if (busy && mine.length && Math.random() < 0.6) {
-          this.dogVisit(rnd(mine).in.id)
-        } else if (!busy && Math.random() < 0.35) {
+          this.dogVisit(rnd(mine).in.key)
+        } else if (fans.length && Math.random() < 0.3) {
+          this.dogVisit(rnd(fans).in.key)
+        } else if ((!busy && Math.random() < 0.35) || this.night()) {
           d.rest = true // lies down a while
           d.wait = 8 + Math.random() * 10
         } else {
           d.rest = false
-          const room: RoomId = this.lounge && Math.random() < 0.5 ? 'lounge' : 'office'
+          const room: RoomId = Math.random() < 0.5 ? 'lounge' : 'office'
           this.walk(d, room, rnd(ROOMS[room].spots.floor))
           d.wait = 3 + Math.random() * 5
         }
@@ -687,51 +970,102 @@ export class RoomEngine {
     for (const a of this.agents.values()) {
       const want = a.leaving && !a.path.length ? 0 : 1
       a.alpha += (want - a.alpha) * Math.min(1, dt * (want ? 4 : 6))
-      if (!a.leaving && !a.path.length && this.T > a.leisureUntil && a.leisureUntil > 0 && (a.in.status === 'idle' || a.in.status === 'stopped') && !a.in.tasks) {
+      if (!a.leaving && !a.path.length && this.T > a.leisureUntil && a.leisureUntil > 0 && this.atLeisure(a)) {
         // Done with that: something else to do (unread ones stay put to be seen).
-        if (a.in.unread && !a.in.owner) a.leisureUntil = this.T + 20
+        if (a.in.unread && !a.in.owner && !a.in.offDuty) a.leisureUntil = this.T + 20
         else this.plan(a)
       }
       if (!a.path.length && (a.pose === 'talk' || a.pose === 'idle') && a.claim.includes(':pair')) {
         a.pose = this.leisurePose(a, a.room, a.claim.split(':')[1])
       }
-      if (a.in.status === 'running' && !a.leaving && this.T >= a.replanAt) {
+      if (a.in.status === 'running' && !a.in.offDuty && !a.leaving && this.T >= a.replanAt) {
         // what it does goes on: off to the rack, say, or back once the hold is over
         a.replanAt = this.T + 1
         this.plan(a)
       }
-      this.move(a, dt, a.in.status === 'waiting' ? HURRY : WALK)
+      if (a.say && this.T > a.sayUntil) a.say = null
+      this.move(a, dt, a.in.status === 'waiting' && !a.in.offDuty ? HURRY : WALK)
       if (a.leaving && !a.path.length && a.alpha < 0.03) a.gone = true
+      if (!this.opts.reduced && this.working(a) && this.T > a.sparkAt) {
+        // bits of light off its screen
+        a.sparkAt = this.T + 0.25 + Math.random() * 0.5
+        const [sx, sy] = SCREENS[a.desk]
+        const colors = (SCREEN[a.in.activity || ''] ?? SCREEN.edit)[1]
+        this.sparks.push({ room: 'office', x: sx + 2 + Math.random() * 9, y: sy + 1, vx: (Math.random() - 0.5) * 6, vy: -10 - Math.random() * 8, life: 0.9 + Math.random() * 0.6, color: rnd(colors) })
+      }
+      if (this.opts.onSound && this.working(a) && this.T > a.noiseAt) {
+        // the sound of what it does: keys, beeps, pages
+        const [name, every] = NOISE[a.in.activity || ''] ?? NOISE.edit
+        a.noiseAt = this.T + every * (0.6 + Math.random() * 0.8)
+        if (name) this.sound(name, a)
+      }
     }
-    for (const [id, a] of this.agents) {
+    for (const [key, a] of this.agents) {
       if (a.gone) {
         this.release(a)
-        this.agents.delete(id)
-        if (this.selected === id) this.opts.onSelect(null)
+        this.agents.delete(key)
+        if (this.selected === key) this.opts.onSelect(null)
+      }
+    }
+    for (const s of this.sparks) {
+      s.x += s.vx * dt
+      s.y += s.vy * dt
+      s.life -= dt
+    }
+    this.sparks = this.sparks.filter((s) => s.life > 0)
+    for (const z of this.zs) {
+      z.x += z.vx * dt + Math.sin(z.life * 4) * 0.15
+      z.y += z.vy * dt
+      z.life -= dt
+    }
+    this.zs = this.zs.filter((z) => z.life > 0)
+    if (!this.opts.reduced) {
+      for (const a of this.agents.values()) {
+        if (a.pose !== 'sleep' || a.moving || a.leaving || this.T < a.sparkAt) continue
+        a.sparkAt = this.T + 1.4 + Math.random()
+        const head = a.phase % 2 < 1 ? -11 : 7 // which way it lies
+        this.zs.push({ room: a.room, x: a.x + head, y: a.y - LIE - 10, vx: 3, vy: -7, life: 2.2, color: '#eef3ff' })
       }
     }
     this.dogTick(dt)
-    if (Math.random() < dt * 0.25) this.chat()
+    if (Math.random() < dt * 0.22) this.chat()
     // smoke over agents that ended in an error
     for (const a of this.agents.values()) {
       const err = a.pose === 'sad' && !a.moving && !this.opts.reduced
-      const has = this.fx.some((f) => f.owner === a.in.id)
-      if (err && !has) this.fx.push({ name: 'smoke', room: a.room, x: a.x + 10, y: a.y - FOOT - 18, t0: this.T, loop: true, owner: a.in.id })
-      if (!err && has) this.fx = this.fx.filter((f) => f.owner !== a.in.id)
+      const has = this.fx.some((f) => f.owner === a.in.key)
+      if (err && !has) this.fx.push({ name: 'smoke', room: a.room, x: a.x + 10, y: a.y - FOOT - 18, t0: this.T, loop: true, owner: a.in.key })
+      if (!err && has) this.fx = this.fx.filter((f) => f.owner !== a.in.key)
     }
   }
 
-  /** Two agents at leisure next to each other say something now and then. */
+  /** Whether a sits at its desk at work: its screen is on. */
+  private working(a: Agent): boolean {
+    if (a.desk < 0 || a.moving || a.leaving || a.in.offDuty || this.desks.get(a.desk) !== a.in.key) return false
+    const d = ROOMS.office.spots.desk[a.desk]
+    if (a.room !== 'office' || Math.abs(a.x - d.x) > 1 || Math.abs(a.y - d.y) > 1) return false
+    return a.in.status === 'running' || a.in.status === 'starting'
+  }
+
+  /** Those at leisure say something now and then: two side by side to each
+   *  other, or one at what it likes. */
   private chat() {
-    const idle = [...this.agents.values()].filter((a) => !a.moving && !a.leaving && (a.in.status === 'idle' || a.in.status === 'stopped') && a.pose !== 'sleep')
+    const lines = this.opts.words.lines
+    const idle = [...this.agents.values()].filter((a) => !a.moving && !a.leaving && this.atLeisure(a) && a.pose !== 'sleep' && !a.say)
     for (const p of idle) {
       for (const q of idle) {
-        if (p !== q && p.room === q.room && Math.hypot(p.x - q.x, p.y - q.y) < 50) {
-          p.pops.push(rnd(['💬', '☕', '♪', '😆']))
-          setTimeout(() => q.pops.push(rnd(['😄', '♪', '👍', '💬'])), 700)
+        if (p !== q && p.room === q.room && Math.hypot(p.x - q.x, p.y - q.y) < 50 && Math.random() < 0.6) {
+          const [l1, l2] = rnd(lines.chats)
+          this.talk(p, l1)
+          setTimeout(() => this.talk(q, l2), 1400)
           return
         }
       }
+    }
+    const fav: Record<string, Like> = { coffee: 'coffee', arcade: 'games', shelf: 'books', couch: 'naps', beanbag: 'naps', dog: 'dog' }
+    const happy = idle.filter((a) => fav[a.leisure] === a.in.crew.likes)
+    if (happy.length) {
+      const a = rnd(happy)
+      this.talk(a, rnd(lines.likes[a.in.crew.likes]))
     }
   }
 
@@ -746,13 +1080,22 @@ export class RoomEngine {
 
   private draw() {
     const ctx = this.ctx
+    if (this.T - this.lightT > 1 || this.lightT < 0) {
+      this.light = lightAt(this.hourNow())
+      this.lightT = this.T
+    }
+    ctx.globalCompositeOperation = 'source-over'
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
     const off = this.offset('office')
     ctx.drawImage(this.art.office, off.x, off.y)
-    if (this.lounge) {
-      const lo = this.offset('lounge')
-      ctx.drawImage(this.art.lounge, lo.x, lo.y)
-    }
+    const lo = this.offset('lounge')
+    ctx.drawImage(this.art.lounge, lo.x, lo.y)
+    // the light of the hour: the rooms take all of it, the crew some
+    const tint = this.light.tint
+    const dim = tint.some((v) => v < 254)
+    const part = tint.map((v) => 255 - (255 - v) * 0.45)
+    if (dim) this.multiply(tint.map((v, i) => Math.min(255, (v / part[i]) * 255)))
+    this.drawScreens()
     const all: (Agent | Dog)[] = [...this.agents.values()]
     if (this.dog) all.push(this.dog)
     const wy = (m: Mover) => m.y + this.offset(m.room).y
@@ -776,12 +1119,51 @@ export class RoomEngine {
       const a = m as Agent
       if (a.alpha < 0.02) continue
       ctx.globalAlpha = a.alpha
-      this.shadow(x, y, a.alpha)
-      const sh = a.in.agent === 'codex' ? this.art.codex : this.art.claude
+      const sh = charSheet(this.art, a.in.avatar)
       const f = this.agentFrame(a, sh)
-      if (f) drawFrame(ctx, sh, f, x, y - FOOT)
+      const hop = this.T < a.hopUntil && !this.opts.reduced ? Math.round(Math.sin(((a.hopUntil - this.T) / 0.5) * Math.PI) * 5) : 0
+      const still = !a.moving && this.T >= a.cheerUntil && !hop
+      if (f && still && a.pose === 'sleep') {
+        // lying down on its side
+        ctx.save()
+        ctx.translate(Math.round(x), Math.round(y - LIE))
+        ctx.rotate(a.phase % 2 < 1 ? -Math.PI / 2 : Math.PI / 2)
+        drawFrame(ctx, sh, f, 0, 0)
+        drawTopper(ctx, sh, f, a.in.crew.topper, 0, 0)
+        ctx.restore()
+      } else if (f && still && a.pose === 'sit') {
+        // sunk in its seat
+        drawFrame(ctx, sh, f, x, y - FOOT + SINK, SINK)
+        drawTopper(ctx, sh, f, a.in.crew.topper, x, y - FOOT + SINK)
+      } else if (f) {
+        this.shadow(x, y, a.alpha)
+        drawFrame(ctx, sh, f, x, y - FOOT - hop)
+        drawTopper(ctx, sh, f, a.in.crew.topper, x, y - FOOT - hop)
+      }
+      if (a.in.activity === 'agent' && a.in.status === 'running' && !a.in.offDuty) this.drones(a, x, y - FOOT - hop)
       ctx.globalAlpha = 1
     }
+    if (dim) this.multiply(part)
+    this.glow()
+    for (const s of this.sparks) {
+      const o = this.offset(s.room)
+      ctx.globalAlpha = Math.min(1, s.life * 1.5)
+      ctx.fillStyle = s.color
+      ctx.fillRect(Math.round(s.x + o.x), Math.round(s.y + o.y), 1, 1)
+    }
+    for (const z of this.zs) {
+      const o = this.offset(z.room)
+      ctx.globalAlpha = Math.min(1, z.life)
+      const zx = Math.round(z.x + o.x), zy = Math.round(z.y + o.y)
+      ctx.fillStyle = '#2b1d2f'
+      ctx.fillRect(zx - 1, zy - 1, 6, 6)
+      ctx.fillStyle = z.color
+      ctx.fillRect(zx, zy, 4, 1)
+      ctx.fillRect(zx + 2, zy + 1, 1, 1)
+      ctx.fillRect(zx + 1, zy + 2, 1, 1)
+      ctx.fillRect(zx, zy + 3, 4, 1)
+    }
+    ctx.globalAlpha = 1
     for (const f of [...this.fx]) {
       const list = framesOf(this.art.fx, f.name, '0')
       if (!list) continue
@@ -795,6 +1177,99 @@ export class RoomEngine {
       drawFrame(ctx, this.art.fx, list[i % list.length], f.x + o.x, f.y + o.y)
     }
     this.drawLayer()
+  }
+
+  private multiply(c: number[]) {
+    const ctx = this.ctx
+    ctx.globalCompositeOperation = 'multiply'
+    ctx.fillStyle = `rgb(${c.map((v) => Math.round(v)).join(',')})`
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height)
+    ctx.globalCompositeOperation = 'source-over'
+  }
+
+  /** The screens of the desks at work, and the rack's lights when commands run. */
+  private drawScreens() {
+    const ctx = this.ctx
+    const o = this.offset('office')
+    let running = false
+    for (const a of this.agents.values()) {
+      if ((a.in.activity === 'run' && a.in.status === 'running') || (a.in.tasks > 0 && !a.in.offDuty)) running = true
+      if (!this.working(a)) continue
+      const [sx, sy] = SCREENS[a.desk]
+      const [bg, colors] = SCREEN[a.in.activity || ''] ?? SCREEN.edit
+      const x = sx + o.x, y = sy + o.y
+      ctx.fillStyle = bg
+      ctx.fillRect(x + 1, y + 1, 11, 7)
+      const scroll = this.opts.reduced ? 0 : Math.floor((this.T + a.phase) * (a.in.activity === 'read' ? 1.5 : 4))
+      for (let r = 0; r < 3; r++) {
+        const n = scroll + r + a.desk * 7
+        const len = 3 + ((n * 7919) % 7)
+        const indent = (n * 31) % 3
+        ctx.fillStyle = colors[n % colors.length]
+        ctx.fillRect(x + 2 + indent, y + 2 + r * 2, Math.min(len, 9 - indent), 1)
+      }
+      if (Math.floor(this.T * 2) % 2 === 0) {
+        ctx.fillStyle = colors[0]
+        ctx.fillRect(x + 10, y + 6, 1, 1)
+      }
+    }
+    if (running) {
+      LEDS.forEach(([lx, ly], i) => {
+        const on = this.opts.reduced || Math.sin(this.T * (5 + i * 1.7) + i) > -0.2
+        ctx.fillStyle = on ? (i % 2 ? '#7dff8a' : '#ffcc4d') : '#2c3a2e'
+        ctx.fillRect(lx + o.x, ly + o.y, 2, 1)
+      })
+    }
+  }
+
+  /** At night, the screens at work and the arcade light up around them. */
+  private glow() {
+    const g = this.light.glow
+    if (g < 0.05) return
+    const ctx = this.ctx
+    ctx.globalCompositeOperation = 'lighter'
+    const spot = (x: number, y: number, r: number, color: string, k: number) => {
+      const grad = ctx.createRadialGradient(x, y, 1, x, y, r)
+      grad.addColorStop(0, color.replace('A', String(0.32 * k)))
+      grad.addColorStop(1, color.replace('A', '0'))
+      ctx.fillStyle = grad
+      ctx.fillRect(x - r, y - r, 2 * r, 2 * r)
+    }
+    const o = this.offset('office')
+    for (const a of this.agents.values()) {
+      if (!this.working(a)) continue
+      const [sx, sy] = SCREENS[a.desk]
+      spot(sx + 6 + o.x, sy + 8 + o.y, 26, 'rgba(120,190,255,A)', g)
+    }
+    const lo = this.offset('lounge')
+    spot(38 + lo.x, 44 + lo.y, 30, 'rgba(255,120,220,A)', g * 0.8)
+    spot(214 + lo.x, 52 + lo.y, 22, 'rgba(255,190,120,A)', g * 0.6)
+    ctx.globalCompositeOperation = 'source-over'
+  }
+
+  /** Sub-agents: little drones round their crew member. */
+  private drones(a: Agent, x: number, y: number) {
+    const ctx = this.ctx
+    const T = this.opts.reduced ? 0 : this.T
+    for (let i = 0; i < 2; i++) {
+      const t = T * 1.6 + i * Math.PI + a.phase
+      const dx = Math.round(x + Math.cos(t) * 17)
+      const dy = Math.round(y - 14 + Math.sin(t) * 4 + Math.sin(T * 5 + i) * 1.5)
+      // outline, body, eye in its crew member's color, rotors
+      ctx.fillStyle = '#2b1d2f'
+      ctx.fillRect(dx - 4, dy - 2, 8, 6)
+      ctx.fillRect(dx - 1, dy - 4, 2, 2)
+      ctx.fillStyle = '#eef3f8'
+      ctx.fillRect(dx - 3, dy - 1, 6, 4)
+      ctx.fillStyle = '#b9c6d4'
+      ctx.fillRect(dx - 3, dy + 2, 6, 1)
+      ctx.fillStyle = Math.floor(T * 3 + i) % 4 ? `hsl(${a.in.crew.hue} 85% 55%)` : '#2b1d2f'
+      ctx.fillRect(dx - 2, dy, 4, 1)
+      const spin = Math.floor(T * 16) % 2
+      ctx.fillStyle = '#5d6b7a'
+      ctx.fillRect(dx - 4 + spin, dy - 5, 3, 1)
+      ctx.fillRect(dx + 1 + spin, dy - 5, 3, 1)
+    }
   }
 
   private agentFrame(a: Agent, sh: Sheet): Frame | undefined {
@@ -811,7 +1286,12 @@ export class RoomEngine {
       case 'idle':
         return a.face === 'south' ? this.frame(sh, 'idle', 'south', 6, a.phase) : still()
       default:
-        return this.frame(sh, a.pose, 'south', a.pose === 'sleep' ? 4 : 7, a.phase)
+        // a character without the pose's animation does the nearest it has
+        for (const anim of POSE_ANIMS[a.pose] ?? [a.pose]) {
+          const f = this.frame(sh, anim, 'south', a.pose === 'sleep' ? 4 : 7, a.phase)
+          if (f) return f
+        }
+        return framesOf(sh, 'rot', 'south')?.[0]
     }
   }
 
@@ -900,16 +1380,18 @@ export class RoomEngine {
       if (a.alpha < 0.05) continue
       const o = this.offset(a.room)
       const x = a.x + o.x, y = a.y + o.y
-      const head = y - FOOT - 20
-      if (a.bubble && !(a.moving && a.bubble.kind === 'small')) this.bubble(a.in.id, a.bubble, x, head, a.alpha, a.in.id)
-      if (a.in.owner) {
-        const t = this.el('t' + a.in.id, 'room-tag')
-        if (t.textContent !== a.in.owner) t.textContent = a.in.owner
-        t.style.opacity = String(a.alpha)
-        this.at(t, x, y + 1)
-      }
-      if (a.in.status === 'waiting' && !a.moving) this.at(this.el('r' + a.in.id, 'room-ring'), x, y - 1)
-      if (this.selected === a.in.id) this.at(this.el('s' + a.in.id, 'room-sel'), x, y - 1)
+      const head = y - FOOT - 22
+      const b = a.say ?? a.bubble
+      if (b && !(a.moving && b.kind === 'small')) this.bubble(a.in.key, b, x, head, a.alpha, a.in.key)
+      const t = this.el('t' + a.in.key, 'room-tag' + (a.in.offDuty ? ' off' : ''))
+      const name = a.in.owner ? a.in.crew.name + ' · ' + a.in.owner : a.in.crew.name
+      if (t.textContent !== name) t.textContent = name
+      t.className = 'room-tag' + (a.in.offDuty ? ' off' : '')
+      t.style.setProperty('--hue', String(a.in.crew.hue))
+      t.style.opacity = String(a.alpha)
+      this.at(t, x, y + 1)
+      if (a.in.status === 'waiting' && !a.in.offDuty && !a.moving) this.at(this.el('r' + a.in.key, 'room-ring'), x, y - 1)
+      if (this.selected === a.in.key) this.at(this.el('s' + a.in.key, 'room-sel'), x, y - 1)
       while (a.pops.length) this.pop(a.pops.shift()!, x, head - 2)
     }
     const d = this.dog
@@ -946,8 +1428,25 @@ export class RoomEngine {
         best = id
       }
     }
-    for (const a of this.agents.values()) if (!a.leaving) near(a, a.in.id)
+    for (const a of this.agents.values()) if (!a.leaving) near(a, a.in.key)
     if (this.dog) near(this.dog, 'home')
+    if (best === 'home' && this.dog) {
+      this.dog.barkUntil = this.T + 1.2
+      this.dog.pops.push('💕')
+      this.sound('woof', this.dog)
+    } else if (best) {
+      this.react(this.agents.get(best)!)
+    } else {
+      // the floor: the dog comes over
+      const room: RoomId = this.horizontal ? (x < SIZE ? 'office' : 'lounge') : y < SIZE ? 'office' : 'lounge'
+      const o = this.offset(room)
+      const p = { x: Math.round(x - o.x), y: Math.round(y - o.y + 6) }
+      const inside = (b: number[]) => p.x > b[0] - 4 && p.x < b[2] + 4 && p.y > b[1] - 2 && p.y < b[3] + 4
+      if (p.x > 16 && p.x < 240 && p.y > 96 && p.y < 244 && !ROOMS[room].block.some(inside)) this.dogCome(room, p)
+    }
     this.opts.onSelect(best)
   }
 }
+
+/** What an activity pops up as, and its bubble's icon. */
+const ICONS: Record<string, string> = { edit: '✏️', run: '▶️', read: '📖', web: '🌐', think: '💭', write: '💬', agent: '👥', tool: '🔧' }

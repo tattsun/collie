@@ -209,6 +209,10 @@ type Session struct {
 	// (see session/activity.go).
 	Activity      string `json:"activity,omitempty"`
 	ActivityLabel string `json:"activityLabel,omitempty"`
+	// Crew is which of its owner's crew members the room draws for it, from 1
+	// (0: none yet, or a Home conversation). Each of the owner's sessions
+	// in the room has another; see session/crew.go.
+	Crew int `json:"crew,omitempty"`
 }
 
 // Check is a run of the project's check command on a session's

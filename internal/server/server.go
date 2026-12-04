@@ -788,6 +788,8 @@ type userInfo struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
 	Admin       bool   `json:"admin,omitempty"`
+	// Avatar: the room's character for their agents (SessionPrefs.Avatar).
+	Avatar string `json:"avatar,omitempty"`
 }
 
 type groupInfo struct {
@@ -828,7 +830,7 @@ func (s *Server) directory() []userInfo {
 	out := []userInfo{}
 	for _, x := range s.users.Users() {
 		if !x.Disabled {
-			out = append(out, userInfo{ID: x.ID, Name: x.Name, DisplayName: x.DisplayName, Admin: x.Admin})
+			out = append(out, userInfo{ID: x.ID, Name: x.Name, DisplayName: x.DisplayName, Admin: x.Admin, Avatar: s.m.SessionPrefs(x.ID).Avatar})
 		}
 	}
 	return out

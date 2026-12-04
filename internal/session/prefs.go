@@ -52,6 +52,10 @@ type SessionPrefs struct {
 	// the user can see are drawn at work. Nil until they choose: then the
 	// server's setting (model.Settings.RoomOn) decides.
 	Room *bool `json:"room,omitempty"`
+	// Avatar is the character the room draws the user's agents as (the
+	// web UI's ids; "" = its default, the sheep). Everyone who sees the
+	// user's sessions in a room sees it, so it goes in the user directory.
+	Avatar string `json:"avatar,omitempty"`
 }
 
 // SessionPrefsPatch changes the defaults of the agents it lists, and the
@@ -66,13 +70,15 @@ type SessionPrefsPatch struct {
 	NoCommentPush *bool `json:"noCommentPush"`
 	// Room shows the room in the web UI (true) or not.
 	Room *bool `json:"room"`
+	// Avatar: the room's character for the user's agents ("" = default).
+	Avatar *string `json:"avatar"`
 }
 
 // maxInstructions keeps the instructions well within what one command-line
 // argument may hold.
 const maxInstructions = 32 << 10
 
-// themeName is what a theme may be called: the UI's own ids.
+// themeName is what a theme (or an avatar) may be called: the UI's own ids.
 var themeName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 // prefsMu serializes changes to the preference files.
@@ -160,6 +166,12 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 	}
 	if req.Room != nil {
 		p.Room = new(*req.Room)
+	}
+	if req.Avatar != nil {
+		if v := *req.Avatar; v != "" && !themeName.MatchString(v) {
+			return SessionPrefs{}, fmt.Errorf("unknown avatar %q", v)
+		}
+		p.Avatar = *req.Avatar
 	}
 	b, err := json.Marshal(p)
 	if err != nil {

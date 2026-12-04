@@ -201,3 +201,7 @@ export const IRoom = (p: P) =>
     </>,
     p,
   )
+/** Sound on: a speaker with waves. */
+export const ISound = (p: P) => svg(<path d="M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />, p)
+/** Sound off: a speaker, crossed. */
+export const IMute = (p: P) => svg(<path d="M11 5 6 9H3v6h3l5 4V5zM22 9l-6 6M16 9l6 6" />, p)

@@ -6017,6 +6017,24 @@ figcaption .media-rx {
   border-color: var(--red);
   font-weight: 600;
 }
+/* what a crew member says */
+.room-bub.say {
+  background: #fffdf4;
+  color: #2b1d2f;
+  border: 2px solid #2b1d2f;
+  border-radius: 0.5em;
+  font-weight: 600;
+  font-size: clamp(9.5px, calc(2.7 * var(--u)), 12.5px);
+  padding: 0.1em 0.5em;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  animation: room-say 0.25s ease-out;
+}
+@keyframes room-say {
+  from {
+    transform: translate(-50%, -80%) scale(0.7);
+    opacity: 0;
+  }
+}
 @keyframes room-bob {
   50% {
     transform: translate(-50%, calc(-100% - 0.25em));
@@ -6037,6 +6055,23 @@ figcaption .media-rx {
 }
 .room-tag.home {
   color: var(--accent);
+}
+/* a crew member's name, with a dot of its color */
+.room-tag::before {
+  content: '';
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.3em;
+  border-radius: 50%;
+  background: hsl(var(--hue, 8) 75% 58%);
+  vertical-align: 0.05em;
+}
+.room-tag.home::before {
+  display: none;
+}
+.room-tag.off {
+  opacity: 0.75;
 }
 .room-pop {
   position: absolute;
@@ -6087,6 +6122,7 @@ figcaption .media-rx {
 }
 @media (prefers-reduced-motion: reduce) {
   .room-bub.ask,
+  .room-bub.say,
   .room-ring {
     animation: none;
   }
@@ -6105,6 +6141,32 @@ figcaption .media-rx {
   border-radius: var(--radius);
   padding: 10px 12px;
   box-shadow: var(--shadow);
+}
+.room-card-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding-bottom: 6px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+}
+.room-card-id {
+  min-width: 0;
+}
+.room-card-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 15px;
+}
+.room-lv {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--amber-ink);
+  background: var(--amber);
+  border-radius: 99px;
+  padding: 0 0.5em;
 }
 .room-card-t {
   display: flex;
@@ -6156,8 +6218,141 @@ figcaption .media-rx {
 }
 .room-avatar {
   width: 30px;
-  height: 30px;
+  height: 33px;
   image-rendering: pixelated;
+}
+.room-avatar.big {
+  width: 44px;
+  height: 48px;
+  flex: none;
+}
+.room-row-name {
+  font-weight: 600;
+  color: var(--text);
+}
+.room-crew,
+.room-me {
+  margin-top: 14px;
+}
+.room-me-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.room-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 4px;
+  margin-top: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.room-pick-grid .room-mate.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+/* the sound menu, from the room's header */
+.room-sound {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  width: min(300px, calc(100vw - 32px));
+}
+.room-sound-l {
+  margin-top: 2px;
+}
+.room-sound-music {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.room-track {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+.room-track:hover {
+  background: var(--hover);
+}
+.room-track-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.room-track-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--faint);
+}
+.room-track.on .room-track-dot {
+  border-color: var(--accent);
+  background: radial-gradient(var(--accent) 0 3px, transparent 3.5px);
+}
+.room-sound-add {
+  align-self: flex-start;
+}
+.room-sound-vol {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.room-sound-vol input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.room-crew h3 {
+  margin: 0 0 6px;
+}
+.room-crew-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 4px;
+}
+.room-mate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.room-mate:hover,
+.room-mate.on {
+  background: var(--hover);
+}
+.room-mate .room-avatar {
+  width: 36px;
+  height: 40px;
+}
+.room-mate-n {
+  font-size: 12.5px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-mate-lv {
+  font-size: 11px;
+  color: var(--faint);
 }
 .room-row-main {
   display: flex;

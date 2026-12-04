@@ -610,6 +610,9 @@ function onMessage(m: any) {
     case 'roomDefault':
       roomDefault.value = m.on !== false
       break
+    case 'users':
+      users.value = m.users || []
+      break
     case 'sessionPrefs':
       sessionPrefs.value = m.prefs || { agents: {} }
       themeFromServer(m.prefs?.theme)

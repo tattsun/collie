@@ -95,6 +95,10 @@ func (s *Server) patchSessionPrefs(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if req.Avatar != nil {
+		// others' rooms draw this user's agents with it
+		s.m.Hub().Broadcast(map[string]any{"t": "users", "users": s.directory()})
+	}
 	writeJSON(w, p)
 }
 

@@ -182,7 +182,7 @@ func (m *Manager) VisibleSessions(uid string) []model.Session {
 	out := []model.Session{}
 	for _, s := range m.st.Sessions() {
 		if m.SessionVisible(uid, s) {
-			out = append(out, s.ForUser(uid))
+			out = append(out, m.ForUser(s, uid))
 		}
 	}
 	return out
@@ -205,7 +205,7 @@ func (m *Manager) pushSession(s model.Session) {
 		if m.SessionVisible(c.UserID, s) {
 			b, ok := upd[c.UserID]
 			if !ok {
-				b = mustJSON(map[string]any{"t": "session", "session": s.ForUser(c.UserID)})
+				b = mustJSON(map[string]any{"t": "session", "session": m.ForUser(s, c.UserID)})
 				upd[c.UserID] = b
 			}
 			c.know("s:" + s.ID)

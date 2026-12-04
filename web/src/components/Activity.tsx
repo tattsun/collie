@@ -186,6 +186,10 @@ export function describe(e: AuditEntry): string {
       return t('{who} switched {session} to the mode {mode}', { who, session: sessionName(e), mode: d.mode })
     case 'session.model':
       return t('{who} switched {session} to the model {model}', { who, session: sessionName(e), model: d.model || '-' })
+    case 'comment.delete': {
+      const author = users.value.find((u) => u.id === d.author)
+      return t('{who} deleted a comment by {author} in {session}', { who, author: d.author === me.value?.id ? t('you') : author?.displayName || author?.name || t('a deleted user'), session: sessionName(e) })
+    }
     case 'session.share':
       return d.shared ? t('{who} shared {session} with the group', { who, session: sessionName(e) }) : t('{who} made {session} private', { who, session: sessionName(e) })
     case 'approval':

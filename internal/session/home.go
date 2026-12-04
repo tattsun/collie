@@ -875,7 +875,7 @@ func (m *Manager) toolSendMessage(a Actor, sid, text string) (string, error) {
 		return "", errHomeHostRun
 	}
 	waiting := s.Status == model.StatusWaiting
-	if err := m.send(a, s.ID, text, nil, nil, "home"); err != nil {
+	if err := m.send(a, s.ID, text, nil, nil, "home", nil); err != nil {
 		return "", err
 	}
 	msg := fmt.Sprintf("Sent to %q in %s.", s.Title, p.Name)

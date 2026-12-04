@@ -1,7 +1,7 @@
 import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { Agent, AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, UpdateStatus, UserInfo } from './types'
+import type { Agent, AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, SandboxStatus, Schedule, Session, SessionPrefs, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 
 // ---------------------------------------------------------------- state
@@ -295,6 +295,8 @@ export class Timeline {
   caps = signal<Caps>({})
   loaded = signal(false)
   idx = new Map<string, number>()
+  /** its comment threads, oldest first (see Comments.tsx) */
+  threads = signal<Thread[]>([])
 
   reset(items: Item[], start: number) {
     this.idx.clear()
@@ -455,6 +457,11 @@ export function markSeen(sid: string) {
   send({ t: 'seen', sid })
 }
 
+/** I caught up with the session's comments. */
+export function markCommentsSeen(sid: string) {
+  send({ t: 'comments_seen', sid })
+}
+
 let loadedBuild: string | null = null
 
 export function applyState(d: any) {
@@ -603,6 +610,26 @@ function onMessage(m: any) {
     case 'suberr':
       toast(ts(m.error), 'error')
       break
+    case 'threads':
+      timeline(m.sid).threads.value = m.threads || []
+      break
+    case 'thread': {
+      const tl = timeline(m.sid)
+      const list = tl.threads.value.slice()
+      const i = list.findIndex((x) => x.id === m.thread.id)
+      if (i >= 0) list[i] = m.thread
+      else list.push(m.thread)
+      tl.threads.value = list
+      break
+    }
+    case 'thread_del': {
+      const tl = timeline(m.sid)
+      tl.threads.value = tl.threads.value.filter((x) => x.id !== m.id)
+      break
+    }
+    case 'comment_note':
+      maybeNotifyComment(m.sid, m.by, m.kind)
+      break
   }
 }
 
@@ -707,6 +734,36 @@ function maybeNotify(prev: Session | undefined, s: Session) {
       navigator.serviceWorker.ready.then((r) => r.showNotification(s.title, opts)).catch(fallback)
     } else fallback()
   }
+}
+
+/** A comment for me (in my session, a thread I wrote in, or naming me):
+ *  this page shows it, as Web Push holds back while I use Collie. */
+function maybeNotifyComment(sid: string, by: string, kind: string) {
+  const s = sessionById.value.get(sid)
+  if (!s || sessionPrefs.value.noCommentPush) return
+  const r = route.value
+  if (r.name === 'session' && r.id === sid && !document.hidden) return
+  if (document.hidden && pushID.value) return
+  if (!showsNotifications()) return
+  const who = userName(by)
+  const body = kind === 'mention' ? t('{name} mentioned you in a comment', { name: who }) : kind === 'reply' ? t('{name} replied in a thread', { name: who }) : t('{name} commented', { name: who })
+  const url = `/#/s/${sid}/comments`
+  const opts: NotificationOptions = { body, tag: 'collie-comment-' + sid, icon: '/icon-192.png', data: { url } }
+  const fallback = () => {
+    try {
+      const n = new Notification(s.title, opts)
+      n.onclick = () => {
+        window.focus()
+        go(`#/s/${sid}/comments`)
+        n.close()
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  if (navigator.serviceWorker?.controller) {
+    navigator.serviceWorker.ready.then((reg) => reg.showNotification(s.title, opts)).catch(fallback)
+  } else fallback()
 }
 
 // Title badge with the number of sessions needing attention.

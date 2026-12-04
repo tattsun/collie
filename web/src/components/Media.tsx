@@ -10,6 +10,7 @@
 // page being viewed; even then they stay sandboxed and offline.
 import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
 import type { Item, Media } from '../types'
 import { cls } from '../util'
 import { closeOverlayBack, openOverlay } from '../store'
@@ -48,7 +49,7 @@ function PageFrame({ m, js = false, class: c, lazy }: { m: Media; js?: boolean; 
   )
 }
 
-function Tile({ m, onOpen }: { m: Media; onOpen: () => void }) {
+function Tile({ m, onOpen, action }: { m: Media; onOpen: () => void; action?: ComponentChildren }) {
   const v = viewOf(m)
   return (
     <figure class={cls('media-tile', v)}>
@@ -73,6 +74,7 @@ function Tile({ m, onOpen }: { m: Media; onOpen: () => void }) {
           {m.caption && <span>{m.caption}</span>}
           {m.name && <span class="dim mono">{m.name}</span>}
         </span>
+        {action}
         <button class="icon-btn tiny" onClick={onOpen} title={t('Full screen')} aria-label={t('Full screen')}>
           <IExpand size={13} />
         </button>
@@ -82,14 +84,15 @@ function Tile({ m, onOpen }: { m: Media; onOpen: () => void }) {
 }
 
 /** Files the agent showed with show_media. */
-export function MediaCard({ item }: { item: Item }) {
+/** action: shown with each file (comments on the item, see Comments.tsx). */
+export function MediaCard({ item, action }: { item: Item; action?: ComponentChildren }) {
   const list = item.media || []
   return (
     <div class="media-card">
       {item.text && <div class="media-title">{item.text}</div>}
       <div class={cls('media-grid', list.length === 1 && 'one')}>
         {list.map((m, i) => (
-          <Tile key={m.id} m={m} onOpen={() => openViewer(list, i)} />
+          <Tile key={m.id} m={m} onOpen={() => openViewer(list, i)} action={action} />
         ))}
       </div>
     </div>

@@ -76,6 +76,9 @@ const (
 	SessionMode    = "session.mode"    // detail: mode
 	SessionModel   = "session.model"   // detail: model
 	SessionShare   = "session.share"   // detail: shared
+	// CommentDelete: the session's owner deleted someone else's comment
+	// in it (detail: author).
+	CommentDelete = "comment.delete"
 	// SessionWorktreeRemove: its worktree's folder removed to free disk
 	// (the branch stays); SessionWorktreeRestore: made again from the
 	// branch (detail: branchMade).

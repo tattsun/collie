@@ -35,6 +35,8 @@ type state struct {
 	// Seen is each session's SeenBy, kept apart so that a session's JSON
 	// (as browsers get it) never carries who read it when.
 	Seen map[string]map[string]int64 `json:"seen,omitempty"`
+	// CommentSeen is each session's CommentSeenBy, kept apart likewise.
+	CommentSeen map[string]map[string]int64 `json:"commentSeen,omitempty"`
 }
 
 type Store struct {
@@ -88,6 +90,11 @@ func Open(dir string) (*Store, error) {
 	for id, seen := range st.Seen {
 		if x := s.sessions[id]; x != nil {
 			x.SeenBy = seen
+		}
+	}
+	for id, seen := range st.CommentSeen {
+		if x := s.sessions[id]; x != nil {
+			x.CommentSeenBy = seen
 		}
 	}
 	for _, x := range st.Schedules {
@@ -275,6 +282,12 @@ func (s *Store) flush() error {
 			// UpdateSession), so the map can be marshaled unlocked.
 			st.Seen[x.ID] = x.SeenBy
 		}
+		if len(x.CommentSeenBy) > 0 {
+			if st.CommentSeen == nil {
+				st.CommentSeen = map[string]map[string]int64{}
+			}
+			st.CommentSeen[x.ID] = x.CommentSeenBy
+		}
 	}
 	for _, x := range s.schedules {
 		c := cloneSchedule(x)
@@ -432,9 +445,9 @@ func (s *Store) PutSession(x model.Session) {
 	s.scheduleSave()
 }
 
-// UpdateSession changes a session in place. fn must replace SeenBy (and
-// the other maps and slices) rather than change them: the copies handed
-// out earlier share them.
+// UpdateSession changes a session in place. fn must replace SeenBy,
+// CommentSeenBy (and the other maps and slices) rather than change them:
+// the copies handed out earlier share them.
 func (s *Store) UpdateSession(id string, fn func(*model.Session)) (model.Session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -454,6 +467,9 @@ func (s *Store) DeleteSession(id string) {
 	s.mu.Unlock()
 	s.logMu.Lock()
 	if path, err := s.logPath(id); err == nil {
+		_ = os.Remove(path)
+	}
+	if path, err := s.commentsPath(id); err == nil {
 		_ = os.Remove(path)
 	}
 	s.logMu.Unlock()
@@ -642,6 +658,117 @@ func (s *Store) CompactItems(sid string, items []*model.Item) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// ---- comments ----
+
+// A session's comment threads are kept like its timeline: an append-only
+// JSONL file, beside it, where the latest line of a thread wins.
+
+func (s *Store) commentsPath(sid string) (string, error) {
+	if !sessionIDRe.MatchString(sid) {
+		return "", errBadSessionID
+	}
+	return filepath.Join(s.dir, "sessions", sid+".comments.jsonl"), nil
+}
+
+// AppendThread writes a thread as it is now (Deleted: it is gone).
+func (s *Store) AppendThread(sid string, t *model.Thread) error {
+	b, err := json.Marshal(t)
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	if s.closed.Load() {
+		return errClosed
+	}
+	if _, ok := s.Session(sid); !ok {
+		return errNoSession // deleted meanwhile: don't leave a file behind
+	}
+	path, err := s.commentsPath(sid)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+var errNoSession = errors.New("no such session")
+
+// LoadThreads folds a session's comment log into its threads, oldest
+// first; lines counts the log's lines (to tell when to compact it).
+func (s *Store) LoadThreads(sid string) (threads []*model.Thread, lines int, err error) {
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	path, err := s.commentsPath(sid)
+	if err != nil {
+		return nil, 0, err
+	}
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close()
+	idx := map[string]int{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 1<<16), 16<<20)
+	for sc.Scan() {
+		lines++
+		var t model.Thread
+		if json.Unmarshal(sc.Bytes(), &t) != nil || t.ID == "" {
+			continue
+		}
+		if i, ok := idx[t.ID]; ok {
+			threads[i] = &t
+		} else {
+			idx[t.ID] = len(threads)
+			threads = append(threads, &t)
+		}
+	}
+	out := threads[:0]
+	for _, t := range threads {
+		if !t.Deleted {
+			out = append(out, t)
+		}
+	}
+	return out, lines, sc.Err()
+}
+
+// CompactThreads rewrites a session's comment log with one line per
+// thread.
+func (s *Store) CompactThreads(sid string, threads []*model.Thread) error {
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	if s.closed.Load() {
+		return errClosed
+	}
+	if _, ok := s.Session(sid); !ok {
+		return errNoSession
+	}
+	path, err := s.commentsPath(sid)
+	if err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	for _, t := range threads {
+		if err := enc.Encode(t); err != nil {
+			return err
+		}
+	}
+	return fsutil.WriteFile(path, b.Bytes(), 0o600)
 }
 
 func (s *Store) UploadsDir() string   { return filepath.Join(s.dir, "uploads") }

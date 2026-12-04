@@ -706,6 +706,7 @@ const ja: Record<string, string> = {
   '{who} let {project} reach the internet': '{who}が {project} をインターネットにつながるようにしました',
   '{who} changed the settings of {project} ({what})': '{who}が {project} の設定を変更しました（{what}）',
   '{who} deleted {session}': '{who}が{session}を削除しました',
+  '{who} deleted a comment by {author} in {session}': '{who}が{session}の{author}のコメントを削除しました',
   '{who} archived {session}': '{who}が{session}をアーカイブしました',
   '{who} removed the worktree of {session}': '{who}が{session}の worktree を削除しました',
   '{who} made the worktree of {session} again': '{who}が{session}の worktree を作り直しました',

@@ -2,7 +2,8 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import type { Project, Session } from '../types'
 import { api } from '../api'
-import { back, go, groupById, homeProject, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName } from '../store'
+import { back, go, groupById, homeProject, markCommentsSeen, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName } from '../store'
+import { CommentComposer, CommentsTabLabel, CommentsView, commentsNewSince, commentsOn, ownerCommenting } from './Comments'
 import { Timeline } from './Timeline'
 import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
@@ -32,6 +33,34 @@ function useVisible() {
 
 const sharedTitle = (group?: string) => (group ? t('Members of {name} can view it', { name: group }) : t('Members of the group can view it'))
 const shareLabel = (group?: string) => (group ? t('Let members of {name} view it', { name: group }) : t('Let members of the group view it'))
+
+/** In place of the composer, in someone else's session where comments are
+ *  on: what it is in a line, and a comment box. */
+function ViewerBar({ s, onContinue }: { s: Session; onContinue: () => void }) {
+  const name = userName(s.owner)
+  const there = userById.value.has(s.owner || '')
+  return (
+    <div class="composer cm-viewer">
+      <div class="vo-line">
+        <IEye size={13} />
+        <span
+          class="t"
+          title={
+            there
+              ? t('Its agent runs with {name}’s accounts and tokens, so only {name} can instruct it or answer its approvals.', { name })
+              : t('The person who started this session has left or is disabled, so it is read-only: its agent ran on their accounts.')
+          }
+        >
+          {t('{name}’s session (view only)', { name })}
+        </span>
+        <button class="link-btn small" onClick={onContinue}>
+          {t('Continue as my own session')}
+        </button>
+      </div>
+      <CommentComposer s={s} />
+    </div>
+  )
+}
 
 /** In place of the composer, in someone else's session. */
 function ViewOnlyBar({ s, onContinue }: { s: Session; onContinue: () => void }) {
@@ -390,6 +419,13 @@ export function SessionView({ id }: { id: string }) {
     // Read state is each person's own: anyone looking marks it seen for them.
     if (s?.unread && visible) markSeen(id)
   }, [s?.unread, visible, id])
+  // Comments others wrote since I last looked are marked new while it's open.
+  useEffect(() => {
+    commentsNewSince.value = { sid: id, at: s?.commentsSeen || 0 }
+  }, [id])
+  useEffect(() => {
+    if (s?.commentsUnread && visible && (tab === 'chat' || tab === 'comments')) markCommentsSeen(id)
+  }, [s?.commentsUnread, visible, id, tab])
 
   if (!s) {
     return (
@@ -405,6 +441,7 @@ export function SessionView({ id }: { id: string }) {
   const caps = timeline(id).caps.value
   const modeLabel = shortMode(s.mode)
   const isHome = s.projectId === homeProject.value?.id
+  const comments = commentsOn(s)
 
   const act = (fn: () => Promise<unknown>) => () => fn().catch(toastError)
   // A member stops only their own container; whoever manages the project (or an admin), everyone's.
@@ -422,7 +459,7 @@ export function SessionView({ id }: { id: string }) {
   const watchers = sessions.value.filter((h) => h.projectId === homeProject.value?.id && h.watching?.includes(id))
   const del = () => setDeleting(true)
   // The tabs that need the worktree's files, while it is removed.
-  const gone = !!s.worktreeRemoved && tab !== 'chat' && (tab !== 'term' || own)
+  const gone = !!s.worktreeRemoved && tab !== 'chat' && tab !== 'comments' && (tab !== 'term' || own)
 
   return (
     <div class="session">
@@ -528,6 +565,12 @@ export function SessionView({ id }: { id: string }) {
           <TabLink href={`#/s/${id}`} on={tab === 'chat'}>
             <IChat size={14} /> {t('Chat')}
           </TabLink>
+          {/* next to the chat: on a phone the owner's tabs run off the edge */}
+          {comments && (
+            <TabLink href={`#/s/${id}/comments`} on={tab === 'comments'}>
+              <CommentsTabLabel s={s} />
+            </TabLink>
+          )}
           <TabLink href={`#/s/${id}/changes`} on={tab === 'changes'}>
             <IDiff size={14} /> {t('Changes')}
           </TabLink>
@@ -559,9 +602,22 @@ export function SessionView({ id }: { id: string }) {
         <>
           <Timeline session={s} />
           <TasksBar s={s} />
-          {own ? <Composer session={s} caps={caps} /> : <ViewOnlyBar s={s} onContinue={() => setCont(true)} />}
+          {own ? (
+            comments && ownerCommenting(id) ? (
+              <div class="composer">
+                <CommentComposer s={s} />
+              </div>
+            ) : (
+              <Composer session={s} caps={caps} />
+            )
+          ) : comments ? (
+            <ViewerBar s={s} onContinue={() => setCont(true)} />
+          ) : (
+            <ViewOnlyBar s={s} onContinue={() => setCont(true)} />
+          )}
         </>
       )}
+      {tab === 'comments' && comments && <CommentsView s={s} />}
       {gone && <p class="pad dim small">{t('Nothing to show while the worktree isn’t there.')}</p>}
       {tab === 'changes' && !gone && (
         <div class="tab-body">

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
@@ -35,8 +36,9 @@ type pushPayload struct {
 	// Status: approval | question | done | error, aws-signin (an
 	// account's AWS sign-in ended; Title is the account's name), test,
 	// system (Kind says what happened, see package ops; N is a number it
-	// shows), or schedule (Kind: failed | paused, about the Schedule with
-	// Title).
+	// shows), schedule (Kind: failed | paused, about the Schedule with
+	// Title), or comment (Kind: comment | reply | mention, a comment By
+	// someone in the session).
 	Status   string `json:"status"`
 	Kind     string `json:"kind,omitempty"`
 	N        int    `json:"n,omitempty"`
@@ -44,7 +46,9 @@ type pushPayload struct {
 	// Reason says more about an error: "limit" when the turn failed on
 	// the plan's usage limit.
 	Reason string `json:"reason,omitempty"`
-	Lang   string `json:"lang,omitempty"`
+	// By is who wrote a comment: their display name.
+	By   string `json:"by,omitempty"`
+	Lang string `json:"lang,omitempty"`
 }
 
 func clipRunes(s string, n int) string {
@@ -231,6 +235,37 @@ func (s *Server) notifySession(sess model.Session, event string) {
 				log.Printf("web push: %v", err)
 			}
 		}(sub)
+	}
+}
+
+// notifyComment tells the people a new comment is for (see
+// session.Manager.tellComment) on their browsers where Collie isn't open,
+// as notifySession does: nothing while they use Collie on some device
+// (the page there shows it), and not to those who turned comment
+// notifications off. It says who wrote it, in which session, never what.
+func (s *Server) notifyComment(sess model.Session, by string, to map[string]string) {
+	ps := s.opt.Push
+	if ps == nil {
+		return
+	}
+	author := ""
+	if u, found := s.users.User(by); found {
+		author = cmp.Or(u.DisplayName, u.Name)
+	}
+	p, _ := s.m.Store().Project(sess.ProjectID)
+	for uid, kind := range to {
+		u, found := s.users.User(uid)
+		if !found || u.Disabled || !s.m.SessionVisible(uid, sess) || s.m.SessionPrefs(uid).NoCommentPush {
+			continue
+		}
+		here := s.m.Hub().Presence(uid)
+		if here.Shows(sess.ID) || here.Active {
+			continue
+		}
+		s.pushTo(u, push.Message{TTL: 24 * time.Hour, Urgency: "normal", Topic: "comment-" + sess.ID}, func(lang string) []byte {
+			return mustJSON(pushPayload{SID: sess.ID, Project: clipRunes(p.Name, 80), Title: clipRunes(sess.Title, 120),
+				Status: "comment", Kind: kind, By: clipRunes(author, 60), Lang: lang})
+		})
 	}
 }
 

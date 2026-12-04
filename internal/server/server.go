@@ -159,6 +159,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		return ok && !u.Disabled
 	}
 	m.Notify = s.notifySession
+	m.NotifyComment = s.notifyComment
 	m.ProjectsChanged = s.claudeMissingSoon
 	if b := m.AWSSSO(); b != nil {
 		b.OnEnded = s.notifyAWSSignIn
@@ -984,6 +985,8 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			s.m.Unsubscribe(client, msg.SID)
 		case "seen":
 			s.m.Seen(a, msg.SID)
+		case "comments_seen":
+			s.m.CommentsSeen(a, msg.SID)
 		case "vis":
 			// Whether the page is in front of the user and in use, and its
 			// browser's Web Push registration: pushes hold back while

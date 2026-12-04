@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { RefObject } from 'preact'
 import type { Caps, Session } from '../types'
 import { api } from '../api'
-import { me, modes, needsClaudeAccount, projectById, toastError } from '../store'
+import { me, modes, needsClaudeAccount, projectById, toastError, userName } from '../store'
 import { cls, isTouch, riskyMode, shortMode } from '../util'
 import { t, ts } from '../i18n'
-import { IClip, ISend, IStop, IShield, Spinner } from './icons'
+import { IClip, IQuote, ISend, IStop, IShield, IX, Spinner } from './icons'
+import { findComment, quoteDraft } from './Comments'
 import { Menu, Modal } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { SessionMeter } from './Usage'
@@ -117,11 +118,14 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
   // My agent would have no Claude account to run on (others' run on theirs).
   const [anyway, setAnyway] = useState(false)
   const noAccount = !anyway && (!session.owner || session.owner === me.value?.id) && needsClaudeAccount(session.projectId, session.agent)
-  const canSend = (text.trim().length > 0 || atts.length > 0) && !uploading && !sending && !noAccount
+  // Comments of the session quoted before the text (see Comments.tsx).
+  const qd = quoteDraft.value
+  const quotes = qd?.sid === session.id ? qd.ids.map((id) => findComment(session.id, id)).filter((x) => !!x) : []
+  const canSend = (text.trim().length > 0 || atts.length > 0 || quotes.length > 0) && !uploading && !sending && !noAccount
 
   const submit = async () => {
     if (!canSend) return
-    const body = { text, ...attachBody(atts) }
+    const body = { text, ...attachBody(atts), quotes: quotes.map((q) => q.comment.id) }
     const prev = { text, atts }
     setText('')
     setAtts([])
@@ -129,6 +133,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
     try {
       await api('POST', `/api/sessions/${session.id}/messages`, body)
       localStorage.removeItem(draftKey(session.id))
+      if (quoteDraft.value?.sid === session.id) quoteDraft.value = null
     } catch (e) {
       toastError(e)
       setText(prev.text)
@@ -198,6 +203,22 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
       )}
       {noAccount && <ClaudeAccountNeeded sendAnyway={() => setAnyway(true)} />}
       <div class="composer-box">
+        {quotes.map(({ comment: c }) => (
+          <div key={c.id} class="chip-to q">
+            <IQuote size={13} />
+            <span>
+              {t('{name}’s comment', { name: userName(c.by) })}: {c.text}
+            </span>
+            <button
+              class="icon-btn tiny"
+              aria-label={t('Remove')}
+              title={t('Remove')}
+              onClick={() => (quoteDraft.value = { sid: session.id, ids: (quoteDraft.value?.ids || []).filter((x) => x !== c.id) })}
+            >
+              <IX size={14} />
+            </button>
+          </div>
+        ))}
         <Thumbs atts={atts} remove={remove} />
         <textarea
           ref={ta}
@@ -250,6 +271,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
           )}
         </div>
       </div>
+      {quotes.length > 0 && <div class="chint">{t('The quoted comments go to the agent as part of your message.')}</div>}
       {risky && (
         <RiskyModeConfirm
           label={ts(modeList.find((m) => m.id === risky)?.label || risky)}

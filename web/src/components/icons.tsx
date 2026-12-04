@@ -175,4 +175,9 @@ export const IClock = (p: P) =>
   )
 export const IPause = (p: P) => svg(<path d="M9 5v14M15 5v14" />, p)
 export const IPlay = (p: P) => svg(<path d="M7 4.5v15l12-7.5z" />, p)
+/** A comment (people talking about a session, not to its agent). */
+export const IComment = (p: P) => svg(<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22zM8 10h8M8 14h5" />, p)
+export const IReply = (p: P) => svg(<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v5" />, p)
+export const IQuote = (p: P) =>
+  svg(<path d="M10 7H6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2M20 7h-4a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2" />, p)
 export const IExpand = (p: P) => svg(<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />, p)

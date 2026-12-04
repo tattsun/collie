@@ -45,15 +45,20 @@ type SessionPrefs struct {
 	// told (the web app sends it): schedules made without one, by the Home
 	// agent say, are read in it.
 	TimeZone string `json:"timezone,omitempty"`
+	// NoCommentPush: no Web Push about comments (the open page still
+	// shows them).
+	NoCommentPush bool `json:"noCommentPush,omitempty"`
 }
 
 // SessionPrefsPatch changes the defaults of the agents it lists, and the
-// instructions, theme and time zone when given.
+// instructions, theme, time zone and comment notifications when given.
 type SessionPrefsPatch struct {
 	Agents       map[string]AgentDefaults `json:"agents"`
 	Instructions *string                  `json:"instructions"`
 	Theme        *string                  `json:"theme"`
 	TimeZone     *string                  `json:"timezone"`
+	// NoCommentPush turns Web Push about comments off (true) or on.
+	NoCommentPush *bool `json:"noCommentPush"`
 }
 
 // maxInstructions keeps the instructions well within what one command-line
@@ -142,6 +147,9 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 			}
 		}
 		p.TimeZone = tz
+	}
+	if req.NoCommentPush != nil {
+		p.NoCommentPush = *req.NoCommentPush
 	}
 	b, err := json.Marshal(p)
 	if err != nil {

@@ -160,6 +160,17 @@ type Session struct {
 	// Collie reports to this conversation's agent. Replaced as a whole,
 	// like Tasks.
 	Watching []string `json:"watching,omitempty"`
+	// Comments (see session/comments.go): Threads is how many of its
+	// comment threads are open (not resolved), CommentAt when the latest
+	// comment was written. CommentSeenBy is when each user last caught up
+	// with its comments (persisted by the store, never sent). Sent to a
+	// user (see session.Manager.ForUser): CommentsUnread, how many comments
+	// others wrote since then, and CommentsSeen, when that was.
+	Threads        int              `json:"threads,omitempty"`
+	CommentAt      int64            `json:"commentAt,omitempty"`
+	CommentSeenBy  map[string]int64 `json:"-"`
+	CommentsUnread int              `json:"commentsUnread,omitempty"`
+	CommentsSeen   int64            `json:"commentsSeen,omitempty"`
 }
 
 // HomeUnknown is Session.StartedByHome when the owner's Home agent started
@@ -178,6 +189,8 @@ func (s *Session) UnreadFor(uid string) bool {
 func (s Session) ForUser(uid string) Session {
 	s.Unread = s.UnreadFor(uid)
 	s.SeenBy = nil
+	s.CommentsSeen = s.CommentSeenBy[uid]
+	s.CommentSeenBy = nil
 	if s.Owner != uid {
 		s.HomeTells = false
 		s.StartedByHome = ""
@@ -335,6 +348,77 @@ type Item struct {
 	// container ran out of memory), "interrupted" (Collie stopped the
 	// agent's container, or restarted).
 	Code string `json:"code,omitempty"`
+	// Quotes are the comments the session's owner quoted in a message of
+	// theirs (see session/comments.go): the agent gets them before the
+	// message's text, as part of it.
+	Quotes []Quote `json:"quotes,omitempty"`
+}
+
+// Quote is a comment as quoted in a message.
+type Quote struct {
+	Comment string `json:"comment"` // its id
+	Thread  string `json:"thread"`
+	By      string `json:"by"`
+	Text    string `json:"text"`
+	// On is what the comment's thread is about, as told to the agent
+	// (Anchor.Quote, or the item's Label); "" for the session as a whole.
+	On string `json:"on,omitempty"`
+}
+
+// Thread is a conversation among the people who can see a session, about
+// it or one of its timeline items. Comments never go to the agent, unless
+// the session's owner quotes one in a message.
+type Thread struct {
+	ID       string    `json:"id"`
+	Anchor   Anchor    `json:"anchor"`
+	Comments []Comment `json:"comments"`
+	// Resolved: someone in it, or the session's owner, marked it done.
+	ResolvedBy string `json:"resolvedBy,omitempty"`
+	ResolvedAt int64  `json:"resolvedAt,omitempty"`
+	CreatedAt  int64  `json:"createdAt"`
+	UpdatedAt  int64  `json:"updatedAt"`
+	// Deleted marks, in the log, a thread whose last comment was deleted.
+	Deleted bool `json:"deleted,omitempty"`
+}
+
+// Anchor is what a thread is about.
+type Anchor struct {
+	// Item is the timeline item ("" = the session as a whole), Quote the
+	// part of its text the comment was written on, if any.
+	Item  string `json:"item,omitempty"`
+	Quote string `json:"quote,omitempty"`
+	// Kind is the item's kind (user, text or media) and Label what it
+	// showed, as it was when the thread started: the caption or file name
+	// of media, the start of a message. Media is the upload id of the
+	// file media showed first (a thumbnail in the list of threads).
+	Kind  string `json:"kind,omitempty"`
+	Label string `json:"label,omitempty"`
+	Media string `json:"media,omitempty"`
+}
+
+// Comment is one comment of a thread.
+type Comment struct {
+	ID   string `json:"id"`
+	By   string `json:"by"`
+	Text string `json:"text"`
+	TS   int64  `json:"ts"`
+	// Edited is when its author last changed it.
+	Edited int64 `json:"edited,omitempty"`
+	// Mentions are the users it named with @login (and who could see it).
+	Mentions []string `json:"mentions,omitempty"`
+	// QuotedIn is the owner's message that quoted it, if one did.
+	QuotedIn string `json:"quotedIn,omitempty"`
+}
+
+// Clone copies a thread with its own comments.
+func (t *Thread) Clone() *Thread {
+	c := *t
+	c.Comments = make([]Comment, len(t.Comments))
+	for i, x := range t.Comments {
+		x.Mentions = append([]string(nil), x.Mentions...)
+		c.Comments[i] = x
+	}
+	return &c
 }
 
 // Note is a change in a session a Home agent watches, as Collie told it.
@@ -547,6 +631,9 @@ func (it *Item) Clone() *Item {
 	}
 	if it.Notes != nil {
 		c.Notes = append([]Note(nil), it.Notes...)
+	}
+	if it.Quotes != nil {
+		c.Quotes = append([]Quote(nil), it.Quotes...)
 	}
 	return &c
 }

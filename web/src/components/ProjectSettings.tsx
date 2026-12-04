@@ -10,7 +10,7 @@ import { EffectivePlugins, PluginsEditor } from './Plugins'
 import { ImageLog, ProjectImage, customImageState, projectImage } from './Images'
 import { PendingBanner } from './Pending'
 import { ProjectCheck } from './Checks'
-import { cls } from '../util'
+import { cls, copyText } from '../util'
 import { IAlert, IBox, Spinner } from './icons'
 import { Segmented, Toggle, rich, ContainerUsage } from './ui'
 import { t } from '../i18n'
@@ -35,6 +35,68 @@ function SecretNames({ p }: { p: Project }) {
         <p class="dim small">{t('This project has no secrets for your agents.')}</p>
       )}
       <p class="dim small">{t('Only the project’s owner sees and changes their values. They never take the place of your own Claude account.')}</p>
+    </section>
+  )
+}
+
+type OldMemoryFile = { name: string; size: number; text: string; truncated?: boolean }
+
+/** What the members of a group project shared as Claude's memory before
+ *  each got their own: for its owners to move what still helps into the
+ *  repository's CLAUDE.md, then delete. Nothing there: nothing shown. */
+function OldMemory({ p }: { p: Project }) {
+  const [mem, setMem] = useState<{ files: OldMemoryFile[]; other: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api<{ files: OldMemoryFile[]; other: number }>('GET', `/api/projects/${p.id}/old-memory`)
+      .then(setMem)
+      .catch(() => setMem(null))
+  }, [p.id])
+  if (!mem || (mem.files.length === 0 && mem.other === 0)) return null
+
+  const copyAll = () =>
+    copyText(mem.files.map((f) => `# ${f.name}\n\n${f.text}`).join('\n\n')).then((ok) => toast(ok ? t('Copied') : t('Copy failed')))
+  const del = async () => {
+    if (!confirm(t('Delete the old shared auto memory of “{name}”? This can’t be undone.', { name: p.name }))) return
+    setBusy(true)
+    try {
+      await api('DELETE', `/api/projects/${p.id}/old-memory`)
+      setMem({ files: [], other: 0 })
+      toast(t('Deleted'))
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section class="card col gap">
+      <h3>{t('Old shared auto memory')}</h3>
+      <p class="dim small">
+        {rich(
+          t('Claude’s auto memory in this project used to be shared by all members, so what one member’s agent noted about them (their accounts, how they like to work) reached everyone’s agents. Now each member has their own, and agents no longer read these notes. Move what still helps everyone into the repository’s {file}, then delete them. Only the group’s owners see this.'),
+          { file: <code>CLAUDE.md</code> },
+        )}
+      </p>
+      {mem.files.map((f) => (
+        <details key={f.name}>
+          <summary>
+            <span class="mono">{f.name}</span>
+          </summary>
+          <pre class="out">{f.text}</pre>
+          {f.truncated && <p class="dim small">{t('Only the start of this file is shown.')}</p>}
+        </details>
+      ))}
+      {mem.other > 0 && <p class="dim small">{t('Other items (folders, links, or more files than shown): {n}. Deleting removes them too.', { n: mem.other })}</p>}
+      <p class="dim small">{t('To have an agent do the moving, copy everything and paste it into a session.')}</p>
+      <div class="row gap">
+        <button class="btn small" disabled={mem.files.length === 0} onClick={copyAll}>
+          {t('Copy all')}
+        </button>
+        <button class="btn small danger" disabled={busy} onClick={del}>
+          {busy && <Spinner size={12} />} {t('Delete')}
+        </button>
+      </div>
     </section>
   )
 }
@@ -265,6 +327,8 @@ export function ProjectSettings({ p }: { p: Project }) {
           <EnvEditor url={`/api/projects/${p.id}/env`} placeholder={'GH_TOKEN=github_pat_…'} note={t('Saved — applies to agents and shells started from now on')} everyone={!!p.ownerGroup} />
         </section>
       )}
+
+      {manager && p.ownerGroup && <OldMemory p={p} />}
 
       {isolated && (
         <section class="card col gap">

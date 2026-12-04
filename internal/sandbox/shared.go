@@ -584,7 +584,8 @@ func migrateClaudeState(p model.Project, root *os.Root, sessionDirs []string, ho
 				return nil // already initialised
 			}
 		}
-		// only the (possibly empty) shared-memory mount point exists yet
+		// only the (possibly empty) memory folder that versions which
+		// shared it in group projects made as a mount point exists yet
 		if mem, err := fs.ReadDir(root.FS(), ".claude/projects/"+claudeKey(p.Path)); err == nil && len(mem) > 1 {
 			return nil
 		}

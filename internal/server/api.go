@@ -34,6 +34,8 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("GET /api/projects/{id}/env", s.getProjectEnv)
 	mx.HandleFunc("PUT /api/projects/{id}/env", s.putProjectEnv)
 	mx.HandleFunc("GET /api/projects/{id}/network", s.projectNetwork)
+	mx.HandleFunc("GET /api/projects/{id}/old-memory", s.getOldMemory)
+	mx.HandleFunc("DELETE /api/projects/{id}/old-memory", s.emptyOldMemory)
 	mx.HandleFunc("GET /api/projects/{id}/changes", s.projectChanges)
 	mx.HandleFunc("GET /api/dirs", s.dirs)
 
@@ -273,6 +275,25 @@ func (s *Server) putProjectEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushClaudeMissing() // its members': everyone connected, for simplicity
+	ok(w)
+}
+
+// getOldMemory: what a group project's members shared as Claude's memory
+// before each got their own, for those who manage the project.
+func (s *Server) getOldMemory(w http.ResponseWriter, r *http.Request) {
+	mem, err := s.m.OldMemory(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, mem)
+}
+
+func (s *Server) emptyOldMemory(w http.ResponseWriter, r *http.Request) {
+	if err := s.m.EmptyOldMemory(actor(r), r.PathValue("id")); err != nil {
+		fail(w, err)
+		return
+	}
 	ok(w)
 }
 

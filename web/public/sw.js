@@ -116,7 +116,8 @@ const PAGES = {
 
 // The server sends only {sid, project, title, status, lang} (for the
 // server's own news {status: "system", kind, n}, for a schedule {status:
-// "schedule", kind, schedule, title}, for a comment also {kind, by}):
+// "schedule", kind, schedule, title}, for a comment also {kind, by}, for
+// another build's news {status: "notice", title, body, url, tag}):
 // never what was said in a session or a comment, or a schedule's
 // instructions (for aws-signin, the title is the account's name). Every push shows a notification (browsers require it).
 self.addEventListener('push', (e) => {
@@ -152,6 +153,22 @@ self.addEventListener('push', (e) => {
         renotify: true,
         icon: '/icon-192.png',
         data: { url: id ? `/#/schedules/${id}` : '/#/schedules' },
+      }),
+    )
+    return
+  }
+  // Another build's news (Notify in internal/server/notice.go): its own
+  // text, and a page of Collie's UI to open.
+  if (d.status === 'notice') {
+    const url = typeof d.url === 'string' && d.url.startsWith('/#/') ? d.url : '/'
+    const tag = /^[A-Za-z0-9_-]{1,24}$/.test(String(d.tag || '')) ? d.tag : ''
+    e.waitUntil(
+      self.registration.showNotification(String(d.title || 'Collie'), {
+        body: String(d.body || ''),
+        tag: 'collie-notice-' + (tag || Date.now()),
+        renotify: true,
+        icon: '/icon-192.png',
+        data: { url },
       }),
     )
     return

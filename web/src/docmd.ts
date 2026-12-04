@@ -10,8 +10,18 @@ export const esc = (s: string) =>
  *  with): lower case, without punctuation and symbols (hyphens and
  *  underscores stay), spaces as hyphens. */
 export function githubSlug(heading: string): string {
+  const chars = Array.from(heading.toLowerCase())
   let out = ''
-  for (const ch of heading.replace(/<[^>]+>/g, '').toLowerCase()) {
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]
+    if (ch === '<' && chars[i + 1] !== '>') {
+      // A tag's name and attributes aren't part of the heading's text.
+      const end = chars.indexOf('>', i + 2)
+      if (end > 0) {
+        i = end
+        continue
+      }
+    }
     if (ch === ' ') out += '-'
     else if (/[-_\p{L}\p{N}\p{M}\p{Pc}]/u.test(ch)) out += ch
   }

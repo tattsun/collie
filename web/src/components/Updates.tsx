@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api'
+import { sections } from '../modules'
 import { t, ts } from '../i18n'
 import { renderMarkdown } from '../markdown'
 import { go, toastError, updateStatus } from '../store'
@@ -66,6 +67,11 @@ export function UpdatesPanel() {
 
   return (
     <div class="col gap-l">
+      {sections.value
+        .filter((s) => s.where === 'admin-updates')
+        .map((s) => (
+          <s.view key={s.id} />
+        ))}
       <section class="card col gap">
         <div class="row gap wrap">
           <h3 class="grow">{t('Version')}</h3>

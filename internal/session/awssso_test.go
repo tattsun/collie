@@ -306,3 +306,83 @@ func TestScheduledRunsWaitForAnAWSSignIn(t *testing.T) {
 	}
 	waitRuns(t, m, sc.ID)
 }
+
+// farAWS is an AWSElsewhere: the sign-ins of copied accounts are another
+// server's.
+type farAWS struct {
+	status   string
+	ok       bool
+	cr       awssso.Credentials
+	err      error
+	asked    []string
+	reminded []string
+}
+
+func (f *farAWS) Status(uid, id string) (string, bool) { return f.status, f.ok }
+
+func (f *farAWS) Credentials(_ context.Context, uid, id string) (awssso.Credentials, error) {
+	f.asked = append(f.asked, uid+"/"+id)
+	return f.cr, f.err
+}
+
+func (f *farAWS) Remind(uid, id string) { f.reminded = append(f.reminded, uid+"/"+id) }
+
+// A copy of an account whose sign-in lives on another server: its agents
+// ask there for the role's credentials, through this server.
+func TestAWSSignInElsewhere(t *testing.T) {
+	m, _, id := newAWSTestManager(t)
+	// The copy has the account, not its sign-in.
+	if err := os.Remove(m.sb.AccountSSOPath("alice", id)); err != nil {
+		t.Fatal(err)
+	}
+	pa, _ := m.st.Project("pa")
+	args := []string{"/run/collie/collie.sock", "s1"}
+	if s, err := m.awsClaudeSettings(pa, "alice", "/collie", args); s != nil || err != nil {
+		t.Fatalf("without a way to ask: %v %v", s, err)
+	}
+	far := &farAWS{status: awssso.StatusEnded, ok: true}
+	m.SetAWSElsewhere(far)
+	if got := m.awsSignInNotice("pa", "alice"); got != noticeAWSSignInEnded {
+		t.Fatalf("notice: %q", got)
+	}
+	if _, err := m.awsClaudeSettings(pa, "alice", "/collie", args); err == nil || err.Error() != noticeAWSSignInEnded {
+		t.Fatalf("ended: %v", err)
+	}
+	// A scheduled run is skipped, and the owner is reminded there.
+	sc := model.Schedule{ID: "sc1", ProjectID: "pa", Owner: "alice", Agent: "claude"}
+	if !m.awsSkip(sc) || !slices.Equal(far.reminded, []string{"alice/" + id}) {
+		t.Fatalf("skip: %v", far.reminded)
+	}
+
+	far.status = awssso.StatusSignedIn
+	s, err := m.awsClaudeSettings(pa, "alice", "/collie", args)
+	if err != nil || s["awsCredentialExport"] != "'/collie' aws-credentials 's1'" {
+		t.Fatalf("signed in: %v %v", s, err)
+	}
+	far.cr = awssso.Credentials{AccessKeyID: "ASIAFAR", SecretAccessKey: "far-secret", SessionToken: "far-token", Expiration: time.Now().Add(time.Hour)}
+	out := rpcOn(t, m, &toolConn{scope: toolScope{uid: "alice", project: "pa"}}, awsCredentialsMethod, nil)
+	b, _ := json.Marshal(out["result"])
+	if cr, err := awssso.ParseExport(b); err != nil || cr.AccessKeyID != "ASIAFAR" || !slices.Equal(far.asked, []string{"alice/" + id}) {
+		t.Fatalf("credentials: %v %v %v", out, err, far.asked)
+	}
+	// Masked here, where the agent runs.
+	if pairs := m.awsSecretPairs("alice"); !slices.Contains(pairs, [2]string{"AWS_SECRET_ACCESS_KEY", "far-secret"}) {
+		t.Fatalf("masked: %v", pairs)
+	}
+
+	// There it has to sign in again.
+	far.err = awssso.ErrSignIn
+	if out := rpcOn(t, m, &toolConn{scope: toolScope{uid: "alice", project: "pa"}}, awsCredentialsMethod, nil); out["error"] == nil {
+		t.Fatalf("answered without a sign-in: %v", out)
+	}
+	// An account that doesn't sign in there either.
+	far.ok = false
+	if s, err := m.awsClaudeSettings(pa, "alice", "/collie", args); s != nil || err != nil || m.awsSignInNotice("pa", "alice") != "" {
+		t.Fatalf("not signing in: %v %v", s, err)
+	}
+	// Bob's API key isn't asked about.
+	far.ok, far.asked = true, nil
+	if s, err := m.awsClaudeSettings(model.Project{ID: "pt"}, "bob", "/collie", args); s != nil || err != nil {
+		t.Fatalf("bob: %v %v", s, err)
+	}
+}

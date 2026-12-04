@@ -405,6 +405,10 @@ func (b *Broker) noteIssued(k string, cr Credentials) {
 	b.issued[k] = keep
 }
 
+// NoteIssued has Issued list credentials for the account that came from
+// elsewhere (another server that has its sign-in).
+func (b *Broker) NoteIssued(uid, id string, cr Credentials) { b.noteIssued(key(uid, id), cr) }
+
 // Issued lists the credentials handed out lately for the user's accounts:
 // to mask them wherever their agents print them.
 func (b *Broker) Issued(uid string) []Credentials {

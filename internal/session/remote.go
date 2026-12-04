@@ -28,6 +28,13 @@ type Remote interface {
 	CommentsSeen(a Actor, sid string)
 }
 
+// RemoteSchedules is a Remote that also has schedules elsewhere: its
+// users' pages list them with their own (ClientSchedules).
+type RemoteSchedules interface {
+	// Schedules are uid's own schedules elsewhere.
+	Schedules(uid string) []model.Schedule
+}
+
 // SetRemote sets the Remote, before the server serves.
 func (m *Manager) SetRemote(r Remote) {
 	m.remote = r
@@ -103,6 +110,32 @@ func (m *Manager) PushRemoteProject(uid, id string, p *model.Project) {
 			c.enqueue(b)
 		} else if c.forget("p:" + id) {
 			c.enqueue(del)
+		}
+	})
+}
+
+// ClientSchedules are the schedules a user's pages list: their own, and
+// those elsewhere (see RemoteSchedules).
+func (m *Manager) ClientSchedules(uid string) []model.Schedule {
+	out := m.Schedules(uid)
+	if rs, ok := m.remote.(RemoteSchedules); ok {
+		out = append(out, rs.Schedules(uid)...)
+	}
+	return out
+}
+
+// PushRemoteSchedule tells uid's pages that one of their schedules
+// elsewhere changed (sc nil: it is gone).
+func (m *Manager) PushRemoteSchedule(uid, id string, sc *model.Schedule) {
+	var b []byte
+	if sc != nil {
+		b = mustJSON(map[string]any{"t": "schedule", "schedule": sc})
+	} else {
+		b = mustJSON(map[string]any{"t": "schedule_del", "id": id})
+	}
+	m.hub.each(func(c *Client) {
+		if c.UserID == uid {
+			c.enqueue(b)
 		}
 	})
 }

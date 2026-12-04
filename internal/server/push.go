@@ -303,6 +303,15 @@ func (s *Server) NotifyComment(sess model.Session, project, by string, to map[st
 // show this news. Only the schedule's title goes along, never its
 // instructions.
 func (s *Server) notifySchedule(sc model.Schedule, event string) {
+	p, _ := s.m.Store().Project(sc.ProjectID)
+	s.NotifySchedule(sc, p.Name, event)
+}
+
+// NotifySchedule tells a schedule's owner that a run couldn't start
+// ("failed") or that it paused ("paused"), as notifySchedule does. project
+// names the schedule's project when this server doesn't keep the
+// schedule (a build shows it from elsewhere, see session.RemoteSchedules).
+func (s *Server) NotifySchedule(sc model.Schedule, project, event string) {
 	if s.opt.Push == nil || sc.Owner == "" {
 		return
 	}
@@ -312,8 +321,7 @@ func (s *Server) notifySchedule(sc model.Schedule, event string) {
 	}
 	title := sc.Title
 	if title == "" {
-		p, _ := s.m.Store().Project(sc.ProjectID)
-		title = p.Name
+		title = project
 	}
 	urgency := "normal"
 	if event == "paused" {

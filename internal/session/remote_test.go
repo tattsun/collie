@@ -143,3 +143,53 @@ func TestRemoteProjectsAndSessions(t *testing.T) {
 	}
 	m.hub.Remove(c) // twice is fine
 }
+
+// schedRemote also has schedules elsewhere.
+type schedRemote struct{ fakeRemote }
+
+func (f *schedRemote) Schedules(uid string) []model.Schedule {
+	if uid != "alice" {
+		return nil
+	}
+	return []model.Schedule{{ID: "rsc1", ProjectID: "rp1", Owner: "alice"}}
+}
+
+func TestRemoteSchedules(t *testing.T) {
+	m, _ := newTestManager(t)
+	m.st.PutSchedule(model.Schedule{ID: "lsc1", ProjectID: "lp1", Owner: "alice"})
+	ids := func(list []model.Schedule) string {
+		var out []string
+		for _, sc := range list {
+			out = append(out, sc.ID)
+		}
+		return strings.Join(out, " ")
+	}
+	m.SetRemote(&fakeRemote{}) // without schedules
+	if got := ids(m.ClientSchedules("alice")); got != "lsc1" {
+		t.Fatalf("without remote schedules: %q", got)
+	}
+	m.SetRemote(&schedRemote{})
+	if got := ids(m.ClientSchedules("alice")); got != "lsc1 rsc1" {
+		t.Fatalf("alice's: %q", got)
+	}
+	if got := ids(m.ClientSchedules("bob")); got != "" {
+		t.Fatalf("bob's: %q", got)
+	}
+	if got := ids(m.Schedules("alice")); got != "lsc1" {
+		t.Fatalf("Collie's own list: %q", got)
+	}
+	c := NewClient("alice", "", func() {})
+	other := NewClient("bob", "", func() {})
+	m.hub.Add(c)
+	m.hub.Add(other)
+	drain(c)
+	drain(other)
+	m.PushRemoteSchedule("alice", "rsc1", &model.Schedule{ID: "rsc1", Owner: "alice"})
+	m.PushRemoteSchedule("alice", "rsc1", nil)
+	if got := strings.Join(drain(c), ","); got != "schedule,schedule_del rsc1" {
+		t.Fatalf("alice got %q", got)
+	}
+	if got := drain(other); len(got) != 0 {
+		t.Fatalf("bob got %v", got)
+	}
+}

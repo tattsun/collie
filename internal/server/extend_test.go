@@ -166,6 +166,7 @@ func TestBuildHooksKept(t *testing.T) {
 	var told []string
 	mgr.Notify = func(s model.Session, ev string) { told = append(told, ev) }
 	mgr.NotifyComment = func(s model.Session, by string, to map[string]string) { told = append(told, "comment") }
+	mgr.NotifySchedule = func(sc model.Schedule, ev string) { told = append(told, "schedule "+ev) }
 	choices := fakeChoices{}
 	mgr.SetGitHub(choices)
 	gh := github.New(github.Config{DataDir: t.TempDir(), UserDir: func(uid string) string { return t.TempDir() }})
@@ -178,8 +179,9 @@ func TestBuildHooksKept(t *testing.T) {
 	}
 	mgr.Notify(model.Session{}, "done")
 	mgr.NotifyComment(model.Session{}, "", nil)
-	if strings.Join(told, ",") != "done,comment" {
-		t.Fatalf("the build's Notify / NotifyComment were replaced: %v", told)
+	mgr.NotifySchedule(model.Schedule{}, "failed")
+	if strings.Join(told, ",") != "done,comment,schedule failed" {
+		t.Fatalf("the build's Notify / NotifyComment / NotifySchedule were replaced: %v", told)
 	}
 }
 

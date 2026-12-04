@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -65,6 +66,39 @@ type Options struct {
 	// update.AssetName and api.github.com. --update-repo and
 	// COLLIE_UPDATE_REPO still choose the repository.
 	Update update.Source
+	// Web is the web UI the server serves (nil: the one built into this
+	// binary).
+	Web fs.FS
+	// Extend, when set, runs once the server's parts exist and before it
+	// serves. What it returns is added to the server; an error stops
+	// Collie.
+	Extend func(Parts) (Extension, error)
+}
+
+// Parts are the pieces of a starting server that Options.Extend gets.
+type Parts struct {
+	DataDir  string
+	Store    *store.Store
+	Sandbox  *sandbox.Manager
+	Sessions *session.Manager
+	Users    *auth.Store
+	Audit    *audit.Log
+	Push     *push.Service // nil: no Web Push
+}
+
+// Extension is what Options.Extend adds to the server.
+type Extension struct {
+	Routes []server.Route                   // see server.Route
+	State  func(u auth.User) map[string]any // see server.Options.State
+	// Close runs at shutdown, before the sessions stop.
+	Close func()
+}
+
+func (o Options) web() fs.FS {
+	if o.Web != nil {
+		return o.Web
+	}
+	return web.FS()
 }
 
 // updateRepoDefault is the repository updates come from unless
@@ -390,13 +424,21 @@ func Main(o Options) {
 	if *domain != "" {
 		ownPorts = append(ownPorts, 80)
 	}
-	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: web.FS(),
+	var ext Extension
+	if o.Extend != nil {
+		ext, err = o.Extend(Parts{DataDir: *dataDir, Store: st, Sandbox: sb, Sessions: mgr, Users: users, Audit: auditLog, Push: pushSvc})
+		if err != nil {
+			log.Fatalf("extend: %v", err)
+		}
+	}
+	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: o.web(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
-		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog})
+		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
+		Routes: ext.Routes, State: ext.State})
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	// Before serving: every request reads the firewall check's state.
 	srv.StartFirewallCheck(*firewallCheck)
-	if web.FS() == nil {
+	if o.web() == nil {
 		log.Printf("warning: web UI is not built (run `mise run build`); only the API is available")
 	}
 
@@ -524,6 +566,9 @@ func Main(o Options) {
 	}
 	cancel()
 	terms.CloseAll()
+	if ext.Close != nil {
+		ext.Close()
+	}
 	mgr.Shutdown()
 	users.Flush()
 	ops.MarkStopped(*dataDir)

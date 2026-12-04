@@ -1,10 +1,15 @@
 package app
 
 import (
+	"crypto/ed25519"
+	"github.com/tattsun/collie/internal/update"
+	"github.com/tattsun/collie/web"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"testing/fstest"
 )
 
 func TestPreviewSetup(t *testing.T) {
@@ -122,5 +127,45 @@ func TestDefaultMemory(t *testing.T) {
 		if got := defaultMemory(total); got != want {
 			t.Errorf("%d GiB: %s, want %s", total/gib, got, want)
 		}
+	}
+}
+
+func TestOptionsDefaults(t *testing.T) {
+	var o Options
+	if built := web.FS(); built == nil {
+		if o.web() != nil {
+			t.Error("the zero Options serve a web UI that isn't built")
+		}
+	} else {
+		a, _ := fs.ReadFile(built, "index.html")
+		b, err := fs.ReadFile(o.web(), "index.html")
+		if err != nil || string(a) != string(b) {
+			t.Errorf("the zero Options don't serve the built-in web UI: %v", err)
+		}
+	}
+	if got := o.updateRepoDefault(); got != defaultUpdateRepo {
+		t.Errorf("update repo %q", got)
+	}
+	src := o.updateSource("tattsun/collie")
+	if src.Repo != "tattsun/collie" || len(src.Keys) != len(update.Keys()) || src.Asset != "" || src.API != "" || src.Client != nil {
+		t.Errorf("zero Options' update source: %+v", src)
+	}
+	for _, off := range []string{"off", "none", ""} {
+		if got := o.updateSource(off).Repo; got != "" {
+			t.Errorf("--update-repo %q: repo %q, want update checks off", off, got)
+		}
+	}
+
+	other := fstest.MapFS{"index.html": {Data: []byte("other")}}
+	key, _, _ := ed25519.GenerateKey(nil)
+	o = Options{Web: other, Update: update.Source{Repo: "someone/fork", Asset: "fork-linux", Keys: []ed25519.PublicKey{key}}}
+	if b, _ := fs.ReadFile(o.web(), "index.html"); string(b) != "other" {
+		t.Error("Options.Web is not served")
+	}
+	if got := o.updateRepoDefault(); got != "someone/fork" {
+		t.Errorf("update repo %q", got)
+	}
+	if src := o.updateSource(o.updateRepoDefault()); src.Asset != "fork-linux" || len(src.Keys) != 1 || !src.Keys[0].Equal(key) {
+		t.Errorf("update source %+v", src)
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/sandbox"
 )
 
 // Claude Code on Amazon Bedrock with an account that signs in to AWS from
@@ -34,17 +35,58 @@ const awsCredentialsMethod = "collie/aws-credentials"
 // (nil without containers: the accounts live with them).
 func (m *Manager) AWSSSO() *awssso.Broker { return m.aws }
 
+// AWSElsewhere answers for Bedrock accounts whose AWS sign-in lives on
+// another server: this one has a copy of the account (its settings, not
+// its sign-in), and asks there for the role's credentials. A build that
+// runs agents for another server's users sets one.
+type AWSElsewhere interface {
+	// Status is the sign-in's status there (awssso.Status*); ok is false
+	// when the account doesn't sign in to AWS there either.
+	Status(uid, accountID string) (status string, ok bool)
+	// Credentials gets the role's credentials from there: an error
+	// wrapping awssso.ErrSignIn when the account has to sign in (again).
+	Credentials(ctx context.Context, uid, accountID string) (awssso.Credentials, error)
+	// Remind has the account's owner told once that it needs a sign-in, as
+	// awssso.Broker.Remind does.
+	Remind(uid, accountID string)
+}
+
+// SetAWSElsewhere sets where the sign-ins of accounts copied from another
+// server are (before the server serves).
+func (m *Manager) SetAWSElsewhere(x AWSElsewhere) { m.awsFar = x }
+
+// ssoAccount is the account the user's agents use in a project when it
+// signs in to AWS, with its sign-in's status; far says the sign-in lives
+// on another server (AWSElsewhere).
+func (m *Manager) ssoAccount(projectID, uid string) (id, status string, far, ok bool) {
+	if m.sb == nil {
+		return "", "", false, false
+	}
+	if a, st, ok := m.sb.SSOAccount(projectID, uid); ok {
+		return a.ID, st.Status(), false, true
+	}
+	if m.awsFar == nil {
+		return "", "", false, false
+	}
+	a, ok := m.sb.ProjectAccount(projectID, uid)
+	if !ok || a.Kind != sandbox.KindBedrock {
+		return "", "", false, false
+	}
+	status, ok = m.awsFar.Status(uid, a.ID)
+	if !ok {
+		return "", "", false, false
+	}
+	return a.ID, status, true, true
+}
+
 // awsSignInNotice says why a session's agent can't get AWS credentials
 // ("" when its account doesn't sign in to AWS or is signed in).
 func (m *Manager) awsSignInNotice(projectID, uid string) string {
-	if m.sb == nil {
-		return ""
-	}
-	_, st, ok := m.sb.SSOAccount(projectID, uid)
+	_, status, _, ok := m.ssoAccount(projectID, uid)
 	if !ok {
 		return ""
 	}
-	switch st.Status() {
+	switch status {
 	case awssso.StatusEnded:
 		return noticeAWSSignInEnded
 	case awssso.StatusSignedOut:
@@ -57,10 +99,7 @@ func (m *Manager) awsSignInNotice(projectID, uid string) string {
 // the settings that make Claude Code ask Collie for credentials (nil when
 // the account doesn't sign in), or why it can't start.
 func (m *Manager) awsClaudeSettings(p model.Project, uid, toolCmd string, toolArgs []string) (map[string]any, error) {
-	if m.sb == nil {
-		return nil, nil
-	}
-	if _, _, ok := m.sb.SSOAccount(p.ID, uid); !ok {
+	if _, _, _, ok := m.ssoAccount(p.ID, uid); !ok {
 		return nil, nil
 	}
 	if note := m.awsSignInNotice(p.ID, uid); note != "" {
@@ -157,16 +196,25 @@ func (m *Manager) awsCredentials(sc toolScope) (map[string]any, error) {
 	if !ok || !m.ProjectVisible(sc.uid, p) {
 		return nil, errors.New("no such project")
 	}
-	a, _, ok := m.sb.SSOAccount(pid, sc.uid)
+	id, _, far, ok := m.ssoAccount(pid, sc.uid)
 	if !ok {
 		return nil, errors.New("this project's Claude account doesn't sign in to AWS")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	cr, err := m.aws.Credentials(ctx, sc.uid, a.ID)
+	var cr awssso.Credentials
+	var err error
+	if far {
+		cr, err = m.awsFar.Credentials(ctx, sc.uid, id)
+		if err == nil {
+			m.aws.NoteIssued(sc.uid, id, cr) // masked here, where the agent runs
+		}
+	} else {
+		cr, err = m.aws.Credentials(ctx, sc.uid, id)
+	}
 	if err != nil {
 		if !errors.Is(err, awssso.ErrSignIn) {
-			log.Printf("aws sign-in: credentials for %s's account %s: %v", sc.uid, a.ID, err)
+			log.Printf("aws sign-in: credentials for %s's account %s: %v", sc.uid, id, err)
 		}
 		return nil, err
 	}
@@ -185,8 +233,12 @@ func (m *Manager) awsSkip(sc model.Schedule) bool {
 	if sc.Agent == "codex" || m.awsSignInNotice(sc.ProjectID, sc.Owner) == "" {
 		return false
 	}
-	if a, _, ok := m.sb.SSOAccount(sc.ProjectID, sc.Owner); ok && m.aws != nil {
-		m.aws.Remind(sc.Owner, a.ID)
+	switch id, _, far, ok := m.ssoAccount(sc.ProjectID, sc.Owner); {
+	case !ok:
+	case far:
+		m.awsFar.Remind(sc.Owner, id)
+	case m.aws != nil:
+		m.aws.Remind(sc.Owner, id)
 	}
 	return true
 }

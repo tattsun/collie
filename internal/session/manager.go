@@ -42,13 +42,14 @@ type Config struct {
 }
 
 type Manager struct {
-	cfg Config
-	st  *store.Store
-	hub *Hub
-	sb  *sandbox.Manager
-	aws *awssso.Broker // see awssso.go
-	acc Access
-	gh  GitHubChoices // which GitHub connection a user's agents use where (github.go)
+	cfg    Config
+	st     *store.Store
+	hub    *Hub
+	sb     *sandbox.Manager
+	aws    *awssso.Broker // see awssso.go
+	awsFar AWSElsewhere   // nil: sign-ins all live here
+	acc    Access
+	gh     GitHubChoices // which GitHub connection a user's agents use where (github.go)
 	// hostOwner owns the server user's own agent state (the first admin);
 	// only their isolated homes inherit it.
 	hostOwner string

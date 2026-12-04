@@ -308,7 +308,7 @@ func (s *Server) settingsView() map[string]any {
 	st := s.m.Store().Settings()
 	return map[string]any{"keepScheduleRuns": st.ScheduleRunsKept(), "archiveDays": st.ArchiveDays,
 		"defaultKeepScheduleRuns": model.DefaultKeepScheduleRuns, "maxContainers": st.MaxContainers,
-		"adminGroups": s.users.Settings().AdminGroups}
+		"adminGroups": s.users.Settings().AdminGroups, "room": st.Room}
 }
 
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -333,6 +333,8 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		MaxContainers *int `json:"maxContainers"`
 		// AdminGroups: only admins can create groups.
 		AdminGroups *bool `json:"adminGroups"`
+		// Room: everyone sees the room, unless they turned it off.
+		Room *bool `json:"room"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
@@ -364,7 +366,14 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		if req.MaxContainers != nil {
 			x.MaxContainers = *req.MaxContainers
 		}
+		if req.Room != nil {
+			x.Room = *req.Room
+		}
 	})
+	if after.Room != before.Room {
+		// Open pages show it (or stop) at once.
+		s.m.Hub().Broadcast(map[string]any{"t": "roomDefault", "on": after.Room})
+	}
 	if req.AdminGroups != nil && *req.AdminGroups != s.users.Settings().AdminGroups {
 		if _, err := s.users.SetSettings(func(st *auth.Settings) { st.AdminGroups = *req.AdminGroups }); err != nil {
 			fail(w, err)
@@ -374,7 +383,7 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if after != before {
 		ops.Emit(ops.Event{Kind: "settings.changed", Actor: current(r).ID,
-			Attrs: map[string]any{"keepScheduleRuns": after.ScheduleRunsKept(), "archiveDays": after.ArchiveDays, "maxContainers": after.MaxContainers},
+			Attrs: map[string]any{"keepScheduleRuns": after.ScheduleRunsKept(), "archiveDays": after.ArchiveDays, "maxContainers": after.MaxContainers, "room": after.Room},
 			Text:  "Changed the server settings"})
 	}
 	writeJSON(w, s.settingsView())

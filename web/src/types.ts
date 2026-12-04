@@ -17,7 +17,7 @@ export interface SessionPrefs {
   timezone?: string
   /** no Web Push about comments */
   noCommentPush?: boolean
-  /** show the room (opt-in) */
+  /** show the room; unset: as the server's setting (roomDefault) */
   room?: boolean
 }
 

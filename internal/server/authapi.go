@@ -940,7 +940,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, map[string]any{"users": users, "invites": invites, "containers": containers, "groups": s.groupsFor(current(r)),
-		"sandbox": s.sandboxStatus(true), "settings": s.users.Settings()})
+		"sandbox": s.sandboxStatus(true), "settings": map[string]any{"adminGroups": s.users.Settings().AdminGroups, "room": s.m.Store().Settings().Room}})
 }
 
 func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {

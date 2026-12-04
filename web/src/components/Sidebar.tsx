@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, route, schedules, sessionById, sessionPrefs, sessions, turnFailed, userName, users, version } from '../store'
+import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
 import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHome, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
@@ -333,9 +333,10 @@ function SchedulesRow() {
   )
 }
 
-// The room (opt-in): the agents at work, drawn in a pixel-art office.
+// The room (opt-in, or on for everyone by an admin): the agents at work,
+// drawn in a pixel-art office.
 function RoomRow() {
-  if (!sessionPrefs.value.room) return null
+  if (!roomOn.value) return null
   const r = route.value
   const n = sessions.value.filter((s) => !s.archived && !homeChat(s) && (s.status === 'running' || s.status === 'starting')).length
   return (

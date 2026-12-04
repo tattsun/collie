@@ -240,7 +240,7 @@ const ja: Record<string, string> = {
   'A new version is available': '新しいバージョンがあります',
   'Updating…': '更新中…',
   // from the server
-  'no release found': 'リリースが見つかりません',
+  'no release found': 'リリースがまだありません',
   'GitHub refused the request (rate limit)': 'GitHub にリクエストを拒否されました（レート制限）',
   'this build has no release signing key, so updates cannot be verified': 'このビルドにはリリース署名の鍵が入っていないため、更新を検証できません',
   'Collie is not running as a systemd user service (install it with `mise run install`)':
@@ -756,6 +756,7 @@ const ja: Record<string, string> = {
 export default ja
 
 export const patterns: [RegExp, string][] = [
+  [/^can't see the repository (\S+): .*$/, 'リポジトリ $1 が見えません。存在しないか、このサーバーのアクセス権では読めません'],
   [
     /^they are the only owner of (.+): make someone else an owner there, or delete the group, first$/,
     'このユーザーは $1 の唯一のオーナーです。先に別の人をオーナーにするか、そのグループを削除してください',

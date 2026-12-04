@@ -48,8 +48,11 @@ type Manager struct {
 	sb     *sandbox.Manager
 	aws    *awssso.Broker // see awssso.go
 	awsFar AWSElsewhere   // nil: sign-ins all live here
-	acc    Access
-	gh     GitHubChoices // which GitHub connection a user's agents use where (github.go)
+	// notesFar: another server's Home watches sessions here
+	// (home_watch_elsewhere.go).
+	notesFar NotesElsewhere
+	acc      Access
+	gh       GitHubChoices // which GitHub connection a user's agents use where (github.go)
 	// hostOwner owns the server user's own agent state (the first admin);
 	// only their isolated homes inherit it.
 	hostOwner string

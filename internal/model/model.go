@@ -183,6 +183,10 @@ type Session struct {
 	// Collie reports to this conversation's agent. Replaced as a whole,
 	// like Tasks.
 	Watching []string `json:"watching,omitempty"`
+	// WatchedElsewhere lists the users whose Home on another server
+	// watches this session (see session.NotesElsewhere). Never sent to
+	// users.
+	WatchedElsewhere []string `json:"watchedElsewhere,omitempty"`
 	// Comments (see session/comments.go): Threads is how many of its
 	// comment threads are open (not resolved), CommentAt when the latest
 	// comment was written. CommentSeenBy is when each user last caught up
@@ -248,6 +252,7 @@ func (s Session) ForUser(uid string) Session {
 	s.SeenBy = nil
 	s.CommentsSeen = s.CommentSeenBy[uid]
 	s.CommentSeenBy = nil
+	s.WatchedElsewhere = nil
 	if s.Owner != uid {
 		s.HomeTells = false
 		s.StartedByHome = ""

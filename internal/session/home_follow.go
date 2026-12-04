@@ -53,6 +53,9 @@ type noteBox struct {
 	timer  *time.Timer
 	last   time.Time      // when the last notification went out
 	sent   map[string]int // notifications per watched session
+	// far are the notifications about sessions on another server, as
+	// that server made them (see NotesFromElsewhere).
+	far map[string]model.Note
 }
 
 // box must be called with m.noteMu held.
@@ -123,11 +126,20 @@ func (m *Manager) noteChange(before, s model.Session) {
 // replace a change still to be told, which is read as it stands when it
 // is told anyway. m.noteMu must be held.
 func (m *Manager) queueNote(sid, ev string) {
+	var boxes []string
 	for _, h := range m.st.Sessions() {
-		if !slices.Contains(h.Watching, sid) {
-			continue
+		if slices.Contains(h.Watching, sid) {
+			boxes = append(boxes, h.ID)
 		}
-		b := m.box(h.ID)
+	}
+	// Users whose Home elsewhere watches it (home_watch_elsewhere.go).
+	if s, ok := m.st.Session(sid); ok && m.notesFar != nil {
+		for _, uid := range s.WatchedElsewhere {
+			boxes = append(boxes, elsewherePrefix+uid)
+		}
+	}
+	for _, home := range boxes {
+		b := m.box(home)
 		if _, ok := b.events[sid]; !ok {
 			b.order = append(b.order, sid)
 		} else if ev == "background" {
@@ -135,7 +147,7 @@ func (m *Manager) queueNote(sid, ev string) {
 		}
 		b.events[sid] = ev
 		if b.timer == nil {
-			m.scheduleNote(h.ID, b)
+			m.scheduleNote(home, b)
 		}
 	}
 }
@@ -223,6 +235,10 @@ func (m *Manager) scheduleNote(home string, b *noteBox) {
 // flushNotes tells the Home conversation what changed, unless it is in a
 // turn: then it waits for noteChange to see the turn end.
 func (m *Manager) flushNotes(home string) {
+	if uid, ok := elsewhereUser(home); ok {
+		m.flushFar(home, uid)
+		return
+	}
 	m.noteMu.Lock()
 	b := m.notes[home]
 	if b != nil {
@@ -244,14 +260,18 @@ func (m *Manager) flushNotes(home string) {
 		return
 	}
 	m.noteMu.Lock()
-	order, events := b.order, b.events
-	b.order, b.events = nil, map[string]string{}
+	order, events, far := b.order, b.events, b.far
+	b.order, b.events, b.far = nil, map[string]string{}, nil
 	m.noteMu.Unlock()
 
 	var notes []model.Note
 	for _, sid := range order {
 		if !slices.Contains(h.Watching, sid) {
 			continue // unwatched in the meantime
+		}
+		if n, ok := far[sid]; ok {
+			notes = append(notes, n) // counted where it was made
+			continue
 		}
 		if n, ok := m.noteFor(h.Owner, sid, events[sid]); ok {
 			notes = append(notes, n)
@@ -260,16 +280,25 @@ func (m *Manager) flushNotes(home string) {
 	if len(notes) == 0 {
 		return
 	}
-	var capped []string
+	var capped, farDone []string
 	m.noteMu.Lock()
 	b.last = time.Now()
 	for _, n := range notes {
+		if _, ok := far[n.Session]; ok {
+			if n.Event == "unwatched" {
+				farDone = append(farDone, n.Session)
+			}
+			continue
+		}
 		if b.sent[n.Session]++; b.sent[n.Session] >= noteCap {
 			delete(b.sent, n.Session)
 			capped = append(capped, n.Session)
 		}
 	}
 	m.noteMu.Unlock()
+	if len(farDone) > 0 {
+		m.unwatch(home, func(id string) bool { return slices.Contains(farDone, id) })
+	}
 	if len(capped) > 0 {
 		m.unwatch(home, func(id string) bool { return slices.Contains(capped, id) })
 		for _, n := range slices.Clone(notes) {
@@ -422,6 +451,9 @@ func (m *Manager) wakeable(h model.Session) error {
 // not archived (see flushNotes), and whose agent a notification can wake.
 // Other members' Homes watching it don't count: they don't tell the owner.
 func (m *Manager) homeFollows(s model.Session) bool {
+	if m.followsFar(s) {
+		return true
+	}
 	for _, h := range m.st.Sessions() {
 		if h.Owner != s.Owner || h.Archived || !slices.Contains(h.Watching, s.ID) {
 			continue
@@ -476,10 +508,12 @@ func (m *Manager) watch(home, sid string) error {
 	if !ok {
 		return errSessionGone
 	}
-	// Make room by dropping sessions that are gone or archived.
+	// Make room by dropping sessions that are gone or archived (those on
+	// another server stay: their server says when it stops watching).
 	dead := map[string]bool{}
+	far := m.remoteWatch() != nil
 	for _, id := range h.Watching {
-		if s, ok := m.st.Session(id); !ok || s.Archived {
+		if s, ok := m.st.Session(id); ok && s.Archived || !ok && !far {
 			dead[id] = true
 		}
 	}
@@ -510,14 +544,17 @@ func (m *Manager) watch(home, sid string) error {
 // unwatch removes the sessions drop matches from a Home conversation's
 // watch list, with anything still to be told about them.
 func (m *Manager) unwatch(home string, drop func(string) bool) {
-	m.updateSession(home, func(s *model.Session) {
+	var dropped []string
+	h, _ := m.updateSession(home, func(s *model.Session) {
 		if slices.ContainsFunc(s.Watching, drop) {
+			dropped = slices.DeleteFunc(slices.Clone(s.Watching), func(id string) bool { return !drop(id) })
 			s.Watching = slices.DeleteFunc(slices.Clone(s.Watching), drop)
 			if len(s.Watching) == 0 {
 				s.Watching = nil
 			}
 		}
 	})
+	m.unwatchFar(h.Owner, dropped)
 	m.noteMu.Lock()
 	if b := m.notes[home]; b != nil {
 		b.order = slices.DeleteFunc(b.order, drop)
@@ -824,6 +861,18 @@ func (m *Manager) toolWatch(a Actor, home, sid string) (string, error) {
 		return m.watchList(a, home), nil
 	}
 	s, p, err := m.workSession(a.ID, sid)
+	if _, here := m.st.Session(sid); err != nil && !here {
+		// Perhaps on another server.
+		if rw := m.remoteWatch(); rw != nil {
+			found, ferr := m.watchRemote(a, home, strings.TrimSpace(sid), rw)
+			switch {
+			case found && ferr != nil:
+				return "", ferr
+			case found:
+				return fmt.Sprintf("Watching %s on another server: Collie will tell you when it finishes its turn, needs the user, or fails.", strings.TrimSpace(sid)), nil
+			}
+		}
+	}
 	if err != nil {
 		return "", err
 	}
@@ -857,6 +906,10 @@ func (m *Manager) watchList(a Actor, home string) string {
 	h, _ := m.st.Session(home)
 	var b strings.Builder
 	for _, id := range h.Watching {
+		if _, here := m.st.Session(id); !here && m.remoteWatch() != nil {
+			b.WriteString(farWatchLine(id))
+			continue
+		}
 		s, err := m.visibleSession(a.ID, id)
 		if err != nil {
 			continue

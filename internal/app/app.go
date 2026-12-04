@@ -29,6 +29,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tattsun/collie/docs"
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/awssso"
@@ -39,6 +40,7 @@ import (
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/healthcheck"
+	"github.com/tattsun/collie/internal/help"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/mountguard"
 	"github.com/tattsun/collie/internal/netprobe"
@@ -75,6 +77,10 @@ type Options struct {
 	// serves. What it returns is added to the server; an error stops
 	// Collie.
 	Extend func(Parts) (Extension, error)
+	// Docs are pages the build adds to Collie's docs, for its own
+	// features: Help shows them next to the manual, and Home agents get
+	// them with it (see help.Pages).
+	Docs help.Pages
 }
 
 // Parts are the pieces of a starting server that Options.Extend gets.
@@ -373,6 +379,8 @@ func Main(o Options) {
 		ClaudeBin: *claudeBin, CodexBin: *codexBin, ProjectRoot: absRoot, IdleTimeout: *idle, HostOwner: owner,
 	}, st, hub, sb)
 	mgr.SetAccess(users)
+	helpDocs := help.New(docs.FS(), o.Docs)
+	mgr.SetHelp(helpDocs)
 	terms := term.NewManager()
 	podman := ""
 	if sb.Available() {
@@ -508,7 +516,7 @@ func Main(o Options) {
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: o.web(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
-		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview})
+		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, Help: helpDocs})
 	notify.Store(srv)
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	// Before serving: every request reads the firewall check's state.

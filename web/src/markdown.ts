@@ -33,6 +33,8 @@ md.use({
       const href = safeHref(t.href)
       if (!href) return text
       const title = t.title ? ` title="${esc(t.title)}"` : ''
+      // A screen of Collie's own (Home links pages of Help) opens in place.
+      if (href.startsWith('#/')) return `<a href="${esc(href)}"${title}>${text}</a>`
       return `<a href="${esc(href)}"${title} target="_blank" rel="noopener noreferrer">${text}</a>`
     },
     image(t: Tokens.Image) {

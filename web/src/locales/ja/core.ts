@@ -8,6 +8,15 @@ const ja: Record<string, string> = {
   'Your sign-in in front of Collie has expired. Reload the page to sign in again.':
     'Collie の手前にあるサインイン（Cloudflare Access など）の有効期限が切れました。ページを再読み込みして、もう一度サインインしてください。',
   Copy: 'コピー',
+  // ---- Help (the manual)
+  Help: 'ヘルプ',
+  Contents: '目次',
+  Note: 'メモ',
+  Tip: 'ヒント',
+  Important: '重要',
+  Warning: '警告',
+  Caution: '注意',
+  'This page isn’t in the manual.': 'このページはマニュアルにありません。',
   'Remove image': '画像を削除',
   'Remove file': 'ファイルを削除',
   'Attach files': 'ファイルを添付',

@@ -6,7 +6,7 @@ import type { Session } from '../types'
 import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
-import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHome, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
+import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IHome, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
 import { ArchiveSessionsModal, RemoveWorktreesModal } from './Tidy'
@@ -427,6 +427,7 @@ export function Sidebar() {
             { label: t('{name} — account', { name: me.value?.displayName || '' }), onClick: () => go('#/account') },
             { label: t('Agent accounts'), onClick: () => go('#/account/agents') },
             { label: t('Groups'), onClick: () => go('#/groups') },
+            { label: t('Help'), onClick: () => go('#/help') },
             { label: t('Getting started'), onClick: showChecklist },
             ...(me.value?.admin ? [{ label: t('Admin'), onClick: () => go('#/admin') }] : []),
             { label: t('Sign out'), onClick: signOut, danger: true },
@@ -437,6 +438,9 @@ export function Sidebar() {
         </button>
         <ImageIndicator />
         <span class="grow" />
+        <a href="#/help" class={cls('foot-btn help-btn', route.value.name === 'help' && 'on')} title={t('Help')} aria-label={t('Help')}>
+          <IHelp size={14} />
+        </a>
         <VersionBadge version={version.value} />
       </footer>
     </aside>

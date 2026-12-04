@@ -173,6 +173,14 @@ export const IClock = (p: P) =>
     </>,
     p,
   )
+export const IHelp = (p: P) =>
+  svg(
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.9M12 17h.01" />
+    </>,
+    p,
+  )
 export const IPause = (p: P) => svg(<path d="M9 5v14M15 5v14" />, p)
 export const IPlay = (p: P) => svg(<path d="M7 4.5v15l12-7.5z" />, p)
 /** A comment (people talking about a session, not to its agent). */

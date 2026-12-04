@@ -24,6 +24,7 @@ import (
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/gitutil"
+	"github.com/tattsun/collie/internal/help"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/store"
@@ -53,6 +54,7 @@ type Manager struct {
 	notesFar NotesElsewhere
 	acc      Access
 	gh       GitHubChoices // which GitHub connection a user's agents use where (github.go)
+	help     *help.Library // the docs Home agents get (home_help.go)
 	// hostOwner owns the server user's own agent state (the first admin);
 	// only their isolated homes inherit it.
 	hostOwner string

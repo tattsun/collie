@@ -216,6 +216,7 @@ Project → Settings shows which plugins your agents get there and which level d
 - "Every Friday at 18:00, sum up what was merged this week." It can create, list and delete your schedules.
 - "Tell me when it's done, and check the diff first." Home follows the sessions it starts. When one finishes its turn, waits for you, or fails, Collie wakes Home with a short notification. Home then reads the session and its changes and takes the work forward. It can also stop and archive your sessions.
 - "Archive the finished sessions in collie." Home lists the finished ones with the same check as **Archive sessions…**, and archives several in one go.
+- "How do I get notifications on my iPhone?" Home has Collie's [user manual](manual/README.md) and these docs at hand, as they are for your server's version. It answers from them and links the page under **Help**.
 
 Home can't edit projects itself. The sessions it starts do the editing, and their approvals still come to **Needs you**. In a git project, the sessions and schedules Home starts work in a worktree, as with **New session** and **Schedules**, unless you ask Home for none. It sees only what you can see. When Home runs in a container (on Linux with Podman), it doesn't start, instruct or schedule agents in host-run projects. Do that yourself in Collie.
 

@@ -37,8 +37,9 @@ type pushPayload struct {
 	// account's AWS sign-in ended; Title is the account's name), test,
 	// system (Kind says what happened, see package ops; N is a number it
 	// shows), schedule (Kind: failed | paused, about the Schedule with
-	// Title), or comment (Kind: comment | reply | mention, a comment By
-	// someone in the session).
+	// Title), comment (Kind: comment | reply | mention, a comment By
+	// someone in the session), or notice (another build's news: Title,
+	// Body, URL, Tag; see Notify).
 	Status   string `json:"status"`
 	Kind     string `json:"kind,omitempty"`
 	N        int    `json:"n,omitempty"`
@@ -48,6 +49,9 @@ type pushPayload struct {
 	Reason string `json:"reason,omitempty"`
 	// By is who wrote a comment: their display name.
 	By   string `json:"by,omitempty"`
+	Body string `json:"body,omitempty"`
+	URL  string `json:"url,omitempty"`
+	Tag  string `json:"tag,omitempty"`
 	Lang string `json:"lang,omitempty"`
 }
 

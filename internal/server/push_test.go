@@ -428,3 +428,117 @@ func browserKeysAuth(t *testing.T) string {
 	_ = json.Unmarshal([]byte(browserKeys(t)), &k)
 	return k.Auth
 }
+
+// Another build's notices reach the user's devices and open pages, in
+// each one's language, with a page of Collie's own to open.
+func TestNotices(t *testing.T) {
+	ps, err := push.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fakePushService(t, ps)
+	s := newTestServer(t, Options{Push: ps})
+	if _, err := ps.Add(push.Subscription{UserID: s.owner, Endpoint: "https://fcm.googleapis.com/fcm/send/phone",
+		P256dh: browserKeysP256(t), Auth: browserKeysAuth(t), Lang: "ja"}); err != nil {
+		t.Fatal(err)
+	}
+	hs := httptest.NewServer(s)
+	defer hs.Close()
+	secret, _ := s.users.NewSession(s.owner, "Windows", "")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(hs.URL, "http")+"/api/ws", &websocket.DialOptions{HTTPHeader: http.Header{
+		"Cookie": {sessionCookie + "=" + secret}, "Origin": {hs.URL}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	notices, ready := make(chan map[string]any, 4), make(chan struct{})
+	go func() {
+		for {
+			_, b, err := ws.Read(ctx)
+			if err != nil {
+				return
+			}
+			var m map[string]any
+			_ = json.Unmarshal(b, &m)
+			switch m["t"] {
+			case "init":
+				close(ready)
+			case "notice":
+				notices <- m
+			}
+		}
+	}()
+	select {
+	case <-ready:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the page didn't connect")
+	}
+	text := func(lang string) (string, string) {
+		if lang == "ja" {
+			return "新記録", "バンドルが 3% 小さくなりました"
+		}
+		return "New best", "The bundle is 3% smaller"
+	}
+
+	s.Notify(s.owner, Notice{Text: text, URL: "/#/somewhere/1", Tag: "thing-1", Urgent: true})
+	select {
+	case p := <-got:
+		if p.urgency != "high" || p.topic != "notice-thing-1" {
+			t.Fatalf("pushed %+v", p)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("nothing pushed")
+	}
+	select {
+	case m := <-notices:
+		texts, _ := m["texts"].(map[string]any)
+		ja, _ := texts["ja"].(map[string]any)
+		en, _ := texts["en"].(map[string]any)
+		if m["url"] != "/#/somewhere/1" || m["tag"] != "thing-1" || ja["title"] != "新記録" || en["body"] != "The bundle is 3% smaller" {
+			t.Fatalf("page got %v", m)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the page got nothing")
+	}
+
+	// Only pages of Collie open; a bad tag is dropped.
+	s.Notify(s.owner, Notice{Text: text, URL: "https://example.com/", Tag: "not a tag"})
+	select {
+	case p := <-got:
+		if p.urgency != "normal" || p.topic != "" {
+			t.Fatalf("pushed %+v", p)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("nothing pushed")
+	}
+	if m := <-notices; m["url"] != "/" || m["tag"] != "" {
+		t.Fatalf("page got %v", m)
+	}
+
+	// Nobody else hears of it, nor a disabled user.
+	s.Notify("someone-else", Notice{Text: text})
+	yes := true
+	if _, err := s.users.CreateUser("other-admin", "Other", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.users.UpdateUser(s.owner, nil, nil, &yes); err != nil {
+		t.Fatal(err)
+	}
+	s.Notify(s.owner, Notice{Text: text})
+	select {
+	case p := <-got:
+		t.Fatalf("pushed %+v", p)
+	case <-time.After(150 * time.Millisecond):
+	}
+}
+
+func TestNoticePayload(t *testing.T) {
+	var m map[string]any
+	_ = json.Unmarshal(mustJSON(pushPayload{Status: "notice", Title: "T", Body: "B", URL: "/#/x", Tag: "t1", Lang: "en"}), &m)
+	want := map[string]any{"status": "notice", "title": "T", "body": "B", "url": "/#/x", "tag": "t1", "lang": "en"}
+	if fmt.Sprint(m) != fmt.Sprint(want) {
+		t.Fatalf("payload %v", m)
+	}
+}

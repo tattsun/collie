@@ -25,6 +25,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -84,6 +85,9 @@ type Parts struct {
 	Users    *auth.Store
 	Audit    *audit.Log
 	Push     *push.Service // nil: no Web Push
+	// Notify tells a user something on their devices and open pages (see
+	// server.Notice). It does nothing until the server serves.
+	Notify func(userID string, n server.Notice)
 }
 
 // Extension is what Options.Extend adds to the server.
@@ -425,8 +429,14 @@ func Main(o Options) {
 		ownPorts = append(ownPorts, 80)
 	}
 	var ext Extension
+	var notify atomic.Pointer[server.Server]
 	if o.Extend != nil {
-		ext, err = o.Extend(Parts{DataDir: *dataDir, Store: st, Sandbox: sb, Sessions: mgr, Users: users, Audit: auditLog, Push: pushSvc})
+		ext, err = o.Extend(Parts{DataDir: *dataDir, Store: st, Sandbox: sb, Sessions: mgr, Users: users, Audit: auditLog, Push: pushSvc,
+			Notify: func(uid string, n server.Notice) {
+				if s := notify.Load(); s != nil {
+					s.Notify(uid, n)
+				}
+			}})
 		if err != nil {
 			log.Fatalf("extend: %v", err)
 		}
@@ -435,6 +445,7 @@ func Main(o Options) {
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
 		Routes: ext.Routes, State: ext.State})
+	notify.Store(srv)
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	// Before serving: every request reads the firewall check's state.
 	srv.StartFirewallCheck(*firewallCheck)

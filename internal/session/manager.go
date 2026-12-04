@@ -108,6 +108,9 @@ type Manager struct {
 	mu  sync.Mutex
 	rts map[string]*Runtime
 	bmu sync.Mutex // serializes session update+broadcast so clients never see stale order
+	// crewMu: one session at a time picks its crew member (crew.go).
+	// Taken before bmu.
+	crewMu sync.Mutex
 
 	// Tools added with AddTool (tools.go).
 	toolsMu sync.Mutex
@@ -221,6 +224,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 		m.AdoptOrphans(cfg.HostOwner)
 	}
 	m.migrateUnread()
+	m.backfillCrew()
 	// Nothing is running after a restart: sessions that were at work say
 	// why they stopped.
 	m.restarted, m.restartedBg = m.interruptedByRestart()
@@ -630,10 +634,20 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 	if cur, ok := m.st.Session(sid); ok && turnEnds(cur.Status, status) {
 		homeTells = m.homeTells(cur, f)
 	}
+	// A turn starting: the room's crew member for it, unless another took it.
+	crew, newCrew := 0, false
+	if status == model.StatusStarting || status == model.StatusRunning {
+		m.crewMu.Lock()
+		defer m.crewMu.Unlock()
+		crew, newCrew = m.startCrew(sid)
+	}
 	var prev string
 	s, ok := m.updateSession(sid, func(s *model.Session) {
 		prev = s.Status
 		s.Status = status
+		if newCrew {
+			s.Crew = crew
+		}
 		if prev != status {
 			ev := statusEvent(prev, status)
 			s.HomeTells = homeTells && (ev == "done" || ev == "error")
@@ -851,11 +865,14 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	if s.Agent == "claude" {
 		s.AgentRef = model.NewUUID()
 	}
+	m.crewMu.Lock()
+	s.Crew = m.crewFor(s)
 	m.bmu.Lock()
 	m.st.PutSession(s)
 	m.pushSession(s)
 	m.tellWatchers(model.Session{}, s)
 	m.bmu.Unlock()
+	m.crewMu.Unlock()
 	if req.Created != nil {
 		req.Created(s)
 	}

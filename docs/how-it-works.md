@@ -51,14 +51,17 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 
 ## Room
 
-The **Room** draws the agents of the sessions you can see as robots in a pixel-art office, live: at their desks while they work, waving at the front when they need you, on the couch when they are done. The collie dog is your Home. It is in the sidebar; turn it off in Account → **Appearance** if you don't want it.
+The **Room** draws the agents of the sessions you can see as a crew of little characters in a pixel-art office, live: at their desks while they work, waving at the front when they need you, cheering when they are done. Next door is a lounge where they rest. The collie dog is your Home. It is in the sidebar; turn it off in Account → **Appearance** if you don't want it.
 
 - An admin can turn it off for everyone in Admin → Users → **Room**. Then it shows only to those who turned it on for themselves in Account → **Appearance**. Whoever turned it off for themselves doesn't get it back when the admin turns it on again.
 - **Mine** has your own sessions. Each of your groups gets a tab too, with the sessions you can see in its projects. The Room shows no session you couldn't open anyway, and no Home conversations: the dog only shows whether your own Home is busy or waiting for you.
 - A bubble names what the agent is doing, with a short label: a file's name, a command's program and first word (`npm test`, never its options), a search, a site. It is taken from the session's timeline after secrets are masked there, so it shows nothing the session doesn't.
-- A session is in the Room while its agent works, waits or has background work, for 30 minutes after its last change, and, if it is yours, until you read what it did. At most 14 robots, those that need you first. With 7 or more, a lounge opens next door.
-- The pictures come with Collie (drawn with PixelLab). Opening the Room contacts no other service.
-- With reduced motion turned on in your device's settings, robots go straight to their places and the effects are left out.
+- A session is in the Room while its agent works, waits or has background work, for 30 minutes after its last change, and, if it is yours, until you read what it did. At most 14 at work, those that need you first.
+- Each of your sessions there gets the first of your crew members who is free, so the same few come back, each with its name and a level that grows with the sessions it has done. On **Mine**, some of yours with nothing to do stay in the lounge.
+- Under **Your character** you pick what all your agents look like. Everyone on this Collie can see which one you picked.
+- Sound is off until you turn it on with the speaker button, on each device. Then, while the Room is open, you hear the crew at work, and music if you pick some. Music you add there from your device stays in that browser on that device: it isn't uploaded to Collie. An iPhone in silent mode plays no sound from web pages, the Room's included.
+- The pictures and sounds come with Collie (drawn with PixelLab, sounds made with ElevenLabs). Opening the Room contacts no other service.
+- With reduced motion turned on in your device's settings, the crew go straight to their places and the effects are left out.
 
 ## Screenshots, videos and HTML
 

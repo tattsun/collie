@@ -35,11 +35,21 @@ export interface Section {
   view: ComponentType
 }
 
+/** A piece of music to pick from in the Room's sound menu (room/sound.ts). */
+export interface MusicTrack {
+  /** Tells the build's pieces apart (adding one again replaces it). */
+  id: string
+  label: () => string
+  /** The file, fetched once someone picks it; it is played in a loop. */
+  url: string
+}
+
 /** What a module's register gets. */
 export interface ModuleAPI {
   addScreen(s: Screen): void
   addAdminTab(t: AdminTab): void
   addSection(s: Section): void
+  addMusic(m: MusicTrack): void
   /** WebSocket messages of type t (types Collie handles itself never come here). */
   onMessage(t: string, f: (m: any) => void): void
   /** Each state the server sends, with the fields the build adds; the
@@ -50,6 +60,7 @@ export interface ModuleAPI {
 export const screens = signal<Screen[]>([])
 export const adminTabs = signal<AdminTab[]>([])
 export const sections = signal<Section[]>([])
+export const music = signal<MusicTrack[]>([])
 
 const messageHandlers = new Map<string, (m: any) => void>()
 const stateHandlers: ((st: any) => void)[] = []
@@ -64,6 +75,9 @@ const moduleAPI: ModuleAPI = {
   },
   addSection(s) {
     sections.value = [...sections.value.filter((x) => x.where !== s.where || x.id !== s.id), s]
+  },
+  addMusic(m) {
+    music.value = [...music.value.filter((x) => x.id !== m.id), m]
   },
   onMessage(t, f) {
     messageHandlers.set(t, f)

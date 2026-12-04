@@ -119,7 +119,12 @@ Put only tokens meant for the whole group there. Each member keeps personal toke
 
 ## The Room
 
-The **Room** in the sidebar draws the agents of the sessions you can see as robots in a pixel-art office: at their desks while they work, waving when they need someone, resting when they are done. **Mine** has your own sessions, and each of your groups gets a tab with the sessions you can see in its projects. It shows nothing you couldn't open anyway. Turn it off for yourself in **Account** → your name → **Appearance** → **Room**. More in [How it works](../how-it-works.md#room).
+The **Room** in the sidebar draws the agents of the sessions you can see as a crew of little characters in a pixel-art office: at their desks while they work, waving when they need someone, resting in the lounge when they are done. **Mine** has your own sessions, and each of your groups gets a tab with the sessions you can see in its projects. It shows nothing you couldn't open anyway.
+
+1. To pick what your agents look like, open the **Room** and tap **Change** under **Your character**. Everyone sees your agents as that character.
+2. To hear them, tap the speaker button at the top right and turn on **Sound**. It is off by default, and the setting is for that device only. There you can also pick music, or add some from your device.
+
+Turn the Room off for yourself in **Account** → your name → **Appearance** → **Room**. More in [How it works](../how-it-works.md#room).
 
 ## When someone leaves
 

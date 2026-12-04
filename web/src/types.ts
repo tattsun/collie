@@ -19,6 +19,8 @@ export interface SessionPrefs {
   noCommentPush?: boolean
   /** show the room; unset: as the server's setting (roomDefault) */
   room?: boolean
+  /** the room's character for my agents (room/avatars.ts); unset: the sheep */
+  avatar?: string
 }
 
 export interface Project {
@@ -209,6 +211,8 @@ export interface Session {
   activity?: string
   /** a word or two on it: a file's name, a command, a search, a site */
   activityLabel?: string
+  /** which of its owner's crew the room draws it as, from 1 (room/crew.ts) */
+  crew?: number
 }
 
 /** A run of the project's check command on a session's committed work, in a new container. */
@@ -530,6 +534,8 @@ export interface UserInfo {
   name: string
   displayName: string
   admin?: boolean
+  /** the room's character for their agents; unset: the sheep */
+  avatar?: string
 }
 
 /** Something about the user's own account they should know (see Alerts.tsx). */

@@ -121,3 +121,39 @@ func TestThemePreference(t *testing.T) {
 		t.Errorf("system kept %q", got)
 	}
 }
+
+// The room's character a user picks for their agents is theirs to set, and
+// everyone sees it in the user directory.
+func TestAvatarInDirectory(t *testing.T) {
+	s := newTestServer(t, Options{})
+	bob, err := s.users.CreateUser("bob", "Bob", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := s.users.NewSession(bob.ID, "test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := cookie(sessionCookie, secret)
+	if w := s.do("PATCH", "/api/me/session-prefs", `{"avatar":"capybara"}`, member); w.Code != http.StatusOK {
+		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
+	}
+	if w := s.do("PATCH", "/api/me/session-prefs", `{"avatar":"../x"}`, member); w.Code != http.StatusBadRequest {
+		t.Errorf("odd avatar: %d %s", w.Code, w.Body.String())
+	}
+	w := s.do("GET", "/api/state", "", member)
+	var st struct {
+		Users []userInfo `json:"users"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("state: %d %s", w.Code, w.Body.String())
+	}
+	for _, u := range st.Users {
+		if u.ID == bob.ID && u.Avatar != "capybara" {
+			t.Errorf("bob's avatar in the directory: %q", u.Avatar)
+		}
+		if u.ID == s.owner && u.Avatar != "" {
+			t.Errorf("the owner's avatar: %q", u.Avatar)
+		}
+	}
+}

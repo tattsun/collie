@@ -911,7 +911,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	users := []adminUser{}
 	for _, u := range s.users.Users() {
-		users = append(users, adminUser{userInfo{u.ID, u.Name, u.DisplayName, u.Admin}, u.Disabled, len(u.Passkeys), u.CreatedAt, u.LastSeen})
+		users = append(users, adminUser{userInfo{ID: u.ID, Name: u.Name, DisplayName: u.DisplayName, Admin: u.Admin}, u.Disabled, len(u.Passkeys), u.CreatedAt, u.LastSeen})
 	}
 	invites := []map[string]any{}
 	for _, inv := range s.users.Invites() {

@@ -2,7 +2,9 @@ package session
 
 import (
 	"errors"
+	"os"
 
+	"github.com/tattsun/collie/internal/agent"
 	"github.com/tattsun/collie/internal/model"
 )
 
@@ -37,4 +39,27 @@ func (m *Manager) SetClaudeProjectAccount(uid, projectID, accountID string) erro
 		return ErrNotFound
 	}
 	return m.sb.SetProjectAccount(uid, projectID, accountID)
+}
+
+// claudeModel is the model a Claude agent of uid's in project p runs: id,
+// or, for a model's Amazon Bedrock ID (global.anthropic.claude-sonnet-5-5),
+// the name Anthropic's API knows it by when the agent's account doesn't
+// take those IDs. Collie keeps one list of Claude's models per user, from
+// whichever account their agents last reported it with, so a schedule, a
+// default or a session can name a Bedrock model where another account is
+// in use. The other way needs nothing: Claude Code on Bedrock takes
+// Anthropic's names.
+func (m *Manager) claudeModel(p model.Project, uid, id string) string {
+	name := agent.AnthropicModel(id)
+	if name == id || m.sb == nil {
+		return id
+	}
+	var base []string
+	if !p.Isolated() {
+		base = os.Environ() // the server's own, under Collie's (see HostEnv)
+	}
+	if m.sb.TakesBedrockModelIDs(p.ID, uid, base) {
+		return id
+	}
+	return name
 }

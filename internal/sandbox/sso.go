@@ -226,13 +226,8 @@ func (m *Manager) AccountName(uid, id string) string {
 // Claude Code calls bedrock-runtime for the models and bedrock for
 // inference profiles.
 func (m *Manager) bedrockHosts(projectID, uid string) []string {
-	env := map[string]string{}
-	for _, f := range m.envFiles(projectID, uid) {
-		for k, v := range readEnv(f) {
-			env[k] = strings.Trim(strings.TrimSpace(v), `"'`)
-		}
-	}
-	if v := strings.ToLower(env[EnvUseBedrock]); v != "1" && v != "true" {
+	env := m.agentEnv(projectID, uid, nil)
+	if !onBedrock(env) {
 		return nil
 	}
 	region := env["AWS_REGION"]
@@ -250,4 +245,39 @@ func (m *Manager) bedrockHosts(projectID, uid string) []string {
 		}
 	}
 	return out
+}
+
+// agentEnv is the environment the env files give the user's agents in a
+// project, over base (KEY=VALUE, as os.Environ gives it), each value
+// without the quotes it may be written in.
+func (m *Manager) agentEnv(projectID, uid string, base []string) map[string]string {
+	env := map[string]string{}
+	for _, kv := range base {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			env[k] = v
+		}
+	}
+	for _, f := range m.envFiles(projectID, uid) {
+		for k, v := range readEnv(f) {
+			env[k] = strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+	return env
+}
+
+// onBedrock reports whether env runs Claude Code on Amazon Bedrock.
+func onBedrock(env map[string]string) bool {
+	v := strings.ToLower(env[EnvUseBedrock])
+	return v == "1" || v == "true"
+}
+
+// TakesBedrockModelIDs reports whether the user's agents in a project may
+// call a Claude model by its Amazon Bedrock ID
+// (global.anthropic.claude-sonnet-5-5): their environment, over base (the
+// server's own for an agent that runs on it), runs Claude Code on Bedrock,
+// or sends it to an endpoint of its own (ANTHROPIC_BASE_URL), which may
+// name models that way. Anthropic's own API doesn't know these IDs.
+func (m *Manager) TakesBedrockModelIDs(projectID, uid string, base []string) bool {
+	env := m.agentEnv(projectID, uid, base)
+	return onBedrock(env) || strings.TrimSpace(env["ANTHROPIC_BASE_URL"]) != ""
 }

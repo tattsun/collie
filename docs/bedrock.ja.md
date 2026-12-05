@@ -112,6 +112,7 @@ Claude Code は、`global.anthropic.claude-opus-5-5` のようなクロスリー
 
 - 別の接頭辞を使うには、アカウントの **推論プロファイル** で選びます。すべてのモデルにすべての接頭辞があるわけではありません。現在のモデルには `apac.` のプロファイルがなく、`jp.` がないモデルもあります。ロールが推論プロファイルの一覧を取得できる（`bedrock:ListInferenceProfiles`）なら、Claude Code は同じモデルの別のプロファイルを使います。できなければ、リクエストは失敗します。
 - セッションはモデルを名前（Opus、Sonnet、Haiku、Fable）で選びます。名前ごとに特定の推論プロファイルの ID や ARN を使うなら、**モデル** で設定します（たとえば `ANTHROPIC_DEFAULT_OPUS_MODEL`）。`ANTHROPIC_MODEL` が効くのは、モデルが「デフォルト」のセッションだけです。
+- Collie のモデルの一覧は、どのアカウントで動いたかによらず、最後に動いた Claude のセッションが報告したものです。Bedrock では、モデルが推論プロファイルの ID（`global.anthropic.claude-sonnet-5-5` など）で並ぶことがあります。Bedrock 以外のアカウントを使うプロジェクトで、セッションや定期実行、新しいセッションの既定がこの形のモデルを指している場合、Collie は同じモデルを Anthropic の名前（`claude-sonnet-5-5`）で動かします。**ベース URL** を設定したアカウントには、書かれたとおりの ID を渡します。
 - `aws login` では、AWS のリージョンを入れなければサインインのリージョンになります。`~/.aws/config` を貼り付けると、ロールのプロファイルの `region` が入ります。
 
 ## 補足

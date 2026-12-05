@@ -57,7 +57,7 @@ A project runs its agents in one of two places. The project's page says which: *
 - Each person gets a container of their own for each project. Your agents and terminals in the project run in it, with your accounts.
 - It sees the project's folder and your own sessions' worktrees, and nothing else on the server.
 - It can reach the internet, or only the hosts on the project's allowlist. It can't reach your LAN, your tailnet or the server itself.
-- It has memory, CPU and process limits (by default 4 GB, half the server's cores, and 4096 processes). When the processes in it need more memory than the limit, one of them is stopped, often the agent itself; the session then says so.
+- It has memory, CPU and process limits (by default half of the server's memory beyond 2 GB, from 2 to 6 GB; half the server's cores; and 4096 processes). When the processes in it need more memory than the limit, one of them is stopped, often the agent itself; the session then says so.
 - It starts with your first agent or terminal in the project, and stops by itself after 30 minutes with no agent, terminal or preview in use. Servers the agents left running stop with it. The first start, and the first one after the agent image changes, can take a few minutes.
 
 **Directly on the server** (host-run, admins only): the agents run as Collie's own user on the server, with access to everything that user can reach. Use it only for projects you trust completely. Only admins can start sessions, instruct agents or open terminals in such a project. An admin moves a project between the two in Project → **Settings** ([Project settings](project-settings.md)).

@@ -19,7 +19,7 @@ A session's agent works inside one project. Home sits one level above: it reads 
 
 ![A conversation with Home](images/home.webp)
 
-You can keep several conversations with Home, one per topic. They show in the session list with a **Home** chip where other sessions show their project. You can also start one from **New** by choosing **Home** in place of a project.
+You can keep several conversations with Home, one per topic. They show in the session list with a **Home** chip where other sessions show their project. You can also start one from **New** by choosing **Home** in place of a project. In the project filter above the session list, **Home** shows only these conversations, and **All except Home** leaves them out.
 
 ## What you can ask
 

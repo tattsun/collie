@@ -57,6 +57,8 @@ When you start a session in a group project:
 
 To change it later, open the session's menu (⋯ at the top right) and choose **Make private**, or **Let members of … view it**. Only the person who started the session can change this.
 
+In the session list, your sessions that the members can view are marked **Shared**, and other people's sessions show the name of the person who started them.
+
 A private session stays private from everyone, admins included. Making a session private keeps its comments; only you see them until you share it again.
 
 In the session list, **Whose sessions** chooses whose sessions are shown: **Whole team**, **Mine**, **Mine · shared**, or one person. It appears once you can see other people's sessions. Unread marks are your own: opening a shared session marks it read only for you.

@@ -13,14 +13,14 @@ A session is one conversation with one agent in one project. This chapter covers
 
 ## The session list
 
-The sidebar's **Sessions** tab lists your sessions, the most recent first. On a phone, it is the screen Collie opens on.
+The sidebar's **Sessions** tab lists your sessions, the ones at work first, then the most recent. On a phone, it is the screen Collie opens on.
 
 ![The session list on a phone, with Needs you at the top](images/sidebar.webp)
 
-- **Needs you** at the top gathers your sessions that wait for you (a permission request, a question, a plan to approve) and those whose last turn ended in an error.
+- **Needs you** at the top gathers your sessions that wait for you (a permission request, a question, a plan to approve) and those whose last turn ended in an error, until you open them.
 - Each row shows a dot for the session's state, its title, the agent, the project, the branch, and the start of the latest reply. A clock marks a session started by a schedule.
 - Above the list, you can filter by project, and in a group, by whose sessions to show.
-- Inside a session, the label at the top right gives its state: **Starting**, **Working**, **Needs you**, **Ready** (its turn is over) or **Error**. When your plan's usage limit stopped it, the row says **Usage limit reached** ([The cost meter](#the-cost-meter)).
+- Inside a session, the label at the top right gives its state: **Starting**, **Working**, **Needs you**, **Ready** (its turn is over) or **In background** (its turn is over, and work it started still runs). When a turn ends in an error, the conversation says what went wrong, and the label says **Ready** once you have opened the session. When your plan's usage limit stopped it, the row says **Usage limit reached** until you open it ([The cost meter](#the-cost-meter)).
 
 ## Start a session
 

@@ -81,7 +81,7 @@ Collie has no merge button of its own: you ask the agent, which knows git, or yo
 
 Once the remote's default branch has all of the session's commits (the pull request was merged, or you pushed main), **Archive sessions…** counts the session as finished ([below](#archive-the-finished-sessions)).
 
-In a group project, a session's branch is in your own copy of the repository, which the other members can't see. Push it to share it ([Working as a team](teams.md)).
+In a group project, a session's branch is in your own copy of the repository, which the other members can't see, and a merge there doesn't reach the project's folder. Push it to share it ([Working as a team](teams.md)).
 
 ## Archive the finished sessions
 

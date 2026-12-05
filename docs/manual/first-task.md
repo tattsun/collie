@@ -78,7 +78,7 @@ Why this works:
 ## 4. Watch it work
 
 1. The session's **Chat** tab shows what the agent does as it goes: the files it reads, the commands it runs, the edits it makes, and its replies. Tap a step to see its details.
-2. The label at the top right says where it is: **Starting**, **Working**, **Needs you** (it is waiting for you), **Ready** (its turn is over), or **Error**.
+2. The label at the top right says where it is: **Starting**, **Working**, **Needs you** (it is waiting for you) or **Ready** (its turn is over). If the turn ended in an error, the conversation says what went wrong.
 3. To add something while it works, type it and send it. It reaches the agent as an extra instruction.
 4. To stop the current turn, tap the square stop button in the message box (on a computer, press Esc).
 

@@ -92,7 +92,7 @@ A session's **Files** tab shows the folder it works in (its worktree, or the pro
 
 ## Notifications
 
-Turn them on in Account → **Notifications** on each device you want them on, then press **Send a test notification**. You hear when a session you started needs your approval or an answer, finishes, or stops with an error, also while Collie is closed, and when the AWS sign-in of one of your Bedrock accounts is about to end or has ended ([signing in to AWS](bedrock.md)). A turn that ends in an error, such as hitting your plan's usage limit, is reported as an error, not as finished.
+Turn them on in Account → **Notifications** on each device you want them on, then press **Send a test notification**. You hear when a session you started needs your approval or an answer, finishes, or stops with an error, also while Collie is closed, and when the AWS sign-in of one of your Bedrock accounts is about to end or has ended ([signing in to AWS](bedrock.md)). A turn that ends in an error, such as hitting your plan's usage limit, is reported as an error, not as finished. The session shows the error under **Needs you** until you open it, and the conversation keeps it.
 
 You also hear about comments: a comment in a session of yours, a reply in a thread you wrote in, and a comment that mentions you (`@` and your login name). The **Comments** switch in the same place turns these off on all your devices. Mentioning someone who can't see the session doesn't tell them.
 

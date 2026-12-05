@@ -80,7 +80,7 @@ Answer its questions:
 | Add a 2 GB swap file? | Only asked on a server with about 1 GB of memory: Enter |
 | Continue? | Enter |
 
-It installs cloudflared from Cloudflare's package repository and runs the tunnel as the service `collie-tunnel`, under a user of its own. The token goes into `/etc/cloudflared/collie-tunnel.token`, which only root can read. After a few minutes it ends with a link like `https://collie.example.com/?token=…`.
+It installs cloudflared from Cloudflare's package repository (with apt or dnf; on other systems, install cloudflared 2025.4 or later yourself first) and runs the tunnel as the service `collie-tunnel`, under a user of its own. The token goes into `/etc/cloudflared/collie-tunnel.token`, which only root can read. After a few minutes it ends with a link like `https://collie.example.com/?token=…`.
 
 ## 6. Sign in
 

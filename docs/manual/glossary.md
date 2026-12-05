@@ -40,7 +40,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Approval** (permission request): the agent stops before an action and asks; you tap **Allow** or **Deny**. ([Approvals and "Needs you"](approvals.md))
 - **Question**: the agent asks you to choose between options, and waits for your answer. ([Approvals and "Needs you"](approvals.md))
 - **Plan**: in Plan mode, the agent first writes down what it intends to do, and waits for your approval before it changes anything. ([Approvals and "Needs you"](approvals.md))
-- **Needs you**: the group at the top of the session list: your sessions that wait for an answer from you, or that stopped with an error. ([Approvals and "Needs you"](approvals.md))
+- **Needs you**: the group at the top of the session list: your sessions that wait for an answer from you, or that stopped with an error you haven't opened yet. ([Approvals and "Needs you"](approvals.md))
 - **Bypass, Full access**: the modes in which the agent asks nothing before it acts. A container makes them easier to justify. ([Approvals and "Needs you"](approvals.md))
 - **Turn**: one round of work, from your message until the agent replies and stops. ([Sessions and conversations](sessions.md))
 - **Interrupt**: stops what the agent is doing in its current turn. The conversation goes on. ([Sessions and conversations](sessions.md))

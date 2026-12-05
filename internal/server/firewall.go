@@ -2,14 +2,18 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/tattsun/collie/internal/audit"
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/sandbox"
 )
@@ -86,7 +90,10 @@ func (s *Server) StartFirewallCheck(mode string) {
 // (tests).
 func (s *Server) StartFirewallCheckWith(mode string, check func(context.Context) sandbox.FirewallReport) {
 	f := &firewallCheck{mode: mode, kick: make(chan struct{}, 1), check: check}
-	if last, _ := s.opt.Audit.Query(audit.Filter{Actions: []string{audit.Firewall}, Limit: 1}); len(last) == 1 {
+	if st, ok := s.loadFirewallState(); ok {
+		f.st = st
+	} else if last, _ := s.opt.Audit.Query(audit.Filter{Actions: []string{audit.Firewall}, Limit: 1}); len(last) == 1 {
+		// (from before the state had a file of its own)
 		d := last[0].Detail
 		st, _ := d["state"].(string)
 		f.st = firewallState{Checked: st != "", State: st, At: last[0].Time}
@@ -165,6 +172,9 @@ func (s *Server) runFirewallCheck(f *firewallCheck) bool {
 	f.mu.Unlock()
 	s.applyFirewallBlock(f)
 	st = f.state()
+	if checked {
+		s.saveFirewallState(st)
+	}
 	if checked && st.State != prev.State {
 		e := ops.Event{Kind: "firewall." + st.State, Level: ops.Warn, Text: "firewall check: " + strings.Join(st.Problems, "; ")}
 		if st.State == sandbox.FirewallOK {
@@ -183,6 +193,50 @@ func (s *Server) runFirewallCheck(f *firewallCheck) bool {
 	}
 	s.pushSecurity()
 	return checked
+}
+
+// The last check's findings are kept in a file of their own, so that a
+// restart keeps a block in force until the next check is done, however
+// long ago the state last changed (the audit log, which has the changes,
+// lets its oldest entries go).
+func (s *Server) firewallStatePath() string {
+	if s.m == nil || s.m.Store() == nil {
+		return ""
+	}
+	return filepath.Join(s.m.Store().Dir(), "firewall.json")
+}
+
+func (s *Server) loadFirewallState() (firewallState, bool) {
+	var st firewallState
+	path := s.firewallStatePath()
+	if path == "" {
+		return st, false
+	}
+	b, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(b, &st)
+	}
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Printf("firewall check: the last state: %v", err)
+		}
+		return firewallState{}, false
+	}
+	// What a check found, not what was going on then.
+	st.Error, st.Blocking, st.Running = "", false, false
+	return st, st.Checked
+}
+
+func (s *Server) saveFirewallState(st firewallState) {
+	path := s.firewallStatePath()
+	if path == "" {
+		return
+	}
+	st.Error, st.Blocking, st.Running = "", false, false
+	b, _ := json.Marshal(st)
+	if err := fsutil.WriteFile(path, b, 0o600); err != nil {
+		log.Printf("firewall check: keeping the state: %v", err)
+	}
 }
 
 // checkFirewallNow runs the check again (an admin's "Check again").

@@ -37,7 +37,7 @@ You can also save the model and effort you picked in the new session form: under
 Write down how you like to work once, instead of in every message.
 
 1. In **Account** → **Agent accounts** → **New sessions**, write in **Instructions for all sessions**, for example "Write pull request titles in English and descriptions in Japanese."
-2. Press **Save**.
+2. Press **Save**. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
 - The instructions are added to the agent's system prompt, for Claude Code and Codex alike, in all of your projects (host-run ones too) and in Home. Your messages and the repository's files are left as they are.
 - Only you see them, and they go only to the sessions you start. A shared session in a group project gets the instructions of the member who started it.

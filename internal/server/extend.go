@@ -72,6 +72,9 @@ func (s *Server) signedInOnly(h http.Handler) http.Handler {
 			httpError(w, http.StatusForbidden, "cross-origin request rejected")
 			return
 		}
+		if !s.screenSetupToken(w, r) {
+			return
+		}
 		u, sess, secret, legacy, ok := s.identify(r)
 		if !ok {
 			httpError(w, http.StatusUnauthorized, "unauthorized")

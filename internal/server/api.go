@@ -15,6 +15,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/tattsun/collie/internal/agent"
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/term"
 )
@@ -90,10 +91,21 @@ func (s *Server) patchSessionPrefs(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, err.Error())
 		return
 	}
-	p, err := s.m.PatchSessionPrefs(current(r).ID, req)
+	// The instructions reach every agent the user starts, schedules' too,
+	// and would keep doing so after a stolen session is signed out: like My
+	// environment, changing them takes a recent passkey check.
+	uid := current(r).ID
+	instructions := req.Instructions != nil && session.InstructionsText(*req.Instructions) != s.m.SessionPrefs(uid).Instructions
+	if instructions && !s.verified(w, r) {
+		return
+	}
+	p, err := s.m.PatchSessionPrefs(uid, req)
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if instructions {
+		s.record(r, audit.Entry{Action: audit.InstructionsPersonal, Scope: audit.ScopePersonal, Detail: map[string]any{"cleared": p.Instructions == ""}})
 	}
 	if req.Avatar != nil {
 		// others' rooms draw this user's agents with it

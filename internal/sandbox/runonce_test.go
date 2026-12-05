@@ -115,6 +115,31 @@ func TestRunOnce(t *testing.T) {
 	}
 }
 
+// While the firewall check finds agents can get out, nothing else runs on
+// their network either; runs without a network, and the check's own, do.
+func TestRunOnceFirewallBlock(t *testing.T) {
+	m, mode, _ := onceFake(t)
+	_ = os.WriteFile(mode, []byte("ok"), 0o644)
+	ctx := context.Background()
+	block := errors.New("the firewall isn't working")
+	m.BlockStarts(block)
+	if _, err := m.RunOnce(ctx, RunSpec{Cmd: []string{"make", "check"}, Network: NetInternet}); !errors.Is(err, block) {
+		t.Errorf("ran on the agents' network while blocked: %v", err)
+	}
+	for _, net := range []string{"", NetNone} {
+		if r, err := m.RunOnce(ctx, RunSpec{Cmd: []string{"true"}, Network: net}); err != nil || r.Exit != 0 {
+			t.Errorf("network %q: %+v %v", net, r, err)
+		}
+	}
+	if r, err := m.runOnce(ctx, RunSpec{Cmd: []string{"probe"}, Network: NetInternet}, true); err != nil || r.Exit != 0 {
+		t.Errorf("the firewall check's own run: %+v %v", r, err)
+	}
+	m.BlockStarts(nil)
+	if r, err := m.RunOnce(ctx, RunSpec{Cmd: []string{"make", "check"}, Network: NetInternet}); err != nil || r.Exit != 0 {
+		t.Errorf("after the block: %+v %v", r, err)
+	}
+}
+
 func TestRemoveLeftoverRuns(t *testing.T) {
 	m, _, log := onceFake(t)
 	ps := filepath.Join(filepath.Dir(log), "ps")

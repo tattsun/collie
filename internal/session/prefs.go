@@ -109,6 +109,12 @@ func (m *Manager) SessionPrefs(uid string) SessionPrefs {
 	return p
 }
 
+// InstructionsText is the instructions as they are kept: without the
+// surrounding space, with plain line breaks.
+func InstructionsText(s string) string {
+	return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
+}
+
 // PatchSessionPrefs changes the user's preferences and returns them.
 func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionPrefs, error) {
 	path := m.prefsPath(uid)
@@ -133,7 +139,7 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 		}
 	}
 	if req.Instructions != nil {
-		text := strings.TrimSpace(strings.ReplaceAll(*req.Instructions, "\r\n", "\n"))
+		text := InstructionsText(*req.Instructions)
 		if len(text) > maxInstructions {
 			return SessionPrefs{}, fmt.Errorf("the instructions are too long (at most %d KB)", maxInstructions>>10)
 		}

@@ -330,6 +330,39 @@ func (s *Server) identify(r *http.Request) (u auth.User, sess auth.Session, secr
 	return u, auth.Session{}, "", true, ok
 }
 
+// screenSetupToken counts a wrong setup token (the cookie /api/login sets,
+// or a Bearer header) as a failed sign-in, on any path, until the first
+// passkey exists: logged, and against the client's budget like the sign-in
+// endpoints. Past the budget even the right token waits; false means the
+// request was answered (429). A wrong cookie is cleared, so a browser
+// holding an old one fails once rather than on every request.
+func (s *Server) screenSetupToken(w http.ResponseWriter, r *http.Request) bool {
+	if s.opt.NoAuth {
+		return true
+	}
+	cookies := r.CookiesNamed(legacyCookie)
+	bearer, hasBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if len(cookies) == 0 && !hasBearer || s.users.PasskeysExist() {
+		return true
+	}
+	if ok, wait := s.limit.take(limitKey(clientIP(r)), 0); !ok {
+		tooMany(w, wait)
+		return false
+	}
+	good := hasBearer && s.tokenOK(bearer)
+	for _, c := range cookies {
+		good = good || s.tokenOK(c.Value)
+	}
+	if !good {
+		s.authFailed(r, "setup token", nil)
+		if len(cookies) > 0 {
+			http.SetCookie(w, &http.Cookie{Name: legacyCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true,
+				SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)})
+		}
+	}
+	return true
+}
+
 // verified checks that a sensitive change (adding a way to sign in,
 // inviting or managing users, global settings, host access) comes with a
 // recent passkey check. If not, it answers 403 with "reauth": the UI asks
@@ -451,6 +484,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				tooMany(w, wait)
 				return
 			}
+		}
+		if !s.screenSetupToken(w, r) {
+			return
 		}
 		u, sess, secret, legacy, ok := s.identify(r)
 		if !ok && !publicAPI[r.URL.Path] {

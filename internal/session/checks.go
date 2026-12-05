@@ -191,6 +191,12 @@ func (m *Manager) runCheck(ctx context.Context, p model.Project, s model.Session
 	case errors.Is(err, context.DeadlineExceeded):
 		err = errors.New(checkTimedOut)
 	}
+	why := ""
+	if err != nil {
+		// It can end with what the run printed (the clone failing): masked
+		// like the log, as everyone who sees the session reads it.
+		why = m.redactorFor(s).text(err.Error())
+	}
 	_, ok := m.updateSession(s.ID, func(x *model.Session) {
 		list := make([]model.Check, len(x.Checks))
 		copy(list, x.Checks)
@@ -202,7 +208,7 @@ func (m *Manager) runCheck(ctx context.Context, p model.Project, s model.Session
 			d.Commit, d.Exit, d.EndedAt = res.Commit, res.Exit, model.NowMs()
 			switch {
 			case err != nil:
-				d.Status, d.Error = model.CheckError, err.Error()
+				d.Status, d.Error = model.CheckError, why
 			case res.Exit == 0:
 				d.Status = model.CheckPassed
 			default:

@@ -92,8 +92,23 @@ const (
 // or the timeout passes, the container is removed and the error is the
 // context's, with what came out until then.
 func (m *Manager) RunOnce(ctx context.Context, sp RunSpec) (RunResult, error) {
+	return m.runOnce(ctx, sp, false)
+}
+
+// runOnce is RunOnce; probe lets the firewall check's own run through
+// while the firewall block is on (the others on the agents' network wait
+// for a check that passes, like the agents' containers).
+func (m *Manager) runOnce(ctx context.Context, sp RunSpec, probe bool) (RunResult, error) {
 	if !m.available {
 		return RunResult{}, ErrUnavailable
+	}
+	if sp.Network == NetInternet && !probe {
+		m.mu.Lock()
+		blocked := m.blocked
+		m.mu.Unlock()
+		if blocked != nil {
+			return RunResult{}, blocked
+		}
 	}
 	if len(sp.Cmd) == 0 {
 		return RunResult{}, errors.New("nothing to run")

@@ -44,6 +44,9 @@ const (
 	SettingsGlobal   = "settings.global"   // the global skills & MCP (detail: path, deleted)
 	SettingsPersonal = "settings.personal" // the user's own (detail: path, deleted)
 	SettingsServer   = "settings.server"   // admin settings (detail: what changed)
+	// InstructionsPersonal: the user's instructions for all sessions
+	// (detail: cleared).
+	InstructionsPersonal = "settings.instructions"
 
 	PluginsGlobal   = "plugins.global" // detail: plugins
 	PluginsPersonal = "plugins.personal"
@@ -110,7 +113,7 @@ const (
 // out a device they lost: what could keep working for someone after that.
 var SecurityActions = []string{
 	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
-	EnvPersonal, SettingsPersonal, PluginsPersonal,
+	EnvPersonal, SettingsPersonal, InstructionsPersonal, PluginsPersonal,
 	ClaudeAccount, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect,
 	"schedule.",
 }

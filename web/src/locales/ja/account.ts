@@ -587,6 +587,8 @@ const ja: Record<string, string> = {
   '{who} made a passkey recovery link for {user}': '{who}が {user} のパスキー復旧リンクを作りました',
   '{who} confirmed a passkey added with a recovery link': '{who}が復旧リンクで追加されたパスキーを確認しました',
   '{who} changed My environment ({keys})': '{who}が自分の環境変数を変更しました（{keys}）',
+  '{who} changed the instructions for all sessions': '{who}が全セッション共通の指示を変更しました',
+  '{who} removed the instructions for all sessions': '{who}が全セッション共通の指示を削除しました',
   'now empty': '空にしました',
   '{who} deleted {path} from My skills & MCP': '{who}が自分のスキル・MCP から {path} を削除しました',
   '{who} changed {path} in My skills & MCP': '{who}が自分のスキル・MCP の {path} を変更しました',

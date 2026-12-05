@@ -140,6 +140,14 @@ func TestChecks(t *testing.T) {
 		t.Errorf("%d checks kept", len(s.Checks))
 	}
 
+	// What the run printed, in the error, is masked like the log.
+	token := "ghp_" + strings.Repeat("a1B2", 9)
+	if got := start(func(io.Writer) (sandbox.CheckResult, error) {
+		return sandbox.CheckResult{}, errors.New("fatal: could not read from https://x:" + token + "@example.com/r.git")
+	}); got.Status != model.CheckError || strings.Contains(got.Error, token) || !strings.Contains(got.Error, "fatal: could not read") {
+		t.Errorf("the error kept a token: %+v", got)
+	}
+
 	// Stopping one.
 	c, err = m.StartCheck(bob, s.ID)
 	if err != nil {

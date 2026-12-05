@@ -238,7 +238,7 @@ Some notifications don't come, on purpose:
 
 A dialog **Confirm it's you** appears before a change.
 
-Why: some changes could let someone who got hold of a signed-in device lock you out, let themselves back in, or leave something running with your accounts: passkeys, your Claude accounts, **My environment**, skills & MCP, plugins, project secrets, group members, invitations. Collie asks for these when your last passkey check is more than 15 minutes old.
+Why: some changes could let someone who got hold of a signed-in device lock you out, let themselves back in, or leave something running with your accounts: passkeys, your Claude accounts, **My environment**, your instructions for all sessions, skills & MCP, plugins, project secrets, group members, invitations. Collie asks for these when your last passkey check is more than 15 minutes old.
 
 1. Tap **Use passkey**.
 2. Confirm on your device (fingerprint, face or PIN). The change goes through.

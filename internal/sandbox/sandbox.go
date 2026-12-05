@@ -89,7 +89,8 @@ type Manager struct {
 	// held, while not nil, keeps Ensure from starting containers until it
 	// is closed (HoldStarts, ReleaseStarts).
 	held chan struct{}
-	// blocked, while not nil, makes Ensure refuse (BlockStarts).
+	// blocked, while not nil, makes Ensure and RunOnce on the agents'
+	// network refuse (BlockStarts).
 	blocked error
 
 	// Custom images (images.go).

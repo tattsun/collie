@@ -185,6 +185,46 @@ func TestSetupTokenGuessingIsThrottled(t *testing.T) {
 	}
 }
 
+// The token in the sign-in cookie or a Bearer header, which any API path
+// takes until the first passkey exists, is throttled the same way, and a
+// wrong cookie is cleared (a browser with an old one fails only once).
+func TestSetupTokenGuessingOnAnyPath(t *testing.T) {
+	s := newTestServer(t, Options{})
+	attacker := header("X-Forwarded-For", "203.0.113.7")
+	bearer := func(t string) reqOpt { return header("Authorization", "Bearer "+t) }
+	throttled := false
+	for i := 0; i < 8; i++ {
+		w := s.do("GET", "/api/state", "", attacker, bearer("guess"))
+		if w.Code == http.StatusTooManyRequests {
+			throttled = true
+			break
+		}
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("guess %d: status %d", i, w.Code)
+		}
+	}
+	if !throttled {
+		t.Fatal("wrong tokens were never throttled")
+	}
+	if w := s.do("GET", "/api/state", "", attacker, bearer("the-setup-token")); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("throttled client got through: %d", w.Code)
+	}
+	if w := s.do("GET", "/api/auth/status", "", attacker, cookie(legacyCookie, "guess")); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("a throttled client's cookie was checked: %d", w.Code)
+	}
+	// The right token costs nothing, however often it comes.
+	owner := header("X-Forwarded-For", "198.51.100.3")
+	for i := 0; i < 40; i++ {
+		if w := s.do("GET", "/api/state", "", owner, cookie(legacyCookie, "the-setup-token")); w.Code != http.StatusOK {
+			t.Fatalf("request %d with the right token: %d", i, w.Code)
+		}
+	}
+	w := s.do("GET", "/api/auth/status", "", header("X-Forwarded-For", "192.0.2.4"), cookie(legacyCookie, "an-old-token"))
+	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Set-Cookie"), legacyCookie+"=;") {
+		t.Errorf("a wrong cookie stayed: %d %q", w.Code, w.Header().Get("Set-Cookie"))
+	}
+}
+
 // stalePasskeyCheck makes every login session's passkey check old, the way
 // it is some time after signing in.
 func (s *testServer) stalePasskeyCheck(t *testing.T) {

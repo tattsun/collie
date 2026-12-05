@@ -305,8 +305,8 @@ func (m *Manager) probe(ctx context.Context, targets []netprobe.Target) ([]netpr
 	for _, t := range targets {
 		cmd = append(cmd, t.Kind+"="+t.Addr)
 	}
-	run, err := m.RunOnce(ctx, RunSpec{Cmd: cmd, Network: NetInternet, CollieBin: true,
-		Name: "collie-netprobe-", Labels: map[string]string{"collie.probe": "1"}, Timeout: 2 * time.Minute})
+	run, err := m.runOnce(ctx, RunSpec{Cmd: cmd, Network: NetInternet, CollieBin: true,
+		Name: "collie-netprobe-", Labels: map[string]string{"collie.probe": "1"}, Timeout: 2 * time.Minute}, true)
 	if err == nil && run.Exit != 0 {
 		err = fmt.Errorf("net-probe exited with %d: %s", run.Exit, strings.TrimSpace(run.Stderr))
 	}
@@ -378,7 +378,9 @@ func firewallUnit() string {
 
 // BlockStarts keeps containers from starting, with err as the reason (nil
 // lets them start again): the firewall check found agents could reach
-// what they must not.
+// what they must not. Throwaway runs on the agents' network (RunOnce: a
+// clean check, the plugin catalog) are refused too; the check's own run
+// isn't.
 func (m *Manager) BlockStarts(err error) {
 	m.mu.Lock()
 	m.blocked = err

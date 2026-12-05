@@ -1357,6 +1357,11 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Auto != nil {
+		// A server setting, and one a stolen session could use to keep the
+		// server on a version with a known hole: a recent passkey check.
+		if *req.Auto != up.Status().Auto && !s.verified(w, r) {
+			return
+		}
 		if err := up.SetAuto(*req.Auto); err != nil {
 			fail(w, err)
 			return

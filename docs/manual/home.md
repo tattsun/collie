@@ -28,6 +28,7 @@ You can keep several conversations with Home, one per topic. They show in the se
 - **Following it through**: "Tell me when it's done, and check the diff first." See [How Home follows sessions](#how-home-follows-sessions).
 - **Tidying up**: "Archive the sessions that are finished." Home lists the finished ones with the same check as **Archive sessions…** ([Reviewing and landing the work](changes.md)) and archives them in one go. "Tidy up my sessions" covers your other Home conversations too.
 - **Recurring work**: "Every Friday at 18:00, sum up what was merged this week." See [Schedules through Home](#schedules-through-home).
+- **Planning across projects**: "Plan the passkey sign-in across api-server and web-client." Home makes an epic with its contract and an issue in each project, and starts sessions from them. See [Issues and epics](issues.md#ask-home).
 - **Anything else**: everyday questions, ideas, planning. Home is a conversation like any other.
 
 Home asks before it starts work that is large, costly or hard to undo. Clear, simple requests it carries out right away.
@@ -67,6 +68,7 @@ Any of these:
 - **Turn off approvals.** It can't start sessions or schedules in **Bypass** or **Full access**. Only you can.
 - **Act on other people's sessions.** It instructs, stops and archives only sessions you started. It can read, watch and compare other members' shared sessions, but it isn't told when they wait for their owner.
 - **Delete work.** It never removes a worktree or a branch.
+- **Close issues.** It can't mark an issue **Done** or **Canceled**: you do, or Collie when the issue's branch is merged.
 - **Drive host-run projects.** When Home runs in a container, it doesn't start, instruct or schedule agents in projects that run directly on the server. Do that yourself.
 - **Reach other people's Home.** Your Home conversations can be listed, read and archived by your Home, but never messaged, stopped or watched by one another, so they can't keep setting each other off. Home never archives the conversation you are talking in. Other people's Home conversations are out of its reach, even for admins.
 

@@ -1,0 +1,119 @@
+package model
+
+// Issue statuses, in the order a board shows them. Triage holds what
+// agents propose until a person accepts it.
+const (
+	IssueTriage     = "triage"
+	IssueBacklog    = "backlog"
+	IssueTodo       = "todo"
+	IssueInProgress = "in_progress"
+	IssueInReview   = "in_review"
+	IssueDone       = "done"
+	IssueCanceled   = "canceled"
+)
+
+// IssueStatuses lists the statuses in board order.
+var IssueStatuses = []string{IssueTriage, IssueBacklog, IssueTodo, IssueInProgress, IssueInReview, IssueDone, IssueCanceled}
+
+// Issue is a piece of work in one project. Its work happens there: a
+// session started from it runs in that project, on a branch of its own.
+// Work across projects is grouped by an Epic.
+type Issue struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	// Number counts the project's issues from 1; with the project's key
+	// it makes the issue's key (API-41), filled in as the issue is sent.
+	Number int    `json:"number"`
+	Key    string `json:"key,omitempty"`
+	Title  string `json:"title"`
+	// Description is Markdown.
+	Description string `json:"description,omitempty"`
+	Status      string `json:"status"`
+	// Priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
+	Priority int `json:"priority,omitempty"`
+	// Assignee is a person, never an agent: agents work for the people
+	// who start them.
+	Assignee string   `json:"assignee,omitempty"`
+	Labels   []string `json:"labels,omitempty"`
+	Epic     string   `json:"epic,omitempty"`
+	// BlockedBy are the issues that must be done first.
+	BlockedBy []string    `json:"blockedBy,omitempty"`
+	Checklist []CheckItem `json:"checklist,omitempty"`
+	// Sessions started from the issue, oldest first.
+	Sessions []string `json:"sessions,omitempty"`
+	// ProposedBy is the session whose agent proposed the issue (it starts
+	// in Triage).
+	ProposedBy string `json:"proposedBy,omitempty"`
+	CreatedBy  string `json:"createdBy,omitempty"`
+	CreatedAt  int64  `json:"createdAt"`
+	UpdatedAt  int64  `json:"updatedAt"`
+	DoneAt     int64  `json:"doneAt,omitempty"`
+	// Events is what happened to it, oldest first (the latest few hundred).
+	Events []IssueEvent `json:"events,omitempty"`
+}
+
+// CheckItem is one line of an issue's checklist. By is who ticked it: a
+// user's id, or "agent".
+type CheckItem struct {
+	Text string `json:"text"`
+	Done bool   `json:"done,omitempty"`
+	By   string `json:"by,omitempty"`
+}
+
+// IssueEvent is one thing that happened to an issue.
+type IssueEvent struct {
+	At int64 `json:"at"`
+	// By is the person it was done by or for: an agent acts for its
+	// session's owner, Home for its user. Empty for Collie itself.
+	By string `json:"by,omitempty"`
+	// Via: "agent" (Session's agent), "home", or "collie" (Collie did it:
+	// a session started, a merge seen, a blocker done).
+	Via     string `json:"via,omitempty"`
+	Session string `json:"session,omitempty"`
+	// Kind: created, proposed, accepted, status, comment, summary (an
+	// agent's note on its progress), assignee, priority, epic, title,
+	// description, labels, blocked, check, session (one started from it),
+	// unblocked (Text: the key of the issue that was done).
+	Kind string `json:"kind"`
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
+	Text string `json:"text,omitempty"`
+}
+
+// Epic groups issues, in one project or across several, with what their
+// work shares: a contract (an API's shape, say) every issue's agent
+// receives, and notes handed from one issue's work to the next. Like a
+// project, it belongs to a user or to a group, and holds issues of that
+// owner's projects only.
+type Epic struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	OwnerUser   string `json:"ownerUser,omitempty"`
+	OwnerGroup  string `json:"ownerGroup,omitempty"`
+	Lead        string `json:"lead,omitempty"`
+	// Target is a date, YYYY-MM-DD.
+	Target string `json:"target,omitempty"`
+	// Contract is Markdown; Version counts its changes from 1.
+	Contract   string `json:"contract,omitempty"`
+	Version    int    `json:"version,omitempty"`
+	ContractAt int64  `json:"contractAt,omitempty"`
+	ContractBy string `json:"contractBy,omitempty"`
+	// Notes are handed from one issue's work to the next, oldest first.
+	Notes     []EpicNote `json:"notes,omitempty"`
+	Closed    bool       `json:"closed,omitempty"`
+	CreatedBy string     `json:"createdBy,omitempty"`
+	CreatedAt int64      `json:"createdAt"`
+	UpdatedAt int64      `json:"updatedAt"`
+}
+
+// EpicNote is one note on an epic. Via and Session as in IssueEvent.
+type EpicNote struct {
+	ID      string `json:"id"`
+	At      int64  `json:"at"`
+	By      string `json:"by,omitempty"`
+	Via     string `json:"via,omitempty"`
+	Session string `json:"session,omitempty"`
+	Issue   string `json:"issue,omitempty"`
+	Text    string `json:"text"`
+}

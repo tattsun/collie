@@ -50,6 +50,10 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Background task**: work an agent left running, such as a dev server or a build. The session list shows how many. ([Sessions and conversations](sessions.md))
 - **Attachment**: a file you add to a message, up to 25 MB. The agent gets a copy to read. ([Sessions and conversations](sessions.md))
 - **Archive**: takes a session out of the list without stopping it. Sending it a message brings it back. ([Sessions and conversations](sessions.md))
+- **Issue**: one piece of work in one project, on its board, from Triage to Done. A session started from it works on a branch named after it. ([Issues and epics](issues.md))
+- **Triage**: where the issues agents propose wait until a person accepts them. ([Issues and epics](issues.md#issues-that-agents-propose))
+- **Epic**: a group of issues for one feature, often across projects, with a contract and notes their agents read. ([Issues and epics](issues.md#work-across-projects-epics))
+- **Contract**: what the work of an epic's projects must agree on, such as an API's shape. Every agent of its issues reads it. ([Issues and epics](issues.md#work-across-projects-epics))
 
 ## Reviewing and landing the work
 

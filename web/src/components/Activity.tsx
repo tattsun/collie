@@ -206,6 +206,10 @@ export function describe(e: AuditEntry): string {
       return t('{who} changed a schedule ({what})', { who, what: list(d.changed) })
     case 'schedule.delete':
       return t('{who} deleted a schedule', { who })
+    case 'issue.delete':
+      return t('{who} deleted the issue {key} “{title}”', { who, key: d.key || '-', title: d.title || '' })
+    case 'epic.delete':
+      return t('{who} deleted the epic “{name}”', { who, name: d.name || '' })
     case 'update.started':
       return e.actor ? t('{who} started the update to {to}', { who, to: d.to }) : t('Collie started updating itself to {to}', { to: d.to })
     case 'update.scheduled':
@@ -290,6 +294,7 @@ function kinds(admin: boolean): [string, string][] {
     [t('Sessions and approvals'), 'session.,approval', false],
     [t('Containers and images'), 'container.,image.', true],
     [t('Schedules'), 'schedule.', false],
+    [t('Issues'), 'issue.,epic.', false],
     [t('Updates'), 'update.', true],
     [t('The server’s health'), 'disk.,state.,auth.restored,collie.,health.,storage.', true],
     [t('Firewall check'), 'firewall', true],

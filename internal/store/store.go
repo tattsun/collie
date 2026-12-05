@@ -63,6 +63,9 @@ type Store struct {
 	closed atomic.Bool
 
 	logMu sync.Mutex
+
+	// is holds issues and epics (issues.go).
+	is issueStore
 }
 
 // errClosed is what writes after Close return.
@@ -104,6 +107,9 @@ func Open(dir string) (*Store, error) {
 	}
 	if st.Settings != nil {
 		s.settings = *st.Settings
+	}
+	if err := s.loadIssues(); err != nil {
+		return nil, err
 	}
 	return s, nil
 }
@@ -217,9 +223,10 @@ func (s *Store) SaveError() error {
 // Flush writes state.json if there are pending changes. If that fails
 // (a full disk, say), they stay pending and are tried again shortly.
 func (s *Store) Flush() error {
+	ierr := s.flushIssues()
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	return s.flush()
+	return errors.Join(s.flush(), ierr)
 }
 
 // Close writes the pending changes and stops writing: it waits for a
@@ -233,7 +240,13 @@ func (s *Store) Close() error {
 	if s.closed.Load() {
 		return nil
 	}
-	err := s.flush()
+	err := errors.Join(s.flush(), s.flushIssues())
+	s.is.mu.Lock()
+	if s.is.timer != nil {
+		s.is.timer.Stop()
+		s.is.timer = nil
+	}
+	s.is.mu.Unlock()
 	s.mu.Lock()
 	s.closed.Store(true)
 	if s.timer != nil {

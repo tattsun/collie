@@ -145,7 +145,7 @@ func (m *Manager) queueNote(sid, ev string) {
 		} else if ev == "background" {
 			continue
 		}
-		b.events[sid] = ev
+		b.events[sid] = mergeNoteEvent(b.events[sid], ev)
 		if b.timer == nil {
 			m.scheduleNote(home, b)
 		}
@@ -317,6 +317,47 @@ func (m *Manager) flushNotes(home string) {
 // (its next change will be told), its turn end is held back for its
 // background work, or the user can no longer see it.
 func (m *Manager) noteFor(uid, sid, ev string) (model.Note, bool) {
+	ev, issue := splitNoteEvent(ev)
+	n, ok := m.sessionNote(uid, sid, ev)
+	if issue == "" {
+		return n, ok
+	}
+	s, err := m.visibleSession(uid, sid)
+	if err != nil {
+		return model.Note{}, false
+	}
+	t := m.issueNote(uid, issue)
+	if t == "" {
+		return n, ok
+	}
+	if !ok {
+		p, _ := m.st.Project(s.ProjectID)
+		n = model.Note{Session: s.ID, Title: s.Title, Project: p.Name, Event: "issue"}
+	}
+	n.Issue = t
+	return n, true
+}
+
+// An issue of a session done ("issue:<id>", see noteIssueDone) is told
+// along with the session's own change, if one is still to be told.
+func splitNoteEvent(ev string) (base, issue string) {
+	if i := strings.Index(ev, "issue:"); i >= 0 {
+		return strings.TrimSpace(ev[:i]), ev[i+len("issue:"):]
+	}
+	return ev, ""
+}
+
+func mergeNoteEvent(old, ev string) string {
+	oldBase, oldIssue := splitNoteEvent(old)
+	base, issue := splitNoteEvent(ev)
+	base, issue = cmp.Or(base, oldBase), cmp.Or(issue, oldIssue)
+	if issue == "" {
+		return base
+	}
+	return strings.TrimSpace(base + " issue:" + issue)
+}
+
+func (m *Manager) sessionNote(uid, sid, ev string) (model.Note, bool) {
 	s, err := m.visibleSession(uid, sid)
 	if err != nil {
 		return model.Note{}, false
@@ -492,6 +533,11 @@ func noteText(notes []model.Note) string {
 			fmt.Fprintf(&b, "stopped with an error: %q", n.Detail)
 		case "unwatched":
 			fmt.Fprintf(&b, "is no longer watched: Collie stops after %d notifications about one session. Use watch_session if you still need to follow it.", noteCap)
+		case "issue":
+			fmt.Fprintf(&b, "has nothing new itself, but %s.", n.Issue)
+		}
+		if n.Issue != "" && n.Event != "issue" {
+			fmt.Fprintf(&b, " Also, %s.", n.Issue)
 		}
 		b.WriteString("\n")
 	}

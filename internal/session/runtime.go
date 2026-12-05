@@ -299,7 +299,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		Cwd: sess.Cwd, Model: sess.Model, Effort: sess.Effort, Mode: sess.Mode,
 		Ref: sess.AgentRef, Resume: sess.Started,
 		// The agent runs for whoever started the session.
-		Instructions: r.m.SessionPrefs(sess.Owner).Instructions,
+		Instructions: joinInstructions(r.m.SessionPrefs(sess.Owner).Instructions, r.m.issueInstructions(sess)),
 	}
 
 	if flip {
@@ -376,13 +376,13 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		}
 	}
 
-	// Collie's tools: show_media for every agent, and for Home the tools
-	// that coordinate the projects. A container left running from before
+	// Collie's tools: show_media and the issue tools for every agent, and
+	// for Home the tools that coordinate the projects. A container left running from before
 	// it had them mounted lacks them (it is re-created once nothing is at
 	// work in it).
 	var toolCmd string
 	var toolArgs []string
-	allowed := mediaTools
+	allowed := append(slices.Clone(mediaTools), agentIssueToolNames()...)
 	if proj.Home {
 		writeHomeInstructions(proj.Path)
 		r.m.writeHomeHelp(proj.Path)

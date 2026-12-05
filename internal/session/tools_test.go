@@ -52,7 +52,8 @@ func TestAddedTools(t *testing.T) {
 	scope := toolScope{uid: "bob", project: "p1"}
 
 	worker := &toolConn{scope: scope, session: "s1"}
-	if got := fmt.Sprint(names(worker)); got != "[show_media echo]" {
+	// (Every session in a project gets the issue tools of its project.)
+	if got := fmt.Sprint(names(worker)); got != "[show_media issue_get issue_list issue_create echo]" {
 		t.Errorf("the worker's tools: %s", got)
 	}
 	if text, isErr := call(worker, map[string]any{"x": "hi"}); isErr || text != `s1 {"x":"hi"}` {
@@ -62,12 +63,16 @@ func TestAddedTools(t *testing.T) {
 		t.Errorf("call without arguments: %q (error %v)", text, isErr)
 	}
 
-	for name, tc := range map[string]*toolConn{
-		"another session":    {scope: scope, session: "s2"},
-		"no session named":   {scope: scope},
-		"a session now gone": {scope: scope, session: "s9"},
+	for name, c := range map[string]struct {
+		tc   *toolConn
+		want string
+	}{
+		"another session":    {&toolConn{scope: scope, session: "s2"}, "[show_media issue_get issue_list issue_create]"},
+		"no session named":   {&toolConn{scope: scope}, "[show_media]"},
+		"a session now gone": {&toolConn{scope: scope, session: "s9"}, "[show_media]"},
 	} {
-		if got := fmt.Sprint(names(tc)); got != "[show_media]" {
+		tc := c.tc
+		if got := fmt.Sprint(names(tc)); got != c.want {
 			t.Errorf("%s: tools %s", name, got)
 		}
 		if _, isErr := call(tc, nil); !isErr {

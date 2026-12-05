@@ -96,6 +96,9 @@ const (
 	ScheduleChange = "schedule.change" // detail: what changed (paused, prompt, when, …)
 	ScheduleDelete = "schedule.delete"
 
+	IssueDelete = "issue.delete" // detail: project, key, title
+	EpicDelete  = "epic.delete"  // detail: name, group
+
 	UpdateSettings = "update.settings"
 	// Updates themselves are package ops's events: update.started (by an
 	// admin), update.scheduled, update.done, update.failed and

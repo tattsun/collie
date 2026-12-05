@@ -113,4 +113,4 @@ Its branch is deleted with it only when the default branch already has all of it
 
 ---
 
-**Next:** [Working as a team](teams.md)
+**Next:** [Issues and epics](issues.md)

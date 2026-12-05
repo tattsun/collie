@@ -344,6 +344,7 @@ func (m *Manager) deleteProject(id string) {
 	}
 	m.closeToolSockets(id)
 	m.deleteSchedulesWhere(func(sc model.Schedule) bool { return sc.ProjectID == id })
+	m.forgetProjectIssues(id)
 	m.st.DeleteProject(id)
 	m.pushProjectDeleted(id)
 }

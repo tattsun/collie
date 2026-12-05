@@ -1,7 +1,7 @@
 import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { Agent, AgentUsage, SecurityAlerts, Caps, GroupInfo, Item, ModeInfo, OpsStatus, Project, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
+import type { Agent, AgentUsage, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Project, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 import { moduleMessage, moduleState, screens } from './modules'
 
@@ -15,6 +15,9 @@ export const homeProject = signal<Project | null>(null)
 export const sessions = signal<Session[]>([])
 /** My schedules (nobody else's are ever sent). */
 export const schedules = signal<Schedule[]>([])
+/** The issues of the projects I see, and the epics of mine and my groups. */
+export const issues = signal<Issue[]>([])
+export const epics = signal<Epic[]>([])
 export const agentCaps = signal<Record<string, Caps>>({})
 /** My agent accounts' plan usage, by agent. */
 export const usage = signal<Record<string, AgentUsage>>({})
@@ -102,6 +105,8 @@ export const projectById = computed(() => {
 export const homeChat = (s: Session) => !!homeProject.value && s.projectId === homeProject.value.id
 export const sessionById = computed(() => new Map(sessions.value.map((s) => [s.id, s])))
 export const scheduleById = computed(() => new Map(schedules.value.map((s) => [s.id, s])))
+export const issueById = computed(() => new Map(issues.value.map((x) => [x.id, x])))
+export const epicById = computed(() => new Map(epics.value.map((e) => [e.id, e])))
 
 // A failure shows until I've seen it (the session is unread for me till
 // then): after that the session looks as it is, ready for a message, and
@@ -122,7 +127,7 @@ export const attention = computed(() =>
 // ---------------------------------------------------------------- routing
 
 export interface Route {
-  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'room' | 'help' | 'module'
+  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'module'
   /** A module's screen: its path (modules.ts), with the rest of the address in tab. */
   id?: string
   tab?: string
@@ -141,6 +146,9 @@ function parseHash(hash = location.hash): Route {
   if (parts[0] === 'groups') return { name: 'groups', id: parts[1], query }
   if (parts[0] === 'admin') return { name: 'admin', tab: parts[1] || 'users', query }
   if (parts[0] === 'schedules') return { name: 'schedules', id: parts[1], query }
+  if (parts[0] === 'issues') return { name: 'issues', tab: parts[1] || 'mine', query }
+  if (parts[0] === 'i' && parts[1]) return { name: 'issue', id: parts[1], query }
+  if (parts[0] === 'epic' && parts[1]) return { name: 'epic', id: parts[1], query }
   if (parts[0] === 'new') return { name: 'new', query }
   if (parts[0] === 'room') return { name: 'room', id: parts[1], query }
   if (parts[0] === 'help') return { name: 'help', tab: parts.slice(1).join('/'), query }
@@ -173,6 +181,14 @@ export function parentOf(r: Route): string {
     }
     case 'schedules':
       return r.id ? '#/schedules' : '#/'
+    case 'issues':
+      return r.tab && r.tab !== 'mine' ? '#/issues' : '#/'
+    case 'issue': {
+      const x = issueById.value.get(r.id || '')
+      return x ? `#/p/${x.projectId}/issues` : '#/issues'
+    }
+    case 'epic':
+      return '#/issues/epics'
     case 'groups':
       return r.id ? '#/groups' : '#/'
     case 'help':
@@ -512,6 +528,8 @@ export function applyState(d: any) {
     projects.value = all.filter((p) => !p.home)
     sessions.value = d.sessions || []
     schedules.value = d.schedules || []
+    issues.value = d.issues || []
+    epics.value = d.epics || []
     agentCaps.value = d.agentCaps || {}
     usage.value = d.usage || {}
     modes.value = d.modes || {}
@@ -582,6 +600,18 @@ function onMessage(m: any) {
     case 'schedule_del':
       schedules.value = schedules.value.filter((s) => s.id !== m.id)
       break
+    case 'issue':
+      issues.value = upsert(issues.value, m.issue)
+      break
+    case 'issue_del':
+      issues.value = issues.value.filter((x) => x.id !== m.id)
+      break
+    case 'epic':
+      epics.value = upsert(epics.value, m.epic)
+      break
+    case 'epic_del':
+      epics.value = epics.value.filter((x) => x.id !== m.id)
+      break
     case 'project': {
       if (m.project.home) {
         homeProject.value = m.project
@@ -597,6 +627,7 @@ function onMessage(m: any) {
     case 'project_del':
       if (homeProject.value?.id === m.id) homeProject.value = null
       projects.value = projects.value.filter((p) => p.id !== m.id)
+      issues.value = issues.value.filter((x) => x.projectId !== m.id)
       break
     case 'agentcaps':
       agentCaps.value = { ...agentCaps.value, [m.agent]: m.caps }
@@ -819,3 +850,22 @@ function maybeNotifyComment(sid: string, by: string, kind: string) {
 attention.subscribe((a) => {
   document.title = a.length ? `(${a.length}) Collie` : 'Collie'
 })
+
+/** list with x in place of the item with its id, or added. */
+function upsert<T extends { id: string }>(list: T[], x: T): T[] {
+  const out = list.slice()
+  const i = out.findIndex((o) => o.id === x.id)
+  if (i >= 0) out[i] = x
+  else out.push(x)
+  return out
+}
+
+/** Puts what the server answered in place at once (its push follows). */
+export function putIssue(x: Issue) {
+  const had = issueById.value.get(x.id)
+  if (had && had.updatedAt > x.updatedAt) return
+  issues.value = upsert(issues.value, x)
+}
+export function putEpic(e: Epic) {
+  epics.value = upsert(epics.value, e)
+}

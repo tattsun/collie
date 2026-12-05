@@ -186,7 +186,7 @@ This prepares an instance for a team of a few people. Then follow [Tailscale](#t
 3. Set the server's time zone, so logs use yours: `sudo timedatectl set-timezone Asia/Tokyo`. Schedules use each person's own time zone, from their browser.
 4. Take scheduled snapshots of the volume with Amazon Data Lifecycle Manager ([Backups](operations.md#backups)).
 5. Follow [Tailscale](#tailscale) or [Behind Cloudflare Tunnel and Access](cloudflare.md). Don't choose "Just trying it" here: it listens on every address.
-6. Check it works: `ss -ltn` shows Collie only on `127.0.0.1:7878`, and `systemctl show user@$(id -u collie).service -p MemoryMax` shows the memory cap (the instance's memory minus 2 GB).
+6. Check it works: `ss -ltn` shows Collie only on `127.0.0.1`, and `systemctl show user@$(id -u collie).service -p MemoryMax` shows the memory cap (the instance's memory minus 2 GB).
 
 Later:
 
@@ -345,14 +345,14 @@ sudo machinectl shell collie@
 
 Collie checks GitHub for new releases. When one is out, admins see `vX → vY` at the bottom of the sidebar, and Admin → **Updates** installs it. You choose when Collie restarts into it, once it is downloaded and ready:
 
-- **In 5 minutes**: everyone sees a banner with the time and gets a notification.
-- **When nothing is in use**: once no agent has been working and no terminal, preview or background task (a dev server, a build) has been in use for 10 minutes.
+- **In 5 minutes, telling everyone**: everyone sees a banner with the time and gets a notification.
+- **When nothing is in use**: once no agent has been working or waiting for an answer, and no terminal, preview, clean check or background task (a dev server, a build) has been in use, for 10 minutes. A question left unanswered for a day no longer holds it back.
 - **Now**.
 
 If you turn on **Install updates automatically** there, a new release installs itself the second way.
 
 - The service restarts. Running agents stop and pick up again on the next message, and open browsers reload by themselves.
-- If the new version doesn't come up, Collie goes back to the previous version and its data, and the Updates screen says what happened. A version that failed is never retried automatically.
+- If the new version doesn't come up, Collie goes back to the previous version and its data, and the Updates screen says what happened. A version that didn't come up is never retried automatically.
 - Updating itself only works on Linux, for the service that the quick install or `mise run install` sets up. A server running a build from before self-updating existed has to be updated by hand once.
 
 To update a [by-hand](#by-hand) install (or a Mac), as the user that runs Collie:
@@ -401,7 +401,7 @@ Moving from Tailscale to Tailscale Funnel, or back, keeps the address, so passke
 ## Lost passkeys
 
 - Another user: Admin → Users → **Passkey recovery link**. If the server has another admin besides you and that user, they approve it in Admin → Users and get the link ([Security](security.md#passkey-recovery-links)).
-- You, or another admin when there is no third admin to approve: run `collie link` on the server as `collie`. Add `--user NAME` to make a link for someone else.
+- You, or another admin when there is no third admin to approve: run `collie link --user NAME` on the server as `collie`. Without `--user`, the link is for the admin whose account is oldest.
 
 ## Troubleshooting
 
@@ -448,7 +448,7 @@ This deletes Collie's data and every project on the server. [Back up](operations
    sudo userdel -r collie
    ```
 
-4. Take down your way's pieces as in [Moving to another address](#moving-to-another-address), step 7. Behind Cloudflare, also delete the tunnel and the Access application in Cloudflare's dashboard.
+4. Take down your way's pieces as in [Moving to another address](#moving-to-another-address), step 7. For your own domain, also remove the ufw or firewalld rules the installer added on the server (ports 80, 443 and 8443 to 8446). Behind Cloudflare, also delete the tunnel and the Access application in Cloudflare's dashboard.
 5. If the installer added a swap file: `sudo swapoff /swapfile && sudo rm /swapfile`, and remove its line from `/etc/fstab`.
 
 Podman, nftables and the other packages stay installed.

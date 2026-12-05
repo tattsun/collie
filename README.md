@@ -20,7 +20,7 @@ A self-hosted web UI for running many Claude Code and Codex sessions at once on 
 - **Try what they built**: the dev servers agents start open in your browser, on an address of their own ([Setup](docs/setup.md#previews))
 - **Multi-user**: passkey sign-in, invite links and shared group projects. Everyone's agents run on their own Claude / Codex account
 - **Home**: an agent that knows all your projects and can start or steer sessions for you
-- **One binary** (about 13 MB, UI included), with HTTPS certificates from Let's Encrypt built in
+- **One binary** (about 20 MB, UI included), with HTTPS certificates from Let's Encrypt built in
 
 > [!IMPORTANT]
 > Whoever signs in to Collie can run commands on your server. Sign-in is passkey-only, so Collie can face the internet, but serve it over HTTPS as in [Setup](docs/setup.md) and treat invite links and signed-in devices like keys to the server. See [Security](docs/security.md).

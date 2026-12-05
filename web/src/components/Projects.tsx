@@ -280,7 +280,7 @@ export function ProjectPage({ id }: { id: string }) {
         <TabLink href={`#/p/${id}`} on={tab === 'sessions'}>
           <IList size={14} /> {t('Sessions')}
         </TabLink>
-        {!p.home && (
+        {!p.home && !p.elsewhere && (
           <TabLink href={`#/p/${id}/issues`} on={tab === 'issues'}>
             <IIssues size={14} /> {t('Issues')}
           </TabLink>
@@ -352,7 +352,7 @@ export function ProjectPage({ id }: { id: string }) {
           )}
         </div>
       )}
-      {tab === 'issues' && !p.home && (
+      {tab === 'issues' && !p.home && !p.elsewhere && (
         <div class="tab-body">
           <IssueBoard projectId={id} />
         </div>

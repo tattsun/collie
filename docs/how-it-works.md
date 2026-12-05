@@ -49,6 +49,20 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 - A schedule runs at most every 5 minutes. Times that a daylight-saving change skips don't run that day; times it repeats run once.
 - Moving a project to the host (Project → Settings) pauses its schedules. Turn them back on in **Schedules** once you've checked them. Schedules that Home made never run there.
 
+## Issues and epics
+
+**Issues** (in the sidebar, and each project's **Issues** tab) track the work of each project on a board: Triage, Backlog, Todo, In Progress, In Review, Done and Canceled. An **epic** groups issues, often in several projects, such as a server and its client.
+
+- An issue belongs to one project, and everyone who can see the project sees its issues and can change them and comment on them. Deleting one is for whoever created it and those who manage the project. Assignees are people, never agents: an agent works for whoever started its session.
+- An issue's key is a few letters from its project's name and a number (API-41). Numbers are never used again, even after a delete.
+- **Start session** on an issue starts a session in its project, on a worktree branch named after it (`collie/api-41-<id>`), and moves the issue to In Progress. The session's agent gets tools to read the issue (its description, checklist, comments, and its epic's contract and notes) and to report on it: tick checklist lines, write a comment, move the issue to In Review. It can't mark the issue Done or Canceled, or change anything else about it.
+- An agent can propose new issues in its project. They wait in Triage until a person accepts them (into Todo or Backlog) or declines them. An agent proposes at most 10 per session.
+- Collie moves an issue in review to Done once the worktree branches of its sessions are merged into the default branch (origin/main), as **Archive sessions…** checks: it looks every few minutes, and soon after one of its sessions ends a turn. At least one branch must have commits of its own, and none may have uncommitted changes. Branches merged by squash or rebase don't count, because their commits were copied; mark those issues Done yourself. In an isolated project, Collie looks only while the session owner's container is running.
+- An issue can wait for others (**Waits for**), in its project or, through an epic, in another. Collie refuses waits that would go round in a loop. When an issue is done, those that waited only for it say so in their history, and a Home conversation that watches one of the done issue's sessions is told which issues no longer wait.
+- An epic belongs to you or to one of your groups, like a project, and holds issues of that owner's projects only. Its **contract** says what the work in each project must agree on (an API's shape, names, the order of rollout). Every change to it makes a new version. Agents of its issues read the contract and the epic's notes, and add notes for the work in other projects. They can't change the contract. A session's agent reads other projects' issues only when they are in its issue's epic, and never their code.
+- Home can list, read, create and change your issues and epics, and start sessions from issues. Like agents, it can't mark an issue Done or Canceled.
+- Issues and epics are kept in `issues.json` in Collie's data folder, next to `state.json`. Deleting a project deletes its issues.
+
 ## Room
 
 The **Room** draws the agents of the sessions you can see as a crew of little characters in a pixel-art office, live: at their desks while they work, waving at the front when they need you, cheering when they are done. Next door is a lounge where they rest. The collie dog is your Home. It is in the sidebar; turn it off in Account → **Appearance** if you don't want it.
@@ -218,6 +232,7 @@ Project → Settings shows which plugins your agents get there and which level d
 - "Start a session in sample2 to fix the tests." It can start sessions and send instructions to your existing ones.
 - "Every Friday at 18:00, sum up what was merged this week." It can create, list and delete your schedules.
 - "Tell me when it's done, and check the diff first." Home follows the sessions it starts. When one finishes its turn, waits for you, or fails, Collie wakes Home with a short notification. Home then reads the session and its changes and takes the work forward. It can also stop and archive your sessions.
+- "Plan the passkey sign-in across api-server and web-client." Home can create an epic with its contract and one issue in each project, in the order they must be done, and start sessions from them ([Issues and epics](#issues-and-epics)).
 - "Archive the finished sessions in collie." Home lists the finished ones with the same check as **Archive sessions…**, and archives several in one go.
 - "How do I get notifications on my iPhone?" Home has Collie's [user manual](manual/README.md) and these docs at hand, as they are for your server's version. It answers from them and links the page under **Help**.
 

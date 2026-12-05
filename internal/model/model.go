@@ -213,6 +213,9 @@ type Session struct {
 	// (0: none yet, or a Home conversation). Each of the owner's sessions
 	// in the room has another; see session/crew.go.
 	Crew int `json:"crew,omitempty"`
+	// Issue is the issue the session works on, if it was started from
+	// one (session/issues.go).
+	Issue string `json:"issue,omitempty"`
 }
 
 // Check is a run of the project's check command on a session's
@@ -538,6 +541,9 @@ type Note struct {
 	Detail string `json:"detail,omitempty"`
 	// Background (event background) is the work still running.
 	Background []string `json:"background,omitempty"`
+	// Issue: the session's issue is done, as told to the agent (event
+	// issue when there is nothing else to tell).
+	Issue string `json:"issue,omitempty"`
 }
 
 // Media is one file the agent showed the user, copied into the uploads

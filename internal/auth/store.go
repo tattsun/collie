@@ -599,6 +599,12 @@ func (s *Store) UserByName(name string) (User, bool) {
 	return User{}, false
 }
 
+// UserID is the id of the user with that login name ("" if none).
+func (s *Store) UserID(name string) string {
+	u, _ := s.UserByName(name)
+	return u.ID
+}
+
 func (s *Store) Users() []User {
 	d := s.read()
 	defer s.mu.Unlock()

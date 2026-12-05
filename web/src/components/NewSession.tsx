@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
-import { agentAvail, back, go, groupById, homeProject, modes, needsClaudeAccount, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
+import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsClaudeAccount, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
 import { cls, home, isTouch, riskyMode, shortMode } from '../util'
-import { IBack, IBranch, IChevron, IClip, IFolder, IHome, IPlus, ISend, Spinner } from './icons'
+import { IBack, IBranch, IChevron, IClip, IFolder, IHome, IPlus, ISend, IX, Spinner } from './icons'
+import { StatusIcon } from './Issues'
 import { Segmented, Toggle } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { ModelEffortFields, modelOptions, patchSessionPrefs } from './SessionPrefs'
@@ -57,7 +58,12 @@ export function AgentMissing({ project, agent }: { project: Project; agent: Agen
 export function NewSession() {
   const r = route.value
   const plist = projects.value
+  // Started from an issue (?issue=): in its project, on a branch named after it.
+  const [issueId, setIssueId] = useState(() => r.query.get('issue') || '')
+  const issue = issueId ? issueById.value.get(issueId) : undefined
   const [projectId, setProjectId] = useState(() => {
+    const fromIssue = issueById.value.get(r.query.get('issue') || '')
+    if (fromIssue && projectById.value.has(fromIssue.projectId)) return fromIssue.projectId
     const q = r.query.get('project')
     if (q && projectById.value.has(q)) return q
     const last = pref('project')
@@ -69,7 +75,11 @@ export function NewSession() {
   const [effort, setEffort] = useState(() => defaults(agent).effort || '')
   const [worktree, setWorktree] = useState(() => worktreePref() !== '0')
   const [shared, setShared] = useState(true)
-  const [prompt, setPrompt] = useState(() => sessionStorage.getItem('collie.newprompt') || '')
+  const [prompt, setPrompt] = useState(() => {
+    const fromIssue = issueById.value.get(r.query.get('issue') || '')
+    if (fromIssue) return t('Work on {key}: {title}', { key: fromIssue.key, title: fromIssue.title })
+    return sessionStorage.getItem('collie.newprompt') || ''
+  })
   const [busy, setBusy] = useState(false)
   const { atts, add, remove, uploading } = useAttachments()
   const ta = useRef<HTMLTextAreaElement>(null)
@@ -90,8 +100,13 @@ export function NewSession() {
     setEffort(defaults(agent).effort || '')
   }, [agent])
 
+  // Another project: not that issue's work any more.
   useEffect(() => {
-    sessionStorage.setItem('collie.newprompt', prompt)
+    if (issue && issue.projectId !== projectId) setIssueId('')
+  }, [projectId])
+
+  useEffect(() => {
+    if (!issueId) sessionStorage.setItem('collie.newprompt', prompt)
     const el = ta.current
     if (el) {
       el.style.height = 'auto'
@@ -139,6 +154,7 @@ export function NewSession() {
         ...attachBody(atts),
         worktree: worktree && !!project?.git,
         shared: project?.ownerGroup ? shared : undefined,
+        issue: issue ? issue.id : undefined,
       })
       setPref('project', projectId)
       setPref('agent', agent)
@@ -148,7 +164,7 @@ export function NewSession() {
         if (worktree) localStorage.removeItem('collie.new.worktree2')
         else setPref('worktree2', '0')
       }
-      sessionStorage.removeItem('collie.newprompt')
+      if (!issue) sessionStorage.removeItem('collie.newprompt')
       setPrompt('')
       // The session takes this screen's place: Back from it skips the sent form.
       go(`#/s/${s.id}`, { replace: true })
@@ -212,6 +228,17 @@ export function NewSession() {
             <IPlus size={16} />
           </button>
         </div>
+        {issue && (
+          <div class="new-issue">
+            <StatusIcon status={issue.status} size={13} />
+            <span class="ikey">{issue.key}</span>
+            <span class="ellipsis grow">{issue.title}</span>
+            <button type="button" class="icon-btn tiny" onClick={() => setIssueId('')} aria-label={t('Not for this issue')} title={t('Not for this issue')}>
+              <IX size={12} />
+            </button>
+          </div>
+        )}
+        {issue && <p class="field-h new-issue-h">{t('The agent reads the issue and its epic’s contract itself, and reports its progress on it. Say here what to do first.')}</p>}
         <div class="composer-box big" onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
           e.preventDefault()
           if (e.dataTransfer?.files) add(e.dataTransfer.files)
@@ -340,7 +367,7 @@ export function NewSession() {
               />
               {worktree && project?.git && (
                 <span class="field-h">
-                  <IBranch size={12} /> {t('collie/<id> from {base}', { base: project ? 'HEAD' : '' })}
+                  <IBranch size={12} /> {issue ? t('collie/{key}-<id> from {base}', { key: issue.key.toLowerCase(), base: 'HEAD' }) : t('collie/<id> from {base}', { base: project ? 'HEAD' : '' })}
                 </span>
               )}
             </div>

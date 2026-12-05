@@ -24,24 +24,25 @@ You can also read this manual inside Collie, under **Help**: the **?** at the bo
 9. [Notifications and your phone](notifications.md): turning them on for each device, iPhone, and what you are told about.
 10. [Home](home.md): your assistant across all your projects, and what to ask it.
 11. [Schedules](schedules.md): running a task at set times.
+12. [Issues and epics](issues.md): boards of each project's work, sessions started from issues, and features across projects.
 
 ## With your team
 
-12. [Working as a team](teams.md): groups, shared sessions, comments and mentions, and taking over someone's work.
+13. [Working as a team](teams.md): groups, shared sessions, comments and mentions, and taking over someone's work.
 
 ## Make it yours
 
-13. [Making the agents yours](customize.md): defaults for new sessions, instructions for all sessions, skills, MCP, plugins and environment variables.
-14. [Project settings](project-settings.md): network, resource limits, agent images and secrets, and why they exist.
+14. [Making the agents yours](customize.md): defaults for new sessions, instructions for all sessions, skills, MCP, plugins and environment variables.
+15. [Project settings](project-settings.md): network, resource limits, agent images and secrets, and why they exist.
 
 ## For admins
 
-15. [For admins](admin.md): inviting people, users and groups, settings for everyone, updates and storage.
+16. [For admins](admin.md): inviting people, users and groups, settings for everyone, updates and storage.
 
 ## Help
 
-16. [When something goes wrong](troubleshooting.md): what you see, why it happens, and what to do.
-17. [Glossary](glossary.md): Collie's words, each in a sentence or two.
+17. [When something goes wrong](troubleshooting.md): what you see, why it happens, and what to do.
+18. [Glossary](glossary.md): Collie's words, each in a sentence or two.
 
 ## Reference
 

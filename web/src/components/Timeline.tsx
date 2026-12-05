@@ -213,6 +213,8 @@ function noteLabel(n: Note) {
       return t('Stopped with an error')
     case 'unwatched':
       return t('No longer watched (too many notifications)')
+    case 'issue':
+      return t('Its issue is done')
   }
   return n.event
 }
@@ -242,6 +244,7 @@ function CollieNote({ item, sid }: { item: Item; sid: string }) {
               <span class="cn-event">{noteLabel(n)}</span>
             </div>
             {n.detail && <div class="cn-detail">{n.detail}</div>}
+            {n.issue && n.event !== 'issue' && <div class="cn-detail">{t('Its issue is done')}</div>}
             {n.event !== 'unwatched' && watching.includes(n.session) && (
               <button class="btn ghost small cn-stop" onClick={() => unwatch(n.session)}>
                 {t('Stop watching')}

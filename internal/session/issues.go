@@ -1,0 +1,1164 @@
+package session
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/tattsun/collie/internal/audit"
+	"github.com/tattsun/collie/internal/model"
+)
+
+// Issues and epics (model.Issue, model.Epic): who sees and does what.
+//
+//   - An issue belongs to one project (never Home): whoever sees the
+//     project sees its issues and may create, change and comment on them.
+//     Deleting one is for its creator and the project's managers.
+//   - An epic belongs to a user or a group, as a project does, and holds
+//     issues of that owner's projects only. Whoever sees it may change it;
+//     deleting it is for its creator and the group's owners.
+//   - Agents and Home act for their user, with less: they never mark an
+//     issue done or canceled (people do, or Collie when the issue's branch
+//     is merged), and what an agent creates waits in Triage until a person
+//     accepts it. An agent changes only the issue its session was started
+//     from, and only its status (In Progress, In Review), its checklist and
+//     its notes.
+//   - Starting a session from an issue moves it to In Progress; Collie
+//     moves an issue in review to Done once the branches of its sessions
+//     are merged into the default branch (watchMerges).
+
+const (
+	maxIssueTitle   = 200
+	maxIssueText    = 20000 // description, comment, contract, note (characters)
+	maxIssueEvents  = 300   // kept per issue, the latest
+	maxChecklist    = 50
+	maxCheckText    = 300
+	maxLabels       = 10
+	maxIssueLabel   = 32
+	maxBlockedBy    = 20
+	maxEpicNotes    = 200
+	maxEpicName     = 120
+	maxProposals    = 10 // issues one session's agent may propose
+	maxIssuesPerPrj = 5000
+	// mergeEvery is how often Collie looks for merged branches of issues
+	// in review (and soon after a session of one ends its turn).
+	mergeEvery = 3 * time.Minute
+)
+
+var (
+	errIssueTitle    = errors.New("an issue needs a title")
+	errDoneByPeople  = errors.New("only people mark an issue done or canceled (Collie does too, when its branch is merged): agents and Home move it to In Review at most")
+	errAgentStatus   = errors.New("an agent moves its issue to in_progress or in_review only")
+	errAgentIssue    = errors.New("this session wasn't started from an issue")
+	errTooManyIssues = fmt.Errorf("a project has at most %d issues", maxIssuesPerPrj)
+	errTriageStart   = errors.New("this issue is still in Triage: accept it first")
+	errEpicName      = errors.New("an epic needs a name")
+)
+
+// issueActor is who changes an issue: a person in Collie (via ""), their
+// Home agent ("home"), or a session's agent ("agent", in session).
+type issueActor struct {
+	Actor
+	via     string
+	session string
+}
+
+func (a issueActor) event(kind string) model.IssueEvent {
+	return model.IssueEvent{At: model.NowMs(), By: a.ID, Via: a.via, Session: a.session, Kind: kind}
+}
+
+// person: a person in Collie, not their Home or an agent.
+func (a issueActor) person() bool { return a.via == "" }
+
+// ---- visibility ----
+
+// IssueVisible: the user sees the issue's project.
+func (m *Manager) IssueVisible(uid string, x model.Issue) bool {
+	p, ok := m.st.Project(x.ProjectID)
+	return ok && !p.Home && m.ProjectVisible(uid, p)
+}
+
+// EpicVisible: the epic is the user's, or their group's.
+func (m *Manager) EpicVisible(uid string, e model.Epic) bool {
+	if e.OwnerUser != "" {
+		return e.OwnerUser == uid
+	}
+	return m.role(e.OwnerGroup, uid) != ""
+}
+
+// visibleIssue finds an issue the user sees by its id or its key (API-41).
+func (m *Manager) visibleIssue(uid, ref string) (model.Issue, error) {
+	ref = strings.TrimSpace(ref)
+	x, ok := m.st.Issue(ref)
+	if !ok {
+		x, ok = m.issueByKey(ref)
+	}
+	if !ok || !m.IssueVisible(uid, x) {
+		return model.Issue{}, ErrNotFound
+	}
+	return m.withKey(x), nil
+}
+
+func (m *Manager) issueByKey(key string) (model.Issue, bool) {
+	prefix, num, ok := strings.Cut(strings.ToUpper(strings.TrimSpace(key)), "-")
+	n, err := strconv.Atoi(num)
+	if !ok || err != nil || n < 1 {
+		return model.Issue{}, false
+	}
+	for pid, k := range m.st.IssueKeys() {
+		if k == prefix {
+			return m.st.IssueByNumber(pid, n)
+		}
+	}
+	return model.Issue{}, false
+}
+
+func (m *Manager) visibleEpic(uid, ref string) (model.Epic, error) {
+	ref = strings.TrimSpace(ref)
+	e, ok := m.st.Epic(ref)
+	if ok && m.EpicVisible(uid, e) {
+		return e, nil
+	}
+	// By name, for Home and agents.
+	var named []model.Epic
+	for _, e := range m.st.Epics() {
+		if m.EpicVisible(uid, e) && strings.EqualFold(e.Name, ref) {
+			named = append(named, e)
+		}
+	}
+	if len(named) == 1 {
+		return named[0], nil
+	}
+	return model.Epic{}, ErrNotFound
+}
+
+// ClientIssues are the issues the user sees, with their keys.
+func (m *Manager) ClientIssues(uid string) []model.Issue {
+	out := []model.Issue{}
+	for _, x := range m.st.Issues() {
+		if m.IssueVisible(uid, x) {
+			out = append(out, m.withKey(x))
+		}
+	}
+	return out
+}
+
+// ClientEpics are the epics the user sees.
+func (m *Manager) ClientEpics(uid string) []model.Epic {
+	out := []model.Epic{}
+	for _, e := range m.st.Epics() {
+		if m.EpicVisible(uid, e) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// ---- keys ----
+
+// withKey fills in the issue's key.
+func (m *Manager) withKey(x model.Issue) model.Issue {
+	if k := m.st.IssueKey(x.ProjectID); k != "" {
+		x.Key = k + "-" + strconv.Itoa(x.Number)
+	}
+	return x
+}
+
+// keyBase makes a project's issue key from its name: the first three
+// letters of its first word (api-server: API), or the initials of its
+// words when the first is shorter (my-app: MA); P for names without
+// letters to use.
+func keyBase(name string) string {
+	var words []string
+	var cur []rune
+	for _, r := range name {
+		if r < utf8.RuneSelf && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
+			cur = append(cur, unicode.ToUpper(r))
+			continue
+		}
+		if len(cur) > 0 {
+			words, cur = append(words, string(cur)), nil
+		}
+	}
+	if len(cur) > 0 {
+		words = append(words, string(cur))
+	}
+	base := ""
+	switch {
+	case len(words) == 0:
+	case len(words[0]) >= 3:
+		base = words[0][:3]
+	case len(words) > 1:
+		for _, w := range words[:min(len(words), 3)] {
+			base += w[:1]
+		}
+	default:
+		base = words[0]
+	}
+	if base == "" || !unicode.IsLetter(rune(base[0])) {
+		base = "P" + base
+	}
+	return base
+}
+
+// issueKey gives the project its issue key if it has none yet.
+func (m *Manager) issueKey(p model.Project) string {
+	base := keyBase(p.Name)
+	return m.st.EnsureIssueKey(p.ID, func(i int) string {
+		if i == 0 {
+			return base
+		}
+		return base + strconv.Itoa(i+1)
+	})
+}
+
+// ---- pushing to pages ----
+
+// pushIssue sends an issue to the pages of those who see it. Who sees an
+// issue changes only with their groups (Revalidate sends them everything
+// afresh), so nobody else needs telling.
+func (m *Manager) pushIssue(x model.Issue) {
+	x = m.withKey(x)
+	b := mustJSON(map[string]any{"t": "issue", "issue": x})
+	m.hub.each(func(c *Client) {
+		if m.IssueVisible(c.UserID, x) {
+			c.enqueue(b)
+		}
+	})
+}
+
+// pushIssueDeleted tells those who saw the issue that it is gone.
+func (m *Manager) pushIssueDeleted(x model.Issue) {
+	b := mustJSON(map[string]any{"t": "issue_del", "id": x.ID})
+	m.hub.each(func(c *Client) {
+		if m.IssueVisible(c.UserID, x) {
+			c.enqueue(b)
+		}
+	})
+}
+
+func (m *Manager) pushEpic(e model.Epic) {
+	b := mustJSON(map[string]any{"t": "epic", "epic": e})
+	m.hub.each(func(c *Client) {
+		if m.EpicVisible(c.UserID, e) {
+			c.enqueue(b)
+		}
+	})
+}
+
+func (m *Manager) pushEpicDeleted(e model.Epic) {
+	b := mustJSON(map[string]any{"t": "epic_del", "id": e.ID})
+	m.hub.each(func(c *Client) {
+		if m.EpicVisible(c.UserID, e) {
+			c.enqueue(b)
+		}
+	})
+}
+
+// ---- changing issues ----
+
+// IssueReq creates an issue (ProjectID and Title are required) or changes
+// one (nil fields are left as they are).
+type IssueReq struct {
+	ProjectID   *string            `json:"projectId"`
+	Title       *string            `json:"title"`
+	Description *string            `json:"description"`
+	Status      *string            `json:"status"`
+	Priority    *int               `json:"priority"`
+	Assignee    *string            `json:"assignee"`
+	Labels      *[]string          `json:"labels"`
+	Epic        *string            `json:"epic"`
+	BlockedBy   *[]string          `json:"blockedBy"`
+	Checklist   *[]model.CheckItem `json:"checklist"`
+	// Check ticks (Checked true) or unticks one line of the checklist, by
+	// its index.
+	Check   *int  `json:"check"`
+	Checked *bool `json:"checked"`
+	// Comment adds a comment; from an agent, a note on its progress.
+	Comment *string `json:"comment"`
+}
+
+func addEvent(x *model.Issue, ev model.IssueEvent) {
+	x.Events = append(x.Events, ev)
+	if n := len(x.Events) - maxIssueEvents; n > 0 {
+		x.Events = slices.Delete(x.Events, 0, n)
+	}
+}
+
+func validStatus(s string) bool { return slices.Contains(model.IssueStatuses, s) }
+
+func clipText(s string, max int, what string) (string, error) {
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > max {
+		return "", fmt.Errorf("%s is too long (at most %d characters)", what, max)
+	}
+	return s, nil
+}
+
+// CreateIssue makes an issue in a project the user sees.
+func (m *Manager) CreateIssue(a Actor, req IssueReq) (model.Issue, error) {
+	return m.createIssue(issueActor{Actor: a}, req)
+}
+
+func (m *Manager) createIssue(a issueActor, req IssueReq) (model.Issue, error) {
+	if req.ProjectID == nil || req.Title == nil {
+		return model.Issue{}, errors.New("an issue needs a project and a title")
+	}
+	p, err := m.visibleProject(a.ID, *req.ProjectID)
+	if err != nil {
+		return model.Issue{}, err
+	}
+	if p.Home {
+		return model.Issue{}, errors.New("Home has no issues: create them in a project")
+	}
+	m.issueMu.Lock()
+	defer m.issueMu.Unlock()
+	n := 0
+	proposed := 0
+	for _, x := range m.st.Issues() {
+		if x.ProjectID == p.ID {
+			n++
+		}
+		if a.session != "" && x.ProposedBy == a.session {
+			proposed++
+		}
+	}
+	if n >= maxIssuesPerPrj {
+		return model.Issue{}, errTooManyIssues
+	}
+	if a.via == "agent" && proposed >= maxProposals {
+		return model.Issue{}, fmt.Errorf("an agent proposes at most %d issues per session", maxProposals)
+	}
+	now := model.NowMs()
+	x := model.Issue{ID: model.NewID(), ProjectID: p.ID, Status: model.IssueTodo, CreatedBy: a.ID, CreatedAt: now, UpdatedAt: now}
+	if err := m.applyIssue(a, p, &x, req, true); err != nil {
+		return model.Issue{}, err
+	}
+	if a.via == "agent" {
+		// What an agent creates waits for a person.
+		x.Status, x.ProposedBy = model.IssueTriage, a.session
+	}
+	ev := a.event("created")
+	if x.ProposedBy != "" {
+		ev.Kind = "proposed"
+	}
+	addEvent(&x, ev)
+	m.issueKey(p)
+	x = m.st.AddIssue(x)
+	m.pushIssue(x)
+	return m.withKey(x), nil
+}
+
+// PatchIssue changes an issue the user sees.
+func (m *Manager) PatchIssue(a Actor, id string, req IssueReq) (model.Issue, error) {
+	return m.patchIssue(issueActor{Actor: a}, id, req)
+}
+
+func (m *Manager) patchIssue(a issueActor, id string, req IssueReq) (model.Issue, error) {
+	x, err := m.visibleIssue(a.ID, id)
+	if err != nil {
+		return model.Issue{}, err
+	}
+	if req.ProjectID != nil && *req.ProjectID != x.ProjectID {
+		return model.Issue{}, errors.New("an issue stays in its project")
+	}
+	p, _ := m.st.Project(x.ProjectID)
+	// Changed on a copy, outside the store's lock (applyIssue reads the
+	// store): m.issueMu keeps other changes out meanwhile.
+	m.issueMu.Lock()
+	defer m.issueMu.Unlock()
+	before, ok := m.st.Issue(x.ID)
+	if !ok {
+		return model.Issue{}, ErrNotFound
+	}
+	c := cloneIssueForCompare(before)
+	if err := m.applyIssue(a, p, &c, req, false); err != nil {
+		return model.Issue{}, err
+	}
+	if issueEqual(before, c) {
+		return m.withKey(before), nil
+	}
+	c.UpdatedAt = model.NowMs()
+	nx, changed := m.st.UpdateIssue(x.ID, func(cur *model.Issue) bool {
+		*cur = c
+		return true
+	})
+	if changed {
+		m.pushIssue(nx)
+		m.issueChanged(before, nx)
+	}
+	return m.withKey(nx), nil
+}
+
+func cloneIssueForCompare(x model.Issue) model.Issue {
+	c := x
+	c.Labels, c.BlockedBy, c.Checklist, c.Sessions, c.Events = slices.Clone(x.Labels), slices.Clone(x.BlockedBy), slices.Clone(x.Checklist), slices.Clone(x.Sessions), slices.Clone(x.Events)
+	return c
+}
+
+func issueEqual(a, b model.Issue) bool {
+	return a.Title == b.Title && a.Description == b.Description && a.Status == b.Status && a.Priority == b.Priority &&
+		a.Assignee == b.Assignee && a.Epic == b.Epic && a.ProposedBy == b.ProposedBy &&
+		slices.Equal(a.Labels, b.Labels) && slices.Equal(a.BlockedBy, b.BlockedBy) && slices.Equal(a.Checklist, b.Checklist) &&
+		len(a.Events) == len(b.Events)
+}
+
+// applyIssue checks and applies req to x (a new issue when create), with
+// what a is allowed, recording each change in x's events (except for a
+// new issue's fields).
+func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req IssueReq, create bool) error {
+	agent := a.via == "agent"
+	if agent && !create {
+		// An agent changes the status, the checklist and its notes, of
+		// the issue its session works on.
+		if req.Title != nil || req.Description != nil || req.Priority != nil || req.Assignee != nil || req.Labels != nil ||
+			req.Epic != nil || req.BlockedBy != nil || req.Checklist != nil {
+			return errors.New("an agent changes only its issue's status, checklist and notes")
+		}
+	}
+	record := func(kind, from, to, text string) {
+		if create {
+			return
+		}
+		ev := a.event(kind)
+		ev.From, ev.To, ev.Text = from, to, text
+		addEvent(x, ev)
+	}
+	if req.Title != nil {
+		t, err := clipText(*req.Title, maxIssueTitle, "the title")
+		if err != nil {
+			return err
+		}
+		if t == "" {
+			return errIssueTitle
+		}
+		if t != x.Title {
+			record("title", x.Title, t, "")
+			x.Title = t
+		}
+	}
+	if req.Description != nil {
+		d, err := clipText(*req.Description, maxIssueText, "the description")
+		if err != nil {
+			return err
+		}
+		if d != x.Description {
+			record("description", "", "", "")
+			x.Description = d
+		}
+	}
+	if req.Priority != nil {
+		if *req.Priority < 0 || *req.Priority > 4 {
+			return errors.New("priority is 0 (none) to 4 (low)")
+		}
+		if *req.Priority != x.Priority {
+			record("priority", strconv.Itoa(x.Priority), strconv.Itoa(*req.Priority), "")
+			x.Priority = *req.Priority
+		}
+	}
+	if req.Assignee != nil {
+		who := strings.TrimSpace(*req.Assignee)
+		if who != "" && !m.ProjectVisible(who, p) {
+			return errors.New("the assignee must be someone who sees the project")
+		}
+		if who != x.Assignee {
+			record("assignee", x.Assignee, who, "")
+			x.Assignee = who
+		}
+	}
+	if req.Labels != nil {
+		var labels []string
+		for _, l := range *req.Labels {
+			l = strings.TrimSpace(l)
+			if l == "" || slices.Contains(labels, l) {
+				continue
+			}
+			if utf8.RuneCountInString(l) > maxIssueLabel {
+				return fmt.Errorf("a label has at most %d characters", maxIssueLabel)
+			}
+			labels = append(labels, l)
+		}
+		if len(labels) > maxLabels {
+			return fmt.Errorf("an issue has at most %d labels", maxLabels)
+		}
+		if !slices.Equal(labels, x.Labels) {
+			record("labels", "", strings.Join(labels, ", "), "")
+			x.Labels = labels
+		}
+	}
+	if req.Epic != nil {
+		eid := strings.TrimSpace(*req.Epic)
+		if eid != "" {
+			e, err := m.visibleEpic(a.ID, eid)
+			if err != nil {
+				return fmt.Errorf("no epic %q", eid)
+			}
+			if e.OwnerUser != p.OwnerUser || e.OwnerGroup != p.OwnerGroup {
+				return errors.New("an epic holds issues of its owner's projects only: this project belongs to someone else")
+			}
+			eid = e.ID
+		}
+		if eid != x.Epic {
+			record("epic", x.Epic, eid, "")
+			x.Epic = eid
+		}
+	}
+	if req.BlockedBy != nil {
+		var ids []string
+		for _, ref := range *req.BlockedBy {
+			if strings.TrimSpace(ref) == "" {
+				continue
+			}
+			b, err := m.visibleIssue(a.ID, ref)
+			if err != nil {
+				return fmt.Errorf("no issue %q", ref)
+			}
+			if b.ID == x.ID {
+				return errors.New("an issue can't wait for itself")
+			}
+			if !slices.Contains(ids, b.ID) {
+				ids = append(ids, b.ID)
+			}
+		}
+		if len(ids) > maxBlockedBy {
+			return fmt.Errorf("an issue waits for at most %d others", maxBlockedBy)
+		}
+		if !create && m.waitsFor(ids, x.ID) {
+			return errors.New("that would make issues wait for each other in a loop")
+		}
+		if !slices.Equal(ids, x.BlockedBy) {
+			keys := make([]string, len(ids))
+			for i, id := range ids {
+				b, _ := m.st.Issue(id)
+				keys[i] = m.withKey(b).Key
+			}
+			record("blocked", "", strings.Join(keys, ", "), "")
+			x.BlockedBy = ids
+		}
+	}
+	if req.Checklist != nil {
+		var list []model.CheckItem
+		for _, c := range *req.Checklist {
+			t, err := clipText(c.Text, maxCheckText, "a checklist line")
+			if err != nil {
+				return err
+			}
+			if t == "" {
+				continue
+			}
+			by := ""
+			if c.Done {
+				// Who ticked it stays as it was, if it was.
+				by = a.ID
+				for _, old := range x.Checklist {
+					if old.Text == t && old.Done {
+						by = old.By
+						break
+					}
+				}
+			}
+			list = append(list, model.CheckItem{Text: t, Done: c.Done, By: by})
+		}
+		if len(list) > maxChecklist {
+			return fmt.Errorf("a checklist has at most %d lines", maxChecklist)
+		}
+		if !slices.Equal(list, x.Checklist) {
+			x.Checklist = list
+		}
+	}
+	if req.Check != nil {
+		i := *req.Check
+		if i < 0 || i >= len(x.Checklist) {
+			return fmt.Errorf("the checklist has no line %d (it has %d, from 0)", i, len(x.Checklist))
+		}
+		done := req.Checked == nil || *req.Checked
+		if x.Checklist[i].Done != done {
+			x.Checklist[i].Done = done
+			x.Checklist[i].By = ""
+			if done {
+				x.Checklist[i].By = a.ID
+				if agent {
+					x.Checklist[i].By = "agent"
+				}
+			}
+			record("check", "", map[bool]string{true: "done", false: "open"}[done], x.Checklist[i].Text)
+		}
+	}
+	if req.Status != nil {
+		st := strings.TrimSpace(*req.Status)
+		if !validStatus(st) {
+			return fmt.Errorf("unknown status %q (one of %s)", st, strings.Join(model.IssueStatuses, ", "))
+		}
+		if !a.person() && (st == model.IssueDone || st == model.IssueCanceled) {
+			return errDoneByPeople
+		}
+		if agent && st != model.IssueInProgress && st != model.IssueInReview && st != x.Status {
+			return errAgentStatus
+		}
+		if create && st == model.IssueTriage && a.person() {
+			st = model.IssueTriage
+		}
+		if st != x.Status {
+			if !create {
+				kind := "status"
+				if x.Status == model.IssueTriage && x.ProposedBy != "" {
+					kind = "accepted"
+				}
+				record(kind, x.Status, st, "")
+			}
+			x.Status = st
+			x.DoneAt = 0
+			if st == model.IssueDone {
+				x.DoneAt = model.NowMs()
+			}
+		}
+	}
+	if req.Comment != nil {
+		c, err := clipText(*req.Comment, maxIssueText, "the comment")
+		if err != nil {
+			return err
+		}
+		if c != "" {
+			kind := "comment"
+			if agent {
+				kind = "summary"
+			}
+			ev := a.event(kind)
+			ev.Text = c
+			addEvent(x, ev)
+		}
+	}
+	if create && x.Title == "" {
+		return errIssueTitle
+	}
+	return nil
+}
+
+// waitsFor reports whether any of the issues ids waits, directly or
+// through others, for target.
+func (m *Manager) waitsFor(ids []string, target string) bool {
+	seen := map[string]bool{}
+	var walk func(id string) bool
+	walk = func(id string) bool {
+		if id == target {
+			return true
+		}
+		if seen[id] {
+			return false
+		}
+		seen[id] = true
+		x, ok := m.st.Issue(id)
+		if !ok {
+			return false
+		}
+		return slices.ContainsFunc(x.BlockedBy, walk)
+	}
+	return slices.ContainsFunc(ids, walk)
+}
+
+// DeleteIssue removes an issue: for its creator and the project's managers.
+func (m *Manager) DeleteIssue(a Actor, id string) error {
+	x, err := m.visibleIssue(a.ID, id)
+	if err != nil {
+		return err
+	}
+	p, _ := m.st.Project(x.ProjectID)
+	if x.CreatedBy != a.ID && !m.ProjectManageable(a.ID, p) {
+		return fmt.Errorf("%w: only whoever created the issue, or manages the project, deletes it", ErrForbidden)
+	}
+	m.issueMu.Lock()
+	m.st.DeleteIssue(x.ID)
+	m.dropBlocker(x.ID)
+	m.issueMu.Unlock()
+	m.pushIssueDeleted(x)
+	m.record(a, audit.Entry{Action: audit.IssueDelete, Scope: audit.ScopePersonal, Target: "issue:" + x.ID,
+		Detail: map[string]any{"project": x.ProjectID, "key": x.Key, "title": x.Title}})
+	return nil
+}
+
+// dropBlocker removes a gone issue from what others wait for. m.issueMu
+// must be held.
+func (m *Manager) dropBlocker(id string) {
+	for _, o := range m.st.Issues() {
+		if !slices.Contains(o.BlockedBy, id) {
+			continue
+		}
+		if no, ok := m.st.UpdateIssue(o.ID, func(c *model.Issue) bool {
+			c.BlockedBy = slices.DeleteFunc(c.BlockedBy, func(b string) bool { return b == id })
+			return true
+		}); ok {
+			m.pushIssue(no)
+		}
+	}
+}
+
+// forgetProjectIssues removes a deleted project's issues.
+func (m *Manager) forgetProjectIssues(pid string) {
+	m.issueMu.Lock()
+	gone := m.st.ForgetProjectIssues(pid)
+	for _, x := range gone {
+		m.dropBlocker(x.ID)
+	}
+	m.issueMu.Unlock()
+	for _, x := range gone {
+		m.pushIssueDeleted(x)
+	}
+}
+
+// issueChanged follows up on a change: an issue done frees those that
+// waited for it, and Home conversations watching its sessions hear of it.
+// m.issueMu must be held.
+func (m *Manager) issueChanged(before, x model.Issue) {
+	if before.Status == x.Status || x.Status != model.IssueDone {
+		return
+	}
+	key := m.withKey(x).Key
+	var freed []string
+	for _, o := range m.st.Issues() {
+		if o.Status == model.IssueDone || o.Status == model.IssueCanceled || !slices.Contains(o.BlockedBy, x.ID) || m.blocked(o) {
+			continue
+		}
+		no, ok := m.st.UpdateIssue(o.ID, func(c *model.Issue) bool {
+			addEvent(c, model.IssueEvent{At: model.NowMs(), Via: "collie", Kind: "unblocked", Text: key})
+			c.UpdatedAt = model.NowMs()
+			return true
+		})
+		if ok {
+			m.pushIssue(no)
+			freed = append(freed, no.ID)
+		}
+	}
+	m.noteIssueDone(x)
+}
+
+// blocked: some issue x waits for isn't done yet.
+func (m *Manager) blocked(x model.Issue) bool {
+	for _, id := range x.BlockedBy {
+		if b, ok := m.st.Issue(id); ok && b.Status != model.IssueDone && b.Status != model.IssueCanceled {
+			return true
+		}
+	}
+	return false
+}
+
+// noteIssueDone tells the Home conversations that watch the issue's
+// sessions that it is done (see noteFor).
+func (m *Manager) noteIssueDone(x model.Issue) {
+	m.noteMu.Lock()
+	defer m.noteMu.Unlock()
+	for _, sid := range x.Sessions {
+		m.queueNote(sid, "issue:"+x.ID)
+	}
+}
+
+// issueNote describes, for a Home agent, an issue that is done.
+func (m *Manager) issueNote(uid, id string) string {
+	x, err := m.visibleIssue(uid, id)
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "its issue %s (%q) is done", x.Key, x.Title)
+	var freed []string
+	for _, o := range m.st.Issues() {
+		if slices.Contains(o.BlockedBy, x.ID) && o.Status != model.IssueDone && o.Status != model.IssueCanceled && !m.blocked(o) && m.IssueVisible(uid, o) {
+			p, _ := m.st.Project(o.ProjectID)
+			freed = append(freed, fmt.Sprintf("%s (%s, %s)", m.withKey(o).Key, p.Name, m.assigneeName(o.Assignee)))
+		}
+	}
+	if len(freed) > 0 {
+		fmt.Fprintf(&b, "; these issues no longer wait for anything: %s", strings.Join(freed, ", "))
+	}
+	return b.String()
+}
+
+func (m *Manager) assigneeName(uid string) string {
+	if uid == "" {
+		return "unassigned"
+	}
+	if m.acc != nil {
+		if n := m.acc.UserName(uid); n != "" {
+			return "assigned to " + n
+		}
+	}
+	return "assigned"
+}
+
+// ---- sessions from issues ----
+
+// issueForSession checks that a session may start from the issue: one the
+// user sees, in the session's project, out of Triage.
+func (m *Manager) issueForSession(uid string, p model.Project, ref string) (model.Issue, error) {
+	x, err := m.visibleIssue(uid, ref)
+	if err != nil {
+		return model.Issue{}, fmt.Errorf("no issue %q", ref)
+	}
+	if x.ProjectID != p.ID {
+		return model.Issue{}, errors.New("the session must be in the issue's project")
+	}
+	if x.Status == model.IssueTriage {
+		return model.Issue{}, errTriageStart
+	}
+	return x, nil
+}
+
+// issueBranch names a worktree branch after the issue (collie/api-41-1a2b3c).
+func issueBranch(key, sid string) string {
+	return "collie/" + strings.ToLower(key) + "-" + sid[:6]
+}
+
+// linkSession records a session started from the issue, which moves an
+// issue not yet started to In Progress.
+func (m *Manager) linkSession(a Actor, via, issueID string, s model.Session) {
+	m.issueMu.Lock()
+	defer m.issueMu.Unlock()
+	before, _ := m.st.Issue(issueID)
+	x, ok := m.st.UpdateIssue(issueID, func(c *model.Issue) bool {
+		c.Sessions = append(c.Sessions, s.ID)
+		ev := model.IssueEvent{At: model.NowMs(), By: a.ID, Via: via, Session: s.ID, Kind: "session", Text: s.Agent}
+		addEvent(c, ev)
+		switch c.Status {
+		case model.IssueBacklog, model.IssueTodo, model.IssueDone, model.IssueCanceled:
+			addEvent(c, model.IssueEvent{At: model.NowMs(), Via: "collie", Session: s.ID, Kind: "status", From: c.Status, To: model.IssueInProgress})
+			c.Status, c.DoneAt = model.IssueInProgress, 0
+		}
+		c.UpdatedAt = model.NowMs()
+		return true
+	})
+	if ok {
+		m.pushIssue(x)
+		m.issueChanged(before, x)
+	}
+}
+
+// issueSessionChanged follows a session of an issue: when its turn ends
+// with the issue in review, Collie soon looks whether its branch was
+// merged (the agent may have merged it). Called on every session update,
+// under m.bmu: it only kicks the watcher.
+func (m *Manager) issueSessionChanged(before, s model.Session) {
+	if s.Issue == "" || before.Status == s.Status || s.Status != model.StatusIdle {
+		return
+	}
+	m.kickMerges()
+}
+
+func (m *Manager) kickMerges() {
+	select {
+	case m.mergeKick <- struct{}{}:
+	default:
+	}
+}
+
+// watchMerges moves issues in review to Done once their sessions'
+// branches are merged into the default branch: every mergeEvery, and
+// soon after a session of one ends its turn.
+func (m *Manager) watchMerges() {
+	stop := m.bg.stopped()
+	for {
+		select {
+		case <-time.After(mergeEvery):
+		case <-m.mergeKick:
+			select {
+			case <-time.After(5 * time.Second): // let the turn's last git commands land
+			case <-stop:
+				return
+			}
+		case <-stop:
+			return
+		}
+		m.checkMerges()
+	}
+}
+
+// checkMerges looks at each issue in review whose sessions all worked on
+// worktree branches: once every such branch with commits is merged, the
+// issue is done. A session in an isolated project is looked at only while
+// its owner's container runs (checking doesn't start one).
+func (m *Manager) checkMerges() {
+	type group struct {
+		p     model.Project
+		owner string
+		ss    []model.Session
+	}
+	groups := map[string]*group{}
+	want := map[string][]string{} // issue -> its sessions to check
+	for _, x := range m.st.Issues() {
+		if x.Status != model.IssueInReview || len(x.Sessions) == 0 {
+			continue
+		}
+		p, ok := m.st.Project(x.ProjectID)
+		if !ok {
+			continue
+		}
+		var ids []string
+		for _, sid := range x.Sessions {
+			s, ok := m.st.Session(sid)
+			if !ok || !s.Worktree || s.Branch == "" || s.Status == model.StatusRunning || s.Status == model.StatusWaiting || s.Status == model.StatusStarting {
+				continue
+			}
+			k := p.ID + "\x00" + s.Owner
+			g := groups[k]
+			if g == nil {
+				g = &group{p: p, owner: s.Owner}
+				groups[k] = g
+			}
+			if !slices.ContainsFunc(g.ss, func(o model.Session) bool { return o.ID == s.ID }) {
+				g.ss = append(g.ss, s)
+			}
+			ids = append(ids, s.ID)
+		}
+		if len(ids) > 0 {
+			want[x.ID] = ids
+		}
+	}
+	if len(want) == 0 {
+		return
+	}
+	merged := map[string]bool{} // session -> merged with commits of its own
+	for _, g := range groups {
+		for sid, ok := range m.merged(g.p, g.owner, g.ss) {
+			merged[sid] = ok
+		}
+	}
+	for id, ids := range want {
+		any := false
+		all := true
+		for _, sid := range ids {
+			ok, known := merged[sid]
+			if !known {
+				all = false
+				break
+			}
+			any = any || ok
+		}
+		// Sessions with no commits of their own (merged or not) don't
+		// hold it back, but one at least must have been merged.
+		if !all || !any {
+			continue
+		}
+		m.issueMu.Lock()
+		before, _ := m.st.Issue(id)
+		x, ok := m.st.UpdateIssue(id, func(c *model.Issue) bool {
+			if c.Status != model.IssueInReview {
+				return false
+			}
+			addEvent(c, model.IssueEvent{At: model.NowMs(), Via: "collie", Kind: "status", From: c.Status, To: model.IssueDone, Text: "merged"})
+			c.Status, c.DoneAt, c.UpdatedAt = model.IssueDone, model.NowMs(), model.NowMs()
+			return true
+		})
+		if ok {
+			m.pushIssue(x)
+			m.issueChanged(before, x)
+		}
+		m.issueMu.Unlock()
+	}
+}
+
+// merged says, for each of the owner's sessions in the project that can
+// be checked now, whether its branch is merged with commits of its own
+// (true), or has nothing of its own to merge (false). Sessions missing
+// from the answer aren't merged, or couldn't be checked.
+func (m *Manager) merged(p model.Project, owner string, ss []model.Session) map[string]bool {
+	if m.mergedFor != nil {
+		return m.mergedFor(p, owner, ss)
+	}
+	out := map[string]bool{}
+	pc, res := m.checkWorktrees(p, owner, ss)
+	if pc.NotRunning || pc.Error != "" || len(res) != len(ss) {
+		return out
+	}
+	for i, s := range ss {
+		w := res[i]
+		switch {
+		case w.Error != "" || w.Uncommitted > 0 || (!w.Exists && !s.WorktreeRemoved):
+		case w.Commits == 0:
+			out[s.ID] = false
+		case w.Merged && w.Commits > 0:
+			out[s.ID] = true
+		}
+	}
+	return out
+}
+
+// ---- epics ----
+
+// EpicReq creates an epic (Name is required; Group makes it the group's)
+// or changes one (nil fields are left as they are).
+type EpicReq struct {
+	Name        *string `json:"name"`
+	Description *string `json:"description"`
+	Group       *string `json:"group"`
+	Lead        *string `json:"lead"`
+	Target      *string `json:"target"`
+	Contract    *string `json:"contract"`
+	Closed      *bool   `json:"closed"`
+	// Note adds a note.
+	Note *string `json:"note"`
+	// Issue: the issue a note is about (agents: their own).
+	Issue string `json:"-"`
+}
+
+func (m *Manager) CreateEpic(a Actor, req EpicReq) (model.Epic, error) {
+	return m.createEpic(issueActor{Actor: a}, req)
+}
+
+func (m *Manager) createEpic(a issueActor, req EpicReq) (model.Epic, error) {
+	if req.Name == nil {
+		return model.Epic{}, errEpicName
+	}
+	now := model.NowMs()
+	e := model.Epic{ID: model.NewID(), OwnerUser: a.ID, CreatedBy: a.ID, CreatedAt: now, UpdatedAt: now, Lead: a.ID}
+	if req.Group != nil && strings.TrimSpace(*req.Group) != "" {
+		g := strings.TrimSpace(*req.Group)
+		if m.role(g, a.ID) == "" {
+			return model.Epic{}, errors.New("you can make epics only for your own groups")
+		}
+		e.OwnerUser, e.OwnerGroup = "", g
+	}
+	if err := m.applyEpic(a, &e, req); err != nil {
+		return model.Epic{}, err
+	}
+	if e.Name == "" {
+		return model.Epic{}, errEpicName
+	}
+	m.issueMu.Lock()
+	m.st.PutEpic(e)
+	m.issueMu.Unlock()
+	m.pushEpic(e)
+	return e, nil
+}
+
+func (m *Manager) PatchEpic(a Actor, id string, req EpicReq) (model.Epic, error) {
+	return m.patchEpic(issueActor{Actor: a}, id, req)
+}
+
+func (m *Manager) patchEpic(a issueActor, id string, req EpicReq) (model.Epic, error) {
+	e, err := m.visibleEpic(a.ID, id)
+	if err != nil {
+		return model.Epic{}, err
+	}
+	if req.Group != nil {
+		return model.Epic{}, errors.New("an epic stays with its owner")
+	}
+	m.issueMu.Lock()
+	cur, ok := m.st.Epic(e.ID)
+	if !ok {
+		m.issueMu.Unlock()
+		return model.Epic{}, ErrNotFound
+	}
+	if err := m.applyEpic(a, &cur, req); err != nil {
+		m.issueMu.Unlock()
+		return model.Epic{}, err
+	}
+	cur.UpdatedAt = model.NowMs()
+	ne, changed := m.st.UpdateEpic(e.ID, func(c *model.Epic) bool {
+		*c = cur
+		return true
+	})
+	m.issueMu.Unlock()
+	if changed {
+		m.pushEpic(ne)
+	}
+	return ne, nil
+}
+
+func (m *Manager) applyEpic(a issueActor, e *model.Epic, req EpicReq) error {
+	if a.via == "agent" && (req.Name != nil || req.Description != nil || req.Lead != nil || req.Target != nil || req.Closed != nil || req.Contract != nil) {
+		return errors.New("an agent adds notes to its epic, nothing else: people keep its contract")
+	}
+	if req.Name != nil {
+		n, err := clipText(*req.Name, maxEpicName, "the name")
+		if err != nil {
+			return err
+		}
+		if n == "" {
+			return errEpicName
+		}
+		e.Name = n
+	}
+	if req.Description != nil {
+		d, err := clipText(*req.Description, maxIssueText, "the description")
+		if err != nil {
+			return err
+		}
+		e.Description = d
+	}
+	if req.Lead != nil {
+		who := strings.TrimSpace(*req.Lead)
+		if who != "" && !m.EpicVisible(who, *e) {
+			return errors.New("the lead must be someone who sees the epic")
+		}
+		e.Lead = who
+	}
+	if req.Target != nil {
+		t := strings.TrimSpace(*req.Target)
+		if t != "" {
+			if _, err := time.Parse(time.DateOnly, t); err != nil {
+				return errors.New("the target is a date, YYYY-MM-DD")
+			}
+		}
+		e.Target = t
+	}
+	if req.Closed != nil {
+		e.Closed = *req.Closed
+	}
+	if req.Contract != nil {
+		c, err := clipText(*req.Contract, maxIssueText, "the contract")
+		if err != nil {
+			return err
+		}
+		if c != e.Contract {
+			e.Contract, e.ContractAt, e.ContractBy = c, model.NowMs(), a.ID
+			e.Version++
+		}
+	}
+	if req.Note != nil {
+		t, err := clipText(*req.Note, maxIssueText, "the note")
+		if err != nil {
+			return err
+		}
+		if t != "" {
+			e.Notes = append(e.Notes, model.EpicNote{ID: model.NewID(), At: model.NowMs(), By: a.ID, Via: a.via, Session: a.session, Issue: req.Issue, Text: t})
+			if n := len(e.Notes) - maxEpicNotes; n > 0 {
+				e.Notes = slices.Delete(e.Notes, 0, n)
+			}
+		}
+	}
+	return nil
+}
+
+// DeleteEpic removes an epic (its issues stay, without it): for its
+// creator and, for a group's, the group's owners.
+func (m *Manager) DeleteEpic(a Actor, id string) error {
+	e, err := m.visibleEpic(a.ID, id)
+	if err != nil {
+		return err
+	}
+	if e.CreatedBy != a.ID && (e.OwnerGroup == "" || m.role(e.OwnerGroup, a.ID) != "owner") {
+		return fmt.Errorf("%w: only whoever created the epic, or an owner of its group, deletes it", ErrForbidden)
+	}
+	m.issueMu.Lock()
+	m.st.DeleteEpic(e.ID)
+	var changed []model.Issue
+	for _, x := range m.st.Issues() {
+		if x.Epic != e.ID {
+			continue
+		}
+		if nx, ok := m.st.UpdateIssue(x.ID, func(c *model.Issue) bool { c.Epic = ""; return true }); ok {
+			changed = append(changed, nx)
+		}
+	}
+	m.issueMu.Unlock()
+	m.pushEpicDeleted(e)
+	for _, x := range changed {
+		m.pushIssue(x)
+	}
+	m.record(a, audit.Entry{Action: audit.EpicDelete, Scope: audit.ScopePersonal, Target: "epic:" + e.ID,
+		Detail: map[string]any{"name": e.Name, "group": e.OwnerGroup}})
+	return nil
+}

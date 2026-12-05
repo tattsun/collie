@@ -9,7 +9,8 @@ import { FilesView } from './Files'
 import { AgentBadge, Segmented, StatusDot, TabLink, Toggle } from './ui'
 import { Archivable } from './Archive'
 import { HomeMark, WhoMark } from './Marks'
-import { IBack, IBox, IClock, IDiff, IFolder, IHome, IList, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
+import { IBack, IBox, IClock, IDiff, IFolder, IHome, IIssues, IList, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
+import { IssueBoard } from './Issues'
 import { ProjectSettings } from './ProjectSettings'
 import { ConnSelect, loadMyGitHub, type MyGitHub } from './GitHub'
 import { t, ts } from '../i18n'
@@ -280,6 +281,11 @@ export function ProjectPage({ id }: { id: string }) {
           <IList size={14} /> {t('Sessions')}
         </TabLink>
         {!p.home && (
+          <TabLink href={`#/p/${id}/issues`} on={tab === 'issues'}>
+            <IIssues size={14} /> {t('Issues')}
+          </TabLink>
+        )}
+        {!p.home && (
           <TabLink href={`#/p/${id}/changes`} on={tab === 'changes'}>
             <IDiff size={14} /> {t('Changes')}
           </TabLink>
@@ -344,6 +350,11 @@ export function ProjectPage({ id }: { id: string }) {
               </button>
             </div>
           )}
+        </div>
+      )}
+      {tab === 'issues' && !p.home && (
+        <div class="tab-body">
+          <IssueBoard projectId={id} />
         </div>
       )}
       {tab === 'changes' && !p.home && (

@@ -3,10 +3,11 @@ import { Brand } from '@collie/brand'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, conn, failed, go, groupById, homeChat, homeProject, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version } from '../store'
+import { attention, conn, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
-import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IHome, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
+import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IHome, IIssues, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
+import { issuesForMe } from './Issues'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
 import { ArchiveSessionsModal, RemoveWorktreesModal } from './Tidy'
@@ -334,6 +335,22 @@ function SchedulesRow() {
   )
 }
 
+// Issues: mine, every project's board, epics (one line; pages of their own).
+function IssuesRow() {
+  const r = route.value
+  const uid = me.value?.id
+  const mineOpen = issues.value.filter((x) => x.assignee === uid && (x.status === 'todo' || x.status === 'in_progress' || x.status === 'in_review')).length
+  const want = issuesForMe()
+  return (
+    <a href="#/issues" class={cls('prow sched-row', (r.name === 'issues' || r.name === 'issue' || r.name === 'epic') && 'active')}>
+      <IIssues size={15} />
+      <span class="srow-title">{t('Issues')}</span>
+      {want > 0 && <span class="badge">{want}</span>}
+      <span class="srow-time">{mineOpen ? t('{n} open for you', { n: mineOpen }) : issues.value.length ? '' : t('Plan the work')}</span>
+    </a>
+  )
+}
+
 // The room (on unless turned off, by the user or an admin): the agents at work,
 // drawn in a pixel-art office.
 function RoomRow() {
@@ -407,6 +424,7 @@ export function Sidebar() {
       <div class="side-scroll">
         <Checklist />
         <HomeRow />
+        <IssuesRow />
         <SchedulesRow />
         <RoomRow />
         <ModuleRows />

@@ -162,6 +162,13 @@ type Manager struct {
 	clock       func() time.Time
 	lastCatchUp time.Time
 
+	// Issues (see issues.go): issueMu serializes changes to issues and
+	// epics; mergeKick asks watchMerges to look for merged branches now;
+	// mergedFor, if set, stands in for git there (tests).
+	issueMu   sync.Mutex
+	mergeKick chan struct{}
+	mergedFor func(p model.Project, owner string, ss []model.Session) map[string]bool
+
 	// gitHelper, if set, stands in for git in isolated projects' containers
 	// (tests).
 	gitHelper func(p model.Project, uid string) gitutil.Ops
@@ -257,6 +264,9 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	})
 	m.goBg(m.reaper)
 	m.goBg(m.probeCaps)
+	m.mergeKick = make(chan struct{}, 1)
+	m.OnChange(m.issueSessionChanged)
+	m.goBg(m.watchMerges)
 	if m.aws != nil {
 		m.goBg(m.watchAWS)
 	}
@@ -767,6 +777,10 @@ type CreateSessionReq struct {
 	Images    []string `json:"images"`
 	Files     []string `json:"files"`
 	Worktree  bool     `json:"worktree"`
+	// Issue is the issue the session works on (its id or key): one of
+	// the project's, out of Triage. The session's worktree branch is
+	// named after it, and starting moves it to In Progress.
+	Issue string `json:"issue"`
 	// FromRev, with Worktree, is the revision (a commit, branch or tag) the
 	// session's worktree branches from instead of the project's HEAD. Only
 	// for callers in Go: ContinueSession sets it to the session it
@@ -824,6 +838,12 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	if err := checkEffort(req.Agent, req.Effort); err != nil {
 		return model.Session{}, err
 	}
+	var iss model.Issue
+	if strings.TrimSpace(req.Issue) != "" {
+		if iss, err = m.issueForSession(a.ID, p, req.Issue); err != nil {
+			return model.Session{}, err
+		}
+	}
 	sid := cmp.Or(req.id, model.NewID())
 	now := model.NowMs()
 	s := model.Session{
@@ -831,10 +851,13 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		Model: strings.TrimSpace(req.Model), Effort: req.Effort,
 		Cwd: p.Path, Status: model.StatusStopped, CreatedAt: now, UpdatedAt: now,
 		Title: strings.TrimSpace(req.Title), Owner: a.ID, Schedule: req.schedule, From: req.from,
-		StartedByHome: req.home,
+		StartedByHome: req.home, Issue: iss.ID,
 	}
 	if p.OwnerGroup != "" {
 		s.Shared = req.Shared == nil || *req.Shared
+	}
+	if s.Title == "" && iss.ID != "" {
+		s.Title = deriveTitle(iss.Key + " " + iss.Title)
 	}
 	if s.Title == "" {
 		s.Title = deriveTitle(req.Prompt)
@@ -847,6 +870,9 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 			return model.Session{}, err
 		}
 		branch := "collie/" + sid[:8]
+		if iss.ID != "" {
+			branch = issueBranch(iss.Key, sid)
+		}
 		base, own, err := m.newWorktree(p, a, sid, wt, branch, req)
 		if err != nil {
 			return model.Session{}, err
@@ -873,6 +899,9 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	m.tellWatchers(model.Session{}, s)
 	m.bmu.Unlock()
 	m.crewMu.Unlock()
+	if iss.ID != "" {
+		m.linkSession(a, map[string]string{"home": "home", "schedule": "collie"}[via], iss.ID, s)
+	}
 	if req.Created != nil {
 		req.Created(s)
 	}

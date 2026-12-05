@@ -36,7 +36,8 @@ var (
 )
 
 // homeReadTools never change anything, so agents may call them unasked.
-var homeReadTools = []string{"list_projects", "list_sessions", "read_session", "list_schedules", "read_diff"}
+var homeReadTools = []string{"list_projects", "list_sessions", "read_session", "list_schedules", "read_diff",
+	"list_issues", "read_issue", "list_epics", "read_epic"}
 
 func (m *Manager) homeOf(uid string) (model.Project, bool) {
 	for _, p := range m.st.Projects() {
@@ -145,6 +146,7 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 - ` + "`stop_session`, `archive_session`" + `: stop a session's agent; archive finished sessions (or bring them back), several in one call with ` + "`sessions`" + `. Only the user's own sessions; worktrees and branches stay. ` + "`list_sessions` with `finished: true`" + ` lists the ones whose branch is merged into the default branch with nothing uncommitted, as Collie's "Archive sessions" does. ` + "`archive_session`" + ` also archives the user's other Home conversations, never the one you are in.
 - Other Home conversations can only be listed, read and archived: you cannot message, stop or watch them (nor can they this one), so Home conversations never set each other going.
 - ` + "`create_schedule`, `list_schedules`, `delete_schedule`" + `: start a session in a project (or here in Home) at set times, with the same instructions every time.
+- ` + "`list_issues`, `read_issue`, `create_issue`, `update_issue`, `list_epics`, `read_epic`, `create_epic`, `update_epic`" + `: the issues on the boards of the user's projects, and epics, which group issues of one feature across projects with a contract (what the projects' work must agree on) and notes. ` + "`start_session` with `issue`" + ` starts a session on an issue: the issue moves to In Progress and its agent can read it and report on it. Only the user marks issues Done or Canceled; Collie does when the branch is merged.
 - ` + "`show_media`" + `: show the user images, videos or an HTML page right in this chat.
 
 ## Following work through
@@ -167,6 +169,7 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 - The user's instructions for all sessions (set in Collie) reach every session they start, including yours and the ones you start, so don't repeat them in prompts.
 - Confirm with the user before starting work that is large, costly or hard to undo. Clearly requested, simple tasks need no confirmation.
 - After starting or instructing a session, tell the user its title and project so they can follow it in Collie. When asked how it is going, check with ` + "`read_session`" + `.
+- For a feature across projects (a server and its client), make an epic with the contract first, then one issue in each project with ` + "`blocked_by`" + ` for the order, and start the sessions in that order. Tell the user what you created.
 - For recurring work ("every morning at 9…", "every Friday at 18:00…"), make a schedule with ` + "`create_schedule`" + `. Its runs start while the user may be away: write instructions that stand on their own, and use the user's time zone (ask if you cannot tell). Tell them when it first runs; they can pause, change or run it in Collie under Schedules.
 - Answer in the user's language. Keep replies short and conversational; they are often read on a phone.
 `
@@ -256,7 +259,7 @@ func toolText(text string, isErr bool) map[string]any {
 }
 
 const (
-	homeServerInstructions  = "Collie: see the user's projects, sessions and Home conversations, start or instruct sessions in their projects, schedule recurring sessions, and show the user files with show_media."
+	homeServerInstructions  = "Collie: see the user's projects, sessions and Home conversations, start or instruct sessions in their projects, schedule recurring sessions, track work in issues and epics, and show the user files with show_media."
 	mediaServerInstructions = "Collie is the app the user follows this session in, often on a phone. show_media puts files in front of them: screenshots, design options, " +
 		"screen recordings (e.g. Playwright's recordVideo), HTML reports. Use it when seeing the result helps them review your work. " +
 		"They can also open a web server you start (a dev server such as `npm run dev`) in their own browser, from the session's Preview tab: " +
@@ -309,7 +312,9 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 	case "tools/list":
 		tools := []map[string]any{showMediaDef}
 		if home {
-			tools = append(withModels(slices.Concat(homeToolDefs, scheduleToolDefs, homeFollowToolDefs), m.AgentCapsFor(tc.scope.uid)), showMediaDef)
+			tools = append(withModels(slices.Concat(homeToolDefs, scheduleToolDefs, homeFollowToolDefs, homeIssueToolDefs), m.AgentCapsFor(tc.scope.uid)), showMediaDef)
+		} else {
+			tools = append(tools, m.agentIssueDefs(tc)...)
 		}
 		_, added := m.addedTools(tc)
 		for _, t := range added {
@@ -340,6 +345,8 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 			text, err = added.Call(s, orEmpty(p.Arguments))
 		case p.Name == "show_media":
 			text, err = m.toolShowMedia(tc, orEmpty(p.Arguments))
+		case !home && agentIssueTool(p.Name):
+			text, err = m.callAgentIssueTool(tc, p.Name, orEmpty(p.Arguments))
 		case home:
 			text, err = m.homeTool(tc, p.Name, p.Arguments)
 		default:
@@ -423,8 +430,9 @@ var homeToolDefs = []map[string]any{
 			"effort":   prop("string", effortHelp),
 			"worktree": prop("boolean", "Work on a separate git branch and checkout, so it does not collide with other sessions in the project (default: on for git projects, as in New session; false works in the project's folder)"),
 			"watch":    prop("boolean", "Have Collie tell you when it finishes its turn, needs the user, or fails (default true; see watch_session)"),
-			"title":    prop("string", "Short title (default: from the prompt)"),
-		}, "project", "prompt"),
+			"title":    prop("string", "Short title (default: from the prompt, or the issue's)"),
+			"issue":    prop("string", "The issue (key, e.g. API-41) the session works on: it must be out of Triage, and `project` its project (omit `project` to use it). The session's branch is named after it, the issue moves to In Progress, and the agent gets tools to read it and report progress; still put what to do in the prompt"),
+		}, "prompt"),
 	},
 	{
 		"name": "send_message",
@@ -508,14 +516,25 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 			Worktree *bool  `json:"worktree"`
 			Title    string `json:"title"`
 			Watch    *bool  `json:"watch"`
+			Issue    string `json:"issue"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
+		if strings.TrimSpace(p.Project) == "" {
+			if strings.TrimSpace(p.Issue) == "" {
+				return "", errors.New("project is empty")
+			}
+			x, err := m.visibleIssue(a.ID, p.Issue)
+			if err != nil {
+				return "", fmt.Errorf("no issue %q", p.Issue)
+			}
+			p.Project = x.ProjectID
+		}
 		// Watched by the conversation calling, unless asked not to (or it
 		// is not known).
 		return m.toolStartSession(a, p.Project, CreateSessionReq{Prompt: p.Prompt, Agent: p.Agent, Mode: p.Mode,
-			Model: p.Model, Effort: p.Effort, Title: p.Title}, p.Worktree, tc.session, p.Watch == nil || *p.Watch, tc.elsewhere)
+			Model: p.Model, Effort: p.Effort, Title: p.Title, Issue: p.Issue}, p.Worktree, tc.session, p.Watch == nil || *p.Watch, tc.elsewhere)
 	case "send_message":
 		var p struct {
 			Session string `json:"session"`
@@ -528,6 +547,9 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 	}
 	if text, ok, err := m.callScheduleTool(a, name, raw); ok {
 		return text, err
+	}
+	if homeIssueTool(name) {
+		return m.callHomeIssueTool(tc, name, raw)
 	}
 	return "", fmt.Errorf("unknown tool %q", name)
 }

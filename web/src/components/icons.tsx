@@ -205,3 +205,12 @@ export const IRoom = (p: P) =>
 export const ISound = (p: P) => svg(<path d="M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />, p)
 /** Sound off: a speaker, crossed. */
 export const IMute = (p: P) => svg(<path d="M11 5 6 9H3v6h3l5 4V5zM22 9l-6 6M16 9l6 6" />, p)
+export const IIssues = (p: P) =>
+  svg(
+    <>
+      <rect x="3" y="4" width="5" height="16" rx="1.2" />
+      <rect x="10" y="4" width="5" height="11" rx="1.2" />
+      <rect x="17" y="4" width="4" height="7" rx="1.2" />
+    </>,
+    p,
+  )

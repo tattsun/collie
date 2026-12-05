@@ -194,6 +194,8 @@ export interface Session {
   schedule?: string
   /** the session (someone else's) it continues */
   from?: string
+  /** the issue it works on */
+  issue?: string
   /** my Home agent started it: the Home conversation that did, or 'home' when no one conversation did (a schedule Home made); mine only */
   startedByHome?: string
   /** Home conversations: the sessions Collie tells its agent about */
@@ -445,8 +447,92 @@ export interface Note {
   session: string
   title: string
   project?: string
-  event: 'done' | 'failed' | 'background' | 'waiting' | 'question' | 'error' | 'unwatched'
+  event: 'done' | 'failed' | 'background' | 'waiting' | 'question' | 'error' | 'unwatched' | 'issue'
   detail?: string
+  /** the session's issue is done (as told to the Home agent) */
+  issue?: string
+}
+
+export type IssueStatus = 'triage' | 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled'
+
+/** A piece of work in one project (see session/issues.go). */
+export interface Issue {
+  id: string
+  projectId: string
+  number: number
+  /** API-41 */
+  key: string
+  title: string
+  description?: string
+  status: IssueStatus
+  /** 0 none, 1 urgent, 2 high, 3 medium, 4 low */
+  priority?: number
+  /** a person, never an agent */
+  assignee?: string
+  labels?: string[]
+  epic?: string
+  /** issues that must be done first */
+  blockedBy?: string[]
+  checklist?: CheckItem[]
+  /** sessions started from it, oldest first */
+  sessions?: string[]
+  /** the session whose agent proposed it (it starts in Triage) */
+  proposedBy?: string
+  createdBy?: string
+  createdAt: number
+  updatedAt: number
+  doneAt?: number
+  events?: IssueEvent[]
+}
+
+export interface CheckItem {
+  text: string
+  done?: boolean
+  /** who ticked it: a user id, or 'agent' */
+  by?: string
+}
+
+export interface IssueEvent {
+  at: number
+  by?: string
+  /** agent (a session's agent), home, or collie (Collie did it) */
+  via?: string
+  session?: string
+  kind: string
+  from?: string
+  to?: string
+  text?: string
+}
+
+/** Issues grouped across projects, with what their work shares. */
+export interface Epic {
+  id: string
+  name: string
+  description?: string
+  ownerUser?: string
+  ownerGroup?: string
+  lead?: string
+  /** YYYY-MM-DD */
+  target?: string
+  contract?: string
+  version?: number
+  contractAt?: number
+  contractBy?: string
+  notes?: EpicNote[]
+  closed?: boolean
+  createdBy?: string
+  createdAt: number
+  updatedAt: number
+}
+
+export interface EpicNote {
+  id: string
+  at: number
+  by?: string
+  via?: string
+  session?: string
+  issue?: string
+  text: string
 }
 
 export interface Command {

@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import type { Project, Session } from '../types'
 import { api } from '../api'
-import { back, conn, go, groupById, homeProject, markCommentsSeen, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, shownStatus, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName } from '../store'
+import { back, conn, go, groupById, homeProject, issueById, markCommentsSeen, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, shownStatus, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName } from '../store'
 import { CommentComposer, CommentsTabLabel, CommentsView, commentsNewSince, commentsOn, ownerCommenting } from './Comments'
 import { ReactionLayer } from './Reactions'
 import { Timeline } from './Timeline'
@@ -11,6 +11,7 @@ import { TasksBar } from './Tasks'
 import { ChangesView } from './Changes'
 import { CheckPanel } from './Checks'
 import { HomeChip, HomeSub, StartedByHomeInfo } from './Marks'
+import { StatusIcon } from './Issues'
 import { PortsView } from './Ports'
 import { FilesView } from './Files'
 import { AgentBadge, Menu, Modal, StatusPill, TabLink, Toggle } from './ui'
@@ -517,6 +518,11 @@ export function SessionView({ id }: { id: string }) {
                   <IClock size={11} />
                 </span>
               ))}
+            {s.issue && issueById.value.has(s.issue) && (
+              <a class="sub-link issue" href={`#/i/${s.issue}`} title={issueById.value.get(s.issue)!.title}>
+                <StatusIcon status={issueById.value.get(s.issue)!.status} size={11} /> {issueById.value.get(s.issue)!.key}
+              </a>
+            )}
             {s.branch && (
               <span class="sub-item mono">
                 <IBranch size={11} />

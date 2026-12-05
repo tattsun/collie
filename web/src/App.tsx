@@ -14,6 +14,9 @@ import { AccountPage } from './components/Account'
 import { GroupsPage } from './components/Groups'
 import { AdminPage } from './components/Admin'
 import { SchedulesPage } from './components/Schedules'
+import { IssuesPage } from './components/Issues'
+import { IssuePage } from './components/IssueView'
+import { EpicPage } from './components/Epics'
 import { HelpPage } from './components/Help'
 import { GitHubReturnPage, gitHubReturn } from './components/GitHub'
 import { OpsBanner } from './components/Ops'
@@ -41,6 +44,12 @@ function Main() {
       return <AdminPage />
     case 'schedules':
       return <SchedulesPage key={r.id || ''} id={r.id} />
+    case 'issues':
+      return <IssuesPage tab={r.tab === 'board' || r.tab === 'epics' ? r.tab : 'mine'} />
+    case 'issue':
+      return <IssuePage key={r.id} id={r.id!} />
+    case 'epic':
+      return <EpicPage key={r.id} id={r.id!} />
     case 'help':
       return <HelpPage page={r.tab || ''} section={r.query.get('s')} />
     case 'room':

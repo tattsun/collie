@@ -316,7 +316,7 @@ elif [[ -r $controllers ]]; then
 fi
 # A cap on the memory of everything the user runs together (Collie, its
 # containers, what agents build there): the server's memory minus 2 GB
-# (half of it on a small server), so that sshd, tailscaled and the system
+# (half of it on a small server, at least 1 GB), so that sshd, tailscaled and the system
 # keep what they need. Collie's containers have each a limit of their own
 # too, and the kernel ends their processes before Collie's when memory runs
 # out (Collie raises their oom_score_adj).
@@ -327,6 +327,9 @@ if [[ $memory_max == off ]]; then
 elif [[ $memory_max == auto ]]; then
   max_mb=$(( total_mb - 2048 ))
   (( max_mb < total_mb / 2 )) && max_mb=$(( total_mb / 2 ))
+  # (and at least 1 GB, the least a typed size may be: on a server with
+  # 2 GB, which reports a little less, half would be under it)
+  (( max_mb < 1024 )) && max_mb=1024
 elif [[ $memory_max =~ ^([0-9]+)[Gg]$ ]]; then
   max_mb=$(( BASH_REMATCH[1] * 1024 ))
 elif [[ $memory_max =~ ^([0-9]+)[Mm]$ ]]; then

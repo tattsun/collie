@@ -112,6 +112,7 @@ Claude Code calls each model through a cross-region inference profile, such as `
 
 - To use another prefix, choose it under the account's **Inference profile**. Not every model has every prefix: current models have no `apac.` profiles, and some have no `jp.` ones. If the role may list inference profiles (`bedrock:ListInferenceProfiles`), Claude Code then uses another profile of the same model; if not, the request fails.
 - Sessions choose a model by name (Opus, Sonnet, Haiku, Fable). To run a particular inference profile ID or ARN for a name, set it under **Models**, for example `ANTHROPIC_DEFAULT_OPUS_MODEL`. `ANTHROPIC_MODEL` only applies to sessions whose model is Default.
+- Collie's list of Claude models is the one your latest Claude session reported, whichever account it used, and on Bedrock it can name models by profile ID (such as `global.anthropic.claude-sonnet-5-5`). When a session, a schedule or your default for new sessions names a model that way in a project whose account isn't Bedrock, Collie runs the same model by Anthropic's name (`claude-sonnet-5-5`). An account with a **Base URL** gets the ID as written.
 - With `aws login`, the AWS region is the sign-in region unless you set one. Pasting `~/.aws/config` sets it to the role profile's `region`.
 
 ## Notes

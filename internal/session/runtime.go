@@ -331,6 +331,13 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		// Defense in depth: a non-admin's agent never runs outside a container.
 		return nil, setupError{errHostOnly}
 	}
+	if sess.Agent == "claude" {
+		if mdl := r.m.claudeModel(proj, sess.Owner, cfg.Model); mdl != cfg.Model {
+			// Kept, so the session shows the model that runs.
+			cfg.Model = mdl
+			r.m.updateSession(r.id, func(s *model.Session) { s.Model = mdl })
+		}
+	}
 	if sess.Worktree {
 		// If its owner removed the worktree to free disk, it is made
 		// again from its branch, at the same path, where the agent's

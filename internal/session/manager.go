@@ -1139,6 +1139,10 @@ func (m *Manager) Patch(a Actor, sid string, req PatchSessionReq) (model.Session
 			}
 		}
 	}
+	if req.Model != nil && s.Agent == "claude" {
+		p, _ := m.st.Project(s.ProjectID)
+		req.Model = new(m.claudeModel(p, s.Owner, strings.TrimSpace(*req.Model)))
+	}
 	if req.Model != nil && *req.Model != s.Model {
 		if d, ok := r.driver().(modelSetter); ok && d != nil {
 			if err := d.SetModel(*req.Model); err != nil {

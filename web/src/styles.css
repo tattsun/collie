@@ -6769,21 +6769,48 @@ a.ichip:hover {
 .irow-meta .isess {
   max-width: 14em;
 }
+.irow-prio,
+.irow-status,
+.irow-who {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+/* Phones: two lines, the title first (status, title, assignee), then the
+   key and what else there is. */
 @media (max-width: 860px) {
   .irow {
-    flex-wrap: wrap;
-    row-gap: 4px;
+    display: grid;
+    grid-template-columns: 16px auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'status title title who'
+      'prio key meta who';
+    column-gap: 8px;
+    row-gap: 2px;
+    padding: 9px 4px;
+  }
+  .irow-status {
+    grid-area: status;
   }
   .irow-title {
-    flex-basis: calc(100% - 9em);
+    grid-area: title;
+    min-width: 0;
+    font-size: 14px;
+  }
+  .irow-prio {
+    grid-area: prio;
+  }
+  .irow .ikey {
+    grid-area: key;
+    min-width: 0;
   }
   .irow-meta {
-    order: 5;
-    flex-basis: 100%;
-    padding-left: 23px;
+    grid-area: meta;
+    font-size: 11.5px;
   }
-  .irow-meta:empty {
-    display: none;
+  .irow-who {
+    grid-area: who;
+    padding-left: 4px;
   }
 }
 .iempty {
@@ -7127,7 +7154,6 @@ a.ichip:hover {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  align-items: flex-end;
 }
 .icomment textarea {
   resize: vertical;
@@ -7296,4 +7322,56 @@ a.ichip:hover {
   gap: 5px;
   flex-wrap: wrap;
   margin-top: 6px;
+}
+
+/* Markdown text that takes images and files (an issue's description and
+   comments, AttachText.tsx). */
+.attach-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.attach-text textarea {
+  width: 100%;
+}
+.attach-text-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.attach-text-bar .link-btn {
+  color: var(--dim);
+}
+.attach-text-end {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+.md .md-img {
+  display: inline-block;
+  max-width: 100%;
+  margin: 4px 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  line-height: 0;
+  vertical-align: top;
+}
+.md .md-img img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  background: var(--panel);
+}
+.md .md-video {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  margin: 4px 0;
+  border-radius: 8px;
+}
+.md .md-file::before {
+  content: '📎 ';
 }

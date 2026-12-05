@@ -348,6 +348,9 @@ func (m *Manager) createIssue(a issueActor, req IssueReq) (model.Issue, error) {
 		ev.Kind = "proposed"
 	}
 	addEvent(&x, ev)
+	if err := m.claimIssueAttachments(a.ID, x.ID, issueTexts(x)...); err != nil {
+		return model.Issue{}, err
+	}
 	m.issueKey(p)
 	x = m.st.AddIssue(x)
 	m.pushIssue(x)
@@ -382,6 +385,9 @@ func (m *Manager) patchIssue(a issueActor, id string, req IssueReq) (model.Issue
 	}
 	if issueEqual(before, c) {
 		return m.withKey(before), nil
+	}
+	if err := m.claimIssueAttachments(a.ID, x.ID, issueTexts(c)...); err != nil {
+		return model.Issue{}, err
 	}
 	c.UpdatedAt = model.NowMs()
 	nx, changed := m.st.UpdateIssue(x.ID, func(cur *model.Issue) bool {
@@ -676,6 +682,7 @@ func (m *Manager) DeleteIssue(a Actor, id string) error {
 	m.dropBlocker(x.ID)
 	m.issueMu.Unlock()
 	m.pushIssueDeleted(x)
+	m.removeIssueAttachments(x)
 	m.record(a, audit.Entry{Action: audit.IssueDelete, Scope: audit.ScopePersonal, Target: "issue:" + x.ID,
 		Detail: map[string]any{"project": x.ProjectID, "key": x.Key, "title": x.Title}})
 	return nil
@@ -707,6 +714,7 @@ func (m *Manager) forgetProjectIssues(pid string) {
 	m.issueMu.Unlock()
 	for _, x := range gone {
 		m.pushIssueDeleted(x)
+		m.removeIssueAttachments(x)
 	}
 }
 

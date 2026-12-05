@@ -233,7 +233,7 @@ func (m *Manager) callAgentIssueTool(tc *toolConn, name string, raw json.RawMess
 			if err != nil {
 				return "", err
 			}
-			return m.issueText(a.ID, x, false), nil
+			return m.stageIssueText(s, x, m.issueText(a.ID, x, false)), nil
 		}
 		x, err := m.visibleIssue(a.ID, p.Issue)
 		if err == nil && x.ProjectID != s.ProjectID {
@@ -246,7 +246,7 @@ func (m *Manager) callAgentIssueTool(tc *toolConn, name string, raw json.RawMess
 		if err != nil {
 			return "", fmt.Errorf("no issue %q in this project or this session's epic", p.Issue)
 		}
-		return m.issueText(a.ID, x, false), nil
+		return m.stageIssueText(s, x, m.issueText(a.ID, x, false)), nil
 	case "issue_list":
 		var p struct {
 			Done bool `json:"include_done"`
@@ -353,7 +353,11 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 		if err != nil {
 			return "", fmt.Errorf("no issue %q", p.Issue)
 		}
-		return m.issueText(a.ID, x, true), nil
+		text := m.issueText(a.ID, x, true)
+		if s, ok := m.st.Session(tc.session); ok {
+			text = m.stageIssueText(s, x, text)
+		}
+		return text, nil
 	case "create_issue", "update_issue":
 		var p struct {
 			Issue       string    `json:"issue"`

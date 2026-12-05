@@ -23,11 +23,23 @@ The statuses are those of Linear and GitHub's boards:
 
 1. In the sidebar, tap **Issues**, or open a project and its **Issues** tab.
 2. Tap **Issue** (or the **+** at the top of a column on the board).
-3. Choose the **Project**, and write a **Title** and a **Description**. Write the description for the agent too: what to change and why. Agents started from the issue read it.
+3. Choose the **Project**, and write a **Title** and a **Description**. Write the description for the agent too: what to change and why. Agents started from the issue read it. Paste or drop screenshots and files into it, or use **Attach images or files** (see [Images and files](#images-and-files)).
 4. Set the **Status**, **Priority** and **Assignee** if you like. **Add a checklist** adds lines that say what done means.
 5. Tap **Create issue**. The issue's page opens.
 
 Everyone who can see the project sees its issues and can change them and comment on them. Deleting an issue (the **⋯** menu on its page) is for whoever created it and those who manage the project.
+
+## Images and files
+
+An issue's description and its comments can hold screenshots, mockups, logs, specs: anything you would show a colleague.
+
+1. While you write the description or a comment, paste an image or a file, drop it on the text box, or tap **Attach images or files**.
+2. Wait until its line says the image or the file's name instead of "Uploading…", then save.
+
+Images show in the text, and tap to open them large; files download. Each can be up to 25 MB.
+
+> [!NOTE]
+> **How it works:** What you attach belongs to the issue: everyone who can see the issue can open it, nobody else, and it is deleted with the issue. An agent that reads the issue gets copies in a folder it can read, and the text tells it where they are, so it looks at the same screenshot you pasted.
 
 ## The board and the list
 

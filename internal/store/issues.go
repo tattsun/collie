@@ -45,6 +45,9 @@ type issueStore struct {
 	dirty   bool
 	timer   *time.Timer
 	fails   int
+	// lost: the file was unreadable when Collie started, so issues may be
+	// missing (IssuesLost).
+	lost bool
 }
 
 func (s *Store) loadIssues() error {
@@ -63,6 +66,7 @@ func (s *Store) loadIssues() error {
 			st2 = issueState{}
 		}
 		st = st2
+		is.lost = true
 		ops.Emit(ops.Event{Kind: "state.issues", Level: "error", Alert: true,
 			Text:  fmt.Sprintf("%s was unreadable (%v); kept it as %s and started from %s", path, err, aside, map[bool]string{true: "the previous version", false: "no issues"}[err2 == nil]),
 			Attrs: map[string]any{"path": path, "aside": aside}})
@@ -177,6 +181,14 @@ func cloneEpic(x *model.Epic) model.Epic {
 	c := *x
 	c.Notes = slices.Clone(x.Notes)
 	return c
+}
+
+// IssuesLost reports whether the issues file was unreadable at startup:
+// issues it held may be missing, so what refers to them is kept.
+func (s *Store) IssuesLost() bool {
+	s.is.mu.Lock()
+	defer s.is.mu.Unlock()
+	return s.is.lost
 }
 
 // Issues returns copies of every issue.

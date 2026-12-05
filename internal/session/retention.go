@@ -17,7 +17,8 @@ import (
 // saw in tool results, media they showed, attached files — belongs to that
 // session and is deleted with it, along with the copies its agent was
 // given. A claim next to each upload or file names its session:
-// uploads/<name>.session, files/<id>/.session.
+// uploads/<name>.session, files/<id>/.session. Images and files in an
+// issue's text are the issue's instead ("issue:<id>", issue_attach.go).
 //
 // Agents' images and media are claimed when they are saved, what users
 // attach when it is sent. Something already claimed can't be sent in
@@ -199,6 +200,9 @@ func (m *Manager) attachmentVisible(uid, sid, ownerFile string) bool {
 	if uid == "" {
 		return false
 	}
+	if visible, ok := m.issueAttachmentVisible(uid, sid); ok {
+		return visible
+	}
 	if sid != "" {
 		s, ok := m.st.Session(sid)
 		return ok && m.SessionVisible(uid, s)
@@ -267,6 +271,12 @@ func (m *Manager) deleteAttachments(s model.Session, rf refs) {
 // session was deleted while they were being saved or sent.
 func (m *Manager) sweepAttachments() {
 	gone := func(claim string, fi fs.FileInfo) bool {
+		if id, ok := strings.CutPrefix(claimOf(claim), issueClaim); ok {
+			// Unless the issues were lost to a broken file: they may
+			// come back from its copy.
+			_, found := m.st.Issue(id)
+			return !found && !m.st.IssuesLost()
+		}
 		if sid := claimOf(claim); sid != "" {
 			_, ok := m.st.Session(sid)
 			return !ok

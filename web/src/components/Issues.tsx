@@ -14,6 +14,7 @@ import { ago, cls, isTouch } from '../util'
 import { IBack, IBranch, ICheck, IIssues, IList, IPlus, ISearch } from './icons'
 import { AgentBadge, Modal, StatusDot, TabLink } from './ui'
 import { EpicList, NewEpicModal } from './Epics'
+import { AttachTextarea, uploadingIn } from './AttachText'
 
 /** The projects that can have issues: those on this server. A project that
  *  runs on another server keeps its issues there. */
@@ -254,9 +255,13 @@ export function IssueRow({ x, withProject, noEpic }: { x: Issue; withProject?: b
   const s = liveSession(x)
   return (
     <a href={`#/i/${x.id}`} class={cls('irow', !isOpen(x) && 'closed')}>
-      <PriorityIcon p={x.priority} />
+      <span class="irow-prio">
+        <PriorityIcon p={x.priority} />
+      </span>
       <span class="ikey">{x.key}</span>
-      <StatusIcon status={x.status} />
+      <span class="irow-status">
+        <StatusIcon status={x.status} />
+      </span>
       <span class="irow-title ellipsis">{x.title}</span>
       <span class="irow-meta">
         {s && (s.status === 'running' || s.status === 'starting' || s.status === 'waiting') && <SessionLine s={s} />}
@@ -269,7 +274,9 @@ export function IssueRow({ x, withProject, noEpic }: { x: Issue; withProject?: b
         ))}
         {withProject && <span class="iproj sw-hide">{projectName(x.projectId)}</span>}
       </span>
-      <Avatar uid={x.assignee} size={20} />
+      <span class="irow-who">
+        <Avatar uid={x.assignee} size={20} />
+      </span>
     </a>
   )
 }
@@ -741,10 +748,17 @@ export function NewIssueModal({ projectId, status = 'todo', epic, onClose }: { p
           <span class="field-l">{t('Title')}</span>
           <input class="input" value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} autoFocus={!isTouch} maxLength={200} required />
         </label>
-        <label class="field">
+        <div class="field">
           <span class="field-l">{t('Description')}</span>
-          <textarea class="input" rows={5} value={desc} onInput={(e) => setDesc((e.target as HTMLTextAreaElement).value)} placeholder={t('What and why. Agents started from the issue read it. Markdown works.')} />
-        </label>
+          <AttachTextarea
+            class="input"
+            rows={5}
+            value={desc}
+            setValue={setDesc}
+            aria-label={t('Description')}
+            placeholder={t('What and why. Agents started from the issue read it, images and files too. Markdown works.')}
+          />
+        </div>
         <div class="irow-fields">
           <label class="field">
             <span class="field-l">{t('Status')}</span>
@@ -805,7 +819,7 @@ export function NewIssueModal({ projectId, status = 'todo', epic, onClose }: { p
           <button type="button" class="btn" onClick={onClose}>
             {t('Cancel')}
           </button>
-          <button type="submit" class="btn primary" disabled={busy || !title.trim() || !project}>
+          <button type="submit" class="btn primary" disabled={busy || !title.trim() || !project || uploadingIn(desc)}>
             {t('Create issue')}
           </button>
         </div>

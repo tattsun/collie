@@ -37,7 +37,9 @@ const ja: Record<string, string> = {
   // ---- creating
   'No project to put it in.': '作成先のプロジェクトがありません。',
   Description: '説明',
-  'What and why. Agents started from the issue read it. Markdown works.': '何を、なぜやるか。Issue から始めたエージェントもこれを読みます。Markdown が使えます。',
+  'What and why. Agents started from the issue read it, images and files too. Markdown works.': '何を、なぜやるか。Issue から始めたエージェントも、画像やファイルも含めてこれを読みます。Markdown が使えます。',
+  'Attach images or files': '画像やファイルを添付',
+  'Uploading {name}…': '{name} をアップロード中…',
   Priority: '優先度',
   'No priority': 'なし',
   Urgent: '緊急',

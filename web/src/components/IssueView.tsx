@@ -5,6 +5,7 @@ import type { Issue, IssueEvent, IssueStatus } from '../types'
 import { api } from '../api'
 import { t } from '../i18n'
 import { renderMarkdown } from '../markdown'
+import { AttachTextarea, AttachedMarkdown, uploadingIn } from './AttachText'
 import { back, epicById, go, issueById, issues, me, projectById, projectManager, putIssue, sessionById, toastError, userName } from '../store'
 import { ago, cls } from '../util'
 import { IBack, IEdit, IMore, IPlay, IPlus, ISend, IX } from './icons'
@@ -153,22 +154,21 @@ function Description({ x }: { x: Issue }) {
     }
     return (
       <div class="isection">
-        <textarea class="input idesc-in" rows={8} value={edit} autoFocus onInput={(e) => setEdit((e.target as HTMLTextAreaElement).value)} />
-        <div class="row gap inew-actions">
+        <AttachTextarea class="input idesc-in" rows={8} value={edit} setValue={(f) => setEdit((v) => f(v ?? ''))} autoFocus>
           <button type="button" class="btn small" onClick={() => setEdit(null)}>
             {t('Cancel')}
           </button>
-          <button type="button" class="btn primary small" onClick={save}>
+          <button type="button" class="btn primary small" onClick={save} disabled={uploadingIn(edit)}>
             {t('Save')}
           </button>
-        </div>
+        </AttachTextarea>
       </div>
     )
   }
   return (
     <div class="isection">
       {x.description ? (
-        <div class="md idesc" dangerouslySetInnerHTML={{ __html: renderMarkdown(x.description) }} />
+        <AttachedMarkdown class="idesc" src={x.description} />
       ) : (
         <p class="dim">{t('No description.')}</p>
       )}
@@ -516,7 +516,7 @@ function Activity({ x }: { x: Issue }) {
                 )}
                 <span class="dim small">{ago(ev.at)}</span>
               </div>
-              <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(ev.text || '') }} />
+              <AttachedMarkdown src={ev.text || ''} />
             </li>
           ) : (
             <li key={i} class="iev">
@@ -536,19 +536,20 @@ function Activity({ x }: { x: Issue }) {
         )}
       </ol>
       <form class="icomment" onSubmit={send}>
-        <textarea
+        <AttachTextarea
           class="input"
           rows={2}
           value={text}
+          setValue={setText}
           placeholder={t('Write a comment…')}
-          onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(e)
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !uploadingIn(text)) send(e)
           }}
-        />
-        <button type="submit" class="btn primary small" disabled={busy || !text.trim()}>
-          <ISend size={14} /> {t('Comment')}
-        </button>
+        >
+          <button type="submit" class="btn primary small" disabled={busy || !text.trim() || uploadingIn(text)}>
+            <ISend size={14} /> {t('Comment')}
+          </button>
+        </AttachTextarea>
       </form>
     </section>
   )

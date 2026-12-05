@@ -3,6 +3,7 @@
 // the server's (session/issues.go): people move issues anywhere, agents
 // and Home up to In Review, and Collie to Done once their branches are
 // merged.
+import { computed } from '@preact/signals'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import type { Epic, Issue, IssueStatus, Project, Session } from '../types'
@@ -13,6 +14,10 @@ import { ago, cls, isTouch } from '../util'
 import { IBack, IBranch, ICheck, IIssues, IList, IPlus, ISearch } from './icons'
 import { AgentBadge, Modal, StatusDot, TabLink } from './ui'
 import { EpicList, NewEpicModal } from './Epics'
+
+/** The projects that can have issues: those on this server. A project that
+ *  runs on another server keeps its issues there. */
+const issueProjects = computed(() => projects.value.filter((p) => !p.elsewhere))
 
 export const STATUSES: IssueStatus[] = ['triage', 'backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled']
 const STATUS_LABEL: Record<IssueStatus, string> = {
@@ -311,9 +316,9 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
   const list = useMemo(() => issues.value.filter((x) => (!pid || x.projectId === pid) && matches(x, f)), [issues.value, pid, f])
   const people = useMemo(() => {
     const ids = new Set<string>()
-    for (const p of pid ? [project!] : projects.value) for (const u of projectPeople(p)) ids.add(u)
+    for (const p of pid ? [project!] : issueProjects.value) for (const u of projectPeople(p)) ids.add(u)
     return [...ids].filter((u) => u !== me.value?.id && userById.value.has(u))
-  }, [pid, projects.value, groupById.value])
+  }, [pid, issueProjects.value, groupById.value])
   const epicOpts = useMemo(() => epics.value.filter((e) => !e.closed && list.some((x) => x.epic === e.id) || e.id === f.epic), [epics.value, list, f.epic])
   const cols = STATUSES.filter((s) => (s === 'triage' ? list.some((x) => x.status === 'triage') : s === 'canceled' ? showClosed : true))
   const setV = (v: 'board' | 'list') => {
@@ -343,7 +348,7 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
             }}
           >
             <option value="">{t('All projects')}</option>
-            {projects.value.map((p) => (
+            {issueProjects.value.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -387,7 +392,7 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
       {list.length === 0 && issues.value.filter((x) => !pid || x.projectId === pid).length === 0 && (
         <div class="iempty">
           <p>{t('No issues yet. An issue is a piece of work in one project; start sessions from it and follow it to Done here.')}</p>
-          <button type="button" class="btn primary small" onClick={() => setCreating('todo')} disabled={!projects.value.length}>
+          <button type="button" class="btn primary small" onClick={() => setCreating('todo')} disabled={!issueProjects.value.length}>
             <IPlus size={14} /> {t('New issue')}
           </button>
         </div>
@@ -584,11 +589,11 @@ export function IssuesPage({ tab }: { tab: string }) {
           <div class="sess-title static">{t('Issues')}</div>
         </div>
         {tab === 'epics' ? (
-          <button type="button" class="btn primary small" onClick={() => setCreating('epic')} disabled={!projects.value.length}>
+          <button type="button" class="btn primary small" onClick={() => setCreating('epic')} disabled={!issueProjects.value.length}>
             <IPlus size={15} /> {t('Epic')}
           </button>
         ) : (
-          <button type="button" class="btn primary small" onClick={() => setCreating('issue')} disabled={!projects.value.length}>
+          <button type="button" class="btn primary small" onClick={() => setCreating('issue')} disabled={!issueProjects.value.length}>
             <IPlus size={15} /> {t('Issue')}
           </button>
         )}
@@ -675,7 +680,7 @@ export function NewIssueModal({ projectId, status = 'todo', epic, onClose }: { p
   const r = route.value
   const fromEpic = epic ? epicById.value.get(epic) : undefined
   // Projects an issue can be made in: any I see, or the epic's owner's.
-  const choices = projects.value.filter((p) => !p.status && (!fromEpic || ((p.ownerGroup || '') === (fromEpic.ownerGroup || '') && (fromEpic.ownerGroup || !p.ownerGroup))))
+  const choices = issueProjects.value.filter((p) => !p.status && (!fromEpic || ((p.ownerGroup || '') === (fromEpic.ownerGroup || '') && (fromEpic.ownerGroup || !p.ownerGroup))))
   const [pid, setPid] = useState(() => projectId || (r.name === 'project' ? r.id : '') || localStorage.getItem('collie.issues.newproject') || choices[0]?.id || '')
   const project = projectById.value.get(pid) || choices[0]
   const [title, setTitle] = useState('')

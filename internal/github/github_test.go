@@ -25,13 +25,13 @@ type fakeGitHub struct {
 	t  *testing.T
 	mu sync.Mutex
 
-	codes      map[string]string     // code → the PKCE challenge it was issued for
-	codeUser   map[string]fakeUser   // code → who signed in
-	refresh    map[string]bool       // refresh tokens GitHub still accepts
-	owners     map[string]fakeUser   // access and refresh tokens → whose
-	signedIn   fakeUser              // who is signed in on github.com (authorize)
-	prompts    []string              // the prompt parameter of each authorize URL
-	refreshErr bool              // answer refreshes with 502
+	codes      map[string]string   // code → the PKCE challenge it was issued for
+	codeUser   map[string]fakeUser // code → who signed in
+	refresh    map[string]bool     // refresh tokens GitHub still accepts
+	owners     map[string]fakeUser // access and refresh tokens → whose
+	signedIn   fakeUser            // who is signed in on github.com (authorize)
+	prompts    []string            // the prompt parameter of each authorize URL
+	refreshErr bool                // answer refreshes with 502
 	issued     int
 	revoked    []string
 	conversion map[string]any
@@ -210,7 +210,7 @@ func newService(t *testing.T, srv *httptest.Server, now *time.Time) (*Service, *
 		DataDir: dir,
 		UserDir: func(uid string) string { return filepath.Join(dir, "users", uid) },
 		Changed: pub.changed,
-		Web: srv.URL, API: srv.URL, Client: srv.Client(),
+		Web:     srv.URL, API: srv.URL, Client: srv.Client(),
 		Now: func() time.Time { return *now },
 	})
 	pub.s = s
@@ -304,6 +304,25 @@ func TestManifest(t *testing.T) {
 	for _, bad := range [][2]string{{"https://collie.example.com", "a/b"}, {"https://collie.example.com/x", ""}, {"javascript:alert(1)", ""}, {"", ""}} {
 		if _, _, err := s.Manifest("root", "s-root", bad[0], bad[1]); err == nil {
 			t.Errorf("accepted %q", bad)
+		}
+	}
+	// At an address GitHub can't reach, the manifest has no webhook: GitHub
+	// refuses its URL there.
+	_, manifest, err = s.Manifest("root", "s-root", "http://localhost:7878", "")
+	if err != nil || strings.Contains(manifest, "hook_attributes") || !strings.Contains(manifest, `"redirect_url":"http://localhost:7878/github/app"`) {
+		t.Errorf("local manifest: %s %v", manifest, err)
+	}
+	if !strings.Contains(manifestFor(t, s, "https://collie.example.com"), `"hook_attributes":{"active":false,"url":"https://collie.example.com/github/webhook"}`) {
+		t.Error("public manifest lost its inactive hook")
+	}
+	for host, want := range map[string]bool{
+		"localhost": true, "app.localhost": true, "127.0.0.1": true, "::1": true, "192.168.1.5": true, "10.1.2.3": true,
+		"172.20.0.5": true, "100.101.102.103": true, "fe80::1": true, "fd7a:115c:a1e0::1": true, "nas": true, "box.local": true,
+		"box.lan": true, "box.home.arpa": true, "collie.example.com": false, "box.tail1234.ts.net": false, "203.0.113.7": false,
+		"2001:db8::1": false, "COLLIE.EXAMPLE.COM.": false,
+	} {
+		if onlyLocal(host) != want {
+			t.Errorf("onlyLocal(%s) = %v", host, !want)
 		}
 	}
 	for host, want := range map[string]string{"localhost": "Collie", "192.168.1.5": "Collie", "a-very-long-server-name-for-collie.example.com": "Collie (a-very-long-server-name-f)"} {
@@ -877,4 +896,13 @@ func TestMigrateOneConnection(t *testing.T) {
 	if !f.wasRevoked("ghu_old0123456789abcdefghijklmn") {
 		t.Error("the replaced token wasn't revoked")
 	}
+}
+
+func manifestFor(t *testing.T, s *Service, origin string) string {
+	t.Helper()
+	_, m, err := s.Manifest("root", "s-root", origin, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
 }

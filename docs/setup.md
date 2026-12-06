@@ -14,6 +14,8 @@ This page installs Collie on a Linux server, on Windows with WSL, or on a Mac, a
 | **Your reverse proxy** | Whatever your Caddy or nginx serves | A proxy on the same server that serves HTTPS | [Behind your reverse proxy](#behind-your-reverse-proxy) |
 | **Just trying it** | `http://<server>:7878`, on a network you trust | Nothing | [Just trying it](#just-trying-it) |
 
+![Diagram: the five ways people reach Collie on the server. Tailscale: devices on your tailnet (with Funnel, from anywhere) reach Collie through Tailscale on the server over HTTPS, with no ports open. Your own domain: anyone reaches Collie itself over HTTPS, on ports 80 and 443. Cloudflare Tunnel: people let through by Cloudflare Access reach Collie through cloudflared on the server, with no ports open. Reverse proxy: your proxy on the server serves HTTPS on its ports and passes requests to Collie. Just trying it: devices on a network you trust reach Collie over plain HTTP on port 7878. Passkeys work only at the address they were created on, so choose before you create the first one.](manual/images/setup-access.svg)
+
 - On AWS EC2, prepare the instance first: [On AWS EC2](#on-aws-ec2).
 - To install from the source, or your own build: [By hand](#by-hand).
 - On Windows: [On Windows (WSL)](#on-windows-wsl).

@@ -11,6 +11,8 @@ Claude Code and Codex are programs that need an account with their maker, Anthro
 > [!NOTE]
 > **How it works:** An agent always runs with the accounts of the person who started its session: their Claude account, their Codex login, their GitHub connection and their environment variables. So each person's usage counts against their own plan or bill, and an agent reaches on GitHub only what the person who started it can reach. That is also why only that person can instruct the session: for anyone else, the agent would be acting with someone else's accounts. In a shared session of a group project, everyone else can read along, but the agent keeps running on its starter's accounts.
 
+![Diagram: your accounts and what uses them. In Agent accounts you connect a Claude account (a plan, an API key, Bedrock…), which Claude Code uses in your sessions and Home; a Codex login, once for all projects, which Codex uses in your sessions and Home; a GitHub connection to the repositories you choose, which git and gh use to clone, push and open pull requests; and My environment, KEY=VALUE lines that go to all your agents and terminals. They are always your own accounts: usage counts against your plan or bill, not anyone else's.](images/accounts.svg)
+
 ## Open Agent accounts
 
 1. On a phone, tap **More**. On a computer, tap **Account** at the bottom of the sidebar.

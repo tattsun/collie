@@ -4,6 +4,8 @@
 
 This chapter takes you from an empty Collie to work that is merged into your code. You create a project, start a session, give the agent a first task, watch it work, answer its questions, review what it changed, try the result, get it into your code and tidy up. Each step is short and links to the chapter that covers it in full. You can follow it on a phone or on a computer.
 
+![Diagram: one task from start to finish. You start a session in a project and write the task. The agent works in your container, on its own collie/… branch. If it needs you, it asks, and the session waits under Needs you until you tap Allow or Deny; then it carries on. When it's done, you get a "Finished" notification and the label says Ready. You check the work in the Changes and Preview tabs, and if something isn't right, you ask for changes and the agent works again. Then you ask the agent to open a pull request or to merge, and you archive the session: it leaves the list, and its branch stays.](images/task-flow.svg)
+
 ## Before you start
 
 You need:

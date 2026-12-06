@@ -4,6 +4,8 @@
 
 Collie の Bedrock アカウントは、Bedrock の API キーやアクセスキーのほか、AWS CLI と同じようにブラウザから AWS にサインインして使えます。サインインする場合、サインイン情報は Collie がサーバに保管し、エージェントには 1 つのロールの短期間の認証情報だけを渡します。何をどこに保管するかは [セキュリティ](security.ja.md#aws-のサインイン) にあります。
 
+![図: セッションが Bedrock 用の AWS 認証情報を得るしくみ。1: ブラウザで「AWS でサインイン」を押し、AWS のページでサインインします（AWS SSO か aws login）。2: サーバの Collie がサインインを保管し、AWS で更新します。3: コンテナの Claude Code が、ツールソケットで Collie に頼みます。4: Collie は 1 つのロールの短期間の認証情報だけを返します。5: Claude Code はそれで Amazon Bedrock を呼びます。](manual/images/bedrock-signin.ja.svg)
+
 どれを使うか:
 
 - 会社で IAM Identity Center を使って AWS にサインインしている（`aws sso login`）: [AWS SSO](#iam-identity-centeraws-ssoで使う)。サインインが続く期間は管理者が決め、最長 90 日です。

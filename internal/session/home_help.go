@@ -46,6 +46,7 @@ description: The user manual and docs of the Collie this server runs. Use it whe
 	b.WriteString(`
 ## How to help
 
+0. A question asked from a page of Help ends with a note that links it (` + "`#/help/manual/sessions?s=permission-modes`" + `: ` + "`docs/manual/sessions.md`" + `, its "Permission modes" section). That page is what they were reading: read it first (that section, if there is one), and answer about it. Its diagrams are SVG images next to it in Help that you don't have; the image's alt text in the page says what each shows.
 1. Find the page: search ` + "`docs/`" + ` for the words the user used, the label of a button, or the message they saw (in their language and in English).
 2. Answer from what the docs say: the steps, with the screens and buttons named as the docs name them, and in a sentence why, when that helps. Don't fill gaps with guesses about Collie: say what the docs don't cover, and who can tell (an admin of this server).
 3. When something of theirs is stuck, look at it too: ` + "`list_sessions` and `read_session`" + ` show a session's state and the notices Collie wrote in it (a memory limit, a blocked host, a missing account …), so you can match them to the docs.

@@ -4,6 +4,8 @@
 
 サーバのポートを 1 つも開けずに、Cloudflare Tunnel（cloudflared）で Collie を公開し、その手前に Cloudflare Access を置く手順です。Access（メールで届くワンタイム PIN）を通った人だけが Collie に届き、その内側でもパスキーでのログインが必要です。Tailscale を使えない組織のサーバなどに向いています。この構成で Collie が何を守るかは[セキュリティ](security.ja.md#cloudflare-access-の後ろで)にあります。
 
+![図: Cloudflare Tunnel と Access の後ろの Collie。スマホや PC で collie.example.com を開くと、1: Cloudflare Access がメールアドレスとワンタイム PIN を求めます。リクエストはそのあとトンネルを通って、サーバの cloudflared に届きます。cloudflared は専用のユーザーで動き、サーバから Cloudflare に接続するので、ポートは開けません。cloudflared は Collie の 7878 番ポートに、プレビューは 7879 番ポートに渡します。2: Collie は Access のトークンをリクエストごとに確かめます。3: パスキーでログインします。](manual/images/cloudflare-tunnel.ja.svg)
+
 例では、Collie を `collie.example.com` で開き、エージェントの開発サーバのプレビューは 2 つ目のドメインの名前（`*.example-preview.com`）で開きます。
 
 Cloudflare のダッシュボードのメニューは、ときどき変わります。ここに書いた名前は 2026 年末時点の英語表示のもので、† を付けたものは今のダッシュボードで確かめられていません。日本語表示では名前が違います。見当たらないときは、近い名前を探してください。

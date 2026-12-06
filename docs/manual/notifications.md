@@ -25,6 +25,8 @@ Issues don't send notifications of their own. The sessions working on them notif
 
 A notification shows the session's title, its project and its state. It never shows what was said, the command an agent wants to run, or what a comment says.
 
+![Diagram: what notifies you, and where it goes. A session you started notifies you when it needs your approval or has a question, when it finished its turn, and when it stopped with an error, including your plan's usage limit. Comments, schedules, AWS sign-ins, your account's security and Collie updates notify you too. Collie sends only the session's title, project and state, never what was said or the command. It goes through the browser's push service, and only to the devices where you tapped Turn on on this device: here a phone and a laptop get it, and a desktop where notifications were never turned on gets nothing. For a turn that Home started and watches, Home tells you how it ended in its reply; approvals and questions still notify you.](images/notify-flow.svg)
+
 Tapping a notification opens Collie on that session (or on the page it is about).
 
 ## Turn notifications on (computer and Android)

@@ -52,6 +52,8 @@ If Collie says the folder already exists, a project of that name was removed ear
 
 A project runs its agents in one of two places. The project's page says which: **isolated** or **host**.
 
+![Diagram: where the agents run. On the server Collie runs on, there is a container for each project and person. In your personal project "blog", your agents and terminals run in your container: it sees this project's folder and your worktrees, but not other projects, the server itself or your LAN. In the group project "shop", you and another member, Ken, each have a container of your own, and your agents use your own accounts. The exception is a host-run project, for admins only: there is no container, and the agents reach all that Collie's own user can.](images/where-agents-run.svg)
+
 **Isolated container** (the default, and the only choice for members):
 
 - Each person gets a container of their own for each project. Your agents and terminals in the project run in it, with your accounts.

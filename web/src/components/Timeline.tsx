@@ -15,7 +15,7 @@ import { FileChips } from './attach'
 import { rich } from './ui'
 import { deniedProfile } from '../awsConfig'
 import { CommentOn, ItemThreads, commentsOn, itemLabel, jumpTo, writeComment } from './Comments'
-import { IComment } from './icons'
+import { IComment, IHelp } from './icons'
 import { ReactButton, ReactionRow } from './Reactions'
 
 // ---------------------------------------------------------------- shared bits
@@ -117,8 +117,19 @@ function editLines(name: string, input: any): DiffLine[] | null {
 
 // ---------------------------------------------------------------- items
 
+/** A question asked from a page of Help ends with a note that links the
+ *  page (NewSession's withHelpPage): "(… “title” … #/help/page?s=anchor)". */
+const HELP_NOTE = /\n\n[(（]([^\n]+?) (#\/help\/[^\s)）]*)[)）]\s*$/
+
+/** A message's text, and its note about a page of Help shown as a link. */
+export function helpNote(text: string): { text: string; note?: string; href?: string } {
+  const m = HELP_NOTE.exec(text)
+  return m ? { text: text.slice(0, m.index), note: m[1], href: m[2] } : { text }
+}
+
 function UserMsg({ item, sid }: { item: Item; sid: string }) {
   const other = item.by && item.by !== me.value?.id
+  const said = helpNote(item.text || '')
   return (
     <div class="msg-user">
       {item.via === 'home' ? (
@@ -155,7 +166,13 @@ function UserMsg({ item, sid }: { item: Item; sid: string }) {
               <span>{q.text}</span>
             </button>
           ))}
-          {item.text}
+          {said.text}
+          {said.note && (
+            <a class="msg-help" href={said.href}>
+              <IHelp size={13} />
+              <span>{said.note}</span>
+            </a>
+          )}
         </div>
       )}
     </div>

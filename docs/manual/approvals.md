@@ -8,6 +8,8 @@ An agent works on its own, but before some steps it stops and asks you: may it r
 
 Most of what an agent does is harmless: it reads files, searches, runs the tests. Some steps are not: deleting files, pushing to GitHub, sending data to another site. The session's **permission mode** decides which steps wait for you. When one does, the agent pauses in the middle of its work, the request shows in the session, the session moves to **Needs you** in the session list, and you get a notification if you turned them on.
 
+![Diagram: how a session waits for your approval. The agent works on its own until it reaches a step its permission mode says to ask about. Then it stops and waits for you, even for hours. Collie shows a Permission needed card in the session, moves the session to Needs you at the top of the session list, and notifies your phone if you turned notifications on. You answer from any device: Allow, and it does the step; Deny, and it skips it and looks for another way; or decline with instructions, and it changes course. Then the agent carries on.](images/approval-flow.svg)
+
 > [!NOTE]
 > **How it works:** Collie doesn't stop a waiting agent for being idle, and its container counts as in use. The agent holds its place until you answer, so you can reply hours later from your phone and it carries on from there.
 
@@ -94,6 +96,8 @@ A notification never shows the command or the question itself, only that somethi
 ## Choose a permission mode
 
 You choose the mode when you start a session (**New session** → **Advanced settings** → **Permissions**), and you can change it at any time from the chip in the message box (a shield and the mode's name). Collie remembers the mode you chose last, for each agent, on that device.
+
+![Diagram: the permission modes, from the one that asks you the most to the one that never asks. Claude Code: Plan changes nothing until you approve its plan; Ask first asks before every edit and every command; Accept edits edits without asking and asks before commands; Auto, the default, goes ahead with what is safe and holds back or asks about the rest; Bypass never asks. Codex: Read only asks before any change or use of the network; Untrusted asks before commands not known to be safe; Auto, the default, works freely in its folder and asks before going beyond it; Full access never asks. In an isolated container, the default, even Bypass and Full access can't leave the project's container, but they can still change the project's files, GitHub with your token, and things on the internet.](images/permission-modes.svg)
 
 Claude Code:
 

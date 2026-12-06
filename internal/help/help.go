@@ -84,6 +84,8 @@ var kinds = map[string]string{
 	".jpg":  "image/jpeg",
 	".jpeg": "image/jpeg",
 	".gif":  "image/gif",
+	// The docs' diagrams (tools/diagrams): Help puts them into the page.
+	".svg": "image/svg+xml",
 }
 
 func (l *Library) load() {
@@ -220,7 +222,12 @@ func (l *Library) Handler() http.Handler {
 		}
 		w.Header().Set("Content-Type", ct)
 		// The pages are read by Collie's script, never shown as documents.
-		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+		// A diagram opened on its own may style itself, nothing more.
+		csp := "sandbox; default-src 'none'"
+		if ct == kinds[".svg"] {
+			csp += "; style-src 'unsafe-inline'"
+		}
+		w.Header().Set("Content-Security-Policy", csp)
 		_, _ = w.Write(b)
 	})
 	return mux

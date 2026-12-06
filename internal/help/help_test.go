@@ -17,6 +17,7 @@ func testBase() fstest.MapFS {
 		"manual/README.ja.md":          {Data: []byte("# Collie ユーザーマニュアル\n")},
 		"manual/images/changes.webp":   {Data: []byte("RIFF")},
 		"manual/images/changes.ja.svg": {Data: []byte("<svg/>")},
+		"manual/page.html":             {Data: []byte("<script></script>")},
 		"manual/untitled.md":           {Data: []byte("no heading")},
 	}
 }
@@ -39,8 +40,8 @@ func TestIndex(t *testing.T) {
 	if b, err := l.ReadFile("extra/images/a.ja.png"); err != nil || string(b) != "png" {
 		t.Errorf("ReadFile(extra image) = %q, %v", b, err)
 	}
-	if _, err := l.ReadFile("manual/images/changes.ja.svg"); err == nil {
-		t.Error("an SVG was served")
+	if _, err := l.ReadFile("manual/page.html"); err == nil {
+		t.Error("an HTML page was served")
 	}
 	var names []string
 	_ = l.Markdown(func(n string, _ []byte) error { names = append(names, n); return nil })
@@ -87,7 +88,13 @@ func TestHandler(t *testing.T) {
 	if w := get("/api/help/manual/images/changes.webp", ""); w.Code != 200 || w.Header().Get("Content-Type") != "image/webp" {
 		t.Errorf("image: %d %q", w.Code, w.Header().Get("Content-Type"))
 	}
-	for _, p := range []string{"/api/help/nope.md", "/api/help/manual/images/changes.ja.svg", "/api/help/../setup.md", "/api/help/manual"} {
+	// A diagram: drawing and its style, nothing that runs, even opened on its own.
+	w = get("/api/help/manual/images/changes.ja.svg", "")
+	if csp := w.Header().Get("Content-Security-Policy"); w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" ||
+		!strings.HasPrefix(csp, "sandbox; default-src 'none'") || strings.Contains(csp, "script") {
+		t.Errorf("diagram: %d %q %q", w.Code, w.Header().Get("Content-Type"), csp)
+	}
+	for _, p := range []string{"/api/help/nope.md", "/api/help/manual/page.html", "/api/help/../setup.md", "/api/help/manual"} {
 		if w := get(p, ""); w.Code == 200 {
 			t.Errorf("%s: %d", p, w.Code)
 		}

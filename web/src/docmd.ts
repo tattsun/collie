@@ -43,13 +43,24 @@ export interface DocOptions {
   callouts: Record<Callout, string>
   /** The label of the code blocks' copy button (none without). */
   copy?: string
+  /** The title of the page's contents, put before its first section
+   *  when it has a few (none without). */
+  toc?: string
 }
+
+/** A page with at least this many sections gets its contents. */
+const TOC_MIN = 3
+
+/** A diagram (tools/diagrams): an SVG image. Help puts it into the page,
+ *  so that it takes the theme's colors. */
+export const isDiagram = (src: string) => /\.svg$/i.test(src.split(/[?#]/)[0])
 
 const calloutMark = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/i
 
 /** The page src as HTML. */
 export function renderDoc(src: string, o: DocOptions): string {
   const seen = new Map<string, number>()
+  const sections: { depth: number; id: string; html: string }[] = []
   const md = new Marked({ gfm: true, breaks: false })
   md.use({
     walkTokens(t: Token) {
@@ -74,7 +85,9 @@ export function renderDoc(src: string, o: DocOptions): string {
         const n = seen.get(id) || 0
         seen.set(id, n + 1)
         if (n) id += `-${n}`
-        return `<h${t.depth} id="${esc(id)}">${this.parser.parseInline(t.tokens)}</h${t.depth}>\n`
+        const html = this.parser.parseInline(t.tokens)
+        if (t.depth === 2 || t.depth === 3) sections.push({ depth: t.depth, id, html })
+        return `<h${t.depth} id="${esc(id)}">${html}</h${t.depth}>\n`
       },
       blockquote(t: Tokens.Blockquote & { callout?: Callout }) {
         const body = this.parser.parse(t.tokens)
@@ -98,7 +111,8 @@ export function renderDoc(src: string, o: DocOptions): string {
       image(t: Tokens.Image) {
         const src = o.image(t.href)
         if (!src) return esc(t.text)
-        return `<img src="${esc(src)}" alt="${esc(t.text)}" loading="lazy">`
+        const diagram = isDiagram(src) ? ' class="diagram"' : ''
+        return `<img${diagram} src="${esc(src)}" alt="${esc(t.text)}" loading="lazy">`
       },
       code(t: Tokens.Code) {
         const lang = (t.lang || '').split(/\s/)[0]
@@ -108,7 +122,32 @@ export function renderDoc(src: string, o: DocOptions): string {
       },
     },
   })
-  return md.parse(src, { async: false }) as string
+  const html = md.parse(src, { async: false }) as string
+  return o.toc ? withContents(html, sections, o) : html
+}
+
+/** html with its contents before its first section: the sections (## …),
+ *  each with its subsections (### …) on a line under it. */
+function withContents(html: string, sections: { depth: number; id: string; html: string }[], o: DocOptions): string {
+  const top = sections.filter((s) => s.depth === 2)
+  const at = html.indexOf('<h2 ')
+  if (top.length < TOC_MIN || at < 0) return html
+  // A heading's text, without the links and images in it.
+  const text = (h: string) => h.replace(/<(?!\/?code>)[^>]*>/g, '')
+  const link = (s: { id: string; html: string }) => {
+    const to = o.link('#' + s.id)
+    return to ? `<a href="${esc(to.href)}">${text(s.html)}</a>` : text(s.html)
+  }
+  let items = ''
+  for (let i = 0; i < sections.length; i++) {
+    const s = sections[i]
+    if (s.depth !== 2) continue
+    const subs: string[] = []
+    for (let j = i + 1; j < sections.length && sections[j].depth === 3; j++) subs.push(link(sections[j]))
+    items += `<li>${link(s)}${subs.length ? `<span class="doc-toc-sub">${subs.join('')}</span>` : ''}</li>`
+  }
+  const nav = `<nav class="doc-toc" aria-label="${esc(o.toc!)}"><p class="doc-toc-title">${esc(o.toc!)}</p><ol>${items}</ol></nav>\n`
+  return html.slice(0, at) + nav + html.slice(at)
 }
 
 /** The folder of a path ("" at the top). */

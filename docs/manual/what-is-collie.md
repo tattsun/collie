@@ -8,27 +8,7 @@ Collie lets you hand coding work to AI agents, Claude Code and Codex, that run o
 
 Collie is a program that runs on a server: usually a Linux machine that you, or an admin on your team, set Collie up on. You open Collie in a web browser, on your phone or your computer. The agents don't run on your phone or in your browser. They run on the server, and your browser is a window onto them.
 
-```
- Your phone or computer (a web browser)
-       │  ▲
-       │  │   you send: instructions, answers to approvals
-       ▼  │   you get: progress, results, notifications
- The server, running Collie
-  │
-  ├─ Home ── your assistant across all your projects
-  │
-  ├─ Project "shop" ── a folder on the server
-  │    └─ Your container ── a closed box for your agents
-  │         ├─ Session 1 ── works on branch collie/…
-  │         └─ Session 2 ── works on branch collie/…
-  │
-  └─ Project "blog"
-       └─ Your container
-            └─ Session 3
-
- Each agent works with your own account:
- Claude (Anthropic) or Codex (OpenAI)
-```
+![Diagram: Collie at a glance. Your phone or computer opens Collie in a web browser: you send instructions and answers, and get progress and alerts back. On the server Collie runs on are Home, an agent that sees all your projects, and your projects. Each project is a folder; in it, your container (a closed box) holds your sessions, each on its own collie/… branch. The agents run on your own Claude (Anthropic) or Codex (OpenAI) accounts.](images/overview.svg)
 
 In short:
 
@@ -94,6 +74,8 @@ Two agents editing the same files at the same time would trip over each other's 
 - A session's work reaches the project's folder, or GitHub, only when you merge its branch or open a pull request. Until then, nothing in the project changes.
 - When a session starts, Collie fetches the latest commits from the remote (GitHub, say), so the new branch starts from up-to-date code. Your own branches in the project are never moved.
 
+![Diagram: a worktree for each session. In a git project, sessions 1, 2 and 3 each work in a folder of their own (a worktree) and on a branch of their own (collie/…). Session 1's work reaches the project's folder, on the main branch, when you merge it; session 3's reaches GitHub as a pull request; session 2 is still working. Neither the project's folder nor GitHub changes until you merge or open a pull request.](images/worktrees.svg)
+
 You can turn **Worktree** off under **Advanced settings** when you start a session, to have it work directly in the project's folder. Reviewing a session's work and getting it into your code is in [Reviewing and landing the work](changes.md).
 
 ## Approvals: you decide on risky steps
@@ -128,6 +110,8 @@ Here is how the pieces fit together on a typical task:
 4. It wants to run a command that its permission mode asks about. Your phone shows "Needs your approval". You open it, read the command and tap **Allow**.
 5. When it's done, your phone shows "Finished". You open the session's **Changes** tab to read the diff, and its **Preview** tab to open the app it started and try the coupon yourself.
 6. You ask it to open a pull request (or you merge the branch), then archive the session.
+
+![Diagram: one task from start to finish. You start a session in a project and write the task. The agent works in your container, on its own collie/… branch. If it needs you, it asks, and the session waits under Needs you until you tap Allow or Deny; then it carries on. When it's done, you get a "Finished" notification and the label says Ready. You check the work in the Changes and Preview tabs, and if something isn't right, you ask for changes and the agent works again. Then you ask the agent to open a pull request or to merge, and you archive the session: it leaves the list, and its branch stays.](images/task-flow.svg)
 
 [Your first task, step by step](first-task.md) walks you through this with the exact buttons.
 

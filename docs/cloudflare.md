@@ -4,6 +4,8 @@
 
 This publishes Collie through a Cloudflare Tunnel (cloudflared), with Cloudflare Access in front, without opening any of the server's ports. Only people who get through Access (with a one-time PIN sent by email) reach Collie, and inside it they still sign in with a passkey. It suits an organization's server where Tailscale isn't an option. What Collie guarantees here is in [Security](security.md#behind-cloudflare-access).
 
+![Diagram: Collie behind Cloudflare Tunnel and Access. Your phone or computer opens collie.example.com. 1: Cloudflare Access asks for your email address, then a one-time PIN. The request then goes down the tunnel to cloudflared on the server, which runs as a user of its own and connects out to Cloudflare, so no ports are open. cloudflared passes it to Collie on port 7878, and previews on port 7879. 2: Collie checks the Access token on every request. 3: your passkey signs you in.](manual/images/cloudflare-tunnel.svg)
+
 The example opens Collie at `collie.example.com` and previews of the agents' dev servers at names under a second domain, `*.example-preview.com`.
 
 Cloudflare's dashboard changes its menus now and then. The names below are from late 2026; those marked † couldn't be checked against the current dashboard. If one isn't there, look for a similar name.

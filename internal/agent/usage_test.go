@@ -126,3 +126,25 @@ func TestMergeUsage(t *testing.T) {
 		t.Errorf("status update = %+v", got)
 	}
 }
+
+// Two servers' states of one account: of each window the one reported
+// last wins, and the overall state is the one updated last.
+func TestCombineUsage(t *testing.T) {
+	here := model.Usage{Plan: "max", Status: "allowed", UpdatedAt: 9, Windows: []model.UsageWindow{
+		{ID: "seven_day", Pct: 50, At: 9}, {ID: "five_hour", Pct: 10, At: 3},
+	}}
+	there := model.Usage{Status: "allowed_warning", UpdatedAt: 10, Windows: []model.UsageWindow{
+		{ID: "seven_day", Pct: 40, At: 2}, {ID: "five_hour", Pct: 80, At: 10}, {ID: "seven_day_opus", Pct: 5}, // (At: its UpdatedAt)
+	}}
+	for _, got := range []model.Usage{model.CombineUsage(here, there), model.CombineUsage(there, here)} {
+		if got.Status != "allowed_warning" || got.Plan != "max" || got.UpdatedAt != 10 || len(got.Windows) != 3 {
+			t.Fatalf("got %+v", got)
+		}
+		want := map[string]float64{"five_hour": 80, "seven_day": 50, "seven_day_opus": 5}
+		for _, w := range got.Windows {
+			if want[w.ID] != w.Pct || w.At == 0 {
+				t.Errorf("window %+v, want pct %v", w, want[w.ID])
+			}
+		}
+	}
+}

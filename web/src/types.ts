@@ -571,6 +571,8 @@ export interface UsageWindow {
   /** window length in minutes, when known */
   mins?: number
   status?: string
+  /** when it was reported (unix ms) */
+  at?: number
 }
 
 /** An agent account's plan usage, as last reported by one of my sessions. */

@@ -21,7 +21,7 @@ And also:
 - Collie restarting soon for an update.
 - If you are an admin, problems on the server, such as a disk filling up or a failed update.
 
-Issues don't send notifications of their own. The sessions working on them notify you as above, and the sidebar's **Issues** row counts the proposals to accept and your issues in review ([Issues and epics](issues.md)).
+Issues don't send notifications of their own. The sessions working on them notify you as above, and the **Issues** row of the sidebar (the **Issues** tab on a phone) counts the proposals to accept and your issues in review ([Issues and epics](issues.md)).
 
 A notification shows the session's title, its project and its state. It never shows what was said, the command an agent wants to run, or what a comment says.
 
@@ -31,14 +31,14 @@ Tapping a notification opens Collie on that session (or on the page it is about)
 
 Do this on each device you want notifications on.
 
-1. At the bottom of the sidebar, tap **Account**, then your name at the top of the menu. Your account page opens.
+1. Open your account page: on a phone, tap **More**, then your name; on a computer, tap **Account** at the bottom of the sidebar, then your name at the top of the menu.
 2. Find **Notifications** and tap **Turn on on this device**.
 3. The browser asks whether Collie may show notifications. Allow it.
 4. Tap **Send a test notification**. It should arrive within a few seconds.
 
 ![Account page with the Notifications section](images/notifications.webp)
 
-The section then says **on for this device**. The bell button at the bottom of the sidebar (**Notifications on** / **Notifications off**) turns them on or off for this device too.
+The section then says **on for this device**. The **Notifications** switch under **More** on a phone, and the bell button at the bottom of the sidebar on a computer (**Notifications on** / **Notifications off**), turn them on or off for this device too.
 
 ## Turn notifications on (iPhone and iPad)
 
@@ -78,7 +78,7 @@ If your Home agent started a session or sent it a message, and it watches that s
 
 ## Turn notifications off
 
-- On one device: **Account** → your name → **Notifications** → **Turn off on this device**, or the bell button at the bottom of the sidebar.
+- On one device: **Account** → your name → **Notifications** → **Turn off on this device**, or the **Notifications** switch under **More** (on a computer, the bell button at the bottom of the sidebar).
 - Comments only, on every device: the **Comments** switch.
 - Signing a device out also stops its notifications.
 

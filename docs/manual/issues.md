@@ -21,7 +21,7 @@ The statuses have the names Linear gives them:
 
 ## Make an issue
 
-1. In the sidebar, tap **Issues**, then **Issue** at the top. Or open a project's **Issues** tab and tap **Issue** at the top. On the board, the **+** at the top of a column makes an issue with that column's status.
+1. Tap **Issues** (the tab on a phone, in the sidebar on a computer), then **Issue** at the top. Or open a project's **Issues** tab and tap **Issue** at the top. On the board, the **+** at the top of a column makes an issue with that column's status.
 2. Choose the **Project**, and write a **Title** and a **Description**. Write the description for the agent too: what to change and why. Agents started from the issue read it. Paste or drop screenshots and files into it, or use **Attach images or files** (see [Images and files](#images-and-files)).
 3. Set the **Status**, **Priority** and **Assignee** if you like. **Add a checklist** adds lines that say what done means.
 4. Tap **Create issue**. The issue's page opens.
@@ -51,7 +51,7 @@ A project's **Issues** tab shows its issues; **Issues** → **All issues** shows
 - The filters above choose by assignee and epic, and search titles, keys and labels. **Show canceled** adds the Canceled column.
 - A card shows what the issue waits for, its epic, its labels, how much of its checklist is done, and, while one of its sessions is at work or waits for someone, that session.
 
-**Issues** → **My issues** gathers what is assigned to you, by status, the issues agents proposed (Triage), and what you finished this week. The sidebar's **Issues** row counts the proposals to accept and your issues in review, and says how many of your issues are open (Todo, In Progress and In Review).
+**Issues** → **My issues** gathers what is assigned to you, by status, the issues agents proposed (Triage), and what you finished this week. The sidebar's **Issues** row counts the proposals to accept and your issues in review, and says how many of your issues are open (Todo, In Progress and In Review). On a phone, the **Issues** tab shows the first count.
 
 ## Start a session from an issue
 

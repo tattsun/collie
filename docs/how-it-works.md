@@ -36,7 +36,7 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 
 ## Schedules
 
-**Schedules** (in the sidebar) start a session with the same instructions at set times: every day, on weekdays, on chosen days of the week, monthly, hourly, or any cron expression, in the time zone you pick. "Run now" starts one right away.
+**Schedules** (in the sidebar, or a tab on a phone) start a session with the same instructions at set times: every day, on weekdays, on chosen days of the week, monthly, hourly, or any cron expression, in the time zone you pick. "Run now" starts one right away.
 
 - Each run is a new session, marked with a clock in the session list. It runs with your agent accounts and your instructions for all sessions, and only you see or change the schedule.
 - The sessions of the latest 10 runs are kept (admins can change the number). Older ones are deleted with their worktrees, unless you continued them by sending a message, their agent is at work, or their worktree has uncommitted changes.
@@ -51,7 +51,7 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 
 ## Issues and epics
 
-**Issues** (in the sidebar, and each project's **Issues** tab) track the work of each project on a board: Triage, Backlog, Todo, In Progress, In Review, Done and Canceled. An **epic** groups issues, often in several projects, such as a server and its client.
+**Issues** (in the sidebar or a phone's tab bar, and each project's **Issues** tab) track the work of each project on a board: Triage, Backlog, Todo, In Progress, In Review, Done and Canceled. An **epic** groups issues, often in several projects, such as a server and its client.
 
 - An issue belongs to one project, and everyone who can see the project sees its issues and can change them and comment on them. Deleting one is for whoever created it and those who manage the project. Assignees are people, never agents: an agent works for whoever started its session.
 - An issue's key is a few letters from its project's name and a number (API-41). Numbers are never used again, even after a delete.
@@ -66,7 +66,7 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 
 ## Room
 
-The **Room** draws the agents of the sessions you can see as a crew of little characters in a pixel-art office, live: at their desks while they work, waving at the front when they need you, cheering when they are done. Next door is a lounge where they rest. The collie dog is your Home. It is in the sidebar; turn it off in Account → **Appearance** if you don't want it.
+The **Room** draws the agents of the sessions you can see as a crew of little characters in a pixel-art office, live: at their desks while they work, waving at the front when they need you, cheering when they are done. Next door is a lounge where they rest. The collie dog is your Home. It is in the sidebar, or under **More** on a phone; turn it off in Account → **Appearance** if you don't want it.
 
 - An admin can turn it off for everyone in Admin → Users → **Room**. Then it shows only to those who turned it on for themselves in Account → **Appearance**. Whoever turned it off for themselves doesn't get it back when the admin turns it on again.
 - **Mine** has your own sessions. Each of your groups gets a tab too, with the sessions you can see in its projects. The Room shows no session you couldn't open anyway, and no Home conversations: the dog only shows whether your own Home is busy or waiting for you.
@@ -227,7 +227,7 @@ Project → Settings shows which plugins your agents get there and which level d
 
 ## Home
 
-**Home**, at the top of the sidebar, is a conversation that belongs to no project. You can ask it anything, including work that spans projects:
+**Home**, at the top of the sidebar (a tab on a phone), is a conversation that belongs to no project. You can ask it anything, including work that spans projects:
 
 - "What did I do this week?" or "How does auth work in sample2?" It reads your projects, session history and code to answer.
 - "Start a session in sample2 to fix the tests." It can start sessions and send instructions to your existing ones.

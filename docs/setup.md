@@ -343,7 +343,7 @@ sudo machinectl shell collie@
 
 ## Update
 
-Collie checks GitHub for new releases. When one is out, admins see `vX → vY` at the bottom of the sidebar, and Admin → **Updates** installs it. You choose when Collie restarts into it, once it is downloaded and ready:
+Collie checks GitHub for new releases. When one is out, admins see `vX → vY` at the bottom of the sidebar (on a phone, at the bottom of **More**), and Admin → **Updates** installs it. You choose when Collie restarts into it, once it is downloaded and ready:
 
 - **In 5 minutes, telling everyone**: everyone sees a banner with the time and gets a notification.
 - **When nothing is in use**: once no agent has been working or waiting for an answer, and no terminal, preview, clean check or background task (a dev server, a build) has been in use, for 10 minutes. A question left unanswered for a day no longer holds it back.

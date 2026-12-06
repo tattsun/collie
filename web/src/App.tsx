@@ -1,5 +1,5 @@
 import { t } from './i18n'
-import { authed, conn, route } from './store'
+import { authed, conn, narrow, parentOf, route } from './store'
 import { Sidebar } from './components/Sidebar'
 import { NewSession } from './components/NewSession'
 import { SessionView } from './components/SessionView'
@@ -18,6 +18,8 @@ import { IssuesPage } from './components/Issues'
 import { IssuePage } from './components/IssueView'
 import { EpicPage } from './components/Epics'
 import { HelpPage } from './components/Help'
+import { MorePage } from './components/More'
+import { TabBar, typing } from './components/TabBar'
 import { GitHubReturnPage, gitHubReturn } from './components/GitHub'
 import { OpsBanner } from './components/Ops'
 import { AlertBanners } from './components/Alerts'
@@ -52,6 +54,8 @@ function Main() {
       return <EpicPage key={r.id} id={r.id!} />
     case 'help':
       return <HelpPage page={r.tab || ''} section={r.query.get('s')} />
+    case 'more':
+      return <MorePage />
     case 'room':
       return (
         <Suspense
@@ -91,8 +95,9 @@ export function App() {
   if (inviteCode.value) return <InvitePage />
   if (authed.value === false) return <LoginPage />
   const r = route.value
+  // at-root: a tab's first screen on a phone, which has no Back.
   return (
-    <div class={cls('app', 'r-' + r.name)}>
+    <div class={cls('app', 'r-' + r.name, typing.value && 'typing', narrow.value && parentOf(r) === '' && 'at-root')}>
       <Sidebar />
       <main class="main">
         <PasskeyBanner />
@@ -100,6 +105,7 @@ export function App() {
         <AlertBanners />
         <Main />
       </main>
+      <TabBar />
       {conn.value === 'offline' && <div class="offline">{t('Reconnecting…')}</div>}
       <Toasts />
       <Viewer />

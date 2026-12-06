@@ -127,14 +127,15 @@ export const attention = computed(() =>
 // ---------------------------------------------------------------- routing
 
 export interface Route {
-  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'module'
+  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'module'
   /** A module's screen: its path (modules.ts), with the rest of the address in tab. */
   id?: string
   tab?: string
   query: URLSearchParams
 }
 
-function parseHash(hash = location.hash): Route {
+/** The screen an address opens. */
+export function parseHash(hash = location.hash): Route {
   const h = hash.replace(/^#/, '') || '/'
   const [path, qs] = h.split('?')
   const parts = path.split('/').filter(Boolean)
@@ -152,6 +153,7 @@ function parseHash(hash = location.hash): Route {
   if (parts[0] === 'new') return { name: 'new', query }
   if (parts[0] === 'room') return { name: 'room', id: parts[1], query }
   if (parts[0] === 'help') return { name: 'help', tab: parts.slice(1).join('/'), query }
+  if (parts[0] === 'more') return { name: 'more', query }
   if (parts[0] && screens.value.some((s) => s.path === parts[0])) return { name: 'module', id: parts[0], tab: parts.slice(1).join('/'), query }
   return { name: 'home', query }
 }
@@ -164,12 +166,25 @@ export function reroute() {
 
 export const route = signal<Route>(parseHash())
 
+/** The phone layout: one screen at a time, with the tab bar at the bottom. */
+const narrowQuery = matchMedia('(max-width: 860px)')
+export const narrow = signal(narrowQuery.matches)
+narrowQuery.addEventListener('change', () => (narrow.value = narrowQuery.matches))
+
 /** The screen a screen's Back leads to when there is no earlier screen to
- *  go back to ('' for the list, which has none). */
+ *  go back to ('' for a screen that has none: the list, and on a phone the
+ *  first screen of each tab). */
 export function parentOf(r: Route): string {
+  const tabs = narrow.value
+  // On a phone, the screens without a tab of their own sit under More.
+  const more = tabs ? '#/more' : '#/'
   switch (r.name) {
     case 'home':
       return ''
+    case 'more':
+      return tabs ? '' : '#/'
+    case 'project':
+      return tabs && r.id === homeProject.value?.id ? '' : '#/'
     case 'session': {
       // A Home conversation sits in Home.
       const h = homeProject.value
@@ -180,19 +195,26 @@ export function parentOf(r: Route): string {
       return p && projectById.value.has(p) ? `#/p/${p}` : '#/'
     }
     case 'schedules':
-      return r.id ? '#/schedules' : '#/'
+      return r.id ? '#/schedules' : tabs ? '' : '#/'
     case 'issues':
-      return r.tab && r.tab !== 'mine' ? '#/issues' : '#/'
+      // On a phone, My issues, Board and Epics are all the Issue tab's first screen.
+      return tabs ? '' : r.tab && r.tab !== 'mine' ? '#/issues' : '#/'
     case 'issue': {
+      // On a phone an issue is under the Issue tab, wherever it was opened from.
       const x = issueById.value.get(r.id || '')
-      return x ? `#/p/${x.projectId}/issues` : '#/issues'
+      return x && !tabs ? `#/p/${x.projectId}/issues` : '#/issues'
     }
     case 'epic':
       return '#/issues/epics'
     case 'groups':
-      return r.id ? '#/groups' : '#/'
+      return r.id ? '#/groups' : more
     case 'help':
-      return r.tab ? '#/help' : '#/'
+      return r.tab ? '#/help' : more
+    case 'account':
+    case 'admin':
+    case 'room':
+    case 'module':
+      return more
     default:
       return '#/'
   }
@@ -215,6 +237,8 @@ const navState = (collie: number): NavState => ({ collie })
 let depth = Math.max(0, depthOf(history.state))
 /** Set by backTo: the screen to put in place of the one Back returns to. */
 let thenReplace: string | null = null
+/** Set by switchTo while history goes back to the first entry: the screens to lay there. */
+let relay: string[] | null = null
 /** Closes the open overlay (the media viewer), which has a history entry of its own. */
 let overlayClose: (() => void) | null = null
 
@@ -226,6 +250,15 @@ function closeOverlay() {
 
 // Back and forward, also between entries with the same address (an overlay).
 addEventListener('popstate', () => {
+  if (relay) {
+    // switchTo went back to the first entry: lay its screens from there.
+    const chain = relay
+    relay = null
+    lay(chain)
+    if (overlayClose) closeOverlay()
+    route.value = parseHash()
+    return
+  }
   const st = history.state as NavState | null
   if (depthOf(st) < 0) return // a new entry from a link: hashchange numbers it
   depth = depthOf(st)
@@ -289,16 +322,44 @@ export function closeOverlayBack() {
   else closeOverlay()
 }
 
+/** A screen with the screens above it: the list (or on a phone its tab's
+ *  first screen) first, the screen itself last. */
+function chainOf(hash: string): string[] {
+  const chain = [hash]
+  for (let p = parentOf(parseHash(hash)); p && chain.length < 4; p = parentOf(parseHash(p))) chain.unshift(p)
+  return chain
+}
+
+/** Puts chain in the history from this entry on, as if the visit had begun there. */
+function lay(chain: string[]) {
+  history.replaceState(navState(0), '', chain[0])
+  for (let i = 1; i < chain.length; i++) history.pushState(navState(i), '', chain[i])
+  depth = chain.length - 1
+}
+
 /** At start-up (data loaded): a visit that begins on a deeper screen, opened
  *  from a notification or a link, gets the screens above it underneath, so
  *  Back, a back swipe and Android's back button all lead to the list. */
 export function seedHistory() {
   if (depthOf(history.state) >= 0) return // reloaded: these entries are ours already
-  const chain = [location.hash || '#/']
-  for (let p = parentOf(parseHash(chain[0])); p && chain.length < 4; p = parentOf(parseHash(p))) chain.unshift(p)
-  history.replaceState(navState(0), '', chain[0])
-  for (let i = 1; i < chain.length; i++) history.pushState(navState(i), '', chain[i])
-  depth = chain.length - 1
+  lay(chainOf(location.hash || '#/'))
+}
+
+/** Opens a screen as a tab of the phone's tab bar does: with only the screens
+ *  above it underneath, as if the visit had begun there, so Back and a back
+ *  swipe stay in that tab instead of returning to the tab left. */
+export function switchTo(hash: string) {
+  const chain = chainOf(hash)
+  if (relay || depth > 0) {
+    // Back to the first entry first: the popstate handler lays the chain.
+    const pending = !!relay
+    relay = chain
+    if (!pending) history.go(-depth)
+    return
+  }
+  if (overlayClose) closeOverlay()
+  lay(chain)
+  route.value = parseHash()
 }
 
 // ---------------------------------------------------------------- toasts

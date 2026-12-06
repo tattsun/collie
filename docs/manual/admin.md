@@ -18,7 +18,7 @@ Admins manage people, groups and the server. They don't get to read other people
 
 ## Open the Admin screen
 
-Open **Account** at the bottom of the sidebar, then **Admin**. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Updates** and **Activity**.
+Open **Admin**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Admin**. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Updates** and **Activity**.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
@@ -103,7 +103,7 @@ More in [Disk space](../operations.md#disk-space).
 
 ## Update Collie
 
-When a new release is out, admins see `vX → vY` at the bottom of the sidebar.
+When a new release is out, admins see `vX → vY` at the bottom of the sidebar. On a phone, it is at the bottom of **More**, and the **More** tab has a dot.
 
 1. Open **Admin** → **Updates** and press **Update to vY**.
 2. Choose when Collie restarts into it: **In 5 minutes, telling everyone**, **When nothing is in use**, or **Now**.

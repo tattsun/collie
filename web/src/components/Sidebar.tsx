@@ -353,7 +353,7 @@ function IssuesRow() {
 
 // The room (on unless turned off, by the user or an admin): the agents at work,
 // drawn in a pixel-art office.
-function RoomRow() {
+export function RoomRow() {
   if (!roomOn.value) return null
   const r = route.value
   const n = sessions.value.filter((s) => !s.archived && !homeChat(s) && (s.status === 'running' || s.status === 'starting')).length
@@ -367,7 +367,7 @@ function RoomRow() {
 }
 
 // Screens another build adds (modules.ts), one line each like Schedules.
-function ModuleRows() {
+export function ModuleRows() {
   const r = route.value
   return (
     <>
@@ -423,15 +423,20 @@ export function Sidebar() {
       </div>
       <div class="side-scroll">
         <Checklist />
-        <HomeRow />
-        <IssuesRow />
-        <SchedulesRow />
-        <RoomRow />
-        <ModuleRows />
+        {/* On a phone these are tabs of the tab bar, or under its More. */}
+        <div class="side-nav">
+          <HomeRow />
+          <IssuesRow />
+          <SchedulesRow />
+          <RoomRow />
+          <ModuleRows />
+        </div>
         {tab === 'sessions' ? <SessionList /> : <ProjectList />}
       </div>
-      <UsagePanel />
-      <footer class="side-foot">
+      <div class="wide-only">
+        <UsagePanel />
+      </div>
+      <footer class="side-foot wide-only">
         <Menu
           up
           label={t('Account menu')}

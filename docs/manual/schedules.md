@@ -13,7 +13,7 @@ At each planned time, Collie starts a new session in the project you chose, with
 
 ## Make a schedule
 
-1. In the sidebar, tap **Schedules**.
+1. Tap **Schedules**: the tab at the bottom on a phone, or the row in the sidebar on a computer.
 2. Tap **New schedule**.
 3. In **Instructions**, write what each run's agent should do. For example: "Check for outdated dependencies. If any can be updated safely, update them, run the tests and open a pull request."
 4. Under **Project**, choose where it runs. Choose **Home** for work that spans projects, such as a weekly summary.

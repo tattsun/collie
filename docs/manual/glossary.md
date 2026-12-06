@@ -15,11 +15,11 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Personal project**: a project only you can see. Admins can't see it either. ([Projects](projects.md))
 - **Group project**: a project that belongs to a group. Every member of the group works in it and shares its files. ([Working as a team](teams.md))
 - **Session**: one conversation with one agent in one project. You can run many at once. ([Sessions and conversations](sessions.md))
-- **Home**: an agent that belongs to no project, at the top of the sidebar. It reads all your projects, starts and follows sessions for you and makes schedules, but doesn't edit projects itself. ([Home](home.md))
+- **Home**: an agent that belongs to no project: the **Home** tab on a phone, at the top of the sidebar on a computer. It reads all your projects, starts and follows sessions for you and makes schedules, but doesn't edit projects itself. ([Home](home.md))
 - **House with an arrow**: the mark on sessions your Home started, and on runs of schedules it made. Only you see it. ([Home](home.md))
-- **Schedule**: a task that runs at set times, as a new session each time. Under **Schedules** in the sidebar. ([Schedules](schedules.md))
-- **Room**: a live pixel-art picture, in the sidebar, of the agents you can see at work. Turn it off in Account → your name → **Appearance**. ([Signing in and your devices](sign-in.md#your-name-language-and-theme))
-- **Help**: this manual, inside Collie: the **?** at the bottom of the sidebar, or **Account** → **Help**. ([Contents](README.md))
+- **Schedule**: a task that runs at set times, as a new session each time. Under **Schedules**: a tab on a phone, a row of the sidebar on a computer. ([Schedules](schedules.md))
+- **Room**: a live pixel-art picture of the agents you can see at work, under **More** on a phone and in the sidebar on a computer. Turn it off in Account → your name → **Appearance**. ([Signing in and your devices](sign-in.md#your-name-language-and-theme))
+- **Help**: this manual, inside Collie: **More** → **Help** on a phone; the **?** at the bottom of the sidebar, or **Account** → **Help**, on a computer. ([Contents](README.md))
 
 ## Where agents run
 

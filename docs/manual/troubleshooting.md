@@ -126,7 +126,7 @@ The session says "Reached the plan's usage limit. It can continue around 15:00."
 
 Why: your Claude or Codex plan allows so much use per period. Collie runs on your plan, so it stops where your plan stops.
 
-After that time, send a message such as "continue". Collie doesn't continue by itself. The bars at the bottom of the sidebar show when each period resets ([Connecting your accounts](accounts.md)).
+After that time, send a message such as "continue". Collie doesn't continue by itself. The usage bars (at the bottom of the sidebar, or under **More** on a phone) show when each period resets ([Connecting your accounts](accounts.md)).
 
 ### The agent stopped, and the session says why
 
@@ -272,20 +272,20 @@ Wait: Collie reconnects by itself. If your server is on Tailscale, check that Ta
 
 Home has this manual and Collie's other docs at hand, for the version your server runs, and can read your sessions, so it can tell you what a message means and what to do.
 
-1. Tap **Home** at the top of the sidebar, then **New chat**.
+1. Tap **Home** (the tab on a phone, at the top of the sidebar on a computer), then **New chat**.
 2. Ask in your own words, with the message you saw if there is one. For example: "Why was my agent in the web project killed?"
 3. Home answers from the manual and links the page. The link opens in Collie's **Help**.
 
 Home doesn't change settings, answer approvals or sign in for you: it tells you where to do it, and says when only an admin can. More in [Home](home.md).
 
-You can also read this manual in Collie: tap the **?** button at the bottom of the sidebar, or open **Account** → **Help**.
+You can also read this manual in Collie: on a phone, tap **More** → **Help**; on a computer, tap the **?** button at the bottom of the sidebar, or open **Account** → **Help**.
 
 ## Report a bug
 
 If Collie does something this manual says it shouldn't, or shows an error nothing here explains, open an issue on GitHub: [github.com/tattsun/collie/issues](https://github.com/tattsun/collie/issues).
 
 - Say what you did, what you expected, and what happened, with the exact message.
-- Add Collie's version (at the bottom of the sidebar), and your browser and device.
+- Add Collie's version (at the bottom of the sidebar, or of **More** on a phone), and your browser and device.
 - Leave out tokens, private code and anything else you wouldn't publish: issues are public.
 
 Report security problems privately, never in a public issue: see the [security policy](../../SECURITY.md).

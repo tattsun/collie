@@ -10,6 +10,7 @@ import { findComment, quoteDraft } from './Comments'
 import { Menu, Modal } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { SessionMeter } from './Usage'
+import { useComposition } from '../ime'
 import { ClaudeAccountNeeded } from './Checklist'
 
 const draftKey = (sid: string) => `collie.draft.${sid}`
@@ -86,6 +87,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
   const file = useRef<HTMLInputElement>(null)
   const bar = useRef<HTMLDivElement>(null)
   useFitBar(bar)
+  const ime = useComposition(ta)
 
   useEffect(() => {
     setText(localStorage.getItem(draftKey(session.id)) || '')
@@ -127,6 +129,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
     if (!canSend) return
     const body = { text, ...attachBody(atts), quotes: quotes.map((q) => q.comment.id) }
     const prev = { text, atts }
+    ime.settle()
     setText('')
     setAtts([])
     setSending(true)
@@ -190,6 +193,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
               class={cls('slash-item', i === pick && 'on')}
               onMouseDown={(e) => {
                 e.preventDefault()
+                ime.settle()
                 setText('/' + c.name + ' ')
                 ta.current?.focus()
               }}
@@ -230,6 +234,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
             setPick(0)
           }}
           onKeyDown={onKey}
+          {...ime.props}
           onPaste={(e) => {
             const files = pastedFiles(e)
             if (files.length) {

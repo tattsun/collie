@@ -14,6 +14,7 @@ import { t } from '../i18n'
 import { ICheck, IComment, IMore, IQuote, IReply, ISend, IUsers, IX, Spinner } from './icons'
 import { Menu, Segmented } from './ui'
 import { ReactButton, ReactionRow } from './Reactions'
+import { useComposition } from '../ime'
 
 // ---------------------------------------------------------------- state
 
@@ -324,6 +325,7 @@ export function CommentComposer({ s }: { s: Session }) {
   const [busy, setBusy] = useState(false)
   const [pick, setPick] = useState(0)
   const ta = useRef<HTMLTextAreaElement>(null)
+  const ime = useComposition(ta)
 
   useEffect(() => setTextOnly(localStorage.getItem(draftKey(s.id)) || ''), [s.id])
   // Saved as it changes: the chat and the Comments tab each have a box,
@@ -352,6 +354,7 @@ export function CommentComposer({ s }: { s: Session }) {
       .slice(0, 6) as { id: string; name: string; displayName: string }[]
   }, [text, s])
   const mention = (login: string) => {
+    ime.settle()
     setText(text.replace(/@([\w.-]*)$/, '@' + login + ' '))
     setPick(0)
     ta.current?.focus()
@@ -362,6 +365,9 @@ export function CommentComposer({ s }: { s: Session }) {
   const send = async () => {
     const body = text.trim()
     if (!body || busy) return
+    // The box keeps what was shown, in case posting fails.
+    ime.settle()
+    setText(text)
     setBusy(true)
     try {
       const req: Record<string, unknown> = { text: body, mentions: mentionsIn(body, s) }
@@ -446,9 +452,10 @@ export function CommentComposer({ s }: { s: Session }) {
             setPick(0)
           }}
           onKeyDown={onKey}
+          {...ime.props}
         />
         <div class="composer-bar">
-          <button class="icon-btn at" onClick={() => (setText(text + (text && !/\s$/.test(text) ? ' @' : '@')), ta.current?.focus())} aria-label={t('Mention someone')} title={t('Mention someone')}>
+          <button class="icon-btn at" onClick={() => (ime.settle(), setText(text + (text && !/\s$/.test(text) ? ' @' : '@')), ta.current?.focus())} aria-label={t('Mention someone')} title={t('Mention someone')}>
             @
           </button>
           <span class="grow" />

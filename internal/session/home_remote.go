@@ -40,6 +40,9 @@ func (m *Manager) homeTool(tc *toolConn, name string, raw json.RawMessage) (stri
 		return m.homeToolHere(tc, name, raw)
 	}
 	a := m.toolActor(tc.scope.uid)
+	if name == "start_session" {
+		raw = m.issueProjectArg(a.ID, orEmpty(raw))
+	}
 	kind, ref := toolRef(name, raw)
 	switch {
 	case name == "archive_session":
@@ -68,6 +71,23 @@ func (m *Manager) homeTool(tc *toolConn, name string, raw json.RawMessage) (stri
 		return mergeLists(text, rt.ToolLists(a, name, orEmpty(raw))), nil
 	}
 	return m.homeToolHere(tc, name, raw)
+}
+
+// issueProjectArg names, in start_session's arguments with an issue but
+// no project, the issue's project: the session starts where that runs.
+func (m *Manager) issueProjectArg(uid string, raw json.RawMessage) json.RawMessage {
+	var p struct {
+		Project string `json:"project"`
+		Issue   string `json:"issue"`
+	}
+	if json.Unmarshal(raw, &p) != nil || strings.TrimSpace(p.Project) != "" || strings.TrimSpace(p.Issue) == "" {
+		return raw
+	}
+	x, err := m.visibleIssue(uid, p.Issue)
+	if err != nil {
+		return raw // (its own error says so)
+	}
+	return withField(raw, "project", x.ProjectID)
 }
 
 // homeToolHere runs a Home tool on this server's projects and sessions.

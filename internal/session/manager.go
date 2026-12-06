@@ -168,6 +168,11 @@ type Manager struct {
 	issueMu   sync.Mutex
 	mergeKick chan struct{}
 	mergedFor func(p model.Project, owner string, ss []model.Session) map[string]bool
+	// issueProjects are projects run elsewhere whose issues are kept
+	// here; issuesElsewhere keeps the issues of this server's projects
+	// (issues_elsewhere.go).
+	issueProjects   IssueProjects
+	issuesElsewhere IssuesElsewhere
 
 	// gitHelper, if set, stands in for git in isolated projects' containers
 	// (tests).

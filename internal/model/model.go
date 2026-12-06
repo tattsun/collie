@@ -74,6 +74,9 @@ type Elsewhere struct {
 	Name string `json:"name"` // the server's, as users know it
 	// GPUs are the devices there a project's containers may get (see GPU).
 	GPUs []string `json:"gpus,omitempty"`
+	// Issues: this server keeps the project's issues (see
+	// session.IssueProjects), so they work as for its own projects.
+	Issues bool `json:"issues,omitempty"`
 }
 
 // Project.Status values.

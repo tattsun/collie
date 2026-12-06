@@ -79,7 +79,7 @@ func (a issueActor) person() bool { return a.via == "" }
 
 // IssueVisible: the user sees the issue's project.
 func (m *Manager) IssueVisible(uid string, x model.Issue) bool {
-	p, ok := m.st.Project(x.ProjectID)
+	p, ok := m.issueProject(x.ProjectID)
 	return ok && !p.Home && m.ProjectVisible(uid, p)
 }
 
@@ -309,7 +309,7 @@ func (m *Manager) createIssue(a issueActor, req IssueReq) (model.Issue, error) {
 	if req.ProjectID == nil || req.Title == nil {
 		return model.Issue{}, errors.New("an issue needs a project and a title")
 	}
-	p, err := m.visibleProject(a.ID, *req.ProjectID)
+	p, err := m.visibleIssueProject(a.ID, *req.ProjectID)
 	if err != nil {
 		return model.Issue{}, err
 	}
@@ -370,7 +370,7 @@ func (m *Manager) patchIssue(a issueActor, id string, req IssueReq) (model.Issue
 	if req.ProjectID != nil && *req.ProjectID != x.ProjectID {
 		return model.Issue{}, errors.New("an issue stays in its project")
 	}
-	p, _ := m.st.Project(x.ProjectID)
+	p, _ := m.issueProject(x.ProjectID)
 	// Changed on a copy, outside the store's lock (applyIssue reads the
 	// store): m.issueMu keeps other changes out meanwhile.
 	m.issueMu.Lock()
@@ -673,7 +673,7 @@ func (m *Manager) DeleteIssue(a Actor, id string) error {
 	if err != nil {
 		return err
 	}
-	p, _ := m.st.Project(x.ProjectID)
+	p, _ := m.issueProject(x.ProjectID)
 	if x.CreatedBy != a.ID && !m.ProjectManageable(a.ID, p) {
 		return fmt.Errorf("%w: only whoever created the issue, or manages the project, deletes it", ErrForbidden)
 	}
@@ -775,7 +775,7 @@ func (m *Manager) issueNote(uid, id string) string {
 	var freed []string
 	for _, o := range m.st.Issues() {
 		if slices.Contains(o.BlockedBy, x.ID) && o.Status != model.IssueDone && o.Status != model.IssueCanceled && !m.blocked(o) && m.IssueVisible(uid, o) {
-			p, _ := m.st.Project(o.ProjectID)
+			p, _ := m.issueProject(o.ProjectID)
 			freed = append(freed, fmt.Sprintf("%s (%s, %s)", m.withKey(o).Key, p.Name, m.assigneeName(o.Assignee)))
 		}
 	}
@@ -802,6 +802,13 @@ func (m *Manager) assigneeName(uid string) string {
 // issueForSession checks that a session may start from the issue: one the
 // user sees, in the session's project, out of Triage.
 func (m *Manager) issueForSession(uid string, p model.Project, ref string) (model.Issue, error) {
+	if m.issuesElsewhere != nil {
+		return m.issuesElsewhere.ForSession(uid, p, ref)
+	}
+	return m.issueForSessionHere(uid, p, ref)
+}
+
+func (m *Manager) issueForSessionHere(uid string, p model.Project, ref string) (model.Issue, error) {
 	x, err := m.visibleIssue(uid, ref)
 	if err != nil {
 		return model.Issue{}, fmt.Errorf("no issue %q", ref)
@@ -823,6 +830,14 @@ func issueBranch(key, sid string) string {
 // linkSession records a session started from the issue, which moves an
 // issue not yet started to In Progress.
 func (m *Manager) linkSession(a Actor, via, issueID string, s model.Session) {
+	if m.issuesElsewhere != nil {
+		m.issuesElsewhere.Linked(a.ID, via, issueID, s)
+		return
+	}
+	m.linkSessionHere(a, via, issueID, s)
+}
+
+func (m *Manager) linkSessionHere(a Actor, via, issueID string, s model.Session) {
 	m.issueMu.Lock()
 	defer m.issueMu.Unlock()
 	before, _ := m.st.Issue(issueID)
@@ -850,6 +865,10 @@ func (m *Manager) linkSession(a Actor, via, issueID string, s model.Session) {
 // under m.bmu: it only kicks the watcher.
 func (m *Manager) issueSessionChanged(before, s model.Session) {
 	if s.Issue == "" || before.Status == s.Status || s.Status != model.StatusIdle {
+		return
+	}
+	if m.issuesElsewhere != nil {
+		m.issuesElsewhere.Kick()
 		return
 	}
 	m.kickMerges()
@@ -895,18 +914,24 @@ func (m *Manager) checkMerges() {
 	}
 	groups := map[string]*group{}
 	want := map[string][]string{} // issue -> its sessions to check
+	far := map[string][]string{}  // project elsewhere -> sessions to ask about
+	farIssues := map[string][]model.Issue{}
 	for _, x := range m.st.Issues() {
 		if x.Status != model.IssueInReview || len(x.Sessions) == 0 {
 			continue
 		}
 		p, ok := m.st.Project(x.ProjectID)
 		if !ok {
+			if _, ok := m.issueProject(x.ProjectID); ok {
+				far[x.ProjectID] = append(far[x.ProjectID], x.Sessions...)
+				farIssues[x.ProjectID] = append(farIssues[x.ProjectID], x)
+			}
 			continue
 		}
 		var ids []string
 		for _, sid := range x.Sessions {
 			s, ok := m.st.Session(sid)
-			if !ok || !s.Worktree || s.Branch == "" || s.Status == model.StatusRunning || s.Status == model.StatusWaiting || s.Status == model.StatusStarting {
+			if !ok || !mergeCounts(s) {
 				continue
 			}
 			k := p.ID + "\x00" + s.Owner
@@ -924,10 +949,31 @@ func (m *Manager) checkMerges() {
 			want[x.ID] = ids
 		}
 	}
+	merged := map[string]bool{} // session -> merged with commits of its own
+	for pid, sids := range far {
+		p, _ := m.issueProject(pid)
+		st, err := m.issueProjects.MergeState(p, slices.Compact(slices.Sorted(slices.Values(sids))))
+		if err != nil {
+			continue // (asked again next time)
+		}
+		for _, x := range farIssues[pid] {
+			var ids []string
+			for _, sid := range x.Sessions {
+				if slices.Contains(st.Counted, sid) {
+					ids = append(ids, sid)
+				}
+			}
+			if len(ids) > 0 {
+				want[x.ID] = ids
+			}
+		}
+		for sid, ok := range st.Merged {
+			merged[sid] = ok
+		}
+	}
 	if len(want) == 0 {
 		return
 	}
-	merged := map[string]bool{} // session -> merged with commits of its own
 	for _, g := range groups {
 		for sid, ok := range m.merged(g.p, g.owner, g.ss) {
 			merged[sid] = ok

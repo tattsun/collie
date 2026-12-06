@@ -64,7 +64,8 @@ Without questions (from cloud-init, say), choose how Collie is reached:
     --cf-access-aud TAG            the Access application's AUD tag
     --tunnel-token-file FILE       the tunnel token, in a file only root reads
                                    (not needed again to keep the current one)
-  --http            plain HTTP on port 7878, for trying it out (no passkeys)
+  --http            plain HTTP on port 7878, for trying it out (passkeys only at
+                    http://localhost on this machine)
 
   --yes             don't ask before installing; on a server installed before,
                     without a choice above, do as the last run did
@@ -1209,8 +1210,10 @@ main() {
       say "     passkey: you become the admin." ;;
     http)
       say "  1. Open the link above on a device on the same network. Over plain HTTP"
-      say "     there are no passkeys: the link is how you sign in, so keep it to"
-      say "     yourself." ;;
+      say "     the link is how you sign in, so keep it to yourself. Opened at"
+      say "     http://localhost:7878 on this machine (or on Windows, from WSL),"
+      say "     Collie can use a passkey instead: press Create passkey at the top,"
+      say "     and the link stops working." ;;
     *)
       say "  1. Open the link above on your phone or computer and create a passkey."
       say "     You become the admin." ;;

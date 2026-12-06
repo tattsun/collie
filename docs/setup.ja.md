@@ -2,7 +2,7 @@
 
 [English](setup.md) | **日本語** · [← README](../README.ja.md)
 
-Collie を Linux サーバ（または Mac）に入れる手順と、そのあとのアップデート・移転・アンインストールをまとめたページです。下の表から方法を 1 つ選び、そのガイドを上から順に進めてください。
+Collie を Linux サーバ（または Windows の WSL、Mac）に入れる手順と、そのあとのアップデート・移転・アンインストールをまとめたページです。下の表から方法を 1 つ選び、そのガイドを上から順に進めてください。
 
 ## 方法を選ぶ
 
@@ -16,6 +16,7 @@ Collie を Linux サーバ（または Mac）に入れる手順と、そのあ�
 
 - AWS EC2 では、先にインスタンスを用意します: [AWS EC2 で動かす](#aws-ec2-で動かす)
 - ソースや自分でビルドしたものから入れる: [手作業で入れる](#手作業で入れる)
+- Windows で動かす: [Windows（WSL）で動かす](#windowswslで動かす)
 - Mac で動かす: [Mac で動かす](#mac-で動かす)
 
 方法は最初のパスキーを作る前に決めてください。パスキーは作ったときのアドレスでしか使えないので、あとでアドレスを変えると全員がパスキーを作り直すことになります（[別のアドレスに移す](#別のアドレスに移す)）。パスキー・通知・ホーム画面のアプリには HTTPS が必要です。HTTP は試すためだけのものです。
@@ -233,6 +234,97 @@ Collie を Linux サーバ（または Mac）に入れる手順と、そのあ�
 4. 表示されたリンクを開き、**パスキーを作成** を押します。そのあと[インストールのあと](#インストールのあと)に進み、選んだ方法のガイドのとおりに動作を確かめます。
 
 ログ: `journalctl --user -u collie -f`
+
+## Windows（WSL）で動かす
+
+Collie は専用の WSL 2 のディストリビューションの中で、Linux サーバと同じようにコンテナとファイアウォールつきで動きます。ただし WSL は Windows と連携するように作られていて、新しいディストリビューションからは Windows のドライブが `/mnt/c` に見え、Windows のプログラムも起動できます。起動したプログラムは、あなたの Windows ユーザーとして動きます。このガイドでは、インストールの前にこの 2 つをオフにして、Collie からもエージェントからも Windows に届かないようにします。ディストリビューションのディスクは Windows のドライブに置かれ、Collie が使うにつれて大きくなります。そこに 10GB 以上の空きを用意してください。
+
+1. PowerShell で WSL を更新し、入れられるディストリビューションを一覧します:
+
+   ```powershell
+   wsl --update
+   wsl --list --online
+   ```
+
+2. Ubuntu 26.04 以降か Fedora（Collie には Podman 5 が必要です）を、Collie 専用のディストリビューションとして入れます。名前は一覧に出たものを使います:
+
+   ```powershell
+   wsl --install Ubuntu-26.04 --name Collie
+   ```
+
+   ユーザー名とパスワードを聞かれます。これはセットアップに使う、sudo のできるあなたのユーザーです。普段使っているディストリビューションには Collie を入れないでください。次の設定で Windows から切り離すためです。
+3. 新しいディストリビューションで `/etc/wsl.conf` を編集します（`sudo nano /etc/wsl.conf`）。`[user]` など、すでにある行は残したまま、次の行があるようにします:
+
+   ```ini
+   [boot]
+   systemd=true
+
+   [automount]
+   enabled=false
+   mountFsTab=false
+
+   [interop]
+   enabled=false
+   appendWindowsPath=false
+   ```
+
+   `[automount]` で Windows のドライブが見えなくなります。`[interop]` で、ディストリビューションから Windows のプログラムを起動できなくなります。ドライブを外すだけでは足りません。プログラムは、自分で書き出した Windows のプログラムを起動できるからです。
+
+   [Tailscale](#tailscale) では、マシン名はディストリビューションのホスト名から決まります。WSL は起動のたびにホスト名を設定し直すので、`hostnamectl` で変えても残りません。`collie` などの名前にするなら、ここに書きます:
+
+   ```ini
+   [network]
+   hostname=collie
+   ```
+
+4. PowerShell で、WSL 全体の設定を `notepad $env:USERPROFILE\.wslconfig` で開き、次の行を足します（同じ名前のセクションがすでにあれば、その中に）:
+
+   ```ini
+   [wsl2]
+   memory=8GB
+
+   [general]
+   instanceIdleTimeout=-1
+   ```
+
+   - `instanceIdleTimeout=-1`: これがないと、WSL は最後のウィンドウが閉じてから 15 秒でディストリビューションを止め、Collie も止まります。
+   - `memory`: WSL は既定で Windows のメモリの半分を使います。サーバと同じく、同時に作業する人 1 人あたり 4〜6GB に 2GB を足した量を目安にしてください。Collie は自身とコンテナを、これより 2GB 少ない量に抑えます。
+   - `networkingMode` は既定（NAT）のままにしてください。ほかのモードでは Collie のファイアウォールを確かめていません。
+   - このファイルはすべてのディストリビューションに効きます。Linux の GUI アプリを使わないなら、`[wsl2]` に `guiApplications=false` を足すと WSLg もオフになります。WSLg は Windows とクリップボードを共有します。
+5. 両方のファイルを反映させるために WSL を再起動し、ディストリビューションを開き直します。`wsl --shutdown` は、動いているディストリビューションをすべて止めます。
+
+   ```powershell
+   wsl --shutdown
+   wsl -d Collie
+   ```
+
+6. Windows に届かないことを確かめます:
+   1. ディストリビューションで `ls /mnt` を実行し、`c` が出ないことを確かめます。
+   2. PowerShell で、Windows のプログラムをディストリビューションにコピーします:
+
+      ```powershell
+      copy C:\Windows\System32\whoami.exe \\wsl.localhost\Collie\tmp\
+      ```
+
+   3. ディストリビューションで、それを実行してみます。失敗するはずです（「cannot execute binary file」など）。あなたの Windows のユーザー名が表示されたら、Windows のプログラムを起動できてしまっています:
+
+      ```bash
+      sudo chmod +x /tmp/whoami.exe && /tmp/whoami.exe
+      ```
+
+   ほかのディストリビューションが動いているときにも、上の 3 をいつかもう一度確かめてください。どのディストリビューションも 1 つのカーネルを共有しているためです。
+7. 選んだ方法のガイドに沿って、ディストリビューションに Collie を入れます:
+   - **この PC からだけ使う**: [試すだけ](#試すだけ)。WSL はディストリビューションのポートを Windows の `localhost` に渡し、ネットワークには出しません。インストーラが表示するリンクにはディストリビューション自身のアドレスが入っていて、WSL を再起動すると変わります。そこを `localhost` に置き換えて開いてください: `http://localhost:7878/?token=…`。プレビューは `http://localhost:7879`〜`:7882` で開きます。
+   - **スマホからも使い、パスキーと通知も使う**: [Tailscale](#tailscale)。Tailscale はディストリビューションの中に入れます（インストーラが入れるか聞きます）。ガイドの `hostnamectl` の手順は飛ばしてください。名前は `/etc/wsl.conf` で決まります。
+8. Windows にサインインしたときに Collie を起動するには、Win+R で `shell:startup` を開き、そこに `wsl.exe -d Collie --exec /bin/true` へのショートカットを作ります。WSL は、何かに求められたときにしかディストリビューションを起動しません。一度起動すれば、`.wslconfig` の `instanceIdleTimeout` の設定で動き続けます。
+
+知っておくこと:
+
+- Collie が動くのは、Windows にサインインしていて、Windows が起きている間だけです。置きっぱなしで使う PC なら、Windows の電源の設定でスリープをオフにしてください。
+- Collie もエージェントも、Windows のファイルを読んだり、Windows のプログラムを起動したりできません。エージェントは Windows 自身にも LAN にも届きません。Collie のファイアウォールは、Windows がいる WSL のネットワークをほかの LAN と同じように扱うためです。Collie 自身が Windows に届くのは、LAN のほかのマシンと同じく、そのネットワーク越しだけです。Windows からは、ディストリビューションの中をすべて読めます（`\\wsl.localhost\Collie`）。
+- `/etc/wsl.conf` はディストリビューションの中にあるので、そこで root になれれば、これらの設定を（次の起動から）元に戻せます。Collie は sudo のない `collie` ユーザーで動き、エージェントはコンテナの中で動きます。この状態を保ってください。
+- WSL のディストリビューションは、どれも 1 つの VM の 1 つのカーネルで動くので、別々の VM ほどは分かれていません。ほかのディストリビューションに鍵などの秘密があるなら、専用の VM（Hyper-V、VirtualBox）のほうが Collie をそれらから遠ざけられます。その VM には、Linux サーバと同じ手順で入れます。
+- [サーバでのコマンド](#サーバでのコマンド)は、先に `wsl -d Collie` でディストリビューションを開いてから実行します。アップデートは Linux と同じです。`wsl --unregister Collie` で、Collie とそのデータごとディストリビューションを削除できます。
 
 ## Mac で動かす
 

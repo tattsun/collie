@@ -49,7 +49,7 @@ mise run build
 ## もっと知る
 
 - **[ユーザーマニュアル](docs/manual/README.ja.md)**: サインインからチームでの使い方まで、Collie を順を追って説明します。なぜそう動くのかも書いています。[ドキュメントのサイト](https://tattsun.github.io/collie/docs/manual/index.ja.html)と、Collie の**ヘルプ**でも読めます
-- **[セットアップ](docs/setup.ja.md)**: Collie を開く方法ごとのガイド（Tailscale・独自ドメイン・リバースプロキシ・AWS EC2・Mac）と、アップデート・移転・アンインストール
+- **[セットアップ](docs/setup.ja.md)**: Collie を開く方法ごとのガイド（Tailscale・独自ドメイン・リバースプロキシ・AWS EC2・Windows の WSL・Mac）と、アップデート・移転・アンインストール
 - **[Cloudflare Tunnel と Access](docs/cloudflare.ja.md)**: ポートを開けずに、Cloudflare Access を手前に置いて公開する（会社のサーバなど）
 - **[GitHub をつなぐ](docs/github.ja.md)**: エージェントが各自の GitHub アカウントでリポジトリを扱えるようにする
 - **[しくみ](docs/how-it-works.ja.md)**: プロジェクトとセッション、隔離、ユーザーとグループ、skill・MCP、Home、Issue と Epic

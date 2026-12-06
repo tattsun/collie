@@ -71,6 +71,35 @@ export const claudeMissing = signal<string[]>([])
 export const needsClaudeAccount = (projectId: string | undefined, agent: string) =>
   agent === 'claude' && !!projectId && claudeMissing.value.includes(projectId)
 
+/** My Codex login, as Collie can tell: kind '' is one it doesn't know the form of. */
+export interface CodexLogin {
+  kind: '' | 'chatgpt' | 'apiKey'
+  email?: string
+  /** The ChatGPT plan: plus, pro, team, business… */
+  plan?: string
+  /** When it was last written: signed in, or renewed by Codex (ms). */
+  at: number
+  /** OpenAI refused it to one of my agents since. */
+  refused?: boolean
+}
+/** How my Codex login stands. elsewise: none, but my environment or Codex
+ *  config may give Codex a key of its own. Null where Codex runs with the
+ *  server's own login (no containers). */
+export interface CodexStatus {
+  login: CodexLogin | null
+  elsewise?: boolean
+}
+export const codexStatus = signal<CodexStatus | null>(null)
+
+/** Whether a Codex message in this project would fail for want of a login:
+ *  my agents there run in a container, with my own login, and I have none
+ *  (or OpenAI refused it). */
+export const needsCodexLogin = (projectId: string | undefined, agent: string) => {
+  const st = codexStatus.value
+  if (agent !== 'codex' || !projectId || !st || projectById.value.get(projectId)?.runtime !== 'container') return false
+  return st.login ? !!st.login.refused : !st.elsewise
+}
+
 export const userById = computed(() => new Map(users.value.map((u) => [u.id, u])))
 export const groupById = computed(() => new Map(groups.value.map((g) => [g.id, g])))
 
@@ -620,6 +649,7 @@ export function applyState(d: any) {
     legacyLogin.value = !!d.legacy
     passkeyCount.value = d.passkeys || 0
     claudeMissing.value = d.claudeMissing || []
+    codexStatus.value = d.codex || null
     root.value = d.root || ''
     rootBase.value = d.rootBase || ''
     version.value = d.version || ''
@@ -712,6 +742,9 @@ function onMessage(m: any) {
       break
     case 'claudeMissing':
       claudeMissing.value = m.projects || []
+      break
+    case 'codex':
+      codexStatus.value = m.codex || null
       break
     case 'roomDefault':
       roomDefault.value = m.on !== false

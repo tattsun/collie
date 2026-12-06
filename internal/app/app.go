@@ -124,6 +124,10 @@ type Parts struct {
 	// that changes users' account files itself, or for
 	// Extension.ClaudeMissing. It does nothing until the server serves.
 	PushClaudeMissing func(uids ...string)
+	// PushCodex is server.Server.PushCodex, for a build that changes how
+	// users' Codex logins stand itself. It does nothing until the server
+	// serves.
+	PushCodex func(uids ...string)
 	// Updater keeps the server up to date (see update.Updater.Pin).
 	Updater *update.Updater
 }
@@ -530,6 +534,11 @@ func Main(o Options) {
 			PushClaudeMissing: func(uids ...string) {
 				if s := notify.Load(); s != nil {
 					s.PushClaudeMissing(uids...)
+				}
+			},
+			PushCodex: func(uids ...string) {
+				if s := notify.Load(); s != nil {
+					s.PushCodex(uids...)
 				}
 			}})
 		if err != nil {

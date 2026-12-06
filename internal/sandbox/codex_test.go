@@ -2,6 +2,8 @@ package sandbox
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -265,5 +267,145 @@ func TestCodexLogoutRemovesTheSharedLogin(t *testing.T) {
 	}
 	if m.CodexLoggedIn("u1") {
 		t.Error("still logged in")
+	}
+}
+
+// fakeIDToken is a JWT-shaped token with these claims (unsigned: Collie
+// only shows what it says).
+func fakeIDToken(claims string) string {
+	enc := base64.RawURLEncoding.EncodeToString
+	return enc([]byte(`{"alg":"RS256"}`)) + "." + enc([]byte(claims)) + "." + enc([]byte("sig"))
+}
+
+func TestParseCodexAuth(t *testing.T) {
+	chatgpt := `{"auth_mode":"chatgpt","OPENAI_API_KEY":null,"tokens":{"id_token":"` +
+		fakeIDToken(`{"email":"ann@example.com","https://api.openai.com/auth":{"chatgpt_plan_type":"plus"}}`) +
+		`","access_token":"a","refresh_token":"r","account_id":"x"},"last_refresh":"2026-12-01T00:00:00Z"}`
+	// Older logins: no auth_mode, the email under the profile claim.
+	older := `{"OPENAI_API_KEY":null,"tokens":{"id_token":"` +
+		fakeIDToken(`{"https://api.openai.com/profile":{"email":"bob@example.com"},"https://api.openai.com/auth":{"chatgpt_plan_type":"team"}}`) + `"}}`
+	cases := []struct {
+		in   string
+		want CodexLogin
+	}{
+		{chatgpt, CodexLogin{Kind: "chatgpt", Email: "ann@example.com", Plan: "plus"}},
+		{older, CodexLogin{Kind: "chatgpt", Email: "bob@example.com", Plan: "team"}},
+		{`{"auth_mode":"apikey","OPENAI_API_KEY":"sk-x"}`, CodexLogin{Kind: "apiKey"}},
+		{`{"OPENAI_API_KEY":"sk-x"}`, CodexLogin{Kind: "apiKey"}},
+		{`{"tokens":{"id_token":"not a jwt"}}`, CodexLogin{Kind: "chatgpt"}},
+		{`{"something":"else"}`, CodexLogin{}},
+	}
+	for i, c := range cases {
+		if got := parseCodexAuth([]byte(c.in)); got != c.want {
+			t.Errorf("%d: %+v, want %+v", i, got, c.want)
+		}
+	}
+}
+
+// An API key saved from Account is a login Codex reads, and a refusal
+// stays noted until the login changes.
+func TestCodexAPIKeyAndRefusal(t *testing.T) {
+	m := newTestManager(t)
+	if _, ok := m.CodexLoginOf("u1"); ok {
+		t.Fatal("a login before any")
+	}
+	if m.MarkCodexRefused("u1", 0) {
+		t.Fatal("refused a login that isn't there")
+	}
+	if err := m.SaveCodexAPIKey("u1", "sk-proj-abc"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(m.CodexAuthDir("u1"), "auth.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f map[string]any
+	if json.Unmarshal(b, &f) != nil || f["OPENAI_API_KEY"] != "sk-proj-abc" || f["auth_mode"] != "apikey" {
+		t.Fatalf("auth.json: %s", b)
+	}
+	if fi, _ := os.Stat(filepath.Join(m.CodexAuthDir("u1"), "auth.json")); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", fi.Mode())
+	}
+	l, ok := m.CodexLoginOf("u1")
+	if !ok || l.Kind != "apiKey" || l.Refused || l.At == 0 {
+		t.Fatalf("login: %+v %v", l, ok)
+	}
+	if m.MarkCodexRefused("u1", l.At-1) {
+		t.Fatal("refused a login older than the one there")
+	}
+	if l, _ := m.CodexLoginOf("u1"); l.Refused {
+		t.Fatal("an older login's refusal noted")
+	}
+	if !m.MarkCodexRefused("u1", l.At) {
+		t.Fatal("no login to refuse")
+	}
+	if l, _ := m.CodexLoginOf("u1"); !l.Refused {
+		t.Fatal("refusal not noted")
+	}
+	// Codex renewing it, or signing in again, writes it anew.
+	later := time.UnixMilli(l.At).Add(time.Second)
+	if err := os.Chtimes(filepath.Join(m.CodexAuthDir("u1"), "auth.json"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := m.CodexLoginOf("u1"); l.Refused {
+		t.Fatal("still refused after the login changed")
+	}
+	// A new key is a new login, even within the same millisecond.
+	if !m.MarkCodexRefused("u1", later.UnixMilli()) {
+		t.Fatal("the renewed login not refused")
+	}
+	if err := m.SaveCodexAPIKey("u1", "sk-proj-def"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(m.CodexAuthDir("u1"), "auth.json"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := m.CodexLoginOf("u1"); l.Refused {
+		t.Fatal("still refused after a new key")
+	}
+	m.MarkCodexRefused("u1", later.UnixMilli())
+	if err := m.CodexLogout("u1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(m.codexRefusedPath("u1")); !os.IsNotExist(err) {
+		t.Errorf("the refusal outlived the sign-out: %v", err)
+	}
+	if _, ok := m.CodexLoginOf("u1"); ok {
+		t.Error("signed in after signing out")
+	}
+}
+
+// An OpenAI key in the environment every container gets, or another model
+// provider in the Codex config, may serve Codex without a login.
+func TestCodexElsewise(t *testing.T) {
+	m := newTestManager(t)
+	if m.CodexElsewise("u1") {
+		t.Fatal("elsewise with nothing")
+	}
+	write := func(path, s string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(m.UserEnvPath("u1"), "OPENAI_API_KEY=\n")
+	if m.CodexElsewise("u1") {
+		t.Fatal("an empty key counts")
+	}
+	write(m.UserEnvPath("u1"), "OPENAI_API_KEY='sk-x'\n")
+	if !m.CodexElsewise("u1") {
+		t.Fatal("personal key")
+	}
+	write(m.UserEnvPath("u1"), "")
+	write(filepath.Join(m.PersonalDir("u1"), "codex", "config.toml"), "model_provider = \"openai\"\n")
+	if m.CodexElsewise("u1") {
+		t.Fatal("openai is the login's")
+	}
+	write(filepath.Join(m.PersonalDir("u1"), "codex", "config.toml"), "model_provider = \"azure\"\n[model_providers.azure]\nname = \"Azure\"\n")
+	if !m.CodexElsewise("u1") {
+		t.Fatal("another provider")
 	}
 }

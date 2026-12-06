@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
 import { useRuntime } from '../runtime'
-import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsClaudeAccount, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
+import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsClaudeAccount, needsCodexLogin, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
 import { cls, home, isTouch, riskyMode, shortMode } from '../util'
 import { IBack, IBranch, IChevron, IClip, IFolder, IHelp, IHome, IPlus, ISend, IX, Spinner } from './icons'
 import { StatusIcon } from './Issues'
@@ -11,6 +11,7 @@ import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { ModelEffortFields, modelOptions, patchSessionPrefs } from './SessionPrefs'
 import { lang, t, ts } from '../i18n'
 import { ClaudeAccountNeeded } from './Checklist'
+import { CodexLoginNeeded } from './Codex'
 import { helpHash, helpTitle, loadIndex } from './Help'
 
 const pref = (k: string, d = '') => localStorage.getItem('collie.new.' + k) ?? d
@@ -146,6 +147,7 @@ export function NewSession() {
   const [anyway, setAnyway] = useState(false)
   const [advOpen, setAdvOpen] = useState(false)
   const noAccount = !anyway && needsClaudeAccount(projectId, agent)
+  const noCodex = !anyway && needsCodexLogin(projectId, agent)
   const modelName = model ? modelOptions(agent, model).find((m) => m.id === model)?.label || model : t('Default model')
   const summary = [
     agent === 'claude' ? 'Claude Code' : 'Codex',
@@ -157,7 +159,7 @@ export function NewSession() {
   ]
     .filter(Boolean)
     .join(' · ')
-  const canStart = !!project && !project.status && (prompt.trim() || atts.length) && !uploading && !busy && agentAvail(project, agent) && !noAccount
+  const canStart = !!project && !project.status && (prompt.trim() || atts.length) && !uploading && !busy && agentAvail(project, agent) && !noAccount && !noCodex
 
   const start = async () => {
     if (!canStart) return
@@ -223,6 +225,7 @@ export function NewSession() {
       <div class="new-inner">
         <h1 class="new-title">{t('What should we work on?')}</h1>
         {noAccount && <ClaudeAccountNeeded sendAnyway={() => setAnyway(true)} />}
+        {noCodex && <CodexLoginNeeded sendAnyway={() => setAnyway(true)} />}
         {/* Above the text box, so a phone's keyboard doesn't cover it. */}
         <div class="new-project">
           <label class="proj-chip" title={project && !project.home ? home(project.path) : undefined}>

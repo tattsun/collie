@@ -70,6 +70,10 @@ type Manager struct {
 	TermOpenIn func(sessionID string) bool
 	// CloseTerms closes a user's terminals in a project (set by the server).
 	CloseTerms func(projectID, userID string)
+	// CodexChanged, if set, is told that how a user's Codex login stands
+	// changed here (OpenAI refused it to an agent): the server tells their
+	// pages.
+	CodexChanged func(userID string)
 	// UserActive reports whether a user may still use Collie; schedules of
 	// those who may not are skipped and their sessions can't be driven.
 	// The server sets it to "exists and isn't disabled", unless a build of

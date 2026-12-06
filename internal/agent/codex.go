@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -526,7 +527,17 @@ func (c *Codex) onNotify(method string, p map[string]any) {
 			if codexErrorKind(e["codexErrorInfo"]) == "usageLimitExceeded" {
 				res.Limit = true
 			}
-			c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindError, TS: now, Done: true, Text: orDefault(msg, "Turn failed")})
+			if codexAuthRefused(e) {
+				// OpenAI's "401 Unauthorized … url: …, cf-ray: …" says little
+				// to the person: what to do about it instead.
+				it := &model.Item{ID: model.NewID(), Kind: model.KindError, TS: now, Done: true, Text: c.refusedNotice()}
+				if c.cfg.Wrap != nil {
+					it.Code = "codex-login" // (the user's own login, which Account signs in)
+				}
+				c.sink.Put(it)
+			} else {
+				c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindError, TS: now, Done: true, Text: orDefault(msg, "Turn failed")})
+			}
 		}
 		c.sink.Put(&model.Item{ID: "res-" + model.NewID(), Kind: model.KindResult, TS: now, Done: true, Result: res})
 		if !waiting {
@@ -554,13 +565,20 @@ func (c *Codex) onNotify(method string, p map[string]any) {
 	case "error":
 		e := obj(p, "error")
 		msg := str(e, "message")
+		if codexAuthRefused(e) {
+			// Retrying won't change OpenAI's mind, and the failed turn
+			// says what to do (turn/completed).
+			return
+		}
 		if retry, _ := p["willRetry"].(bool); retry {
 			c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindNotice, TS: model.NowMs(), Done: true, Text: "Retrying: " + msg})
 		} else {
 			c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindError, TS: model.NowMs(), Done: true, Text: msg})
 		}
 	case "warning":
-		if msg := str(p, "message"); msg != "" {
+		// ("Falling back from WebSockets to HTTPS transport. unexpected
+		// status 401 Unauthorized…": the failed turn explains it.)
+		if msg := str(p, "message"); msg != "" && !(strings.Contains(msg, "401 Unauthorized") && fromOpenAI(msg)) {
 			c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindNotice, TS: model.NowMs(), Done: true, Text: msg})
 		}
 	case "account/rateLimits/updated":
@@ -925,6 +943,71 @@ func codexErrorKind(v any) string {
 		}
 	}
 	return ""
+}
+
+// codexAuthRefused says whether a turn's error is OpenAI refusing the
+// agent's credentials (HTTP 401): its codexErrorInfo is "unauthorized" or
+// names the status, and the URL in its text, if any, is OpenAI's. (A
+// model provider of the user's own Codex config refusing its key is
+// theirs to fix there, not the Codex login.)
+func codexAuthRefused(e map[string]any) bool {
+	info := e["codexErrorInfo"]
+	refused := codexErrorKind(info) == "unauthorized"
+	if m, ok := info.(map[string]any); ok {
+		for _, v := range m {
+			if d, ok := v.(map[string]any); ok && num(d, "httpStatusCode") == 401 {
+				refused = true
+			}
+		}
+	}
+	if !refused {
+		return false
+	}
+	return fromOpenAI(str(e, "message") + " " + str(e, "additionalDetails"))
+}
+
+// fromOpenAI says whether the URL in a Codex error's text ("…, url: …")
+// is OpenAI's, or there is none.
+func fromOpenAI(text string) bool {
+	_, after, ok := strings.Cut(text, "url: ")
+	if !ok {
+		return true
+	}
+	f := strings.Fields(after)
+	if len(f) == 0 {
+		return false
+	}
+	u, err := url.Parse(strings.TrimRight(f[0], ",;"))
+	if err != nil {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	for _, d := range []string{"openai.com", "chatgpt.com"} {
+		if h == d || strings.HasSuffix(h, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+// The notices for a Codex agent whose credentials OpenAI refused, when
+// Config.CodexRefused doesn't give one: in a container, the user's own
+// Codex login; on the host, the server user's.
+const (
+	noticeCodexRefused     = "OpenAI refused your Codex sign-in: it may have ended or been signed out, or the API key may be wrong. Sign in again under Account → Agent accounts → Codex."
+	noticeCodexRefusedHost = "OpenAI refused Codex's sign-in on the server. Sign in again as the server user (codex login)."
+)
+
+func (c *Codex) refusedNotice() string {
+	if c.cfg.CodexRefused != nil {
+		if n := c.cfg.CodexRefused(); n != "" {
+			return n
+		}
+	}
+	if c.cfg.Wrap == nil {
+		return noticeCodexRefusedHost
+	}
+	return noticeCodexRefused
 }
 
 func toolStatus(s string, exit any) string {

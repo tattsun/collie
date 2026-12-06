@@ -2,7 +2,7 @@ import { memo } from 'preact/compat'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Item, Session, Ask, PlanStep, Note } from '../types'
-import { clock, go, me, projectById, sessionById, timeline, toast, toastError, usage, userName } from '../store'
+import { clock, codexStatus, go, me, projectById, sessionById, timeline, toast, toastError, usage, userName } from '../store'
 import { api } from '../api'
 import { renderMarkdown } from '../markdown'
 import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
@@ -17,6 +17,7 @@ import { deniedProfile } from '../awsConfig'
 import { CommentOn, ItemThreads, commentsOn, itemLabel, jumpTo, writeComment } from './Comments'
 import { IComment, IHelp } from './icons'
 import { ReactButton, ReactionRow } from './Reactions'
+import { CodexSignInButton } from './Codex'
 
 // ---------------------------------------------------------------- shared bits
 
@@ -761,6 +762,14 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
         <>
           <Pre class="error-box" text={(item.text ? ts(item.text) : t('Error')) + (item.code === 'interrupted' && item.by ? '\n' + stoppedBy(item.by) : '')} />
           {item.code === 'oom' && <MemoryLimitLink sid={sid} />}
+          {item.code === 'codex-login' && (!owner || owner === me.value?.id) && codexSignInDue() && (
+            <div class="row gap wrap">
+              <CodexSignInButton primary />
+              <a class="btn small" href="#/account/agents">
+                {t('Other ways')}
+              </a>
+            </div>
+          )}
         </>
       )
     case 'result':
@@ -768,6 +777,13 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
   }
   return null
 })
+
+/** Whether my Codex login is still missing, or refused: a failed turn's
+ *  "sign in" button is moot once I have signed in again. */
+const codexSignInDue = () => {
+  const st = codexStatus.value
+  return !!st && (!st.login || !!st.login.refused)
+}
 
 /** Who had Collie stop the container an agent was at work in. */
 function stoppedBy(by: string) {

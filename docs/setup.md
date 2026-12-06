@@ -2,7 +2,7 @@
 
 **English** | [日本語](setup.ja.md) · [← README](../README.md)
 
-This page installs Collie on a Linux server, or on a Mac, and covers what comes after: updates, moving, uninstalling. Pick a way below and follow its guide from start to end.
+This page installs Collie on a Linux server, on Windows with WSL, or on a Mac, and covers what comes after: updates, moving, uninstalling. Pick a way below and follow its guide from start to end.
 
 ## Choose a way
 
@@ -16,6 +16,7 @@ This page installs Collie on a Linux server, or on a Mac, and covers what comes 
 
 - On AWS EC2, prepare the instance first: [On AWS EC2](#on-aws-ec2).
 - To install from the source, or your own build: [By hand](#by-hand).
+- On Windows: [On Windows (WSL)](#on-windows-wsl).
 - On a Mac: [On a Mac](#on-a-mac).
 
 Choose before you create the first passkey. Passkeys work only on the address they were created on, so changing it later means everyone adds a passkey again ([Moving to another address](#moving-to-another-address)). Passkeys, notifications and the Home Screen app need HTTPS: plain HTTP is only for trying Collie out.
@@ -233,6 +234,97 @@ From a clone of this repository, to run your own build or to see every step. Do 
 4. Open the link it prints and press **Create passkey**. Then go on with [After installing](#after-installing), and check it works as in your way's guide.
 
 Logs: `journalctl --user -u collie -f`.
+
+## On Windows (WSL)
+
+Collie runs in a WSL 2 distribution of its own, the same as on a Linux server, with its containers and firewall. WSL is built to work with Windows, though: a new distribution has your Windows drives under `/mnt/c` and can start Windows programs, which then run as your Windows user. This guide turns both off before installing, so that neither Collie nor its agents can reach Windows. The distribution's disk lives on the Windows drive and grows as Collie uses it: plan 10 GB or more there.
+
+1. In PowerShell, update WSL and list the distributions you can install:
+
+   ```powershell
+   wsl --update
+   wsl --list --online
+   ```
+
+2. Install Ubuntu 26.04 or later, or Fedora (Collie needs Podman 5), as a distribution only for Collie. Use the name the list shows:
+
+   ```powershell
+   wsl --install Ubuntu-26.04 --name Collie
+   ```
+
+   It asks for a user name and password. That user is yours, with sudo, for setting up. Don't install Collie in a distribution you use every day: the settings below cut it off from Windows.
+3. In the new distribution, edit `/etc/wsl.conf` (`sudo nano /etc/wsl.conf`). Keep what is there, such as a `[user]` section, and make sure it has these lines:
+
+   ```ini
+   [boot]
+   systemd=true
+
+   [automount]
+   enabled=false
+   mountFsTab=false
+
+   [interop]
+   enabled=false
+   appendWindowsPath=false
+   ```
+
+   `[automount]` takes the Windows drives away. `[interop]` stops the distribution from starting Windows programs. It is needed as well as the first: a program can start a Windows program that it wrote itself.
+
+   For [Tailscale](#tailscale), the machine name comes from the distribution's host name, which WSL sets at every start, so `hostnamectl` doesn't keep it. To use a name such as `collie`, add it here:
+
+   ```ini
+   [network]
+   hostname=collie
+   ```
+
+4. In PowerShell, open the global WSL settings with `notepad $env:USERPROFILE\.wslconfig` and add these lines (into the sections of the same name if the file has them already):
+
+   ```ini
+   [wsl2]
+   memory=8GB
+
+   [general]
+   instanceIdleTimeout=-1
+   ```
+
+   - `instanceIdleTimeout=-1`: without it, WSL stops a distribution 15 seconds after its last window closes, and Collie with it.
+   - `memory`: WSL takes half of Windows' memory by default. Plan as for a server: 4 to 6 GB for each person working at the same time, plus 2 GB. Collie keeps itself and its containers 2 GB below this.
+   - Leave `networkingMode` at its default (NAT). Collie's firewall hasn't been checked with the other modes.
+   - This file applies to all your distributions. If you don't run Linux GUI apps, `guiApplications=false` under `[wsl2]` also turns off WSLg, which shares the clipboard with Windows.
+5. Restart WSL so that both files take effect, and open the distribution again. `wsl --shutdown` stops every running distribution.
+
+   ```powershell
+   wsl --shutdown
+   wsl -d Collie
+   ```
+
+6. Check that Windows is out of reach:
+   1. In the distribution, `ls /mnt` lists no `c`.
+   2. In PowerShell, copy a Windows program into the distribution:
+
+      ```powershell
+      copy C:\Windows\System32\whoami.exe \\wsl.localhost\Collie\tmp\
+      ```
+
+   3. In the distribution, try to run it. It must fail ("cannot execute binary file" or similar), not print your Windows user name:
+
+      ```bash
+      sudo chmod +x /tmp/whoami.exe && /tmp/whoami.exe
+      ```
+
+   Check 3 above again at some point while your other distributions are running: they all share one kernel.
+7. Install Collie in the distribution with the guide for your way:
+   - **From this PC only**: [Just trying it](#just-trying-it). WSL passes the distribution's ports on to `localhost` on Windows, not to your network. The link the installer prints has the distribution's own address, which changes when WSL restarts, so open it with `localhost` in its place: `http://localhost:7878/?token=…`. Previews open at `http://localhost:7879` to `:7882`.
+   - **From your phone too, with passkeys and notifications**: [Tailscale](#tailscale), with Tailscale in the distribution (the installer offers to install it). Skip its `hostnamectl` step: the name comes from `/etc/wsl.conf`.
+8. To start Collie when you sign in to Windows, press Win+R, open `shell:startup`, and create a shortcut there to `wsl.exe -d Collie --exec /bin/true`. WSL starts a distribution only when something asks for it. Once it has started, `instanceIdleTimeout` in `.wslconfig` keeps it running.
+
+Good to know:
+
+- Collie runs while you are signed in to Windows and Windows is awake. On a PC that runs unattended, turn sleep off in Windows' power settings.
+- Neither Collie nor its agents can read Windows' files or start Windows programs. Agents also can't reach Windows itself or your LAN: Collie's firewall treats the WSL network that Windows is on like any LAN. Collie itself reaches Windows only over that network, as a machine on your LAN would. Windows can still read everything in the distribution (`\\wsl.localhost\Collie`).
+- `/etc/wsl.conf` is inside the distribution, so whoever is root there can turn those settings back on, from the next start. Collie runs as the `collie` user, without sudo, and its agents in containers. Keep it that way.
+- All WSL distributions run in one VM on one kernel, so they are less apart from each other than separate VMs. If another distribution of yours holds keys or other secrets, a VM of its own (Hyper-V, VirtualBox) keeps Collie further from them. Install there as on any Linux server.
+- For [Commands on the server](#commands-on-the-server), open the distribution with `wsl -d Collie` first. Updates work as on Linux. `wsl --unregister Collie` deletes the distribution, with Collie and all its data.
 
 ## On a Mac
 

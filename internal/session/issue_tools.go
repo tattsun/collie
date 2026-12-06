@@ -217,7 +217,11 @@ func (m *Manager) callAgentIssueTool(tc *toolConn, name string, raw json.RawMess
 		return "", errors.New("Collie doesn't know which session this agent is in")
 	}
 	if m.issuesElsewhere != nil {
-		return m.issuesElsewhere.AgentTool(tc.scope.uid, s, name, orEmpty(raw))
+		text, err := m.issuesElsewhere.AgentTool(tc.scope.uid, s, name, orEmpty(raw))
+		if xa, ok := m.issuesElsewhere.(IssueAttachments); ok && err == nil && name == "issue_get" {
+			text = m.stageElsewhere(tc.scope.uid, s, xa, text)
+		}
+		return text, err
 	}
 	return m.agentIssueTool(tc.scope.uid, s, name, raw, true)
 }

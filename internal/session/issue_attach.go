@@ -159,6 +159,7 @@ func (m *Manager) removeIssueAttachments(x model.Issue) {
 		}
 	}
 	m.removeStagedIssue(x)
+	m.issueDeletedElsewhere(x)
 }
 
 // removeStagedIssue deletes the copies of x's attachments given to agents:

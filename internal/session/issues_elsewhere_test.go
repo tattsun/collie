@@ -52,8 +52,11 @@ func (k *keptThere) SessionIssue(uid string, s model.Session) (model.Issue, bool
 func (k *keptThere) AgentTool(uid string, s model.Session, name string, args json.RawMessage) (string, error) {
 	return k.keeper.AgentIssueToolElsewhere(uid, s, name, args)
 }
-func (k *keptThere) ProjectGone(pid string) { k.gone = append(k.gone, pid); k.keeper.ForgetProjectIssues(pid) }
-func (k *keptThere) Kick()                  { k.kicks++ }
+func (k *keptThere) ProjectGone(pid string) {
+	k.gone = append(k.gone, pid)
+	k.keeper.ForgetProjectIssues(pid)
+}
+func (k *keptThere) Kick() { k.kicks++ }
 
 // A project run by another server has its issues on the server that
 // keeps them, as its own projects do; sessions there start from them and

@@ -655,6 +655,9 @@ type UsageWindow struct {
 	ResetsAt int64   `json:"resetsAt,omitempty"` // unix ms
 	Mins     int64   `json:"mins,omitempty"`     // window length, when known
 	Status   string  `json:"status,omitempty"`
+	// At is when it was reported (unix ms; 0 if not known: then its
+	// Usage's UpdatedAt).
+	At int64 `json:"at,omitempty"`
 }
 
 // MergeUsage lays an update over the last known usage: windows it reports
@@ -698,6 +701,40 @@ type Command struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Hint        string `json:"hint,omitempty"`
+}
+
+// CombineUsage puts together two known states of one account's usage, as
+// kept by different servers whose sessions run with it: of each window,
+// what was reported last; the overall state and plan of the one updated
+// last.
+func CombineUsage(a, b Usage) Usage {
+	newer, older := a, b
+	if b.UpdatedAt > a.UpdatedAt {
+		newer, older = b, a
+	}
+	out := Usage{Status: newer.Status, Plan: newer.Plan, UpdatedAt: newer.UpdatedAt}
+	if out.Status == "" {
+		out.Status = older.Status
+	}
+	if out.Plan == "" {
+		out.Plan = older.Plan
+	}
+	byID := map[string]UsageWindow{}
+	for _, u := range []Usage{older, newer} {
+		for _, w := range u.Windows {
+			if w.At == 0 {
+				w.At = u.UpdatedAt
+			}
+			if have, ok := byID[w.ID]; !ok || w.At >= have.At {
+				byID[w.ID] = w
+			}
+		}
+	}
+	for _, w := range byID {
+		out.Windows = append(out.Windows, w)
+	}
+	sort.Slice(out.Windows, func(i, j int) bool { return out.Windows[i].ID < out.Windows[j].ID })
+	return out
 }
 
 func NowMs() int64 { return time.Now().UnixMilli() }

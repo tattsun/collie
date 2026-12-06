@@ -5,6 +5,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 
 	"github.com/tattsun/collie/internal/model"
 )
@@ -52,12 +54,43 @@ func (m *Manager) UsageFor(uid string) map[string]model.Usage {
 }
 
 func (m *Manager) reportUsage(uid, agentName string, upd model.Usage) {
+	if upd.UpdatedAt == 0 {
+		upd.UpdatedAt = model.NowMs()
+	}
+	// Each window stamped with when it was reported, for CombineUsage.
+	upd.Windows = slices.Clone(upd.Windows)
+	for i := range upd.Windows {
+		if upd.Windows[i].At == 0 {
+			upd.Windows[i].At = upd.UpdatedAt
+		}
+	}
+	m.keepUsage(uid, agentName, func(old model.Usage) model.Usage { return model.MergeUsage(old, upd) })
+}
+
+// UsageElsewhere takes uid's usage of an agent account as another server
+// knows it: its sessions of projects elsewhere (Remote) run with the same
+// accounts, so what it saw last of each window counts here too.
+func (m *Manager) UsageElsewhere(uid, agentName string, u model.Usage) {
+	if u.UpdatedAt == 0 {
+		return
+	}
+	m.keepUsage(uid, agentName, func(old model.Usage) model.Usage { return model.CombineUsage(old, u) })
+}
+
+// keepUsage sets the user's usage of an agent account to what f makes of
+// it, keeps it and tells their pages, if it changed.
+func (m *Manager) keepUsage(uid, agentName string, f func(old model.Usage) model.Usage) {
 	if uid == "" || agentName == "" {
 		return
 	}
 	m.umu.Lock()
 	all := m.usageLocked(uid)
-	cur := model.MergeUsage(all[agentName], upd)
+	old := all[agentName]
+	cur := f(old)
+	if reflect.DeepEqual(old, cur) {
+		m.umu.Unlock()
+		return
+	}
 	all[agentName] = cur
 	var err error
 	if p := m.usagePath(uid); p != "" {

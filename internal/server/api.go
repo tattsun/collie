@@ -953,13 +953,14 @@ func (s *Server) ownTerm(r *http.Request) (*term.Term, bool) {
 // termAllowed reports whether a terminal's user may still use it, as when
 // it was opened: the project (and the session, for a session's terminal)
 // is still theirs to see, and a shell on the server itself is still an
-// admin's.
+// admin's (by the sessions' Access, as for agents: a build may know users
+// this server's store doesn't).
 func (s *Server) termAllowed(t term.Info) bool {
 	p, ok := s.m.Store().Project(t.Project)
 	if !ok || !s.m.MayUse(t.User, p) {
 		return false
 	}
-	if !t.Isolated && !s.users.IsAdmin(t.User) {
+	if !t.Isolated && !s.m.IsAdmin(t.User) {
 		return false
 	}
 	if t.Owner != "" && t.Owner != p.ID {

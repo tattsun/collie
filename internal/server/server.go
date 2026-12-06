@@ -215,10 +215,10 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 	// Users or groups changed: everyone's view may have changed, and what
 	// someone lost (a group, admin rights, their account) ends now: shells,
 	// agents and containers too, not only what the browser shows.
+	m.LostAccess = s.closeLostTerms // (also when a build's Access changes)
 	users.OnChange = func() {
 		m.Revalidate(s.stateForID)
-		s.closeLostTerms()
-		m.EnforceAccess()
+		m.EnforceAccess() // terminals too
 		if opt.GitHub != nil {
 			opt.GitHub.EnforceAccess() // GitHub tokens of disabled or deleted users
 		}

@@ -36,6 +36,9 @@ var enforcing sync.Mutex
 func (m *Manager) EnforceAccess() {
 	enforcing.Lock()
 	defer enforcing.Unlock()
+	if m.LostAccess != nil {
+		m.LostAccess()
+	}
 	m.mu.Lock()
 	rts := make(map[string]*Runtime, len(m.rts))
 	for sid, r := range m.rts {

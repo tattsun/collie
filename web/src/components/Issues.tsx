@@ -409,22 +409,34 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
   )
 }
 
+// Done issues shown before Show all: the latest, as most are old news.
+const DONE_SHOWN = 30
+
 function ListView({ list, withProject, showClosed }: { list: Issue[]; withProject: boolean; showClosed: boolean }) {
+  const [allDone, setAllDone] = useState(false)
   const groups = STATUSES.filter((s) => s !== 'canceled' || showClosed)
     .map((s) => [s, list.filter((x) => x.status === s).sort(s === 'done' ? (a, b) => (b.doneAt || 0) - (a.doneAt || 0) : byPriority)] as const)
     .filter(([, xs]) => xs.length > 0)
   return (
     <div class="ilist">
-      {groups.map(([s, xs]) => (
-        <section key={s} class="ilist-group">
-          <h3 class="ilist-h">
-            <StatusIcon status={s} /> {statusLabel(s)} <span class="dim">{xs.length}</span>
-          </h3>
-          {(s === 'done' ? xs.slice(0, 30) : xs).map((x) => (
-            <IssueRow key={x.id} x={x} withProject={withProject} />
-          ))}
-        </section>
-      ))}
+      {groups.map(([s, xs]) => {
+        const cut = s === 'done' && !allDone && xs.length > DONE_SHOWN
+        return (
+          <section key={s} class="ilist-group">
+            <h3 class="ilist-h">
+              <StatusIcon status={s} /> {statusLabel(s)} <span class="dim">{xs.length}</span>
+            </h3>
+            {(cut ? xs.slice(0, DONE_SHOWN) : xs).map((x) => (
+              <IssueRow key={x.id} x={x} withProject={withProject} />
+            ))}
+            {cut && (
+              <button type="button" class="btn ghost small ilist-more" onClick={() => setAllDone(true)}>
+                {t('Show all {n}', { n: xs.length })}
+              </button>
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }

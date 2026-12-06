@@ -6718,6 +6718,10 @@ a.ichip:hover {
   display: flex;
   flex-direction: column;
 }
+.ilist-more {
+  align-self: flex-start;
+  margin-top: 6px;
+}
 .ilist-h {
   display: flex;
   align-items: center;

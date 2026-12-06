@@ -69,7 +69,7 @@ A project runs its agents in one of two places. The project's page says which: *
 
 Open it from the sidebar's **Projects** tab, or tap the project's name in a session's header.
 
-- The header shows the project's name, **isolated** or **host**, the group it belongs to, and its folder on the server. **+ Session** starts a new session in it.
+- The header shows the project's name, **isolated** or **host**, the group it belongs to, and its folder on the server. **+ Session** starts a new session in it; on the **Issues** tab, the button is **+ Issue** and makes an issue.
 - **Sessions**: the project's sessions, most recent first, archived ones dimmed. Swipe one left to archive it. **Remove project** is at the bottom.
 - **Issues**: the project's board of issues ([Issues and epics](issues.md)).
 - **Changes**: the uncommitted changes in the project's folder. Sessions with a worktree don't touch this folder until their work is merged, so it is often empty.

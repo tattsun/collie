@@ -21,7 +21,7 @@ The statuses have the names Linear gives them:
 
 ## Make an issue
 
-1. In the sidebar, tap **Issues**, then **Issue** at the top. On a project's **Issues** tab, switch to **Board** and tap the **+** at the top of a column instead (or **New issue**, while the project has no issues yet).
+1. In the sidebar, tap **Issues**, then **Issue** at the top. Or open a project's **Issues** tab and tap **Issue** at the top. On the board, the **+** at the top of a column makes an issue with that column's status.
 2. Choose the **Project**, and write a **Title** and a **Description**. Write the description for the agent too: what to change and why. Agents started from the issue read it. Paste or drop screenshots and files into it, or use **Attach images or files** (see [Images and files](#images-and-files)).
 3. Set the **Status**, **Priority** and **Assignee** if you like. **Add a checklist** adds lines that say what done means.
 4. Tap **Create issue**. The issue's page opens.
@@ -47,7 +47,7 @@ A project's **Issues** tab shows its issues; **Issues** → **All issues** shows
 ![A project's Issues tab on a phone, as a list: Backlog, Todo, In Progress with the session working on REC-1 waiting for you, and In Review](images/issues.webp)
 
 - **Board** has a column per status. Drag a card to another column to move it. On a phone, press and hold a card, then drag it; a plain swipe scrolls the board.
-- **List** groups the issues by status, most urgent first. On a phone or a tablet it starts as the list; after that, Collie remembers which one you chose.
+- **List** groups the issues by status, most urgent first, and shows the latest 30 done ones: the **Show all** button below them brings the rest. On a phone or a tablet it starts as the list; after that, Collie remembers which one you chose.
 - The filters above choose by assignee and epic, and search titles, keys and labels. **Show canceled** adds the Canceled column.
 - A card shows what the issue waits for, its epic, its labels, how much of its checklist is done, and, while one of its sessions is at work or waits for someone, that session.
 

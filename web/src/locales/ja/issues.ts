@@ -26,6 +26,7 @@ const ja: Record<string, string> = {
   'Needs {name}': '{name}の対応待ち',
   'Turn finished': 'ターン終了',
   '{n} more in the list': 'ほか {n} 件は一覧で',
+  'Show all {n}': '{n} 件すべて表示',
   'No issues yet. An issue is a piece of work in one project; start sessions from it and follow it to Done here.':
     'まだ Issue はありません。Issue は 1 つのプロジェクトの作業です。Issue からセッションを始め、Done まで進み具合をここで追えます。',
   'Proposed by agents while they worked. Accept one to put it on the board, or cancel it.': 'エージェントが作業中に提案したものです。受け入れるとボードに載ります。不要なら却下してください。',

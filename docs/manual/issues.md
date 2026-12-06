@@ -8,7 +8,7 @@ An **issue** is one piece of work in one project: a bug to fix, a screen to buil
 
 An issue has a title, a description, a status, a priority, an assignee, labels and a checklist of what done means. Its key, such as API-41, is a few letters from the project's name and a number.
 
-The statuses are those of Linear and GitHub's boards:
+The statuses have the names Linear gives them:
 
 - **Triage**: proposed by an agent, waiting for a person to accept it.
 - **Backlog**: someday. **Todo**: next.
@@ -21,11 +21,10 @@ The statuses are those of Linear and GitHub's boards:
 
 ## Make an issue
 
-1. In the sidebar, tap **Issues**, or open a project and its **Issues** tab.
-2. Tap **Issue** (or the **+** at the top of a column on the board).
-3. Choose the **Project**, and write a **Title** and a **Description**. Write the description for the agent too: what to change and why. Agents started from the issue read it. Paste or drop screenshots and files into it, or use **Attach images or files** (see [Images and files](#images-and-files)).
-4. Set the **Status**, **Priority** and **Assignee** if you like. **Add a checklist** adds lines that say what done means.
-5. Tap **Create issue**. The issue's page opens.
+1. In the sidebar, tap **Issues**, then **Issue** at the top. On a project's **Issues** tab, switch to **Board** and tap the **+** at the top of a column instead (or **New issue**, while the project has no issues yet).
+2. Choose the **Project**, and write a **Title** and a **Description**. Write the description for the agent too: what to change and why. Agents started from the issue read it. Paste or drop screenshots and files into it, or use **Attach images or files** (see [Images and files](#images-and-files)).
+3. Set the **Status**, **Priority** and **Assignee** if you like. **Add a checklist** adds lines that say what done means.
+4. Tap **Create issue**. The issue's page opens.
 
 Everyone who can see the project sees its issues and can change them and comment on them. Deleting an issue (the **⋯** menu on its page) is for whoever created it and those who manage the project.
 
@@ -45,12 +44,14 @@ Images show in the text, and tap to open them large; files download. Each can be
 
 A project's **Issues** tab shows its issues; **Issues** → **All issues** shows those of every project you can see, with a project filter.
 
+![A project's Issues tab on a phone, as a list: Backlog, Todo, In Progress with the session working on REC-1 waiting for you, and In Review](images/issues.webp)
+
 - **Board** has a column per status. Drag a card to another column to move it. On a phone, press and hold a card, then drag it; a plain swipe scrolls the board.
-- **List** groups the issues by status, most urgent first. On a phone it starts as the list.
+- **List** groups the issues by status, most urgent first. On a phone or a tablet it starts as the list; after that, Collie remembers which one you chose.
 - The filters above choose by assignee and epic, and search titles, keys and labels. **Show canceled** adds the Canceled column.
 - A card shows what the issue waits for, its epic, its labels, how much of its checklist is done, and, while one of its sessions is at work or waits for someone, that session.
 
-**Issues** → **My issues** gathers what is assigned to you, by status, the issues agents proposed (Triage), and what you finished this week. The sidebar's **Issues** row counts the proposals to accept and your issues in review.
+**Issues** → **My issues** gathers what is assigned to you, by status, the issues agents proposed (Triage), and what you finished this week. The sidebar's **Issues** row counts the proposals to accept and your issues in review, and says how many of your issues are open (Todo, In Progress and In Review).
 
 ## Start a session from an issue
 
@@ -58,10 +59,12 @@ A project's **Issues** tab shows its issues; **Issues** → **All issues** shows
 2. Tap **Start session**. The new-session screen opens in the issue's project, with the issue above the box and a first message filled in.
 3. Say what to do first, or keep the message, and start.
 
-The session works on a worktree branch named after the issue (`collie/api-41-…`), and the issue moves to **In Progress**. The issue's page lists its sessions, and the session's header shows the issue's key.
+With **Worktree** on under **Advanced settings** (the default), the session works on a branch named after the issue (`collie/api-41-…`). The issue moves to **In Progress**, unless it is in **In Review**. The issue's page lists its sessions, and the session's header shows the issue's key.
+
+Keep **Worktree** on for issues. Without it, the session works in the project's folder, and Collie can't tell when its work is merged: you mark the issue **Done** yourself.
 
 > [!NOTE]
-> **How it works:** The agent doesn't get the issue pasted into its message. Collie tells it which issue it works on and gives it tools to read the issue (the description, the checklist, the comments, and its epic's contract and notes) and to report on it. It reads the issue when it starts and again when you tell it the issue changed, so what it reads is never out of date. It can tick checklist lines, write a comment, and move the issue to **In Review**. It can't mark it **Done** or **Canceled**, or change anything else.
+> **How it works:** The agent doesn't get the issue pasted into its message. Collie tells it which issue it works on and gives it tools to read the issue (the description, the checklist, the comments, and its epic's contract and notes) and to report on it. It reads the issue when it starts, and again when you tell it the issue changed: Collie doesn't tell it. It can tick checklist lines, write a comment, and move the issue to **In Progress** or **In Review**. It can't mark it **Done** or **Canceled**, or change anything else.
 
 On an issue in **Triage**, **Start session** is greyed out: accept it first.
 
@@ -69,7 +72,7 @@ On an issue in **Triage**, **Start session** is greyed out: accept it first.
 
 When the agent thinks the work is ready, it moves the issue to **In Review** and usually writes a comment on what it did. Then you look at the work as for any session ([Reviewing and landing the work](changes.md)).
 
-- Once the session's branch is merged into the default branch, Collie moves the issue to **Done** by itself, within a few minutes. The history says it was merged.
+- Once the issue is in **In Review** and its session's branch is merged into the default branch, Collie moves the issue to **Done** by itself, within a few minutes. The history says it was merged.
 - Merged by squash or rebase, or done another way? Move it to **Done** yourself: Collie can't tell those merges apart from other commits.
 - Not right yet? Tell the session what to fix, or move the issue back.
 
@@ -90,12 +93,12 @@ Agents never start work on what they propose, and propose at most 10 issues per 
 An epic gathers the issues of one feature. Its page shows them by project, how far along they are, the order they must be done in, the **Contract** and the **Notes**.
 
 1. Tap **Issues** → **Epics** → **Epic**.
-2. Give it a **Name** and a **Description**. Under **Whose**, choose yourself or one of your groups: its issues must be in projects of that owner.
+2. Give it a **Name** and a **Description**. Under **Whose**, choose **Personal** or one of your groups: its issues must be in projects of that owner.
 3. In **Contract**, write what the work in each project must agree on: endpoints and their fields, names, which part ships first. You can do it later.
 4. Tap **Create epic**, then **Issue** on its page to add an issue in each project the feature touches.
 5. On an issue's page, under **Waits for**, add the issues that must be done first. The epic's **Order of work** draws them in columns, with arrows to the issues that wait.
 
-The agents of the epic's issues read its contract, and leave **Notes** for the work in other projects: "the register endpoint also returns `credentialId`". You can add notes too. When an issue is done, the ones that waited only for it say so in their history.
+The agents of the epic's issues read its contract, and leave **Notes** for the work in other projects: "the register endpoint also returns `credentialId`". You can add notes too. When an issue is done, the ones that now wait for nothing say so in their history.
 
 > [!NOTE]
 > **How it works:** A session's agent works in its own project and can't read the other projects' code. The contract and the notes carry what the projects must agree on from one to the other instead. Editing the contract makes a new version. Sessions already at work see it the next time they read their issue, so tell them it changed. Agents can't change the contract themselves.
@@ -113,7 +116,9 @@ Like the agents, Home can't mark issues **Done** or **Canceled**: that is for yo
 ## Good to know
 
 - Moving an issue to another project isn't possible: make a new one in the other project.
-- Deleting a project deletes its issues. Deleting an epic keeps its issues, without the epic.
+- Deleting a project deletes its issues, with their images and files. Deleting an epic keeps its issues, without the epic.
+- An epic's **⋯** menu has **Close epic**: the epic leaves the **Epics** list (**Show closed epics** shows it again) and takes no new issues. **Delete epic** is for whoever created it and, for a group's epic, the group's owners.
+- Comments can't be edited or deleted. An issue keeps the latest 300 entries of its history, comments included.
 - More details are in [Issues and epics](../how-it-works.md#issues-and-epics), and who sees what in [Security](../security.md#who-can-see-what).
 
 ---

@@ -21,6 +21,8 @@ And also:
 - Collie restarting soon for an update.
 - If you are an admin, problems on the server, such as a disk filling up or a failed update.
 
+Issues don't send notifications of their own. The sessions working on them notify you as above, and the sidebar's **Issues** row counts the proposals to accept and your issues in review ([Issues and epics](issues.md)).
+
 A notification shows the session's title, its project and its state. It never shows what was said, the command an agent wants to run, or what a comment says.
 
 Tapping a notification opens Collie on that session (or on the page it is about).

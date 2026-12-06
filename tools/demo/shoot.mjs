@@ -568,6 +568,15 @@ const manualText = {
     scheduleName: 'Weekly dependency check',
     notifications: 'Notifications',
     weekly: 'Weekly',
+    // recipe-box's issues; the first is the one the search session works on.
+    issues: [
+      { title: 'Find recipes by ingredient', status: 'todo', priority: 2, labels: ['search'], mine: true },
+      { title: 'Recipe photos load slowly on phones', status: 'todo', priority: 1, labels: ['bug', 'mobile'], mine: true },
+      { title: 'Print button on each recipe card', status: 'todo', priority: 3, labels: ['ui'], checklist: ['Prints only that recipe', 'No buttons on paper'] },
+      { title: 'Shopping list from a recipe', status: 'backlog', priority: 4, labels: ['feature'] },
+      { title: 'Convert grams and ounces', status: 'backlog' },
+      { title: 'Dark mode', status: 'in_review', priority: 3, labels: ['ui'], mine: true },
+    ],
   },
   ja: {
     newSession: 'レシピのカードごとに印刷ボタンを付けて、そのレシピだけを印刷できるようにしてください',
@@ -575,6 +584,14 @@ const manualText = {
     scheduleName: '依存パッケージの週次チェック',
     notifications: '通知',
     weekly: '毎週',
+    issues: [
+      { title: '材料からレシピを探せるようにする', status: 'todo', priority: 2, labels: ['検索'], mine: true },
+      { title: 'スマホでレシピの写真の表示が遅い', status: 'todo', priority: 1, labels: ['バグ', 'スマホ'], mine: true },
+      { title: 'レシピのカードに印刷ボタンを付ける', status: 'todo', priority: 3, labels: ['UI'], checklist: ['そのレシピだけを印刷する', '紙にボタンを出さない'] },
+      { title: 'レシピから買い物リストを作る', status: 'backlog', priority: 4, labels: ['機能'] },
+      { title: 'グラムとオンスを換算する', status: 'backlog' },
+      { title: 'ダークモード', status: 'in_review', priority: 3, labels: ['UI'], mine: true },
+    ],
   },
 }
 
@@ -688,6 +705,14 @@ const manualShots = [
     },
   },
   {
+    // While the search session, started from the first issue, waits.
+    name: 'issues',
+    async ready({ page, show, demo }) {
+      await show(`#/p/${demo.projects.recipe.id}/issues`)
+      await page.locator('.ilist-group').nth(2).waitFor()
+    },
+  },
+  {
     name: 'changes',
     after: true,
     async ready({ page, show, demo }) {
@@ -756,7 +781,20 @@ async function manualIn(b, lang, shots) {
       cron: '0 9 * * 1',
       tz: lang === 'ja' ? 'Asia/Tokyo' : 'UTC',
     })
-    demo.search = await demo.startSearch()
+    // recipe-box's issues, and the search session started from the first.
+    const { me } = await demo.api('GET', '/api/state')
+    const made = []
+    for (const { mine, checklist, ...x } of text.issues) {
+      made.push(
+        await demo.api('POST', '/api/issues', {
+          projectId: demo.projects.recipe.id,
+          ...x,
+          ...(mine && { assignee: me.id }),
+          ...(checklist && { checklist: checklist.map((line, i) => ({ text: line, done: i === 0 })) }),
+        }),
+      )
+    }
+    demo.search = await demo.startSearch({ issue: made[0].id })
     await waitStatus(demo, demo.search.id, (s) => s === 'waiting')
     await waitStatus(demo, demo.sessions.dark.id, (s) => s === 'waiting')
     await sleep(500)

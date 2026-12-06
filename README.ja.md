@@ -20,6 +20,7 @@ Claude Code / Codex を、自分の Linux サーバで複数同時に動かす�
 - **作ったものをそのまま触れる**: エージェントが起動した開発サーバを、Collie とは別のアドレスでブラウザから開ける（[セットアップ](docs/setup.ja.md#プレビュー)）
 - **マルチユーザー**: パスキーでログイン、招待リンク、グループで共有するプロジェクト。エージェントは各自の Claude / Codex アカウントで動く
 - **Home**: 自分の全プロジェクトを把握していて、代わりにセッションを立てたり指示したりできるエージェント
+- **Issue と Epic**: 人とエージェントが同じように使う、プロジェクトごとの作業のボード。Issue からセッションを始められ、複数のプロジェクト（サーバとクライアントなど）にまたがる機能は Epic にまとめられる
 - **単一バイナリ**（約 20MB、UI 込み）。Let's Encrypt の証明書取得も内蔵
 
 > [!IMPORTANT]
@@ -51,7 +52,7 @@ mise run build
 - **[セットアップ](docs/setup.ja.md)**: Collie を開く方法ごとのガイド（Tailscale・独自ドメイン・リバースプロキシ・AWS EC2・Mac）と、アップデート・移転・アンインストール
 - **[Cloudflare Tunnel と Access](docs/cloudflare.ja.md)**: ポートを開けずに、Cloudflare Access を手前に置いて公開する（会社のサーバなど）
 - **[GitHub をつなぐ](docs/github.ja.md)**: エージェントが各自の GitHub アカウントでリポジトリを扱えるようにする
-- **[しくみ](docs/how-it-works.ja.md)**: プロジェクトとセッション、隔離、ユーザーとグループ、skill・MCP、Home
+- **[しくみ](docs/how-it-works.ja.md)**: プロジェクトとセッション、隔離、ユーザーとグループ、skill・MCP、Home、Issue と Epic
 - **[セキュリティ](docs/security.ja.md)**: インターネットからのログイン、何から何が隔離されているか、されていないか
 - **[チームで運用する](docs/operations.ja.md)**: バックアップ、ディスクの空き、メモリ、監視、メンバーが抜けるとき
 - **[リリースの作り方](docs/releasing.ja.md)**: 署名付きリリースを出す（メンテナ向け）

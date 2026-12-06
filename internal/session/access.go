@@ -60,6 +60,10 @@ type Access interface {
 
 func (m *Manager) isAdmin(uid string) bool { return m.acc != nil && m.acc.IsAdmin(uid) }
 
+// IsAdmin says whether uid is an admin, by the Access set (SetAccess):
+// the same as what the agents and containers go by.
+func (m *Manager) IsAdmin(uid string) bool { return m.isAdmin(uid) }
+
 // errHostOnly: agents of non-isolated projects run directly on the server
 // as Collie's user, which only admins may command.
 var errHostOnly = errors.New("this project runs directly on the server; only admins can run or instruct its agents")

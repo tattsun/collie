@@ -59,6 +59,9 @@ type Manager struct {
 	// only their isolated homes inherit it.
 	hostOwner string
 
+	// LostAccess, if set, ends what else users lost when EnforceAccess
+	// runs (the server's terminals).
+	LostAccess func()
 	// TermsInUse reports whether a user has terminals open in a project
 	// (set by the server, which owns terminals).
 	TermsInUse func(projectID, userID string) bool

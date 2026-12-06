@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { NetEntry, Project } from '../types'
 import { api } from '../api'
-import { sandbox, toast, toastError } from '../store'
+import { projectSandbox, toast, toastError } from '../store'
 import { ago, cls } from '../util'
 import { ICheck, IGlobe, IX, Spinner } from './icons'
 import { Segmented, rich } from './ui'
@@ -17,7 +17,7 @@ const lines = (s: string) =>
 
 /** What an isolated project's containers can connect to: the internet, or only an allowlist. */
 export function NetworkSettings({ p, manager, active }: { p: Project; manager: boolean; active: boolean }) {
-  const sb = sandbox.value
+  const sb = projectSandbox(p)
   const listed = p.network === 'allowlist'
   const saved = (p.netAllow || []).join('\n')
   const [mode, setMode] = useState<Mode>(p.network || '')

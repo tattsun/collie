@@ -1,7 +1,7 @@
 import { signal, computed, batch } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { Agent, AgentUsage, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Project, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
+import type { Agent, AgentUsage, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Project, ProjectRuntime, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 import { moduleMessage, moduleState, screens } from './modules'
 
@@ -34,9 +34,16 @@ export const sessionPrefs = signal<SessionPrefs>({ agents: {} })
 export const agentsAvail = signal<Partial<Record<'container' | 'host', Partial<Record<Agent, boolean>>>>>({})
 /** Whether the agent can run in the project's runtime; only a known "no" says no. */
 export const agentAvail = (p: Project | null | undefined, agent: Agent) =>
-  !p || agentsAvail.value[p.runtime === 'container' ? 'container' : 'host']?.[agent] !== false
+  !p || ((p.elsewhere && farRuntime.value[p.id]?.agents) || agentsAvail.value)[p.runtime === 'container' ? 'container' : 'host']?.[agent] !== false
 export const terms = signal<TermInfo[]>([])
 export const sandbox = signal<SandboxStatus>({ available: false })
+/** How containers and agents stand on the servers running projects shown
+ *  from elsewhere, by project (see runtime.ts). */
+export const farRuntime = signal<Record<string, ProjectRuntime>>({})
+/** The containers of the server running the project: this one's, or (a
+ *  project from elsewhere) that server's, once loadRuntime heard. */
+export const projectSandbox = (p: Project): SandboxStatus =>
+  p.elsewhere ? farRuntime.value[p.id]?.sandbox || { available: true } : sandbox.value
 export const root = signal('')
 export const rootBase = signal('')
 export const version = signal('')

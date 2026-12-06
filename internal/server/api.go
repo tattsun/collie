@@ -32,6 +32,7 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/projects/{id}/restart", s.restartProject)
 	mx.HandleFunc("POST /api/projects/{id}/clone", s.cloneProject)
 	mx.HandleFunc("GET /api/projects/{id}/container", s.projectContainer)
+	mx.HandleFunc("GET /api/projects/{id}/runtime", s.projectRuntime)
 	mx.HandleFunc("GET /api/projects/{id}/env", s.getProjectEnv)
 	mx.HandleFunc("PUT /api/projects/{id}/env", s.putProjectEnv)
 	mx.HandleFunc("GET /api/projects/{id}/network", s.projectNetwork)
@@ -243,6 +244,21 @@ func (s *Server) restartProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // projectContainer reports the project's containers (all members') usage.
+// projectRuntime is how the containers and agents of the server running
+// the project stand: what the state says of this server's (sandbox,
+// agents). The project's settings and its new sessions go by it, so a
+// project shown from another server (see session.Remote), whose requests
+// that server answers, goes by that server's.
+func (s *Server) projectRuntime(w http.ResponseWriter, r *http.Request) {
+	a := actor(r)
+	p, found := s.m.Store().Project(r.PathValue("id"))
+	if !found || !s.m.ProjectVisible(a.ID, p) {
+		fail(w, session.ErrNotFound)
+		return
+	}
+	writeJSON(w, map[string]any{"sandbox": s.sandboxStatus(a.Admin), "agents": s.m.AgentsAvailable()})
+}
+
 func (s *Server) projectContainer(w http.ResponseWriter, r *http.Request) {
 	a := actor(r)
 	p, found := s.m.Store().Project(r.PathValue("id"))

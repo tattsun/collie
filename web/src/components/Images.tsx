@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t, ts } from '../i18n'
-import { go, groupById, me, sandbox, sessions, toast, toastError } from '../store'
+import { go, groupById, me, projectSandbox, sandbox, sessions, toast, toastError } from '../store'
 import type { CustomImageDef, CustomImageStatus, Project, SandboxStatus } from '../types'
 import { cls } from '../util'
 import { IAlert, IBox, IPlus, IRefresh, ITrash, Spinner } from './icons'
@@ -283,7 +283,7 @@ function ImageEditor({ id, onClose }: { id: string; onClose: () => void }) {
 
 /** Project → Settings: which image the project's containers run. */
 export function ProjectImage({ p }: { p: Project }) {
-  const sb = sandbox.value
+  const sb = projectSandbox(p)
   const imgs = sb.images || []
   const manager = p.ownerUser ? p.ownerUser === me.value?.id : groupById.value.get(p.ownerGroup || '')?.myRole === 'owner'
   const [choice, setChoice] = useState(p.image || '')

@@ -16,9 +16,14 @@ import { AgentBadge, Modal, StatusDot, TabLink } from './ui'
 import { EpicList, NewEpicModal } from './Epics'
 import { AttachTextarea, uploadingIn } from './AttachText'
 
-/** The projects that can have issues: those on this server. A project that
- *  runs on another server keeps its issues there. */
-const issueProjects = computed(() => projects.value.filter((p) => !p.elsewhere))
+/** The projects that can have issues: those on this server, and those on
+ *  another server whose issues this one keeps. */
+const issueProjects = computed(() => projects.value.filter(hasIssues))
+
+/** Whether a project's issues are this server's to show. */
+export function hasIssues(p: Project): boolean {
+  return !p.home && (!p.elsewhere || !!p.elsewhere.issues)
+}
 
 export const STATUSES: IssueStatus[] = ['triage', 'backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled']
 const STATUS_LABEL: Record<IssueStatus, string> = {

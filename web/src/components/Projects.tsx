@@ -10,7 +10,7 @@ import { AgentBadge, Segmented, StatusDot, TabLink, Toggle } from './ui'
 import { Archivable } from './Archive'
 import { HomeMark, WhoMark } from './Marks'
 import { IBack, IBox, IClock, IDiff, IFolder, IHome, IIssues, IList, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
-import { IssueBoard, NewIssueModal } from './Issues'
+import { IssueBoard, NewIssueModal, hasIssues } from './Issues'
 import { ProjectSettings } from './ProjectSettings'
 import { ConnSelect, loadMyGitHub, type MyGitHub } from './GitHub'
 import { t, ts } from '../i18n'
@@ -276,7 +276,7 @@ export function ProjectPage({ id }: { id: string }) {
         )}
         {/* On the Issues tab its button makes an issue, as on the Issues
             page: the list, where phones start, has no column + for it. */}
-        {tab === 'issues' && !p.home && !p.elsewhere ? (
+        {tab === 'issues' && hasIssues(p) ? (
           <button type="button" class="btn primary small" onClick={() => setNewIssue(true)}>
             <IPlus size={15} /> {t('Issue')}
           </button>
@@ -291,7 +291,7 @@ export function ProjectPage({ id }: { id: string }) {
         <TabLink href={`#/p/${id}`} on={tab === 'sessions'}>
           <IList size={14} /> {t('Sessions')}
         </TabLink>
-        {!p.home && !p.elsewhere && (
+        {hasIssues(p) && (
           <TabLink href={`#/p/${id}/issues`} on={tab === 'issues'}>
             <IIssues size={14} /> {t('Issues')}
           </TabLink>
@@ -363,7 +363,7 @@ export function ProjectPage({ id }: { id: string }) {
           )}
         </div>
       )}
-      {tab === 'issues' && !p.home && !p.elsewhere && (
+      {tab === 'issues' && hasIssues(p) && (
         <div class="tab-body">
           <IssueBoard projectId={id} />
         </div>

@@ -183,6 +183,15 @@ func (m *Manager) agentIssueDefs(tc *toolConn) []map[string]any {
 	if tc.session == "" || !ok {
 		return nil
 	}
+	var x model.Issue
+	has := false
+	switch {
+	case s.Issue == "":
+	case m.issuesElsewhere != nil:
+		x, has = m.issuesElsewhere.SessionIssue(tc.scope.uid, s)
+	default:
+		x, has = m.st.Issue(s.Issue)
+	}
 	var out []map[string]any
 	for _, d := range agentIssueToolDefs {
 		switch d["name"] {
@@ -191,8 +200,7 @@ func (m *Manager) agentIssueDefs(tc *toolConn) []map[string]any {
 				continue
 			}
 		case "epic_note":
-			x, ok := m.st.Issue(s.Issue)
-			if !ok || x.Epic == "" {
+			if !has || x.Epic == "" {
 				continue
 			}
 		}
@@ -208,17 +216,32 @@ func (m *Manager) callAgentIssueTool(tc *toolConn, name string, raw json.RawMess
 	if tc.session == "" || !ok {
 		return "", errors.New("Collie doesn't know which session this agent is in")
 	}
-	a := issueActor{Actor: m.toolActor(tc.scope.uid), via: "agent", session: s.ID}
+	if m.issuesElsewhere != nil {
+		return m.issuesElsewhere.AgentTool(tc.scope.uid, s, name, orEmpty(raw))
+	}
+	return m.agentIssueTool(tc.scope.uid, s, name, raw, true)
+}
+
+// agentIssueTool runs an issue tool of the agent of uid's session s
+// (here: s runs on this server, where its issue's files can be staged).
+func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw json.RawMessage, here bool) (string, error) {
+	a := issueActor{Actor: m.toolActor(uid), via: "agent", session: s.ID}
 	a.Via = "agent"
 	own := func() (model.Issue, error) {
 		if s.Issue == "" {
 			return model.Issue{}, errAgentIssue
 		}
 		x, err := m.visibleIssue(a.ID, s.Issue)
-		if err != nil {
+		if err != nil || x.ProjectID != s.ProjectID {
 			return model.Issue{}, errors.New("this session's issue is gone")
 		}
 		return x, nil
+	}
+	stage := func(x model.Issue, text string) string {
+		if !here {
+			return text
+		}
+		return m.stageIssueText(s, x, text)
 	}
 	switch name {
 	case "issue_get":
@@ -233,7 +256,7 @@ func (m *Manager) callAgentIssueTool(tc *toolConn, name string, raw json.RawMess
 			if err != nil {
 				return "", err
 			}
-			return m.stageIssueText(s, x, m.issueText(a.ID, x, false)), nil
+			return stage(x, m.issueText(a.ID, x, false)), nil
 		}
 		x, err := m.visibleIssue(a.ID, p.Issue)
 		if err == nil && x.ProjectID != s.ProjectID {
@@ -246,7 +269,7 @@ func (m *Manager) callAgentIssueTool(tc *toolConn, name string, raw json.RawMess
 		if err != nil {
 			return "", fmt.Errorf("no issue %q in this project or this session's epic", p.Issue)
 		}
-		return m.stageIssueText(s, x, m.issueText(a.ID, x, false)), nil
+		return stage(x, m.issueText(a.ID, x, false)), nil
 	case "issue_list":
 		var p struct {
 			Done bool `json:"include_done"`
@@ -411,7 +434,7 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 			req.Checklist = &list
 		}
 		if name == "create_issue" {
-			pr, err := m.workProject(a.ID, p.Project)
+			pr, err := m.issueWorkProject(a.ID, p.Project)
 			if err != nil {
 				return "", err
 			}
@@ -529,7 +552,7 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 func (m *Manager) toolListIssues(a issueActor, project, epic, status, assignee string, done bool, limit int) (string, error) {
 	var pid, eid, who string
 	if project != "" {
-		p, err := m.workProject(a.ID, project)
+		p, err := m.issueWorkProject(a.ID, project)
 		if err != nil {
 			return "", err
 		}
@@ -664,7 +687,7 @@ func (m *Manager) issueLine(x model.Issue, withProject bool) string {
 	fmt.Fprintf(&b, " %s", x.Title)
 	var more []string
 	if withProject {
-		p, _ := m.st.Project(x.ProjectID)
+		p, _ := m.issueProject(x.ProjectID)
 		more = append(more, "project "+p.Name)
 	}
 	if x.Assignee != "" {
@@ -697,7 +720,7 @@ func (m *Manager) issueLine(x model.Issue, withProject bool) string {
 // its whole history (for Home).
 func (m *Manager) issueText(uid string, x model.Issue, full bool) string {
 	var b strings.Builder
-	p, _ := m.st.Project(x.ProjectID)
+	p, _ := m.issueProject(x.ProjectID)
 	fmt.Fprintf(&b, "# %s: %s\n", x.Key, x.Title)
 	fmt.Fprintf(&b, "Project %s. Status %s", p.Name, statusName(x.Status))
 	if x.Priority > 0 {
@@ -722,7 +745,7 @@ func (m *Manager) issueText(uid string, x model.Issue, full bool) string {
 				continue
 			}
 			o = m.withKey(o)
-			op, _ := m.st.Project(o.ProjectID)
+			op, _ := m.issueProject(o.ProjectID)
 			w = append(w, fmt.Sprintf("%s %q (%s, %s)", o.Key, o.Title, op.Name, statusName(o.Status)))
 		}
 		fmt.Fprintf(&b, "Waits for: %s\n", strings.Join(w, "; "))
@@ -730,7 +753,7 @@ func (m *Manager) issueText(uid string, x model.Issue, full bool) string {
 	var waiting []string
 	for _, o := range m.st.Issues() {
 		if slices.Contains(o.BlockedBy, x.ID) && m.IssueVisible(uid, o) {
-			op, _ := m.st.Project(o.ProjectID)
+			op, _ := m.issueProject(o.ProjectID)
 			waiting = append(waiting, fmt.Sprintf("%s (%s)", m.withKey(o).Key, op.Name))
 		}
 	}
@@ -792,7 +815,7 @@ func (m *Manager) issueText(uid string, x model.Issue, full bool) string {
 			var others []string
 			for _, o := range m.st.Issues() {
 				if o.Epic == e.ID && o.ID != x.ID && m.IssueVisible(uid, o) {
-					op, _ := m.st.Project(o.ProjectID)
+					op, _ := m.issueProject(o.ProjectID)
 					others = append(others, fmt.Sprintf("- %s %q (%s, %s)", m.withKey(o).Key, o.Title, op.Name, statusName(o.Status)))
 				}
 			}
@@ -886,7 +909,7 @@ func (m *Manager) epicText(uid string, e model.Epic) string {
 		if x.Epic != e.ID {
 			continue
 		}
-		p, _ := m.st.Project(x.ProjectID)
+		p, _ := m.issueProject(x.ProjectID)
 		if _, ok := byProject[p.Name]; !ok {
 			order = append(order, p.Name)
 		}
@@ -914,11 +937,16 @@ func (m *Manager) issueInstructions(s model.Session) string {
 	if s.Issue == "" {
 		return ""
 	}
-	x, ok := m.st.Issue(s.Issue)
+	var x model.Issue
+	ok := false
+	if m.issuesElsewhere != nil {
+		x, ok = m.issuesElsewhere.SessionIssue(s.Owner, s)
+	} else if x, ok = m.st.Issue(s.Issue); ok {
+		x = m.withKey(x)
+	}
 	if !ok {
 		return ""
 	}
-	x = m.withKey(x)
 	t := fmt.Sprintf("This session works on the issue %s %q of this project, tracked in Collie. "+
 		"Read it with the issue_get tool (Collie's MCP server) before you start, and again when told it changed. "+
 		"Report with issue_update: tick checklist lines as you finish them, and set the status to in_review when the work is ready for a person to review "+

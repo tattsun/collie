@@ -154,8 +154,8 @@ const ja: Record<string, string> = {
   'only admins can create groups on this server': 'このサーバーでは、グループを作れるのは管理者だけです',
   'another admin has to approve this': '別の管理者の承認が必要です',
   'for yourself, use Account → Add another device, or run `collie link` on the server': '自分の分は、アカウント画面の「別の端末を追加」か、サーバー上の `collie link` で作ってください',
-  'passkeys need HTTPS: open Collie at its https:// address (served with --domain, tailscale serve or a reverse proxy)':
-    'パスキーには HTTPS が必要です。Collie を https:// のアドレス（--domain・tailscale serve・リバースプロキシのいずれかで公開）で開いてください',
+  'passkeys need HTTPS: open Collie at its https:// address (served with --domain, tailscale serve or a reverse proxy), or at http://localhost on the machine it runs on':
+    'パスキーには HTTPS が必要です。Collie を https:// のアドレス（--domain・tailscale serve・リバースプロキシのいずれかで公開）か、Collie が動いているマシンの http://localhost で開いてください',
   "confirm it's you with your passkey to make this change": 'この変更にはパスキーでの本人確認が必要です',
   'you have no passkey to confirm with': '本人確認に使えるパスキーがありません',
   'too many sign-in attempts right now; try again in a minute': 'いまログインの試行が集中しています。1 分ほどしてからもう一度お試しください',

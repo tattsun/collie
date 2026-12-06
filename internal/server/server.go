@@ -739,7 +739,7 @@ func (s *Server) relyingParty(r *http.Request) (auth.RP, error) {
 	case https:
 		rp = auth.RP{ID: hostname, Origin: "https://" + normHost(host)}
 	default:
-		return auth.RP{}, errors.New("passkeys need HTTPS: open Collie at its https:// address (served with --domain, tailscale serve or a reverse proxy)")
+		return auth.RP{}, errors.New("passkeys need HTTPS: open Collie at its https:// address (served with --domain, tailscale serve or a reverse proxy), or at http://localhost on the machine it runs on")
 	}
 	if id, origin := s.users.RP(); id != "" && (id != rp.ID || origin != rp.Origin) {
 		return auth.RP{}, errors.New("passkeys are registered for " + origin + " — open Collie there")

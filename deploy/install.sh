@@ -3,7 +3,7 @@
 # runs as you, so it uses your existing `claude` / `codex` logins and git
 # credentials.
 #
-#   mise run install                    # plain HTTP on :7878 (trying it out on a LAN; no passkeys)
+#   mise run install                    # plain HTTP on :7878 (trying it out on a LAN; passkeys only at localhost)
 #   mise run install --domain NAME      # HTTPS on :443 for NAME with a Let's Encrypt certificate
 #                                       #   (on Linux, needs `sudo ./deploy/setup-host.sh --public` first)
 #   mise run install --proxy URL        # on 127.0.0.1:7878 behind your own reverse proxy serving URL
@@ -397,5 +397,5 @@ else
     ip4="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1 || true)"
   fi
   echo "Open:  http://${ip4:-<server-ip>}:$port/?token=$token"
-  echo "(passkeys need HTTPS — re-run with --domain, --proxy or --serve to use them)"
+  echo "(passkeys need HTTPS, or http://localhost:$port on this machine — re-run with --domain, --proxy or --serve to use them elsewhere)"
 fi

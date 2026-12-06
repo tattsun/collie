@@ -19,7 +19,7 @@ This page installs Collie on a Linux server, on Windows with WSL, or on a Mac, a
 - On Windows: [On Windows (WSL)](#on-windows-wsl).
 - On a Mac: [On a Mac](#on-a-mac).
 
-Choose before you create the first passkey. Passkeys work only on the address they were created on, so changing it later means everyone adds a passkey again ([Moving to another address](#moving-to-another-address)). Passkeys, notifications and the Home Screen app need HTTPS: plain HTTP is only for trying Collie out.
+Choose before you create the first passkey. Passkeys work only on the address they were created on, so changing it later means everyone adds a passkey again ([Moving to another address](#moving-to-another-address)). Passkeys, notifications and the Home Screen app need HTTPS. Plain HTTP is for trying Collie out, or for using it on the same machine at `http://localhost`, where passkeys work too.
 
 ### What the server needs
 
@@ -150,7 +150,9 @@ If something is off:
 
 ## Just trying it
 
-Plain HTTP, on a network you trust. There are no passkeys over HTTP: the link the installer prints is how you sign in, so keep it to yourself.
+Plain HTTP, on a network you trust. The link the installer prints is how you sign in, so keep it to yourself.
+
+Over plain HTTP, browsers allow passkeys only at `localhost`. If you open Collie at `http://localhost:7878` on the server itself (or on Windows, from WSL), press **Create passkey** in the banner at the top. The link then stops working, and only the passkey signs in, at that address.
 
 1. On the server, run the installer and answer `6` to "How will you open Collie?":
 
@@ -314,8 +316,8 @@ Collie runs in a WSL 2 distribution of its own, the same as on a Linux server, w
 
    Check 3 above again at some point while your other distributions are running: they all share one kernel.
 7. Install Collie in the distribution with the guide for your way:
-   - **From this PC only**: [Just trying it](#just-trying-it). WSL passes the distribution's ports on to `localhost` on Windows, not to your network. The link the installer prints has the distribution's own address, which changes when WSL restarts, so open it with `localhost` in its place: `http://localhost:7878/?token=…`. Previews open at `http://localhost:7879` to `:7882`.
-   - **From your phone too, with passkeys and notifications**: [Tailscale](#tailscale), with Tailscale in the distribution (the installer offers to install it). Skip its `hostnamectl` step: the name comes from `/etc/wsl.conf`.
+   - **From this PC only**: [Just trying it](#just-trying-it). WSL passes the distribution's ports on to `localhost` on Windows, not to your network. The link the installer prints has the distribution's own address, which changes when WSL restarts, so open it with `localhost` in its place: `http://localhost:7878/?token=…`. Then press **Create passkey** in the banner at the top: at `localhost`, passkeys work over plain HTTP. The link stops working, and from then on you sign in with the passkey (Windows Hello, for example). Previews open at `http://localhost:7879` to `:7882`.
+   - **From your phone too**: [Tailscale](#tailscale), with Tailscale in the distribution (the installer offers to install it). Skip its `hostnamectl` step: the name comes from `/etc/wsl.conf`.
 8. To start Collie when you sign in to Windows, press Win+R, open `shell:startup`, and create a shortcut there to `wsl.exe -d Collie --exec /bin/true`. WSL starts a distribution only when something asks for it. Once it has started, `instanceIdleTimeout` in `.wslconfig` keeps it running.
 
 Good to know:

@@ -56,7 +56,7 @@ export interface Project {
   home?: boolean
   /** a project of another server, shown here: where it runs, its GPUs, and
    *  whether this server keeps its issues */
-  elsewhere?: { name: string; gpus?: string[]; issues?: boolean }
+  elsewhere?: { name: string; gpus?: string[]; issues?: boolean; offline?: boolean }
   /** users whose container still runs with older settings or an older image (in use when they changed) */
   pending?: string[]
 }

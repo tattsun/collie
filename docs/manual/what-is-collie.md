@@ -135,14 +135,14 @@ Here is how the pieces fit together on a typical task:
 
 On a phone, the first screen is the sidebar: your list of sessions. Tap a session to open it, and go back to return to the list. On a computer, the list stays on the left and the open session is on the right.
 
-![The sidebar on a phone: Home, Schedules, Needs you, then running and finished sessions](images/sidebar.webp)
+![The sidebar on a phone: Home, Issues, Schedules, Room, Needs you, then running and finished sessions](images/sidebar.webp)
 
 From top to bottom:
 
 - **New** starts a new session.
 - **Sessions** and **Projects** switch the list between your sessions and your projects.
 - **Getting started** lists what to set up first, until it's done ([Signing in and your devices](sign-in.md#after-you-sign-in-getting-started)).
-- **Home**, **Schedules** and **Room** (the agents drawn at work in a pixel-art office) each have a row.
+- **Home**, **Issues** (the boards of your projects' work), **Schedules** and **Room** (the agents drawn at work in a pixel-art office) each have a row.
 - **Needs you** groups your sessions that wait for you or stopped with an error.
 - Below are the other sessions you can see, the busy ones first.
 - At the bottom: your plan's usage, the **Account** menu (your settings, **Agent accounts**, **Groups**, **Help**, and **Admin** for admins), a switch for notifications on this device, and **?**, which opens this manual (**Help**).

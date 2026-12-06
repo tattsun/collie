@@ -71,6 +71,7 @@ Open it from the sidebar's **Projects** tab, or tap the project's name in a sess
 
 - The header shows the project's name, **isolated** or **host**, the group it belongs to, and its folder on the server. **+ Session** starts a new session in it.
 - **Sessions**: the project's sessions, most recent first, archived ones dimmed. Swipe one left to archive it. **Remove project** is at the bottom.
+- **Issues**: the project's board of issues ([Issues and epics](issues.md)).
 - **Changes**: the uncommitted changes in the project's folder. Sessions with a worktree don't touch this folder until their work is merged, so it is often empty.
 - **Files**: the project's folder ([Files and Terminal](#files-and-terminal)).
 - **Terminal**: a shell in the project's folder.
@@ -108,7 +109,7 @@ Only the project's owner (for a group project, the group's owners) can clone aga
 2. Scroll to the bottom and tap **Remove project**.
 3. Confirm.
 
-- The project's sessions are deleted, for everyone, with their worktrees: changes not committed in them are lost. Its schedules are deleted too.
+- The project's sessions are deleted, for everyone, with their worktrees: changes not committed in them are lost. Its schedules are deleted too, and its issues, with their images and files.
 - The project's folder and its files on the server are left as they are. Push what you want to keep anyway.
 - Only the project's owner (for a group project, the group's owners) can remove it.
 - Since the folder stays, a new project with the same name can't use it. Pick another name, or ask an admin to delete the folder (Admin → **Storage**).

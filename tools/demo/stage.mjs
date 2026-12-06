@@ -165,7 +165,8 @@ export async function stage(browser, { bin, port = Number(process.env.DEMO_PORT)
     sessions,
     ask,
     // The search session is started by the caller, so it can be filmed.
-    startSearch: () => session(recipe, ask.search, { worktree: true }),
+    // extra: { issue } starts it from an issue (the manual's screenshots).
+    startSearch: (extra) => session(recipe, ask.search, { worktree: true, ...extra }),
     stop,
   }
 }

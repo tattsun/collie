@@ -35,8 +35,8 @@ Adding and removing members and changing roles ask for your passkey again ([why]
 
 What each role can do:
 
-- **Members** see the group's projects and shared sessions, start sessions, create group projects, and stop or restart their own containers.
-- **Owners** can also add and remove members, choose the group's plugins, and manage the group's projects: their network, agent image, clean check, project secrets and plugins, stopping everyone's containers, and removing a project. They delete the group once it has no projects left (**Delete group**).
+- **Members** see the group's projects and shared sessions, start sessions, create group projects, and stop or restart their own containers. They see, change and comment on the issues of the group's projects, and see and change the group's epics ([Issues and epics](issues.md)).
+- **Owners** can also add and remove members, choose the group's plugins, and manage the group's projects: their network, agent image, clean check, project secrets and plugins, stopping everyone's containers, and removing a project. They can also delete any issue of the group's projects, and any of the group's epics. They delete the group once it has no projects left (**Delete group**).
 
 > [!WARNING]
 > A group's owners decide the plugins that run in every member's containers, and a group project's repository can hold hooks that run there too. Both run with each member's own accounts and tokens. Make only people you trust owners.

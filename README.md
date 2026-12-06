@@ -20,6 +20,7 @@ A self-hosted web UI for running many Claude Code and Codex sessions at once on 
 - **Try what they built**: the dev servers agents start open in your browser, on an address of their own ([Setup](docs/setup.md#previews))
 - **Multi-user**: passkey sign-in, invite links and shared group projects. Everyone's agents run on their own Claude / Codex account
 - **Home**: an agent that knows all your projects and can start or steer sessions for you
+- **Issues and epics**: a board of each project's work for people and agents alike. Start a session from an issue, and plan a feature across projects (a server and its client) as an epic
 - **One binary** (about 20 MB, UI included), with HTTPS certificates from Let's Encrypt built in
 
 > [!IMPORTANT]
@@ -51,7 +52,7 @@ Open the URL it prints, which includes a sign-in token. If Podman isn't installe
 - **[Setup](docs/setup.md)**: a guide for each way of reaching Collie (Tailscale, your own domain, a reverse proxy, AWS EC2, a Mac), then updating, moving and uninstalling
 - **[Behind Cloudflare Tunnel and Access](docs/cloudflare.md)**: publish Collie without opening any ports, with Cloudflare Access in front (an organization's server, say)
 - **[Connect GitHub](docs/github.md)**: let agents work in GitHub repositories as each person's own account
-- **[How it works](docs/how-it-works.md)**: projects and sessions, isolation, users and groups, skills & MCP, Home
+- **[How it works](docs/how-it-works.md)**: projects and sessions, isolation, users and groups, skills & MCP, Home, issues and epics
 - **[Security](docs/security.md)**: signing in from the internet, what is isolated from what, and what isn't
 - **[Running Collie for a team](docs/operations.md)**: backups, disk space, memory, monitoring, when someone leaves
 - **[Releasing](docs/releasing.md)**: publishing a signed release (maintainers)

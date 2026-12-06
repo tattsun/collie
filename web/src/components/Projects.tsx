@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Project } from '../types'
 import { api } from '../api'
-import { back, backTo, go, groupById, groups, me, ownerLabel, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
+import { back, backTo, go, groupById, groups, issues, me, ownerLabel, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
 import { ago, cls, home } from '../util'
 import { ChangesView } from './Changes'
 import { FilesView } from './Files'
@@ -10,7 +10,7 @@ import { AgentBadge, Segmented, StatusDot, TabLink, Toggle } from './ui'
 import { Archivable } from './Archive'
 import { HomeMark, WhoMark } from './Marks'
 import { IBack, IBox, IClock, IDiff, IFolder, IHome, IIssues, IList, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
-import { IssueBoard } from './Issues'
+import { IssueBoard, NewIssueModal } from './Issues'
 import { ProjectSettings } from './ProjectSettings'
 import { ConnSelect, loadMyGitHub, type MyGitHub } from './GitHub'
 import { t, ts } from '../i18n'
@@ -212,6 +212,7 @@ export function ProjectPage({ id }: { id: string }) {
   const p = projectById.value.get(id)
   const r = route.value
   const tab = r.tab || 'sessions'
+  const [newIssue, setNewIssue] = useState(false)
   const list = useMemo(() => sessions.value.filter((s) => s.projectId === id).sort((a, b) => b.updatedAt - a.updatedAt), [sessions.value, id])
   if (!p) {
     return (
@@ -224,7 +225,8 @@ export function ProjectPage({ id }: { id: string }) {
     )
   }
   const remove = async () => {
-    if (!confirm(t('Remove project “{name}” from Collie?\n\nIts {n} session(s) are deleted. Files in {path} are NOT touched.', { name: p.name, n: list.length, path: p.path }))) return
+    const m = issues.value.filter((x) => x.projectId === id).length
+    if (!confirm(t('Remove project “{name}” from Collie?\n\nIts {n} session(s), its {m} issue(s) and its schedules are deleted, for everyone. Files in {path} are NOT touched.', { name: p.name, n: list.length, m, path: p.path }))) return
     try {
       await api('DELETE', `/api/projects/${id}`)
       back()
@@ -272,10 +274,19 @@ export function ProjectPage({ id }: { id: string }) {
           </div>
         </div>
         )}
-        <button class="btn primary small" onClick={() => go(`#/new?project=${id}`)} disabled={p.status === 'cloning' || p.status === 'error'}>
-          <IPlus size={15} /> {p.home ? t('New chat') : t('Session')}
-        </button>
+        {/* On the Issues tab its button makes an issue, as on the Issues
+            page: the list, where phones start, has no column + for it. */}
+        {tab === 'issues' && !p.home && !p.elsewhere ? (
+          <button type="button" class="btn primary small" onClick={() => setNewIssue(true)}>
+            <IPlus size={15} /> {t('Issue')}
+          </button>
+        ) : (
+          <button class="btn primary small" onClick={() => go(`#/new?project=${id}`)} disabled={p.status === 'cloning' || p.status === 'error'}>
+            <IPlus size={15} /> {p.home ? t('New chat') : t('Session')}
+          </button>
+        )}
       </header>
+      {newIssue && <NewIssueModal projectId={id} onClose={() => setNewIssue(false)} />}
       <nav class="tabs">
         <TabLink href={`#/p/${id}`} on={tab === 'sessions'}>
           <IList size={14} /> {t('Sessions')}

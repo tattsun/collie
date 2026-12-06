@@ -325,6 +325,158 @@ h2 {
 .main {
   overflow: hidden;
 }
+
+/* ---------------------------------------------------------------- tab bar */
+/* Phones only (wide screens have the sidebar). It stays under every screen,
+   a session's message box included, and steps aside while the on-screen
+   keyboard is up (.typing), so the box sits right on the keyboard. */
+.tabbar {
+  display: none;
+}
+@media (max-width: 860px) {
+  .app {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .app > .sidebar,
+  .app > .main {
+    grid-row: 1;
+  }
+  .tabbar {
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 2px 2px env(safe-area-inset-bottom);
+    background: var(--bg2);
+    border-top: 1px solid var(--border);
+  }
+  .tabbar.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .app.typing .tabbar {
+    display: none;
+  }
+  /* The bar takes the bottom inset (the home indicator) in their place. */
+  .app:not(.typing) .composer {
+    padding-bottom: 12px;
+  }
+  .app:not(.typing) .keybar {
+    padding-bottom: 6px;
+  }
+  .app:not(.typing) .toasts {
+    bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+  /* A tab's first screen has no Back: the tab bar is the way out. */
+  .app.at-root .main .back {
+    display: none;
+  }
+  /* Home, Issues, Schedules and the rest are tabs, or under More. */
+  .side-nav {
+    display: none;
+  }
+}
+.tabbar-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 0 5px;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tabbar-btn.on {
+  color: var(--accent);
+}
+.tabbar-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 26px;
+}
+.tabbar-icon .badge {
+  position: absolute;
+  top: -3px;
+  left: calc(100% - 7px);
+  min-width: 16px;
+  text-align: center;
+  padding: 0 4px;
+}
+.tabbar-dot {
+  position: absolute;
+  top: 1px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.tabbar-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* More: the tab bar's last tab */
+.more-group {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px;
+  margin-bottom: 14px;
+}
+.more-h {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dim);
+  margin: 0 4px 6px;
+}
+.more-row {
+  width: 100%;
+  align-items: center;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 46px;
+}
+.more-row .srow-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.more-row .icon {
+  margin-top: 0;
+}
+.more-row > .icon:last-child {
+  color: var(--faint);
+}
+.more-group .prow.sched-row {
+  min-height: 46px;
+  margin-bottom: 0;
+}
+.more-toggle {
+  padding: 6px 11px;
+}
+.more-usage .usage-panel {
+  border-top: 0;
+  padding: 8px 10px;
+}
+.more-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 8px;
+}
 .new-session {
   position: relative;
 }

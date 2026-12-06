@@ -19,7 +19,7 @@ Every agent starts with settings gathered from several places: your defaults for
 
 ## Set your defaults for new sessions
 
-1. Open **Account** at the bottom of the sidebar, then **Agent accounts**.
+1. Open **Agent accounts**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Agent accounts**.
 
    ![Account → Agent accounts](images/agent-accounts.webp)
 

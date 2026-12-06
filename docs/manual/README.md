@@ -6,7 +6,7 @@ This manual is for everyone who uses Collie, on a phone or on a computer, includ
 
 How to read it: read chapters 1 to 4 in order to get going. They take you from what Collie is to your first finished task. Come back to the other chapters when you need them.
 
-You can also read this manual inside Collie, under **Help**: the **?** at the bottom of the sidebar, or **Account** → **Help**. And when you're stuck, ask Home, your assistant in Collie: "How do I share a session with my team?" Home can read this manual, and look at your sessions, to help you.
+You can also read this manual inside Collie, under **Help**: on a phone, **More** → **Help**; on a computer, the **?** at the bottom of the sidebar, or **Account** → **Help**. And when you're stuck, ask Home, your assistant in Collie: "How do I share a session with my team?" Home can read this manual, and look at your sessions, to help you.
 
 ## Getting started
 

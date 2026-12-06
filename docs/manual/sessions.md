@@ -9,7 +9,7 @@ A session is one conversation with one agent in one project. This chapter covers
 - A session belongs to one project and runs one agent: Claude Code or Codex. The agent runs with your own accounts, in your container for the project ([Where the agents run](projects.md#where-the-agents-run)).
 - In a git project, a session normally works on a branch of its own, in its own checkout (a worktree). See [Advanced settings](#advanced-settings).
 - A session lasts as long as you like. You can come back to it days later and carry on the same conversation.
-- Home, at the top of the sidebar, is a conversation that belongs to no project. It works like a session but has a chapter of its own: [Home](home.md).
+- Home (the **Home** tab on a phone, at the top of the sidebar on a computer) is a conversation that belongs to no project. It works like a session but has a chapter of its own: [Home](home.md).
 
 ## The session list
 
@@ -132,7 +132,7 @@ The meter next to the send button shows two things at a glance:
 - **Context**, with a ring: how much of the model's context window the conversation fills. Near 100%, the agent compacts it: it summarizes the older part and carries on.
 - Your plan's busiest usage window, such as **5h** or **Week**, as a percentage.
 
-Tap the meter for details: each usage window and when it resets, and the session's cost estimate at API prices. On a subscription you aren't billed that amount; with an API key or Bedrock, your provider's bill is what counts. The bottom of the sidebar shows your plan's usage too.
+Tap the meter for details: each usage window and when it resets, and the session's cost estimate at API prices. On a subscription you aren't billed that amount; with an API key or Bedrock, your provider's bill is what counts. Your plan's usage also shows at the bottom of the sidebar (under **More** on a phone).
 
 When a turn hits your plan's usage limit, the session says when it can continue. Send a message such as "continue" after that time, and it picks up where it stopped. See [Connecting your accounts](accounts.md).
 

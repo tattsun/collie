@@ -109,7 +109,7 @@ When the agent asks, it waits. The request appears in the session, the session m
 
 ## Home: an assistant for all your projects
 
-**Home**, at the top of the sidebar, is a conversation with an agent that belongs to no project. It can read all of your projects and sessions, and act on them for you:
+**Home** (a tab on a phone, at the top of the sidebar on a computer) is a conversation with an agent that belongs to no project. It can read all of your projects and sessions, and act on them for you:
 
 - answer questions across projects: "What did I do this week?"
 - start sessions and send them instructions: "Start a session in shop to fix the failing tests."
@@ -133,19 +133,32 @@ Here is how the pieces fit together on a typical task:
 
 ## Find your way around the screen
 
-On a phone, the first screen is the sidebar: your list of sessions. Tap a session to open it, and go back to return to the list. On a computer, the list stays on the left and the open session is on the right.
+On a phone, the first screen is your list of sessions, with a tab bar along the bottom. Tap a session to open it, and go back to return to the list. On a computer, a sidebar on the left holds the list and everything else, and the open session is on the right.
 
-![The sidebar on a phone: Home, Issues, Schedules, Room, Needs you, then running and finished sessions](images/sidebar.webp)
+![The session list on a phone: Needs you at the top, then running and finished sessions, and the tab bar at the bottom](images/sidebar.webp)
 
-From top to bottom:
+The list, from top to bottom:
 
 - **New** starts a new session.
 - **Sessions** and **Projects** switch the list between your sessions and your projects.
 - **Getting started** lists what to set up first, until it's done ([Signing in and your devices](sign-in.md#after-you-sign-in-getting-started)).
-- **Home**, **Issues** (the boards of your projects' work), **Schedules** and **Room** (the agents drawn at work in a pixel-art office) each have a row.
 - **Needs you** groups your sessions that wait for you or stopped with an error.
 - Below are the other sessions you can see, the busy ones first.
-- At the bottom: your plan's usage, the **Account** menu (your settings, **Agent accounts**, **Groups**, **Help**, and **Admin** for admins), a switch for notifications on this device, and **?**, which opens this manual (**Help**).
+
+The tab bar on a phone:
+
+- **Sessions**: the list above. Its number counts your sessions that need your input.
+- **Home**: your conversations with Home ([Home](home.md)).
+- **Issues**: the boards of your projects' work ([Issues and epics](issues.md)).
+- **Schedules**: tasks that run at set times ([Schedules](schedules.md)).
+- **More**: the **Room** (the agents drawn at work in a pixel-art office), your plan's usage, your account, **Agent accounts**, **Groups**, **Admin** for admins, a switch for notifications on this device, **Help** (this manual), **Getting started**, and Collie's version.
+
+The tab bar stays at the bottom inside a session too, under the message box. It steps aside while the keyboard is up.
+
+> [!NOTE]
+> **How it works:** Each tab keeps the screen you left it on. Reading a session, you can tap **Home**, ask something, then tap **Sessions** to be back in the session. Tap the tab you are on to go to its first screen. Back, and a back swipe, stay inside the tab you are on.
+
+On a computer, the sidebar has the same places: **Home**, **Issues**, **Schedules** and **Room** as rows above the list, and at the bottom your plan's usage, the **Account** menu (your settings, **Agent accounts**, **Groups**, **Help**, **Getting started**, and **Admin** for admins), a switch for notifications on this device, **?**, which opens this manual (**Help**), and Collie's version.
 
 An open session has tabs: **Chat** (the conversation), **Changes**, **Files**, **Terminal** and **Preview**, and **Comments** in a shared session of a group project.
 

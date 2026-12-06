@@ -16,7 +16,7 @@ Several people can share one Collie. A **group** lets a team work in the same pr
 
 ## Create a group
 
-1. Open **Account** at the bottom of the sidebar, then **Groups**.
+1. Open **Groups**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Groups**.
 2. Type a name for the group (lowercase letters, digits and `-`).
 3. Press **Create**. The group's page opens, and you are its owner.
 
@@ -121,7 +121,7 @@ Put only tokens meant for the whole group there. Each member keeps personal toke
 
 ## The Room
 
-The **Room** in the sidebar draws the agents of the sessions you can see as a crew of little characters in a pixel-art office: at their desks while they work, waving when they need someone, resting in the lounge when they are done. **Mine** has your own sessions, and each of your groups gets a tab with the sessions you can see in its projects. It shows nothing you couldn't open anyway.
+The **Room** (in the sidebar, or under **More** on a phone) draws the agents of the sessions you can see as a crew of little characters in a pixel-art office: at their desks while they work, waving when they need someone, resting in the lounge when they are done. **Mine** has your own sessions, and each of your groups gets a tab with the sessions you can see in its projects. It shows nothing you couldn't open anyway.
 
 1. To pick what your agents look like, open the **Room** and tap **Change** under **Your character**. Everyone sees your agents as that character.
 2. To hear them, tap the speaker button at the top right and turn on **Sound**. It is off by default, and the setting is for that device only. There you can also pick music, or add some from your device.

@@ -13,7 +13,7 @@ Claude Code and Codex are programs that need an account with their maker, Anthro
 
 ## Open Agent accounts
 
-1. Tap **Account** at the bottom of the sidebar.
+1. On a phone, tap **More**. On a computer, tap **Account** at the bottom of the sidebar.
 2. Tap **Agent accounts**.
 
 ![Account → Agent accounts: the Claude Code accounts, Codex, GitHub, New sessions and My environment](images/agent-accounts.webp)
@@ -160,7 +160,7 @@ They reach agents and terminals started from then on. When the same name is set 
 
 Claude and Codex plans allow so much use per period, such as five hours and a week. Collie shows how much you have used, as your agents report it:
 
-- **At the bottom of the sidebar**: a bar for each period (**5h**, **Week**, and some for single models), with the share used and the time until it resets. The bars appear once your agents have run.
+- **At the bottom of the sidebar** (under **More** on a phone): a bar for each period (**5h**, **Week**, and some for single models), with the share used and the time until it resets. The bars appear once your agents have run.
 - **In a session, next to Send**: a meter with how full the conversation is (**Context**) and your plan's fullest period. Tap it for the details: each period with its reset time, and the session's cost.
 
 The **Context** figure is how much of the model's working memory (its context window) the conversation fills. Near 100%, the agent summarizes the older part of the conversation and carries on.

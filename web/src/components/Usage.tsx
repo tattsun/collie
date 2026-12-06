@@ -83,6 +83,9 @@ function Ring({ pct }: { pct: number }) {
 const agents: Agent[] = ['claude', 'codex']
 
 /** Sidebar: my accounts' plan usage, one row per window. */
+/** Whether there is any plan usage to show. */
+export const hasUsage = () => agents.some((a) => usage.value[a]?.windows?.length)
+
 export function UsagePanel() {
   const all = usage.value
   const now = clock.value

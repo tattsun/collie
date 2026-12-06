@@ -45,7 +45,7 @@ A **Getting started** list sits at the top of the session list until each step i
 - **Check your groups**: the groups you are in, whose projects you can see ([Working as a team](teams.md)).
 - **Try Home**: see [Home](home.md).
 
-Tap a step to go where it is done. The **×** hides the list; **Account** (at the bottom of the sidebar) → **Getting started** shows it again.
+Tap a step to go where it is done. The **×** hides the list; **More** → **Getting started** on a phone, or **Account** (at the bottom of the sidebar) → **Getting started** on a computer, shows it again.
 
 ## Sign in
 
@@ -86,7 +86,7 @@ Each device you use needs a passkey for Collie, or a way to reach one.
 - **A passkey on your phone:** many browsers on a computer can use the passkey on your phone. When the browser offers to use a phone or tablet, scan the code it shows with your phone.
 - **A link from a signed-in device:** otherwise, add a passkey to the new device with a one-time link:
 
-1. On a device where you are signed in, tap **Account** at the bottom of the sidebar, then your name (**… — account**).
+1. On a device where you are signed in, open your account page: on a phone, tap **More**, then your name; on a computer, tap **Account** at the bottom of the sidebar, then your name (**… — account**).
 2. Under **Passkeys**, tap **Add another device…**. Collie may ask for your passkey first ([below](#when-collie-asks-for-your-passkey-again)).
 3. A link appears. Tap **Copy** and get the link to the new device, for example by sending it to yourself.
 4. On the new device, open the link. The page says it adds a passkey on this device for you.
@@ -138,7 +138,7 @@ If you don't recognize a device or an address, sign it out. Then check your pass
 
 ## Sign out
 
-1. Tap **Account** at the bottom of the sidebar.
+1. On a phone, tap **More**. On a computer, tap **Account** at the bottom of the sidebar.
 2. Tap **Sign out**.
 
 Your account page also has **Sign out** at the top. Signing out also stops the notifications on that device.
@@ -163,12 +163,12 @@ Admins who have lost all their passkeys make a link on the server: [Lost passkey
 
 ## Your name, language and theme
 
-Open your account page: **Account** at the bottom of the sidebar, then your name.
+Open your account page: on a phone, **More**, then your name; on a computer, **Account** at the bottom of the sidebar, then your name.
 
 - **Display name**: change it and tap **Save**.
 - **Language**: **English** or **日本語**. It is kept on this device, so set it on each device you use (it starts in your browser's language). The sign-in page has an **English** / **日本語** switch too. Notifications on this device follow the language.
 - **Appearance**: the colors of Collie. **System** follows each device's light or dark mode; **Light**, **Dark**, **High contrast** and a few color themes are there too. Your choice is saved to your account, so your other devices follow.
-- **Room**, under **Appearance**: shows or hides the Room in your sidebar, a live pixel-art picture of the agents at work ([How it works](../how-it-works.md#room)).
+- **Room**, under **Appearance**: shows or hides the Room (in the sidebar, or under **More** on a phone), a live pixel-art picture of the agents at work ([How it works](../how-it-works.md#room)).
 
 ---
 

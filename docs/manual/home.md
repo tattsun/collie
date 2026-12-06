@@ -2,7 +2,7 @@
 
 **English** | [日本語](home.ja.md) · [Contents](README.md)
 
-**Home**, at the top of the sidebar, is a conversation that belongs to no project. Its agent, your **Home agent**, can answer questions about all of your projects, start and steer sessions for you, follow them through to the end, tidy up, set up schedules, and help you with Collie itself. This chapter shows how to talk to it, what to ask, and where its limits are.
+**Home** (the **Home** tab on a phone, at the top of the sidebar on a computer) is a conversation that belongs to no project. Its agent, your **Home agent**, can answer questions about all of your projects, start and steer sessions for you, follow them through to the end, tidy up, set up schedules, and help you with Collie itself. This chapter shows how to talk to it, what to ask, and where its limits are.
 
 ## What Home is
 
@@ -13,7 +13,7 @@ A session's agent works inside one project. Home sits one level above: it reads 
 
 ## Talk to Home
 
-1. Tap **Home** at the top of the sidebar. Your conversations with Home are listed there.
+1. Tap **Home**: the tab at the bottom on a phone, or the row at the top of the sidebar on a computer. Your conversations with Home are listed there.
 2. Tap **New chat**.
 3. Write what you want, as you would to a colleague, and send it. **Advanced settings** has the agent and model, as for any session.
 
@@ -88,7 +88,7 @@ Home has this manual at hand, along with Collie's other docs for the version you
 - "Why was my agent killed?"
 - "Why can't the agent reach this site?"
 
-Home answers from the manual and links the page, which opens under **Help** in Collie (Account menu → **Help**, or the **?** at the bottom of the sidebar). When one of your sessions is stuck, it can also read that session and the notices Collie wrote in it (a memory limit, a blocked host, a missing account) and match them to the right page. Settings, approvals and sign-ins stay yours to do: Home tells you where. When only an admin can change something, it says so.
+Home answers from the manual and links the page, which opens under **Help** in Collie (**More** → **Help** on a phone; the Account menu → **Help**, or the **?** at the bottom of the sidebar, on a computer). When one of your sessions is stuck, it can also read that session and the notices Collie wrote in it (a memory limit, a blocked host, a missing account) and match them to the right page. Settings, approvals and sign-ins stay yours to do: Home tells you where. When only an admin can change something, it says so.
 
 ## Schedules through Home
 
@@ -96,7 +96,7 @@ Tell Home what should happen and when: "Every weekday at 9:00, check for depende
 
 - It uses your browser's time zone unless you name another.
 - A schedule can also run in Home itself, for work across projects, such as a weekly summary.
-- Home can list your schedules and delete them. To pause, edit or run one now, use **Schedules** in the sidebar ([Schedules](schedules.md)).
+- Home can list your schedules and delete them. To pause, edit or run one now, use **Schedules** (a tab on a phone, in the sidebar on a computer) ([Schedules](schedules.md)).
 
 ---
 

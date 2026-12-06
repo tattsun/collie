@@ -150,7 +150,7 @@ Archiving only hides the session. Its conversation, branch and worktree stay, an
 ## What next
 
 - Start a second session in the same project while the first one works: each gets its own branch ([Sessions and conversations](sessions.md)).
-- Ask **Home**, at the top of the sidebar, things like "What is everyone working on right now?", or "How do I …?" about Collie itself ([Home](home.md)).
+- Ask **Home** (the **Home** tab on a phone, at the top of the sidebar on a computer) things like "What is everyone working on right now?", or "How do I …?" about Collie itself ([Home](home.md)).
 - Have the same instructions run every morning with [Schedules](schedules.md).
 - Give every session your standing instructions ([Making the agents yours](customize.md)).
 - Stuck? See [When something goes wrong](troubleshooting.md).

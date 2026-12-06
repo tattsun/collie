@@ -3,7 +3,7 @@ import { Brand } from '@collie/brand'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, conn, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version } from '../store'
+import { attention, conn, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, whereLabel } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
 import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IHome, IIssues, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
@@ -282,7 +282,7 @@ function ProjectList() {
                 {p.status === 'cloning' && <Spinner size={12} />}
                 {c && <span class="srow-time">{c.busy ? t('{busy} active · {n}', { busy: c.busy, n: c.n }) : c.n}</span>}
               </div>
-              <div class="srow-preview mono">{p.status === 'error' ? ts(p.error || '') : (p.elsewhere ? p.elsewhere.name + ' · ' : '') + home(p.path)}</div>
+              <div class="srow-preview mono">{p.status === 'error' ? ts(p.error || '') : (p.elsewhere ? whereLabel(p) + ' · ' : '') + home(p.path)}</div>
             </div>
           </a>
         )

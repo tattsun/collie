@@ -77,6 +77,9 @@ type Elsewhere struct {
 	// Issues: this server keeps the project's issues (see
 	// session.IssueProjects), so they work as for its own projects.
 	Issues bool `json:"issues,omitempty"`
+	// Offline: the server can't be reached now. What it last told shows,
+	// and what is asked of the project there fails until it is back.
+	Offline bool `json:"offline,omitempty"`
 }
 
 // Project.Status values.

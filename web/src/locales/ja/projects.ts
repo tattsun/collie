@@ -297,6 +297,7 @@ const ja: Record<string, string> = {
   '(not on this server)': '（このサーバーにはありません）',
   '(not on {name})': '（{name} にはありません）',
   'Runs on another server': '別のサーバーで動いています',
+  '{name} (offline)': '{name}（オフライン）',
   'The containers get this GPU of the server’s, shared with every project that has it. Agents then reach the GPU’s kernel driver, so give it only to projects whose agents and images you trust.':
     'コンテナにサーバーのこの GPU を渡します。同じ GPU を持つほかのプロジェクトと共有します。エージェントが GPU のカーネルドライバに触れるようになるので、エージェントとイメージを信頼できるプロジェクトにだけ渡してください。',
   'The containers get the GPU {gpu}.': 'コンテナには GPU {gpu} が渡されます。',

@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Project } from '../types'
 import { api } from '../api'
-import { back, backTo, go, groupById, groups, issues, me, ownerLabel, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
+import { back, backTo, go, groupById, groups, issues, me, ownerLabel, whereLabel, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
 import { ago, cls, home } from '../util'
 import { ChangesView } from './Changes'
 import { FilesView } from './Files'
@@ -192,7 +192,7 @@ export function ProjectsPage() {
             <IFolder size={18} />
             <div class="grow">
               <div class="b">{p.name}</div>
-              <div class="dim small mono">{(p.elsewhere ? p.elsewhere.name + ' · ' : '') + home(p.path)}</div>
+              <div class="dim small mono">{(p.elsewhere ? whereLabel(p) + ' · ' : '') + home(p.path)}</div>
               {p.status === 'error' && <div class="err small">{ts(p.error || '')}</div>}
             </div>
             {p.runtime === 'container' && (
@@ -263,7 +263,11 @@ export function ProjectPage({ id }: { id: string }) {
               )}
             </span>
             {ownerLabel(p) && <span class="sub-item">{ownerLabel(p)}</span>}
-            {p.elsewhere && <span class="sub-item where" title={t('Runs on another server')}>{p.elsewhere.name}</span>}
+            {p.elsewhere && (
+              <span class={cls('sub-item where', p.elsewhere.offline && 'warn')} title={t('Runs on another server')}>
+                {whereLabel(p)}
+              </span>
+            )}
             <span class="sub-item mono">{home(p.path)}</span>
             {p.status === 'cloning' && (
               <span class="sub-item">

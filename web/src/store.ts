@@ -80,6 +80,13 @@ export function userName(id?: string): string {
 }
 
 /** Owner label of a project: "" for my own, else the group name. */
+/** Where a project of another server runs: that server's name, and that it
+ *  can't be reached now. */
+export function whereLabel(p: Project): string {
+  if (!p.elsewhere) return ''
+  return p.elsewhere.offline ? t('{name} (offline)', { name: p.elsewhere.name }) : p.elsewhere.name
+}
+
 export function ownerLabel(p: Project): string {
   if (p.ownerGroup) return groupById.value.get(p.ownerGroup)?.name || 'group'
   if (p.ownerUser && p.ownerUser !== me.value?.id) return userName(p.ownerUser)

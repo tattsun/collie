@@ -124,6 +124,8 @@ type Status struct {
 	Error      string  `json:"error,omitempty"`
 	Busy       int     `json:"busy"`
 	Last       *Result `json:"last,omitempty"` // outcome of the last update
+	// Pinned is the version updates go to instead of the latest (Pin).
+	Pinned string `json:"pinned,omitempty"`
 }
 
 // Result is the outcome of an update, written by the apply step (or of a
@@ -159,6 +161,7 @@ type Updater struct {
 	now      chan struct{} // skip the wait (for a quiet moment, or the announced time)
 	when     string        // of the update in progress ("" automatic)
 	at       time.Time     // PhaseScheduled: when it restarts
+	pin      string        // the version updates go to ("" the latest)
 
 	// OnChange is called when the status changes.
 	OnChange func()
@@ -329,7 +332,7 @@ func (u *Updater) Status() Status {
 		Current: u.cfg.Current, Enabled: u.cfg.Repo != "", Repo: u.cfg.Repo,
 		CanApply: u.why == "", Why: u.why, DevBuild: !parseVersion(u.cfg.Current).release(),
 		Auto: u.set.Auto, CheckError: u.checkErr,
-		Phase: u.phase, Error: u.err, Busy: busy, Last: u.last,
+		Phase: u.phase, Error: u.err, Busy: busy, Last: u.last, Pinned: u.pin,
 	}
 	if u.phase != "" {
 		st.When = u.when
@@ -350,22 +353,53 @@ func (u *Updater) Status() Status {
 	return st
 }
 
-// Check looks up the latest release.
+// Check looks up the latest release (or the pinned one, see Pin).
 func (u *Updater) Check(ctx context.Context) error {
 	if u.cfg.Repo == "" {
 		return errors.New("update checks are turned off")
 	}
-	rel, err := u.cfg.github().latest(ctx)
 	u.mu.Lock()
-	u.checked = time.Now()
-	if err != nil {
-		u.checkErr = err.Error()
+	pin := u.pin
+	u.mu.Unlock()
+	var rel release
+	var err error
+	if pin != "" {
+		rel, err = u.cfg.github().tagged(ctx, pin)
 	} else {
-		u.checkErr, u.latest = "", &rel
+		rel, err = u.cfg.github().latest(ctx)
+	}
+	u.mu.Lock()
+	switch {
+	case u.pin != pin:
+		// Pinned otherwise meanwhile: that check counts.
+	case err != nil:
+		u.checked, u.checkErr = time.Now(), err.Error()
+	default:
+		u.checked, u.checkErr, u.latest = time.Now(), "", &rel
 	}
 	u.mu.Unlock()
 	u.changed()
 	return err
+}
+
+// Pin has updates go to the release of version v instead of the latest
+// ("" the latest again): checks look up that release, and an automatic
+// update installs it if it is newer than what runs, and never another.
+// It isn't kept across restarts. For servers that are to run one version
+// together, set as each starts. It checks again in the background.
+func (u *Updater) Pin(v string) {
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	u.mu.Lock()
+	if u.pin == v {
+		u.mu.Unlock()
+		return
+	}
+	u.pin, u.latest = v, nil
+	u.mu.Unlock()
+	u.changed()
+	if u.cfg.Repo != "" {
+		go u.periodic()
+	}
 }
 
 // SetAuto turns automatic updates on or off. Turning them off also calls

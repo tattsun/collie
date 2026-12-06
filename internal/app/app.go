@@ -124,6 +124,8 @@ type Parts struct {
 	// that changes users' account files itself, or for
 	// Extension.ClaudeMissing. It does nothing until the server serves.
 	PushClaudeMissing func(uids ...string)
+	// Updater keeps the server up to date (see update.Updater.Pin).
+	Updater *update.Updater
 }
 
 // errStarting is what Parts' calls into the server say before it serves.
@@ -480,7 +482,7 @@ func Main(o Options) {
 	var ext Extension
 	var notify atomic.Pointer[server.Server]
 	if o.Extend != nil {
-		ext, err = o.Extend(Parts{DataDir: *dataDir, Store: st, Sandbox: sb, Sessions: mgr, Users: users, Audit: auditLog, Push: pushSvc, GitHub: gh,
+		ext, err = o.Extend(Parts{DataDir: *dataDir, Store: st, Sandbox: sb, Sessions: mgr, Users: users, Audit: auditLog, Push: pushSvc, GitHub: gh, Updater: upd,
 			Notify: func(uid string, n server.Notice) {
 				if s := notify.Load(); s != nil {
 					s.Notify(uid, n)

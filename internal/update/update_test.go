@@ -124,6 +124,9 @@ type fakeRelease struct {
 	files    map[string][]byte
 	auth     atomic.Value // last Authorization header seen on the API
 	listFail bool
+	// newest, if set, is the latest release's tag instead (with no
+	// assets): tag is then only found by its tag.
+	newest string
 }
 
 // newFakeRelease serves a signed release whose "binary" is a script
@@ -134,7 +137,11 @@ func newFakeRelease(t *testing.T, tag string) *fakeRelease {
 	f.files[AssetName()] = []byte("#!/bin/sh\necho " + strings.TrimPrefix(tag, "v") + "\n")
 	f.resign()
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/repos/o/r/releases/latest" {
+		if r.URL.Path == "/repos/o/r/releases/latest" && f.newest != "" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"tag_name": f.newest, "assets": []any{}})
+			return
+		}
+		if r.URL.Path == "/repos/o/r/releases/latest" || r.URL.Path == "/repos/o/r/releases/tags/"+f.tag {
 			f.auth.Store(r.Header.Get("Authorization"))
 			var assets []map[string]any
 			for name, b := range f.files {
@@ -577,5 +584,49 @@ func TestNoReleaseSaysWhy(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("repository visible %v: %v, want %q", tc.repoVisible, err, tc.want)
 		}
+	}
+}
+
+// A pinned server updates to that release, not the latest, and only if it
+// is newer than what runs.
+func TestPinnedRelease(t *testing.T) {
+	f := newFakeRelease(t, "v0.3.0")
+	f.newest = "v0.4.0"
+	launched := make(chan []string, 1)
+	u := newTestUpdater(t, f, func(args []string) error { launched <- args; return nil })
+	if err := u.Check(t.Context()); err != nil || u.Status().Latest != "0.4.0" {
+		t.Fatalf("latest: %+v, %v", u.Status(), err)
+	}
+	u.Pin("v0.3.0")
+	waitFor(t, "the pinned release", func() bool { st := u.Status(); return st.Latest == "0.3.0" && st.Pinned == "0.3.0" && st.Available })
+	if err := u.SetAuto(true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-launched:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("not updated to the pinned release: %+v", u.Status())
+	}
+	if st := u.Status(); st.Latest != "0.3.0" {
+		t.Fatalf("updated to %s", st.Latest)
+	}
+
+	// Older than what runs, or not there: nothing to install.
+	u2 := newTestUpdater(t, f, func([]string) error { t.Error("launched"); return nil })
+	u2.cfg.Current = "0.3.1"
+	u2.Pin("0.3.0")
+	waitFor(t, "checked", func() bool { return u2.Status().Latest == "0.3.0" })
+	if st := u2.Status(); st.Available {
+		t.Fatalf("an older release is offered: %+v", st)
+	}
+	if err := u2.Apply(false); err == nil {
+		t.Fatal("applied an older release")
+	}
+	u2.Pin("0.9.9")
+	if err := u2.Check(t.Context()); err == nil || u2.Status().Latest != "" {
+		t.Fatalf("a missing release: %v, %+v", err, u2.Status())
+	}
+	if err := u2.Apply(false); err == nil {
+		t.Fatal("applied without a release")
 	}
 }

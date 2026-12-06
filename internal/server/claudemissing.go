@@ -62,6 +62,9 @@ func (s *Server) PushClaudeMissing(uids ...string) { s.pushClaudeMissing(uids...
 // the users (of everyone connected, without uids), after a change that may
 // have given or taken their agents a way to reach Claude.
 func (s *Server) pushClaudeMissing(uids ...string) {
+	// What may change that (environment files, the profile, a login made
+	// in a terminal) may change how Codex stands too.
+	s.pushCodex(uids...)
 	if !s.claudeChecked() {
 		return
 	}

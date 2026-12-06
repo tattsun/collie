@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { RefObject } from 'preact'
 import type { Caps, Session } from '../types'
 import { api } from '../api'
-import { me, modes, needsClaudeAccount, projectById, toastError, userName } from '../store'
+import { me, modes, needsClaudeAccount, needsCodexLogin, projectById, toastError, userName } from '../store'
 import { cls, isTouch, riskyMode, shortMode } from '../util'
 import { t, ts } from '../i18n'
 import { IClip, IQuote, ISend, IStop, IShield, IX, Spinner } from './icons'
@@ -11,6 +11,7 @@ import { Menu, Modal } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { SessionMeter } from './Usage'
 import { ClaudeAccountNeeded } from './Checklist'
+import { CodexLoginNeeded } from './Codex'
 
 const draftKey = (sid: string) => `collie.draft.${sid}`
 
@@ -117,11 +118,13 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
   const running = session.status === 'running' || session.status === 'starting'
   // My agent would have no Claude account to run on (others' run on theirs).
   const [anyway, setAnyway] = useState(false)
-  const noAccount = !anyway && (!session.owner || session.owner === me.value?.id) && needsClaudeAccount(session.projectId, session.agent)
+  const mine = !session.owner || session.owner === me.value?.id
+  const noAccount = !anyway && mine && needsClaudeAccount(session.projectId, session.agent)
+  const noCodex = !anyway && mine && needsCodexLogin(session.projectId, session.agent)
   // Comments of the session quoted before the text (see Comments.tsx).
   const qd = quoteDraft.value
   const quotes = qd?.sid === session.id ? qd.ids.map((id) => findComment(session.id, id)).filter((x) => !!x) : []
-  const canSend = (text.trim().length > 0 || atts.length > 0 || quotes.length > 0) && !uploading && !sending && !noAccount
+  const canSend = (text.trim().length > 0 || atts.length > 0 || quotes.length > 0) && !uploading && !sending && !noAccount && !noCodex
 
   const submit = async () => {
     if (!canSend) return
@@ -202,6 +205,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
         </div>
       )}
       {noAccount && <ClaudeAccountNeeded sendAnyway={() => setAnyway(true)} />}
+      {noCodex && <CodexLoginNeeded sendAnyway={() => setAnyway(true)} />}
       <div class="composer-box">
         {quotes.map(({ comment: c }) => (
           <div key={c.id} class="chip-to q">

@@ -81,11 +81,50 @@ const ja: Record<string, string> = {
   'token set': 'トークン設定済み',
   'Your agents use your own Claude account. Run {cmd} in any project’s Terminal tab, sign in with your Claude account, and paste the token here.':
     'エージェントはあなた自身の Claude アカウントを使います。いずれかのプロジェクトの「ターミナル」タブで {cmd} を実行し、Claude アカウントでログインして、表示されたトークンをここに貼り付けてください。',
-  'logged in': 'ログイン済み',
-  'not logged in': '未ログイン',
+  'signed in': 'サインイン済み',
+  'not signed in': '未サインイン',
+  'Signed in': 'サインイン済み',
+  'OpenAI API key': 'OpenAI API キー',
+  'updated {ago}': '{ago}に更新',
+  'Sign in with ChatGPT': 'ChatGPT でサインイン',
+  'Sign in again with ChatGPT': 'ChatGPT でサインインし直す',
+  'Use an API key': 'API キーを使う',
+  'Sign in to Codex': 'Codex にサインイン',
+  'Sign in from a terminal instead': 'ターミナルからサインインする',
+  'One sign-in for all of your projects and Home: a ChatGPT plan (Plus, Pro, Business…) or an OpenAI API key.':
+    'サインインは 1 回で、すべてのプロジェクトと Home で使われます。ChatGPT のプラン（Plus、Pro、Business など）か、OpenAI の API キーを使います。',
+  'Not signed in, but your environment or Codex config may give Codex a key of its own.':
+    'サインインしていませんが、環境変数か Codex の設定で Codex にキーが渡っているかもしれません。',
+  'OpenAI refused this sign-in to one of your agents: it may have ended or been signed out, or the key may be wrong. Sign in again.':
+    'OpenAI がエージェントのこのサインインを拒否しました。期限が切れたか、サインアウトされたか、キーが間違っている可能性があります。サインインし直してください。',
+  'Codex runs on this server with the server user’s own login: run {cmd} there.':
+    'このサーバーでは、Codex はサーバーのユーザー自身のログインで動きます。サーバーで {cmd} を実行してください。',
+  'Sign in to Codex with ChatGPT': 'ChatGPT で Codex にサインイン',
+  'Starting Codex in your Home… The first time can take a minute.': 'Home で Codex を起動しています… 初回は 1 分ほどかかることがあります。',
+  'Open OpenAI’s sign-in page and sign in with your ChatGPT account.': 'OpenAI のサインインページを開き、ChatGPT のアカウントでサインインします。',
+  'Enter this one-time code there.': 'そこでこのワンタイムコードを入力します。',
+  'Copy code': 'コードをコピー',
+  'The code works for 15 minutes. Enter it only if you started this sign-in yourself.':
+    'コードの有効期限は 15 分です。自分で始めたサインインのときだけ入力してください。',
+  'Waiting for you to finish signing in…': 'サインインが終わるのを待っています…',
+  'Signed in as {email} ({plan}). Your Codex agents use it from their next message, in all of your projects.':
+    '{email}（{plan}）でサインインしました。すべてのプロジェクトで、Codex のエージェントは次のメッセージからこれを使います。',
+  'Signed in. Your Codex agents use it from their next message, in all of your projects.':
+    'サインインしました。すべてのプロジェクトで、Codex のエージェントは次のメッセージからこれを使います。',
+  'The Codex in the agent image is too old to sign in from here. Ask an admin to rebuild the image (Admin → Containers → Collie standard → Rebuild), or sign in from a terminal.':
+    'エージェントのイメージに入っている Codex が古く、ここからはサインインできません。管理者にイメージの再ビルド（管理 → コンテナ → Collie 標準 → 再ビルド）を頼むか、ターミナルからサインインしてください。',
+  'The code expired before you finished. Start again.': '終わる前にコードの期限が切れました。もう一度始めてください。',
+  'The sign-in didn’t go through. Start again, and enter the code shown here.': 'サインインできませんでした。もう一度始めて、ここに表示されるコードを入力してください。',
+  'Collie couldn’t start Codex in your Home container: {detail}': 'Home のコンテナで Codex を起動できませんでした: {detail}',
+  'The sign-in failed: {detail}': 'サインインに失敗しました: {detail}',
+  'unknown error': '不明なエラー',
+  'Use an OpenAI API key for Codex': 'Codex に OpenAI の API キーを使う',
+  'You pay OpenAI for what your agents use, instead of using a ChatGPT plan. The key replaces your Codex sign-in in all of your projects.':
+    'ChatGPT のプランの代わりに、エージェントが使った分を OpenAI に支払います。キーは、すべてのプロジェクトで Codex のサインインの代わりになります。',
+  'Saved — your Codex agents use the key from their next message': '保存しました。Codex のエージェントは次のメッセージからこのキーを使います',
   'Sign Codex out of all of your projects?': 'すべてのプロジェクトで Codex からログアウトしますか？',
   'Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.':
-    '自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。ログイン状態はすべてのプロジェクトで共通です。',
+    '自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。サインインはすべてのプロジェクトで共通です。',
   'My environment': '自分の環境変数',
   'KEY=VALUE lines exported to all of your agents and shells, in containers and host-run projects (e.g. {var} for pushing, which also lets you clone private GitHub repositories). Applies to agents and shells started from now on.':
     '自分のすべてのエージェントとシェル（コンテナとホスト実行のプロジェクト）で export される KEY=VALUE 形式の行です（例: push 用の {var}。非公開の GitHub リポジトリの clone にも使えます）。これから起動するエージェントとシェルに反映されます。',
@@ -689,6 +728,8 @@ const ja: Record<string, string> = {
   '{who} changed the global plugins (on: {on})': '{who}が全体共通のプラグインを変更しました（オン: {on}）',
   '{who} changed the plugins of {group} (on: {on})': '{who}が {group} のプラグインを変更しました（オン: {on}）',
   '{who} changed the plugins of {project} (on: {on})': '{who}が {project} のプラグインを変更しました（オン: {on}）',
+  '{who} signed in to Codex': '{who}が Codex にサインインしました',
+  '{who} gave Codex an OpenAI API key': '{who}が Codex に OpenAI の API キーを設定しました',
   '{who} signed Codex out': '{who}が Codex からサインアウトしました',
   '{who} connected GitHub ({login})': '{who}が GitHub を接続しました（{login}）',
   '{who} disconnected GitHub': '{who}が GitHub の接続を解除しました',

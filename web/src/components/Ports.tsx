@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../types'
 import { api } from '../api'
-import { me, needsClaudeAccount, projectById, sessionById, toast, toastError } from '../store'
+import { me, needsClaudeAccount, needsCodexLogin, projectById, sessionById, toast, toastError } from '../store'
 import { t, ts } from '../i18n'
 import { IExternal, IGlobe, Spinner } from './icons'
 import { ClaudeAccountNeeded } from './Checklist'
+import { CodexLoginNeeded } from './Codex'
 
 /** A listening port, with the sessions working in the folder its server
  * runs in (none: not known) and whether that is a worktree or the
@@ -25,6 +26,7 @@ function StartApp({ s }: { s: Session }) {
   const working = s.status === 'running' || s.status === 'starting' || s.status === 'waiting'
   // The request would only fail without an account to run on.
   if (needsClaudeAccount(s.projectId, s.agent)) return <ClaudeAccountNeeded />
+  if (needsCodexLogin(s.projectId, s.agent)) return <CodexLoginNeeded />
   const ask = async () => {
     setBusy(true)
     try {

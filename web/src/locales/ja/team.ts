@@ -27,6 +27,13 @@ const ja: Record<string, string> = {
     'エージェントはあなた自身の Claude アカウントで動きます。このプロジェクトで使えるアカウントがまだないため、送信しても失敗します。',
   'Set up an account': 'アカウントを設定',
   'Set up some other way? Send anyway': '別の方法で設定済みならそのまま送信',
+  'Sign in to Codex first': '先に Codex にサインインしてください',
+  'Sign in to Codex again': 'Codex にサインインし直してください',
+  'Codex runs on your own ChatGPT plan or OpenAI API key. You haven’t signed in yet, so a message would only fail.':
+    'Codex はあなた自身の ChatGPT のプランか OpenAI の API キーで動きます。まだサインインしていないため、メッセージを送っても失敗します。',
+  'OpenAI refused your Codex sign-in to an agent: it may have ended or been signed out. A message would only fail.':
+    'OpenAI がエージェントの Codex のサインインを拒否しました。期限が切れたか、サインアウトされた可能性があります。メッセージを送っても失敗します。',
+  'Other ways': 'ほかの方法',
   'Uses a paid Claude plan: Pro, Max, Ultra, Team or Enterprise (on older Enterprise plans, a seat that includes Claude Code). The free plan can’t be used; without a paid plan, use an API key or Bedrock from your company. Collie runs the sign-in for you — no terminal needed.':
     'Claude の有料プラン（Pro・Max・Ultra・Team・Enterprise。旧来の Enterprise プランでは Claude Code を含むシート）を使います。無料プランでは使えません。有料プランがなければ、会社の API キーか Bedrock を使ってください。ログインは Collie が代わりに行うので、ターミナルは要りません。',
 

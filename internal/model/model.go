@@ -429,7 +429,9 @@ type Item struct {
 	// Code says what one of Collie's own errors (or notices) is about:
 	// "oom" (the container ran out of memory), "interrupted" (Collie
 	// stopped the agent's container, or restarted: an error when the agent
-	// was at work, a notice when only its background work stopped).
+	// was at work, a notice when only its background work stopped),
+	// "codex-login" (OpenAI refused the Codex agent's sign-in, or there
+	// was none: the owner signs in again).
 	Code string `json:"code,omitempty"`
 	// Quotes are the comments the session's owner quoted in a message of
 	// theirs (see session/comments.go): the agent gets them before the

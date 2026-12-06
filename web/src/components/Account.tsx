@@ -8,13 +8,14 @@ import { lang, setLang, t, type Lang } from '../i18n'
 import { passkeyError, passkeysSupported } from '../webauthn'
 import { AppearanceCard } from './Appearance'
 import { ClaudeAccountsCard } from './ClaudeAccounts'
+import { CodexCard } from './Codex'
 import { GitHubCard } from './GitHub'
 import { EnvEditor, ProfileEditor } from './Editors'
 import { NotificationsCard } from './Notifications'
 import { PluginsEditor } from './Plugins'
 import { SessionPrefsCard } from './SessionPrefs'
 import { ActivityList, RecentChangesCard } from './Activity'
-import { IBack, ICheck, IPlus, IShield, ITrash, IX, Spinner } from './icons'
+import { IBack, IPlus, IShield, ITrash, IX, Spinner } from './icons'
 
 interface MeInfo {
   user: { id: string; name: string; displayName: string; admin?: boolean }
@@ -254,21 +255,7 @@ export function AccountPage() {
       {info && tab === 'agents' && (
         <div class="col gap-l">
           <ClaudeAccountsCard />
-          <section class="card col gap">
-            <h3>
-              Codex {info.codexLoggedIn ? <span class="chip ok-chip"><ICheck size={11} /> {t('logged in')}</span> : <span class="chip">{t('not logged in')}</span>}
-            </h3>
-            {info.codexLoggedIn && (
-              <div class="row gap">
-                <button class="btn small" disabled={!!busy} onClick={() => confirm(t('Sign Codex out of all of your projects?')) && act('codex', () => api('DELETE', '/api/me/codex'))()}>
-                  {t('Sign out')}
-                </button>
-              </div>
-            )}
-            <p class="dim small">
-              {rich(t('Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.'), { cmd: <code>codex login --device-auth</code> })}
-            </p>
-          </section>
+          <CodexCard />
           <GitHubCard />
           <SessionPrefsCard />
           <section class="card col gap">

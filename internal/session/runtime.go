@@ -40,6 +40,11 @@ type Runtime struct {
 	caps       model.Caps
 	// awsStale: a turn failed for want of AWS credentials (see awssso.go).
 	awsStale bool
+	// codexAt: when the owner's Codex login was written (ms, 0: none) as
+	// their Codex agent in a container started (codexOwn), which keeps
+	// what it read then (see codexlogin.go).
+	codexAt  int64
+	codexOwn bool
 	// Who sent the messages since the agent's last turn ended: the user's
 	// Home agent, someone else (see endTurn).
 	sentHome, sentOther bool
@@ -268,7 +273,7 @@ func (r *Runtime) driver() agent.Driver {
 
 func (r *Runtime) ensureDriver() (agent.Driver, error) {
 	if d := r.driver(); d != nil {
-		if !r.renewForAWS() {
+		if !r.renewForAWS() && !r.renewForCodex() {
 			return d, nil
 		}
 		r.stop()
@@ -420,6 +425,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	r.startGen = gen
 	r.closing, r.stopWhy, r.stopBy = false, "", ""
 	r.awsStale = false
+	r.codexOwn = false
 	s := newSink(r, gen)
 	s.red = red
 	r.cur = s
@@ -443,6 +449,10 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 			if err := r.m.sb.PrepareCodex(proj.ID, sess.Owner); err != nil {
 				log.Printf("session %s: prepare codex config: %v", r.id, err)
 			}
+			owner := sess.Owner
+			at := r.m.codexLoginAt(owner)
+			r.codexAt, r.codexOwn = at, true
+			cfg.CodexRefused = func() string { return r.m.codexRefused(owner, at) }
 		}
 		if toolCmd != "" {
 			cfg.ExtraArgs = collieCodexArgs(cfg.ExtraArgs, toolCmd, toolArgs)
@@ -668,7 +678,14 @@ func (s *sink) Put(it *model.Item) {
 		return
 	}
 	c := it.Clone()
+	code := c.Code
 	c.By, c.Via, c.Notes, c.Media, c.Code, c.Quotes = "", "", nil, nil, "", nil
+	if code == "codex-login" && c.Kind == model.KindError {
+		// The Codex driver's own (OpenAI refused the login). Should what
+		// runs in the container fake it, the owner is only offered
+		// Collie's own sign-in.
+		c.Code = code
+	}
 	s.red.item(c)
 	agentID := c.ID
 	id := s.timelineID(agentID)

@@ -391,3 +391,21 @@ func TestMediaReadsAreBounded(t *testing.T) {
 		rel()
 	}
 }
+
+// Collie's codes on an agent's items are Collie's to set: only the Codex
+// driver's "sign in again" on an error comes through (it offers Collie's
+// own sign-in, nothing else).
+func TestAgentItemCodes(t *testing.T) {
+	m, _ := newTestManager(t)
+	m.st.PutProject(model.Project{ID: "p", Name: "p", Path: t.TempDir(), OwnerUser: "alice"})
+	m.st.PutSession(model.Session{ID: "s", ProjectID: "p", Owner: "alice", Agent: "codex"})
+	r, s := driverSink(t, m, "s")
+	s.Put(&model.Item{ID: "a", Kind: model.KindError, Text: "x", Code: "interrupted", Done: true})
+	s.Put(&model.Item{ID: "b", Kind: model.KindNotice, Text: "x", Code: "codex-login", Done: true})
+	s.Put(&model.Item{ID: "c", Kind: model.KindError, Text: "x", Code: "codex-login", Done: true})
+	for id, want := range map[string]string{"a": "", "b": "", "c": "codex-login"} {
+		if it := item(r, id); it == nil || it.Code != want {
+			t.Errorf("%s: %+v, want code %q", id, it, want)
+		}
+	}
+}

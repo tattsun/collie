@@ -103,15 +103,25 @@ Without any Claude account, the message box in a Claude Code session shows **Con
 
 ## Connect Codex
 
-Codex signs in from a terminal, once for all of your projects.
+Codex runs on a ChatGPT plan (Plus, Pro, Business and so on) or on an OpenAI API key. You sign in once, for all of your projects and Home.
 
-1. Open one of your projects that runs in an isolated container (the box icon in the project list). If you have none yet, create one first ([Projects](projects.md)).
-2. Open the project's **Terminal** tab.
-3. Run `codex login --device-auth`.
-4. Open the link it prints, sign in, and enter the one-time code it shows.
-5. Back in **Agent accounts**, **Codex** now shows **logged in**.
+To sign in with ChatGPT:
+
+1. In **Agent accounts**, under **Codex**, tap **Sign in with ChatGPT**.
+2. Tap **Open sign-in page**. OpenAI's page opens (on `auth.openai.com`). Sign in with your ChatGPT account.
+3. Enter the one-time code that Collie shows. The code works for 15 minutes.
+4. Back in Collie, it says which account signed in. **Codex** now shows **signed in**, with your plan and email.
+
+To use an API key instead, tap **Use an API key**, paste the key from OpenAI and tap **Save**. You then pay OpenAI for what your agents use.
+
+> [!NOTE]
+> **How it works:** Collie starts Codex in your Home's container and has it sign in there, so the sign-in lands where all of your containers find it. The token goes from OpenAI straight to the server; your browser never gets it. Only enter the code if you started the sign-in yourself.
+
+You can also sign in from a terminal: open one of your isolated projects (the box icon in the project list), then its **Terminal** tab, and run `codex login --device-auth`.
 
 To sign Codex out of all of your projects, tap **Sign out** under **Codex**. (`codex logout` in a terminal doesn't do that.)
+
+Without a Codex sign-in, the message box in a Codex session shows **Sign in to Codex first**, with **Sign in with ChatGPT**, instead of letting a message fail. If OpenAI later refuses the sign-in (it ended, you signed out elsewhere, or the key is wrong), **Codex** shows **Sign-in needed** and the session shows **Sign in to Codex again**.
 
 > [!NOTE]
 > In a project that runs directly on the server (host-run, admins only), agents use the server's own Codex login instead ([Setup](../setup.md#host-run-projects-optional)).

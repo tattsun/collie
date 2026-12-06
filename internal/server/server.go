@@ -122,6 +122,7 @@ type Server struct {
 	build       string
 	logins      claudeLogins
 	awsLogins   awsLogins
+	codexLogins codexLogins
 	limit       *limiter // public sign-in endpoints, per client address
 	pv          *preview.Proxy
 	upstreams   preview.Upstreams
@@ -168,6 +169,7 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		m.ApplyPending() // a closed terminal may have been all that was at work
 	}
 	m.TermsInUse = terms.InUse
+	m.CodexChanged = func(uid string) { s.pushCodex(uid) }
 	m.TermOpenIn = terms.OpenFor
 	m.CloseTerms = func(projectID, userID string) {
 		for _, t := range terms.List() {
@@ -916,6 +918,7 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"update":    s.updateStatus(u.Admin),
 		// Projects where the user's Claude sessions would have no account.
 		"claudeMissing": s.claudeMissing(u.ID),
+		"codex":         s.codexStatus(u.ID), // how the user's Codex login stands (null without containers)
 		"ops":           s.opsStatus(u.Admin),
 		"security":      s.securityFor(u),
 		// What the user may do that the server's settings decide.

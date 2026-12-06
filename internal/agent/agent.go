@@ -79,6 +79,10 @@ type Config struct {
 	// sign-in that has ended, say), shown instead of the agent's own
 	// error text. "" when the account is fine.
 	AccountNotice func() string
+	// CodexRefused, if set, is called when OpenAI refuses a Codex
+	// agent's credentials (HTTP 401): the notice to show instead of the
+	// agent's error text (see codexRefusedNotice for when it isn't set).
+	CodexRefused func() string
 }
 
 type Image struct {

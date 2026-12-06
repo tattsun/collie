@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -62,6 +64,7 @@ func (m *Manager) CodexLoggedIn(userID string) bool {
 // once. (`codex logout` in a container only removes that container's link
 // to it, which Collie makes again.)
 func (m *Manager) CodexLogout(userID string) error {
+	_ = os.Remove(m.codexRefusedPath(userID))
 	root, err := os.OpenRoot(m.CodexAuthDir(userID))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -74,6 +77,201 @@ func (m *Manager) CodexLogout(userID string) error {
 		return err
 	}
 	return nil
+}
+
+// CodexLogin is what Collie tells the user of their Codex login.
+type CodexLogin struct {
+	// Kind is "chatgpt" (signed in with ChatGPT), "apiKey" (an OpenAI API
+	// key) or "" (a login Collie doesn't know the form of).
+	Kind string `json:"kind"`
+	// Email and Plan (plus, pro, team, business, enterprise…) are what
+	// the ChatGPT sign-in says of the account.
+	Email string `json:"email,omitempty"`
+	Plan  string `json:"plan,omitempty"`
+	// At is when the login was last written: signed in, or renewed by
+	// Codex (ms).
+	At int64 `json:"at"`
+	// Refused: OpenAI refused it to an agent since (MarkCodexRefused).
+	Refused bool `json:"refused,omitempty"`
+}
+
+// CodexLoginOf reads what Collie can tell of the user's Codex login; ok is
+// false if they have none. The login is the agents' to write, so what it
+// says (the account's email, its plan) is only shown, never relied on.
+func (m *Manager) CodexLoginOf(userID string) (l CodexLogin, ok bool) {
+	b, at, ok := m.readCodexAuth(userID)
+	if !ok {
+		return CodexLogin{}, false
+	}
+	l = parseCodexAuth(b)
+	l.At = at.UnixMilli()
+	if r, err := os.ReadFile(m.codexRefusedPath(userID)); err == nil {
+		ms, _ := strconv.ParseInt(strings.TrimSpace(string(r)), 10, 64)
+		l.Refused = ms == l.At
+	}
+	return l, true
+}
+
+func (m *Manager) readCodexAuth(userID string) ([]byte, time.Time, bool) {
+	root, err := os.OpenRoot(m.CodexAuthDir(userID))
+	if err != nil {
+		return nil, time.Time{}, false
+	}
+	defer root.Close()
+	f, fi, err := openRegular(root, "auth.json")
+	if err != nil {
+		return nil, time.Time{}, false
+	}
+	defer f.Close()
+	if fi.Size() > maxCodexAuth {
+		return nil, time.Time{}, false
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxCodexAuth))
+	if err != nil || !json.Valid(b) || len(strings.TrimSpace(string(b))) <= 2 {
+		return nil, time.Time{}, false
+	}
+	return b, fi.ModTime(), true
+}
+
+// parseCodexAuth tells what kind of login a Codex auth.json holds, and for
+// a ChatGPT sign-in the account's email and plan, from its ID token's
+// claims (unverified: they are only shown).
+func parseCodexAuth(b []byte) CodexLogin {
+	var f struct {
+		Mode   string  `json:"auth_mode"`
+		Key    *string `json:"OPENAI_API_KEY"`
+		Tokens *struct {
+			IDToken string `json:"id_token"`
+		} `json:"tokens"`
+	}
+	if json.Unmarshal(b, &f) != nil {
+		return CodexLogin{}
+	}
+	hasKey := f.Key != nil && strings.TrimSpace(*f.Key) != ""
+	switch {
+	case strings.EqualFold(f.Mode, "apikey") || hasKey && f.Tokens == nil:
+		return CodexLogin{Kind: "apiKey"}
+	case f.Tokens != nil:
+		l := CodexLogin{Kind: "chatgpt"}
+		var c struct {
+			Email   string `json:"email"`
+			Profile struct {
+				Email string `json:"email"`
+			} `json:"https://api.openai.com/profile"`
+			Auth struct {
+				Plan string `json:"chatgpt_plan_type"`
+			} `json:"https://api.openai.com/auth"`
+		}
+		if parts := strings.Split(f.Tokens.IDToken, "."); len(parts) == 3 {
+			if p, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "=")); err == nil && json.Unmarshal(p, &c) == nil {
+				l.Email = clipText(orText(c.Email, c.Profile.Email), 200)
+				l.Plan = clipText(c.Auth.Plan, 40)
+			}
+		}
+		return l
+	}
+	return CodexLogin{}
+}
+
+func orText(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func clipText(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// SaveCodexAPIKey makes an OpenAI API key the user's Codex login, as
+// `codex login --with-api-key` writes it.
+func (m *Manager) SaveCodexAPIKey(userID, key string) error {
+	dir := m.CodexAuthDir(userID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	b, err := json.MarshalIndent(map[string]any{"auth_mode": "apikey", "OPENAI_API_KEY": key}, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writeBytesInto(root, "auth.json", b); err != nil {
+		return err
+	}
+	_ = os.Remove(m.codexRefusedPath(userID))
+	return nil
+}
+
+// codexRefusedPath keeps when the user's Codex login was written, as of
+// the last time OpenAI refused it to one of their agents. Not in the
+// codex-auth directory: the containers mount that.
+func (m *Manager) codexRefusedPath(userID string) string {
+	return filepath.Join(m.UserDir(userID), "codex-refused")
+}
+
+// MarkCodexRefused notes that OpenAI refused the user's Codex login
+// written at (CodexLogin.At) to an agent, until it changes (signed in
+// again, or renewed by Codex). It reports whether that login is theirs
+// (a newer one isn't refused).
+func (m *Manager) MarkCodexRefused(userID string, at int64) bool {
+	_, mod, ok := m.readCodexAuth(userID)
+	if !ok || mod.UnixMilli() != at {
+		return false
+	}
+	if err := os.WriteFile(m.codexRefusedPath(userID), []byte(strconv.FormatInt(at, 10)), 0o600); err != nil {
+		log.Printf("codex login of %s: %v", userID, err)
+	}
+	return true
+}
+
+// codexKeyVars, in an environment file the containers get, may give Codex
+// an API key of its own.
+var codexKeyVars = []string{"OPENAI_API_KEY", "CODEX_API_KEY"}
+
+// CodexElsewise reports whether the user's Codex agents may reach a model
+// without a Codex login: an OpenAI key in the environment files every
+// container of theirs gets (global or personal; a project's can't hold
+// one), or a model provider other than OpenAI in their Codex config. It
+// errs on the side of yes.
+func (m *Manager) CodexElsewise(userID string) bool {
+	for _, f := range []string{m.SharedEnvPath(), m.UserEnvPath(userID)} {
+		vals := readEnv(f)
+		for _, k := range codexKeyVars {
+			if strings.TrimSpace(strings.Trim(strings.TrimSpace(vals[k]), `"'`)) != "" {
+				return true
+			}
+		}
+	}
+	for _, dir := range []string{m.EffectiveDir(userID), m.SharedPath(), m.PersonalDir(userID)} {
+		b, err := os.ReadFile(filepath.Join(dir, "codex", "config.toml"))
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			k, v, ok := strings.Cut(line, "=")
+			if !ok || strings.TrimSpace(k) != "model_provider" {
+				continue
+			}
+			if v := strings.Trim(strings.TrimSpace(v), `"'`); v != "" && v != "openai" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // linkCodexAuth makes ~/.codex/auth.json in a container home (root) the

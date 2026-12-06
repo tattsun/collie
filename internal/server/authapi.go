@@ -44,11 +44,11 @@ func (s *Server) authRoutes() {
 	mx.HandleFunc("DELETE /api/me/passkeys/{id}", s.deletePasskey)
 	mx.HandleFunc("POST /api/me/link", s.myDeviceLink)
 	mx.HandleFunc("POST /api/me/signout-others", s.signoutOthers)
-	mx.HandleFunc("DELETE /api/me/codex", s.codexLogout)
 	mx.HandleFunc("DELETE /api/me/sessions/{id}", s.signoutDevice)
 	mx.HandleFunc("GET /api/me/env", s.getMyEnv)
 	mx.HandleFunc("PUT /api/me/env", s.putMyEnv)
 	s.claudeRoutes(mx)
+	s.codexRoutes(mx)
 
 	// profiles: "global" (admins) or "me"
 	mx.HandleFunc("GET /api/profile/{scope}/files", s.profileFiles)
@@ -463,6 +463,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		"user":     userInfo{ID: u.ID, Name: u.Name, DisplayName: u.DisplayName, Admin: u.Admin},
 		"passkeys": pks, "sessions": sessions,
 		"codexLoggedIn":  codex,
+		"codex":          s.codexStatus(u.ID),
 		"claudeAccounts": accounts,
 	})
 }
@@ -580,18 +581,6 @@ func (s *Server) myDeviceLink(w http.ResponseWriter, r *http.Request) {
 	}
 	s.record(r, audit.Entry{Action: audit.DeviceLink, Scope: audit.ScopeUsers})
 	writeJSON(w, map[string]any{"url": s.inviteURL(r, secret), "expiresIn": int(auth.LinkTTL.Seconds())})
-}
-
-// codexLogout signs the user's Codex out of all of their projects.
-func (s *Server) codexLogout(w http.ResponseWriter, r *http.Request) {
-	if sb := s.m.Sandbox(); sb != nil {
-		if err := sb.CodexLogout(current(r).ID); err != nil {
-			httpError(w, 500, err.Error())
-			return
-		}
-	}
-	s.record(r, audit.Entry{Action: audit.CodexSignOut, Scope: audit.ScopePersonal})
-	ok(w)
 }
 
 func (s *Server) signoutOthers(w http.ResponseWriter, r *http.Request) {

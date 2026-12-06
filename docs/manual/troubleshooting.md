@@ -16,7 +16,16 @@ Why: agents run on your own Claude account, never on someone else's or the serve
 2. If you already have one, open the project's **Settings** → **Claude account** and check which account it uses.
 3. Send your message again.
 
-A Codex session needs Codex signed in first ([Connecting your accounts](accounts.md)).
+### Codex isn't signed in, or OpenAI refused the sign-in
+
+The session says "Codex isn't signed in…" or "OpenAI refused your Codex sign-in…", with **Sign in to Codex**.
+
+Why: Codex runs on your own ChatGPT plan or OpenAI API key. You haven't signed in yet, or OpenAI no longer accepts the sign-in: it ended, you signed out elsewhere, or the API key is wrong or was revoked.
+
+1. Tap **Sign in to Codex** (or open **Account** → **Agent accounts** → **Codex**) and sign in with ChatGPT, or give an API key ([Connecting your accounts](accounts.md)).
+2. Send your message again. A session's agent that started before you signed in starts again first, with the new sign-in.
+
+If **Sign in with ChatGPT** says the Codex in the agent image is too old, ask an admin to rebuild the image (**Admin** → **Containers** → **Collie standard** → **Rebuild**), or sign in from a terminal with `codex login --device-auth`.
 
 ### Your Claude token was rejected
 

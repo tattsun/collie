@@ -390,6 +390,14 @@ const ja: Record<string, string> = {
   'Starting the container. The first start after an image update can take a few minutes…': 'コンテナを起動しています。イメージの更新後、最初の起動には数分かかることがあります…',
   'Building the agent container image (first time only — this takes a few minutes)…':
     'エージェントのコンテナイメージをビルドしています（初回のみ。数分かかります）…',
+  'OpenAI refused your Codex sign-in: it may have ended or been signed out, or the API key may be wrong. Sign in again under Account → Agent accounts → Codex.':
+    'OpenAI が Codex のサインインを拒否しました。期限が切れたか、サインアウトされたか、API キーが間違っている可能性があります。アカウント → エージェントのアカウント → Codex でサインインし直してください。',
+  "OpenAI refused Codex's sign-in on the server. Sign in again as the server user (codex login).":
+    'OpenAI がサーバーの Codex のサインインを拒否しました。サーバーのユーザーでサインインし直してください（codex login）。',
+  'OpenAI refused the Codex sign-in this agent started with, and yours has changed since. Send your message again to use the one you have now.':
+    'OpenAI が、このエージェントが起動したときの Codex のサインインを拒否しました。サインインはその後で変わっているので、メッセージをもう一度送ると今のサインインで動きます。',
+  "Codex isn't signed in. Sign in under Account → Agent accounts → Codex; it is kept for all of your projects.":
+    'Codex にサインインしていません。アカウント → エージェントのアカウント → Codex でサインインしてください。サインインはすべてのプロジェクトで共通です。',
   'Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key); if you already did, check which account this project uses in Project → Settings.':
     'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加してください（Claude でサインイン / Bedrock / API キー）。追加済みなら、プロジェクトの設定でこのプロジェクトが使うアカウントを確認してください。',
   'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts.':

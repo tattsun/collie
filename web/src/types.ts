@@ -436,8 +436,8 @@ export interface Item {
   /** home: sent for the user by their Home agent; schedule: by one of their schedules; collie: Collie's notification to Home */
   via?: 'home' | 'schedule' | 'collie'
   notes?: Note[]
-  /** what one of Collie's own errors is about: oom (out of memory), interrupted (Collie stopped the container or restarted) */
-  code?: 'oom' | 'interrupted'
+  /** what one of Collie's own errors is about: oom (out of memory), interrupted (Collie stopped the container or restarted), codex-login (OpenAI refused the Codex agent's sign-in, or there was none) */
+  code?: 'oom' | 'interrupted' | 'codex-login'
   /** comments the session's owner quoted in this message of theirs */
   quotes?: Quote[]
 }

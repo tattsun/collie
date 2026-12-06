@@ -100,6 +100,12 @@ type Options struct {
 	// pages list them with this server's (nil: none). Requests about them
 	// are Intercept's; when they change, PushTerms tells the pages.
 	TermsElsewhere func(uid string) []term.Info
+	// ClaudeMissingElsewhere are the user's projects shown from another
+	// server whose agents there would find no way to reach Claude, as
+	// that server tells (nil: none): the UI asks for an agent account
+	// before sending there, as for this server's projects. When they
+	// change, PushClaudeMissing tells the pages.
+	ClaudeMissingElsewhere func(uid string) []string
 	// Help is the docs the Help screen shows (nil: none).
 	Help *help.Library
 }

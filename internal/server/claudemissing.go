@@ -11,18 +11,27 @@ import (
 // sandbox.ClaudeReady): the UI asks for an agent account before sending a
 // Claude session's message there, rather than letting it fail. Projects on
 // the host are left out: the server user's own login may serve them.
+// Projects shown from another server are as that server tells (see
+// Options.ClaudeMissingElsewhere).
 func (s *Server) claudeMissing(uid string) []string {
 	out := []string{}
-	sb := s.m.Sandbox()
-	if sb == nil {
-		return out
-	}
-	for _, p := range s.m.VisibleProjects(uid) {
-		if p.Isolated() && !sb.ClaudeReady(p.ID, uid) {
-			out = append(out, p.ID)
+	if sb := s.m.Sandbox(); sb != nil {
+		for _, p := range s.m.VisibleProjects(uid) {
+			if p.Isolated() && !sb.ClaudeReady(p.ID, uid) {
+				out = append(out, p.ID)
+			}
 		}
 	}
+	if s.opt.ClaudeMissingElsewhere != nil && uid != "" {
+		out = append(out, s.opt.ClaudeMissingElsewhere(uid)...)
+	}
 	return out
+}
+
+// claudeChecked: whether some projects' agents may lack a way to reach
+// Claude (this server has containers, or projects elsewhere may).
+func (s *Server) claudeChecked() bool {
+	return s.m.Sandbox() != nil || s.opt.ClaudeMissingElsewhere != nil
 }
 
 // claudeMissingSoon sends everyone's claudeMissing again shortly, once for
@@ -31,7 +40,7 @@ func (s *Server) claudeMissing(uid string) []string {
 func (s *Server) claudeMissingSoon() {
 	s.cmMu.Lock()
 	defer s.cmMu.Unlock()
-	if s.cmTimer != nil || s.m.Sandbox() == nil {
+	if s.cmTimer != nil || !s.claudeChecked() {
 		return
 	}
 	s.cmTimer = time.AfterFunc(500*time.Millisecond, func() {
@@ -42,11 +51,18 @@ func (s *Server) claudeMissingSoon() {
 	})
 }
 
+// PushClaudeMissing tells the users' pages (everyone's, without uids)
+// again which of their projects' agents would find no way to reach
+// Claude: what a build changed may have given or taken them one (their
+// account files, or how it is elsewhere: see
+// Options.ClaudeMissingElsewhere).
+func (s *Server) PushClaudeMissing(uids ...string) { s.pushClaudeMissing(uids...) }
+
 // pushClaudeMissing sends claudeMissing again to the connected browsers of
 // the users (of everyone connected, without uids), after a change that may
 // have given or taken their agents a way to reach Claude.
 func (s *Server) pushClaudeMissing(uids ...string) {
-	if s.m.Sandbox() == nil {
+	if !s.claudeChecked() {
 		return
 	}
 	only := map[string]bool{}

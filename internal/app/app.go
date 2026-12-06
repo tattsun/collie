@@ -120,6 +120,10 @@ type Parts struct {
 	// PushTerms is server.Server.PushTerms, for Extension.Terms. It does
 	// nothing until the server serves.
 	PushTerms func(uid string)
+	// PushClaudeMissing is server.Server.PushClaudeMissing, for a build
+	// that changes users' account files itself, or for
+	// Extension.ClaudeMissing. It does nothing until the server serves.
+	PushClaudeMissing func(uids ...string)
 }
 
 // errStarting is what Parts' calls into the server say before it serves.
@@ -135,6 +139,8 @@ type Extension struct {
 	Preview server.PreviewElsewhere
 	// Terms, see server.Options.TermsElsewhere.
 	Terms func(uid string) []term.Info
+	// ClaudeMissing, see server.Options.ClaudeMissingElsewhere.
+	ClaudeMissing func(uid string) []string
 	// Close runs at shutdown, before the sessions stop.
 	Close func()
 }
@@ -518,6 +524,11 @@ func Main(o Options) {
 				if s := notify.Load(); s != nil {
 					s.PushTerms(uid)
 				}
+			},
+			PushClaudeMissing: func(uids ...string) {
+				if s := notify.Load(); s != nil {
+					s.PushClaudeMissing(uids...)
+				}
 			}})
 		if err != nil {
 			log.Fatalf("extend: %v", err)
@@ -526,7 +537,7 @@ func Main(o Options) {
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: o.web(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
-		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, TermsElsewhere: ext.Terms, Help: helpDocs})
+		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, TermsElsewhere: ext.Terms, ClaudeMissingElsewhere: ext.ClaudeMissing, Help: helpDocs})
 	notify.Store(srv)
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	// Before serving: every request reads the firewall check's state.

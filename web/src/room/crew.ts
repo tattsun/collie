@@ -68,7 +68,10 @@ export function crewmate(owner: string, n: number): Crewmate {
 }
 
 /** The crew number each session is drawn with: its own, or, for one from
- *  before crews (0), the first its owner's other ones leave free. */
+ *  before crews (0), the first its owner's other ones leave free. A server
+ *  numbers the sessions it runs, so one of a project elsewhere may have the
+ *  number of another of its owner's: the older keeps it, and the newer is
+ *  drawn as the first one free. */
 export function crewNumbers(list: Session[], ownerOf: (s: Session) => string): Map<string, number> {
   const out = new Map<string, number>()
   const taken = new Map<string, Set<number>>()
@@ -77,13 +80,14 @@ export function crewNumbers(list: Session[], ownerOf: (s: Session) => string): M
     if (!t) taken.set(ownerOf(s), (t = new Set()))
     return t
   }
-  for (const s of list) {
-    if (!s.crew) continue
+  const byAge = [...list].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  for (const s of byAge) {
+    if (!s.crew || takenBy(s).has(s.crew)) continue
     out.set(s.id, s.crew)
     takenBy(s).add(s.crew)
   }
-  for (const s of list) {
-    if (s.crew) continue
+  for (const s of byAge) {
+    if (out.has(s.id)) continue
     const t = takenBy(s)
     let n = 1
     while (t.has(n)) n++

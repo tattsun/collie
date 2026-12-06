@@ -110,3 +110,33 @@ func TestBackfillCrew(t *testing.T) {
 		}
 	}
 }
+
+// crewRemote has sessions of alice's on another server.
+type crewRemote struct {
+	fakeRemote
+	far []model.Session
+}
+
+func (r *crewRemote) Sessions(uid string) []model.Session {
+	if uid != "alice" {
+		return nil
+	}
+	return r.far
+}
+
+// A session elsewhere that the room shows holds its crew member too: a new
+// one here doesn't get it.
+func TestCrewHeldElsewhere(t *testing.T) {
+	m, _ := newTestManager(t)
+	now := model.NowMs()
+	m.SetRemote(&crewRemote{far: []model.Session{
+		{ID: "far1", ProjectID: "rp", Owner: "alice", Status: model.StatusRunning, Crew: 1, UpdatedAt: now},
+		{ID: "far2", ProjectID: "rp", Owner: "alice", Status: model.StatusIdle, Crew: 2, UpdatedAt: now - 2*crewRest.Milliseconds()}, // out of the room
+	}})
+	m.st.PutProject(model.Project{ID: "p", Name: "p", Path: t.TempDir(), OwnerUser: "alice"})
+	m.st.PutSession(model.Session{ID: "a", ProjectID: "p", Owner: "alice", Agent: "claude", Status: model.StatusStopped, UpdatedAt: now})
+	m.setStatus("a", model.StatusRunning)
+	if s, _ := m.st.Session("a"); s.Crew != 2 {
+		t.Fatalf("a got crew %d, want 2 (1 is at work elsewhere, 2 left the room)", s.Crew)
+	}
+}

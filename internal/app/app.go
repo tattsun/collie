@@ -117,6 +117,9 @@ type Parts struct {
 	// serves.
 	PreviewDial  func(ctx context.Context, uid, sid string, port int) (net.Conn, error)
 	PreviewTouch func(uid, sid string) error
+	// PushTerms is server.Server.PushTerms, for Extension.Terms. It does
+	// nothing until the server serves.
+	PushTerms func(uid string)
 }
 
 // errStarting is what Parts' calls into the server say before it serves.
@@ -130,6 +133,8 @@ type Extension struct {
 	Intercept func(w http.ResponseWriter, r *http.Request) bool
 	// Preview, see server.Options.PreviewElsewhere.
 	Preview server.PreviewElsewhere
+	// Terms, see server.Options.TermsElsewhere.
+	Terms func(uid string) []term.Info
 	// Close runs at shutdown, before the sessions stop.
 	Close func()
 }
@@ -508,6 +513,11 @@ func Main(o Options) {
 					return s.PreviewTouch(uid, sid)
 				}
 				return errStarting
+			},
+			PushTerms: func(uid string) {
+				if s := notify.Load(); s != nil {
+					s.PushTerms(uid)
+				}
 			}})
 		if err != nil {
 			log.Fatalf("extend: %v", err)
@@ -516,7 +526,7 @@ func Main(o Options) {
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: o.web(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
-		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, Help: helpDocs})
+		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, TermsElsewhere: ext.Terms, Help: helpDocs})
 	notify.Store(srv)
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	// Before serving: every request reads the firewall check's state.

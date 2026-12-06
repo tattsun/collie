@@ -95,6 +95,11 @@ type Options struct {
 	Intercept func(w http.ResponseWriter, r *http.Request) bool
 	// PreviewElsewhere previews sessions another server runs (nil: none).
 	PreviewElsewhere PreviewElsewhere
+	// TermsElsewhere are a user's terminals open on another server, in
+	// projects this one shows from there (see session.Remote): the user's
+	// pages list them with this server's (nil: none). Requests about them
+	// are Intercept's; when they change, PushTerms tells the pages.
+	TermsElsewhere func(uid string) []term.Info
 	// Help is the docs the Help screen shows (nil: none).
 	Help *help.Library
 }
@@ -950,11 +955,20 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.stateFor(current(r), legacy))
 }
 
+// termsFor are uid's terminals: here, and elsewhere (see
+// Options.TermsElsewhere).
 func (s *Server) termsFor(uid string) []term.Info {
 	out := []term.Info{}
 	for _, t := range s.terms.List() {
 		if t.User == uid {
 			out = append(out, t)
+		}
+	}
+	if s.opt.TermsElsewhere != nil && uid != "" {
+		for _, t := range s.opt.TermsElsewhere(uid) {
+			if t.User == uid {
+				out = append(out, t)
+			}
 		}
 	}
 	return out
@@ -963,6 +977,21 @@ func (s *Server) termsFor(uid string) []term.Info {
 func (s *Server) pushTerms() {
 	s.m.Hub().Each(func(c *session.Client) {
 		c.Enqueue(mustJSON(map[string]any{"t": "terms", "terms": s.termsFor(c.UserID)}))
+	})
+}
+
+// PushTerms tells uid's pages their terminals again: those elsewhere
+// changed (see Options.TermsElsewhere).
+func (s *Server) PushTerms(uid string) {
+	var b []byte
+	s.m.Hub().Each(func(c *session.Client) {
+		if c.UserID != uid {
+			return
+		}
+		if b == nil {
+			b = mustJSON(map[string]any{"t": "terms", "terms": s.termsFor(uid)})
+		}
+		c.Enqueue(b)
 	})
 }
 

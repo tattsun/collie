@@ -32,6 +32,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -280,12 +281,10 @@ func (s *Service) Manifest(uid, sess, origin, org string) (action, manifest stri
 	// one waits, is refused.
 	nonce := randomString(8)
 	m := map[string]any{
-		"name":        appName(o.Hostname()),
-		"url":         "https://github.com/tattsun/collie",
-		"description": "Lets the agents of " + origin + " work with the repositories their users choose. (Collie setup " + nonce + ")",
-		"public":      true,
-		// Webhooks aren't used; GitHub wants an address all the same.
-		"hook_attributes":          map[string]any{"url": origin + "/github/webhook", "active": false},
+		"name":                     appName(o.Hostname()),
+		"url":                      "https://github.com/tattsun/collie",
+		"description":              "Lets the agents of " + origin + " work with the repositories their users choose. (Collie setup " + nonce + ")",
+		"public":                   true,
 		"redirect_url":             origin + AppPath,
 		"callback_urls":            []string{origin + CallbackPath},
 		"setup_url":                origin + InstalledPath,
@@ -293,6 +292,13 @@ func (s *Service) Manifest(uid, sess, origin, org string) (action, manifest stri
 		"request_oauth_on_install": false,
 		"default_permissions":      Permissions,
 		"default_events":           []string{},
+	}
+	// Webhooks aren't used, and the hook is optional, but it has been sent
+	// (inactive) since the start. GitHub refuses its URL, even an inactive
+	// one, at an address it can't reach from the internet, such as
+	// http://localhost: leave it out there.
+	if !onlyLocal(o.Hostname()) {
+		m["hook_attributes"] = map[string]any{"url": origin + "/github/webhook", "active": false}
 	}
 	b, _ := json.Marshal(m)
 	state, err := s.begin(pending{uid: uid, sess: sess, kind: "app", nonce: nonce})
@@ -305,6 +311,28 @@ func (s *Service) Manifest(uid, sess, origin, org string) (action, manifest stri
 	}
 	return action + "?state=" + url.QueryEscape(state), string(b), nil
 }
+
+// onlyLocal reports whether host is a name or address that GitHub can't
+// reach from the internet: localhost, a private, loopback or link-local
+// address (or Tailscale's 100.64.0.0/10), or a LAN name.
+func onlyLocal(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(host), ".")
+	if a, err := netip.ParseAddr(h); err == nil {
+		a = a.Unmap()
+		return !a.IsGlobalUnicast() || a.IsPrivate() || cgnat.Contains(a)
+	}
+	if !strings.Contains(h, ".") {
+		return true // localhost, or a LAN name without a domain
+	}
+	for _, s := range []string{".localhost", ".local", ".lan", ".internal", ".home.arpa"} {
+		if strings.HasSuffix(h, s) {
+			return true
+		}
+	}
+	return false
+}
+
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 
 // appName is the name the form starts with (GitHub allows 34 characters,
 // unique across GitHub; the admin may change it there).

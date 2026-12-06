@@ -45,5 +45,6 @@ Each project's agents use one of your connections, or none. Only that connection
 
 - The app sends people back to the address you created it from, or to Collie's public address if it has one. After [moving to another address](setup.md#moving-to-another-address), change its **Callback URL** and **Setup URL** in the app's settings on GitHub to the new address, keeping their paths.
 - The app is public, so that people can install it on their own accounts.
+- Collie doesn't use the app's webhook. Created at an address GitHub can't reach, such as `http://localhost`, the app has none; elsewhere it has one that is turned off.
 - It can't run or change workflows: a push that touches `.github/workflows/` is refused. Permissions can be added in the app's settings on GitHub, and each account it is installed on has to accept them. Read [Security](security.md#github) first.
 - Removing it in Collie ends everyone's connection here. Delete it on GitHub too, from its settings.

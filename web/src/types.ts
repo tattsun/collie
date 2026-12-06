@@ -87,6 +87,12 @@ export interface UpdateStatus {
   last?: { from: string; to: string; ok: boolean; error?: string; at: number; rollback?: boolean }
 }
 
+/** How containers and agents stand on the server running a project. */
+export interface ProjectRuntime {
+  sandbox: SandboxStatus
+  agents: Partial<Record<'container' | 'host', Partial<Record<Agent, boolean>>>>
+}
+
 export interface SandboxStatus {
   available: boolean
   limits?: boolean

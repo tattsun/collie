@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ContainerInfo, Project } from '../types'
 import { api } from '../api'
-import { mayStopAll, me, projectManager, sandbox, sessions, toast, toastError } from '../store'
+import { mayStopAll, me, projectManager, projectSandbox, sessions, toast, toastError } from '../store'
+import { useRuntime } from '../runtime'
 import { ProjectClaudeAccount } from './ClaudeAccounts'
 import { ProjectGitHub } from './GitHub'
 import { NetworkSettings } from './NetworkSettings'
@@ -102,7 +103,9 @@ function OldMemory({ p }: { p: Project }) {
 }
 
 export function ProjectSettings({ p }: { p: Project }) {
-  const sb = sandbox.value
+  // A project of another server goes by that server's containers.
+  useRuntime(p, 5000)
+  const sb = projectSandbox(p)
   const admin = !!me.value?.admin
   const manager = projectManager(p)
   const isolated = p.runtime === 'container'
@@ -113,7 +116,7 @@ export function ProjectSettings({ p }: { p: Project }) {
   const [nested, setNested] = useState(!!p.nested)
   const [gpu, setGpu] = useState(p.gpu || '')
   // A project of another server gets that server's GPUs.
-  const gpus = (p.elsewhere ? p.elsewhere.gpus : sb.gpus) || []
+  const gpus = (p.elsewhere && !sb.gpus ? p.elsewhere.gpus : sb.gpus) || []
   const [ctrs, setCtrs] = useState<(ContainerInfo & { userName?: string; mine?: boolean })[] | null>(null)
   const [busy, setBusy] = useState('')
   const [showLog, setShowLog] = useState(false)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
+import { useRuntime } from '../runtime'
 import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsClaudeAccount, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
 import { cls, home, isTouch, riskyMode, shortMode } from '../util'
 import { IBack, IBranch, IChevron, IClip, IFolder, IHelp, IHome, IPlus, ISend, IX, Spinner } from './icons'
@@ -134,6 +135,7 @@ export function NewSession() {
   }, [])
 
   const project = projectById.value.get(projectId)
+  useRuntime(project) // (which agents run there)
   // Only Home reads Help.
   const aboutHelp = project?.home ? about : null
   const ownerGroupName = project?.ownerGroup ? groupById.value.get(project.ownerGroup)?.name : ''

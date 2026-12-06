@@ -3,13 +3,14 @@ import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
 import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsClaudeAccount, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
 import { cls, home, isTouch, riskyMode, shortMode } from '../util'
-import { IBack, IBranch, IChevron, IClip, IFolder, IHome, IPlus, ISend, IX, Spinner } from './icons'
+import { IBack, IBranch, IChevron, IClip, IFolder, IHelp, IHome, IPlus, ISend, IX, Spinner } from './icons'
 import { StatusIcon } from './Issues'
 import { Segmented, Toggle } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { ModelEffortFields, modelOptions, patchSessionPrefs } from './SessionPrefs'
 import { lang, t, ts } from '../i18n'
 import { ClaudeAccountNeeded } from './Checklist'
+import { helpHash, helpTitle, loadIndex } from './Help'
 
 const pref = (k: string, d = '') => localStorage.getItem('collie.new.' + k) ?? d
 const setPref = (k: string, v: string) => localStorage.setItem('collie.new.' + k, v)
@@ -28,8 +29,10 @@ for (const k of ['model.claude', 'model.codex', 'effort.claude', 'effort.codex']
 const defaults = (agent: Agent) => sessionPrefs.value.agents[agent] || {}
 
 /** What one can ask for, as a start (tapping one fills the box). */
-export const examplePrompts = (homeChat: boolean) =>
-  homeChat
+export const examplePrompts = (homeChat: boolean, aboutHelp = false) =>
+  aboutHelp
+    ? [t('Explain this page simply'), t('What should I do in my case?'), t('Walk me through it step by step')]
+    : homeChat
     ? [t('What is everyone working on right now?'), t('Archive the sessions that are finished'), t('Tell me when the sessions I started finish')]
     : [t('Show me a screenshot of the screen'), t('Start the app so I can open it in Preview'), t('Turn the changes into a pull request'), t('Explain what this project does')]
 
@@ -61,6 +64,9 @@ export function NewSession() {
   // Started from an issue (?issue=): in its project, on a branch named after it.
   const [issueId, setIssueId] = useState(() => r.query.get('issue') || '')
   const issue = issueId ? issueById.value.get(issueId) : undefined
+  // Asked from a page of Help (?help=, with ?s= and ?st= for a section):
+  // Home is told which page, and reads it before it answers.
+  const [about, setAbout] = useState<HelpRef | null>(() => helpRef(r.query))
   const [projectId, setProjectId] = useState(() => {
     const fromIssue = issueById.value.get(r.query.get('issue') || '')
     if (fromIssue && projectById.value.has(fromIssue.projectId)) return fromIssue.projectId
@@ -105,6 +111,15 @@ export function NewSession() {
     if (issue && issue.projectId !== projectId) setIssueId('')
   }, [projectId])
 
+  // Another page of Help (Ask Home from it while this screen is open).
+  useEffect(() => {
+    const a = helpRef(r.query)
+    if (a) setAbout(a)
+  }, [r.query.get('help'), r.query.get('s')])
+  useEffect(() => {
+    if (about) loadIndex()
+  }, [!!about])
+
   useEffect(() => {
     if (!issueId) sessionStorage.setItem('collie.newprompt', prompt)
     const el = ta.current
@@ -119,6 +134,8 @@ export function NewSession() {
   }, [])
 
   const project = projectById.value.get(projectId)
+  // Only Home reads Help.
+  const aboutHelp = project?.home ? about : null
   const ownerGroupName = project?.ownerGroup ? groupById.value.get(project.ownerGroup)?.name : ''
   const modeList = modes.value[agent] || []
   const effMode = modeList.some((m) => m.id === mode) ? mode : modeList[0]?.id || ''
@@ -150,7 +167,7 @@ export function NewSession() {
         mode: effMode,
         model,
         effort,
-        prompt,
+        prompt: aboutHelp ? withHelpPage(prompt, aboutHelp) : prompt,
         ...attachBody(atts),
         worktree: worktree && !!project?.git,
         shared: project?.ownerGroup ? shared : undefined,
@@ -239,6 +256,18 @@ export function NewSession() {
           </div>
         )}
         {issue && <p class="field-h new-issue-h">{t('The agent reads the issue and its epic’s contract itself, and reports its progress on it. Say here what to do first.')}</p>}
+        {aboutHelp && (
+          <div class="new-issue new-help">
+            <IHelp size={14} />
+            <a class="ellipsis grow" href={helpHash(aboutHelp.page, aboutHelp.section)}>
+              {helpRefTitle(aboutHelp)}
+            </a>
+            <button type="button" class="icon-btn tiny" onClick={() => setAbout(null)} aria-label={t('Not about this page')} title={t('Not about this page')}>
+              <IX size={12} />
+            </button>
+          </div>
+        )}
+        {aboutHelp && <p class="field-h new-issue-h">{t('Home reads this page of Help before it answers. Ask what you want to know.')}</p>}
         <div class="composer-box big" onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
           e.preventDefault()
           if (e.dataTransfer?.files) add(e.dataTransfer.files)
@@ -248,7 +277,7 @@ export function NewSession() {
             ref={ta}
             rows={4}
             value={prompt}
-            placeholder={t('Describe a task for {agent}…', { agent: agent === 'claude' ? 'Claude Code' : 'Codex' })}
+            placeholder={aboutHelp ? t('What would you like to know about this page?') : t('Describe a task for {agent}…', { agent: agent === 'claude' ? 'Claude Code' : 'Codex' })}
             onInput={(e) => setPrompt((e.target as HTMLTextAreaElement).value)}
             onPaste={(e) => {
               const f = pastedFiles(e)
@@ -283,7 +312,7 @@ export function NewSession() {
         {project?.home && <p class="field-h new-home-h">{t('Talk about anything · coordinate your projects')}</p>}
         {!prompt.trim() && (
           <div class="examples" aria-label={t('Examples')}>
-            {examplePrompts(!!project?.home).map((x) => (
+            {examplePrompts(!!project?.home, !!aboutHelp).map((x) => (
               <button
                 key={x}
                 class="example"
@@ -386,4 +415,33 @@ export function projectGroups(list: Project[]): [string, Project[]][] {
   for (const p of list) if (p.ownerGroup) byGroup.set(p.ownerGroup, [...(byGroup.get(p.ownerGroup) || []), p])
   for (const [gid, items] of byGroup) out.push([groupById.value.get(gid)?.name || t('Group'), items])
   return out
+}
+
+/** A page of Help a Home conversation is about. */
+interface HelpRef {
+  page: string
+  /** A section of it: its anchor and heading. */
+  section?: string
+  sectionTitle?: string
+}
+
+function helpRef(q: URLSearchParams): HelpRef | null {
+  const page = (q.get('help') || '').replace(/^\/+|\/+$/g, '')
+  if (!page || page.includes('..')) return null
+  const section = q.get('s') || undefined
+  return { page, section, sectionTitle: section ? q.get('st') || section : undefined }
+}
+
+/** "Sessions and chat › Permission modes" */
+const helpRefTitle = (a: HelpRef) => [helpTitle(a.page) || a.page, a.sectionTitle].filter(Boolean).join(' › ')
+
+/** The message to Home: what was asked, then a note with the page it was
+ *  asked from, linked as Home links pages of Help (its collie-help skill
+ *  reads the page from the link; the conversation shows the note as a
+ *  link, see helpNote in Timeline). The question comes first: it is the
+ *  session's title. The anchor stays readable: it has no spaces or
+ *  brackets (docmd.ts githubSlug). */
+function withHelpPage(prompt: string, a: HelpRef): string {
+  const link = `#/help/${a.page}${a.section ? `?s=${a.section.replace(/[\s)）]/g, '')}` : ''}`
+  return `${prompt.trimEnd()}\n\n${t('(Asked while reading “{title}” in Help {link})', { title: helpRefTitle(a), link })}`
 }

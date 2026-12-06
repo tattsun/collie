@@ -167,6 +167,55 @@ a {
   border: 1px solid var(--border);
   border-radius: 14px;
 }
+/* Diagrams (tools/diagrams): they draw their own frame. */
+.doc p > img.diagram:only-child {
+  width: 100%;
+  max-width: min(100%, 450px);
+  border: 0;
+  border-radius: 0;
+}
+/* The page's contents (docmd.ts). */
+.doc .doc-toc {
+  margin: 1.2em 0 1.6em;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--elev);
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+.doc .doc-toc-title {
+  margin: 0 0 6px;
+  color: var(--dim);
+  font-size: 0.86em;
+  font-weight: 600;
+}
+.doc .doc-toc ol {
+  margin: 0;
+  padding-left: 1.6em;
+}
+.doc .doc-toc li {
+  padding: 2px 0;
+  break-inside: avoid;
+}
+.doc .doc-toc a {
+  text-decoration: none;
+}
+.doc .doc-toc-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 0.92em;
+}
+.doc .doc-toc-sub a {
+  color: var(--dim);
+}
+@media (min-width: 700px) {
+  .doc .doc-toc > ol {
+    columns: 2;
+    column-gap: 28px;
+  }
+}
 .doc code {
   font: 0.88em var(--mono);
   background: var(--elev);

@@ -17,6 +17,8 @@ Every agent starts with settings gathered from several places: your defaults for
 > [!NOTE]
 > **How it works:** an agent in an isolated project runs in a container that sees nothing of the server's own Claude or Codex setup. Each time an agent starts, Collie puts together its settings from the layers above: the global ones first, then yours, then the project's and the repository's. So a change reaches agents that start after it, not the ones already running.
 
+![Diagram: where an agent's settings come from. Each time an agent starts, Collie puts its settings together from five layers, in this order; when two set the same thing, the later one wins. 1. Global, set by admins: skills and MCP, plugins, environment. 2. Group, set by the group's owners: plugins. 3. You: defaults, instructions for all sessions, skills and MCP, plugins, My environment. 4. Project, set by the project's owners: plugins, project secrets. 5. Repository, set by whoever commits: CLAUDE.md, AGENTS.md, .claude/, .mcp.json. The result goes to your agent in its container.](images/agent-settings.svg)
+
 ## Set your defaults for new sessions
 
 1. Open **Agent accounts**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Agent accounts**.

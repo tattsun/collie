@@ -14,6 +14,8 @@ Collie を Linux サーバ（または Windows の WSL、Mac）に入れる手�
 | **手持ちのリバースプロキシ** | Caddy や nginx で公開しているアドレス | 同じサーバで HTTPS を配信しているプロキシ | [リバースプロキシの後ろで](#リバースプロキシの後ろで) |
 | **試すだけ** | `http://<サーバ>:7878`（信頼できるネットワークの中から） | なし | [試すだけ](#試すだけ) |
 
+![図: サーバの Collie に届く 5 つの方法。Tailscale: tailnet の端末（Funnel ならどこからでも）から、サーバの Tailscale を通して HTTPS で届きます。ポートは開けません。独自ドメイン: どこからでも、80・443 番ポートで Collie 自身に HTTPS で届きます。Cloudflare Tunnel: Cloudflare Access を通った人が、サーバの cloudflared を通して届きます。ポートは開けません。リバースプロキシ: サーバのプロキシが自分のポートで HTTPS を配信し、Collie に渡します。試すだけ: 信頼できるネットワークの端末から、7878 番ポートに HTTP のまま届きます。パスキーは作ったアドレスでしか使えないので、最初のパスキーを作る前に決めてください。](manual/images/setup-access.ja.svg)
+
 - AWS EC2 では、先にインスタンスを用意します: [AWS EC2 で動かす](#aws-ec2-で動かす)
 - ソースや自分でビルドしたものから入れる: [手作業で入れる](#手作業で入れる)
 - Windows で動かす: [Windows（WSL）で動かす](#windowswslで動かす)

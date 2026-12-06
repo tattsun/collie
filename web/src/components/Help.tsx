@@ -1,16 +1,18 @@
 // Help: Collie's user manual and docs, in the UI's language (the other one
 // when a page has only that). Pages are #/help/<path> ("manual/sessions"),
 // with ?s=<anchor> for a section; the build's own pages, if any, sit in a
-// folder of their own next to the manual.
+// folder of their own next to the manual. A page lists its sections at the
+// top, its diagrams (SVG) are put into it so that they take the theme's
+// colors, and Ask Home starts a Home conversation about the page.
 import { signal } from '@preact/signals'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
-import { dirOf, joinPath, languageLine, renderDoc, type DocOptions } from '../docmd'
+import { dirOf, isDiagram, joinPath, languageLine, renderDoc, type DocOptions } from '../docmd'
 import { XHR } from '../frontdoor'
 import { lang, t, type Lang } from '../i18n'
-import { back, go } from '../store'
+import { back, go, homeProject } from '../store'
 import { copyText } from '../util'
-import { IBack, IChevron, IList, Spinner } from './icons'
+import { IBack, IChevron, IHome, IList, Spinner } from './icons'
 
 interface HelpPageInfo {
   path: string
@@ -30,7 +32,8 @@ const REPO = 'https://github.com/tattsun/collie/blob/main/'
 const index = signal<HelpIndex | null>(null)
 const indexError = signal('')
 let loading: Promise<void> | null = null
-function loadIndex() {
+/** Loads the list of pages (once). */
+export function loadIndex() {
   loading ??= api<HelpIndex>('GET', '/api/help')
     .then((x) => {
       index.value = x
@@ -58,6 +61,23 @@ function fileOf(p: HelpPageInfo, l: Lang): string {
 
 const titleOf = (p: HelpPageInfo | undefined, l: Lang) => (p ? (p.title[l] ?? p.title.en ?? p.title.ja ?? p.path) : '')
 
+/** A page's title in the UI's language ('' while the list of pages loads,
+ *  or for no such page). */
+export function helpTitle(page: string): string {
+  return titleOf(index.value?.pages.find((p) => p.path === page), lang.value)
+}
+
+/** The address that starts a Home conversation about a page of Help (and
+ *  a section of it, with its heading). */
+export function askHomeHash(homeId: string, page: string, section?: { id: string; title: string }): string {
+  const q = new URLSearchParams({ project: homeId, help: page })
+  if (section) {
+    q.set('s', section.id)
+    q.set('st', section.title)
+  }
+  return '#/new?' + q.toString()
+}
+
 const isURL = (s: string) => /^[a-z][a-z0-9+.-]*:/i.test(s)
 
 /** How links and images of file are shown. */
@@ -66,6 +86,8 @@ function options(file: string): DocOptions {
   return {
     html: false,
     copy: t('Copy'),
+    // The manual's contents page is a list of chapters already.
+    toc: pageOf(file) === CONTENTS ? undefined : t('On this page'),
     callouts: { note: t('Note'), tip: t('Tip'), important: t('Important'), warning: t('Warning'), caution: t('Caution') },
     image(src) {
       const p = joinPath(dir, src.split('#')[0])
@@ -90,12 +112,83 @@ function options(file: string): DocOptions {
 }
 
 async function fetchPage(file: string): Promise<string> {
-  const r = await fetch('/api/help/' + file.split('/').map(encodeURIComponent).join('/'), {
+  return fetchHelp('/api/help/' + file.split('/').map(encodeURIComponent).join('/'))
+}
+
+async function fetchHelp(url: string): Promise<string> {
+  const r = await fetch(url, {
     credentials: 'same-origin',
     headers: { [XHR]: 'XMLHttpRequest' },
   })
   if (!r.ok) throw new Error(r.status === 404 ? t('This page isn’t in the manual.') : r.statusText || String(r.status))
   return r.text()
+}
+
+/** The diagrams fetched so far, by address. */
+const diagrams = new Map<string, Promise<string>>()
+
+/**
+ * An SVG diagram as an element to put into the page, or null if it isn't
+ * one. The docs come with Collie, but what goes into the page is still
+ * only drawing: no scripts, event handlers, foreign content or links out.
+ */
+function diagramElement(text: string, alt: string): SVGSVGElement | null {
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
+  const svg = doc.documentElement
+  if (!(svg instanceof SVGSVGElement) || doc.querySelector('parsererror')) return null
+  svg.querySelectorAll('script, foreignObject, iframe, image, use, a, animate, set').forEach((el) => el.remove())
+  for (const el of [svg, ...svg.querySelectorAll('*')]) {
+    for (const a of [...el.attributes]) if (/^on/i.test(a.name) || /href$/i.test(a.name)) el.removeAttribute(a.name)
+  }
+  // Its <title> would show as a tooltip over the whole diagram.
+  svg.querySelector(':scope > title')?.remove()
+  if (alt) svg.setAttribute('aria-label', alt)
+  svg.setAttribute('role', 'img')
+  const w = Number(svg.getAttribute('width')) || 360
+  svg.style.maxWidth = `${Math.round(w * 1.25)}px`
+  svg.removeAttribute('width')
+  svg.removeAttribute('height')
+  return document.importNode(svg, true)
+}
+
+/** Puts the page's diagrams in place of their images; done once they all are. */
+function placeDiagrams(root: HTMLElement): Promise<unknown> {
+  const placing: Promise<void>[] = []
+  for (const img of root.querySelectorAll<HTMLImageElement>('img.diagram')) {
+    const src = img.getAttribute('src') || ''
+    if (!isDiagram(src) || !src.startsWith('/api/help/')) continue
+    let p = diagrams.get(src)
+    if (!p) {
+      p = fetchHelp(src)
+      diagrams.set(src, p)
+      p.catch(() => diagrams.delete(src))
+    }
+    placing.push(
+      p
+        .then((text) => {
+          if (!img.isConnected) return
+          const svg = diagramElement(text, img.alt)
+          if (svg) img.replaceWith(svg)
+        })
+        .catch(() => {
+          /* the image stays */
+        }),
+    )
+  }
+  return Promise.all(placing)
+}
+
+/** The section the reader is at: the last heading above the top of the
+ *  screen's upper part (none at the top of the page). */
+function sectionInView(root: HTMLElement): { id: string; title: string } | undefined {
+  const page = root.closest('.page')
+  const top = (page?.getBoundingClientRect().top ?? 0) + 96
+  let at: HTMLElement | undefined
+  for (const h of root.querySelectorAll<HTMLElement>('h2[id], h3[id]')) {
+    if (h.getBoundingClientRect().top > top) break
+    at = h
+  }
+  return at ? { id: at.id, title: (at.textContent || '').trim() } : undefined
 }
 
 function onDocClick(e: MouseEvent) {
@@ -132,17 +225,35 @@ export function HelpPage({ page, section }: { page: string; section: string | nu
   const shown = doc && doc.file === file ? doc : null
   const html = useMemo(() => (shown ? renderDoc(shown.text.replace(languageLine, ''), options(shown.file)) : ''), [shown, l])
 
-  // To the section asked for, or to the top of a page just opened.
+  // To the section asked for, or to the top of a page just opened; and to
+  // the section again once the diagrams above it are in place.
   const ref = useRef<HTMLDivElement>(null)
+  const placed = useRef<Promise<unknown>>(Promise.resolve())
   useEffect(() => {
-    if (!html || !ref.current) return
-    const el = section ? ref.current.querySelector(`[id="${CSS.escape(section)}"]`) : null
-    if (el) el.scrollIntoView({ block: 'start' })
-    else ref.current.closest('.page')?.scrollTo({ top: 0 })
+    if (html && ref.current) placed.current = placeDiagrams(ref.current)
+  }, [html])
+  useEffect(() => {
+    const root = ref.current
+    if (!html || !root) return
+    const el = section ? root.querySelector(`[id="${CSS.escape(section)}"]`) : null
+    if (!el) {
+      root.closest('.page')?.scrollTo({ top: 0 })
+      return
+    }
+    el.scrollIntoView({ block: 'start' })
+    let live = true
+    placed.current.then(() => live && el.isConnected && el.scrollIntoView({ block: 'start' }))
+    return () => {
+      live = false
+    }
   }, [html, section])
 
   const extra = idx?.extra ? idx.pages.find((p) => p.path === `${idx.extra}/README`) : undefined
   const missing = idx && !info
+  const home = homeProject.value
+  // About this page: from the head, about the section being read.
+  const askHome =
+    home && info ? (here: boolean) => go(askHomeHash(home.id, path, here && ref.current ? sectionInView(ref.current) : undefined)) : null
   return (
     <div class="page page-pad narrow help-page">
       <div class="page-head">
@@ -154,6 +265,11 @@ export function HelpPage({ page, section }: { page: string; section: string | nu
         {path !== CONTENTS && (
           <button class="btn small" onClick={() => go(helpHash(CONTENTS))}>
             <IList size={15} /> {t('Contents')}
+          </button>
+        )}
+        {askHome && (
+          <button class="btn small" onClick={() => askHome(true)} title={t('Ask your Home agent about this page')}>
+            <IHome size={15} /> {t('Ask Home')}
           </button>
         )}
       </div>
@@ -176,7 +292,18 @@ export function HelpPage({ page, section }: { page: string; section: string | nu
           <Spinner />
         </div>
       ) : (
-        <div ref={ref} class="md doc" dangerouslySetInnerHTML={{ __html: html }} onClick={onDocClick} />
+        <>
+          <div ref={ref} class="md doc" dangerouslySetInnerHTML={{ __html: html }} onClick={onDocClick} />
+          {askHome && (
+            <div class="help-ask">
+              <IHome size={18} />
+              <p>{t('Still unsure? Your Home agent reads this page and can look at your sessions too.')}</p>
+              <button class="btn small primary" onClick={() => askHome(false)}>
+                {t('Ask Home')}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

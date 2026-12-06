@@ -28,6 +28,8 @@ In an iPhone Home Screen app, GitHub opens in Safari, which isn't signed in to C
 
 Each project's agents use one of your connections, or none. Only that connection's token is in the project's container.
 
+![Diagram: which GitHub account each project uses. An admin creates Collie's GitHub App once, and each person connects their GitHub accounts, such as Personal (their Default) and Work. Home, and a project without a choice of its own (blog), use the Default; project shop chose Work; project notes is set to Don't use GitHub and gets none. Each container has only the token of its connection, which Collie keeps fresh.](manual/images/github-connections.svg)
+
 1. Connect your first account as above. It becomes your **Default**: every project without a choice of its own uses it, and so does Home.
 2. On github.com, switch to the other account (your profile picture → **Switch account**), or sign out and sign in as it. GitHub connects whichever account is signed in there.
 3. In Account → **Agent accounts** → **GitHub**, press **Connect another account**, then **Continue on GitHub**. Collie then says which account it connected. If it says that account was already connected, GitHub was still signed in as the first one: switch there and connect again.

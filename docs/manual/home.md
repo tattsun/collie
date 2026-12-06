@@ -8,6 +8,8 @@
 
 A session's agent works inside one project. Home sits one level above: it reads all of your projects and talks to Collie for you.
 
+![Diagram: how Home works with your sessions. You chat with Home. Home reads all your projects but edits none of them: to Home, the projects' files are read-only. Home starts sessions and instructs them, and each session does the editing, on its own branch. When a session Home watches finishes, waits or fails, Collie wakes Home with a Notification from Collie. A session's approvals and questions don't go to Home: they come to you, under Needs you.](images/home-coordinator.svg)
+
 > [!NOTE]
 > **How it works:** Home is an agent (Claude Code or Codex, on your own account) in a container of its own. Your projects are in that container as read-only folders, and Collie gives it tools to list your projects and sessions, read what was said in them and what they changed, start and instruct sessions, and manage your schedules. It can't change your projects' files itself: every change goes through a session, with its own branch and its own approvals, exactly as if you had started it. Home sees only what you can see.
 
@@ -89,6 +91,14 @@ Home has this manual at hand, along with Collie's other docs for the version you
 - "Why can't the agent reach this site?"
 
 Home answers from the manual and links the page, which opens under **Help** in Collie (**More** → **Help** on a phone; the Account menu → **Help**, or the **?** at the bottom of the sidebar, on a computer). When one of your sessions is stuck, it can also read that session and the notices Collie wrote in it (a memory limit, a blocked host, a missing account) and match them to the right page. Settings, approvals and sign-ins stay yours to do: Home tells you where. When only an admin can change something, it says so.
+
+You can also start from a page of the manual:
+
+1. In **Help**, scroll to the part you have a question about.
+2. Tap **Ask Home**, at the top of the page (or at its end, about the whole page).
+3. A new Home conversation opens with the page, and the section you were at, above the text box. Write your question and send it.
+
+Your message reaches Home with a link to that page, and Home reads it before it answers. In the conversation, the link under your question takes you back to the page.
 
 ## Schedules through Home
 

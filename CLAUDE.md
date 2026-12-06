@@ -11,3 +11,5 @@
 - `docs/manual/README.md` (+ `.ja.md`) is the contents: Help in Collie and the docs site take the chapters' order from it, and every chapter must be listed there.
 - The same pages are shown in Collie under Help, published on GitHub Pages (`mise run site`, `.github/workflows/pages.yml`), and handed to the Home agent as its `collie-help` skill. So: relative links only, images only from `docs/manual/images/` (`mise run manual-shots` re-shoots them), no raw HTML.
 - A change to what users see or do updates the manual chapter that walks through it, as well as the topic doc.
+- Diagrams: one script per diagram in `tools/diagrams/manual/<name>.mjs` (both languages from it; API in `tools/diagrams/lib.mjs`), drawn into `docs/manual/images/<name>.svg` + `.ja.svg` by `mise run diagrams`; `mise run test` fails when an image isn't what its script draws. Phone first (about 360 wide), one idea each, in the UI's own words. Help puts them into the page in the theme's colors. The alt text says in full what the diagram shows ("Diagram: …" / 「図: …」): Home reads only the Markdown.
+- Don't write a contents list into a page: Help and the docs site list a page's sections at its top.

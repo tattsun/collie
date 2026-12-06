@@ -85,6 +85,8 @@ This assumes the configuration from the [setup guide](setup.md): a dedicated `co
 | Network | The internet, or only the hosts on the project's allowlist. Not your LAN, your tailnet, this server or Collie's API | The same firewall rules as the `collie` user |
 | Your own account (`~/.ssh` etc.) | Unreachable | Unreachable, because `collie` is a separate user |
 
+![Diagram: what an agent in an isolated project's container can reach. Your container for the project "shop" holds your agents and terminals and your sessions' worktrees, and has the project's folder, which is in each member's container. Another member's container, with their agents and worktrees, is closed to yours. From the container, agents reach the internet, or only the project's allowlist, but not your LAN, your tailnet, this server, Collie's API or the cloud's metadata. Other projects, Collie's data and your own account's files such as ~/.ssh are out of its reach.](manual/images/security-isolation.svg)
+
 - Group projects always run in containers, and only admins can drive a host-run agent.
 - Members can't register arbitrary folders.
 - A clone into an isolated project runs inside the container of whoever clones it, admins included, with that container's network and that person's environment and GitHub connection, never with the server's git credentials or SSH keys. It takes `https://` URLs only, from admins too: there are no SSH keys in there, and `git://` or `http://` would let anyone on the way change the code your agents then run with your tokens. Only a host-run project is cloned on the server, with the `collie` user's git setup and the cloner's environment and GitHub connection.

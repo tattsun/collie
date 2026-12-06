@@ -22,6 +22,10 @@ The sidebar's **Sessions** tab lists your sessions, the ones at work first, then
 - Above the list, you can filter by project, and in a group, by whose sessions to show.
 - Inside a session, the label at the top right gives its state: **Starting**, **Working**, **Needs you**, **Ready** (its turn is over) or **In background** (its turn is over, and work it started still runs). When a turn ends in an error, the conversation says what went wrong, and the label says **Ready** once you have opened the session. When your plan's usage limit stopped it, the row says **Usage limit reached** until you open it ([The cost meter](#the-cost-meter)).
 
+What moves a session from one state to the next:
+
+![Diagram: a session's states. A new session is Starting, then Working. When the agent asks something, the session is Needs you until you answer, then Working again. When the turn ends, it is Ready, or In background while tasks it started still run, and Ready when they end. A message from you makes it Working again. After 30 idle minutes, the agent's process stops to free memory: the label stays Ready, nothing is lost, and your next message starts the agent again (Starting). A turn that ends in an error shows Error, under Needs you, until you open the session; then it shows Ready.](images/session-states.svg)
+
 ## Start a session
 
 1. Tap **New** at the top of the sidebar, or **+ Session** on a project's page.
@@ -46,6 +50,8 @@ Collie remembers on each device the project, agent and permission mode you used 
 
 > [!NOTE]
 > **How it works:** Two agents editing the same folder at once would overwrite each other's work and mix their commits. A worktree is a second checkout of the same repository, with its own branch, so every session has its own copy of the files and its own history. Your local main branch is never moved, and the session's work reaches it only when someone merges it or opens a pull request. When the session starts, Collie fetches the remote first, so the branch starts from the latest commit. Sessions without a worktree share the project's folder, and each one's **Changes** tab shows the others' changes too.
+
+![Diagram: a worktree for each session. In a git project, sessions 1, 2 and 3 each work in a folder of their own (a worktree) and on a branch of their own (collie/…). Session 1's work reaches the project's folder, on the main branch, when you merge it; session 3's reaches GitHub as a pull request; session 2 is still working. Neither the project's folder nor GitHub changes until you merge or open a pull request.](images/worktrees.svg)
 
 ## Permission modes
 

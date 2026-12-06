@@ -79,6 +79,8 @@ Collie has no merge button of its own: you ask the agent, which knows git, or yo
 - **Merge into your main branch** on the server: "Merge this branch into main." The commits then reach the branch checked out in the project's folder.
 - **Push and open a pull request** on GitHub: "Push this branch and open a pull request." (One of the example prompts on the **New session** page, **Turn the changes into a pull request**, does this.) This needs your GitHub connection ([Connecting your accounts](accounts.md)) and a remote that starts with `https://`.
 
+![Diagram: getting a session's work into main. On the server Collie runs on, the session's branch collie/… is in its own worktree and not in main yet. You ask the agent, or use git in the Terminal, in one of two ways. Merge: “Merge this branch into main.” The commits reach main in the project's folder, and stay on the server until you push main to GitHub. Pull request: “Push this branch and open a pull request.” The branch is pushed to GitHub, the remote, and a pull request opens there; this needs your GitHub connection and an https:// remote. Merging the pull request brings the work into main on GitHub. Once main on GitHub has all of the session's commits, Archive sessions… counts the session as finished.](images/changes-to-main.svg)
+
 Once the remote's default branch has all of the session's commits (the pull request was merged, or you pushed main), **Archive sessions…** counts the session as finished ([below](#archive-the-finished-sessions)).
 
 In a group project, a session's branch is in your own copy of the repository, which the other members can't see, and a merge there doesn't reach the project's folder. Push it to share it ([Working as a team](teams.md)).

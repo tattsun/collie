@@ -32,6 +32,8 @@ Agents in an isolated project never reach your LAN, your tailnet, the server its
 - **Internet**: agents and terminals reach any host on the internet.
 - **Allowlist only**: they reach only the hosts on the list, plus the agents' own services (Anthropic's and OpenAI's, and Amazon Bedrock for members whose Claude account uses it).
 
+![Diagram: what a project's agents can reach. The project's containers, with its agents and terminals, reach the internet as Settings → Network says: with Internet, any host; with Allowlist only, the listed hosts plus the agents' own services. They can't reach your LAN (your home or office network), your tailnet (Tailscale), the server itself or a cloud's metadata service.](images/network.svg)
+
 To switch a project to a list:
 
 1. In **Settings** → **Network**, choose **Allowlist only**.

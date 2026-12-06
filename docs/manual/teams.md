@@ -14,6 +14,8 @@ Several people can share one Collie. A **group** lets a team work in the same pr
 > [!NOTE]
 > **How it works:** an agent always runs with the accounts of the person who started its session: their Claude or Codex account, their GitHub connection, their environment variables. If someone else could type into it, they would be using that person's accounts and tokens. So other people can read and comment, but only the starter can drive it. To work on it yourself, you start your own session from it ([below](#carry-on-someone-elses-work)).
 
+![Diagram: a shared session in a group project. Ken's session runs in Ken's container, on Ken's Claude, GitHub and environment variables, and is marked Shared. Members can read it and comment on it; only Ken can instruct it and answer its approvals. With Continue as my own session, you start a session of your own from it, in your container: it works on a new branch made from Ken's branch, runs on your Claude, GitHub and environment variables, and gets Ken's conversation only as reference.](images/group-sharing.svg)
+
 ## Create a group
 
 1. Open **Groups**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Groups**.

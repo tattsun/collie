@@ -16,6 +16,8 @@ The statuses have the names Linear gives them:
 - **In Review**: the work is ready for a person to look at.
 - **Done** and **Canceled**.
 
+![Diagram: how an issue moves to Done. An agent's proposals wait in Triage until you accept them into Todo (or Backlog). When you tap Start session, the issue moves to In Progress, and its session works on a branch of its own, collie/api-41-…. When the agent thinks the work is ready, it moves the issue to In Review, and you look at the work. Once the branch is merged, Collie moves the issue to Done. Agents can't mark an issue Done or Canceled; after a squash or rebase merge, you mark it Done yourself.](images/issue-flow.svg)
+
 > [!NOTE]
 > **How it works:** An issue always belongs to one project, because its work happens there: a session started from it runs in that project, on a branch of its own, and its result is that branch. Work that spans projects is several issues, one in each project, grouped by an epic. The assignee is always a person: agents work for the people who start them.
 
@@ -91,6 +93,8 @@ Agents never start work on what they propose, and propose at most 10 issues per 
 ## Work across projects: epics
 
 An epic gathers the issues of one feature. Its page shows them by project, how far along they are, the order they must be done in, the **Contract** and the **Notes**.
+
+![Diagram: an epic across two projects. The epic “Passkey sign-in” holds a contract, what both projects agree on, and notes left for the other project. Issue API-41 in the project api-server (the register API) and issue WEB-7 in the project web-client (the sign-in screen, which waits for API-41) each have a session on a branch of its own. The agents of both read the contract and the notes, and add notes. A session can't read the other project's code.](images/epic-issues.svg)
 
 1. Tap **Issues** → **Epics** → **Epic**.
 2. Give it a **Name** and a **Description**. Under **Whose**, choose **Personal** or one of your groups: its issues must be in projects of that owner.

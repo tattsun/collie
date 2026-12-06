@@ -8,6 +8,8 @@ A schedule starts an agent with the same instructions at set times: every mornin
 
 At each planned time, Collie starts a new session in the project you chose, with the instructions you wrote, as if you had pressed **New session** yourself.
 
+![Diagram: what a schedule does. A schedule for weekdays at 9:00 has the same instructions each time and the project “shop”. On Monday at 9:00 it starts a new session, a fresh one that doesn't see earlier runs; that run succeeded. On Tuesday at 9:00 it starts another new session, whose agent waits for your approval: it shows under Needs you. On Wednesday at 9:00 the run is skipped, because the previous run still waits for you. You're notified about the runs as about any session of yours.](images/schedule-runs.svg)
+
 > [!NOTE]
 > **How it works:** Each run is a fresh session. Its agent doesn't see earlier runs, so the instructions have to stand on their own: say what to look at, what to do, and what to leave behind (a pull request, a summary). The run uses your agent accounts and your instructions for all sessions, as the sessions you start do, and only you see or change the schedule.
 

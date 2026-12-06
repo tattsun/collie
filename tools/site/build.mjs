@@ -23,6 +23,7 @@ const words = {
     reference: 'Reference',
     setup: 'Setup',
     contents: 'Contents',
+    onThisPage: 'On this page',
     other: '日本語',
     callouts: { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' },
     copy: 'Copy',
@@ -33,6 +34,7 @@ const words = {
     reference: 'リファレンス',
     setup: 'セットアップ',
     contents: '目次',
+    onThisPage: 'このページの内容',
     other: 'English',
     callouts: { note: 'メモ', tip: 'ヒント', important: '重要', warning: '警告', caution: '注意' },
     copy: 'コピー',
@@ -104,6 +106,8 @@ function options(page) {
     html: true,
     copy: words[lang].copy,
     callouts: words[lang].callouts,
+    // The READMEs are the front page and the manual's contents.
+    toc: /(^|\/)README(\.ja)?\.md$/.test(page) ? undefined : words[lang].onThisPage,
     link(href) {
       if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return /^(https?:|mailto:)/i.test(href) ? { href, external: !href.startsWith(REPO + '/') } : null
       const to = resolve(href)

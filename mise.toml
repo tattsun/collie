@@ -64,16 +64,21 @@ echo "Keep $key somewhere safe and offline (or delete it); never commit it."
 """
 
 [tasks.test]
-description = "Run Go tests (the docs' links included), the frontend type check, the translation check, the color themes' contrast check, the check that buttons don't submit forms by accident and the ~/.aws/config import check"
+description = "Run Go tests (the docs' links included), the check that the docs' diagrams are drawn from their scripts, the frontend type check, the translation check, the color themes' contrast check, the check that buttons don't submit forms by accident and the ~/.aws/config import check"
 run = [
   "go vet ./...",
   "go test ./...",
+  "node tools/diagrams/build.mjs --check",
   "cd web && npx tsc --noEmit -p .",
   "cd web && node scripts/i18n-check.mjs",
   "cd web && node scripts/theme-check.mjs",
   "cd web && node scripts/button-check.mjs",
   "cd web && node scripts/aws-config-check.mjs",
 ]
+
+[tasks.diagrams]
+description = "Draw the docs' diagrams into docs/manual/images (<name>.svg and <name>.ja.svg) from their scripts in tools/diagrams/manual (`node tools/diagrams/build.mjs --preview=x.html` also shows them all in light and dark)"
+run = "node tools/diagrams/build.mjs"
 
 [tasks.site]
 description = "Build the docs site (README, user manual, topic docs) into _site/, as the Pages workflow publishes it"

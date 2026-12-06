@@ -28,6 +28,8 @@ A **project** is a folder on the server. You can create a new one, clone a repos
 
 A clean check runs a command you choose, such as your tests, on a session's committed work in a new container. It shows whether the work passes from a fresh clone, without what the agent installed or left behind in its own container.
 
+![Diagram: a clean check. Of what is in the session's own container, only its commits go, as a fresh clone, into a new container; uncommitted changes, what the agent installed, and secrets, accounts and tokens stay behind. The new container runs your check command (for example npm ci && npm test) with the project's image and limits. It can't write to the project, and its network is the project's setting, with none on an allowlist. The result and log are for everyone who can see the session.](manual/images/how-it-works-clean-check.svg)
+
 - Whoever manages the project sets the command in Project → Settings → **Clean check**. The session's owner runs it from the session's **Changes** tab. Everyone who can see the session sees the results and logs.
 - It runs on the session's branch, or, for a session without a worktree, on the commit the project's folder has checked out. Uncommitted changes aren't in the clone: have the agent commit first.
 - The container runs the project's image with the project's memory, CPU and process limits. It gets none of the project's secrets and none of anyone's Claude, Codex, GitHub or AWS credentials, and it can't write to the project. On **Allowlist only** it has no network; otherwise it reaches the internet through the same firewall as the agents.
@@ -136,6 +138,8 @@ On Windows and Linux, Ctrl+V and Ctrl+Shift+V paste, and Ctrl+C copies the selec
 
 New projects run in an **Isolated container** by default. You can change this in Project → Settings.
 
+![Diagram: when a project's container runs and stops. It is in use while its agents are at work, waiting for you or have background work, or a terminal or preview is in use. When all that is done, nothing is in use and the agents are idle. After 30 minutes like that, the container stops, and its dev servers with it; conversations are kept. Your next message starts it again, and the agent resumes the conversation. New limits or a new image reach it when Collie restarts it, once nothing is in use. An agent idle for 30 minutes stops too, and your next message resumes it.](manual/images/how-it-works-container.svg)
+
 - Each project and user pair gets its own rootless Podman container. That user's agents and terminals for the project all run inside it.
 - The container sees only that project's folder and your own sessions' worktrees. Collie's data, other projects and your host `~/.claude` are not visible. Codex's settings, threads and memories are kept per project too; only the Codex login is shared by all of your projects. Sign it out in Account → **Agent accounts** (`codex logout` in a terminal doesn't).
 - Toolchains the project installs with mise (`mise install`, from its `mise.toml` or `.tool-versions`) work by name in its containers, and its mise config is trusted there without `mise trust`. Where the image has its own (Node.js, Python), the image's comes first; run the project's with `mise exec -- node` and the like.
@@ -235,7 +239,7 @@ Project → Settings shows which plugins your agents get there and which level d
 - "Tell me when it's done, and check the diff first." Home follows the sessions it starts. When one finishes its turn, waits for you, or fails, Collie wakes Home with a short notification. Home then reads the session and its changes and takes the work forward. It can also stop and archive your sessions.
 - "Plan the passkey sign-in across api-server and web-client." Home can create an epic with its contract and one issue in each project, in the order they must be done, and start sessions from them ([Issues and epics](#issues-and-epics)).
 - "Archive the finished sessions in collie." Home lists the finished ones with the same check as **Archive sessions…**, and archives several in one go.
-- "How do I get notifications on my iPhone?" Home has Collie's [user manual](manual/README.md) and these docs at hand, as they are for your server's version. It answers from them and links the page under **Help**.
+- "How do I get notifications on my iPhone?" Home has Collie's [user manual](manual/README.md) and these docs at hand, as they are for your server's version. It answers from them and links the page under **Help**. **Ask Home** on a page of Help starts a conversation about it: your question goes to Home with a link to the page and the section you were reading, and Home reads that page first.
 
 Home can't edit projects itself. The sessions it starts do the editing, and their approvals still come to **Needs you**. In a git project, the sessions and schedules Home starts work in a worktree, as with **New session** and **Schedules**, unless you ask Home for none. It sees only what you can see. When Home runs in a container (on Linux with Podman), it doesn't start, instruct or schedule agents in host-run projects. Do that yourself in Collie.
 

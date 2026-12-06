@@ -4,6 +4,8 @@
 
 A Bedrock account in Collie can use a Bedrock API key or access keys, or sign in to AWS from the browser the way the AWS CLI does. With a sign-in, Collie keeps it on the server and gives your agents only short-lived credentials for one role. [Security](security.md#aws-sign-ins) says what is stored where.
 
+![Diagram: how sessions get AWS credentials for Bedrock. 1: in your browser, you press Sign in with AWS and sign in on AWS's page (AWS SSO or aws login). 2: Collie, on the server, keeps the sign-in and renews it with AWS. 3: Claude Code, in your container, asks Collie through its tool socket. 4: it gets short-lived credentials for one role only. 5: Claude Code calls Amazon Bedrock with them.](manual/images/bedrock-signin.svg)
+
 Which way to use:
 
 - Your company signs you in to AWS with IAM Identity Center (`aws sso login`): [AWS SSO](#with-iam-identity-center-aws-sso). The administrator sets how long a sign-in lasts, up to 90 days.

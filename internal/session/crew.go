@@ -28,7 +28,8 @@ func onDuty(s model.Session, now int64) bool {
 }
 
 // crewFor is the crew member s gets as it starts work: its own if no other
-// session of its owner holds that one, else the first free one. Home
+// session of its owner holds that one, else the first free one. Sessions
+// of projects elsewhere (Remote) that the room shows hold theirs too. Home
 // conversations get none (the room draws Home as its dog).
 func (m *Manager) crewFor(s model.Session) int {
 	if p, ok := m.st.Project(s.ProjectID); !ok || p.Home {
@@ -36,7 +37,11 @@ func (m *Manager) crewFor(s model.Session) int {
 	}
 	now := model.NowMs()
 	held := map[int]bool{}
-	for _, o := range m.st.Sessions() {
+	others := m.st.Sessions()
+	if m.remote != nil {
+		others = append(others, m.remote.Sessions(s.Owner)...)
+	}
+	for _, o := range others {
 		if o.ID != s.ID && o.Owner == s.Owner && onDuty(o, now) {
 			held[o.Crew] = true
 		}

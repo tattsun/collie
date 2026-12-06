@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -177,25 +178,45 @@ func (m *Manager) resolveImage(choice string) (ImageDef, bool) {
 	return m.defLocked(m.defs.Default)
 }
 
-// PutImage creates (no ID) or changes an image definition and starts
-// building it.
-func (m *Manager) PutImage(d ImageDef) (ImageDef, error) {
+// cleanImageDef tidies a definition's name and Containerfile, and checks
+// them.
+func cleanImageDef(d *ImageDef) error {
 	d.Name = strings.TrimSpace(d.Name)
 	d.Containerfile = strings.TrimRight(strings.ReplaceAll(d.Containerfile, "\r\n", "\n"), "\n ") + "\n"
 	switch {
 	case d.Name == "" || utf8.RuneCountInString(d.Name) > 60:
-		return d, errors.New("give the image a name (up to 60 characters)")
+		return errors.New("give the image a name (up to 60 characters)")
 	case len(d.Containerfile) > maxImageDef:
-		return d, errors.New("the Containerfile is too long")
+		return errors.New("the Containerfile is too long")
 	case strings.ContainsRune(d.Containerfile, 0) || !utf8.ValidString(d.Containerfile):
-		return d, errors.New("the Containerfile must be text")
+		return errors.New("the Containerfile must be text")
+	}
+	return nil
+}
+
+// nameTaken checks that no other definition than id's is named name.
+func nameTaken(defs *imageDefs, id, name string) error {
+	for _, o := range defs.Images {
+		if o.ID != id && strings.EqualFold(o.Name, name) {
+			return fmt.Errorf("an image named %q exists", o.Name)
+		}
+	}
+	return nil
+}
+
+// imageIDRe is what an image's ID may be: it names its builds.
+var imageIDRe = regexp.MustCompile(`^[a-z0-9]{1,64}$`)
+
+// PutImage creates (no ID) or changes an image definition and starts
+// building it.
+func (m *Manager) PutImage(d ImageDef) (ImageDef, error) {
+	if err := cleanImageDef(&d); err != nil {
+		return d, err
 	}
 	m.mu.Lock()
 	err := m.changeDefsLocked(func(defs *imageDefs) error {
-		for _, o := range defs.Images {
-			if o.ID != d.ID && strings.EqualFold(o.Name, d.Name) {
-				return fmt.Errorf("an image named %q exists", o.Name)
-			}
+		if err := nameTaken(defs, d.ID, d.Name); err != nil {
+			return err
 		}
 		d.UpdatedAt = model.NowMs()
 		if d.ID == "" {
@@ -221,6 +242,56 @@ func (m *Manager) PutImage(d ImageDef) (ImageDef, error) {
 	m.changed()
 	return d, nil
 }
+
+// KeepImage puts a definition as given, its ID included, adding it if
+// there is none: for one copied from another server, whose projects pick
+// it by that ID. It starts building it if it is new or changed, and does
+// nothing if it is the same.
+func (m *Manager) KeepImage(d ImageDef) (ImageDef, error) {
+	if !imageIDRe.MatchString(d.ID) {
+		return d, errors.New("bad image id")
+	}
+	if err := cleanImageDef(&d); err != nil {
+		return d, err
+	}
+	if d.UpdatedAt == 0 {
+		d.UpdatedAt = model.NowMs()
+	}
+	same := false
+	m.mu.Lock()
+	err := m.changeDefsLocked(func(defs *imageDefs) error {
+		i := slices.IndexFunc(defs.Images, func(o ImageDef) bool { return o.ID == d.ID })
+		if i >= 0 && defs.Images[i].Name == d.Name && defs.Images[i].Containerfile == d.Containerfile {
+			same = true
+			return errSame
+		}
+		if err := nameTaken(defs, d.ID, d.Name); err != nil {
+			return err
+		}
+		if i < 0 {
+			defs.Images = append(defs.Images, d)
+		} else {
+			defs.Images[i] = d
+		}
+		return nil
+	})
+	m.mu.Unlock()
+	if same {
+		return d, nil
+	}
+	if err != nil {
+		return d, err
+	}
+	if m.available {
+		m.refreshCustom(d.ID)
+		_ = m.BuildImage(d.ID, false)
+	}
+	m.changed()
+	return d, nil
+}
+
+// errSame: nothing to change.
+var errSame = errors.New("unchanged")
 
 // DeleteImage removes a definition and its builds (those still used by a
 // container go when it is re-created). It cannot be the default.

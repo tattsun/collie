@@ -574,3 +574,50 @@ func TestPrepareBudget(t *testing.T) {
 		t.Errorf("built again although up to date:\n%s", out.String())
 	}
 }
+
+// A definition copied from another server keeps its ID, so that the
+// projects there that pick it go on picking it here.
+func TestKeepImage(t *testing.T) {
+	m := newTestManager(t)
+	for _, bad := range []ImageDef{
+		{ID: "", Name: "x", Containerfile: "RUN true"},
+		{ID: "../x", Name: "x", Containerfile: "RUN true"},
+		{ID: "ABC", Name: "x", Containerfile: "RUN true"},
+		{ID: "abc", Name: " ", Containerfile: "RUN true"},
+	} {
+		if _, err := m.KeepImage(bad); err == nil {
+			t.Errorf("kept %+v", bad)
+		}
+	}
+	d, err := m.KeepImage(ImageDef{ID: "0123abcd", Name: "Company", Containerfile: "RUN true\r\n", UpdatedAt: 5})
+	if err != nil || d.ID != "0123abcd" || d.Containerfile != "RUN true\n" {
+		t.Fatalf("kept %+v, %v", d, err)
+	}
+	if !m.ValidImage("0123abcd") {
+		t.Fatal("a project can't pick it")
+	}
+	// The same again changes nothing; a change is taken.
+	if _, err := m.KeepImage(ImageDef{ID: "0123abcd", Name: "Company", Containerfile: "RUN true", UpdatedAt: 9}); err != nil {
+		t.Fatal(err)
+	}
+	if _, imgs := m.Images(); len(imgs) != 1 || imgs[0].UpdatedAt != 5 {
+		t.Fatalf("the same definition again: %+v", imgs)
+	}
+	if _, err := m.KeepImage(ImageDef{ID: "0123abcd", Name: "Company", Containerfile: "RUN echo hi", UpdatedAt: 9}); err != nil {
+		t.Fatal(err)
+	}
+	if _, imgs := m.Images(); len(imgs) != 1 || imgs[0].Containerfile != "RUN echo hi\n" || imgs[0].UpdatedAt != 9 {
+		t.Fatalf("changed: %+v", imgs)
+	}
+	// Names stay apart from this server's own.
+	own, err := m.PutImage(ImageDef{Name: "GPU", Containerfile: "RUN true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.KeepImage(ImageDef{ID: "ffff", Name: "gpu", Containerfile: "RUN true"}); err == nil {
+		t.Error("two images named GPU")
+	}
+	if _, imgs := m.Images(); len(imgs) != 2 || imgs[1] != own {
+		t.Fatalf("images: %+v", imgs)
+	}
+}

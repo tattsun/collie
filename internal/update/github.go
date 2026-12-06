@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -59,15 +60,41 @@ func (g github) request(ctx context.Context, url, accept string) (*http.Response
 // latest returns the newest published release (GitHub leaves drafts and
 // pre-releases out).
 func (g github) latest(ctx context.Context) (release, error) {
+	return g.release(ctx, "latest")
+}
+
+// tagged is the release of version v (its tag v or "v"+v).
+func (g github) tagged(ctx context.Context, v string) (release, error) {
+	v = strings.TrimPrefix(v, "v")
+	if !parseVersion(v).release() {
+		return release{}, fmt.Errorf("%q is not a release's version", v)
+	}
+	rel, err := g.release(ctx, "tags/v"+v)
+	if errors.Is(err, errNoRelease) {
+		rel, err = g.release(ctx, "tags/"+v)
+	}
+	if errors.Is(err, errNoRelease) {
+		return release{}, fmt.Errorf("there is no release %s", v)
+	}
+	return rel, err
+}
+
+// errNoRelease: GitHub has no such release (of a tag).
+var errNoRelease = errors.New("no such release")
+
+// release reads the release at which ("latest", or "tags/<tag>").
+func (g github) release(ctx context.Context, which string) (release, error) {
 	if !repoRe.MatchString(g.repo) {
 		return release{}, fmt.Errorf("invalid repository %q (want owner/name)", g.repo)
 	}
-	resp, err := g.request(ctx, g.api+"/repos/"+g.repo+"/releases/latest", "application/vnd.github+json")
+	resp, err := g.request(ctx, g.api+"/repos/"+g.repo+"/releases/"+which, "application/vnd.github+json")
 	if err != nil {
 		return release{}, fmt.Errorf("check for updates: %w", err)
 	}
 	defer resp.Body.Close()
 	switch {
+	case resp.StatusCode == http.StatusNotFound && which != "latest":
+		return release{}, errNoRelease
 	case resp.StatusCode == http.StatusNotFound:
 		return release{}, g.notFound(ctx)
 	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
@@ -95,12 +122,12 @@ func (g github) latest(ctx context.Context) (release, error) {
 	}
 	v := parseVersion(rel.Tag)
 	if !v.ok {
-		return release{}, fmt.Errorf("latest release tag %q is not a version", rel.Tag)
+		return release{}, fmt.Errorf("release tag %q is not a version", rel.Tag)
 	}
 	// GitHub's pre-release flag isn't signed: anyone who can edit releases
 	// can clear it. Servers go only to plain releases, whatever it says.
 	if v.pre != "" {
-		return release{}, fmt.Errorf("the latest release %s is a pre-release; servers update only to releases", rel.Tag)
+		return release{}, fmt.Errorf("the release %s is a pre-release; servers update only to releases", rel.Tag)
 	}
 	return rel, nil
 }

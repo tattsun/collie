@@ -290,6 +290,9 @@ type Settings struct {
 	// to those who haven't chosen for themselves (SessionPrefs.Room). By
 	// default it does.
 	NoRoom bool `json:"noRoom,omitempty"`
+	// MetricsPublic: everyone sees the server's metrics (how loaded it is
+	// and how much Collie is used, without who). By default only admins do.
+	MetricsPublic bool `json:"metricsPublic,omitempty"`
 }
 
 // RoomOn reports whether the room shows for those who haven't chosen.

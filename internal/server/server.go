@@ -32,6 +32,7 @@ import (
 	"github.com/tattsun/collie/internal/cfaccess"
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/help"
+	"github.com/tattsun/collie/internal/metrics"
 	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
@@ -108,6 +109,15 @@ type Options struct {
 	ClaudeMissingElsewhere func(uid string) []string
 	// Help is the docs the Help screen shows (nil: none).
 	Help *help.Library
+	// Metrics records how loaded the server is and how much it is used
+	// (nil: not recorded).
+	Metrics *metrics.Sampler
+	// MetricsElsewhere are the metrics of the other servers this one
+	// shows projects from (see session.Remote), as each answers GET
+	// /api/metrics to u: over rng for the one whose ID is server, the
+	// latest sample (range "now") for the others. Each it couldn't ask
+	// is there too, offline or with an error (nil: there are none).
+	MetricsElsewhere func(ctx context.Context, u auth.User, server, rng string) []ServerMetrics
 }
 
 type Server struct {
@@ -138,6 +148,7 @@ type Server struct {
 	cmMu     sync.Mutex
 	cmTimer  *time.Timer
 	firewall atomic.Pointer[firewallCheck] // nil: not checked (see firewall.go)
+	ctrs     containerCounts               // by user, for the metrics (metrics.go)
 }
 
 func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options) *Server {
@@ -929,6 +940,8 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"canCreateGroups": s.canCreateGroups(u),
 		// Whether the room shows for those who haven't chosen (prefs.room).
 		"roomDefault": s.m.Store().Settings().RoomOn(),
+		// Whether everyone, not only admins, sees the server's metrics.
+		"metricsPublic": s.m.Store().Settings().MetricsPublic,
 	}
 	s.addedState(u, st)
 	return st
@@ -1158,6 +1171,7 @@ func (s *Server) routes() {
 	s.gitHubRoutes()
 	s.previewRoutes()
 	s.opsRoutes()
+	s.metricsRoutes()
 	s.auditRoutes()
 	if s.opt.Help != nil {
 		h := s.opt.Help.Handler()

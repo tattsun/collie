@@ -41,6 +41,7 @@ import (
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/healthcheck"
 	"github.com/tattsun/collie/internal/help"
+	"github.com/tattsun/collie/internal/metrics"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/mountguard"
 	"github.com/tattsun/collie/internal/netprobe"
@@ -151,6 +152,8 @@ type Extension struct {
 	Terms func(uid string) []term.Info
 	// ClaudeMissing, see server.Options.ClaudeMissingElsewhere.
 	ClaudeMissing func(uid string) []string
+	// Metrics, see server.Options.MetricsElsewhere.
+	Metrics func(ctx context.Context, u auth.User, server, rng string) []server.ServerMetrics
 	// Close runs at shutdown, before the sessions stop.
 	Close func()
 }
@@ -451,6 +454,32 @@ func Main(o Options) {
 			disk.Check()
 		}
 	}()
+	// How loaded the server is and how much Collie is used (Admin →
+	// Metrics), kept across restarts.
+	sampler := metrics.New(metrics.Config{File: filepath.Join(*dataDir, "metrics.json"), Disk: disk,
+		Usage: func() metrics.Usage {
+			u := metrics.Usage{People: len(mgr.Hub().Users())}
+			for _, a := range mgr.ActivityByOwner() {
+				u.Working += a.Working
+				u.Waiting += a.Waiting
+			}
+			return u
+		},
+		Containers: func() (int, bool) {
+			if !sb.Available() {
+				return 0, false // (no containers to count: no chart)
+			}
+			by, err := sb.RunningByUser()
+			if err != nil {
+				return 0, false // (a gap, not a drop to none)
+			}
+			n := 0
+			for _, c := range by {
+				n += c
+			}
+			return n, true
+		}})
+	go sampler.Run()
 	pushSvc, err := push.Open(*dataDir)
 	if err != nil {
 		log.Printf("notifications while Collie is closed are off: %v", err)
@@ -560,7 +589,8 @@ func Main(o Options) {
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: o.web(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
-		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, TermsElsewhere: ext.Terms, ClaudeMissingElsewhere: ext.ClaudeMissing, Help: helpDocs})
+		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, TermsElsewhere: ext.Terms, ClaudeMissingElsewhere: ext.ClaudeMissing, Help: helpDocs,
+		Metrics: sampler, MetricsElsewhere: ext.Metrics})
 	notify.Store(srv)
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	// Before serving: every request reads the firewall check's state.
@@ -698,6 +728,9 @@ func Main(o Options) {
 	}
 	mgr.Shutdown()
 	users.Flush()
+	if err := sampler.Save(); err != nil {
+		log.Printf("metrics: save: %v", err)
+	}
 	ops.MarkStopped(*dataDir)
 }
 

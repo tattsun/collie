@@ -1,9 +1,9 @@
-import { back, me, notifyEnabled, roomOn, version } from '../store'
+import { back, canSeeMetrics, me, notifyEnabled, roomOn, version } from '../store'
 import { setNotify } from '../notify'
 import { signOut } from '../authflow'
 import { t } from '../i18n'
 import { screens } from '../modules'
-import { IBack, IBot, IChevron, IHelp, ISettings, ISpark, IUsers } from './icons'
+import { IBack, IBot, IChevron, IHelp, IPulse, ISettings, ISpark, IUsers } from './icons'
 import { Toggle } from './ui'
 import { ModuleRows, RoomRow } from './Sidebar'
 import { hasUsage, UsagePanel } from './Usage'
@@ -57,6 +57,13 @@ export function MorePage() {
           <span class="srow-title">{t('Groups')}</span>
           <IChevron size={15} />
         </a>
+        {canSeeMetrics.value && (
+          <a href="#/metrics" class="prow more-row">
+            <IPulse size={16} />
+            <span class="srow-title">{t('Server metrics')}</span>
+            <IChevron size={15} />
+          </a>
+        )}
         {u?.admin && (
           <a href="#/admin" class="prow more-row">
             <ISettings size={16} />

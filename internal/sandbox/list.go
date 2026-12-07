@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 )
@@ -16,6 +17,27 @@ func (m *Manager) List() []ContainerInfo {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	return m.containers(ctx, "")
+}
+
+// RunningByUser counts the running containers of each user (by ID; those
+// of no one under ""), or says why Podman couldn't.
+func (m *Manager) RunningByUser() (map[string]int, error) {
+	if !m.available {
+		return nil, errors.New("podman isn't available")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	list, err := m.containersErr(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	n := map[string]int{}
+	for _, c := range list {
+		if c.Running {
+			n[c.UserID]++
+		}
+	}
+	return n, nil
 }
 
 // ReadOnlyMounts lists where a user's container for a project has

@@ -990,23 +990,31 @@ func (m *Manager) readEnd(projectID, userID, end, path string, limit int64) ([]b
 	return out.Bytes(), nil
 }
 
-// containers lists collie's containers, optionally only one project's.
+// containers lists collie's containers, optionally only one project's
+// (none if Podman can't say).
 func (m *Manager) containers(ctx context.Context, projectID string) []ContainerInfo {
+	res, _ := m.containersErr(ctx, projectID)
+	return res
+}
+
+// containersErr lists collie's containers, optionally only one project's,
+// or says why Podman couldn't.
+func (m *Manager) containersErr(ctx context.Context, projectID string) ([]ContainerInfo, error) {
 	args := []string{"ps", "-a", "--format", "json", "--filter", "label=collie.project"}
 	if projectID != "" {
 		args = append(args, "--filter", "label=collie.project="+projectID)
 	}
 	out, err := m.podman(ctx, args...)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var raw []struct {
 		Names  []string          `json:"Names"`
 		State  string            `json:"State"`
 		Labels map[string]string `json:"Labels"`
 	}
-	if json.Unmarshal([]byte(out), &raw) != nil {
-		return nil
+	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+		return nil, fmt.Errorf("podman ps: %w", err)
 	}
 	var res []ContainerInfo
 	for _, c := range raw {
@@ -1017,7 +1025,7 @@ func (m *Manager) containers(ctx context.Context, projectID string) []ContainerI
 		ci.Outdated = ci.Running && m.Stale(ci.ProjectID, ci.UserID)
 		res = append(res, ci)
 	}
-	return res
+	return res, nil
 }
 
 // Stop stops (or kills) one user's container of a project; with userID ""

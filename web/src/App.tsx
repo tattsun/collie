@@ -19,6 +19,7 @@ import { IssuePage } from './components/IssueView'
 import { EpicPage } from './components/Epics'
 import { HelpPage } from './components/Help'
 import { MorePage } from './components/More'
+import { MetricsPage } from './components/Metrics'
 import { TabBar, typing } from './components/TabBar'
 import { GitHubReturnPage, gitHubReturn } from './components/GitHub'
 import { OpsBanner } from './components/Ops'
@@ -56,6 +57,8 @@ function Main() {
       return <HelpPage page={r.tab || ''} section={r.query.get('s')} />
     case 'more':
       return <MorePage />
+    case 'metrics':
+      return <MetricsPage />
     case 'room':
       return (
         <Suspense

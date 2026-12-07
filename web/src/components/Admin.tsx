@@ -13,6 +13,7 @@ import { ActivityList } from './Activity'
 import { adminTabs } from '../modules'
 import { GitHubAdmin } from './GitHub'
 import { ContainerLimit, StoragePanel } from './Ops'
+import { MetricsView } from './Metrics'
 import { IBack, IPlus, IRefresh, ITrash, Spinner } from './icons'
 import { type AdminUser, DeleteUserDialog, TransferDialog } from './Offboarding'
 
@@ -131,7 +132,7 @@ function RecoveryRequests({ run, setLink }: { run: (key: string, fn: () => Promi
   )
 }
 
-const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github', 'storage', 'updates', 'activity']
+const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github', 'storage', 'metrics', 'updates', 'activity']
 
 export function AdminPage() {
   const tab = route.value.tab || 'users'
@@ -183,6 +184,7 @@ export function AdminPage() {
           ['env', t('Global environment')],
           ['github', 'GitHub'],
           ['storage', t('Storage')],
+          ['metrics', t('Metrics')],
           ['updates', t('Updates')],
           ...extraTabs.map((m) => [m.id, m.label()]),
           ['activity', t('Activity')],
@@ -192,7 +194,7 @@ export function AdminPage() {
           </TabLink>
         ))}
       </nav>
-      {!d && !extra && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && tab !== 'activity' && <Spinner />}
+      {!d && !extra && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && tab !== 'metrics' && tab !== 'activity' && <Spinner />}
 
       {d && tab === 'users' && (
         <div class="col gap-l">
@@ -390,6 +392,7 @@ export function AdminPage() {
       )}
       {tab === 'github' && <GitHubAdmin />}
       {tab === 'storage' && <StoragePanel />}
+      {tab === 'metrics' && <MetricsView admin />}
       {tab === 'updates' && <UpdatesPanel />}
       {tab === 'activity' && <ActivityList admin />}
       {extra && <extra.view />}

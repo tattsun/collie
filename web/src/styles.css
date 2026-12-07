@@ -4603,6 +4603,141 @@ a.cn-title:hover {
 .viewer-note.on {
   color: var(--amber);
 }
+
+/* Beside the chat (wide screens): the chat keeps its place on the left and
+   gives the panel a share of the width (--side-w), resizable by its handle. */
+.chat-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.chat-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.split-handle {
+  flex: none;
+  width: 9px;
+  margin: 0 -4px;
+  position: relative;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+.split-handle::before {
+  content: '';
+  position: absolute;
+  inset: 0 4px;
+  background: var(--border);
+}
+.split-handle:hover::before,
+.split-handle:focus-visible::before,
+.chat-split.dragging .split-handle::before {
+  inset: 0 3px;
+  background: var(--accent);
+}
+.split-handle:focus-visible {
+  outline: none;
+}
+/* The pages' frames would take the pointer from the handle. */
+.chat-split.dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+.chat-split.dragging iframe {
+  pointer-events: none;
+}
+.side {
+  flex: none;
+  width: clamp(320px, var(--side-w, 50%), calc(100% - 380px));
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg2);
+}
+.side-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 46px;
+  padding: 5px 6px 5px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.side-bar .btn.small {
+  flex: none;
+  gap: 5px;
+}
+.side-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -6px;
+  flex: none;
+}
+.side-count {
+  font-size: 12.5px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.side-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13.5px;
+}
+.side-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-name .mono {
+  font-size: 11.5px;
+}
+.side-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+.side.html .side-stage {
+  padding: 0;
+}
+.side-stage > img,
+.side-stage > video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.side-stage > img {
+  cursor: zoom-in;
+}
+.side-page {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+.side-note {
+  font-size: 12px;
+  color: var(--faint);
+  text-align: center;
+  padding: 5px 12px;
+  border-top: 1px solid var(--border);
+}
+.side-note.on {
+  color: var(--amber);
+}
+/* In the chat: what is shown beside it. */
+.media-tile.on,
+.shot.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
 .image-edit {
   resize: vertical;
   min-height: 220px;

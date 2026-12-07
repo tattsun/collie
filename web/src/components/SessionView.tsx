@@ -17,6 +17,7 @@ import { FilesView } from './Files'
 import { AgentBadge, Menu, Modal, StatusPill, TabLink, Toggle } from './ui'
 import { SessionMeter } from './Usage'
 import { PendingBanner } from './Pending'
+import { BesideChat } from './Media'
 import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IEye, IFolder, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
 import { recreateWorktree, RemoveWorktreesModal } from './Tidy'
 import { cls, home, money, shortMode } from '../util'
@@ -611,7 +612,7 @@ export function SessionView({ id }: { id: string }) {
       {project?.runtime === 'container' && (own || killAll) && <PendingBanner p={project} user={s.owner} />}
       {s.worktreeRemoved && <WorktreeGone s={s} own={own} />}
       {tab === 'chat' && (
-        <>
+        <BesideChat sid={id}>
           <Timeline session={s} />
           <TasksBar s={s} />
           {own ? (
@@ -627,7 +628,7 @@ export function SessionView({ id }: { id: string }) {
           ) : (
             <ViewOnlyBar s={s} onContinue={() => setCont(true)} />
           )}
-        </>
+        </BesideChat>
       )}
       {tab === 'comments' && comments && <CommentsView s={s} />}
       {comments && <ReactionLayer />}

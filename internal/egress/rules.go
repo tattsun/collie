@@ -15,11 +15,18 @@ import (
 	"strings"
 )
 
-// AgentHosts are always allowed: Claude Code and Codex need them to work
-// (their APIs and sign-in).
+// AgentHosts are always allowed: Claude Code, Codex and Antigravity need
+// them to work (their APIs and sign-in). Google's are named one by one:
+// googleapis.com as a whole also serves Cloud Storage (a regional Vertex
+// AI endpoint, for an Antigravity that uses one, goes on the allowlist).
+// OpenCode's model providers are the user's choice (an on-premises server,
+// say): an allowlist names them.
 var AgentHosts = []string{
 	"anthropic.com", "*.anthropic.com", "claude.ai", "*.claude.ai", "claude.com", "*.claude.com",
 	"openai.com", "*.openai.com", "chatgpt.com", "*.chatgpt.com",
+	"accounts.google.com", "oauth2.googleapis.com", "antigravity.google", "antigravity.google.com",
+	"cloudcode-pa.googleapis.com", "aicode.googleapis.com", "businessaicode.googleapis.com",
+	"generativelanguage.googleapis.com", "aiplatform.googleapis.com",
 }
 
 // Suggested is a starting list for a new allowlist: git hosting and the

@@ -1,4 +1,5 @@
 import { lang } from './i18n'
+import type { Agent } from './types'
 
 const ja = () => lang.value === 'ja'
 
@@ -108,6 +109,19 @@ export function firstLine(s: string | undefined, n = 120): string {
   return line.length > n ? line.slice(0, n - 1) + '…' : line
 }
 
+/** The agents, in the order they are offered. */
+export const AGENTS: Agent[] = ['claude', 'codex', 'antigravity', 'opencode']
+const AGENT_NAMES: Record<Agent, [string, string]> = {
+  claude: ['Claude Code', 'Claude'],
+  codex: ['Codex', 'Codex'],
+  antigravity: ['Antigravity', 'Antigravity'],
+  opencode: ['OpenCode', 'OpenCode'],
+}
+/** An agent's name (not translated); short: as on its badge ("Claude"). */
+export const agentName = (a: Agent, short = false) => AGENT_NAMES[a]?.[short ? 1 : 0] || a
+/** The command an agent runs as. */
+export const agentCommand = (a: Agent) => (a === 'antigravity' ? 'agy' : a)
+
 const SHORT_MODE: Record<string, string> = {
   default: 'Ask first',
   acceptEdits: 'Accept edits',
@@ -121,7 +135,8 @@ const SHORT_MODE: Record<string, string> = {
 }
 /** A permission mode's short name. Not translated, like the effort levels:
  *  they are the names Claude Code and Codex give their modes ("Ask first" is
- *  Claude Code's default mode). */
+ *  Claude Code's default mode, and the ACP agents' too: they ask when their
+ *  own settings say so). */
 export const shortMode = (m: string) => SHORT_MODE[m] || m
 /** Modes in which the agent asks nothing before it acts. */
 export const riskyMode = (m: string) => m === 'bypassPermissions' || m === 'full'

@@ -39,6 +39,8 @@ Three kinds of cards appear in a session's chat:
 
 Codex sometimes offers other buttons: **Deny & stop** (deny, and end its turn), **Always allow** followed by a command, **Allow network access to** a host, or **Allow for this turn** when it asks for extra permissions.
 
+Antigravity and OpenCode name their own buttons, such as allowing once, allowing always, or rejecting. When you reject a request, OpenCode also ends its turn: send a message to tell it what to do instead.
+
 ## Decline with instructions
 
 Often "no" isn't enough: you want the agent to do something else instead.
@@ -58,7 +60,7 @@ The request is denied, and your text goes to the agent with the denial.
 2. If none fits, type your own answer in **Other…** (or **Your answer**, when there are no options).
 3. Tap **Submit**. With several questions, answer each first.
 
-**Skip** sends no answer, and the agent goes on without one. Answers to secret questions (a password Codex asks for) reach the agent but show as "(hidden)".
+**Skip** sends no answer, and the agent goes on without one. Answers to secret questions (a password an agent asks for) reach the agent but show as "(hidden)".
 
 ## Approve a plan
 
@@ -117,6 +119,24 @@ Codex:
 | **Untrusted** | Commands it doesn't know to be safe. |
 | **Read only** | Anything that would change a file or use the network. |
 | **Full access** | Nothing. It never asks. |
+
+Antigravity:
+
+| Mode (on the chip) | What waits for you |
+|---|---|
+| **Ask first** (the default) | What its own permission settings say. Out of the box, that's commands: file changes in the project go ahead. |
+| **Accept edits** | Commands. File changes in the project go ahead without asking. |
+| **Auto** | Only what can't be undone. Edits and safe commands go ahead. |
+| **Plan** | Its plan, before it carries the task out: approve it with a message. |
+| **Bypass** | Nothing. Collie allows every request for you. |
+
+OpenCode:
+
+| Mode (on the chip) | What waits for you |
+|---|---|
+| **Ask first** (the default) | What the agent's own permission settings say to ask about. |
+| **Plan** | Nothing changes: it only reads and plans. Switch back to **Ask first** to have it carry the plan out. |
+| **Bypass** | Nothing. Collie allows every request for you. |
 
 When you switch to **Bypass** or **Full access**, Collie asks **Let it act without asking?** and says what the agent can then reach. Tap **Allow without asking** to confirm.
 

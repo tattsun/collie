@@ -16,8 +16,10 @@ import (
 // member's agent itself:
 //
 //   - which account it uses and where its requests go (ANTHROPIC_*,
-//     CLAUDE_*, OPENAI_*, CODEX_*, proxies): someone else's key, or a
-//     gateway or proxy that reads every request and token;
+//     CLAUDE_*, OPENAI_*, CODEX_*, GEMINI_*, AGY_*, OPENCODE_*,
+//     OPENROUTER_*, proxies): someone else's key, or a gateway or proxy
+//     that reads every request and token (OpenCode's configuration, which
+//     also loads plugins, can come in an OPENCODE_ variable);
 //   - which certificates it trusts (SSL_CERT_*, NODE_EXTRA_CA_CERTS, …),
 //     which lets a proxy read its TLS traffic;
 //   - code it loads or runs on the side (NODE_OPTIONS, LD_*, BASH_ENV,
@@ -34,6 +36,7 @@ import (
 
 var reservedPrefixes = []string{
 	"ANTHROPIC_", "CLAUDE_", "OPENAI_", "CODEX_",
+	"GEMINI_", "GOOGLE_GEMINI_", "AGY_", "OPENCODE_", "OPENROUTER_",
 	"LD_", "SSL_CERT_", "GIT_SSL_", "GIT_CONFIG", "GIT_SSH", "SSH_ASKPASS",
 }
 

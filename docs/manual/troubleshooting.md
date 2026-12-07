@@ -27,6 +27,17 @@ Why: Codex runs on your own ChatGPT plan or OpenAI API key. You haven't signed i
 
 If **Sign in with ChatGPT** says the Codex in the agent image is too old, ask an admin to rebuild the image (**Admin** → **Containers** → **Collie standard** → **Rebuild**), or sign in from a terminal with `codex login --device-auth`.
 
+### Antigravity or OpenCode isn't signed in
+
+The session says "Antigravity isn't signed in here…" or "OpenCode has no model provider it can use here…".
+
+Why: these agents keep their sign-in in your home folder in each project's container, so a project where you haven't signed them in yet has none. OpenCode also says so when none of the providers it knows has a key.
+
+1. Open the project's **Terminal** and run the command the message names: `agy acp --login` for Antigravity, `opencode auth login` for OpenCode ([Connecting your accounts](accounts.md#sign-in-to-antigravity-or-opencode)).
+2. Send your message again.
+
+If OpenCode answers but a model server of your own or OpenRouter can't be reached, the project may be on an allowlist: see [A host is blocked](#a-host-is-blocked).
+
 ### Your Claude token was rejected
 
 The session says "Your Claude token was rejected — it may have been copied incompletely or revoked."

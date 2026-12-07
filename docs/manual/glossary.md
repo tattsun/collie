@@ -6,11 +6,13 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 
 ## Collie and its parts
 
-- **Collie**: a web app that runs Claude Code and Codex sessions on a server, for you to follow and steer from a browser on your phone or computer. ([What Collie is](what-is-collie.md))
+- **Collie**: a web app that runs coding agents' sessions (Claude Code, Codex, Antigravity, OpenCode) on a server, for you to follow and steer from a browser on your phone or computer. ([What Collie is](what-is-collie.md))
 - **Server**: the machine Collie runs on. Your projects are kept there, and the agents work there, also while your browser is closed. ([What Collie is](what-is-collie.md#why-it-runs-on-a-server))
-- **Agent**: the program that does the work in a session, Claude Code or Codex. It reads files, runs commands and edits code on its own. ([What Collie is](what-is-collie.md#your-own-agent-accounts))
+- **Agent**: the program that does the work in a session: Claude Code, Codex, Antigravity or OpenCode. It reads files, runs commands and edits code on its own. ([What Collie is](what-is-collie.md#your-own-agent-accounts))
 - **Claude Code**: Anthropic's coding agent. It runs on your Claude account. ([Connecting your accounts](accounts.md#connect-your-claude-account))
 - **Codex**: OpenAI's coding agent. It runs on your Codex login. ([Connecting your accounts](accounts.md#connect-codex))
+- **Antigravity**: Google's coding agent. It runs on your Google account, signed in from a project's terminal. ([Connecting your accounts](accounts.md#sign-in-to-antigravity-or-opencode))
+- **OpenCode**: an open-source coding agent that works with the model provider you choose, such as OpenRouter or a model server of your own. ([Connecting your accounts](accounts.md#sign-in-to-antigravity-or-opencode))
 - **Project**: a folder on the server, usually a git repository, that agents work in. ([Projects](projects.md))
 - **Personal project**: a project only you can see. Admins can't see it either. ([Projects](projects.md))
 - **Group project**: a project that belongs to a group. Every member of the group works in it and shares its files. ([Working as a team](teams.md))
@@ -31,13 +33,13 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Allowlist only**: a network setting under which a project's containers reach only the hosts on its list, plus the agents' own services. ([Project settings](project-settings.md))
 - **Recent connections**: the hosts a project on an allowlist reached or was refused, listed in its settings. A refused one can be allowed with one tap. ([Project settings](project-settings.md))
 - **Resource limits**: the memory, CPU and number of processes a container may use. When its processes need more memory than the limit, one of them is stopped, often the agent. ([Project settings](project-settings.md))
-- **Agent image**: what a project's containers are made from: **Collie standard** (Ubuntu with Claude Code, Codex, Playwright and common tools), or an image an admin added. ([Project settings](project-settings.md))
+- **Agent image**: what a project's containers are made from: **Collie standard** (Ubuntu with Claude Code, Codex, Antigravity, OpenCode, Playwright and common tools), or an image an admin added. ([Project settings](project-settings.md))
 - **Project secrets**: environment variables set in a project's settings and given to the agents of everyone who works in it. ([Project settings](project-settings.md))
 - **Idle stop**: after 30 minutes with nothing to do, an agent's process stops to free memory. Your next message starts it again where it left off. ([Sessions and conversations](sessions.md))
 
 ## Working with agents
 
-- **Permission mode**: what an agent may do without asking you. Claude Code has **Auto**, **Ask first**, **Accept edits**, **Plan** and **Bypass**; Codex has **Auto**, **Untrusted**, **Read only** and **Full access**. ([Approvals and "Needs you"](approvals.md))
+- **Permission mode**: what an agent may do without asking you. Claude Code has **Auto**, **Ask first**, **Accept edits**, **Plan** and **Bypass**; Codex has **Auto**, **Untrusted**, **Read only** and **Full access**; Antigravity has **Ask first**, **Accept edits**, **Auto**, **Plan** and **Bypass**; OpenCode has **Ask first**, **Plan** and **Bypass**. ([Approvals and "Needs you"](approvals.md))
 - **Approval** (permission request): the agent stops before an action and asks; you tap **Allow** or **Deny**. ([Approvals and "Needs you"](approvals.md))
 - **Question**: the agent asks you to choose between options, and waits for your answer. ([Approvals and "Needs you"](approvals.md))
 - **Plan**: in Plan mode, the agent first writes down what it intends to do, and waits for your approval before it changes anything. ([Approvals and "Needs you"](approvals.md))
@@ -106,7 +108,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Skill**: instructions and helper files for a kind of task, which the agent uses when a task calls for it. ([Making the agents yours](customize.md))
 - **MCP server**: a way to give an agent extra tools. Playwright's browser is there from the start. ([Making the agents yours](customize.md))
 - **Plugin**: a package of extras for Claude Code (skills, MCP servers and the like), turned on for everyone, a group, yourself, a project or a repository. ([Making the agents yours](customize.md))
-- **CLAUDE.md, AGENTS.md**: files in a repository with instructions for Claude Code and Codex, which every session there reads. ([Making the agents yours](customize.md))
+- **CLAUDE.md, AGENTS.md**: files in a repository with instructions for the agents (CLAUDE.md for Claude Code, AGENTS.md for the others), which every session there reads. ([Making the agents yours](customize.md))
 - **Auto memory**: notes Claude Code keeps about a project across your sessions in it. In a group project, yours are yours alone. ([Making the agents yours](customize.md))
 - **Global settings**: the skills, MCP servers, plugins and environment variables that admins set for everyone. ([For admins](admin.md))
 

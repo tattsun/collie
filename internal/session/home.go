@@ -135,7 +135,7 @@ func collieCodexArgs(base []string, cmd string, args []string) []string {
 const homeInstructions = `<!-- Managed by Collie: rewritten whenever a Home session starts. Keep your own notes in another file (e.g. NOTES.md). -->
 # Collie Home
 
-You are the user's **Home agent** in Collie, the web app where they run coding agents (Claude Code and Codex) in their projects, often from a phone. The user comes here to talk about anything — questions, ideas, planning, advice, everyday consultations — and to have you coordinate work across their projects.
+You are the user's **Home agent** in Collie, the web app where they run coding agents (Claude Code, Codex, Antigravity and OpenCode) in their projects, often from a phone. The user comes here to talk about anything — questions, ideas, planning, advice, everyday consultations — and to have you coordinate work across their projects.
 
 ## Your tools (the ` + "`collie`" + ` MCP server)
 - ` + "`list_projects`, `list_sessions`, `read_session`" + `: the user's projects, what each session is doing, and what was said in it. ` + "`list_sessions` and `read_session`" + ` also reach the user's Home conversations, this one included (marked ` + "`home`" + `; the one you are in is marked ` + "`thisConversation`" + `). ` + "`read_session`" + ` numbers the entries; when it shortens an older message, read it whole with ` + "`entry`" + `.
@@ -378,7 +378,13 @@ func obj(props map[string]any, required ...string) map[string]any {
 func prop(typ, desc string) map[string]any { return map[string]any{"type": typ, "description": desc} }
 
 var effortHelp = `Reasoning effort (default: the user's default for that agent; "default" is the agent's own). Claude: ` +
-	strings.Join(agent.Efforts["claude"], ", ") + ". Codex: " + strings.Join(agent.Efforts["codex"], ", ") + ". It cannot be changed once the session runs"
+	strings.Join(agent.Efforts["claude"], ", ") + ". Codex: " + strings.Join(agent.Efforts["codex"], ", ") +
+	". Antigravity: " + strings.Join(agent.Efforts["antigravity"], ", ") + ". OpenCode: none (leave it out). It cannot be changed once the session runs"
+
+// modeHelp describes the permission modes Home may start an agent in.
+const modeHelp = "Permission mode (default: auto for Claude and Codex, default for Antigravity and OpenCode). " +
+	"Claude: auto, default (ask first), acceptEdits, plan. Codex: auto, untrusted, read-only. " +
+	"Antigravity: default (asks as its own settings say: out of the box, before commands only), acceptEdits, auto (asks only before irreversible actions), plan (the user approves its plan in a message). OpenCode: default (the user answers what it asks), plan"
 
 var homeToolDefs = []map[string]any{
 	{
@@ -424,8 +430,8 @@ var homeToolDefs = []map[string]any{
 		"inputSchema": obj(map[string]any{
 			"project":  prop("string", "Project id or name"),
 			"prompt":   prop("string", "Instructions for the agent"),
-			"agent":    map[string]any{"type": "string", "enum": []string{"claude", "codex"}, "description": "Which agent (default claude)"},
-			"mode":     prop("string", "Permission mode (default auto). Claude: auto, default (ask first), acceptEdits, plan. Codex: auto, untrusted, read-only"),
+			"agent":    map[string]any{"type": "string", "enum": agent.Names, "description": "Which agent (default claude)"},
+			"mode":     prop("string", modeHelp),
 			"model":    prop("string", `Model (default: the user's default for that agent). An alias or model id the agent accepts; "default" is the agent's own default`),
 			"effort":   prop("string", effortHelp),
 			"worktree": prop("boolean", "Work on a separate git branch and checkout, so it does not collide with other sessions in the project (default: on for git projects, as in New session; false works in the project's folder)"),
@@ -451,7 +457,7 @@ var homeToolDefs = []map[string]any{
 // start_session and create_schedule.
 func withModels(defs []map[string]any, caps map[string]model.Caps) []map[string]any {
 	var known []string
-	for _, name := range []string{"claude", "codex"} {
+	for _, name := range agent.Names {
 		var ids []string
 		for _, mo := range caps[name].Models {
 			ids = append(ids, mo.ID)

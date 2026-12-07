@@ -3,7 +3,7 @@
 import { Fragment } from 'preact'
 import type { Agent, Session, UsageWindow } from '../types'
 import { clock, me, usage, userName } from '../store'
-import { cls, money, tokens, until } from '../util'
+import { agentName, cls, money, tokens, until } from '../util'
 import { lang, t } from '../i18n'
 import { AgentBadge, Popover } from './ui'
 
@@ -169,7 +169,7 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
                 </span>
               </>
             )}
-            {ws.length > 0 && <div class="mp-h">{t('{agent} plan usage', { agent: s.agent === 'claude' ? 'Claude' : 'Codex' })}</div>}
+            {ws.length > 0 && <div class="mp-h">{t('{agent} plan usage', { agent: agentName(s.agent, true) })}</div>}
             {ws.map((w) => (
               <Fragment key={w.id}>
                 <span class="mp-l">{windowLabel(w)}</span>

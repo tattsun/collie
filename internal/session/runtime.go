@@ -408,7 +408,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	// An account that signs in with AWS SSO: Claude Code asks Collie for
 	// the role's credentials.
 	var awsSettings map[string]any
-	if sess.Agent != "codex" {
+	if sess.Agent == "claude" {
 		s, err := r.m.awsClaudeSettings(proj, sess.Owner, toolCmd, toolArgs)
 		if err != nil {
 			return nil, setupError{err}
@@ -442,7 +442,16 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		cfg.Env = r.m.HostEnv(proj, sess.Owner)
 	}
 	var d agent.Driver
-	if sess.Agent == "codex" {
+	if agent.IsACP(sess.Agent) {
+		cfg.Bin = r.m.acpBin(sess.Agent)
+		if isolated {
+			cfg.Bin = agent.ACPAgents[sess.Agent].Bin
+		}
+		if toolCmd != "" {
+			cfg.MCP = &agent.MCPServer{Name: "collie", Command: toolCmd, Args: toolArgs}
+		}
+		d = agent.NewACP(sess.Agent, cfg, s)
+	} else if sess.Agent == "codex" {
 		cfg.Bin = r.m.cfg.CodexBin
 		if isolated {
 			cfg.Bin = "codex"

@@ -30,7 +30,7 @@ Everyone else sees what is set, without the controls.
 Agents in an isolated project never reach your LAN, your tailnet, the server itself or a cloud's metadata service. Beyond that, the **Network** section decides how much of the internet they reach.
 
 - **Internet**: agents and terminals reach any host on the internet.
-- **Allowlist only**: they reach only the hosts on the list, plus the agents' own services (Anthropic's and OpenAI's, and Amazon Bedrock for members whose Claude account uses it).
+- **Allowlist only**: they reach only the hosts on the list, plus the agents' own services (Anthropic's, OpenAI's and Google's for Antigravity, and Amazon Bedrock for members whose Claude account uses it). OpenCode's model providers aren't among them, since each member picks their own: add the ones your members use, such as `openrouter.ai` or your own model server.
 
 ![Diagram: what a project's agents can reach. The project's containers, with its agents and terminals, reach the internet as Settings → Network says: with Internet, any host; with Allowlist only, the listed hosts plus the agents' own services. They can't reach your LAN (your home or office network), your tailnet (Tailscale), the server itself or a cloud's metadata service.](images/network.svg)
 
@@ -104,7 +104,7 @@ Conversations resume with the next message. Containers also stop by themselves a
 
 ## Pick an agent image
 
-Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Playwright, mise and common tools. When admins have added images of their own (with system packages, your company's certificates, internal tools), the **Agent image** section appears.
+Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigravity, OpenCode, Playwright, mise and common tools. When admins have added images of their own (with system packages, your company's certificates, internal tools), the **Agent image** section appears.
 
 1. In **Settings** → **Agent image**, choose an image: **Default** (with the image's name) follows the admins' choice, **Collie standard** is Collie's own.
 2. Press **Save**.
@@ -144,7 +144,7 @@ The session's owner then runs it from the session's **Changes** tab with **Run c
 They apply to agents and shells started afterwards.
 
 - In a group project they reach every member's agents, in place of the member's own variables of the same name. Members see their names, not their values. Collie warns when one looks like a personal token: each member should keep those in their own GitHub connection or **My environment**.
-- They can't set what decides an agent's account, where its traffic goes or what it runs at start (`ANTHROPIC_*`, `CLAUDE_*`, `OPENAI_*`, `CODEX_*`, proxies, certificates, `NODE_OPTIONS`, `LD_*`, `PATH`, git's SSH and configuration…). Saving them is refused. Each member's own Claude account always wins.
+- They can't set what decides an agent's account, where its traffic goes or what it runs at start (`ANTHROPIC_*`, `CLAUDE_*`, `OPENAI_*`, `CODEX_*`, `GEMINI_*`, `OPENCODE_*`, `OPENROUTER_*`, proxies, certificates, `NODE_OPTIONS`, `LD_*`, `PATH`, git's SSH and configuration…). Saving them is refused. Each member's own Claude account always wins.
 
 > [!NOTE]
 > **How it works:** a group's secrets run inside every member's agent, so a single member could otherwise use them to point everyone's agents at another account or proxy. Keeping those names out, and asking for the passkey when secrets change, keeps one member's mistake (or a left-open sign-in) from reaching everyone. Any member can still have their agent use or reveal a secret's value, so put only tokens meant for the whole group there.

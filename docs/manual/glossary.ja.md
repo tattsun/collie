@@ -6,11 +6,13 @@ Collie で使う言葉を、それぞれ 1〜2 文で説明し、詳しく説明
 
 ## Collie とその部品
 
-- **Collie**: Claude Code や Codex のセッションをサーバで動かし、スマホや PC のブラウザから見守り、指示できる Web アプリです。（[Collie とは](what-is-collie.ja.md)）
+- **Collie**: コーディングエージェント（Claude Code、Codex、Antigravity、OpenCode）のセッションをサーバで動かし、スマホや PC のブラウザから見守り、指示できる Web アプリです。（[Collie とは](what-is-collie.ja.md)）
 - **サーバ**: Collie が動くマシンです。プロジェクトはここに置かれ、エージェントはここで作業します。ブラウザを閉じている間も同じです。（[Collie とは](what-is-collie.ja.md#サーバで動く理由)）
-- **エージェント**: セッションで作業をするプログラムで、Claude Code か Codex です。ファイルを読み、コマンドを実行し、コードを編集するところまで自分で進めます。（[Collie とは](what-is-collie.ja.md#エージェントは自分のアカウントで動く)）
+- **エージェント**: セッションで作業をするプログラムで、Claude Code、Codex、Antigravity、OpenCode のどれかです。ファイルを読み、コマンドを実行し、コードを編集するところまで自分で進めます。（[Collie とは](what-is-collie.ja.md#エージェントは自分のアカウントで動く)）
 - **Claude Code**: Anthropic のコーディングエージェントです。あなたの Claude アカウントで動きます。（[アカウントをつなぐ](accounts.ja.md#claude-のアカウントをつなぐ)）
 - **Codex**: OpenAI のコーディングエージェントです。あなたの Codex のログインで動きます。（[アカウントをつなぐ](accounts.ja.md#codex-をつなぐ)）
+- **Antigravity**: Google のコーディングエージェントです。プロジェクトのターミナルでサインインした、あなたの Google アカウントで動きます。（[アカウントをつなぐ](accounts.ja.md#antigravity-や-opencode-にサインインする)）
+- **OpenCode**: オープンソースのコーディングエージェントです。OpenRouter や自前のモデルサーバなど、自分で選んだモデルの提供元で動きます。（[アカウントをつなぐ](accounts.ja.md#antigravity-や-opencode-にサインインする)）
 - **プロジェクト**: エージェントが作業する、サーバ上のフォルダです。たいていは git のリポジトリです。（[プロジェクト](projects.ja.md)）
 - **個人のプロジェクト**: あなたにしか見えないプロジェクトです。管理者にも見えません。（[プロジェクト](projects.ja.md)）
 - **グループのプロジェクト**: グループのプロジェクトです。グループのメンバー全員がそこで作業し、ファイルを共有します。（[チームで使う](teams.ja.md)）
@@ -31,13 +33,13 @@ Collie で使う言葉を、それぞれ 1〜2 文で説明し、詳しく説明
 - **許可リストのみ**: プロジェクトのコンテナが、リストにあるホストと、エージェント自身のサービスにだけ接続できるネットワークの設定です。（[プロジェクトの設定](project-settings.ja.md)）
 - **最近の接続**: 許可リストのプロジェクトが接続したホストと、断られたホストの一覧です。プロジェクトの設定にあり、断られたホストは 1 タップで許可できます。（[プロジェクトの設定](project-settings.ja.md)）
 - **リソースの上限**: コンテナが使えるメモリ・CPU・プロセスの数です。中のプロセスが上限より多くメモリを使おうとすると、どれか 1 つ（多くはエージェント）が止められます。（[プロジェクトの設定](project-settings.ja.md)）
-- **エージェント用イメージ**: プロジェクトのコンテナのもとになるものです。**Collie 標準**（Claude Code、Codex、Playwright、よく使うツールの入った Ubuntu）か、管理者が追加したイメージです。（[プロジェクトの設定](project-settings.ja.md)）
+- **エージェント用イメージ**: プロジェクトのコンテナのもとになるものです。**Collie 標準**（Claude Code、Codex、Antigravity、OpenCode、Playwright、よく使うツールの入った Ubuntu）か、管理者が追加したイメージです。（[プロジェクトの設定](project-settings.ja.md)）
 - **プロジェクトのシークレット**: プロジェクトの設定で決める環境変数で、そのプロジェクトで作業する全員のエージェントに渡ります。（[プロジェクトの設定](project-settings.ja.md)）
 - **使われていないときの停止**: エージェントは 30 分間何もしていないと、メモリを空けるためにプロセスが止まります。次にメッセージを送ると、また起動して続きから作業します。（[セッションと会話](sessions.ja.md)）
 
 ## エージェントとのやりとり
 
-- **権限モード**: エージェントが確認なしでしてよいことの決まりです。Claude Code には **Auto**、**Ask first**、**Accept edits**、**Plan**、**Bypass**、Codex には **Auto**、**Untrusted**、**Read only**、**Full access** があります。（[承認と「要対応」](approvals.ja.md)）
+- **権限モード**: エージェントが確認なしでしてよいことの決まりです。Claude Code には **Auto**、**Ask first**、**Accept edits**、**Plan**、**Bypass**、Codex には **Auto**、**Untrusted**、**Read only**、**Full access** があります。Antigravity には **Ask first**、**Accept edits**、**Auto**、**Plan**、**Bypass**、OpenCode には **Ask first**、**Plan**、**Bypass** があります。（[承認と「要対応」](approvals.ja.md)）
 - **承認**（権限の確認）: エージェントが操作の前で止まって確認を求めるものです。**許可** か **拒否** をタップします。（[承認と「要対応」](approvals.ja.md)）
 - **質問**: エージェントが選択肢から選ぶよう求めて、答えを待つものです。（[承認と「要対応」](approvals.ja.md)）
 - **計画**: Plan モードでは、エージェントはまず何をするつもりかを書き出し、何かを変える前にあなたの承認を待ちます。（[承認と「要対応」](approvals.ja.md)）
@@ -106,7 +108,7 @@ Collie で使う言葉を、それぞれ 1〜2 文で説明し、詳しく説明
 - **skill**: ある種類の作業のための指示と補助のファイルで、エージェントはその作業が必要なときに使います。（[エージェントを自分好みにする](customize.ja.md)）
 - **MCP サーバ**: エージェントに道具を追加する仕組みです。Playwright のブラウザは最初から使えます。（[エージェントを自分好みにする](customize.ja.md)）
 - **プラグイン**: Claude Code の追加機能（skill や MCP サーバなど）をまとめたものです。全体、グループ、自分、プロジェクト、リポジトリの単位でオンにします。（[エージェントを自分好みにする](customize.ja.md)）
-- **CLAUDE.md・AGENTS.md**: リポジトリに置く、Claude Code と Codex への指示のファイルです。そこでのセッションはどれもこれを読みます。（[エージェントを自分好みにする](customize.ja.md)）
+- **CLAUDE.md・AGENTS.md**: リポジトリに置く、エージェントへの指示のファイルです（CLAUDE.md は Claude Code、AGENTS.md はそのほかのエージェント向け）。そこでのセッションはどれもこれを読みます。（[エージェントを自分好みにする](customize.ja.md)）
 - **auto memory**: Claude Code がプロジェクトについて、あなたのセッションをまたいで残すメモです。グループのプロジェクトでも、あなたのものはあなただけのものです。（[エージェントを自分好みにする](customize.ja.md)）
 - **全体共通の設定**: 管理者が全員のために決める skill、MCP サーバ、プラグイン、環境変数です。（[管理者向け](admin.ja.md)）
 

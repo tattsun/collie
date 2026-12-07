@@ -3,6 +3,7 @@ import type { Agent, AgentDefaults, SessionPrefs } from '../types'
 import { api } from '../api'
 import { agentCaps, efforts, sessionPrefs, toast, toastError } from '../store'
 import { t } from '../i18n'
+import { AGENTS, agentName } from '../util'
 import { Spinner } from './icons'
 
 /** Changes my preferences for new sessions (the server tells my other devices). */
@@ -82,11 +83,11 @@ export function SessionPrefsCard() {
     <section class="card col gap">
       <h3>{t('New sessions')}</h3>
       <p class="dim small">{t('What the sessions you start get unless you choose otherwise, from New session or through your Home agent. Default leaves the choice to the agent.')}</p>
-      {(['claude', 'codex'] as Agent[]).map((a) => {
+      {AGENTS.map((a) => {
         const d = prefs.agents[a] || {}
         return (
           <div key={a} class="col gap">
-            <b class="small">{a === 'claude' ? 'Claude Code' : 'Codex'}</b>
+            <b class="small">{agentName(a)}</b>
             <ModelEffortFields
               agent={a}
               model={d.model || ''}

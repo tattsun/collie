@@ -11,7 +11,7 @@ This chapter takes you from an empty Collie to work that is merged into your cod
 You need:
 
 - To be signed in to Collie ([Signing in and your devices](sign-in.md)).
-- A Claude account connected in Account → **Agent accounts**, or a Codex login if you use Codex ([Connecting your accounts](accounts.md)). Collie doesn't come with an AI model: the agents run on your own account.
+- A Claude account connected in Account → **Agent accounts**, or a Codex login if you use Codex, or a sign-in in the project's terminal for Antigravity or OpenCode ([Connecting your accounts](accounts.md)). Collie doesn't come with an AI model: the agents run on your own account.
 - If your code is on GitHub, your GitHub account connected on the same screen, so agents can clone private repositories, push branches and open pull requests as you.
 - Not required, but useful: notifications turned on, so you hear when an agent needs you ([Notifications and your phone](notifications.md)).
 
@@ -46,7 +46,7 @@ No repository yet? Choose **New folder** instead, type a name, keep **Initialize
 A session is one conversation with one agent in one project.
 
 1. On the New session screen ("What should we work on?"), check that the project shown above the message box is the one you want. Tap it to choose another. (To get here later: **New** at the top of the session list, or **+ Session** on a project's page.)
-2. Tap **Advanced settings** to see what the session will use: the agent (Claude Code or Codex), the permission mode, the model, the effort, and **Worktree**. For a first task, leave them as they are.
+2. Tap **Advanced settings** to see what the session will use: the agent (Claude Code, Codex, Antigravity or OpenCode), the permission mode, the model, the effort, and **Worktree**. For a first task, leave them as they are.
 3. Type your first instruction in the message box. The next step shows what to write.
 4. Tap the send button (the arrow). On a computer, Ctrl+Enter does the same.
 
@@ -97,7 +97,7 @@ Depending on the permission mode, the agent asks before some actions: running a 
 
 1. Open the session: tap the notification, or the session under **Needs you**.
 2. Read the **Permission needed** card: what the agent wants to do, and why.
-3. Tap **Allow** to let it go ahead this once, or **Deny** to refuse. **Allow for this session**, when it is offered, allows this kind of action without asking while the agent keeps running; the card lists what it covers. Codex may also offer **Allow for this turn**.
+3. Tap **Allow** to let it go ahead this once, or **Deny** to refuse. **Allow for this session**, when it is offered, allows this kind of action without asking while the agent keeps running; the card lists what it covers. Codex may also offer **Allow for this turn**, and Antigravity and OpenCode name their own buttons.
 4. To refuse and say what to do instead, type a message rather than tapping a button. Your message denies the request and reaches the agent along with the denial.
 
 ![A permission request waiting in a session](images/approval.webp)

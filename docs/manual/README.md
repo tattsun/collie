@@ -12,7 +12,7 @@ You can also read this manual inside Collie, under **Help**: on a phone, **More*
 
 1. [What Collie is](what-is-collie.md): the big picture. The server, projects, sessions, containers, worktrees, approvals and Home, and why each exists.
 2. [Signing in and your devices](sign-in.md): passkeys, invite links, your other devices, the home screen of your phone, and what to do if you lose your passkey.
-3. [Connecting your accounts](accounts.md): your Claude and Codex accounts, GitHub, AWS, and your usage.
+3. [Connecting your accounts](accounts.md): your Claude and Codex accounts, Antigravity and OpenCode, GitHub, AWS, and your usage.
 4. [Your first task, step by step](first-task.md): from an empty Collie to work merged into your code.
 
 ## Everyday use

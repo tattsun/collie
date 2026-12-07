@@ -3,7 +3,7 @@ import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
 import { useRuntime } from '../runtime'
 import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsClaudeAccount, needsCodexLogin, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
-import { cls, home, isTouch, riskyMode, shortMode } from '../util'
+import { AGENTS, agentCommand, agentName, cls, home, isTouch, riskyMode, shortMode } from '../util'
 import { IBack, IBranch, IChevron, IClip, IFolder, IHelp, IHome, IPlus, ISend, IX, Spinner } from './icons'
 import { StatusIcon } from './Issues'
 import { Segmented, Toggle } from './ui'
@@ -51,13 +51,18 @@ export function AgentMissing({ project, agent }: { project: Project; agent: Agen
   return (
     <span class="field-h err">
       <span>
-        {t("`{agent}` was not found on the server's PATH.", { agent })}{' '}
+        {t("`{agent}` was not found on the server's PATH.", { agent: agentCommand(agent) })}{' '}
         <a href={hostRunDocs()} target="_blank" rel="noopener">
           {t('How to install it for host-run projects')}
         </a>
       </span>
     </span>
   )
+}
+
+/** The agents to choose from, those that can't run in the project shown off. */
+export function agentOptions(project: Project | undefined) {
+  return AGENTS.map((a) => ({ value: a, label: <span class={cls('agent-opt', a)}>{agentName(a)}</span>, disabled: !agentAvail(project, a) }))
 }
 
 export function NewSession() {
@@ -150,7 +155,7 @@ export function NewSession() {
   const noCodex = !anyway && needsCodexLogin(projectId, agent)
   const modelName = model ? modelOptions(agent, model).find((m) => m.id === model)?.label || model : t('Default model')
   const summary = [
-    agent === 'claude' ? 'Claude Code' : 'Codex',
+    agentName(agent),
     shortMode(effMode),
     modelName,
     effort && t('Effort {level}', { level: effort }),
@@ -282,7 +287,7 @@ export function NewSession() {
             ref={ta}
             rows={4}
             value={prompt}
-            placeholder={aboutHelp ? t('What would you like to know about this page?') : t('Describe a task for {agent}…', { agent: agent === 'claude' ? 'Claude Code' : 'Codex' })}
+            placeholder={aboutHelp ? t('What would you like to know about this page?') : t('Describe a task for {agent}…', { agent: agentName(agent) })}
             onInput={(e) => setPrompt((e.target as HTMLTextAreaElement).value)}
             onPaste={(e) => {
               const f = pastedFiles(e)
@@ -352,14 +357,7 @@ export function NewSession() {
 
             <div class="field">
               <span class="field-l">{t('Agent')}</span>
-              <Segmented<Agent>
-                value={agent}
-                onChange={setAgent}
-                options={[
-                  { value: 'claude', label: <span class="agent-opt claude">Claude Code</span>, disabled: !agentAvail(project, 'claude') },
-                  { value: 'codex', label: <span class="agent-opt codex">Codex</span>, disabled: !agentAvail(project, 'codex') },
-                ]}
-              />
+              <Segmented<Agent> class="agents" value={agent} onChange={setAgent} options={agentOptions(project)} />
               {!agentAvail(project, agent) && <AgentMissing project={project!} agent={agent} />}
             </div>
 

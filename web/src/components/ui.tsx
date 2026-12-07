@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { dismissToast, go, toasts } from '../store'
 import type { Agent, Status } from '../types'
-import { cls } from '../util'
+import { agentName, cls } from '../util'
 import { ICheck, IX } from './icons'
 
 export interface MenuItem {
@@ -208,12 +208,12 @@ export function StatusPill({ status, bg, failed }: { status: Status; bg?: boolea
 }
 
 export function AgentBadge({ agent, small }: { agent: Agent; small?: boolean }) {
-  return <span class={cls('agent', agent, small && 'small')}>{agent === 'claude' ? 'Claude' : 'Codex'}</span>
+  return <span class={cls('agent', agent, small && 'small')}>{agentName(agent, true)}</span>
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ComponentChildren; disabled?: boolean }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ value, options, onChange, class: c }: { value: T; options: { value: T; label: ComponentChildren; disabled?: boolean }[]; onChange: (v: T) => void; class?: string }) {
   return (
-    <div class="seg" role="radiogroup">
+    <div class={cls('seg', c)} role="radiogroup">
       {options.map((o) => (
         <button
           type="button"

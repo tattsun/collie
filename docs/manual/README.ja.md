@@ -12,7 +12,7 @@
 
 1. [Collie とは](what-is-collie.ja.md): 全体像です。サーバ、プロジェクト、セッション、コンテナ、worktree、承認、Home と、それぞれがある理由を説明します。
 2. [ログインと端末](sign-in.ja.md): パスキー、招待リンク、ほかの端末、スマホのホーム画面、パスキーをなくしたときのことです。
-3. [アカウントをつなぐ](accounts.ja.md): Claude と Codex のアカウント、GitHub、AWS、使用量の見方です。
+3. [アカウントをつなぐ](accounts.ja.md): Claude と Codex のアカウント、Antigravity と OpenCode、GitHub、AWS、使用量の見方です。
 4. [はじめてのタスク](first-task.ja.md): 何もない Collie から、作業をコードにマージするまでです。
 
 ## ふだんの使い方

@@ -6,7 +6,7 @@ A session is one conversation with one agent in one project. This chapter covers
 
 ## What a session is
 
-- A session belongs to one project and runs one agent: Claude Code or Codex. The agent runs with your own accounts, in your container for the project ([Where the agents run](projects.md#where-the-agents-run)).
+- A session belongs to one project and runs one agent: Claude Code, Codex, Antigravity or OpenCode. The agent runs with your own accounts, in your container for the project ([Where the agents run](projects.md#where-the-agents-run)).
 - In a git project, a session normally works on a branch of its own, in its own checkout (a worktree). See [Advanced settings](#advanced-settings).
 - A session lasts as long as you like. You can come back to it days later and carry on the same conversation.
 - Home (the **Home** tab on a phone, at the top of the sidebar on a computer) is a conversation that belongs to no project. It works like a session but has a chapter of its own: [Home](home.md).
@@ -41,7 +41,7 @@ The session's title is the first line of your first message. [Your first task, s
 ## Advanced settings
 
 - **Members of … can view**, with the group's name (group projects only): on by default. Turned off, the session is private to you. You can change it later from the session's ⋯ menu.
-- **Agent**: **Claude Code** or **Codex**. An agent that can't run in this project is greyed out, with the reason.
+- **Agent**: **Claude Code**, **Codex**, **Antigravity** or **OpenCode**. An agent that can't run in this project is greyed out, with the reason. Antigravity and OpenCode need a sign-in of their own first ([Sign in to Antigravity or OpenCode](accounts.md#sign-in-to-antigravity-or-opencode)).
 - **Permissions**: the permission mode ([Permission modes](#permission-modes)).
 - **Model** and **Effort**: they start from your defaults, set in Account → **Agent accounts** → **New sessions**. **Default** leaves the choice to the agent. **Make these my defaults** saves what you chose here. You can change the model later, but not the effort.
 - **Worktree** (git projects only): on by default. The session gets a new branch, `collie/` followed by a short id, in its own checkout. Turned off, the session works directly in the project's folder, on whatever is checked out there.
@@ -76,15 +76,33 @@ For Codex:
 | **Read only** | Read only | Only reads; asks before changing anything. |
 | **Full access** | Full access (no sandbox) | Never asks, and turns Codex's own sandbox off. |
 
+For Antigravity (Antigravity's own modes, but **Bypass**):
+
+| Chip | In the menu | What the agent does |
+|---|---|---|
+| **Ask first** (default) | Ask when its own settings say to | Asks as its own permission settings say. Out of the box, that's before commands: it changes files in the project without asking. |
+| **Accept edits** | Auto-accept edits | Changes files in the project without asking; asks before commands. |
+| **Auto** | Auto (asks before irreversible actions) | Changes files and runs safe commands on its own; asks before what can't be undone. |
+| **Plan** | Plan mode | Writes a plan first, and carries it out once you approve it in a message. |
+| **Bypass** | Bypass all permissions | Collie allows every request the agent makes, without asking you. |
+
+For OpenCode:
+
+| Chip | In the menu | What the agent does |
+|---|---|---|
+| **Ask first** (default) | Ask when its own settings say to | Asks when its own permission settings say to, as it would on your computer. |
+| **Plan** | Plan mode | OpenCode's plan agent: reads and plans, but changes nothing. Switch back to **Ask first** to have it carry the plan out. |
+| **Bypass** | Bypass all permissions | Collie allows every request the agent makes, without asking you. |
+
 How to answer the requests is in [Approvals and "Needs you"](approvals.md).
 
 > [!NOTE]
-> **How it works:** Claude Code and Codex do the asking; Collie carries their requests to your phone and your answers back. In an isolated project, even **Bypass** or **Full access** keeps the agent inside the project's container, which is why running without approvals is easier to justify there. But what the container can reach can still be changed: the project's files, GitHub with your token, anything on the internet. In a host-run project, it reaches the server's files too.
+> **How it works:** The agents do the asking; Collie carries their requests to your phone and your answers back. In an isolated project, even **Bypass** or **Full access** keeps the agent inside the project's container, which is why running without approvals is easier to justify there. But what the container can reach can still be changed: the project's files, GitHub with your token, anything on the internet. In a host-run project, it reaches the server's files too.
 
 ## Talk to the agent while it works
 
-- Messages you send while the agent works reach it as extra instructions ("Send a follow-up…"). It takes them into account without starting over.
-- While a request waits for your approval, a message you send denies the request and passes your text along with the denial ("Reply to decline with instructions…").
+- Messages you send while the agent works reach it as extra instructions ("Send a follow-up…"). It takes them into account without starting over. Antigravity or OpenCode, if it can't take a message in the middle of a turn, gets it when the turn ends.
+- While a request waits for your approval, a message you send denies the request and passes your text along with the denial ("Reply to decline with instructions…"). Antigravity and OpenCode get the text as your next message, once the denied turn has ended.
 - On a computer, Enter sends and Shift+Enter starts a new line. On a phone, Enter starts a new line: tap the send button.
 - Type `/` at the start of the box to pick from the agent's slash commands.
 - What you type but don't send is kept as a draft for that session, on that device.

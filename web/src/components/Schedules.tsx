@@ -7,7 +7,7 @@ import { browserTZ, defaultTiming, describeCron, fmtWhen, fromCron, timeZones, t
 import { t, ts } from '../i18n'
 import { IBack, IBranch, IChevron, IClock, IEdit, IHome, IPause, IPlay, IPlus, ITrash, Spinner } from './icons'
 import { AgentBadge, Segmented, StatusDot, Toggle } from './ui'
-import { AgentMissing, projectGroups } from './NewSession'
+import { AgentMissing, agentOptions, projectGroups } from './NewSession'
 import { modelOptions } from './SessionPrefs'
 
 /** Schedules: #/schedules (list), #/schedules/new, #/schedules/<id>. */
@@ -483,6 +483,7 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
       <div class="field">
         <span class="field-l">{t('Agent')}</span>
         <Segmented<Agent>
+          class="agents"
           value={agent}
           onChange={(a) => {
             setAgent(a)
@@ -490,10 +491,7 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
             setModel('')
             setEffort('')
           }}
-          options={[
-            { value: 'claude', label: <span class="agent-opt claude">Claude Code</span>, disabled: !agentAvail(project, 'claude') },
-            { value: 'codex', label: <span class="agent-opt codex">Codex</span>, disabled: !agentAvail(project, 'codex') },
-          ]}
+          options={agentOptions(project)}
         />
         {project && !agentAvail(project, agent) && <AgentMissing project={project} agent={agent} />}
       </div>

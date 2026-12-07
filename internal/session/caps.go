@@ -226,8 +226,8 @@ func (m *Manager) forgetCaps(uid string) {
 // agents run: "container" (isolated projects, and Home where Podman is)
 // and "host" (host-run projects).
 //
-// In a container they are the image's own: the standard image has both,
-// and a custom image's build is refused without them; the image is built
+// In a container they are the image's own: the standard image has all of
+// them, and a custom image's build is refused without them; the image is built
 // when a session needs it if it isn't yet. So they are there wherever
 // containers are. On the host they are the server user's own install,
 // looked up on Collie's PATH each time, so one installed while Collie runs
@@ -235,12 +235,40 @@ func (m *Manager) forgetCaps(uid string) {
 func (m *Manager) AgentsAvailable() map[string]map[string]bool {
 	containers := m.sb != nil && m.sb.Available()
 	out := map[string]map[string]bool{"container": {}, "host": {}}
-	for name, bin := range map[string]string{"claude": m.cfg.ClaudeBin, "codex": m.cfg.CodexBin} {
+	for _, name := range agent.Names {
+		bin := m.agentBin(name)
 		_, err := exec.LookPath(bin)
 		out["host"][name] = bin != "" && err == nil
 		out["container"][name] = containers
 	}
 	return out
+}
+
+// agentBin is the server's own executable of an agent (host-run projects).
+func (m *Manager) agentBin(name string) string {
+	switch name {
+	case "claude":
+		return m.cfg.ClaudeBin
+	case "codex":
+		return m.cfg.CodexBin
+	}
+	return m.acpBin(name)
+}
+
+// acpBin is the server's executable of an ACP agent: the one configured,
+// or its usual name.
+func (m *Manager) acpBin(name string) string {
+	var bin string
+	switch name {
+	case "antigravity":
+		bin = m.cfg.AgyBin
+	case "opencode":
+		bin = m.cfg.OpenCodeBin
+	}
+	if bin == "" {
+		bin = agent.ACPAgents[name].Bin
+	}
+	return bin
 }
 
 // probeCaps fills in the Codex model list once, so the new-session form

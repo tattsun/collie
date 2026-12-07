@@ -392,3 +392,15 @@ func TestProxyExtraHostsPerContainer(t *testing.T) {
 		t.Fatalf("without a list nothing gets through the proxy: %d", got)
 	}
 }
+
+// The agents' own hosts are entries like any other.
+func TestAgentHostsAreRules(t *testing.T) {
+	for _, h := range AgentHosts {
+		if n, err := Normalize(h); err != nil || n != h {
+			t.Errorf("%s: %q, %v", h, n, err)
+		}
+	}
+	if !Allowed(nil, "generativelanguage.googleapis.com", 443) || Allowed(nil, "storage.googleapis.com", 443) {
+		t.Error("Google's AI hosts must pass, and only those")
+	}
+}

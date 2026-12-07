@@ -117,9 +117,20 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request) {
 		o := others[i]
 		out = map[string]any{"range": rng}
 		if o.Metrics != nil {
-			if err := json.Unmarshal(o.Metrics, &out); err != nil {
+			var theirs map[string]any
+			if err := json.Unmarshal(o.Metrics, &theirs); err != nil || theirs == nil {
 				o.Error = "its answer couldn't be read"
-				out = map[string]any{"range": rng}
+			}
+			// What it says of itself, and only to whom this server would
+			// say as much of itself.
+			keys := []string{"range", "at", "host", "now", "series"}
+			if u.Admin {
+				keys = append(keys, "people", "disks")
+			}
+			for _, k := range keys {
+				if v, ok := theirs[k]; ok {
+					out[k] = v
+				}
 			}
 		}
 		if o.Offline {
@@ -218,29 +229,40 @@ func (s *Server) peopleActivity() []personActivity {
 }
 
 // containerCounts counts the running project containers by user, asking
-// Podman at most every containerCountsEvery.
+// Podman at most every containerCountsEvery. When Podman can't say, the
+// last counts stand (for a while: none are better than old ones).
 type containerCounts struct {
 	mu     sync.Mutex
-	at     time.Time
+	at     time.Time // asked
+	ok     time.Time // answered
 	counts map[string]int
 }
 
-const containerCountsEvery = 20 * time.Second
+const (
+	containerCountsEvery = 20 * time.Second
+	containerCountsStale = 3 * time.Minute
+)
 
 func (c *containerCounts) byUser(m *session.Manager) map[string]int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.counts != nil && time.Since(c.at) < containerCountsEvery {
+	if !c.at.IsZero() && time.Since(c.at) < containerCountsEvery {
 		return c.counts
 	}
-	counts := map[string]int{}
-	if sb := m.Sandbox(); sb != nil {
-		for _, ci := range sb.List() {
-			if ci.Running && ci.UserID != "" {
-				counts[ci.UserID]++
-			}
-		}
+	c.at = time.Now()
+	sb := m.Sandbox()
+	if sb == nil || !sb.Available() {
+		c.counts = nil
+		return nil
 	}
-	c.counts, c.at = counts, time.Now()
+	counts, err := sb.RunningByUser()
+	if err != nil {
+		if time.Since(c.ok) > containerCountsStale {
+			c.counts = nil
+		}
+		return c.counts
+	}
+	delete(counts, "")
+	c.counts, c.ok = counts, c.at
 	return counts
 }

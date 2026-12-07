@@ -76,13 +76,15 @@ const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1))
 const rate = (v: number) => bytes(Math.round(v)) + '/s'
 
 /** The metrics of this server (server '') or another, kept fresh: every
- *  10 seconds over the last hour, every minute over longer ranges. */
-function useMetrics(range: Range, server: string) {
+ *  10 seconds over the last hour, every minute over longer ranges. A
+ *  server that is gone calls gone. */
+function useMetrics(range: Range, server: string, gone: () => void) {
   const [d, setD] = useState<Metrics | null>(null)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     let live = true
+    let failing = false
     setLoading(true)
     const q = `/api/metrics?range=${range}${server ? '&server=' + encodeURIComponent(server) : ''}`
     const load = () => {
@@ -90,6 +92,7 @@ function useMetrics(range: Range, server: string) {
       api<Metrics>('GET', q)
         .then((x) => {
           if (!live) return
+          failing = false
           setD(x)
           setErr('')
           setLoading(false)
@@ -97,8 +100,16 @@ function useMetrics(range: Range, server: string) {
         .catch((e) => {
           if (!live) return
           setLoading(false)
-          if (e instanceof ApiError && (e.status === 403 || e.status === 404)) setErr(e.message)
-          else toastError(e)
+          if (e instanceof ApiError && e.status === 404 && server) gone()
+          else if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+            // (no longer let see them: what was shown goes)
+            setD(null)
+            setErr(e.message)
+          } else if (!failing) {
+            // (once, not at every refresh while the server is away)
+            failing = true
+            toastError(e)
+          }
         })
     }
     load()
@@ -135,12 +146,12 @@ export function MetricsView({ admin }: { admin?: boolean }) {
     return RANGES.includes(r) ? r : '24h'
   })
   const [server, setServer] = useState('')
-  const { d, err, loading } = useMetrics(range, server)
+  const { d, err, loading } = useMetrics(range, server, () => setServer(''))
   const pick = (r: Range) => {
     setRange(r)
     localStorage.setItem(RANGE_KEY, r)
   }
-  if (err && !d) return <div class="card dim">{err}</div>
+  if (err) return <div class="card dim">{err}</div>
   if (!d) return <Spinner />
   // While another range or server loads, the last one stays, faded.
   const stale = loading || d.range !== range || (d.server || '') !== server
@@ -158,7 +169,7 @@ export function MetricsView({ admin }: { admin?: boolean }) {
         <div class="card dim">{d.offline ? t('{name} is offline. Its metrics show once it is back.', { name }) : t('{name} didn’t answer: {error}', { name, error: d.error || '' })}</div>
       ) : (
         <div class={cls('col gap-l', stale && 'm-stale')}>
-          <Charts d={d} range={range} />
+          <Charts d={d} range={RANGES.find((r) => r === d.range) || range} />
           {d.people && <People list={d.people} />}
           {d.disks && d.disks.length > 0 && <Disks list={d.disks} />}
         </div>
@@ -325,7 +336,7 @@ const PAD = { r: 8, t: 8, b: 20 }
 
 /** 1, 2, 2.5 or 5 times a power of ten, at least v. */
 function niceTop(v: number, whole: boolean): number {
-  if (!(v > 0)) return 1
+  if (!(v > 0)) return whole ? 2 : 1
   const p = Math.pow(10, Math.floor(Math.log10(v)))
   for (const m of [1, 2, 2.5, 5, 10]) {
     const top = m * p
@@ -450,7 +461,7 @@ function TimeChart({ def, cols, at, range }: { def: ChartDef; cols: Columns; at?
         tabIndex={0}
         onPointerMove={move}
         onPointerDown={move}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={(ev) => ev.pointerType === 'mouse' && setHover(null)}
         onKeyDown={key}
         onBlur={() => setHover(null)}
       >

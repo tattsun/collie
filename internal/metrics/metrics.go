@@ -152,6 +152,9 @@ func (s *Sampler) Run() {
 			}
 		}()
 	}
+	// (A ticker, so that the time saving takes doesn't leave steps of
+	// the last hour without a sample.)
+	tick := time.NewTicker(Every)
 	saved := time.Now()
 	for {
 		s.Sample()
@@ -161,7 +164,7 @@ func (s *Sampler) Run() {
 			}
 			saved = time.Now()
 		}
-		time.Sleep(Every)
+		<-tick.C
 	}
 }
 
@@ -303,6 +306,9 @@ func (t *tier) bucket(at int64) int64 {
 
 func (t *tier) add(at int64, x Sample) {
 	b := t.bucket(at)
+	if t.cur.open && b < t.cur.t-t.step {
+		t.wentBack(b)
+	}
 	if t.cur.open && b > t.cur.t {
 		t.points = append(t.points, t.cur.point())
 		t.cur = acc{}
@@ -310,9 +316,22 @@ func (t *tier) add(at int64, x Sample) {
 	if !t.cur.open {
 		t.cur = acc{t: b, open: true}
 	}
-	// (A clock set back adds to the step being filled.)
+	// (A clock set back by less than a step adds to the step being
+	// filled.)
 	t.cur.add(x)
 	t.trim(at)
+}
+
+// wentBack drops what was recorded from b on, b the step the clock went
+// back to (by more than a step): else the history would stand still, all
+// of it added to a step ahead, until the clock caught up.
+func (t *tier) wentBack(b int64) {
+	t.cur = acc{}
+	i := len(t.points)
+	for i > 0 && t.points[i-1].T >= b {
+		i--
+	}
+	t.points = t.points[:i]
 }
 
 // from is the oldest step in the range at (unix ms).
@@ -330,8 +349,8 @@ func (t *tier) trim(at int64) {
 	}
 }
 
-// list is the range's steps at at, the one being filled last.
-func (t *tier) list(at int64) []Point {
+// closed is the range's steps at at, but the one being filled.
+func (t *tier) closed(at int64) []Point {
 	from := t.from(at)
 	out := make([]Point, 0, len(t.points)+1)
 	for _, p := range t.points {
@@ -339,7 +358,13 @@ func (t *tier) list(at int64) []Point {
 			out = append(out, p)
 		}
 	}
-	if t.cur.open && t.cur.t >= from {
+	return out
+}
+
+// list is the range's steps at at, the one being filled last.
+func (t *tier) list(at int64) []Point {
+	out := t.closed(at)
+	if t.cur.open && t.cur.t >= t.from(at) {
 		out = append(out, t.cur.point())
 	}
 	return out
@@ -450,8 +475,40 @@ func (s *Sampler) View(rng string) (View, bool) {
 // ---- saving ----
 
 type saved struct {
-	V     int                 `json:"v"`
+	V int `json:"v"`
+	// Tiers are the steps of each range but the one being filled.
 	Tiers map[string]*Columns `json:"tiers"`
+	// Open are the steps being filled, with how many samples each
+	// measure had, so that a restart goes on filling them as they were.
+	Open map[string]*openStep `json:"open,omitempty"`
+}
+
+type openStep struct {
+	T   int64          `json:"t"`
+	N   map[string]int `json:"n"`
+	Sum map[string]Num `json:"sum"`
+	Max map[string]Num `json:"max"`
+}
+
+func (a *acc) saved() *openStep {
+	o := &openStep{T: a.t, N: map[string]int{}, Sum: map[string]Num{}, Max: map[string]Num{}}
+	for i, n := range a.n {
+		if n > 0 {
+			o.N[Names[i]], o.Sum[Names[i]], o.Max[Names[i]] = n, Num(a.sum[i]), Num(a.max[i])
+		}
+	}
+	return o
+}
+
+func (o *openStep) acc() acc {
+	a := acc{t: o.T, open: true}
+	for i, name := range Names {
+		sum, mx := float64(o.Sum[name]), float64(o.Max[name])
+		if n := o.N[name]; n > 0 && !math.IsNaN(sum) && !math.IsNaN(mx) {
+			a.n[i], a.sum[i], a.max[i] = n, sum, mx
+		}
+	}
+	return a
 }
 
 // Save writes the history to the file (if there is one).
@@ -460,10 +517,13 @@ func (s *Sampler) Save() error {
 		return nil
 	}
 	s.mu.Lock()
-	out := saved{V: 1, Tiers: map[string]*Columns{}}
+	out := saved{V: 1, Tiers: map[string]*Columns{}, Open: map[string]*openStep{}}
 	now := s.clock().UnixMilli()
 	for _, t := range s.tiers {
-		out.Tiers[t.Name] = columns(t.step, t.list(now))
+		out.Tiers[t.Name] = columns(t.step, t.closed(now))
+		if t.cur.open {
+			out.Open[t.Name] = t.cur.saved()
+		}
 	}
 	s.mu.Unlock()
 	b, err := json.Marshal(out)
@@ -473,9 +533,13 @@ func (s *Sampler) Save() error {
 	return fsutil.WriteFile(s.cfg.File, b, 0o600)
 }
 
-// load reads the history saved in the file. A step that was still being
-// filled when it was saved goes on being filled, as if it had had one
-// sample.
+// aheadSlack is how far ahead of the clock saved steps may be before the
+// clock is taken to be behind.
+const aheadSlack = time.Minute
+
+// load reads the history saved in the file. Saved with a clock ahead of
+// this one (one that is behind, before it is set), the file is moved
+// aside rather than overwritten, and the history starts over.
 func (s *Sampler) load() error {
 	if s.cfg.File == "" {
 		return nil
@@ -494,7 +558,26 @@ func (s *Sampler) load() error {
 	if in.V != 1 {
 		return nil
 	}
-	now := s.clock().UnixMilli()
+	now := s.clock()
+	latest := int64(math.MinInt64)
+	for _, c := range in.Tiers {
+		if c != nil && len(c.T) > 0 {
+			latest = max(latest, c.T[len(c.T)-1])
+		}
+	}
+	for _, o := range in.Open {
+		if o != nil {
+			latest = max(latest, o.T)
+		}
+	}
+	if latest > now.Add(aheadSlack).UnixMilli() {
+		aside := s.cfg.File + ".ahead-" + now.UTC().Format("20060102T150405")
+		if err := os.Rename(s.cfg.File, aside); err != nil {
+			return err
+		}
+		return errors.New("the saved history is ahead of the clock (is the clock set?); moved it to " + aside)
+	}
+	at := now.UnixMilli()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, t := range s.tiers {
@@ -502,25 +585,24 @@ func (s *Sampler) load() error {
 		if c == nil || c.Step != t.step {
 			continue
 		}
-		from, cur := t.from(now), t.bucket(now)
+		from, cur := t.from(at), t.bucket(at)
 		t.points = nil
 		last := int64(math.MinInt64)
 		for _, p := range c.points() {
-			if p.T < from || p.T > cur || p.T <= last {
+			if p.T < from || p.T >= cur || p.T <= last {
 				continue
 			}
 			last = p.T
-			if p.T == cur {
-				a := acc{t: p.T, open: true}
-				for i, v := range p.Avg {
-					if !math.IsNaN(v) {
-						a.n[i], a.sum[i], a.max[i] = 1, v, max(v, p.Max[i])
-					}
-				}
-				t.cur = a
-				continue
-			}
 			t.points = append(t.points, p)
+		}
+		o := in.Open[t.Name]
+		switch {
+		case o == nil || o.T < from || o.T <= last || o.T > cur:
+		case o.T == cur:
+			t.cur = o.acc() // goes on being filled
+		default:
+			a := o.acc()
+			t.points = append(t.points, a.point()) // its time is over
 		}
 	}
 	return nil

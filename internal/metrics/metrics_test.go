@@ -2,6 +2,8 @@ package metrics
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -180,6 +182,47 @@ func TestTiers(t *testing.T) {
 	}
 }
 
+// A clock set back by more than a step: what was recorded from then on
+// goes, and the history goes on from there (rather than standing still
+// until the clock catches up).
+func TestClockSetBack(t *testing.T) {
+	s, clk, _ := newTest(t, Config{})
+	start := clk.t
+	add := func(at time.Time, v float64) {
+		x := unknown()
+		x[CPU] = v
+		s.mu.Lock()
+		s.add(at, x)
+		s.mu.Unlock()
+	}
+	for i := range 180 { // 30 minutes
+		add(start.Add(time.Duration(i)*Every), 1)
+	}
+	back := start.Add(10 * time.Minute)
+	for i := range 6 { // a minute, from 10 minutes in
+		clk.t = back.Add(time.Duration(i) * Every)
+		add(clk.t, 2)
+	}
+	for _, rng := range []string{"1h", "24h"} {
+		v, _ := s.View(rng)
+		c := v.Series
+		for i := 1; i < len(c.T); i++ {
+			if c.T[i] <= c.T[i-1] {
+				t.Fatalf("%s: steps out of order %v", rng, c.T)
+			}
+		}
+		if last := c.T[len(c.T)-1]; last > clk.t.UnixMilli() {
+			t.Fatalf("%s: a step ahead of the clock: %d > %d", rng, last, clk.t.UnixMilli())
+		}
+		if got := float64(c.Max["cpu"][len(c.T)-1]); got != 2 {
+			t.Fatalf("%s: the latest step has %v, want the samples since", rng, got)
+		}
+	}
+	if v, _ := s.View("1h"); len(v.Series.T) != 60+6 {
+		t.Fatalf("1h: %d steps, want the 10 minutes before and the minute since", len(v.Series.T))
+	}
+}
+
 func TestSaveLoad(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "metrics.json")
 	s, clk, _ := newTest(t, Config{File: file})
@@ -228,6 +271,10 @@ func TestSaveLoad(t *testing.T) {
 	if after.Series.T[last] != before.Series.T[len(before.Series.T)-1] || float64(after.Series.Max["working"][last]) != 10 {
 		t.Fatalf("the step being filled didn't go on: %v %v", after.Series.T, after.Series.Max["working"])
 	}
+	// It had 10 samples (2 3 0 1 2 3 0 1 2 3): the average counts them all.
+	if got := float64(after.Series.Avg["working"][last]); math.Abs(got-27.0/11) > 1e-3 {
+		t.Fatalf("the step's average after a restart: %v, want %v", got, 27.0/11)
+	}
 	// Long after, nothing old is shown.
 	s3 := &Sampler{cfg: Config{File: file}, clock: func() time.Time { return start.Add(40 * 24 * time.Hour) }, last: unknown()}
 	for _, r := range Ranges {
@@ -238,6 +285,27 @@ func TestSaveLoad(t *testing.T) {
 	}
 	if v, _ := s3.View("30d"); len(v.Series.T) != 0 {
 		t.Fatalf("40 days later: %v", v.Series.T)
+	}
+	// Saved with a clock ahead (later set back): the file is put aside,
+	// not overwritten, and the history starts over.
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	s4 := &Sampler{cfg: Config{File: file}, clock: func() time.Time { return start.Add(-24 * time.Hour) }, last: unknown()}
+	for _, r := range Ranges {
+		s4.tiers = append(s4.tiers, &tier{Range: r, step: r.Step.Milliseconds()})
+	}
+	if err := s4.load(); err == nil {
+		t.Fatal("a history ahead of the clock was loaded")
+	}
+	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the file is still there: %v", err)
+	}
+	if aside, _ := filepath.Glob(file + ".ahead-*"); len(aside) != 1 {
+		t.Fatalf("put aside: %v", aside)
+	}
+	if v, _ := s4.View("24h"); len(v.Series.T) != 0 {
+		t.Fatalf("loaded: %v", v.Series.T)
 	}
 	// A broken file: the history starts over.
 	if err := os.WriteFile(file, []byte("{"), 0o600); err != nil {

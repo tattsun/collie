@@ -469,11 +469,13 @@ func Main(o Options) {
 			if !sb.Available() {
 				return 0, false // (no containers to count: no chart)
 			}
+			by, err := sb.RunningByUser()
+			if err != nil {
+				return 0, false // (a gap, not a drop to none)
+			}
 			n := 0
-			for _, c := range sb.List() {
-				if c.Running {
-					n++
-				}
+			for _, c := range by {
+				n += c
 			}
 			return n, true
 		}})

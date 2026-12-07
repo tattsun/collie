@@ -8,6 +8,7 @@ import (
 
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/metrics"
+	"github.com/tattsun/collie/internal/model"
 )
 
 // Admins see the server's metrics, with who is using what; everyone else
@@ -101,9 +102,12 @@ func TestMetricsElsewhere(t *testing.T) {
 		if server == "n1" {
 			r = rng
 		}
+		// (n1 gives anyone the people and disks: this server passes
+		// them on to admins only.)
 		body, _ := json.Marshal(map[string]any{"range": r, "at": 5, "host": map[string]any{"cpus": 4}, "now": map[string]any{"cpu": 12.5},
-			"people": []map[string]any{{"id": s.owner, "working": 1}}})
-		return []ServerMetrics{{ID: "n1", Name: "gpu", Metrics: body}, {ID: "n2", Name: "old", Offline: true}}
+			"people": []map[string]any{{"id": s.owner, "working": 1}}, "disks": []any{map[string]any{"path": "/srv"}}, "public": true, "other": 1})
+		return []ServerMetrics{{ID: "n1", Name: "gpu", Metrics: body}, {ID: "n2", Name: "old", Offline: true},
+			{ID: "n3", Name: "null", Metrics: json.RawMessage("null")}}
 	}})
 	secret, _ := s.users.NewSession(s.owner, "test", "")
 	admin := cookie(sessionCookie, secret)
@@ -130,14 +134,14 @@ func TestMetricsElsewhere(t *testing.T) {
 		}
 	}
 	get("/api/metrics?range=24h", http.StatusOK)
-	if len(out.Servers) != 3 || out.Servers[0]["id"] != "" || out.Servers[1]["name"] != "gpu" || out.Servers[2]["offline"] != true {
+	if len(out.Servers) != 4 || out.Servers[0]["id"] != "" || out.Servers[1]["name"] != "gpu" || out.Servers[2]["offline"] != true {
 		t.Fatalf("servers: %v", out.Servers)
 	}
 	if now, _ := out.Servers[1]["now"].(map[string]any); now["cpu"] != 12.5 {
 		t.Fatalf("n1's line: %v", out.Servers[1])
 	}
 	get("/api/metrics?range=24h&server=n1", http.StatusOK)
-	if out.Server != "n1" || out.Range != "24h" || out.Now["cpu"] != 12.5 || len(out.Servers) != 3 {
+	if out.Server != "n1" || out.Range != "24h" || out.Now["cpu"] != 12.5 || len(out.Servers) != 4 {
 		t.Fatalf("n1: %+v", out)
 	}
 	if len(out.People) != 1 || out.People[0]["name"] != "admin" {
@@ -147,7 +151,33 @@ func TestMetricsElsewhere(t *testing.T) {
 	if !out.Offline {
 		t.Fatalf("n2 isn't offline: %+v", out)
 	}
+	get("/api/metrics?range=24h&server=n3", http.StatusOK)
+	if out.Now != nil || out.Range != "24h" {
+		t.Fatalf("n3 answered null: %+v", out)
+	}
 	get("/api/metrics?range=24h&server=nope", http.StatusNotFound)
+
+	// A member, while an admin lets everyone see metrics: n1's numbers,
+	// not who is using it, its disks or its setting.
+	bob, err := s.users.CreateUser("bob", "Bob", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.m.Store().UpdateSettings(func(st *model.Settings) { st.MetricsPublic = true })
+	secret, _ = s.users.NewSession(bob.ID, "test", "")
+	w := s.do("GET", "/api/metrics?range=24h&server=n1", "", cookie(sessionCookie, secret))
+	var raw map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("member: %d %s", w.Code, w.Body.String())
+	}
+	if now, _ := raw["now"].(map[string]any); now["cpu"] != 12.5 {
+		t.Fatalf("member: %v", raw)
+	}
+	for _, k := range []string{"people", "disks", "public", "other"} {
+		if _, ok := raw[k]; ok {
+			t.Fatalf("a member sees n1's %s", k)
+		}
+	}
 	if want := s.owner + " n1 24h"; asked[1] != want {
 		t.Fatalf("asked %q, want %q", asked[1], want)
 	}

@@ -41,7 +41,9 @@ import (
 //     for them, which the container's own processes don't have, so they
 //     only work in namespaces the agent creates;
 //   - the inner image storage in its own host directory, outside the home
-//     (whose ownership Collie repairs, which would break the images).
+//     (whose ownership Collie repairs, which would break the images);
+//   - a bwrap that runs bubblewrap without those capabilities (see
+//     nestedBwrap), for Codex's sandbox.
 //
 // This widens what the agent can reach — setuid binaries work (in images
 // that have any: the standard one has none), and more of the kernel (FUSE,
@@ -85,6 +87,37 @@ var mountGuardHook = `{
   "when": {"always": true},
   "stages": ["precreate"]
 }
+`
+
+// nestedBwrapMount is where the container finds nestedBwrap: on PATH, in
+// a folder its user can't write (Codex skips a bwrap the sandboxed command
+// could replace).
+const nestedBwrapMount = "/usr/local/bin/bwrap"
+
+// nestedBwrap lets Codex's sandbox run in nested containers. Their
+// processes have CAP_SETUID and CAP_SETGID as ambient capabilities, and
+// bubblewrap refuses to run with any unless it is setuid ("Unexpected
+// capabilities but not setuid"), so Codex could run no command in its
+// sandbox there: each one asked to run outside it. Without them,
+// bubblewrap makes an unprivileged user namespace, which these containers
+// allow (the inner Podman makes them too), and the inner Podman doesn't
+// need them either (newuidmap and newgidmap have file capabilities, see
+// the image). Codex
+// prefers a bwrap on PATH to the one it bundles; this one runs the one
+// bundled with the Codex that calls it, else the distribution's (or the
+// image's Codex's, for other callers).
+const nestedBwrap = `#!/bin/sh
+# Written by Collie for a project with containers inside: runs bubblewrap
+# without the container's ambient capabilities, which it refuses.
+exe=$(readlink -f "/proc/$PPID/exe" 2>/dev/null)
+for b in "${exe%/*}/codex-resources/bwrap" "${exe%/*/*}/codex-resources/bwrap" /usr/bin/bwrap \
+	/usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-*/vendor/*/codex-resources/bwrap; do
+	if [ -f "$b" ] && [ -x "$b" ]; then
+		exec setpriv --inh-caps=-all --ambient-caps=-all -- "$b" "$@"
+	fi
+done
+echo "bwrap: no bubblewrap to run" >&2
+exit 127
 `
 
 // nestedRuntimeDir is where rootless Podman keeps its runtime state when
@@ -236,6 +269,7 @@ func (m *Manager) prepareNested(p model.Project, userID string) error {
 		"subgid":          subIDRanges(name, gid, gidN),
 		"containers.conf": nestedContainersConf,
 		"seccomp.json":    string(seccomp),
+		"bwrap":           nestedBwrap,
 	}
 	if err := os.MkdirAll(filepath.Join(m.nestedDir(), "hooks.d"), 0o755); err != nil {
 		return err
@@ -246,10 +280,10 @@ func (m *Manager) prepareNested(p model.Project, userID string) error {
 			return err
 		}
 	}
-	return nil
+	return os.Chmod(filepath.Join(m.nestedDir(), "bwrap"), 0o755)
 }
 
-var nestedFiles = []string{"subuid", "subgid", "containers.conf", "seccomp.json", "hooks.d/collie-mount-guard.json"}
+var nestedFiles = []string{"subuid", "subgid", "containers.conf", "seccomp.json", "hooks.d/collie-mount-guard.json", "bwrap"}
 
 func (m *Manager) nestedFilesHash() string {
 	h := sha256.New()
@@ -288,6 +322,7 @@ func (m *Manager) nestedArgs(p model.Project, userID string) []string {
 		"-v", filepath.Join(m.nestedDir(), "subgid") + ":/etc/subgid:ro",
 		"-v", filepath.Join(m.nestedDir(), "containers.conf") + ":/etc/containers/containers.conf:ro",
 		"-v", filepath.Join(m.nestedDir(), "hooks.d") + ":" + nestedHooksMount + ":ro",
+		"-v", filepath.Join(m.nestedDir(), "bwrap") + ":" + nestedBwrapMount + ":ro",
 		"-v", m.NestedStorage(p.ID, userID) + ":" + nestedStorageMount,
 		// Podman's runtime state, where it keeps it without
 		// XDG_RUNTIME_DIR, on a tmpfs like /run/user: kept on the

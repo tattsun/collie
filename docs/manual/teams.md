@@ -52,10 +52,12 @@ Group projects always run in isolated containers: each member gets a container o
 
 ## Share a session or keep it private
 
-When you start a session in a group project:
+When you start a session in a group project, the new session form shows the choice just under the project, above the message box:
 
-1. Open **Advanced settings** in the new session form.
-2. Leave **Members of … can view** (with your group's name) on to share it, or turn it off to keep it private.
+- **Shared with …** (with your group's name): the group's members can read it. This is the default.
+- **Private**: only you can see it.
+
+The line under the choice says what the chosen one means.
 
 To change it later, open the session's menu (⋯ at the top right) and choose **Make private**, or **Let members of … view it**. Only the person who started the session can change this.
 

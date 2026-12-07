@@ -4,7 +4,7 @@ import { api } from '../api'
 import { useRuntime } from '../runtime'
 import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
 import { AGENTS, agentCommand, agentName, cls, home, isTouch, riskyMode, shortMode } from '../util'
-import { IBack, IBranch, IChevron, IClip, IFolder, IHelp, IHome, IPlus, ISend, IX, Spinner } from './icons'
+import { IBack, IBranch, IChevron, IClip, IFolder, IHelp, IHome, ILock, IPlus, ISend, IUsers, IX, Spinner } from './icons'
 import { StatusIcon } from './Issues'
 import { Segmented, Toggle } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
@@ -64,6 +64,47 @@ export function AgentMissing({ project, agent }: { project: Project; agent: Agen
 /** The agents to choose from, those that can't run in the project shown off. */
 export function agentOptions(project: Project | undefined) {
   return AGENTS.map((a) => ({ value: a, label: <span class={cls('agent-opt', a)}>{agentName(a)}</span>, disabled: !agentAvail(project, a) }))
+}
+
+/** Who can read a session started in a group project: the group's members,
+ *  or me alone. Both choices are in sight above the message box, not folded
+ *  away with the other settings: once members have read a session, making it
+ *  private later can't take that back. */
+function ShareChoice({ shared, onChange, group }: { shared: boolean; onChange: (v: boolean) => void; group?: string }) {
+  const sharedLabel = group ? t('Shared with {name}', { name: group }) : t('Shared with the group')
+  return (
+    <div class="new-share">
+      <Segmented<'group' | 'me'>
+        class="share-seg"
+        value={shared ? 'group' : 'me'}
+        onChange={(v) => onChange(v === 'group')}
+        options={[
+          {
+            value: 'group',
+            label: (
+              <>
+                <IUsers size={14} />
+                {/* (a long group name is cut short: the whole of it on hover) */}
+                <span class="ellipsis" title={sharedLabel}>
+                  {sharedLabel}
+                </span>
+              </>
+            ),
+          },
+          {
+            value: 'me',
+            label: (
+              <>
+                <ILock size={14} />
+                <span>{t('Private')}</span>
+              </>
+            ),
+          },
+        ]}
+      />
+      <span class="field-h">{shared ? t('Members can read it; only you can instruct it.') : t('No one else can see it, not even admins.')}</span>
+    </div>
+  )
 }
 
 export function NewSession() {
@@ -162,7 +203,6 @@ export function NewSession() {
     modelName,
     effort && t('Effort {level}', { level: effort }),
     project?.git && (worktree ? t('Worktree') : t('In the project’s folder')),
-    project?.ownerGroup && (shared ? t('Shared') : t('Private')),
   ]
     .filter(Boolean)
     .join(' · ')
@@ -258,6 +298,7 @@ export function NewSession() {
             <IPlus size={16} />
           </button>
         </div>
+        {project?.ownerGroup && <ShareChoice shared={shared} onChange={setShared} group={ownerGroupName} />}
         {issue && (
           <div class="new-issue">
             <StatusIcon status={issue.status} size={13} />
@@ -347,17 +388,6 @@ export function NewSession() {
             <span class="adv-sum">{summary}</span>
           </summary>
           <div class="new-opts">
-            {project?.ownerGroup && (
-              <div class="field">
-                <Toggle
-                  checked={shared}
-                  onChange={setShared}
-                  label={ownerGroupName ? t('Members of {name} can view', { name: ownerGroupName }) : t('Members of the group can view')}
-                  hint={t('Only you can instruct it or answer its approvals: it runs with your agent accounts and environment.')}
-                />
-              </div>
-            )}
-
             <div class="field">
               <span class="field-l">{t('Agent')}</span>
               <Segmented<Agent> class="agents" value={agent} onChange={setAgent} options={agentOptions(project)} />

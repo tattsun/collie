@@ -489,6 +489,10 @@ const ja: Record<string, string> = {
     '省略できます。空のままなら、エージェントは作業の状況を報告するだけで、まだ何も変更しません。',
   'Members of {name} can view': '{name} のメンバーが閲覧できる',
   'Members of the group can view': 'グループのメンバーが閲覧できる',
+  'Shared with {name}': '{name} に共有',
+  'Shared with the group': 'グループに共有',
+  'Members can read it; only you can instruct it.': 'メンバーが読めます。指示や承認はあなただけです。',
+  'No one else can see it, not even admins.': 'ほかの人には見えません（管理者にも）。',
   'Only you can instruct it or answer its approvals: it runs with your agent accounts and environment.':
     '指示や承認ができるのはあなただけです。あなたのエージェントアカウントと環境変数で動きます。',
   Start: '開始',

@@ -30,9 +30,10 @@ What moves a session from one state to the next:
 
 1. Tap **New** at the top of the session list (the **Sessions** tab on a phone), or **+ Session** on a project's page.
 2. Check the project above the message box. Tap it to choose another; the **+** next to it creates a new project.
-3. Type the task in the message box. To attach files, tap the paperclip ([Attach files](#attach-files)).
-4. If you want, open **Advanced settings** to change the agent, permission mode, model, effort or worktree. Its title line sums up the current choices.
-5. Tap the send button (the arrow). On a computer, Ctrl+Enter does the same.
+3. In a group project, choose who can read the session, just under the project: **Shared with …** (with the group's name, the default) lets the group's members read it; **Private** keeps it to you. You can change it later from the session's ⋯ menu ([Teams](teams.md#share-a-session-or-keep-it-private)).
+4. Type the task in the message box. To attach files, tap the paperclip ([Attach files](#attach-files)).
+5. If you want, open **Advanced settings** to change the agent, permission mode, model, effort or worktree. Its title line sums up the current choices.
+6. Tap the send button (the arrow). On a computer, Ctrl+Enter does the same.
 
 ![The New session form with Advanced settings open](images/new-session.webp)
 
@@ -40,7 +41,6 @@ The session's title is the first line of your first message. [Your first task, s
 
 ## Advanced settings
 
-- **Members of … can view**, with the group's name (group projects only): on by default. Turned off, the session is private to you. You can change it later from the session's ⋯ menu.
 - **Agent**: **Claude Code**, **Codex**, **Antigravity** or **OpenCode**. An agent that can't run in this project is greyed out, with the reason. Antigravity and OpenCode need a sign-in of their own first ([Sign in to Antigravity](accounts.md#sign-in-to-antigravity), [Connect OpenCode](accounts.md#connect-opencode)).
 - **Permissions**: the permission mode ([Permission modes](#permission-modes)).
 - **Model** and **Effort**: they start from your defaults, set in Account → **Agent accounts** → **New sessions**. **Default** leaves the choice to the agent. **Make these my defaults** saves what you chose here. You can change the model later, but not the effort.

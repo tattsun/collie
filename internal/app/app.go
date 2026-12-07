@@ -49,6 +49,7 @@ import (
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/sandbox"
+	"github.com/tattsun/collie/internal/seal"
 	"github.com/tattsun/collie/internal/server"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
@@ -241,6 +242,13 @@ func Main(o Options) {
 	// the server's firewall there? (sandbox.CheckFirewall)
 	if len(os.Args) > 1 && os.Args[1] == "net-probe" {
 		os.Exit(netprobe.Main(os.Args[2:], os.Stdout))
+	}
+	// Run by Collie inside an isolated project's container, in front of a
+	// sealed session's agent: runs it in a view of the container without
+	// what its other sessions left there (package seal). It runs itself
+	// again, as its inner part, in the new namespaces.
+	if len(os.Args) > 1 && seal.IsCommand(os.Args[1]) {
+		os.Exit(seal.Main(os.Args[1:], os.Stderr))
 	}
 	// Run by Collie inside an isolated project's container: the git
 	// operations Collie needs on the project's files (gitutil.Helper).

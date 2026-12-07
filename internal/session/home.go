@@ -276,6 +276,9 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 	}
 	if req.Method == "collie/session" {
 		// Sent by the bridge first: the session whose agent this is.
+		if tc.sealed {
+			return nil
+		}
 		var p struct {
 			ID string `json:"id"`
 		}

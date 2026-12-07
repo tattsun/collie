@@ -114,10 +114,11 @@ type Options struct {
 	Metrics *metrics.Sampler
 	// MetricsElsewhere are the metrics of the other servers this one
 	// shows projects from (see session.Remote), as each answers GET
-	// /api/metrics to u: over rng for the one whose ID is server, the
-	// latest sample (range "now") for the others. Each it couldn't ask
-	// is there too, offline or with an error (nil: there are none).
-	MetricsElsewhere func(ctx context.Context, u auth.User, server, rng string) []ServerMetrics
+	// /api/metrics to u: q.Range for the one whose ID is q.Server, and
+	// when q.Others, the latest sample (range "now") of all the others.
+	// Each it couldn't ask is there too, offline or with an error (nil:
+	// there are none).
+	MetricsElsewhere func(ctx context.Context, u auth.User, q MetricsQuery) []ServerMetrics
 }
 
 type Server struct {
@@ -148,7 +149,7 @@ type Server struct {
 	cmMu     sync.Mutex
 	cmTimer  *time.Timer
 	firewall atomic.Pointer[firewallCheck] // nil: not checked (see firewall.go)
-	ctrs     containerCounts               // by user, for the metrics (metrics.go)
+	ctrs     runningContainers             // for the metrics (metrics.go)
 }
 
 func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options) *Server {

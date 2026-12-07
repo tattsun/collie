@@ -103,16 +103,17 @@ More in [Disk space](../operations.md#disk-space).
 
 ## Server metrics
 
-**Admin** → **Metrics** shows how busy the server is: CPU, memory, disk, network, agents at work, people with Collie open and containers running.
+**Admin** → **Metrics** shows how busy the server is, right now and over time.
 
-1. Choose a range at the top: **1 hour**, **24 hours**, **7 days** or **30 days**.
-2. Move the pointer over a chart, or tap it, to read the values at that time. Over the longer ranges, the line is the average and the faint band above it reaches the peak.
-3. **Who is using it now**, below the charts, lists the people with Collie open, agents at work or waiting, or containers running.
+1. **Right now** (at the top) shows the machine as it is, refreshed every few seconds: its CPU, cores, memory, GPUs and system, each CPU's use, the load average, memory, the GPUs, disk and network throughput.
+2. Under **Top processes**, tap **CPU**, **Memory** or **GPU memory** to sort by it. Tap a process to see its whole command line. A process in a project's container shows the project and whose container it is.
+3. **Who is using it now** lists the people with Collie open, agents at work or waiting, or containers running.
+4. **Over time** shows the history. Choose a range: **1 hour**, **24 hours**, **7 days** or **30 days**. Move the pointer over a chart, or tap it, to read the values at that time. Over the longer ranges, the line is the average and the faint band above it reaches the peak.
 
-To let everyone see the charts, turn on **Let everyone see the server’s metrics** at the bottom. They then find **Server metrics** in the account menu, or under **More** on a phone. They don't see who is using the server, nor the disks' paths.
+To let everyone see the charts, turn on **Let everyone see the server’s metrics** at the bottom. They then find **Server metrics** in the account menu, or under **More** on a phone. They don't see who is using the server, the processes, nor the disks' paths.
 
 > [!NOTE]
-> **How it works:** Collie records the numbers every 10 seconds and keeps them for 30 days, longer ranges in coarser steps. A gap in a chart is time when Collie wasn't running. More in [Metrics](../operations.md#metrics).
+> **How it works:** Collie records the numbers every 10 seconds and keeps them for 30 days, longer ranges in coarser steps. A gap in a chart is time when Collie wasn't running. A process's CPU is its share of one CPU, as in `top`, so a busy program can show more than 100%. More in [Metrics](../operations.md#metrics).
 
 ## Update Collie
 

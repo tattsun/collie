@@ -8003,7 +8003,7 @@ a.ichip:hover {
 }
 .m-people {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  grid-template-columns: minmax(5em, 1fr) repeat(3, fit-content(6em));
   gap: 6px 18px;
   align-items: center;
   font-variant-numeric: tabular-nums;
@@ -8030,4 +8030,174 @@ a.ichip:hover {
 .m-online.on {
   border-color: var(--green);
   background: var(--green);
+}
+/* Right now: the machine's specs, each CPU, memory, I/O, the processes. */
+.m-sspec {
+  display: block;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.m-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+}
+.m-specs > div {
+  min-width: 0;
+}
+.m-specs .wide {
+  grid-column: 1 / -1;
+}
+.m-specs dt {
+  margin-bottom: 1px;
+}
+.m-specs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.m-kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+.m-num {
+  display: inline-flex;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.m-right {
+  text-align: right;
+}
+.m-cores {
+  margin-top: 8px;
+}
+.m-core-track {
+  fill: var(--border);
+  opacity: 0.55;
+}
+.m-stack-box {
+  margin-top: 8px;
+}
+.m-stack {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--border);
+  overflow: hidden;
+}
+.m-stack > i {
+  display: block;
+  height: 100%;
+  border-right: 2px solid var(--panel);
+}
+.m-key i.sq {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.m-key i.sq.track {
+  background: var(--border);
+}
+.m-key b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.m-procs {
+  display: flex;
+  flex-direction: column;
+}
+.m-prow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px 72px;
+  gap: 2px 10px;
+  align-items: start;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.m-procs.gpu .m-prow {
+  grid-template-columns: minmax(0, 1fr) 52px 66px 66px;
+}
+@media (max-width: 600px) {
+  .m-procs.gpu .m-prow {
+    grid-template-columns: minmax(0, 1fr) 44px 58px 56px;
+    column-gap: 6px;
+  }
+}
+.m-prow.m-phead {
+  border-top: 0;
+  padding-top: 0;
+  align-items: end;
+}
+.m-psort {
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  padding: 2px 0;
+  text-align: right;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.m-psort.on {
+  color: var(--text);
+  font-weight: 600;
+}
+.m-pname {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.m-pline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.m-pline b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.m-pwhere {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+  overflow-wrap: anywhere;
+}
+.m-pmeta {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.m-pnum {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.m-pmore {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0 2px;
+}
+.m-pcmd {
+  font-family: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.m-more {
+  align-self: flex-start;
 }

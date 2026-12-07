@@ -153,7 +153,7 @@ type Extension struct {
 	// ClaudeMissing, see server.Options.ClaudeMissingElsewhere.
 	ClaudeMissing func(uid string) []string
 	// Metrics, see server.Options.MetricsElsewhere.
-	Metrics func(ctx context.Context, u auth.User, server, rng string) []server.ServerMetrics
+	Metrics func(ctx context.Context, u auth.User, q server.MetricsQuery) []server.ServerMetrics
 	// Close runs at shutdown, before the sessions stop.
 	Close func()
 }

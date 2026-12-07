@@ -11,6 +11,7 @@ import (
 
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/metrics"
+	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 )
 
@@ -29,6 +30,17 @@ type ServerMetrics struct {
 	Metrics json.RawMessage
 	Offline bool
 	Error   string
+}
+
+// MetricsQuery is what Options.MetricsElsewhere asks the other servers.
+type MetricsQuery struct {
+	// Server is the one to ask for Range ("": none).
+	Server string
+	// Range is a range of the history, or metrics.Live.
+	Range string
+	// Others: ask all the others for their latest sample too (for the
+	// list of servers).
+	Others bool
 }
 
 // metricsElsewhereWait bounds the wait for other servers' metrics.
@@ -53,6 +65,16 @@ type personActivity struct {
 	Containers int    `json:"containers,omitempty"`
 }
 
+// procView is a process (admins only), with the project and the person
+// whose container it runs in.
+type procView struct {
+	metrics.Proc
+	Project     string `json:"project,omitempty"`
+	ProjectName string `json:"projectName,omitempty"`
+	Owner       string `json:"owner,omitempty"`
+	OwnerName   string `json:"ownerName,omitempty"`
+}
+
 // serverSummary is a server as the list of servers shows it: its latest
 // sample.
 type serverSummary struct {
@@ -65,10 +87,20 @@ type serverSummary struct {
 	Error   string                 `json:"error,omitempty"`
 }
 
-// getMetrics answers GET /api/metrics?range=1h|24h|7d|30d|now[&server=id]:
-// this server's metrics, or another's (server; see
-// Options.MetricsElsewhere), with the list of servers when there are
-// others.
+// theirKeys are what is passed on of another server's answer: what it
+// tells of itself, and for admins, who uses it, its disks and its
+// processes (as this server tells of itself).
+var (
+	theirKeys      = []string{"range", "at", "host", "now", "series", "live"}
+	theirAdminKeys = []string{"people", "disks", "procs"}
+)
+
+// getMetrics answers GET /api/metrics?range=1h|24h|7d|30d|now|live
+// [&server=id][&list=1]: this server's metrics, or another's (server;
+// see Options.MetricsElsewhere), with the list of servers when there are
+// others. Range live is the machine right now (metrics.LiveView, and for
+// admins its busiest processes); asked every few seconds, it comes with
+// the list of servers only when list is 1.
 func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request) {
 	u := current(r)
 	if !s.maySeeMetrics(u) {
@@ -80,27 +112,41 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusNotFound, "this server doesn't record metrics")
 		return
 	}
-	rng := r.URL.Query().Get("range")
+	q := r.URL.Query()
+	rng := q.Get("range")
 	if rng == "" {
 		rng = "1h"
 	}
-	own, ok := sm.View(rng)
+	live := rng == metrics.Live
+	latest, _ := sm.View(metrics.Now)
+	own, ok := latest, true
+	if !live {
+		own, ok = sm.View(rng)
+	}
 	if !ok {
 		httpError(w, http.StatusBadRequest, "no such range")
 		return
 	}
-	server := r.URL.Query().Get("server")
+	server := q.Get("server")
+	list := rng != metrics.Now && (!live || q.Get("list") == "1")
 	var others []ServerMetrics
-	if s.opt.MetricsElsewhere != nil && rng != metrics.Now {
+	if s.opt.MetricsElsewhere != nil && (list || server != "" && rng != metrics.Now) {
 		ctx, cancel := context.WithTimeout(r.Context(), metricsElsewhereWait)
-		others = s.opt.MetricsElsewhere(ctx, u, server, rng)
+		others = s.opt.MetricsElsewhere(ctx, u, MetricsQuery{Server: server, Range: rng, Others: list})
 		cancel()
 	}
 	var out map[string]any
 	if server == "" {
-		out = map[string]any{"range": own.Range, "at": own.At, "host": own.Host, "now": own.Now}
+		out = map[string]any{"range": rng, "at": own.At, "host": own.Host, "now": own.Now}
 		if own.Series != nil {
 			out["series"] = own.Series
+		}
+		if live {
+			lv := sm.Live()
+			out["live"] = lv
+			if u.Admin {
+				out["procs"] = s.procViews(lv.Top)
+			}
 		}
 		if u.Admin {
 			out["people"] = s.peopleActivity()
@@ -121,11 +167,9 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request) {
 			if err := json.Unmarshal(o.Metrics, &theirs); err != nil || theirs == nil {
 				o.Error = "its answer couldn't be read"
 			}
-			// What it says of itself, and only to whom this server would
-			// say as much of itself.
-			keys := []string{"range", "at", "host", "now", "series"}
+			keys := theirKeys
 			if u.Admin {
-				keys = append(keys, "people", "disks")
+				keys = append(slices.Clip(keys), theirAdminKeys...)
 			}
 			for _, k := range keys {
 				if v, ok := theirs[k]; ok {
@@ -141,12 +185,14 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 		s.nameThePeople(out)
 	}
-	if len(others) > 0 {
-		list := []serverSummary{{At: own.At, Host: &own.Host, Now: own.Now}}
+	if list && len(others) > 0 {
+		lines := []serverSummary{{At: latest.At, Host: &latest.Host, Now: latest.Now}}
 		for _, o := range others {
-			list = append(list, summarize(o))
+			lines = append(lines, summarize(o)) // (a live answer has the latest sample too)
 		}
-		out["servers"] = list
+		out["servers"] = lines
+	}
+	if len(others) > 0 {
 		out["server"] = server
 	}
 	if u.Admin {
@@ -170,22 +216,52 @@ func summarize(o ServerMetrics) serverSummary {
 }
 
 // nameThePeople fills in the names another server didn't know of the
-// people in its metrics: this server's users, for whom it runs projects.
+// people in its metrics (and of those whose containers its processes run
+// in): this server's users, for whom it runs projects.
 func (s *Server) nameThePeople(out map[string]any) {
-	list, _ := out["people"].([]any)
-	for _, p := range list {
-		m, _ := p.(map[string]any)
-		if m == nil {
-			continue
-		}
-		if name, _ := m["name"].(string); name != "" {
-			continue
-		}
-		id, _ := m["id"].(string)
-		if u, ok := s.users.User(id); ok {
-			m["name"] = u.Name
+	fill := func(key, id, name string) {
+		list, _ := out[key].([]any)
+		for _, p := range list {
+			m, _ := p.(map[string]any)
+			if m == nil {
+				continue
+			}
+			if n, _ := m[name].(string); n != "" {
+				continue
+			}
+			uid, _ := m[id].(string)
+			if u, ok := s.users.User(uid); ok && uid != "" {
+				m[name] = u.Name
+			}
 		}
 	}
+	fill("people", "id", "name")
+	fill("procs", "owner", "ownerName")
+}
+
+// procViews are the processes with the project and the person whose
+// container each runs in.
+func (s *Server) procViews(ps []metrics.Proc) []procView {
+	byID := map[string]sandbox.ContainerInfo{}
+	for _, c := range s.ctrs.list(s.m) {
+		byID[c.ID] = c
+	}
+	out := make([]procView, len(ps))
+	for i, p := range ps {
+		out[i] = procView{Proc: p}
+		c, ok := byID[p.Container]
+		if !ok {
+			continue
+		}
+		out[i].Project, out[i].Owner = c.ProjectID, c.UserID
+		if pr, ok := s.m.Store().Project(c.ProjectID); ok {
+			out[i].ProjectName = pr.Name
+		}
+		if u, ok := s.users.User(c.UserID); ok && c.UserID != "" {
+			out[i].OwnerName = u.Name
+		}
+	}
+	return out
 }
 
 // peopleActivity is who is using the server now: with a page open, with
@@ -214,8 +290,10 @@ func (s *Server) peopleActivity() []personActivity {
 		p := get(id)
 		p.Working, p.Waiting = a.Working, a.Waiting
 	}
-	for id, n := range s.ctrs.byUser(s.m) {
-		get(id).Containers = n
+	for _, c := range s.ctrs.list(s.m) {
+		if c.UserID != "" {
+			get(c.UserID).Containers++
+		}
 	}
 	out := make([]personActivity, 0, len(by))
 	for _, p := range by {
@@ -228,41 +306,40 @@ func (s *Server) peopleActivity() []personActivity {
 	return out
 }
 
-// containerCounts counts the running project containers by user, asking
-// Podman at most every containerCountsEvery. When Podman can't say, the
-// last counts stand (for a while: none are better than old ones).
-type containerCounts struct {
-	mu     sync.Mutex
-	at     time.Time // asked
-	ok     time.Time // answered
-	counts map[string]int
+// runningContainers lists the running project containers, asking Podman
+// at most every containersEvery. When Podman can't say, the last list
+// stands (for a while: none is better than an old one).
+type runningContainers struct {
+	mu   sync.Mutex
+	at   time.Time // asked
+	ok   time.Time // answered
+	last []sandbox.ContainerInfo
 }
 
 const (
-	containerCountsEvery = 20 * time.Second
-	containerCountsStale = 3 * time.Minute
+	containersEvery = 20 * time.Second
+	containersStale = 3 * time.Minute
 )
 
-func (c *containerCounts) byUser(m *session.Manager) map[string]int {
+func (c *runningContainers) list(m *session.Manager) []sandbox.ContainerInfo {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.at.IsZero() && time.Since(c.at) < containerCountsEvery {
-		return c.counts
+	if !c.at.IsZero() && time.Since(c.at) < containersEvery {
+		return c.last
 	}
 	c.at = time.Now()
 	sb := m.Sandbox()
 	if sb == nil || !sb.Available() {
-		c.counts = nil
+		c.last = nil
 		return nil
 	}
-	counts, err := sb.RunningByUser()
+	list, err := sb.RunningList()
 	if err != nil {
-		if time.Since(c.ok) > containerCountsStale {
-			c.counts = nil
+		if time.Since(c.ok) > containersStale {
+			c.last = nil
 		}
-		return c.counts
+		return c.last
 	}
-	delete(counts, "")
-	c.counts, c.ok = counts, c.at
-	return counts
+	c.last, c.ok = list, c.at
+	return list
 }

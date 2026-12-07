@@ -14,20 +14,30 @@ import (
 	"github.com/tattsun/collie/internal/ops"
 )
 
-func TestReadCPU(t *testing.T) {
-	a, ok := readCPU(strings.NewReader("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n"))
-	if !ok || a.busy != 150 || a.total != 1000 {
-		t.Fatalf("got %+v %v", a, ok)
+func TestReadStat(t *testing.T) {
+	sa := readStat(strings.NewReader("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 60 0 20 400 20 0 0 0 0 0\ncpu1 40 0 30 400 30 0 0 0 0 0\nintr 1 2 3\nbtime 1700000000\n"))
+	a := sa.all.times()
+	if !sa.ok || a.busy != 150 || a.total != 1000 || len(sa.cores) != 2 || sa.boot != 1700000000 {
+		t.Fatalf("got %+v", sa)
 	}
-	b, _ := readCPU(strings.NewReader("cpu  200 0 100 1100 100 0 0 0 0 0\n"))
-	if got := cpuPct(a, b); got != 30 { // 150 busy of 500
-		t.Fatalf("cpu %v, want 30", got)
+	sb := readStat(strings.NewReader("cpu  200 0 100 1050 100 0 0 50 0 0\n"))
+	b := sb.all.times()
+	if got := cpuPct(a, b); got != 40 { // 200 busy of 500 (steal is busy)
+		t.Fatalf("cpu %v, want 40", got)
 	}
 	if got := cpuPct(b, a); !math.IsNaN(got) {
 		t.Fatalf("backwards: %v, want NaN", got)
 	}
-	if _, ok := readCPU(strings.NewReader("intr 1 2 3\n")); ok {
+	if sp := splitPct(sa.all, sb.all); sp.user != 20 || sp.system != 10 || sp.iowait != 10 || sp.steal != 10 {
+		t.Fatalf("split %+v", sp)
+	}
+	if readStat(strings.NewReader("intr 1 2 3\n")).ok {
 		t.Fatal("no cpu line read as one")
+	}
+	// The intr line can be very long.
+	long := "cpu  1 2 3 4 5 6 7 8 0 0\nintr" + strings.Repeat(" 0", 100000) + "\nbtime 5\n"
+	if x := readStat(strings.NewReader(long)); !x.ok || x.boot != 5 {
+		t.Fatalf("after a long intr line: %+v", x)
 	}
 }
 
@@ -39,8 +49,8 @@ func TestReadMemLoadNet(t *testing.T) {
 	if readMem(strings.NewReader("MemTotal: 1 kB\n")).ok {
 		t.Fatal("meminfo without MemAvailable read as complete")
 	}
-	if got := readLoad(strings.NewReader("1.25 0.50 0.10 2/300 4000\n")); got != 1.25 {
-		t.Fatalf("load %v", got)
+	if l := readLoadAvg(strings.NewReader("1.25 0.50 0.10 2/300 4000\n")); !l.ok || l.load != [3]float64{1.25, 0.5, 0.1} || l.running != 2 || l.threads != 300 {
+		t.Fatalf("load %+v", l)
 	}
 	dev := `Inter-|   Receive                                                |  Transmit
  face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
@@ -56,15 +66,21 @@ podman0: 5000 1 0 0 0 0 0 0 5000 1 0 0 0 0 0 0
 	}
 }
 
-// fakeProc writes /proc files for a sampler to read.
+// fakeProc writes /proc files for a sampler to read (dir is its root).
 func fakeProc(t *testing.T, dir string, cpu string, inBytes, outBytes int) {
 	t.Helper()
-	files := map[string]string{
-		"stat":    "cpu  " + cpu + "\n",
-		"loadavg": "0.50 0.40 0.30 1/100 1\n",
-		"meminfo": "MemTotal: 8000 kB\nMemAvailable: 6000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
-		"net/dev": "h\nh\n eth0: " + itoa(inBytes) + " 0 0 0 0 0 0 0 " + itoa(outBytes) + " 0 0 0 0 0 0 0\n",
-	}
+	writeFiles(t, dir, map[string]string{
+		"proc/stat":                   "cpu  " + cpu + "\n",
+		"proc/loadavg":                "0.50 0.40 0.30 1/100 1\n",
+		"proc/meminfo":                "MemTotal: 8000 kB\nMemAvailable: 6000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
+		"proc/net/dev":                "h\nh\n eth0: " + itoa(inBytes) + " 0 0 0 0 0 0 0 " + itoa(outBytes) + " 0 0 0 0 0 0 0\n",
+		"proc/diskstats":              "   8       0 sda 10 0 " + itoa(inBytes/512) + " 0 5 0 " + itoa(outBytes/512) + " 0 0 0 0\n   8       1 sda1 10 0 999999 0 5 0 999999 0 0 0 0\n",
+		"sys/block/sda/device/vendor": "x",
+	})
+}
+
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
 	for name, body := range files {
 		p := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -87,7 +103,7 @@ func newTest(t *testing.T, cfg Config) (*Sampler, *fakeClock, string) {
 	proc := t.TempDir()
 	clk := &fakeClock{t: time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)}
 	s := New(cfg)
-	s.procRoot, s.clock = proc, clk.now
+	s.root, s.clock = proc, clk.now
 	return s, clk, proc
 }
 
@@ -115,8 +131,12 @@ func TestSample(t *testing.T) {
 	clk.t = clk.t.Add(10 * time.Second)
 	fakeProc(t, proc, "300 0 0 1700 0 0 0 0 0 0", 11000, 2500)
 	x = s.Sample()
-	if x[CPU] != 20 || x[NetIn] != 1000 || x[NetOut] != 200 || x[Containers] != 4 {
+	if x[CPU] != 20 || x[NetIn] != 1000 || x[NetOut] != 200 || x[Containers] != 4 || x[IOWait] != 0 {
 		t.Fatalf("second sample %v", x)
+	}
+	// (whole disks only: 10000 bytes read in 10 s, counted in sectors)
+	if x[DiskRead] != float64((11000/512-1000/512)*512)/10 || x[DiskWrite] != float64((2500/512-500/512)*512)/10 {
+		t.Fatalf("disk read %v written %v", x[DiskRead], x[DiskWrite])
 	}
 	clk.t = clk.t.Add(containersStale)
 	if x = s.Sample(); !math.IsNaN(x[Containers]) {

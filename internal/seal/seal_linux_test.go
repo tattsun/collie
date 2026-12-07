@@ -84,9 +84,13 @@ func TestSealedView(t *testing.T) {
 	write(t, filepath.Join(proj, ".git", "worktrees", "other", "HEAD"), "ref: refs/heads/other\n")
 	write(t, filepath.Join(wts, "own", "file.txt"), "own")
 	write(t, filepath.Join(wts, "other", "secret.txt"), "other secret")
+	run := filepath.Join(root, "run")
+	write(t, filepath.Join(run, "shared.sock"), "")
+	write(t, filepath.Join(run, "own", "own.sock"), "")
 	spec := Spec{
 		Home: sealed, HomeAt: home,
 		Hide: []string{proj, wts},
+		Show: []Show{{From: filepath.Join(run, "own"), At: run}},
 		Keep: []Keep{
 			// The repository as Collie keeps it: only what the agent's
 			// own commits need is writable.
@@ -121,6 +125,8 @@ try "write own admin" 'echo x > "$P/.git/worktrees/own/ORIG_HEAD"'
 try "write other admin" 'echo /x > "$P/.git/worktrees/other/commondir"'
 try "new admin" 'mkdir "$P/.git/worktrees/new"'
 try "other worktree" 'cat "$W/other/secret.txt"'
+try "shared socket" 'test -e "$R/shared.sock"'
+try "own socket" 'test -e "$R/own.sock"'
 try "own worktree" 'test "$(cat file.txt)" = own'
 try "write worktree" 'echo y > new.txt'
 try "parent's root" 'ls /proc/$PARENT/root/'
@@ -147,7 +153,7 @@ pwd
 			t.Fatalf("connect outside the view: %v: %s", err, out)
 		}
 	}
-	cmd.Env = append(cmd.Env, "H="+home, "P="+proj, "W="+wts, fmt.Sprintf("PARENT=%d", os.Getpid()), "CONNECT="+connect)
+	cmd.Env = append(cmd.Env, "H="+home, "P="+proj, "W="+wts, "R="+run, fmt.Sprintf("PARENT=%d", os.Getpid()), "CONNECT="+connect)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -160,6 +166,7 @@ pwd
 		"write hooks": "no", "write commondir": "no", "write objects": "yes", "write logs": "yes",
 		"write own admin": "yes", "write other admin": "no", "new admin": "no",
 		"other worktree": "no", "own worktree": "yes", "write worktree": "yes",
+		"shared socket": "no", "own socket": "yes",
 		"parent's root": "no", "parent's environ": "no", "parent's cwd": "no",
 		"unmount": "no", "remount": "no",
 	}

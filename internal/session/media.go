@@ -294,13 +294,13 @@ func (m *Manager) collieTools(p model.Project, s model.Session) (string, []strin
 		return "", nil, err
 	}
 	if p.Isolated() {
-		sock := toolSockName
 		if s.Sealed {
-			if sock, err = m.sealedToolSocket(s); err != nil {
+			// Its own, which it sees at the same path (sealed.go).
+			if err := m.sealedToolSocket(s); err != nil {
 				return "", nil, err
 			}
 		}
-		return sandbox.CollieBinPath, []string{"mcp-bridge", sandbox.CollieRunDir + "/" + sock, s.ID}, nil
+		return sandbox.CollieBinPath, []string{"mcp-bridge", sandbox.CollieRunDir + "/" + toolSockName, s.ID}, nil
 	}
 	exe, err := os.Executable()
 	if err != nil {

@@ -28,7 +28,8 @@ import (
 //     its own commits need (objects, refs, logs and its worktree's state):
 //     a configuration, hook or commondir it wrote there would run in the
 //     owner's other sessions, outside the view;
-//   - of Collie's tools, only its own socket (SealArgs.Socket).
+//   - its own folder of Collie's sockets (SealArgs.Run) at CollieRunDir,
+//     instead of the one its owner's other agents share there.
 
 // sealedDir, in a container home, holds a folder for each sealed session:
 // its home and its temporary folder.
@@ -46,9 +47,9 @@ type SealArgs struct {
 	// rather than the project's.
 	Worktree string
 	OwnRepo  bool
-	// Socket is the name of its own tools socket in CollieRunDir ("" for
-	// none).
-	Socket string
+	// Run is the name of its own folder in CollieRunDir, which it sees
+	// at CollieRunDir: its tools socket, and others Collie gives it.
+	Run string
 	// Hide are more folders to leave out: the owner's other sessions'
 	// folders outside the project folder and the worktrees.
 	Hide []string
@@ -109,7 +110,7 @@ func (m *Manager) SealPrefix(p model.Project, userID string, a SealArgs) ([]stri
 	at := func(rel string) string { return path.Join(Home, rel) }
 	s := seal.Spec{
 		Home: at(dir + "/home"), HomeAt: Home, Tmp: at(dir + "/tmp"), Shm: true,
-		Hide: []string{p.Path, m.WorktreeRoot(p.ID), CollieRunDir},
+		Hide: []string{p.Path, m.WorktreeRoot(p.ID)},
 		Keep: []seal.Keep{
 			{Path: gitDir, ReadOnly: true, Need: true},
 			{Path: gitDir + "/objects", Need: true},
@@ -145,12 +146,13 @@ func (m *Manager) SealPrefix(p model.Project, userID string, a SealArgs) ([]stri
 	case "codex":
 		s.Keep = append(s.Keep, seal.Keep{Path: codexAuthMount, Need: true})
 	}
-	if a.Socket != "" {
-		s.Keep = append(s.Keep, seal.Keep{Path: CollieRunDir + "/" + a.Socket, Need: true})
+	if a.Run == "" || filepath.Base(a.Run) != a.Run || strings.HasPrefix(a.Run, ".") {
+		return nil, fmt.Errorf("bad run folder %q", a.Run)
 	}
+	s.Show = []seal.Show{{From: CollieRunDir + "/" + a.Run, At: CollieRunDir}}
 	for _, h := range a.Hide {
 		h = filepath.Clean(h)
-		if !filepath.IsAbs(h) || within(h, Home) || within(Home, h) || covered(h, s.Hide) {
+		if !filepath.IsAbs(h) || within(h, Home) || within(Home, h) || within(h, CollieRunDir) || within(CollieRunDir, h) || covered(h, s.Hide) {
 			continue
 		}
 		s.Hide = append(s.Hide, h)

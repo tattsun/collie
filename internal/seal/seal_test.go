@@ -9,7 +9,8 @@ import (
 func TestSpecCheck(t *testing.T) {
 	ok := Spec{
 		Home: "/home/agent/.collie-sealed/k/home", HomeAt: "/home/agent", Tmp: "/home/agent/.collie-sealed/k/tmp",
-		Hide: []string{"/srv/p", "/data/worktrees/p", "/run/collie"},
+		Hide: []string{"/srv/p", "/data/worktrees/p"},
+		Show: []Show{{From: "/run/collie/s1", At: "/run/collie"}},
 		Keep: []Keep{
 			{Path: "/srv/p/.git", Need: true}, {Path: "/srv/p/.git/config", ReadOnly: true},
 			{Path: "/data/worktrees/p/s1", Need: true}, {Path: "/home/agent/.gitconfig", ReadOnly: true},
@@ -29,10 +30,15 @@ func TestSpecCheck(t *testing.T) {
 		"starting where hidden": func(s *Spec) { s.Dir = "/data/worktrees/p/s2" },
 		"starting in the home":  func(s *Spec) { s.Dir = "/home/agent/x" },
 		"no home":               func(s *Spec) { s.Home = "" },
+		"showing over the root": func(s *Spec) { s.Show = append(s.Show, Show{From: "/x", At: "/"}) },
+		"showing in the home":   func(s *Spec) { s.Show = append(s.Show, Show{From: "/x", At: "/home/agent/y"}) },
+		"showing where hidden":  func(s *Spec) { s.Show = append(s.Show, Show{From: "/x", At: "/srv/p/y"}) },
+		"showing a relative":    func(s *Spec) { s.Show = append(s.Show, Show{From: "x", At: "/y"}) },
 	} {
 		s := ok
 		s.Hide = append([]string(nil), ok.Hide...)
 		s.Keep = append([]Keep(nil), ok.Keep...)
+		s.Show = append([]Show(nil), ok.Show...)
 		mod(&s)
 		if s.Check() == nil {
 			t.Errorf("%s: no error", name)

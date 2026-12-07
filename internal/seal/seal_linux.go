@@ -158,6 +158,18 @@ func makeView(s Spec) error {
 		opened = append(opened, fd)
 		srcs = append(srcs, source{k, fd})
 	}
+	var shows []int
+	for _, sh := range s.Show {
+		fd, err := openNoLinks(unix.AT_FDCWD, sh.From)
+		if err != nil {
+			return fmt.Errorf("open %s: %w", sh.From, err)
+		}
+		opened = append(opened, fd)
+		if !isDir(fd) {
+			return fmt.Errorf("%s isn't a folder", sh.From)
+		}
+		shows = append(shows, fd)
+	}
 
 	// The hidden folders: an empty file system on each (one inside
 	// another is hidden with it).
@@ -176,6 +188,17 @@ func makeView(s Spec) error {
 	}
 	if err := unix.Mount(fdPath(home), s.HomeAt, "", unix.MS_BIND, ""); err != nil {
 		return fmt.Errorf("put the home in place: %w", err)
+	}
+	for i, sh := range s.Show {
+		at, err := openNoLinks(unix.AT_FDCWD, sh.At)
+		if err != nil {
+			return fmt.Errorf("open %s: %w", sh.At, err)
+		}
+		err = unix.Mount(fdPath(shows[i]), fdPath(at), "", unix.MS_BIND, "")
+		unix.Close(at)
+		if err != nil {
+			return fmt.Errorf("show %s at %s: %w", sh.From, sh.At, err)
+		}
 	}
 	for _, src := range srcs {
 		if err := put(src); err != nil {

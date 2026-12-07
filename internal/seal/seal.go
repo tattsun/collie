@@ -55,12 +55,22 @@ type Spec struct {
 	Shm bool `json:"shm,omitempty"`
 	// Hide are folders shown empty and read-only.
 	Hide []string `json:"hide,omitempty"`
+	// Show are folders shown at another path, over what is there (a
+	// sealed session's own folder of Collie's sockets, at the
+	// container's), outside the home and the hidden folders.
+	Show []Show `json:"show,omitempty"`
 	// Keep are files and folders within Hide or HomeAt that are shown, at
 	// the same paths: those within HomeAt as the container's home has
 	// them, not Home.
 	Keep []Keep `json:"keep,omitempty"`
 	// Dir is the folder the command starts in.
 	Dir string `json:"dir"`
+}
+
+// Show is a folder shown at another path.
+type Show struct {
+	From string `json:"from"`
+	At   string `json:"at"`
 }
 
 // Keep is a file or folder a view shows.
@@ -101,6 +111,19 @@ func (s Spec) Check() error {
 	for _, h := range s.Hide {
 		if within(s.HomeAt, h) {
 			return fmt.Errorf("%s would hide the home", h)
+		}
+	}
+	for _, sh := range s.Show {
+		if !clean(sh.From) || !clean(sh.At) {
+			return fmt.Errorf("%q or %q is not a clean absolute path", sh.From, sh.At)
+		}
+		if sh.At == "/" || within(sh.At, s.HomeAt) || within(s.HomeAt, sh.At) {
+			return fmt.Errorf("%s can't be shown over %s", sh.From, sh.At)
+		}
+		for _, h := range s.Hide {
+			if within(sh.At, h) || within(h, sh.At) {
+				return fmt.Errorf("%s can't be shown over %s, which is hidden", sh.From, sh.At)
+			}
 		}
 	}
 	shown := func(p string) bool {

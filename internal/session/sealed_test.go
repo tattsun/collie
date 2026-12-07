@@ -64,11 +64,10 @@ func TestSealedTools(t *testing.T) {
 	}
 
 	// The socket itself.
-	name, err := m.sealedToolSocket(sealed)
-	if err != nil {
+	if err := m.sealedToolSocket(sealed); err != nil {
 		t.Fatal(err)
 	}
-	sock := filepath.Join(m.toolDir(scope), name)
+	sock := filepath.Join(m.toolDir(scope), "s1", toolSockName)
 	c, err := net.Dial("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -89,13 +88,16 @@ func TestSealedTools(t *testing.T) {
 	if json.Unmarshal([]byte(line), &resp) != nil || len(resp.Result.Content) == 0 || resp.Result.Content[0].Text != "submitted s1" {
 		t.Errorf("over the socket: %s", line)
 	}
-	if again, err := m.sealedToolSocket(sealed); err != nil || again != name {
-		t.Errorf("again: %q, %v", again, err)
+	if err := m.sealedToolSocket(sealed); err != nil {
+		t.Errorf("again: %v", err)
 	}
 
 	m.dropSealed(model.Project{ID: "p1"}, sealed)
-	if _, err := os.Stat(sock); !os.IsNotExist(err) {
-		t.Errorf("the socket is still there: %v", err)
+	if _, err := os.Stat(filepath.Dir(sock)); !os.IsNotExist(err) {
+		t.Errorf("its folder is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(m.toolDir(scope), toolSockName)); err != nil {
+		t.Errorf("the shared socket went: %v", err)
 	}
 }
 

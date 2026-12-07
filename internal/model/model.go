@@ -702,6 +702,13 @@ type ModelOpt struct {
 	ID          string `json:"id"`
 	Label       string `json:"label"`
 	Description string `json:"description,omitempty"`
+	// Efforts are the reasoning efforts the model takes, lowest first, and
+	// DefaultEffort the one it uses when none is chosen, where the agent
+	// says (Codex); Default marks the model the agent uses when none is
+	// chosen.
+	Efforts       []string `json:"efforts,omitempty"`
+	DefaultEffort string   `json:"defaultEffort,omitempty"`
+	Default       bool     `json:"default,omitempty"`
 }
 
 type Command struct {

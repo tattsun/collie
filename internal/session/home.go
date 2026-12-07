@@ -379,6 +379,7 @@ func prop(typ, desc string) map[string]any { return map[string]any{"type": typ, 
 
 var effortHelp = `Reasoning effort (default: the user's default for that agent; "default" is the agent's own). Claude: ` +
 	strings.Join(agent.Efforts["claude"], ", ") + ". Codex: " + strings.Join(agent.Efforts["codex"], ", ") +
+	" (models may take more, and each has its own default: see `model`)" +
 	". Antigravity: " + strings.Join(agent.Efforts["antigravity"], ", ") + ". OpenCode: none (leave it out). It cannot be changed once the session runs"
 
 // modeHelp describes the permission modes Home may start an agent in.
@@ -454,13 +455,31 @@ var homeToolDefs = []map[string]any{
 
 // withModels returns the tool definitions with the models each agent
 // offers (as last reported) added to the model descriptions of
-// start_session and create_schedule.
+// start_session and create_schedule, with the efforts a model takes beyond
+// the agent's (effortHelp) and its default one.
 func withModels(defs []map[string]any, caps map[string]model.Caps) []map[string]any {
 	var known []string
 	for _, name := range agent.Names {
 		var ids []string
 		for _, mo := range caps[name].Models {
-			ids = append(ids, mo.ID)
+			var notes []string
+			var more []string
+			for _, e := range mo.Efforts {
+				if !slices.Contains(agent.Efforts[name], e) {
+					more = append(more, e)
+				}
+			}
+			if len(more) > 0 {
+				notes = append(notes, "also effort "+strings.Join(more, ", "))
+			}
+			if mo.DefaultEffort != "" {
+				notes = append(notes, "default effort "+mo.DefaultEffort)
+			}
+			if len(notes) > 0 {
+				ids = append(ids, mo.ID+" ("+strings.Join(notes, "; ")+")")
+			} else {
+				ids = append(ids, mo.ID)
+			}
 		}
 		if len(ids) > 0 {
 			known = append(known, name+": "+strings.Join(ids, ", "))

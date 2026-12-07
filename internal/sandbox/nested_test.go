@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -67,6 +68,7 @@ func TestNestedRunArgs(t *testing.T) {
 		{"-v", m.NestedStorage("p1", "u1") + ":" + Home + "/.local/share/containers"},
 		{"--tmpfs", fmt.Sprintf("/tmp/storage-run-%d:rw,mode=0700,U", os.Getuid())},
 		{"-v", filepath.Join(m.nestedDir(), "hooks.d") + ":/etc/containers/collie-hooks.d:ro"},
+		{"-v", filepath.Join(m.nestedDir(), "bwrap") + ":/usr/local/bin/bwrap:ro"},
 	} {
 		if !has(nested, want...) {
 			t.Errorf("nested container lacks %q", want)
@@ -191,5 +193,24 @@ func TestNestedStorageRemoved(t *testing.T) {
 	m.RemoveUser("u2")
 	if !gone("p2", "u2") || gone("p2", "u1") {
 		t.Fatal("removing a user: wrong inner storage removed")
+	}
+}
+
+// nestedBwrap is a shell script that finds no bubblewrap where none is (it
+// says so, and fails as a missing command would), and the container is
+// re-created when it changes.
+func TestNestedBwrap(t *testing.T) {
+	if !slices.Contains(nestedFiles, "bwrap") {
+		t.Error("a new bwrap would not re-create the containers")
+	}
+	path := filepath.Join(t.TempDir(), "bwrap")
+	if err := os.WriteFile(path, []byte(nestedBwrap), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("sh", "-n", path).CombinedOutput(); err != nil {
+		t.Fatalf("sh -n: %v: %s", err, out)
+	}
+	if !strings.HasPrefix(nestedBwrap, "#!/bin/sh\n") || !strings.Contains(nestedBwrap, "--ambient-caps=-all") {
+		t.Errorf("nestedBwrap: %s", nestedBwrap)
 	}
 }

@@ -26,7 +26,7 @@ Every agent starts with settings gathered from several places: your defaults for
    ![Account → Agent accounts](images/agent-accounts.webp)
 
 2. Scroll to **New sessions**.
-3. Under each agent, choose a **Model** and an **Effort**. **Default** leaves the choice to the agent. Each choice is saved at once. Antigravity and OpenCode list their models once a session of yours with them has started; OpenCode has no **Effort**.
+3. Under each agent, choose a **Model** and an **Effort**. **Default** leaves the choice to the agent. Codex's efforts depend on the model ([Sessions and conversations](sessions.md)). Each choice is saved at once. Antigravity and OpenCode list their models once a session of yours with them has started; OpenCode has no **Effort**.
 
 You can also save the model and effort you picked in the new session form: under **Advanced settings**, tap **Make these my defaults**.
 

@@ -4669,7 +4669,9 @@ a.cn-title:hover {
   flex: none;
   gap: 5px;
 }
-.side-nav {
+/* Previous/next. Not .side-nav: that is the sidebar's Home, Issues and the
+   rest, one under another. */
+.side-steps {
   display: flex;
   align-items: center;
   gap: 2px;

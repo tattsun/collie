@@ -12,7 +12,7 @@ The session says "Claude Code has no usable account for you. Add one under Accou
 
 Why: agents run on your own Claude account, never on someone else's or the server's. Collie found none for you, or none for this project.
 
-1. Open **Account** → **Agent accounts** and add a Claude account ([Connecting your accounts](accounts.md)).
+1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer) and add a Claude account ([Connecting your accounts](accounts.md)).
 2. If you already have one, open the project's **Settings** → **Claude account** and check which account it uses.
 3. Send your message again.
 
@@ -33,7 +33,7 @@ The session says "Your Claude token was rejected — it may have been copied inc
 
 Why: Claude no longer accepts the sign-in Collie holds for that account. It may have been revoked, or a pasted token was cut short.
 
-1. Open **Account** → **Agent accounts**.
+1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer).
 2. Tap **Sign in again** on that account and follow the steps.
 3. Send your message again.
 
@@ -231,7 +231,7 @@ Open the latest run, fix what went wrong, then turn the schedule on again in **S
 
 ## Notifications don't arrive
 
-1. Open **Account** → your name → **Notifications** on that device and tap **Send a test notification**.
+1. On that device, open your account page (**More** → your name on a phone, **Account** → your name on a computer). Under **Notifications**, tap **Send a test notification**.
 2. Follow the steps in [Notifications and your phone](notifications.md). On an iPhone, Collie has to be on the Home Screen, and notifications turned on from there.
 
 Some notifications don't come, on purpose:

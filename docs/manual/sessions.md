@@ -28,7 +28,7 @@ What moves a session from one state to the next:
 
 ## Start a session
 
-1. Tap **New** at the top of the sidebar, or **+ Session** on a project's page.
+1. Tap **New** at the top of the session list (the **Sessions** tab on a phone), or **+ Session** on a project's page.
 2. Check the project above the message box. Tap it to choose another; the **+** next to it creates a new project.
 3. Type the task in the message box. To attach files, tap the paperclip ([Attach files](#attach-files)).
 4. If you want, open **Advanced settings** to change the agent, permission mode, model, effort or worktree. Its title line sums up the current choices.

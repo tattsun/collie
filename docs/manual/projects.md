@@ -9,11 +9,11 @@ A project is where agents work: a folder on the server, usually a git repository
 - A project is a folder on the Collie server. Every session belongs to one project and works on its files.
 - Most projects are git repositories. Git is what lets each session work on a branch of its own ([Advanced settings](sessions.md#advanced-settings)). A folder without git works too, but its sessions all work in the same folder.
 - A **personal** project is yours alone: nobody else sees it, not even admins. A **group** project is shared with the members of a group ([Personal and group projects](#personal-and-group-projects)).
-- The sidebar's **Projects** tab lists your projects: your personal ones first, then a section for each group. Each row shows how many sessions the project has, and how many of them are active.
+- **Projects**, above the session list (the **Sessions** tab on a phone), lists your projects: your personal ones first, then a section for each group. Each row shows how many sessions the project has, and how many of them are active.
 
 ## Create a project
 
-1. In the sidebar, open the **Projects** tab and tap **New project**.
+1. Above the session list (the **Sessions** tab on a phone), switch to **Projects** and tap **New project**.
 2. Choose how to start:
    - **New folder**: an empty project. Type a **Name** (letters, digits, `.`, `_` and `-`). Keep **Initialize a git repository** on unless you have a reason not to.
    - **Clone repo**: a copy of an existing repository. Paste its address in **Repository URL**. **Name** is optional: Collie takes it from the URL.
@@ -69,7 +69,7 @@ A project runs its agents in one of two places. The project's page says which: *
 
 ## The project page
 
-Open it from the sidebar's **Projects** tab, or tap the project's name in a session's header.
+Open it from **Projects** above the session list, or tap the project's name in a session's header.
 
 - The header shows the project's name, **isolated** or **host**, the group it belongs to, and its folder on the server. **+ Session** starts a new session in it; on the **Issues** tab, the button is **+ Issue** and makes an issue.
 - **Sessions**: the project's sessions, most recent first, archived ones dimmed. Swipe one left to archive it. **Remove project** is at the bottom.
@@ -94,7 +94,7 @@ More details: [Files](../how-it-works.md#files) and [Terminal](../how-it-works.m
 
 The project stays, its page shows **The clone failed** with the reason, and no session can start in it until a clone succeeds.
 
-1. Open the project from the sidebar's **Projects** tab. Its row there also shows the reason.
+1. Open the project from **Projects** above the session list. Its row there also shows the reason.
 2. Read the message. The usual causes are a private repository with no GitHub connection or `GH_TOKEN` that can read it, a mistyped URL, an address that isn't `https://`, or a project whose network allowlist doesn't include the repository's host.
 3. Fix the cause: connect GitHub in Account → **Agent accounts**, or put a `GH_TOKEN` in Account → **Agent accounts** → **My environment**.
 4. Correct **Repository URL** if needed, and choose the **GitHub account** if the form offers one.

@@ -140,9 +140,11 @@ The tab bar on a phone:
 The tab bar stays at the bottom inside a session too, under the message box. It steps aside while the keyboard is up.
 
 > [!NOTE]
-> **How it works:** Each tab keeps the screen you left it on. Reading a session, you can tap **Home**, ask something, then tap **Sessions** to be back in the session. Tap the tab you are on to go to its first screen. Back, and a back swipe, stay inside the tab you are on.
+> **How it works:** Each tab keeps the screen you left it on. Reading a session, you can tap **Home**, ask something, then tap **Sessions** to be back in the session. Tap the tab you are on to go to its first screen, or to the top of it if you are there already. Back, and a back swipe, stay inside the tab you are on.
 
 On a computer, the sidebar has the same places: **Home**, **Issues**, **Schedules** and **Room** as rows above the list, and at the bottom your plan's usage, the **Account** menu (your settings, **Agent accounts**, **Groups**, **Help**, **Getting started**, and **Admin** for admins), a switch for notifications on this device, **?**, which opens this manual (**Help**), and Collie's version.
+
+Where this manual writes **Account** → …, start from **More** on a phone. Your name there opens your account page.
 
 An open session has tabs: **Chat** (the conversation), **Changes**, **Files**, **Terminal** and **Preview**, and **Comments** in a shared session of a group project.
 

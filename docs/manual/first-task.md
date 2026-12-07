@@ -15,7 +15,7 @@ You need:
 - If your code is on GitHub, your GitHub account connected on the same screen, so agents can clone private repositories, push branches and open pull requests as you.
 - Not required, but useful: notifications turned on, so you hear when an agent needs you ([Notifications and your phone](notifications.md)).
 
-The **Getting started** checklist at the top of the sidebar keeps track of these. It lists **Create a passkey**, **Connect your Claude account**, **Connect GitHub** (when your admin has set GitHub up), **Turn on notifications**, **Check your groups** and **Try Home**, and ticks each one off when it's done. Tap an item to go to the screen where you do it. The × button hides the list; **Account** at the bottom of the sidebar → **Getting started** shows it again.
+The **Getting started** checklist at the top of the session list keeps track of these. It lists **Create a passkey**, **Connect your Claude account**, **Connect GitHub** (when your admin has set GitHub up), **Turn on notifications**, **Check your groups** and **Try Home**, and ticks each one off when it's done. Tap an item to go to the screen where you do it. The × button hides the list; **More** → **Getting started** on a phone, or **Account** at the bottom of the sidebar → **Getting started** on a computer, shows it again.
 
 > [!TIP]
 > If the New session screen says **Connect your Claude account first**, the agent would have no account to run on. Tap **Set up an account**, connect one, and come back.
@@ -24,7 +24,7 @@ The **Getting started** checklist at the top of the sidebar keeps track of these
 
 A project is a folder on the server where agents work. The usual start is a copy (a clone) of a repository you already have.
 
-1. In the sidebar, open the **Projects** tab and tap **New project**. In a Collie with no projects yet, the **Create a project** button on the welcome screen opens the same form.
+1. Above the session list (the **Sessions** tab on a phone), switch to **Projects** and tap **New project**. In a Collie with no projects yet, the **Create a project** button on the welcome screen opens the same form.
 2. Choose **Clone repo**.
 3. In **Repository URL**, paste the repository's `https://` address, for example `https://github.com/you/app.git`.
 4. If you have more than one GitHub account connected, choose the one to use under **GitHub account**.
@@ -45,7 +45,7 @@ No repository yet? Choose **New folder** instead, type a name, keep **Initialize
 
 A session is one conversation with one agent in one project.
 
-1. On the New session screen ("What should we work on?"), check that the project shown above the message box is the one you want. Tap it to choose another. (To get here later: **New** at the top of the sidebar, or **+ Session** on a project's page.)
+1. On the New session screen ("What should we work on?"), check that the project shown above the message box is the one you want. Tap it to choose another. (To get here later: **New** at the top of the session list, or **+ Session** on a project's page.)
 2. Tap **Advanced settings** to see what the session will use: the agent (Claude Code or Codex), the permission mode, the model, the effort, and **Worktree**. For a first task, leave them as they are.
 3. Type your first instruction in the message box. The next step shows what to write.
 4. Tap the send button (the arrow). On a computer, Ctrl+Enter does the same.

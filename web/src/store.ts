@@ -955,8 +955,9 @@ function maybeNotify(prev: Session | undefined, s: Session) {
   else if (s.status === 'idle' && (prev.status === 'running' || prev.status === 'waiting'))
     body = s.failed === 'limit' ? t('Hit your plan’s usage limit') : s.failed ? t('Ended with an error') : s.preview || t('Finished')
   else if (s.status === 'error') body = t('Stopped with an error')
-  // Home tells me about it (as Web Push leaves it out).
-  if (!body || s.homeTells) return
+  // Home tells me about it, or the code that started a quiet session does
+  // (as Web Push leaves it out).
+  if (!body || s.homeTells || (s.quiet && s.status !== 'waiting')) return
   if (showsNotifications()) {
     const opts: NotificationOptions = { body, tag: s.id, icon: '/icon-192.png', data: { url: `/#/s/${s.id}` } }
     const fallback = () => {

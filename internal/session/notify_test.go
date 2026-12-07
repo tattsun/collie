@@ -66,6 +66,52 @@ func TestNotifyOnStatusChanges(t *testing.T) {
 	quiet()
 }
 
+// A quiet session's owner hears only when it waits for them: whoever
+// started it tells them how its turns end.
+func TestQuietSessionsNotifyOnlyWhenWaiting(t *testing.T) {
+	m, _ := newTestManager(t)
+	m.st.PutProject(model.Project{ID: "pa", OwnerUser: "alice"})
+	m.st.PutSession(model.Session{ID: "q1", ProjectID: "pa", Owner: "alice", Status: model.StatusStopped, Quiet: true})
+	got := make(chan string, 10)
+	m.Notify = func(s model.Session, ev string) { got <- s.Status + ":" + ev }
+	quiet := func(what string) {
+		t.Helper()
+		select {
+		case ev := <-got:
+			t.Fatalf("%s: event %q", what, ev)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	m.setStatus("q1", model.StatusRunning)
+	m.setStatus("q1", model.StatusIdle)
+	quiet("turn done")
+	m.setStatus("q1", model.StatusRunning)
+	m.setStatusOutcome("q1", model.StatusIdle, turnFail{kind: "limit"})
+	quiet("usage limit")
+	m.setStatus("q1", model.StatusRunning)
+	m.setStatus("q1", model.StatusError)
+	quiet("error")
+	if s, _ := m.st.Session("q1"); !s.UnreadFor("alice") {
+		t.Error("a quiet session's turn end must still be unread")
+	}
+	m.setStatus("q1", model.StatusRunning)
+	m.setStatus("q1", model.StatusWaiting)
+	select {
+	case ev := <-got:
+		if ev != "waiting:approval" {
+			t.Fatalf("event %q, want waiting:approval", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no notification of a quiet session waiting for its owner")
+	}
+
+	// Cut off by Collie's restart: not told either.
+	m.updateSession("q1", func(s *model.Session) { s.Status = model.StatusError })
+	m.restarted = []string{"q1"}
+	m.ReportRestart()
+	quiet("restart")
+}
+
 func TestForeground(t *testing.T) {
 	h := NewHub()
 	c := NewClient("alice", "h1", func() {})

@@ -440,12 +440,12 @@ func (m *Manager) interruptedByRestart() (cut, bg []string) {
 
 // ReportRestart tells the owners of the sessions Collie's restart cut off
 // (on their devices, see Notify; also when their Home started the turn,
-// see homeTells) and the Home conversations watching them, as for a
-// session that failed. Sessions that only lost their background work are
-// told to the Home conversations watching them as a turn end, as when
-// their agent is stopped (see holdBackground): one may have been held
-// until that work ended, and that hold went with the restart. The server
-// calls it once it is set up.
+// see homeTells, but not of Quiet sessions) and the Home conversations
+// watching them, as for a session that failed. Sessions that only lost
+// their background work are told to the Home conversations watching them
+// as a turn end, as when their agent is stopped (see holdBackground): one
+// may have been held until that work ended, and that hold went with the
+// restart. The server calls it once it is set up.
 func (m *Manager) ReportRestart() {
 	m.restartMu.Lock()
 	ids, bg := m.restarted, m.restartedBg
@@ -459,7 +459,7 @@ func (m *Manager) ReportRestart() {
 		m.bmu.Lock()
 		m.noteChange(model.Session{Status: model.StatusRunning}, s)
 		m.bmu.Unlock()
-		if notify := m.Notify; notify != nil {
+		if notify := m.Notify; notify != nil && !s.Quiet {
 			m.goBg(func() { notify(s, "error") })
 		}
 	}

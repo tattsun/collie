@@ -58,9 +58,13 @@ const (
 	ClaudeAWSSignIn     = "account.claude.aws_signin" // a Claude account signed in to AWS (detail: method, identity, role)
 	CodexSignIn         = "account.codex.signin"      // detail: kind (chatgpt, apiKey)
 	CodexSignOut        = "account.codex.signout"
-	GitHubConnect       = "account.github"            // detail: login
-	GitHubDisconnect    = "account.github.disconnect" //
-	GitHubApp           = "github.app"                // Collie's GitHub App created or removed (detail: created)
+	AntigravitySignIn   = "account.antigravity.signin"  // detail: kind (google, apiKey)
+	AntigravitySignOut  = "account.antigravity.signout" //
+	OpenCodeKey         = "account.opencode.key"        // an API key for an OpenCode provider (detail: provider)
+	OpenCodeRemove      = "account.opencode.remove"     // detail: provider
+	GitHubConnect       = "account.github"              // detail: login
+	GitHubDisconnect    = "account.github.disconnect"   //
+	GitHubApp           = "github.app"                  // Collie's GitHub App created or removed (detail: created)
 
 	ImagePut     = "image.put"
 	ImageDelete  = "image.delete"

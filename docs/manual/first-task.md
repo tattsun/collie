@@ -11,7 +11,7 @@ This chapter takes you from an empty Collie to work that is merged into your cod
 You need:
 
 - To be signed in to Collie ([Signing in and your devices](sign-in.md)).
-- A Claude account connected in Account → **Agent accounts**, or a Codex login if you use Codex, or a sign-in in the project's terminal for Antigravity or OpenCode ([Connecting your accounts](accounts.md)). Collie doesn't come with an AI model: the agents run on your own account.
+- A Claude account connected in Account → **Agent accounts**, or a Codex login if you use Codex, or a sign-in for Antigravity or a provider for OpenCode, there too ([Connecting your accounts](accounts.md)). Collie doesn't come with an AI model: the agents run on your own account.
 - If your code is on GitHub, your GitHub account connected on the same screen, so agents can clone private repositories, push branches and open pull requests as you.
 - Not required, but useful: notifications turned on, so you hear when an agent needs you ([Notifications and your phone](notifications.md)).
 

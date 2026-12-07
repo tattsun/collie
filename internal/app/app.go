@@ -128,6 +128,10 @@ type Parts struct {
 	// users' Codex logins stand itself. It does nothing until the server
 	// serves.
 	PushCodex func(uids ...string)
+	// PushAgentAccounts is server.Server.PushAgentAccounts, for a build
+	// that changes users' Antigravity or OpenCode sign-ins itself. It
+	// does nothing until the server serves.
+	PushAgentAccounts func(uids ...string)
 	// Updater keeps the server up to date (see update.Updater.Pin).
 	Updater *update.Updater
 }
@@ -542,6 +546,11 @@ func Main(o Options) {
 			PushCodex: func(uids ...string) {
 				if s := notify.Load(); s != nil {
 					s.PushCodex(uids...)
+				}
+			},
+			PushAgentAccounts: func(uids ...string) {
+				if s := notify.Load(); s != nil {
+					s.PushAgentAccounts(uids...)
 				}
 			}})
 		if err != nil {

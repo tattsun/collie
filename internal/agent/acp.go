@@ -78,9 +78,19 @@ type ACPAgent struct {
 	Label string   // its name, as shown
 	Bin   string   // its command (in containers, and the host's default)
 	Args  []string // what makes it speak ACP on stdio
-	// SignIn says how to sign it in, for when it reports that it isn't.
+	// SignIn says how to sign it in, for when it reports that it isn't
+	// (Config.SignIn may say otherwise).
 	SignIn string
 }
+
+// SignInError is an agent saying that it isn't signed in, or has no
+// model it can use: Text says what to do.
+type SignInError struct {
+	Agent string
+	Text  string
+}
+
+func (e *SignInError) Error() string { return e.Text }
 
 // ACPAgents are the agents driven over ACP, by name.
 var ACPAgents = map[string]ACPAgent{
@@ -196,6 +206,11 @@ func NewACP(name string, cfg Config, sink Sink) *ACP {
 // acpVersion is the protocol version Collie speaks.
 const acpVersion = 1
 
+// acpAuthMethod is a way of signing in the agent offers (initialize).
+type acpAuthMethod struct {
+	ID string `json:"id"`
+}
+
 // errAuthRequired is ACP's "Authentication required".
 const errAuthRequired = -32000
 
@@ -248,9 +263,10 @@ func (c *ACP) Start() error {
 		return fail(err)
 	}
 	var init struct {
-		Version int     `json:"protocolVersion"`
-		Caps    acpCaps `json:"agentCapabilities"`
-		Meta    struct {
+		Version     int             `json:"protocolVersion"`
+		Caps        acpCaps         `json:"agentCapabilities"`
+		AuthMethods []acpAuthMethod `json:"authMethods"`
+		Meta        struct {
 			Steering struct {
 				Supported bool `json:"supported"`
 			} `json:"steering"`
@@ -264,6 +280,18 @@ func (c *ACP) Start() error {
 	c.caps = init.Caps
 	c.steer = init.Meta.Steering.Supported
 	c.mu.Unlock()
+	if m := c.cfg.AuthMethod; m != "" && slices.ContainsFunc(init.AuthMethods, func(a acpAuthMethod) bool { return a.ID == m }) {
+		if _, err := c.call("authenticate", map[string]any{"methodId": m}, 2*time.Minute); err != nil {
+			log.Printf("%s: authenticate with %s: %v", c.info.Label, m, err)
+			var refused *acpCallError
+			if !errors.As(err, &refused) {
+				return fail(err) // (no answer: not a sign-in to fix)
+			}
+			// It answered that it can't: that, even if it exits on it.
+			p.close()
+			return c.signInError(err)
+		}
+	}
 
 	params := map[string]any{"cwd": c.cfg.Cwd, "mcpServers": c.mcpServers()}
 	switch {
@@ -390,10 +418,14 @@ func (c *ACP) mcpServers() []any {
 }
 
 func (c *ACP) signInError(err error) error {
-	if c.info.SignIn == "" {
+	text := c.info.SignIn
+	if c.cfg.SignIn != "" {
+		text = c.cfg.SignIn
+	}
+	if text == "" {
 		return err
 	}
-	return errors.New(c.info.SignIn)
+	return &SignInError{Agent: c.kind, Text: text}
 }
 
 // parseACPOptions reads the select options among the session's config
@@ -919,15 +951,15 @@ func (c *ACP) endTurn(res json.RawMessage, err error) {
 		default:
 		}
 		r.IsError, r.Status = true, "failed"
-		text := err.Error()
+		text, code := err.Error(), ""
 		if acpAuthError(err) {
-			text = c.signInError(err).Error()
+			text, code = c.signInError(err).Error(), "signin"
 		} else if ae := c.cfg.AccountNotice; ae != nil {
 			if n := ae(); n != "" {
 				text = n
 			}
 		}
-		c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindError, TS: now, Done: true, Text: text})
+		c.sink.Put(&model.Item{ID: model.NewID(), Kind: model.KindError, TS: now, Done: true, Text: text, Code: code})
 	} else {
 		var pr struct {
 			Stop string `json:"stopReason"`

@@ -106,6 +106,10 @@ func (m *Manager) redactorFor(s model.Session) *redactor {
 	if p, ok := m.st.Project(s.ProjectID); ok && m.sb != nil && s.Owner != "" {
 		vars = m.sb.EnvPairs(p.ID, s.Owner)
 		vars = append(vars, m.awsSecretPairs(s.Owner)...) // not in env files: see awssso.go
+		// Nor are Antigravity's Gemini API key and OpenCode's keys
+		// (agentsignin.go).
+		vars = append(vars, m.sb.AntigravitySecrets(s.Owner)...)
+		vars = append(vars, m.sb.OpenCodeSecrets(s.Owner)...)
 	}
 	return newRedactor(vars)
 }

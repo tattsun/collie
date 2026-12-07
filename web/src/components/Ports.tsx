@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../types'
 import { api } from '../api'
-import { me, needsClaudeAccount, needsCodexLogin, projectById, sessionById, toast, toastError } from '../store'
+import { me, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, projectById, sessionById, toast, toastError } from '../store'
 import { t, ts } from '../i18n'
 import { IExternal, IGlobe, Spinner } from './icons'
 import { ClaudeAccountNeeded } from './Checklist'
+import { AntigravityLoginNeeded } from './AgentSignIns'
 import { CodexLoginNeeded } from './Codex'
 
 /** A listening port, with the sessions working in the folder its server
@@ -27,6 +28,7 @@ function StartApp({ s }: { s: Session }) {
   // The request would only fail without an account to run on.
   if (needsClaudeAccount(s.projectId, s.agent)) return <ClaudeAccountNeeded />
   if (needsCodexLogin(s.projectId, s.agent)) return <CodexLoginNeeded />
+  if (needsAntigravityLogin(s.projectId, s.agent)) return <AntigravityLoginNeeded />
   const ask = async () => {
     setBusy(true)
     try {

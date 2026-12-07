@@ -437,7 +437,7 @@ export interface Item {
   via?: 'home' | 'schedule' | 'collie'
   notes?: Note[]
   /** what one of Collie's own errors is about: oom (out of memory), interrupted (Collie stopped the container or restarted), codex-login (OpenAI refused the Codex agent's sign-in, or there was none) */
-  code?: 'oom' | 'interrupted' | 'codex-login'
+  code?: 'oom' | 'interrupted' | 'codex-login' | 'signin'
   /** comments the session's owner quoted in this message of theirs */
   quotes?: Quote[]
 }

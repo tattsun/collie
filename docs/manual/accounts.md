@@ -24,6 +24,8 @@ The page has, from top to bottom:
 
 - **Claude Code**: your Claude accounts.
 - **Codex**: your Codex login.
+- **Antigravity**: your Antigravity sign-in.
+- **OpenCode**: your OpenCode providers.
 - **GitHub**: your GitHub connections.
 - **New sessions**: your defaults for new sessions ([Making the agents yours](customize.md)).
 - **My environment**: variables for all of your agents.
@@ -126,34 +128,52 @@ Without a Codex sign-in, the message box in a Codex session shows **Sign in to C
 > [!NOTE]
 > In a project that runs directly on the server (host-run, admins only), agents use the server's own Codex login instead ([Setup](../setup.md#host-run-projects-optional)).
 
-## Sign in to Antigravity or OpenCode
+## Sign in to Antigravity
 
-Antigravity is Google's coding agent. OpenCode is an open-source coding agent that works with many model providers, such as OpenRouter or a model server you run yourself (an on-premises LLM). Neither has a place on the **Agent accounts** page: you sign them in from a project's **Terminal**, once in each project where you use them.
+Antigravity is Google's coding agent. It runs on your Google account or on a Gemini API key. You sign in once, for all of your projects and Home.
 
-For Antigravity, with your Google account:
+To sign in with Google:
 
-1. Open the project, then its **Terminal** tab.
-2. Run `agy acp --login`. It shows a link to Google's sign-in page.
-3. Open the link, sign in with your Google account, and paste the code Google shows back into the terminal.
-4. Start an Antigravity session.
+1. In **Agent accounts**, under **Antigravity**, tap **Sign in with Google**.
+2. Tap **Open sign-in page**. Google's page opens (on `accounts.google.com`). Sign in with your Google account.
+3. Google then shows a code. Copy it, go back to Collie, paste it under **Code from Google** and tap **Sign in with this code**. If the page Google leaves you on doesn't open, paste that page's whole address instead.
+4. **Antigravity** now shows **signed in**.
 
-For OpenCode:
-
-1. Open the project, then its **Terminal** tab.
-2. Run `opencode auth login`, choose your provider (OpenRouter, say), and paste its API key or sign in as it asks.
-3. Start an OpenCode session. Under **Advanced settings**, **Model** lists the models of the providers you set up, as `provider/model`.
-
-To use a model server of your own, describe it as a provider in an `opencode.json` (OpenCode's documentation shows how): at the top of the repository for everyone who works on it, or in `~/.config/opencode/opencode.json` from the terminal for you alone. Put the API keys it uses in [My environment](#my-environment), such as `OPENROUTER_API_KEY=…`, rather than in the file. If the project's network is **Allowlist only**, add the provider's host to the list ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
-
-To use one of them as your Home agent, sign it in the same way from the **Terminal** tab in Home.
-
-If an agent isn't signed in, its session says so, with the command to run, instead of answering. Sign in as above and send your message again.
+To use a Gemini API key instead, tap **Use an API key**, paste the key (from Google AI Studio) and tap **Save**. You then pay Google for what your agents use, through the key's project.
 
 > [!NOTE]
-> **How it works:** each of these agents keeps its sign-in in your home folder in the project's container, which Collie keeps for you, for that project. That is why you sign in once per project, and why your sign-in stays yours: other members' agents use their own. Collie runs both as they are, through the Agent Client Protocol (ACP), the same way an editor would. In a project that runs directly on the server (host-run, admins only), they use the server's own sign-in.
+> **How it works:** Collie starts Antigravity in your Home's container and has it sign in there. Collie then keeps the sign-in on the server and copies it into a project's container before Antigravity starts there. A Gemini API key goes to Antigravity only, not to your other agents or terminals. Only paste a code if you started the sign-in yourself.
+
+You can also sign in from a terminal: open one of your isolated projects (the box icon in the project list), then its **Terminal** tab, and run `agy acp --login`. While you have no sign-in in **Agent accounts**, Collie takes that one for all of your projects.
+
+To sign Antigravity out of all of your projects, tap **Sign out** under **Antigravity**. Sign-ins made in terminals go too. To sign in again, use **Agent accounts**.
+
+Without a sign-in, the message box in an Antigravity session shows **Sign in to Antigravity first**, with **Sign in with Google**, instead of letting a message fail. A `GEMINI_API_KEY` in [My environment](#my-environment) also works: **Antigravity** then says your agents use that.
+
+## Connect OpenCode
+
+OpenCode is an open-source coding agent that works with many model providers, such as OpenRouter or a model server you run yourself (an on-premises LLM). You give it your providers' API keys once, for all of your projects and Home.
+
+1. In **Agent accounts**, under **OpenCode**, tap **Add an API key**.
+2. Choose the **Provider** and paste its **API key**, then tap **Save**. For a provider that isn't in the list, choose **Another provider…** and give its ID as OpenCode names it.
+3. Start an OpenCode session. Under **Advanced settings**, **Model** lists the models of your providers, as `provider/model`.
+
+**OpenCode** lists your providers. **Remove** takes one away from all of your projects. Keys in [My environment](#my-environment), such as `OPENROUTER_API_KEY=…`, work too, and **OpenCode** names the providers they are for.
+
+For a provider you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…), open one of your isolated projects, then its **Terminal** tab, and run `opencode auth login`. That sign-in is kept for all of your projects too.
+
+To use a model server of your own, describe it as a provider in an `opencode.json` (OpenCode's documentation shows how): at the top of the repository for everyone who works on it, or in `~/.config/opencode/opencode.json` from the terminal for you alone. Put the API keys it uses in [My environment](#my-environment) rather than in the file. If the project's network is **Allowlist only**, add the provider's host to the list ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
+
+> [!NOTE]
+> **How it works:** OpenCode keeps its providers' keys and sign-ins in one file. Collie keeps that file on the server and links it into each of your containers, so a provider added here, or in any of your terminals, works in all of them. The page shows which providers there are, never their keys. An agent that is already running starts again with the change before your next message to it.
 
 > [!IMPORTANT]
 > With no provider set up, OpenCode can still answer with its own free models, which sends what the agent reads to OpenCode's service. To turn them off, add `OPENCODE_DISABLE_FREE_MODELS=1` to [My environment](#my-environment).
+
+If Antigravity isn't signed in, or OpenCode has no provider it can use, the session says so instead of answering, with a button to sign in or add a provider. Do that, then send your message again.
+
+> [!NOTE]
+> Collie runs both agents as they are, through the Agent Client Protocol (ACP), the same way an editor would. In a project that runs directly on the server (host-run, admins only), they use the server's own sign-in ([Setup](../setup.md#host-run-projects-optional)).
 
 ## Connect GitHub
 

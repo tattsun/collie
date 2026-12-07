@@ -78,6 +78,10 @@ type Manager struct {
 	// changed here (OpenAI refused it to an agent): the server tells their
 	// pages.
 	CodexChanged func(userID string)
+	// AgentAccountsChanged, if set, is told that a user's Antigravity or
+	// OpenCode sign-in changed here (one made in a terminal became
+	// theirs): the server tells their pages.
+	AgentAccountsChanged func(userID string)
 	// UserActive reports whether a user may still use Collie; schedules of
 	// those who may not are skipped and their sessions can't be driven.
 	// The server sets it to "exists and isn't disabled", unless a build of

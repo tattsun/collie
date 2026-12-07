@@ -152,6 +152,14 @@ export function describe(e: AuditEntry): string {
       return d.kind === 'apiKey' ? t('{who} gave Codex an OpenAI API key', { who }) : t('{who} signed in to Codex', { who })
     case 'account.codex.signout':
       return t('{who} signed Codex out', { who })
+    case 'account.antigravity.signin':
+      return d.kind === 'apiKey' ? t('{who} gave Antigravity a Gemini API key', { who }) : t('{who} signed in to Antigravity with Google', { who })
+    case 'account.antigravity.signout':
+      return t('{who} signed Antigravity out', { who })
+    case 'account.opencode.key':
+      return t('{who} gave OpenCode an API key for {provider}', { who, provider: d.provider })
+    case 'account.opencode.remove':
+      return t('{who} removed {provider} from OpenCode', { who, provider: d.provider })
     case 'account.github':
       return t('{who} connected GitHub ({login})', { who, login: d.login })
     case 'account.github.disconnect':

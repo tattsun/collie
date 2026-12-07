@@ -45,6 +45,11 @@ type Runtime struct {
 	// what it read then (see codexlogin.go).
 	codexAt  int64
 	codexOwn bool
+	// signInFP: the owner's Antigravity or OpenCode sign-in as their agent
+	// of that kind in a container started (signInOwn), which keeps what it
+	// read then (see agentsignin.go).
+	signInFP  string
+	signInOwn bool
 	// Who sent the messages since the agent's last turn ended: the user's
 	// Home agent, someone else (see endTurn).
 	sentHome, sentOther bool
@@ -273,7 +278,7 @@ func (r *Runtime) driver() agent.Driver {
 
 func (r *Runtime) ensureDriver() (agent.Driver, error) {
 	if d := r.driver(); d != nil {
-		if !r.renewForAWS() && !r.renewForCodex() {
+		if !r.renewForAWS() && !r.renewForCodex() && !r.renewForSignIn() {
 			return d, nil
 		}
 		r.stop()
@@ -416,6 +421,13 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		awsSettings = s
 	}
 
+	// Antigravity's and OpenCode's sign-ins, kept for all of the owner's
+	// projects (agentsignin.go).
+	var signIn acpSignIn
+	if isolated && agent.IsACP(sess.Agent) {
+		signIn = r.m.prepareACPSignIn(sess.Agent, proj.ID, sess.Owner)
+	}
+
 	// What it writes is masked with its starter's secrets as they are now
 	// (read before r.mu: files).
 	red := r.m.redactorFor(sess)
@@ -426,6 +438,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	r.closing, r.stopWhy, r.stopBy = false, "", ""
 	r.awsStale = false
 	r.codexOwn = false
+	r.signInFP, r.signInOwn = signIn.fp, isolated && agent.IsACP(sess.Agent)
 	s := newSink(r, gen)
 	s.red = red
 	r.cur = s
@@ -433,7 +446,11 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		sb := r.m.sb
 		execID := fmt.Sprintf("%s-%d", r.id, gen)
 		owner := sess.Owner
+		envFiles := signIn.envFiles
 		cfg.Wrap = func(argv []string, dir string) ([]string, func(string)) {
+			if len(envFiles) > 0 {
+				return sb.ExecWith(proj.ID, owner, dir, execID, envFiles, argv)
+			}
 			return sb.Exec(proj.ID, owner, dir, execID, false, nil, argv)
 		}
 	} else {
@@ -446,6 +463,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		cfg.Bin = r.m.acpBin(sess.Agent)
 		if isolated {
 			cfg.Bin = agent.ACPAgents[sess.Agent].Bin
+			cfg.AuthMethod, cfg.SignIn = signIn.method, signIn.hint
 		}
 		if toolCmd != "" {
 			cfg.MCP = &agent.MCPServer{Name: "collie", Command: toolCmd, Args: toolArgs}
@@ -545,7 +563,11 @@ func (r *Runtime) pendingQuestion() bool {
 }
 
 func (r *Runtime) fail(err error) {
-	r.sinkPut(&model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: err.Error()})
+	it := &model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: err.Error()}
+	if se := (*agent.SignInError)(nil); errors.As(err, &se) {
+		it.Code = "signin" // (the owner signs in under Account)
+	}
+	r.sinkPut(it)
 	r.m.setStatus(r.id, model.StatusError)
 }
 
@@ -689,10 +711,10 @@ func (s *sink) Put(it *model.Item) {
 	c := it.Clone()
 	code := c.Code
 	c.By, c.Via, c.Notes, c.Media, c.Code, c.Quotes = "", "", nil, nil, "", nil
-	if code == "codex-login" && c.Kind == model.KindError {
-		// The Codex driver's own (OpenAI refused the login). Should what
-		// runs in the container fake it, the owner is only offered
-		// Collie's own sign-in.
+	if (code == "codex-login" || code == "signin") && c.Kind == model.KindError {
+		// The drivers' own (OpenAI refused Codex's login; an ACP agent
+		// isn't signed in). Should what runs in the container fake it,
+		// the owner is only offered Collie's own sign-in.
 		c.Code = code
 	}
 	s.red.item(c)

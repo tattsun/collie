@@ -87,6 +87,12 @@ type Config struct {
 	// MCP, if set, is an MCP server the agent gets for the session
 	// (Collie's tools), for agents that take it from their client (ACP).
 	MCP *MCPServer
+	// AuthMethod, if set and the agent offers it, is the ACP sign-in
+	// method Collie asks for as it starts (a Gemini API key, say).
+	AuthMethod string
+	// SignIn, if set, says how to sign the agent in when it reports that
+	// it isn't (instead of ACPAgent.SignIn).
+	SignIn string
 }
 
 // MCPServer is an MCP server an agent starts on stdio.

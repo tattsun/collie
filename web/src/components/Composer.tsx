@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { RefObject } from 'preact'
 import type { Caps, Session } from '../types'
 import { api } from '../api'
-import { me, modes, needsClaudeAccount, needsCodexLogin, projectById, toastError, userName } from '../store'
+import { me, modes, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, projectById, toastError, userName } from '../store'
 import { agentName, cls, isTouch, riskyMode, shortMode } from '../util'
 import { t, ts } from '../i18n'
 import { IClip, IQuote, ISend, IStop, IShield, IX, Spinner } from './icons'
@@ -11,6 +11,7 @@ import { Menu, Modal } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
 import { SessionMeter } from './Usage'
 import { ClaudeAccountNeeded } from './Checklist'
+import { AntigravityLoginNeeded } from './AgentSignIns'
 import { CodexLoginNeeded } from './Codex'
 
 const draftKey = (sid: string) => `collie.draft.${sid}`
@@ -121,10 +122,11 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
   const mine = !session.owner || session.owner === me.value?.id
   const noAccount = !anyway && mine && needsClaudeAccount(session.projectId, session.agent)
   const noCodex = !anyway && mine && needsCodexLogin(session.projectId, session.agent)
+  const noAgy = !anyway && mine && needsAntigravityLogin(session.projectId, session.agent)
   // Comments of the session quoted before the text (see Comments.tsx).
   const qd = quoteDraft.value
   const quotes = qd?.sid === session.id ? qd.ids.map((id) => findComment(session.id, id)).filter((x) => !!x) : []
-  const canSend = (text.trim().length > 0 || atts.length > 0 || quotes.length > 0) && !uploading && !sending && !noAccount && !noCodex
+  const canSend = (text.trim().length > 0 || atts.length > 0 || quotes.length > 0) && !uploading && !sending && !noAccount && !noCodex && !noAgy
 
   const submit = async () => {
     if (!canSend) return
@@ -206,6 +208,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
       )}
       {noAccount && <ClaudeAccountNeeded sendAnyway={() => setAnyway(true)} />}
       {noCodex && <CodexLoginNeeded sendAnyway={() => setAnyway(true)} />}
+      {noAgy && <AntigravityLoginNeeded sendAnyway={() => setAnyway(true)} />}
       <div class="composer-box">
         {quotes.map(({ comment: c }) => (
           <div key={c.id} class="chip-to q">

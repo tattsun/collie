@@ -100,6 +100,44 @@ export const needsCodexLogin = (projectId: string | undefined, agent: string) =>
   return st.login ? !!st.login.refused : !st.elsewise
 }
 
+/** My Antigravity sign-in: with Google, or a Gemini API key Collie keeps. */
+export interface AntigravityLogin {
+  kind: 'google' | 'apiKey'
+  /** When I signed in (ms). */
+  at: number
+}
+/** How my Antigravity sign-in stands. elsewise: my environment gives Gemini
+ *  an API key. Null where Antigravity runs with the server's own sign-in
+ *  (no containers). */
+export interface AntigravityStatus {
+  login: AntigravityLogin | null
+  elsewise?: boolean
+}
+export const antigravityStatus = signal<AntigravityStatus | null>(null)
+
+/** Whether an Antigravity message in this project would fail for want of a
+ *  sign-in: my agents there run in a container, with my own, and I have none. */
+export const needsAntigravityLogin = (projectId: string | undefined, agent: string) => {
+  const st = antigravityStatus.value
+  if (agent !== 'antigravity' || !projectId || !st || projectById.value.get(projectId)?.runtime !== 'container') return false
+  return !st.login && !st.elsewise
+}
+
+/** A model provider my OpenCode has credentials for: api (a key), oauth
+ *  (signed in from a terminal) or wellknown (an organization's). */
+export interface OpenCodeProvider {
+  id: string
+  type: string
+}
+/** Which providers my OpenCode can use: its own credentials, and those my
+ *  environment gives a key to (env). Null without containers. */
+export interface OpenCodeStatus {
+  providers: OpenCodeProvider[]
+  env: string[]
+  at?: number
+}
+export const openCodeStatus = signal<OpenCodeStatus | null>(null)
+
 export const userById = computed(() => new Map(users.value.map((u) => [u.id, u])))
 export const groupById = computed(() => new Map(groups.value.map((g) => [g.id, g])))
 
@@ -650,6 +688,8 @@ export function applyState(d: any) {
     passkeyCount.value = d.passkeys || 0
     claudeMissing.value = d.claudeMissing || []
     codexStatus.value = d.codex || null
+    antigravityStatus.value = d.antigravity || null
+    openCodeStatus.value = d.opencode || null
     root.value = d.root || ''
     rootBase.value = d.rootBase || ''
     version.value = d.version || ''
@@ -745,6 +785,10 @@ function onMessage(m: any) {
       break
     case 'codex':
       codexStatus.value = m.codex || null
+      break
+    case 'agentAccounts':
+      antigravityStatus.value = m.antigravity || null
+      openCodeStatus.value = m.opencode || null
       break
     case 'roomDefault':
       roomDefault.value = m.on !== false

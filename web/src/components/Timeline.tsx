@@ -2,7 +2,7 @@ import { memo } from 'preact/compat'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Item, Session, Ask, PlanStep, Note } from '../types'
-import { clock, codexStatus, go, me, projectById, sessionById, timeline, toast, toastError, usage, userName } from '../store'
+import { antigravityStatus, clock, codexStatus, go, me, projectById, sessionById, timeline, toast, toastError, usage, userName } from '../store'
 import { api } from '../api'
 import { renderMarkdown } from '../markdown'
 import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
@@ -17,6 +17,7 @@ import { deniedProfile } from '../awsConfig'
 import { CommentOn, ItemThreads, commentsOn, itemLabel, jumpTo, writeComment } from './Comments'
 import { IComment, IHelp } from './icons'
 import { ReactButton, ReactionRow } from './Reactions'
+import { AntigravitySignInButton } from './AgentSignIns'
 import { CodexSignInButton } from './Codex'
 
 // ---------------------------------------------------------------- shared bits
@@ -770,6 +771,7 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
               </a>
             </div>
           )}
+          {item.code === 'signin' && (!owner || owner === me.value?.id) && <SignInHere sid={sid} />}
         </>
       )
     case 'result':
@@ -783,6 +785,31 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
 const codexSignInDue = () => {
   const st = codexStatus.value
   return !!st && (!st.login || !!st.login.refused)
+}
+
+/** Where an Antigravity or OpenCode agent in a container isn't signed in:
+ *  a way to sign it in (its error says what to do). */
+function SignInHere({ sid }: { sid: string }) {
+  const s = sessionById.value.get(sid)
+  if (!s || projectById.value.get(s.projectId)?.runtime !== 'container') return null
+  if (s.agent === 'antigravity') {
+    if (antigravityStatus.value?.login) return null // (signed in since)
+    return (
+      <div class="row gap wrap">
+        <AntigravitySignInButton primary label={t('Sign in with Google')} />
+        <a class="btn small" href="#/account/agents">
+          {t('Other ways')}
+        </a>
+      </div>
+    )
+  }
+  return (
+    <div class="row gap wrap">
+      <a class="btn small primary" href="#/account/agents">
+        {t('Add a provider')}
+      </a>
+    </div>
+  )
 }
 
 /** Who had Collie stop the container an agent was at work in. */

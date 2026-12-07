@@ -49,6 +49,7 @@ func (s *Server) authRoutes() {
 	mx.HandleFunc("PUT /api/me/env", s.putMyEnv)
 	s.claudeRoutes(mx)
 	s.codexRoutes(mx)
+	s.agentSignInRoutes(mx)
 
 	// profiles: "global" (admins) or "me"
 	mx.HandleFunc("GET /api/profile/{scope}/files", s.profileFiles)
@@ -464,6 +465,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		"passkeys": pks, "sessions": sessions,
 		"codexLoggedIn":  codex,
 		"codex":          s.codexStatus(u.ID),
+		"antigravity":    s.antigravityStatus(u.ID),
+		"opencode":       s.openCodeStatus(u.ID),
 		"claudeAccounts": accounts,
 	})
 }

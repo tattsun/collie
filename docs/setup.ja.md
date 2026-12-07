@@ -373,7 +373,7 @@ Mac では、Collie はあなた自身のユーザーの LaunchAgent として�
 
 ## インストールのあと
 
-1. **Claude のアカウントをつなぐ**: アカウント → **エージェントのアカウント**。Claude のサブスクリプションは有料プラン（Pro・Max・Ultra・Team・Enterprise）のことで、無料プランでは Claude Code を使えません。Amazon Bedrock はキーか [AWS へのサインイン](bedrock.ja.md)（AWS SSO か `aws login`）で使え、Anthropic の API キーも使えます。Codex を使うなら同じ画面でつなぎます。Antigravity と OpenCode は、代わりにプロジェクトの **ターミナル** からサインインします（[アカウントをつなぐ](manual/accounts.ja.md#antigravity-や-opencode-にサインインする)）。Claude のアカウントが複数あるときは、プロジェクト → 設定 → **Claude アカウント** でプロジェクトごとに選びます。
+1. **Claude のアカウントをつなぐ**: アカウント → **エージェントのアカウント**。Claude のサブスクリプションは有料プラン（Pro・Max・Ultra・Team・Enterprise）のことで、無料プランでは Claude Code を使えません。Amazon Bedrock はキーか [AWS へのサインイン](bedrock.ja.md)（AWS SSO か `aws login`）で使え、Anthropic の API キーも使えます。Codex、Antigravity（Google のアカウントか Gemini の API キー）、OpenCode（モデルの提供元の API キー）も、使うなら同じ画面でつなぎます（[アカウントをつなぐ](manual/accounts.ja.md#antigravity-にサインインする)）。Claude のアカウントが複数あるときは、プロジェクト → 設定 → **Claude アカウント** でプロジェクトごとに選びます。
 2. **GitHub**（エージェントに GitHub を使わせないなら不要）: [GitHub をつなぐ](github.ja.md)
 3. **通知**: 各端末で アカウント → **通知** を開き、**テスト通知を送る** で確かめます。iPhone では、先に Collie をホーム画面に追加して（共有 → ホーム画面に追加）、そこから開いてください（[通知](how-it-works.ja.md#通知)）。
 4. **人を招待する**（Mac と HTTP では不要）: 管理 → ユーザー → **招待…**。入るグループも選べます。リンクを送り、Safari か Chrome で開くよう伝えてください。LINE や Slack などのアプリ内ブラウザでは、パスキーを作れないことがよくあります。エージェントは各自のアカウント（Claude、Codex、Google、各自が選んだ OpenCode の提供元）で動くので、利用料もそれぞれの負担です。手順 1〜3 は各自で行います。Cloudflare Access の後ろなら、先にその人のアドレスが Access のポリシーで許可されているか確かめてください。

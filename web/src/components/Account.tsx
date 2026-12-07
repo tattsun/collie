@@ -8,6 +8,7 @@ import { lang, setLang, t, type Lang } from '../i18n'
 import { passkeyError, passkeysSupported } from '../webauthn'
 import { AppearanceCard } from './Appearance'
 import { ClaudeAccountsCard } from './ClaudeAccounts'
+import { AntigravityCard, OpenCodeCard } from './AgentSignIns'
 import { CodexCard } from './Codex'
 import { GitHubCard } from './GitHub'
 import { EnvEditor, ProfileEditor } from './Editors'
@@ -256,6 +257,8 @@ export function AccountPage() {
         <div class="col gap-l">
           <ClaudeAccountsCard />
           <CodexCard />
+          <AntigravityCard />
+          <OpenCodeCard />
           <GitHubCard />
           <SessionPrefsCard />
           <section class="card col gap">

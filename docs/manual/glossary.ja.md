@@ -11,8 +11,8 @@ Collie で使う言葉を、それぞれ 1〜2 文で説明し、詳しく説明
 - **エージェント**: セッションで作業をするプログラムで、Claude Code、Codex、Antigravity、OpenCode のどれかです。ファイルを読み、コマンドを実行し、コードを編集するところまで自分で進めます。（[Collie とは](what-is-collie.ja.md#エージェントは自分のアカウントで動く)）
 - **Claude Code**: Anthropic のコーディングエージェントです。あなたの Claude アカウントで動きます。（[アカウントをつなぐ](accounts.ja.md#claude-のアカウントをつなぐ)）
 - **Codex**: OpenAI のコーディングエージェントです。あなたの Codex のログインで動きます。（[アカウントをつなぐ](accounts.ja.md#codex-をつなぐ)）
-- **Antigravity**: Google のコーディングエージェントです。プロジェクトのターミナルでサインインした、あなたの Google アカウントで動きます。（[アカウントをつなぐ](accounts.ja.md#antigravity-や-opencode-にサインインする)）
-- **OpenCode**: オープンソースのコーディングエージェントです。OpenRouter や自前のモデルサーバなど、自分で選んだモデルの提供元で動きます。（[アカウントをつなぐ](accounts.ja.md#antigravity-や-opencode-にサインインする)）
+- **Antigravity**: Google のコーディングエージェントです。アカウント → **エージェントのアカウント** で 1 回サインインした、あなたの Google アカウントか Gemini の API キーで動きます。（[アカウントをつなぐ](accounts.ja.md#antigravity-にサインインする)）
+- **OpenCode**: オープンソースのコーディングエージェントです。OpenRouter や自前のモデルサーバなど、自分で選んだモデルの提供元で動きます。（[アカウントをつなぐ](accounts.ja.md#opencode-をつなぐ)）
 - **プロジェクト**: エージェントが作業する、サーバ上のフォルダです。たいていは git のリポジトリです。（[プロジェクト](projects.ja.md)）
 - **個人のプロジェクト**: あなたにしか見えないプロジェクトです。管理者にも見えません。（[プロジェクト](projects.ja.md)）
 - **グループのプロジェクト**: グループのプロジェクトです。グループのメンバー全員がそこで作業し、ファイルを共有します。（[チームで使う](teams.ja.md)）

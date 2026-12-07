@@ -29,12 +29,15 @@ If **Sign in with ChatGPT** says the Codex in the agent image is too old, ask an
 
 ### Antigravity or OpenCode isn't signed in
 
-The session says "Antigravity isn't signed in here…" or "OpenCode has no model provider it can use here…".
+The session says "Antigravity isn't signed in…" or "OpenCode has no model provider it can use…".
 
-Why: these agents keep their sign-in in your home folder in each project's container, so a project where you haven't signed them in yet has none. OpenCode also says so when none of the providers it knows has a key.
+Why: you haven't signed Antigravity in yet (or you signed it out), or none of the providers OpenCode knows has a key.
 
-1. Open the project's **Terminal** and run the command the message names: `agy acp --login` for Antigravity, `opencode auth login` for OpenCode ([Connecting your accounts](accounts.md#sign-in-to-antigravity-or-opencode)).
-2. Send your message again.
+1. For Antigravity, tap **Sign in with Google** under the message, or open **Account** → **Agent accounts** → **Antigravity** to sign in with Google or give a Gemini API key ([Sign in to Antigravity](accounts.md#sign-in-to-antigravity)).
+2. For OpenCode, tap **Add a provider** and add an API key under **OpenCode** ([Connect OpenCode](accounts.md#connect-opencode)).
+3. Send your message again. A session's agent that started before you signed in starts again first, with the new sign-in.
+
+If Google doesn't take the code from its page, start the sign-in again and paste the whole code: each code works for one sign-in only.
 
 If OpenCode answers but a model server of your own or OpenRouter can't be reached, the project may be on an allowlist: see [A host is blocked](#a-host-is-blocked).
 

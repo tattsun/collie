@@ -419,6 +419,8 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 		"-v", home+":"+Home,
 		// The Codex login only: CODEX_HOME is ~/.codex, per project (codex.go).
 		"-v", m.CodexAuthDir(uid)+":"+codexAuthMount,
+		// OpenCode's credentials, shared the same way (opencode.go).
+		"-v", m.OpenCodeAuthDir(uid)+":"+openCodeAuthMount,
 		"-v", p.Path+":"+p.Path,
 		// The user's own worktrees, at the paths they have (worktrees.go).
 		"-v", m.MemberWorktrees(p.ID, uid)+":"+m.WorktreeRoot(p.ID),
@@ -657,8 +659,8 @@ func currentUser() string {
 func (m *Manager) prepare(sp Spec) error {
 	p, uid := sp.Project, sp.UserID
 	home := m.HomeDir(p.ID, uid)
-	codexAuth := m.CodexAuthDir(uid)
-	for _, d := range []string{home, codexAuth, m.MemberWorktrees(p.ID, uid)} {
+	codexAuth, openCodeAuth := m.CodexAuthDir(uid), m.OpenCodeAuthDir(uid)
+	for _, d := range []string{home, codexAuth, openCodeAuth, m.MemberWorktrees(p.ID, uid)} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
 		}
@@ -677,6 +679,7 @@ func (m *Manager) prepare(sp Spec) error {
 	m.syncGitHub(p.ID, uid)
 	m.repairOwnership(home)
 	m.repairOwnership(codexAuth)
+	m.repairOwnership(openCodeAuth)
 	// Create every mount point ourselves (podman would create them as the
 	// namespace's root, i.e. a subuid the agent cannot write as), and do it
 	// through os.Root: the agent controls these directories and may have
@@ -703,7 +706,7 @@ func (m *Manager) prepare(sp Spec) error {
 		}
 		return nil
 	}
-	homeDirs := []string{".claude", ".claude/skills", ".claude/agents", ".claude/commands", ".codex", ".codex/skills", ".codex-auth"}
+	homeDirs := []string{".claude", ".claude/skills", ".claude/agents", ".claude/commands", ".codex", ".codex/skills", ".codex-auth", ".opencode-auth"}
 	if p.Nested {
 		homeDirs = append(homeDirs, strings.TrimPrefix(nestedStorageMount, Home+"/"))
 	}
@@ -716,9 +719,15 @@ func (m *Manager) prepare(sp Spec) error {
 			return err
 		}
 		defer root.Close()
-		return m.linkCodexAuth(root, uid)
+		if err := m.linkCodexAuth(root, uid); err != nil {
+			return fmt.Errorf("prepare the Codex login: %w", err)
+		}
+		if err := m.linkOpenCodeAuth(root, uid); err != nil {
+			return fmt.Errorf("prepare OpenCode's credentials: %w", err)
+		}
+		return nil
 	}(); err != nil {
-		return fmt.Errorf("prepare the Codex login: %w", err)
+		return err
 	}
 	hosts := fmt.Sprintf("127.0.0.1\tlocalhost\n::1\tlocalhost ip6-localhost ip6-loopback\n127.0.1.1\t%s\n", hostname(p.Name))
 	if err := os.WriteFile(m.hostsPath(p.ID), []byte(hosts), 0o644); err != nil {
@@ -768,17 +777,25 @@ func (m *Manager) repairOwnership(dir string) {
 // the project (in dir, attached to stdio), and a function that signals it.
 // id must be unique per running process.
 func (m *Manager) Exec(projectID, userID, dir, id string, tty bool, env []string, command []string) ([]string, func(sig string)) {
-	return m.exec(projectID, userID, dir, id, tty, true, env, command)
+	return m.exec(projectID, userID, dir, id, tty, true, env, nil, command)
+}
+
+// ExecWith is Exec (no terminal) with more env files after the user's: a
+// secret only this command is to get (the Gemini API key Collie keeps for
+// Antigravity, say), out of the command line other users of the server
+// can see.
+func (m *Manager) ExecWith(projectID, userID, dir, id string, envFiles []string, command []string) ([]string, func(sig string)) {
+	return m.exec(projectID, userID, dir, id, false, true, nil, envFiles, command)
 }
 
 // ExecBare is Exec without the env files: for Collie's own work in the
 // container (git for the Changes tab, say), which needs none of the user's
 // tokens and may run what an agent planted in the repository.
 func (m *Manager) ExecBare(projectID, userID, dir, id string, command []string) ([]string, func(sig string)) {
-	return m.exec(projectID, userID, dir, id, false, false, nil, command)
+	return m.exec(projectID, userID, dir, id, false, false, nil, nil, command)
 }
 
-func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, env []string, command []string) ([]string, func(sig string)) {
+func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, env, moreFiles []string, command []string) ([]string, func(sig string)) {
 	argv := append([]string{m.cfg.Podman}, m.global...)
 	argv = append(argv, "exec", "-i", "-w", dir)
 	// The env files are read at every exec rather than baked into the
@@ -788,6 +805,11 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 	if envFiles {
 		for _, f := range m.envFiles(projectID, userID) {
 			argv = append(argv, "--env-file", f)
+		}
+		for _, f := range moreFiles {
+			if fileNonEmpty(f) {
+				argv = append(argv, "--env-file", f)
+			}
 		}
 		// The GitHub connection the user chose for the project (unless
 		// their own env files or env bring a token): a container has no

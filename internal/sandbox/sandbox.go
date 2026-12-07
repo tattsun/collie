@@ -86,6 +86,9 @@ type Manager struct {
 	noTools  map[string]bool      // ...from before they had the mounts for Collie's tools
 	egress   *egress.Proxy        // for containers on an allowlist (network.go)
 	gh       GitHubTokens         // where GitHub tokens come from (github.go)
+	// signInCopies: the users' sign-ins here are copies of another
+	// server's (SignInsAreCopies).
+	signInCopies bool
 	// held, while not nil, keeps Ensure from starting containers until it
 	// is closed (HoldStarts, ReleaseStarts).
 	held chan struct{}

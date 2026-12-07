@@ -125,6 +125,65 @@ const ja: Record<string, string> = {
   'Sign Codex out of all of your projects?': 'すべてのプロジェクトで Codex からログアウトしますか？',
   'Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.':
     '自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。サインインはすべてのプロジェクトで共通です。',
+
+  // ---- Antigravity and OpenCode (AgentSignIns.tsx)
+  'Gemini API key': 'Gemini API キー',
+  'Google account': 'Google アカウント',
+  'The sign-in expired before you finished. Start again.': '終わる前にサインインの期限が切れました。もう一度始めてください。',
+  'Google didn’t take the code. Start again, and paste the whole code Google shows you.':
+    'Google がコードを受け付けませんでした。もう一度始めて、Google に表示されるコードを全部貼り付けてください。',
+  'Collie couldn’t start Antigravity in your Home container: {detail}': 'Home のコンテナで Antigravity を起動できませんでした: {detail}',
+  'Sign in to Antigravity with Google': 'Google で Antigravity にサインイン',
+  'Starting Antigravity in your Home… The first time can take a minute.': 'Home で Antigravity を起動しています… 初回は 1 分ほどかかることがあります。',
+  'Open Google’s sign-in page and sign in with your Google account.': 'Google のサインインページを開き、Google アカウントでサインインします。',
+  'Google then shows a code. Copy it and paste it here. (If the page it leaves you on doesn’t open, paste that page’s whole address instead.)':
+    'すると Google にコードが表示されます。コピーしてここに貼り付けてください（最後に開いたページが表示されない場合は、そのページのアドレスを全部貼り付けてください）。',
+  'Code from Google': 'Google に表示されたコード',
+  'Paste a code only if you started this sign-in yourself. It works for this sign-in only.':
+    '自分で始めたサインインのときだけ貼り付けてください。コードはこのサインインでしか使えません。',
+  'Sign in with this code': 'このコードでサインイン',
+  'Signing in…': 'サインインしています…',
+  'Signed in. Your Antigravity agents use it from their next message, in all of your projects.':
+    'サインインしました。すべてのプロジェクトで、Antigravity のエージェントは次のメッセージからこれを使います。',
+  'Start again': 'もう一度始める',
+  'Saved — your Antigravity agents use the key from their next message': '保存しました。Antigravity のエージェントは次のメッセージからこのキーを使います',
+  'Use a Gemini API key for Antigravity': 'Antigravity に Gemini の API キーを使う',
+  'You pay Google for what your agents use, through the key’s project. The key replaces your Antigravity sign-in in all of your projects, and only Antigravity gets it.':
+    'エージェントが使った分は、キーのプロジェクトを通じて Google に支払います。キーは、すべてのプロジェクトで Antigravity のサインインの代わりになり、Antigravity にだけ渡ります。',
+  'Sign Antigravity out of all of your projects?': 'すべてのプロジェクトで Antigravity からサインアウトしますか？',
+  'Antigravity runs on this server with the server user’s own sign-in: run {cmd} there.':
+    'このサーバーでは、Antigravity はサーバーのユーザー自身のサインインで動きます。サーバーで {cmd} を実行してください。',
+  'Not signed in, but your environment gives Gemini an API key ({var}): your Antigravity agents use that.':
+    'サインインしていませんが、環境変数で Gemini に API キー（{var}）が渡っています。Antigravity のエージェントはそれを使います。',
+  'Sign in again with Google': 'Google でサインインし直す',
+  'Sign in with Google': 'Google でサインイン',
+  'One sign-in for all of your projects and Home: your Google account, or a Gemini API key.':
+    'サインインは 1 回で、すべてのプロジェクトと Home で使われます。Google アカウントか、Gemini の API キーを使います。',
+  'Open any of your isolated projects → Terminal, run {cmd} and follow the link. While you have no sign-in here, Collie takes that one for all of your projects.':
+    '自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。ここでまだサインインしていなければ、Collie はそのサインインをすべてのプロジェクトで使います。',
+  'Sign in to Antigravity': 'Antigravity にサインイン',
+  'organization': '組織',
+  'Saved — your OpenCode agents can use {name} from their next message': '保存しました。OpenCode のエージェントは次のメッセージから {name} を使えます',
+  'Add an API key to OpenCode': 'OpenCode に API キーを追加',
+  'Provider': 'プロバイダ',
+  'Another provider…': 'ほかのプロバイダ…',
+  'Provider ID': 'プロバイダの ID',
+  'As OpenCode names it: one {cmd} offers, say.': 'OpenCode での名前です（{cmd} に出てくるものなど）。',
+  'You pay the provider for what your agents use. The key is kept for all of your projects, and replaces one OpenCode had for this provider.':
+    'エージェントが使った分はプロバイダに支払います。キーはすべてのプロジェクトで使われ、このプロバイダに設定済みのものがあれば置き換えます。',
+  'Remove {name} from OpenCode in all of your projects?': 'すべてのプロジェクトで OpenCode から {name} を削除しますか？',
+  'OpenCode runs on this server with the server user’s own providers: run {cmd} there.':
+    'このサーバーでは、OpenCode はサーバーのユーザー自身のプロバイダ設定で動きます。サーバーで {cmd} を実行してください。',
+  '1 provider': 'プロバイダ 1 件',
+  '{n} providers': 'プロバイダ {n} 件',
+  'no provider': 'プロバイダなし',
+  'Your environment also gives keys for: {list}.': '環境変数からもキーが渡っています: {list}',
+  'Add an API key': 'API キーを追加',
+  'OpenCode works with many model providers. Keys added here, and providers you sign in to from a terminal, are kept for all of your projects and Home.':
+    'OpenCode はさまざまなモデルのプロバイダで動きます。ここで追加したキーと、ターミナルからサインインしたプロバイダは、すべてのプロジェクトと Home で使われます。',
+  'Sign in to a provider from a terminal': 'ターミナルからプロバイダにサインインする',
+  'For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open any of your isolated projects → Terminal and run {cmd}.':
+    'キーではなくサインインで使うプロバイダ（GitHub Copilot、ChatGPT のプランなど）は、自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行してください。',
   'My environment': '自分の環境変数',
   'KEY=VALUE lines exported to all of your agents and shells, in containers and host-run projects (e.g. {var} for pushing, which also lets you clone private GitHub repositories). Applies to agents and shells started from now on.':
     '自分のすべてのエージェントとシェル（コンテナとホスト実行のプロジェクト）で export される KEY=VALUE 形式の行です（例: push 用の {var}。非公開の GitHub リポジトリの clone にも使えます）。これから起動するエージェントとシェルに反映されます。',
@@ -731,6 +790,11 @@ const ja: Record<string, string> = {
   '{who} signed in to Codex': '{who}が Codex にサインインしました',
   '{who} gave Codex an OpenAI API key': '{who}が Codex に OpenAI の API キーを設定しました',
   '{who} signed Codex out': '{who}が Codex からサインアウトしました',
+  '{who} gave Antigravity a Gemini API key': '{who}が Antigravity に Gemini の API キーを設定しました',
+  '{who} signed in to Antigravity with Google': '{who}が Google で Antigravity にサインインしました',
+  '{who} signed Antigravity out': '{who}が Antigravity からサインアウトしました',
+  '{who} gave OpenCode an API key for {provider}': '{who}が OpenCode に {provider} の API キーを設定しました',
+  '{who} removed {provider} from OpenCode': '{who}が OpenCode から {provider} を削除しました',
   '{who} connected GitHub ({login})': '{who}が GitHub を接続しました（{login}）',
   '{who} disconnected GitHub': '{who}が GitHub の接続を解除しました',
   '{who} created Collie’s GitHub App': '{who}が Collie の GitHub App を作りました',

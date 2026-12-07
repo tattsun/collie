@@ -35,7 +35,7 @@ When an agent has had nothing to do for 30 minutes, Collie stops its process to 
 
 Collie doesn't include an AI model. The agents are Claude Code, made by Anthropic, Codex, made by OpenAI, Antigravity, made by Google, and OpenCode, an open-source agent that works with the model provider you choose. Each is a program that sends what it reads to a model's service and gets back what to do next.
 
-So each person connects their own accounts, in Account → **Agent accounts**: a Claude plan, an Anthropic API key or Amazon Bedrock for Claude Code, and a login for Codex. Antigravity and OpenCode are signed in from a project's terminal. Your agents run on your account, and their usage counts against your plan or your bill, not anyone else's. [Connecting your accounts](accounts.md) shows how.
+So each person connects their own accounts, in Account → **Agent accounts**: a Claude plan, an Anthropic API key or Amazon Bedrock for Claude Code, a login for Codex, a Google account or Gemini API key for Antigravity, and model providers' keys for OpenCode. Your agents run on your account, and their usage counts against your plan or your bill, not anyone else's. [Connecting your accounts](accounts.md) shows how.
 
 > [!NOTE]
 > **How it works:** An agent always works with the accounts of the person who started its session: their Claude account, their GitHub connection, their settings. That is why only you can instruct your sessions. Others in your group can read a session you share, but can't drive it, because it would act with your accounts.

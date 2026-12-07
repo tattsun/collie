@@ -29,12 +29,15 @@ Collie は、何かを止めたりブロックしたりしたとき、そのこ�
 
 ### Antigravity や OpenCode にサインインしていない
 
-セッションに「Antigravity はここではまだサインインしていません…」または「OpenCode が使えるモデルのプロバイダーがここにはありません…」と表示されます。
+セッションに「Antigravity isn't signed in…」または「OpenCode has no model provider it can use…」と表示されます。
 
-理由: これらのエージェントは、サインインをプロジェクトごとのコンテナの中のホームフォルダに保存します。そのため、まだサインインしていないプロジェクトではサインインがありません。OpenCode は、知っている提供元のどれにもキーがないときにもこう表示します。
+理由: Antigravity にまだサインインしていない（またはサインアウトした）か、OpenCode が知っている提供元のどれにもキーがありません。
 
-1. プロジェクトの **ターミナル** を開き、メッセージにあるコマンドを実行します。Antigravity は `agy acp --login`、OpenCode は `opencode auth login` です（[アカウントをつなぐ](accounts.ja.md#antigravity-や-opencode-にサインインする)）。
-2. もう一度メッセージを送ります。
+1. Antigravity なら、メッセージの下の **Google でサインイン** をタップするか、**アカウント** → **エージェントのアカウント** → **Antigravity** で、Google でサインインするか Gemini の API キーを渡します（[Antigravity にサインインする](accounts.ja.md#antigravity-にサインインする)）。
+2. OpenCode なら、**プロバイダを追加** をタップし、**OpenCode** で API キーを追加します（[OpenCode をつなぐ](accounts.ja.md#opencode-をつなぐ)）。
+3. もう一度メッセージを送ります。サインインする前に起動していたセッションのエージェントは、先に起動し直して新しいサインインを使います。
+
+Google のページに出たコードが受け付けられないときは、サインインを始め直して、コードを全部貼り付けてください。コードは 1 回のサインインでしか使えません。
 
 OpenCode は答えるのに、自前のモデルサーバや OpenRouter に届かないときは、プロジェクトが許可リストを使っているのかもしれません。[ホストがブロックされた](#ホストがブロックされた)を見てください。
 

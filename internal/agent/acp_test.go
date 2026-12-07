@@ -3,6 +3,7 @@ package agent
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -84,7 +85,14 @@ func fakeACPAgent(log string) {
 			reply(map[string]any{"protocolVersion": 1,
 				"agentCapabilities": map[string]any{"loadSession": true, "promptCapabilities": map[string]any{"image": true},
 					"sessionCapabilities": map[string]any{"resume": map[string]any{}}},
-				"_meta": map[string]any{"steering": map[string]any{"supported": true}}})
+				"authMethods": []any{map[string]any{"id": "gemini-api-key", "name": "Gemini API key"}, map[string]any{"id": "refuse-me", "name": "No"}},
+				"_meta":       map[string]any{"steering": map[string]any{"supported": true}}})
+		case "authenticate":
+			if m.Params["methodId"] == "refuse-me" {
+				send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
+				continue
+			}
+			reply(map[string]any{})
 		case "session/new":
 			reply(map[string]any{"sessionId": "s1", "configOptions": options("prov/small", "build")})
 		case "session/resume":
@@ -480,12 +488,39 @@ func TestACPSignIn(t *testing.T) {
 	}
 	waitFor(t, "the end of the turn", func() bool { return s.find(func(it *model.Item) bool { return it.Kind == model.KindResult }) != nil })
 	e := s.find(func(it *model.Item) bool { return it.Kind == model.KindError })
-	if e == nil || !strings.Contains(e.Text, "opencode auth login") {
+	if e == nil || !strings.Contains(e.Text, "opencode auth login") || e.Code != "signin" {
 		t.Errorf("error = %+v", e)
 	}
 	r := s.find(func(it *model.Item) bool { return it.Kind == model.KindResult })
 	if !r.Result.IsError || r.Result.Status != "failed" {
 		t.Errorf("result = %+v", r)
+	}
+}
+
+// Collie asks for the sign-in method it was told to, when the agent offers
+// it; a refusal says how to sign in.
+func TestACPAuthenticate(t *testing.T) {
+	_, _, log := startFakeACP(t, Config{AuthMethod: "gemini-api-key"})
+	got := sentLines(t, log)
+	if !strings.Contains(got, `"method":"authenticate","params":{"methodId":"gemini-api-key"}`) {
+		t.Errorf("no authenticate:\n%s", got)
+	}
+	if strings.Index(got, `"authenticate"`) > strings.Index(got, `"session/new"`) {
+		t.Errorf("authenticated after the session started:\n%s", got)
+	}
+	_, _, log = startFakeACP(t, Config{AuthMethod: "not-offered"})
+	if got := sentLines(t, log); strings.Contains(got, `"authenticate"`) {
+		t.Errorf("asked for a method it doesn't offer:\n%s", got)
+	}
+
+	exe, _ := os.Executable()
+	t.Setenv(fakeACPEnv, t.TempDir()+"/sent")
+	c := NewACP("antigravity", Config{Bin: exe, Cwd: t.TempDir(), AuthMethod: "refuse-me", SignIn: "Sign in under Account."}, newRecSink())
+	defer c.Close()
+	err := c.Start()
+	var se *SignInError
+	if !errors.As(err, &se) || se.Text != "Sign in under Account." || se.Agent != "antigravity" {
+		t.Fatalf("start = %v", err)
 	}
 }
 

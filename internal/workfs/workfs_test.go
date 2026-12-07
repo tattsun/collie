@@ -321,6 +321,155 @@ func TestMkdir(t *testing.T) {
 	}
 }
 
+func TestEdit(t *testing.T) {
+	root, dir, secret := setup(t)
+	read := func(p string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, p))
+		return string(b)
+	}
+	fi, err := root.Lstat("src/lib/run.sh")
+	must(t, err)
+	v := Version(fi)
+	e, err := Edit(root, "src/lib/run.sh", strings.NewReader("#!/bin/sh\necho hi\n"), v)
+	if err != nil || e.Size != 18 || read("src/lib/run.sh") != "#!/bin/sh\necho hi\n" {
+		t.Fatalf("edit: %+v %v", e, err)
+	}
+	// A script stays one.
+	if fi, _ := os.Stat(filepath.Join(dir, "src/lib/run.sh")); fi.Mode().Perm() != 0o755 {
+		t.Errorf("mode %v", fi.Mode())
+	}
+	// Written since it was read: refused, unless asked to anyway.
+	if _, err := Edit(root, "src/lib/run.sh", strings.NewReader("stale"), v); !errors.Is(err, ErrChanged) || read("src/lib/run.sh") != "#!/bin/sh\necho hi\n" {
+		t.Errorf("over a newer file: %v %q", err, read("src/lib/run.sh"))
+	}
+	if _, err := Edit(root, "src/lib/run.sh", strings.NewReader("mine"), ""); err != nil || read("src/lib/run.sh") != "mine" {
+		t.Errorf("overwrite: %v", err)
+	}
+	// Gone since: refused with a version, made again without.
+	must(t, os.Remove(filepath.Join(dir, "README.md")))
+	if _, err := Edit(root, "README.md", strings.NewReader("x"), v); !errors.Is(err, ErrChanged) {
+		t.Errorf("a deleted file: %v", err)
+	}
+	if _, err := Edit(root, "README.md", strings.NewReader("back"), ""); err != nil || read("README.md") != "back" {
+		t.Errorf("made again: %v", err)
+	}
+	// Never a link (inside or out), a folder or a FIFO, and never through one.
+	for p, want := range map[string]error{"main-link": ErrLink, "abs-out": ErrLink, "src": ErrIsDir, "fifo": ErrNotFile, ".": ErrBadName} {
+		if _, err := Edit(root, p, strings.NewReader("pwned"), ""); !errors.Is(err, want) {
+			t.Errorf("edit %s: %v, want %v", p, err, want)
+		}
+	}
+	if _, err := Edit(root, "up/secret.txt", strings.NewReader("pwned"), ""); err == nil {
+		t.Error("edited outside the folder")
+	}
+	if b, _ := os.ReadFile(secret); string(b) != "server secret" {
+		t.Fatalf("wrote through a link: %q", b)
+	}
+	if read("src/main.go") != "package main\n" {
+		t.Error("wrote through main-link")
+	}
+	ents, _ := os.ReadDir(filepath.Join(dir, "src/lib"))
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".collie-upload-") {
+			t.Errorf("left %s", e.Name())
+		}
+	}
+}
+
+func TestRemove(t *testing.T) {
+	root, dir, secret := setup(t)
+	gone := func(p string) bool {
+		_, err := os.Lstat(filepath.Join(dir, p))
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	must(t, Remove(root, "README.md"))
+	must(t, Remove(root, "src/lib"))
+	if !gone("README.md") || !gone("src/lib") || gone("src/main.go") {
+		t.Error("removed the wrong things")
+	}
+	// A link goes, not what it leads to.
+	must(t, Remove(root, "abs-out"))
+	must(t, Remove(root, "src-link"))
+	must(t, Remove(root, "up"))
+	if !gone("abs-out") || !gone("src-link") || gone("src/main.go") || gone("../secret.txt") {
+		t.Error("followed a link")
+	}
+	if b, _ := os.ReadFile(secret); string(b) != "server secret" {
+		t.Fatal("the secret changed")
+	}
+	if err := Remove(root, "rel-out/x"); err == nil {
+		t.Error("removed through a link out")
+	}
+	for p, want := range map[string]error{".": ErrBadPath, ".git": ErrGit, "nope": fs.ErrNotExist} {
+		if err := Remove(root, p); !errors.Is(err, want) {
+			t.Errorf("remove %s: %v, want %v", p, err, want)
+		}
+	}
+	if gone(".git/config") || gone("../work") {
+		t.Error("removed .git or the folder")
+	}
+}
+
+func TestRename(t *testing.T) {
+	root, dir, secret := setup(t)
+	read := func(p string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, p))
+		return string(b)
+	}
+	must(t, Rename(root, "README.md", "docs.md"))
+	must(t, Rename(root, "src/lib", "lib"))
+	if read("docs.md") != "# hi\n" || read("lib/run.sh") != "#!/bin/sh\n" {
+		t.Error("not renamed")
+	}
+	// Nothing is replaced.
+	must(t, os.WriteFile(filepath.Join(dir, "other.md"), []byte("other"), 0o644))
+	if err := Rename(root, "docs.md", "other.md"); !errors.Is(err, ErrExists) || read("other.md") != "other" {
+		t.Errorf("over a file: %v", err)
+	}
+	if err := Rename(root, "docs.md", "src"); !errors.Is(err, ErrIsDir) {
+		t.Errorf("over a folder: %v", err)
+	}
+	// A link is renamed itself.
+	must(t, Rename(root, "abs-out", "moved-link"))
+	if l, err := os.Readlink(filepath.Join(dir, "moved-link")); err != nil || l != secret {
+		t.Errorf("the link: %q %v", l, err)
+	}
+	if b, _ := os.ReadFile(secret); string(b) != "server secret" {
+		t.Fatal("the secret changed")
+	}
+	for _, c := range []struct {
+		from, to string
+		want     error
+	}{
+		{".", "x", ErrBadPath},
+		{"lib", ".", ErrBadPath},
+		{".git", "git", ErrGit},
+		{"docs.md", ".git", ErrGit},
+		{"src", "src/inner", ErrInto},
+		{"docs.md", "bad\x01name", ErrBadName},
+		{"nope", "x", fs.ErrNotExist},
+		{"docs.md", "no/such/folder.md", fs.ErrNotExist},
+		{"docs.md", "other.md/x", ErrNotDir},
+	} {
+		if err := Rename(root, c.from, c.to); !errors.Is(err, c.want) {
+			t.Errorf("rename %s to %s: %v, want %v", c.from, c.to, err, c.want)
+		}
+	}
+	// Into itself through a link to it.
+	if err := Rename(root, "src", "src-link/inner"); err == nil {
+		t.Error("moved a folder into itself")
+	}
+	for _, to := range []string{"up/escaped.md", "rel-out/x.md"} {
+		if err := Rename(root, "docs.md", to); err == nil {
+			t.Errorf("moved outside the folder to %s", to)
+		}
+	}
+	if read("docs.md") != "# hi\n" {
+		t.Error("docs.md moved")
+	}
+	must(t, Rename(root, "docs.md", "docs.md"))
+}
+
 func TestZip(t *testing.T) {
 	root, dir, _ := setup(t)
 	must(t, os.MkdirAll(filepath.Join(dir, "empty"), 0o755))

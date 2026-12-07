@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"mime"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -208,6 +209,85 @@ func TestWorkFiles(t *testing.T) {
 		t.Errorf("folder again: %d", w.Code)
 	}
 
+	// Editing: the ETag a file was read with guards against overwriting
+	// what changed since.
+	w = s.do("GET", "/api/sessions/s3/files/download?path=src/main.go", "", asBob)
+	etag := w.Result().Header.Get("ETag")
+	if w.Code != 200 || etag == "" {
+		t.Fatalf("no ETag: %d %v", w.Code, w.Result().Header)
+	}
+	edit := func(path, body string, opts ...reqOpt) *httptest.ResponseRecorder {
+		return s.doBody("PUT", "/api/sessions/s3/files?edit=1&path="+path, strings.NewReader(body), "application/octet-stream", opts...)
+	}
+	if w := edit("src/main.go", "package app\n", asBob, header("If-Match", etag)); w.Code != 200 {
+		t.Errorf("edit: %d %s", w.Code, w.Body.String())
+	}
+	if w := edit("src/main.go", "package stale\n", asBob, header("If-Match", etag)); w.Code != http.StatusPreconditionFailed || !strings.Contains(w.Body.String(), `"code":"changed"`) {
+		t.Errorf("edit over a newer file: %d %s", w.Code, w.Body.String())
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "src", "main.go")); string(b) != "package app\n" {
+		t.Errorf("edited to %q", b)
+	}
+	if w := edit("passwd", "root::0:0::/root:/bin/sh\n", asBob); w.Code != 400 {
+		t.Errorf("edit a link: %d %s", w.Code, w.Body.String())
+	}
+	if w := s.doBody("PUT", "/api/sessions/s1/files?edit=1&path=src/main.go", strings.NewReader("x"), "application/octet-stream", asBob); w.Code != 403 {
+		t.Errorf("edit in someone else's session: %d", w.Code)
+	}
+
+	// Renaming and deleting.
+	rename := func(sess, body string, opts ...reqOpt) int {
+		return s.do("POST", "/api/sessions/"+sess+"/files/rename", body, opts...).Code
+	}
+	del := func(sess, path string, opts ...reqOpt) int {
+		return s.do("DELETE", "/api/sessions/"+sess+"/files?path="+path, "", opts...).Code
+	}
+	if c := rename("s1", `{"from":"src","to":"lib"}`, asBob); c != 403 {
+		t.Errorf("rename in someone else's session: %d", c)
+	}
+	if c := del("s1", "src", asBob); c != 403 {
+		t.Errorf("delete in someone else's session: %d", c)
+	}
+	if c := del("s3", "src", asCarol); c != 404 {
+		t.Errorf("an outsider deletes: %d", c)
+	}
+	if c := del("s3", "src", asBob, header("Origin", "https://evil.example")); c != 403 {
+		t.Errorf("cross-origin delete: %d", c)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "src", "main.go")); err != nil {
+		t.Fatalf("src went: %v", err)
+	}
+	if c := rename("s3", `{"from":"src","to":"lib"}`, asBob); c != 200 {
+		t.Errorf("rename: %d", c)
+	}
+	if c := rename("s3", `{"from":"lib/main.go","to":"README.md"}`, asBob); c != http.StatusConflict {
+		t.Errorf("rename over a file: %d", c)
+	}
+	for body, code := range map[string]int{
+		`{"from":"lib","to":"../out"}`:  400,
+		`{"from":".git","to":"git"}`:    400,
+		`{"from":"lib","to":"lib/sub"}`: 400,
+		`{"from":"nope","to":"x"}`:      404,
+	} {
+		if c := rename("s3", body, asBob); c != code {
+			t.Errorf("rename %s: %d, want %d", body, c, code)
+		}
+	}
+	for path, code := range map[string]int{"": 400, "..": 400, ".git": 400, "nope": 404, "passwd": 200, "lib": 200} {
+		if c := del("s3", path, asBob); c != code {
+			t.Errorf("delete %q: %d, want %d", path, c, code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "lib")); err == nil {
+		t.Error("lib is still there")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git", "config")); err != nil {
+		t.Errorf(".git: %v", err)
+	}
+	if _, err := os.Stat("/etc/passwd"); err != nil {
+		t.Fatalf("deleted what a link led to: %v", err)
+	}
+
 	// A host-run project: members read, only admins add.
 	_ = os.WriteFile(filepath.Join(hostDir, "notes.txt"), []byte("n"), 0o644)
 	w = s.do("GET", "/api/projects/hp/files", "", asBob)
@@ -228,5 +308,17 @@ func TestWorkFiles(t *testing.T) {
 	}
 	if c := hput(asOwner); c != 200 {
 		t.Errorf("admin adds to a host-run project: %d", c)
+	}
+	if w := s.do("DELETE", "/api/projects/hp/files?path=notes.txt", "", asBob); w.Code != 403 {
+		t.Errorf("member deletes in a host-run project: %d", w.Code)
+	}
+	if w := s.do("POST", "/api/projects/hp/files/rename", `{"from":"notes.txt","to":"x.txt"}`, asBob); w.Code != 403 {
+		t.Errorf("member renames in a host-run project: %d", w.Code)
+	}
+	if w := s.doBody("PUT", "/api/projects/hp/files?edit=1&path=notes.txt", strings.NewReader("x"), "application/octet-stream", asBob); w.Code != 403 {
+		t.Errorf("member edits in a host-run project: %d", w.Code)
+	}
+	if b, _ := os.ReadFile(filepath.Join(hostDir, "notes.txt")); string(b) != "n" {
+		t.Errorf("notes.txt: %q", b)
 	}
 }

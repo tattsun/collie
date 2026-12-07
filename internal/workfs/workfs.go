@@ -1,13 +1,14 @@
 // Package workfs lets people browse the folders agents work in (a
-// project's folder, a session's worktree), download from them and add
-// files to them.
+// project's folder, a session's worktree), download from them, add files
+// to them, and edit, rename and delete what is there.
 //
 // Agents can write everything in those folders, symlinks included, and
 // can swap what is there while Collie works. Collie reads and writes them
 // as the server's user, so everything here goes through an os.Root of the
 // folder, which no link leads out of; nothing waits on a FIFO or reads a
 // device; and a file is added by renaming a new one into place, never by
-// writing through what is there.
+// writing through what is there; a link is deleted or renamed itself,
+// never what it leads to.
 //
 // os.Root follows links one path component at a time, which an agent can
 // make slow (long chains of long links). Each call costs at most that
@@ -66,6 +67,10 @@ var (
 	ErrTooBig   = fmt.Errorf("files can be up to %d GB", MaxUpload>>30)
 	ErrZipLarge = fmt.Errorf("this folder is too large to download as a zip (more than %d files or %d GB); download its subfolders or files instead", MaxZipFiles, MaxZipBytes>>30)
 	ErrZipDeep  = fmt.Errorf("this folder has folders nested more than %d deep, too many to download as a zip; download its subfolders instead", MaxZipDepth)
+	ErrGit      = errors.New(`".git" holds the repository, so it can't be deleted or renamed here`)
+	ErrInto     = errors.New("a folder can't be moved into itself")
+	ErrChanged  = errors.New("the file changed since it was opened")
+	ErrLink     = errors.New("this is a link: edit the file it leads to instead")
 )
 
 // Clean turns a path from a request into one relative to the root ("."
@@ -265,23 +270,11 @@ func Write(root *os.Root, name string, r io.Reader, replace bool) (Entry, error)
 	if err := checkTarget(root, name, replace); err != nil {
 		return Entry{}, err
 	}
-	var rnd [8]byte
-	_, _ = rand.Read(rnd[:])
-	tmp := path.Join(dir, ".collie-upload-"+hex.EncodeToString(rnd[:]))
-	out, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY|syscall.O_NOFOLLOW, 0o644)
+	tmp, err := writeTemp(root, dir, r)
 	if err != nil {
 		return Entry{}, err
 	}
-	n, err := io.Copy(out, io.LimitReader(r, MaxUpload+1))
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil && n > MaxUpload {
-		err = ErrTooBig
-	}
-	if err == nil {
-		err = place(root, tmp, name, replace)
-	}
+	err = place(root, tmp, name, replace)
 	_ = root.Remove(tmp) // left after a link, or a failure
 	if err != nil {
 		return Entry{}, err
@@ -291,6 +284,30 @@ func Write(root *os.Root, name string, r io.Reader, replace bool) (Entry, error)
 		return Entry{}, err
 	}
 	return entryOf(base, fi), nil
+}
+
+// writeTemp writes what r holds (at most MaxUpload bytes) into a new file
+// in dir, and says what it is called. A failed one is removed.
+func writeTemp(root *os.Root, dir string, r io.Reader) (string, error) {
+	var rnd [8]byte
+	_, _ = rand.Read(rnd[:])
+	tmp := path.Join(dir, ".collie-upload-"+hex.EncodeToString(rnd[:]))
+	out, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY|syscall.O_NOFOLLOW, 0o644)
+	if err != nil {
+		return "", err
+	}
+	n, err := io.Copy(out, io.LimitReader(r, MaxUpload+1))
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && n > MaxUpload {
+		err = ErrTooBig
+	}
+	if err != nil {
+		_ = root.Remove(tmp)
+		return "", err
+	}
+	return tmp, nil
 }
 
 // place puts the new file tmp at name. Without replace, a hard link puts
@@ -353,6 +370,117 @@ func Mkdir(root *os.Root, name string) error {
 	err := root.Mkdir(name, 0o755)
 	if errors.Is(err, fs.ErrExist) {
 		if fi, serr := root.Lstat(name); serr == nil && fi.IsDir() {
+			return ErrIsDir
+		}
+		return ErrExists
+	}
+	return err
+}
+
+// Version tells what a file holds by its size and when it was last
+// written: an edit checks with it that nobody changed the file since it
+// was read.
+func Version(fi fs.FileInfo) string {
+	return fmt.Sprintf(`"%x-%x"`, fi.ModTime().UnixNano(), fi.Size())
+}
+
+// Edit puts what r holds in place of the file name (from Clean) in root,
+// keeping its permissions. With version (from Version), only if the file
+// is still as it was then; without, whatever it holds now, and it may also
+// be gone (then it is made again). A link is never replaced: what to edit
+// is the file it leads to.
+func Edit(root *os.Root, name string, r io.Reader, version string) (Entry, error) {
+	if name == "." || !ValidName(path.Base(name)) {
+		return Entry{}, ErrBadName
+	}
+	check := func() (fs.FileMode, error) {
+		fi, err := root.Lstat(name)
+		switch {
+		case errors.Is(err, fs.ErrNotExist) && version == "":
+			return 0o644, nil
+		case errors.Is(err, fs.ErrNotExist):
+			return 0, ErrChanged
+		case err != nil:
+			return 0, err
+		case fi.IsDir():
+			return 0, ErrIsDir
+		case fi.Mode()&fs.ModeSymlink != 0:
+			return 0, ErrLink
+		case !fi.Mode().IsRegular():
+			return 0, ErrNotFile
+		case version != "" && Version(fi) != version:
+			return 0, ErrChanged
+		}
+		return fi.Mode().Perm(), nil
+	}
+	if _, err := check(); err != nil {
+		return Entry{}, err
+	}
+	tmp, err := writeTemp(root, path.Dir(name), r)
+	if err != nil {
+		return Entry{}, err
+	}
+	defer root.Remove(tmp) // left after a failure
+	// Again, now that what takes its place is written.
+	perm, err := check()
+	if err == nil {
+		err = root.Chmod(tmp, perm)
+	}
+	if err == nil {
+		err = root.Rename(tmp, name)
+	}
+	if err != nil {
+		return Entry{}, err
+	}
+	fi, err := root.Lstat(name)
+	if err != nil {
+		return Entry{}, err
+	}
+	return entryOf(path.Base(name), fi), nil
+}
+
+// isGit: git's own folder (or a worktree's .git file), which makes the
+// folder it is in a repository.
+func isGit(name string) bool { return path.Base(name) == ".git" }
+
+// Remove deletes name (from Clean) in root: a file, a folder with all it
+// holds, or a link (not what it leads to). Neither the folder itself nor
+// git's own (.git) can be.
+func Remove(root *os.Root, name string) error {
+	if name == "." {
+		return ErrBadPath
+	}
+	if isGit(name) {
+		return ErrGit
+	}
+	if _, err := root.Lstat(name); err != nil {
+		return err
+	}
+	return root.RemoveAll(name)
+}
+
+// Rename moves from to to (both from Clean) in root: a file, a folder or
+// a link (not what it leads to), to a name nothing has yet in a folder
+// that is there.
+func Rename(root *os.Root, from, to string) error {
+	switch {
+	case from == "." || to == ".":
+		return ErrBadPath
+	case !ValidName(path.Base(to)):
+		return ErrBadName
+	case isGit(from) || isGit(to):
+		return ErrGit
+	case from == to:
+		return nil
+	case strings.HasPrefix(to, from+"/"):
+		return ErrInto
+	}
+	if _, err := root.Lstat(from); err != nil {
+		return err
+	}
+	err := renameNoReplace(root, from, to)
+	if errors.Is(err, fs.ErrExist) {
+		if fi, serr := root.Lstat(to); serr == nil && fi.IsDir() {
 			return ErrIsDir
 		}
 		return ErrExists

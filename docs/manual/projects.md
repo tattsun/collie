@@ -83,10 +83,10 @@ Open it from **Projects** above the session list, or tap the project's name in a
 
 A project's **Files** and **Terminal** tabs work on the project's folder itself. Each session has the same tabs for its own folder, which is its worktree when it has one.
 
-- **Files** shows the folder as a tree. Tap a file to view or download it. **Upload**, and **More** → **New folder…** or **Download this folder (.zip)**, act on the folder you chose last, shown above the tree. On a computer you can also drop files onto a folder. Each file can be up to 2 GB.
+- **Files** shows the folder as a tree. Tap a file to view or download it, and **Edit** to change a text file. A row's **⋯** renames or deletes the file or folder. **Upload**, and **More** → **New file…**, **New folder…** or **Download this folder (.zip)**, act on the folder you chose last, shown above the tree. On a computer you can also drop files onto a folder. Each file can be up to 2 GB.
 - Agents aren't told about what you upload: say where it is in your message. A session with a worktree works in its own checkout, so it doesn't have a file you upload to the project's folder there. Tell the agent the path, or upload to the session's **Files** tab instead.
 - **Terminal** opens a shell in the project's folder, in your own container for the project: the same box your agents use, with the same tools, network and accounts. Use it to run git by hand, look around, or clean up. Only you see your shells. The **+** after the shell tabs opens another one.
-- In a host-run project, only admins can upload files or open a terminal.
+- In a host-run project, only admins can upload or change files or open a terminal.
 
 More details: [Files](../how-it-works.md#files) and [Terminal](../how-it-works.md#terminal) in How it works.
 

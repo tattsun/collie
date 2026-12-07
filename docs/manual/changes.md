@@ -30,11 +30,13 @@ For a session without a worktree, the list is **Commits since this session start
 
 The **Files** tab shows the session's folder as a tree.
 
-1. Tap a folder to open it, and a file to see it. On a computer it shows next to the tree.
+1. Tap a folder to open it, and a file to see it. On a computer it shows next to the tree. Markdown files show as a page and PDFs as their pages.
 2. **Download** saves a file. **More** → **Download this folder (.zip)** saves a whole folder.
-3. **Upload** puts files into the folder you chose last. **More** → **New folder…** makes a folder.
+3. **Upload** puts files into the folder you chose last. **More** → **New file…** or **New folder…** makes one there.
+4. To change a text file, tap **Edit** above it, make your changes, and tap **Save**.
+5. To rename or delete a file or folder, tap the **⋯** on its row, then **Rename…** or **Delete…**.
 
-The agent isn't told about what you upload. Say so in your next message ("I put the logo in `assets/`"). Details and limits are in [Files](../how-it-works.md#files).
+The agent isn't told about what you upload or change. Say so in your next message ("I put the logo in `assets/`"). Deleting can't be undone. Details and limits are in [Files](../how-it-works.md#files).
 
 ## Try the app in Preview
 

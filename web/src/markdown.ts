@@ -105,6 +105,10 @@ const mathInline: Ext = {
   },
 }
 
+/** Math in Markdown, for others that render it (docmd.ts, for files).
+ *  Read mathReady while rendering, as render does. */
+export const mathExtensions = [mathBlock, mathInline]
+
 const md = new Marked({ gfm: true, breaks: true })
 const mdAttach = new Marked({ gfm: true, breaks: true })
 const renderer: RendererObject = {

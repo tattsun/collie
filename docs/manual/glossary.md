@@ -63,7 +63,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Worktree**: a separate checkout of a git repository, in a folder of its own. Each session in a git project gets one, on its own branch, so that sessions working at the same time don't collide. ([What Collie is](what-is-collie.md#worktrees-a-separate-copy-for-each-session))
 - **Branch**: the line of commits a session's work is on, named `collie/` and an ID. The work reaches your code when the branch is merged or turned into a pull request. ([Reviewing and landing the work](changes.md))
 - **Changes**: the session tab that shows everything the session changed: its commits and the changed files. ([Reviewing and landing the work](changes.md))
-- **Files**: the tab where you browse, download and upload the files of a session's folder or of a project. ([Reviewing and landing the work](changes.md))
+- **Files**: the tab where you browse, download, upload and edit the files of a session's folder or of a project. ([Reviewing and landing the work](changes.md))
 - **Terminal**: a command line in your container, in the session's or the project's folder. Only you see the terminals you open. ([Reviewing and landing the work](changes.md))
 - **Preview**: the session tab that lists the dev servers its agent started, and opens them in your browser. Only the session's owner can open them. ([Reviewing and landing the work](changes.md))
 - **Dev server**: the program that serves an app while it is being developed (`npm run dev` and the like). ([Reviewing and landing the work](changes.md))

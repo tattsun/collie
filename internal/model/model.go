@@ -158,7 +158,14 @@ type Session struct {
 	// (Home started it and watches the session), so Collie doesn't notify
 	// them of it on their devices. Set when a turn ends, sent only to the
 	// owner.
-	HomeTells bool    `json:"homeTells,omitempty"`
+	HomeTells bool `json:"homeTells,omitempty"`
+	// Quiet: the code that started the session (see
+	// session.CreateSessionReq.Quiet) runs it unattended, keeps an eye on
+	// how its turns end and tells the owner what matters, so Collie
+	// doesn't notify them of its turns ending, failing or being cut off.
+	// It still does when the session waits for them (an approval or a
+	// question): only they can answer.
+	Quiet     bool    `json:"quiet,omitempty"`
 	Preview   string  `json:"preview,omitempty"`
 	CostUSD   float64 `json:"costUsd,omitempty"`
 	CtxUsed   int64   `json:"ctxUsed,omitempty"`

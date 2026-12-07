@@ -711,7 +711,7 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 	if ev == "done" && s.Failed != "" {
 		ev = "error" // the turn ended, but with an error
 	}
-	if ok && ev != "" && m.Notify != nil && !s.HomeTells {
+	if ok && ev != "" && m.Notify != nil && !s.HomeTells && (!s.Quiet || ev == "waiting") {
 		m.goBg(func() { m.notifyStatus(s, ev) })
 	}
 }
@@ -813,6 +813,10 @@ type CreateSessionReq struct {
 	// message goes out: Home's start_session watches it from its first
 	// turn on.
 	Created func(model.Session) `json:"-"`
+	// Quiet, only for callers in Go that run the session unattended:
+	// Session.Quiet. The caller watches how the session's turns end
+	// (OnChange) and tells its owner what matters itself.
+	Quiet bool `json:"-"`
 	// Set by schedules: the new session's id, and the schedule starting it.
 	id, schedule string
 	// Set by ContinueSession: the session continued.
@@ -871,7 +875,7 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		Model: strings.TrimSpace(req.Model), Effort: req.Effort,
 		Cwd: p.Path, Status: model.StatusStopped, CreatedAt: now, UpdatedAt: now,
 		Title: strings.TrimSpace(req.Title), Owner: a.ID, Schedule: req.schedule, From: req.from,
-		StartedByHome: req.home, Issue: iss.ID,
+		StartedByHome: req.home, Issue: iss.ID, Quiet: req.Quiet,
 	}
 	if p.OwnerGroup != "" {
 		s.Shared = req.Shared == nil || *req.Shared

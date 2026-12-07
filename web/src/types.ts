@@ -186,6 +186,8 @@ export interface Session {
   resetsAt?: number
   /** my Home started its last turn and watches it, so Home tells me how it ended, not a notification */
   homeTells?: boolean
+  /** the code that started it runs it unattended and tells me what matters: no notification of its turns ending, only of waiting for me */
+  quiet?: boolean
   preview?: string
   costUsd?: number
   ctxUsed?: number

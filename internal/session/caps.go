@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -27,6 +28,7 @@ import (
 const (
 	maxCapModels   = 64
 	maxCapCommands = 300
+	maxCapEfforts  = 16
 )
 
 var (
@@ -36,6 +38,9 @@ var (
 	// Commands are the user's own (~/.claude/commands, skills), in any
 	// script and with spaces; they never reach Home's tool descriptions.
 	capCommandRe = regexp.MustCompile(`^[\p{L}\p{N}_][\p{L}\p{N}\p{M} ._:/+-]{0,99}$`)
+	// Reasoning efforts are short words ("xhigh"); they also go into
+	// Home's tool descriptions.
+	capEffortRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,23}$`)
 )
 
 // capText is one line of display text from an agent, of at most n runes.
@@ -62,7 +67,16 @@ func cleanCaps(c model.Caps) model.Caps {
 			if !capModelRe.MatchString(mo.ID) {
 				continue
 			}
-			out.Models = append(out.Models, model.ModelOpt{ID: mo.ID, Label: capText(mo.Label, 80), Description: capText(mo.Description, 300)})
+			clean := model.ModelOpt{ID: mo.ID, Label: capText(mo.Label, 80), Description: capText(mo.Description, 300), Default: mo.Default}
+			for _, e := range mo.Efforts {
+				if len(clean.Efforts) < maxCapEfforts && capEffortRe.MatchString(e) && !slices.Contains(clean.Efforts, e) {
+					clean.Efforts = append(clean.Efforts, e)
+				}
+			}
+			if capEffortRe.MatchString(mo.DefaultEffort) {
+				clean.DefaultEffort = mo.DefaultEffort
+			}
+			out.Models = append(out.Models, clean)
 		}
 	}
 	if c.Commands != nil {
@@ -274,10 +288,11 @@ func (m *Manager) acpBin(name string) string {
 // probeCaps fills in the Codex model list once, so the new-session form
 // can offer models before the user's first Codex session. (Claude's list
 // arrives with each user's first Claude session; until then the UI offers
-// the usual aliases.)
+// the usual aliases.) A list kept from before Collie read the models'
+// efforts is asked again.
 func (m *Manager) probeCaps() {
 	m.cmu.Lock()
-	_, have := m.probed["codex"]
+	have := slices.ContainsFunc(m.probed["codex"].Models, func(mo model.ModelOpt) bool { return len(mo.Efforts) > 0 })
 	m.cmu.Unlock()
 	if have {
 		return

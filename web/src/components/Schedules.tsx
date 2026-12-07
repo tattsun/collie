@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Agent, Schedule, ScheduleRun } from '../types'
 import { api } from '../api'
-import { agentAvail, back, efforts, go, groupById, homeProject, modes, projectById, projects, route, scheduleById, schedules, sessionById, sessionPrefs, toast, toastError } from '../store'
+import { agentAvail, back, go, groupById, homeProject, modes, projectById, projects, route, scheduleById, schedules, sessionById, sessionPrefs, toast, toastError } from '../store'
 import { ago, cls, shortMode, until } from '../util'
 import { browserTZ, defaultTiming, describeCron, fmtWhen, fromCron, timeZones, toCron, weekday, type Freq, type Timing } from '../schedule'
 import { t, ts } from '../i18n'
 import { IBack, IBranch, IChevron, IClock, IEdit, IHome, IPause, IPlay, IPlus, ITrash, Spinner } from './icons'
 import { AgentBadge, Segmented, StatusDot, Toggle } from './ui'
 import { AgentMissing, agentOptions, projectGroups } from './NewSession'
-import { modelOptions } from './SessionPrefs'
+import { effortOptions, modelOptions } from './SessionPrefs'
 
 /** Schedules: #/schedules (list), #/schedules/new, #/schedules/<id>. */
 export function SchedulesPage({ id }: { id?: string }) {
@@ -527,7 +527,7 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
             <select class="select" value={effort} onChange={(e) => setEffort((e.target as HTMLSelectElement).value)}>
               <option value="">{yours(mine.effort)}</option>
               <option value="default">{t("Agent's default")}</option>
-              {(efforts.value[agent] || []).map((x) => (
+              {effortOptions(agent, model === '' ? mine.model || '' : model === 'default' ? '' : model, effort === 'default' ? '' : effort).map((x) => (
                 <option key={x} value={x}>
                   {x}
                 </option>

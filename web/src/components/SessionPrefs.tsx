@@ -23,6 +23,25 @@ export function modelOptions(agent: Agent, current: string) {
   return opts
 }
 
+/** What the agent says of a model ('' is the one it uses when none is chosen), if it does (Codex). */
+function modelInfo(agent: Agent, model: string) {
+  const listed = agentCaps.value[agent]?.models || []
+  return model ? listed.find((m) => m.id === model) : listed.find((m) => m.default)
+}
+
+/** The reasoning efforts offered for a model ('' is the agent's own): the model's own where the agent lists them, keeping `current` even when it is not listed. */
+export function effortOptions(agent: Agent, model: string, current: string) {
+  const own = modelInfo(agent, model)?.efforts
+  const list = own?.length ? own : efforts.value[agent] || []
+  return current && !list.includes(current) ? [...list, current] : list
+}
+
+/** "Default", with the effort the model then uses where the agent says (Codex). */
+export function defaultEffortLabel(agent: Agent, model: string) {
+  const d = modelInfo(agent, model)?.defaultEffort
+  return d ? t('Default ({name})', { name: d }) : t('Default')
+}
+
 /** Model and reasoning effort pickers; '' is the agent's own default. */
 export function ModelEffortFields(p: { agent: Agent; model: string; effort: string; onModel: (v: string) => void; onEffort: (v: string) => void }) {
   return (
@@ -41,8 +60,8 @@ export function ModelEffortFields(p: { agent: Agent; model: string; effort: stri
       <label class="field">
         <span class="field-l">{t('Effort')}</span>
         <select class="select" value={p.effort} onChange={(e) => p.onEffort((e.target as HTMLSelectElement).value)}>
-          <option value="">{t('Default')}</option>
-          {(efforts.value[p.agent] || []).map((x) => (
+          <option value="">{defaultEffortLabel(p.agent, p.model)}</option>
+          {effortOptions(p.agent, p.model, p.effort).map((x) => (
             <option key={x} value={x}>
               {x}
             </option>

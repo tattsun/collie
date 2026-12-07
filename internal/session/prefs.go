@@ -129,7 +129,7 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 			return SessionPrefs{}, fmt.Errorf("unknown agent %q", name)
 		}
 		d.Model, d.Effort = pickSetting(d.Model, ""), pickSetting(d.Effort, "")
-		if err := checkEffort(name, d.Effort); err != nil {
+		if err := m.checkEffort(uid, name, d.Effort); err != nil {
 			return SessionPrefs{}, err
 		}
 		if d == (AgentDefaults{}) {
@@ -216,11 +216,23 @@ func pickSetting(asked, def string) string {
 	}
 }
 
-// checkEffort refuses a reasoning effort the agent does not take.
-func checkEffort(agentName, effort string) error {
-	list := agent.Efforts[agentName]
+// checkEffort refuses a reasoning effort the agent does not take: neither
+// one all its models take nor one the user's agent says a model of its
+// takes (Codex's "ultra", say).
+func (m *Manager) checkEffort(uid, agentName, effort string) error {
+	list := slices.Clone(agent.Efforts[agentName])
 	if effort == "" || slices.Contains(list, effort) {
 		return nil
+	}
+	for _, mo := range m.AgentCapsFor(uid)[agentName].Models {
+		if slices.Contains(mo.Efforts, effort) {
+			return nil
+		}
+		for _, e := range mo.Efforts {
+			if !slices.Contains(list, e) {
+				list = append(list, e)
+			}
+		}
 	}
 	return fmt.Errorf("unknown effort %q for %s (one of: %s)", effort, agentName, strings.Join(list, ", "))
 }

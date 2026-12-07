@@ -552,6 +552,12 @@ export interface ModelOpt {
   id: string
   label: string
   description?: string
+  /** The reasoning efforts the model takes, lowest first, where the agent says (Codex). */
+  efforts?: string[]
+  /** The effort it uses when none is chosen. */
+  defaultEffort?: string
+  /** The model the agent uses when none is chosen. */
+  default?: boolean
 }
 
 export interface Caps {

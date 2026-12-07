@@ -43,7 +43,7 @@ The session's title is the first line of your first message. [Your first task, s
 
 - **Agent**: **Claude Code**, **Codex**, **Antigravity** or **OpenCode**. An agent that can't run in this project is greyed out, with the reason. Antigravity and OpenCode need a sign-in of their own first ([Sign in to Antigravity](accounts.md#sign-in-to-antigravity), [Connect OpenCode](accounts.md#connect-opencode)).
 - **Permissions**: the permission mode ([Permission modes](#permission-modes)).
-- **Model** and **Effort**: they start from your defaults, set in Account → **Agent accounts** → **New sessions**. **Default** leaves the choice to the agent. **Make these my defaults** saves what you chose here. You can change the model later, but not the effort.
+- **Model** and **Effort**: they start from your defaults, set in Account → **Agent accounts** → **New sessions**. **Default** leaves the choice to the agent. For Codex, the efforts listed are the ones the chosen model takes (some also take **ultra**), and **Default** shows in brackets the one the model then uses. **Make these my defaults** saves what you chose here. You can change the model later, but not the effort.
 - **Worktree** (git projects only): on by default. The session gets a new branch, `collie/` followed by a short id, in its own checkout. Turned off, the session works directly in the project's folder, on whatever is checked out there.
 
 Collie remembers on each device the project, agent and permission mode you used last, and whether you turned **Worktree** off.

@@ -855,7 +855,7 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		return model.Session{}, fmt.Errorf("unknown mode %q", req.Mode)
 	}
 	req.Effort = strings.TrimSpace(req.Effort)
-	if err := checkEffort(req.Agent, req.Effort); err != nil {
+	if err := m.checkEffort(a.ID, req.Agent, req.Effort); err != nil {
 		return model.Session{}, err
 	}
 	var iss model.Issue

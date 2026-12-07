@@ -332,7 +332,7 @@ func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, cr
 	if req.Effort != nil {
 		sc.Effort = strings.TrimSpace(*req.Effort)
 	}
-	if err := checkEffort(sc.Agent, pickSetting(sc.Effort, "")); err != nil {
+	if err := m.checkEffort(sc.Owner, sc.Agent, pickSetting(sc.Effort, "")); err != nil {
 		return err
 	}
 	if req.Worktree != nil {

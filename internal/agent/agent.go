@@ -193,7 +193,10 @@ var Modes = map[string][]ModeInfo{
 }
 
 // Efforts lists the reasoning efforts each agent takes, lowest first ("" is
-// the agent's own default).
+// the agent's own default). A model may take more: Codex lists each
+// model's own (model.ModelOpt.Efforts: "max", and "ultra" on some), and
+// those count too once a user's Codex has reported them; this list is what
+// all of its models take.
 var Efforts = map[string][]string{
 	"claude": {"low", "medium", "high", "xhigh", "max"},
 	"codex":  {"low", "medium", "high", "xhigh"},

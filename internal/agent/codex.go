@@ -193,19 +193,33 @@ func (c *Codex) loadModels() {
 	if err != nil {
 		return
 	}
+	if caps, ok := codexModels(res); ok {
+		c.sink.Caps(caps)
+	}
+}
+
+// codexModels reads the answer to model/list: the models shown in Codex's
+// own picker, with the reasoning efforts each takes (models differ: not
+// all take "ultra", say).
+func codexModels(res json.RawMessage) (model.Caps, bool) {
 	var ml struct {
 		Data []struct {
-			ID          string `json:"id"`
-			Model       string `json:"model"`
-			DisplayName string `json:"displayName"`
-			Description string `json:"description"`
-			Hidden      bool   `json:"hidden"`
+			ID                        string `json:"id"`
+			Model                     string `json:"model"`
+			DisplayName               string `json:"displayName"`
+			Description               string `json:"description"`
+			Hidden                    bool   `json:"hidden"`
+			IsDefault                 bool   `json:"isDefault"`
+			DefaultReasoningEffort    string `json:"defaultReasoningEffort"`
+			SupportedReasoningEfforts []struct {
+				ReasoningEffort string `json:"reasoningEffort"`
+			} `json:"supportedReasoningEfforts"`
 		} `json:"data"`
 	}
-	if json.Unmarshal(res, &ml) != nil {
-		return
-	}
 	var caps model.Caps
+	if json.Unmarshal(res, &ml) != nil {
+		return caps, false
+	}
 	for _, m := range ml.Data {
 		if m.Hidden {
 			continue
@@ -214,9 +228,14 @@ func (c *Codex) loadModels() {
 		if id == "" {
 			id = m.ID
 		}
-		caps.Models = append(caps.Models, model.ModelOpt{ID: id, Label: m.DisplayName, Description: m.Description})
+		mo := model.ModelOpt{ID: id, Label: m.DisplayName, Description: m.Description,
+			DefaultEffort: m.DefaultReasoningEffort, Default: m.IsDefault}
+		for _, e := range m.SupportedReasoningEfforts {
+			mo.Efforts = append(mo.Efforts, e.ReasoningEffort)
+		}
+		caps.Models = append(caps.Models, mo)
 	}
-	c.sink.Caps(caps)
+	return caps, true
 }
 
 func (c *Codex) call(method string, params any, timeout time.Duration) (json.RawMessage, error) {

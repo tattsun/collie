@@ -49,11 +49,11 @@ On iPhone and iPad, web pages get notifications only when they are added to the 
 1. Open Collie in Safari.
 2. Tap Share → **Add to Home Screen**, then **Add**.
 3. Open Collie from its new icon on the Home Screen. Sign in with your passkey if it asks: the Home Screen app has a sign-in of its own, separate from Safari's.
-4. Go to **Account** → your name → **Notifications**, and tap **Turn on on this device**.
+4. Tap **More**, then your name. (Where Collie shows a sidebar instead of a tab bar, as on a large iPad held sideways, tap **Account** at the bottom of the sidebar, then your name.) Under **Notifications**, tap **Turn on on this device**.
 5. Allow notifications when iOS asks.
 6. Tap **Send a test notification**.
 
-From now on, open Collie from the Home Screen icon. The **Getting started** list in the sidebar has a **Turn on notifications** step that reminds you of this.
+From now on, open Collie from the Home Screen icon. The **Getting started** list at the top of the session list has a **Turn on notifications** step that reminds you of this.
 
 > [!NOTE]
 > **How it works:** Notifications reach a device through its browser's push service (Apple's, Google's, Mozilla's or Microsoft's), so they arrive even when Collie isn't open. That needs Collie's HTTPS address: on a plain `http://` address (a server only being tried out), the browser won't register for them. Turning them on registers this browser on this device, which is why you do it on each device. Signing out on a device ends its notifications.

@@ -6,7 +6,7 @@ Each project has a **Settings** tab: what its agents can reach on the network, h
 
 ## Open a project's settings
 
-1. In the sidebar, switch to **Projects** and tap the project. (From a session, tap the project's name under its title.)
+1. Above the session list (the **Sessions** tab on a phone), switch to **Projects** and tap the project. (From a session, tap the project's name under its title.)
 2. Open the **Settings** tab.
 
 ![Project → Settings, with the Network section](images/project-settings.webp)

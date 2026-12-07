@@ -38,7 +38,7 @@ You can also save the model and effort you picked in the new session form: under
 
 Write down how you like to work once, instead of in every message.
 
-1. In **Account** → **Agent accounts** → **New sessions**, write in **Instructions for all sessions**, for example "Write pull request titles in English and descriptions in Japanese."
+1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer). Under **New sessions**, write in **Instructions for all sessions**, for example "Write pull request titles in English and descriptions in Japanese."
 2. Press **Save**. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
 - The instructions are added to the agent's system prompt, for Claude Code and Codex alike, in all of your projects (host-run ones too) and in Home. Your messages and the repository's files are left as they are.
@@ -53,7 +53,7 @@ A **skill** is a short guide, in a file named `SKILL.md`, on how to do one kind 
 
 To add a skill:
 
-1. Open **Account** → (your name) **— account** → **My skills & MCP**.
+1. Open your account page (**More** → your name on a phone, **Account** → (your name) **— account** on a computer), then **My skills & MCP**.
 2. Next to **Skills**, tap **+ Claude** (or **+ Codex**).
 3. Type a name (lowercase letters, digits and `-`).
 4. Collie opens a `SKILL.md` with a template. Fill in its `description` (what the skill is for and when to use it) and the instructions below it.
@@ -89,7 +89,7 @@ Plugins can be turned on at five levels. A later level wins, and **Turn off** ke
 
 To add one for all of your projects:
 
-1. Open **Account** → (your name) **— account** → **My plugins**.
+1. Open your account page (**More** → your name on a phone, **Account** → (your name) **— account** on a computer), then **My plugins**.
 2. Search the directory, or type `name@marketplace`, and press **Add**.
 3. Leave it on **Install** (or choose **Turn off** to keep out one that a broader level turned on).
 4. Press **Save**. Collie asks for your passkey again.
@@ -110,7 +110,7 @@ Project → **Settings** → **Plugins** → **What your agents get here** lists
 
 Environment variables give agents and terminals tokens and settings, such as a `GH_TOKEN`.
 
-1. Open **Account** → **Agent accounts** and scroll to **My environment**.
+1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer) and scroll to **My environment**.
 2. Write one `KEY=VALUE` per line.
 3. Press **Save**. Collie asks for your passkey again.
 

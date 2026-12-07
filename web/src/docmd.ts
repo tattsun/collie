@@ -1,7 +1,8 @@
 // Collie's own docs as HTML: the Help screen shows them with this, and the
-// docs site (tools/site) is built with it. It imports nothing but marked,
-// so that Node can run it as it is.
-import { Lexer, Marked, type Token, type Tokens } from 'marked'
+// docs site (tools/site) is built with it. The Files tab shows Markdown
+// files with it too. It imports nothing but marked, so that Node can run
+// it as it is.
+import { Lexer, Marked, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked'
 
 export const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -46,6 +47,11 @@ export interface DocOptions {
   /** The title of the page's contents, put before its first section
    *  when it has a few (none without). */
   toc?: string
+  /** Put before the ids of headings and anchors, so that a page that
+   *  isn't Collie's can't take the names of Collie's own elements. */
+  idPrefix?: string
+  /** More Markdown to understand (math). */
+  extensions?: TokenizerAndRendererExtension[]
 }
 
 /** A page with at least this many sections gets its contents. */
@@ -62,6 +68,8 @@ export function renderDoc(src: string, o: DocOptions): string {
   const seen = new Map<string, number>()
   const sections: { depth: number; id: string; html: string }[] = []
   const md = new Marked({ gfm: true, breaks: false })
+  const prefix = o.idPrefix || ''
+  if (o.extensions) md.use({ extensions: o.extensions })
   md.use({
     walkTokens(t: Token) {
       if (t.type !== 'blockquote') return
@@ -85,6 +93,7 @@ export function renderDoc(src: string, o: DocOptions): string {
         const n = seen.get(id) || 0
         seen.set(id, n + 1)
         if (n) id += `-${n}`
+        id = prefix + id
         const html = this.parser.parseInline(t.tokens)
         if (t.depth === 2 || t.depth === 3) sections.push({ depth: t.depth, id, html })
         return `<h${t.depth} id="${esc(id)}">${html}</h${t.depth}>\n`
@@ -98,7 +107,7 @@ export function renderDoc(src: string, o: DocOptions): string {
         if (o.html) return t.text
         // An anchor of its own (<a id="…"></a>) still leads somewhere.
         const a = /^\s*<a\s+(?:id|name)="([\w-]+)"\s*>\s*(?:<\/a>)?\s*$/i.exec(t.text)
-        return a ? `<span id="${esc(a[1])}"></span>` : ''
+        return a ? `<span id="${esc(prefix + a[1])}"></span>` : ''
       },
       link(t: Tokens.Link) {
         const text = this.parser.parseInline(t.tokens)

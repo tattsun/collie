@@ -46,6 +46,14 @@ export const IFile = (p: P) =>
     p,
   )
 export const IEdit = (p: P) => svg(<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />, p)
+export const IRename = (p: P) =>
+  svg(
+    <>
+      <path d="M13 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h9M20 4v16M17.5 4h5M17.5 20h5" />
+      <path d="M6 12h5" />
+    </>,
+    p,
+  )
 export const ISearch = (p: P) =>
   svg(
     <>
@@ -85,6 +93,14 @@ export const IMore = (p: P) =>
     p,
   )
 export const IFolder = (p: P) => svg(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />, p)
+export const IFilePlus = (p: P) =>
+  svg(
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6M12 12v6M9 15h6" />
+    </>,
+    p,
+  )
 export const IFolderPlus = (p: P) => svg(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9 13h6" />, p)
 export const IUpload = (p: P) => svg(<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />, p)
 export const IDownload = (p: P) => svg(<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />, p)

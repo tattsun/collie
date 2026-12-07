@@ -36,7 +36,9 @@ function useDropdown() {
   return { open, setOpen, ref }
 }
 
-export function Menu({ trigger, items, up, align = 'left', label }: { trigger: ComponentChildren; items: MenuItem[]; up?: boolean; align?: 'left' | 'right'; label?: string }) {
+/** A button with a menu. items may be a function, called when it opens
+ *  (for menus on many rows of a list). */
+export function Menu({ trigger, items, up, align = 'left', label }: { trigger: ComponentChildren; items: MenuItem[] | (() => MenuItem[]); up?: boolean; align?: 'left' | 'right'; label?: string }) {
   const { open, setOpen, ref } = useDropdown()
   return (
     <div class="menu-wrap" ref={ref}>
@@ -45,7 +47,7 @@ export function Menu({ trigger, items, up, align = 'left', label }: { trigger: C
       </button>
       {open && (
         <div class={cls('menu', up && 'up', align)} role="menu">
-          {items.map((it, i) => (
+          {(typeof items === 'function' ? items() : items).map((it, i) => (
             <button
               type="button"
               key={i}

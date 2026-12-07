@@ -1,7 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import { pdfjsData } from './pdfjs-data'
 
 export default defineConfig({
+  // What pdf.js fetches as it reads a PDF (the Files tab).
+  plugins: [pdfjsData()],
   resolve: {
     alias: {
       // Screens another build adds (src/modules.ts): none in this one.

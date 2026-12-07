@@ -15,16 +15,19 @@ import (
 )
 
 // The Files tab of a session (the folder it works in) and of a project
-// (its folder): list, download (a file, or a folder as a zip), add files
-// and make folders. Seeing the session or project is enough to read;
-// adding needs what session.WorkDir says.
+// (its folder): list, download (a file, or a folder as a zip), add files,
+// make folders, edit files, and rename and delete files and folders.
+// Seeing the session or project is enough to read; changing anything
+// needs what session.WorkDir says.
 func (s *Server) workFilesRoutes() {
 	for _, base := range []string{"/api/sessions/{id}/files", "/api/projects/{id}/files"} {
 		s.mux.HandleFunc("GET "+base, s.listWorkFiles)
 		s.mux.HandleFunc("PUT "+base, s.putWorkFile)
+		s.mux.HandleFunc("DELETE "+base, s.deleteWorkFile)
 		s.mux.HandleFunc("GET "+base+"/download", s.downloadWorkFile)
 		s.mux.HandleFunc("GET "+base+"/zip", s.zipWorkFolder)
 		s.mux.HandleFunc("POST "+base+"/folder", s.makeWorkFolder)
+		s.mux.HandleFunc("POST "+base+"/rename", s.renameWorkFile)
 	}
 }
 
@@ -56,6 +59,11 @@ func workFail(w http.ResponseWriter, err error) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "code": "exists"})
+	case errors.Is(err, workfs.ErrChanged):
+		// "changed": the UI asks whether to overwrite it all the same.
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusPreconditionFailed)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "code": "changed"})
 	case errors.Is(err, workfs.ErrIsDir):
 		httpError(w, http.StatusConflict, err.Error())
 	case errors.As(err, &tooBig), errors.Is(err, workfs.ErrTooBig):
@@ -64,7 +72,8 @@ func workFail(w http.ResponseWriter, err error) {
 		httpError(w, http.StatusRequestEntityTooLarge, err.Error())
 	case errors.Is(err, fs.ErrPermission):
 		httpError(w, http.StatusForbidden, "Collie isn't allowed to open this on the server")
-	case errors.Is(err, workfs.ErrBadPath), errors.Is(err, workfs.ErrBadName), errors.Is(err, workfs.ErrNotDir), errors.Is(err, workfs.ErrNotFile):
+	case errors.Is(err, workfs.ErrBadPath), errors.Is(err, workfs.ErrBadName), errors.Is(err, workfs.ErrNotDir), errors.Is(err, workfs.ErrNotFile),
+		errors.Is(err, workfs.ErrGit), errors.Is(err, workfs.ErrInto), errors.Is(err, workfs.ErrLink):
 		httpError(w, http.StatusBadRequest, err.Error())
 	default:
 		fail(w, err)
@@ -172,6 +181,8 @@ func (s *Server) downloadWorkFile(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", csp)
 	h.Set("Cache-Control", "private, no-cache")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	// What an edit sends back as If-Match (see putWorkFile).
+	h.Set("ETag", workfs.Version(fi))
 	http.ServeContent(w, r, "", fi.ModTime(), f)
 }
 
@@ -229,7 +240,18 @@ func (s *Server) putWorkFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, workfs.MaxUpload+1)
-	e, err := workfs.Write(d.Root, p, r.Body, r.URL.Query().Get("replace") == "1")
+	var (
+		e   workfs.Entry
+		err error
+	)
+	if r.URL.Query().Get("edit") == "1" {
+		// A file edited in the UI: If-Match is the ETag it was read
+		// with (which a proxy may have marked weak), left out to
+		// overwrite whatever is there now.
+		e, err = workfs.Edit(d.Root, p, r.Body, strings.TrimPrefix(r.Header.Get("If-Match"), "W/"))
+	} else {
+		e, err = workfs.Write(d.Root, p, r.Body, r.URL.Query().Get("replace") == "1")
+	}
 	if err != nil {
 		workFail(w, err)
 		return
@@ -259,6 +281,60 @@ func (s *Server) makeWorkFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := workfs.Mkdir(d.Root, p); err != nil {
+		workFail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (s *Server) deleteWorkFile(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.workDir(w, r)
+	if !ok {
+		return
+	}
+	defer d.Close()
+	if err := d.CheckWrite(); err != nil {
+		fail(w, err)
+		return
+	}
+	p, ok := workPath(w, r.URL.Query().Get("path"))
+	if !ok {
+		return
+	}
+	if err := workfs.Remove(d.Root, p); err != nil {
+		workFail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (s *Server) renameWorkFile(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	d, ok := s.workDir(w, r)
+	if !ok {
+		return
+	}
+	defer d.Close()
+	if err := d.CheckWrite(); err != nil {
+		fail(w, err)
+		return
+	}
+	from, ok := workPath(w, req.From)
+	if !ok {
+		return
+	}
+	to, ok := workPath(w, req.To)
+	if !ok {
+		return
+	}
+	if err := workfs.Rename(d.Root, from, to); err != nil {
 		workFail(w, err)
 		return
 	}

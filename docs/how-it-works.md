@@ -99,15 +99,20 @@ Besides images, you can attach any file to a message, such as a Word brief, a sp
 
 ## Files
 
-A session's **Files** tab shows the folder it works in (its worktree, or the project's folder) as a tree, and a project's **Files** tab shows the project's folder. Folders open in place. Tap a file to look at it or download it; on a computer it shows beside the tree. **Upload**, **New folder** and **Download this folder** (a .zip) act on the folder you chose last, shown above the tree. On a computer you can also drop files and whole folders onto a folder in the tree.
+A session's **Files** tab shows the folder it works in (its worktree, or the project's folder) as a tree, and a project's **Files** tab shows the project's folder. Folders open in place. Tap a file to look at it or download it; on a computer it shows beside the tree. Markdown files show as a page (**Source** shows their text) and PDFs as their pages. **Edit** changes a text file in place, and the **⋯** on a file's or folder's row renames or deletes it. **Upload**, **New file**, **New folder** and **Download this folder** (a .zip) act on the folder you chose last, shown above the tree. On a computer you can also drop files and whole folders onto a folder in the tree.
 
 - The agent isn't told about what you upload. Say so in your message. On a file's page, the copy button next to **Download** copies its path in the folder.
 - Uploading a file that is already there asks before replacing it. Each file can be up to 2 GB.
 - A .zip leaves out `.git` and links, and holds at most 50,000 files or 4 GB, in folders at most 100 deep. Download a larger folder's subfolders or files one by one.
 - What you upload into a session's worktree is removed with the worktree when you delete the session, unless it was committed. Ask the agent to commit it, or upload it to the project's folder.
 - Code is highlighted for common languages, in files up to 100 KB. Larger ones are shown plain.
-- Links (symlinks) open only when they lead somewhere inside the folder. Others are shown greyed out.
-- Everyone who can see the session can browse and download its files, and everyone in the project can see the project's folder. In a host-run project, only admins can upload.
+- In a Markdown file, links to the folder's files open them in the tab and its images show from the folder. Its HTML and images from elsewhere aren't shown.
+- Text files in UTF-8 up to 1 MB can be edited. Their line endings (CRLF too) and permissions are kept. To edit through a link (symlink), open the file it leads to.
+- When you save, Collie checks that the file hasn't changed since you started editing it (the agent may have written to it), and asks before saving over it. An edit you haven't saved stays while you look at other files and tabs (its row has a dot), but not when you close or reload the page.
+- Deleting can't be undone: there is no trash. What was committed can be brought back with git. `.git` can't be renamed or deleted here.
+- A new name with a `/` in it moves the file or folder, within the folder (`docs/old-plan.md`).
+- Links (symlinks) open only when they lead somewhere inside the folder. Others are shown greyed out. Renaming or deleting a link changes the link, not what it leads to.
+- Everyone who can see the session can browse and download its files, and everyone in the project can see the project's folder. Only the session's starter can change files in its folder. In a host-run project, only admins can upload or change files.
 
 ## Notifications
 

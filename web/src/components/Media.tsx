@@ -362,7 +362,7 @@ function SidePanel({ sid, s }: { sid: string; s: Side }) {
     <aside class={cls('side', view)} aria-label={cur.caption || cur.name || t('Preview')}>
       <div class="side-bar">
         {n > 1 && (
-          <span class="side-nav">
+          <span class="side-steps">
             <button class="icon-btn tiny" onClick={() => go(-1)} title={t('Previous')} aria-label={t('Previous')}>
               <IBack size={15} />
             </button>

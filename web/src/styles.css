@@ -2083,6 +2083,19 @@ a.file-chip:hover {
   border-top: 1px solid var(--border);
   margin: 1em 0;
 }
+/* Formulas (KaTeX). One of its own scrolls sideways when it is wider
+   than the screen; the padding keeps its tall parts from being cut. */
+.md .katex {
+  font-size: 1.1em;
+}
+.md .math {
+  margin: 0.55em 0;
+}
+.md .katex-display {
+  margin: 0;
+  padding: 0.3em 0;
+  overflow: auto hidden;
+}
 .md.dim {
   color: var(--dim);
   font-size: 13px;

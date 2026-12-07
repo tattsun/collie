@@ -259,11 +259,14 @@ func toolText(text string, isErr bool) map[string]any {
 }
 
 const (
-	homeServerInstructions  = "Collie: see the user's projects, sessions and Home conversations, start or instruct sessions in their projects, schedule recurring sessions, track work in issues and epics, and show the user files with show_media."
+	homeServerInstructions  = "Collie: see the user's projects, sessions and Home conversations, start or instruct sessions in their projects, schedule recurring sessions, track work in issues and epics, and show the user files with show_media. " + chatMath
 	mediaServerInstructions = "Collie is the app the user follows this session in, often on a phone. show_media puts files in front of them: screenshots, design options, " +
 		"screen recordings (e.g. Playwright's recordVideo), HTML reports. Use it when seeing the result helps them review your work. " +
 		"They can also open a web server you start (a dev server such as `npm run dev`) in their own browser, from the session's Preview tab: " +
-		"keep it running in the background, listening on localhost or all addresses, and tell them its port."
+		"keep it running in the background, listening on localhost or all addresses, and tell them its port. " + chatMath
+	// Collie's chat typesets math (web/src/markdown.ts). Agents made for a
+	// terminal write formulas as plain text in code blocks unless told.
+	chatMath = "Collie's chat shows Markdown with math: write formulas in LaTeX, $…$ within a line and $$…$$ on lines of their own, not as plain text in code blocks."
 )
 
 func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {

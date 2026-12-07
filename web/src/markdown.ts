@@ -1,5 +1,6 @@
+import { signal } from '@preact/signals'
 import { t as tr } from './i18n'
-import { Marked, type RendererObject, type Tokens } from 'marked'
+import { Marked, type RendererObject, type TokenizerExtension, type RendererExtension, type Tokens } from 'marked'
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -28,6 +29,82 @@ const ATTACHED_IMAGE = /^\/api\/uploads\/[0-9a-f]{16,32}\.(png|jpe?g|gif|webp|sv
 const ATTACHED_VIDEO = /^\/api\/uploads\/[0-9a-f]{16,32}\.(mp4|webm)$/
 const ATTACHED_FILE = /^\/api\/files\/[0-9a-f]{32}$/
 
+// Math as GitHub writes it: $…$ in a line, a formula of its own between
+// $$ and $$ or in a ```math block. KaTeX typesets it, loaded with the
+// first formula shown; until then (or if it can't load) a formula shows
+// as its TeX.
+let typeset: ((tex: string, display: boolean) => string) | null = null
+let loading = false
+/** Whether KaTeX has loaded. Every render of Markdown reads it, so that
+ *  what showed its formulas as TeX draws again with them typeset. */
+export const mathReady = signal(false)
+/** Whether the Markdown being rendered has a formula still waiting for
+ *  KaTeX (then it isn't kept in the cache). */
+let waiting = false
+
+function math(tex: string, display: boolean): string {
+  if (typeset) {
+    try {
+      return typeset(tex, display)
+    } catch {
+      return `<code>${esc(tex)}</code>`
+    }
+  }
+  waiting = true
+  if (!loading) {
+    loading = true
+    import('./katex').then(
+      (m) => {
+        typeset = m.typeset
+        mathReady.value = true
+      },
+      () => (loading = false),
+    )
+  }
+  return `<code>${esc(tex)}</code>`
+}
+
+type Ext = TokenizerExtension & RendererExtension
+
+const mathBlock: Ext = {
+  name: 'mathBlock',
+  level: 'block',
+  // A paragraph ends where a line starts with $$.
+  start(src) {
+    const m = /\n {0,3}\$\$/.exec(src)
+    return m ? m.index + 1 : undefined
+  },
+  // TeX has no blank lines in a formula: one ends the search for its $$.
+  tokenizer(src) {
+    const m = /^ {0,3}\$\$((?:[^\n]|\n(?![ \t]*\n))+?)\$\$[ \t]*(?:\n+|$)/.exec(src)
+    if (m && m[1].trim()) return { type: 'mathBlock', raw: m[0], text: m[1].trim() }
+  },
+  renderer(t) {
+    return `<div class="math">${math(t.text, true)}</div>`
+  },
+}
+
+const mathInline: Ext = {
+  name: 'math',
+  level: 'inline',
+  start(src) {
+    const i = src.indexOf('$')
+    return i < 0 ? undefined : i
+  },
+  // Not prices or a shell's $VAR: no letter or digit just before the
+  // opening $ or after the closing one, and no space just inside a $…$.
+  tokenizer(src, tokens) {
+    if (/[\w\\$]$/.test(tokens.at(-1)?.raw ?? '')) return
+    let m = /^\$\$((?:\\[\s\S]|[^\\$])+?)\$\$(?![\w$])/.exec(src)
+    if (m && m[1].trim()) return { type: 'math', raw: m[0], text: m[1].trim(), display: true }
+    m = /^\$(?![\s$])((?:\\[\s\S]|[^\\$\n])+?)(?<!\s)\$(?![\w$])/.exec(src)
+    if (m) return { type: 'math', raw: m[0], text: m[1], display: false }
+  },
+  renderer(t) {
+    return math(t.text, t.display)
+  },
+}
+
 const md = new Marked({ gfm: true, breaks: true })
 const mdAttach = new Marked({ gfm: true, breaks: true })
 const renderer: RendererObject = {
@@ -51,11 +128,13 @@ const renderer: RendererObject = {
   },
   code(t: Tokens.Code) {
     const lang = (t.lang || '').split(/\s/)[0]
+    if (lang === 'math') return `<div class="math">${math(t.text, true)}</div>`
     return `<div class="code"><div class="code-bar"><span>${esc(lang)}</span><button class="copy" data-copy>${tr('Copy')}</button></div><pre><code>${esc(t.text)}</code></pre></div>`
   },
 }
-md.use({ renderer })
+md.use({ renderer, extensions: [mathBlock, mathInline] })
 mdAttach.use({
+  extensions: [mathBlock, mathInline],
   renderer: {
     ...renderer,
     link(t: Tokens.Link) {
@@ -87,11 +166,13 @@ export function renderAttachedMarkdown(src: string): string {
 }
 
 function render(m: Marked, tag: string, src: string): string {
+  void mathReady.value
   const key = tag + src
   const hit = cache.get(key)
   if (hit !== undefined) return hit
+  waiting = false
   const out = m.parse(src, { async: false }) as string
-  if (src.length < 20000) {
+  if (src.length < 20000 && !waiting) {
     if (cache.size > 400) cache.clear()
     cache.set(key, out)
   }

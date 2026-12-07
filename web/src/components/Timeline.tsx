@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { Item, Session, Ask, PlanStep, Note } from '../types'
 import { antigravityStatus, clock, codexStatus, go, me, projectById, sessionById, timeline, toast, toastError, usage, userName } from '../store'
 import { api } from '../api'
-import { renderMarkdown } from '../markdown'
+import { mathReady, renderMarkdown } from '../markdown'
 import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
 import { describeTool, riskTags } from './tools'
 import { clockTime, cls, copyText, duration, firstLine, isTouch, shortMode } from '../util'
@@ -34,7 +34,8 @@ function onMdClick(e: MouseEvent) {
 }
 
 export function Markdown({ text, class: c }: { text: string; class?: string }) {
-  const html = useMemo(() => renderMarkdown(text), [text])
+  // Drawn again when KaTeX has loaded, for the formulas shown as TeX till then.
+  const html = useMemo(() => renderMarkdown(text), [text, mathReady.value])
   return <div class={cls('md', c)} dangerouslySetInnerHTML={{ __html: html }} onClick={onMdClick} />
 }
 
@@ -188,7 +189,7 @@ function markPassage(root: Element, quote: string, thread: string) {
   if (want.length < 2) return
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
-    if (n.parentElement?.closest('mark, pre, .code')) continue
+    if (n.parentElement?.closest('mark, pre, .code, .katex')) continue
     const text = n.data.replace(/\s/g, ' ')
     const i = text.indexOf(want)
     if (i < 0) continue
@@ -983,7 +984,7 @@ export function Timeline({ session }: { session: Session }) {
       const md = inner.current?.querySelector(`[data-item="${CSS.escape(th.anchor.item)}"][data-done] .md`)
       if (md && !md.querySelector(`mark[data-th="${CSS.escape(th.id)}"]`)) markPassage(md, q, th.id)
     }
-  }, [threads, items, comments])
+  }, [threads, items, comments, mathReady.value])
 
   // Select some of a reply's text to comment on it.
   const [sel, setSel] = useState<{ item: Item; quote: string; x: number; y: number } | null>(null)

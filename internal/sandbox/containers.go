@@ -1009,6 +1009,7 @@ func (m *Manager) containersErr(ctx context.Context, projectID string) ([]Contai
 		return nil, err
 	}
 	var raw []struct {
+		ID     string            `json:"Id"`
 		Names  []string          `json:"Names"`
 		State  string            `json:"State"`
 		Labels map[string]string `json:"Labels"`
@@ -1018,7 +1019,7 @@ func (m *Manager) containersErr(ctx context.Context, projectID string) ([]Contai
 	}
 	var res []ContainerInfo
 	for _, c := range raw {
-		ci := ContainerInfo{ProjectID: c.Labels["collie.project"], UserID: c.Labels["collie.user"], Running: c.State == "running", Exists: true}
+		ci := ContainerInfo{ID: c.ID, ProjectID: c.Labels["collie.project"], UserID: c.Labels["collie.user"], Running: c.State == "running", Exists: true}
 		if len(c.Names) > 0 {
 			ci.Name = c.Names[0]
 		}
@@ -1117,6 +1118,7 @@ func (m *Manager) RemoveUser(userID string) {
 }
 
 type ContainerInfo struct {
+	ID        string `json:"id,omitempty"`
 	Name      string `json:"name"`
 	ProjectID string `json:"projectId"`
 	UserID    string `json:"userId"`

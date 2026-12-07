@@ -77,12 +77,18 @@ These events, and what admins change (settings, deleted folders, users), are als
 
 ## Metrics
 
-Admin → **Metrics** shows how loaded the server is and how much Collie is used, over the last hour, day, week or 30 days: CPU and load, memory, the fullest of the disks Collie keeps data on, network traffic, agents at work and waiting for an answer, people with Collie open, and project containers running. Below them, admins see who is using the server right now and each disk.
+Admin → **Metrics** shows how loaded the server is and how much Collie is used, in two views:
+
+- **Right now**, refreshed every 3 seconds, as `top` or `htop` would show it: the machine (CPU model, cores and threads, memory, GPUs, OS, kernel, uptime), each CPU's use and where the CPU time goes (user, system, I/O wait, steal), the load average over 1, 5 and 15 minutes, memory in use, as cache and free, swap, each NVIDIA GPU, disk and network throughput, and how many processes and threads run. Admins also see the busiest processes (by CPU, memory and GPU memory), who is using the server and each disk.
+- **Over time**, over the last hour, day, week or 30 days: CPU and I/O wait, load, memory, the GPUs and their memory, the fullest of the disks Collie keeps data on, disk and network throughput, agents at work and waiting for an answer, people with Collie open, and project containers running.
 
 - Collie samples every 10 seconds. The longer ranges keep each step's average (the line) and peak (the band above it): 5 minutes over a day, 30 minutes over a week, 2 hours over 30 days. Nothing older than 30 days is kept.
 - The history is saved in Collie's data folder every few minutes and when Collie stops, so a restart shows as a short gap. While Collie is down, nothing is recorded.
-- CPU, load, memory and network come from Linux (`/proc`). On another system those charts aren't shown. Network counts the server's own interfaces, not the containers' virtual ones, so traffic to and from the internet isn't counted twice.
-- **Let everyone see the server’s metrics** (in Metrics, off by default) shows the same charts to everyone, under **Server metrics** in the account menu (**More** on a phone). They never see who is using the server, nor the disks' paths. Turning it on or off is in the audit log, as a change of the server settings.
+- CPU, load, memory, disk and network throughput and the processes come from Linux (`/proc`, `/sys`). On another system they aren't shown. Network counts the server's own interfaces, not the containers' virtual ones, so traffic to and from the internet isn't counted twice; disk throughput counts the physical disks, not partitions, loop devices or LVM volumes.
+- GPUs come from `nvidia-smi`, when it is installed where Collie runs. Without it there are no GPU charts (Collie tries again every minute, in case a driver is installed later).
+- A process's CPU is its share of one CPU, as in `top`: a process busy on 4 CPUs shows 400%. Processes in a project's container show the project and whose container it is. The list holds the 40 busiest by CPU and by memory (and the 20 using the most GPU memory), not every process.
+- Processes are for admins only, even while everyone may see the metrics: their command lines can hold paths, arguments and anything else a program was started with.
+- **Let everyone see the server’s metrics** (in Metrics, off by default) shows the same charts to everyone, under **Server metrics** in the account menu (**More** on a phone). They never see who is using the server, the processes, nor the disks' paths. Turning it on or off is in the audit log, as a change of the server settings.
 
 ## Offboarding
 

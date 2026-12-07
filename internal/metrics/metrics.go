@@ -1,7 +1,8 @@
 // Package metrics records how loaded the server is and how much Collie is
 // used. Every 10 seconds it samples the machine (CPU, load, memory, the
-// fullest disk, the network) and Collie (people with a page open, agents
-// at work, sessions waiting for an answer, project containers running),
+// fullest disk, disk and network I/O, the GPUs) and Collie (people with a
+// page open, agents at work, sessions waiting for an answer, project
+// containers running),
 // and keeps the samples at four resolutions: the last hour in 10-second
 // steps, then a day, a week and 30 days in coarser ones, each step with
 // its average and its peak. The history is saved to a file now and then,
@@ -18,6 +19,7 @@ import (
 	"os"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,11 +40,17 @@ const (
 	Working           // agents at work (starting or running a turn)
 	Waiting           // sessions waiting for someone's answer
 	Containers        // project containers running
+	IOWait            // % of the CPUs' time idle waiting for I/O
+	DiskRead          // bytes read per second (the machine's own disks)
+	DiskWrite         // bytes written per second
+	GPUUtil           // % busy, the average of the GPUs
+	GPUMem            // bytes of GPU memory in use, on all the GPUs
 	nSeries
 )
 
 // Names are the measures' names, as the API and the saved history use them.
-var Names = [nSeries]string{"cpu", "load", "mem", "swap", "disk", "netIn", "netOut", "people", "working", "waiting", "containers"}
+var Names = [nSeries]string{"cpu", "load", "mem", "swap", "disk", "netIn", "netOut", "people", "working", "waiting", "containers",
+	"iowait", "diskRead", "diskWrite", "gpu", "gpuMem"}
 
 // Sample is one value of each measure; NaN where it is unknown.
 type Sample [nSeries]float64
@@ -105,27 +113,47 @@ type Config struct {
 
 // Sampler samples and keeps the history.
 type Sampler struct {
-	cfg      Config
-	procRoot string           // /proc (tests: a folder of their own)
-	clock    func() time.Time // time.Now (tests: their own)
+	cfg   Config
+	root  string           // / (tests: a folder of their own, with proc, sys…)
+	clock func() time.Time // time.Now (tests: their own)
+	gpu   gpuReader
 
-	mu      sync.Mutex
-	tiers   []*tier
-	last    Sample
-	lastAt  time.Time
-	host    Host
-	prevCPU cpuTimes
-	prevNet netBytes
-	netAt   time.Time
-	ctrs    float64
-	ctrsAt  time.Time
+	mu       sync.Mutex
+	tiers    []*tier
+	last     Sample
+	lastAt   time.Time
+	host     Host
+	prevStat procStat
+	prevNet  netBytes
+	netAt    time.Time
+	prevDisk diskBytes
+	diskAt   time.Time
+	ctrs     float64
+	ctrsAt   time.Time
+
+	liveMu   sync.Mutex
+	livePrev *snapshot
+	liveView LiveView
+
+	usersMu sync.Mutex
+	users   map[string]string // uid → name
+	usersAt time.Time
 }
 
 // Host is what the machine has.
 type Host struct {
-	CPUs int    `json:"cpus"`
-	Mem  uint64 `json:"mem,omitempty"`  // bytes
-	Swap uint64 `json:"swap,omitempty"` // bytes
+	CPUs  int    `json:"cpus"`            // logical CPUs (threads)
+	Cores int    `json:"cores,omitempty"` // physical cores, when the machine tells
+	Model string `json:"model,omitempty"` // the CPU's
+	Mem   uint64 `json:"mem,omitempty"`   // bytes
+	Swap  uint64 `json:"swap,omitempty"`  // bytes
+	// The GPUs: how many, the first one's name, and their memory.
+	GPUs    int    `json:"gpus,omitempty"`
+	GPUName string `json:"gpuName,omitempty"`
+	GPUMem  uint64 `json:"gpuMem,omitempty"`
+	OS      string `json:"os,omitempty"`
+	Kernel  string `json:"kernel,omitempty"`
+	Boot    int64  `json:"boot,omitempty"` // unix ms
 }
 
 // New makes a sampler and loads the history saved in cfg.File.
@@ -134,11 +162,36 @@ func New(cfg Config) *Sampler {
 	for _, r := range Ranges {
 		s.tiers = append(s.tiers, &tier{Range: r, step: r.Step.Milliseconds()})
 	}
-	s.host.CPUs = runtime.NumCPU()
+	s.readHost()
 	if err := s.load(); err != nil {
 		log.Printf("metrics: %v (the history starts over)", err)
 	}
 	return s
+}
+
+// readHost reads what doesn't change while the machine runs.
+func (s *Sampler) readHost() {
+	h := Host{CPUs: runtime.NumCPU()}
+	s.read("proc/cpuinfo", func(r io.Reader) { h.Model, h.Cores = cpuInfo(r) })
+	s.read("proc/sys/kernel/osrelease", func(r io.Reader) {
+		b, _ := io.ReadAll(io.LimitReader(r, 256))
+		h.Kernel = strings.TrimSpace(string(b))
+	})
+	if !s.read("etc/os-release", func(r io.Reader) { h.OS = osName(r) }) {
+		s.read("usr/lib/os-release", func(r io.Reader) { h.OS = osName(r) })
+	}
+	s.mu.Lock()
+	h.Mem, h.Swap, h.Boot = s.host.Mem, s.host.Swap, s.host.Boot
+	h.GPUs, h.GPUName, h.GPUMem = s.host.GPUs, s.host.GPUName, s.host.GPUMem
+	s.host = h
+	s.mu.Unlock()
+}
+
+// Host is what the machine has.
+func (s *Sampler) Host() Host {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.host
 }
 
 // Run samples every Every and saves the history every few minutes, until
@@ -152,6 +205,12 @@ func (s *Sampler) Run() {
 			}
 		}()
 	}
+	go func() {
+		for {
+			s.gpu.get(Every / 2)
+			time.Sleep(Every)
+		}
+	}()
 	// (A ticker, so that the time saving takes doesn't leave steps of
 	// the last hour without a sample.)
 	tick := time.NewTicker(Every)
@@ -182,18 +241,21 @@ func (s *Sampler) countContainers() {
 func (s *Sampler) Sample() Sample {
 	x := unknown()
 	var (
-		ct          cpuTimes
-		cpuOK       bool
+		st          procStat
 		mem         memInfo
 		nb          netBytes
 		netOK       bool
-		load        = math.NaN()
+		db          diskBytes
+		diskOK      bool
+		load        loadAvg
 		disk, usage = math.NaN(), Usage{}
 	)
-	s.readProc("stat", func(r io.Reader) { ct, cpuOK = readCPU(r) })
-	s.readProc("loadavg", func(r io.Reader) { load = readLoad(r) })
-	s.readProc("meminfo", func(r io.Reader) { mem = readMem(r) })
-	s.readProc("net/dev", func(r io.Reader) { nb, netOK = readNet(r) })
+	s.read("proc/stat", func(r io.Reader) { st = readStat(r) })
+	s.read("proc/loadavg", func(r io.Reader) { load = readLoadAvg(r) })
+	s.read("proc/meminfo", func(r io.Reader) { mem = readMem(r) })
+	s.read("proc/net/dev", func(r io.Reader) { nb, netOK = readNet(r) })
+	s.read("proc/diskstats", func(r io.Reader) { db, diskOK = readDiskStats(r, s.physicalDisk) })
+	gpus, _ := s.gpu.latest()
 	if s.cfg.Disk != nil {
 		for _, u := range s.cfg.Disk.Last() {
 			if u.Error == "" && (math.IsNaN(disk) || u.Pct > disk) {
@@ -208,15 +270,19 @@ func (s *Sampler) Sample() Sample {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.clock()
-	if cpuOK {
-		if s.prevCPU.total > 0 {
-			x[CPU] = cpuPct(s.prevCPU, ct)
+	if st.ok {
+		if s.prevStat.ok {
+			x[CPU] = cpuPct(s.prevStat.all.times(), st.all.times())
+			x[IOWait] = splitPct(s.prevStat.all, st.all).iowait
 		}
-		s.prevCPU = ct
+		s.prevStat = st
+		if st.boot > 0 {
+			s.host.Boot = st.boot * 1000
+		}
 	}
-	x[Load] = load
+	x[Load] = load.load[0]
 	if mem.ok {
-		x[Mem] = float64(mem.total - min(mem.avail, mem.total))
+		x[Mem] = float64(mem.used())
 		x[Swap] = float64(mem.swapTotal - min(mem.swapFree, mem.swapTotal))
 		s.host.Mem, s.host.Swap = mem.total, mem.swapTotal
 	}
@@ -226,6 +292,20 @@ func (s *Sampler) Sample() Sample {
 			x[NetOut] = float64(nb.out-s.prevNet.out) / dt
 		}
 		s.prevNet, s.netAt = nb, now
+	}
+	if diskOK {
+		if dt := now.Sub(s.diskAt).Seconds(); !s.diskAt.IsZero() && dt > 0 && db.read >= s.prevDisk.read && db.written >= s.prevDisk.written {
+			x[DiskRead] = float64(db.read-s.prevDisk.read) / dt
+			x[DiskWrite] = float64(db.written-s.prevDisk.written) / dt
+		}
+		s.prevDisk, s.diskAt = db, now
+	}
+	if len(gpus) > 0 {
+		x[GPUUtil], x[GPUMem] = gpuTotals(gpus)
+		s.host.GPUs, s.host.GPUName, s.host.GPUMem = len(gpus), gpus[0].Name, 0
+		for _, g := range gpus {
+			s.host.GPUMem += g.MemTotal
+		}
 	}
 	x[Disk] = disk
 	if s.cfg.Usage != nil {

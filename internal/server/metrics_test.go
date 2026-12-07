@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/tattsun/collie/internal/auth"
@@ -73,6 +75,18 @@ func TestMetricsForAdminsUnlessPublic(t *testing.T) {
 	if out["series"] == nil {
 		t.Fatalf("member: %v", out)
 	}
+	// Right now: the machine for everyone, its processes for admins.
+	live := read(s.do("GET", "/api/metrics?range=live", "", member), http.StatusOK)
+	if lv, _ := live["live"].(map[string]any); lv == nil || lv["procs"] == nil || live["range"] != "live" {
+		t.Fatalf("member, live: %v", live)
+	}
+	if _, ok := live["procs"]; ok {
+		t.Fatal("a member sees the processes")
+	}
+	live = read(s.do("GET", "/api/metrics?range=live", "", admin), http.StatusOK)
+	if procs, _ := live["procs"].([]any); len(procs) == 0 {
+		t.Fatalf("admin, live: no processes: %v", live["procs"])
+	}
 	for _, k := range []string{"people", "disks", "public"} {
 		if _, ok := out[k]; ok {
 			t.Fatalf("a member sees %s", k)
@@ -96,18 +110,24 @@ func TestMetricsElsewhere(t *testing.T) {
 	sm.Sample()
 	var asked []string
 	var s *testServer
-	s = newTestServer(t, Options{Metrics: sm, MetricsElsewhere: func(_ context.Context, u auth.User, server, rng string) []ServerMetrics {
-		asked = append(asked, u.ID+" "+server+" "+rng)
+	s = newTestServer(t, Options{Metrics: sm, MetricsElsewhere: func(_ context.Context, u auth.User, q MetricsQuery) []ServerMetrics {
+		asked = append(asked, fmt.Sprint(u.ID, " ", q.Server, " ", q.Range, " ", q.Others))
 		r := "now"
-		if server == "n1" {
-			r = rng
+		if q.Server == "n1" {
+			r = q.Range
 		}
-		// (n1 gives anyone the people and disks: this server passes
-		// them on to admins only.)
+		// (n1 gives anyone the people, disks and processes: this server
+		// passes them on to admins only.)
 		body, _ := json.Marshal(map[string]any{"range": r, "at": 5, "host": map[string]any{"cpus": 4}, "now": map[string]any{"cpu": 12.5},
-			"people": []map[string]any{{"id": s.owner, "working": 1}}, "disks": []any{map[string]any{"path": "/srv"}}, "public": true, "other": 1})
-		return []ServerMetrics{{ID: "n1", Name: "gpu", Metrics: body}, {ID: "n2", Name: "old", Offline: true},
+			"live":   map[string]any{"cores": []float64{10, 20}},
+			"people": []map[string]any{{"id": s.owner, "working": 1}}, "disks": []any{map[string]any{"path": "/srv"}},
+			"procs": []map[string]any{{"pid": 7, "name": "train", "owner": s.owner}}, "public": true, "other": 1})
+		all := []ServerMetrics{{ID: "n1", Name: "gpu", Metrics: body}, {ID: "n2", Name: "old", Offline: true},
 			{ID: "n3", Name: "null", Metrics: json.RawMessage("null")}}
+		if !q.Others {
+			all = slices.DeleteFunc(all, func(x ServerMetrics) bool { return x.ID != q.Server })
+		}
+		return all
 	}})
 	secret, _ := s.users.NewSession(s.owner, "test", "")
 	admin := cookie(sessionCookie, secret)
@@ -173,12 +193,51 @@ func TestMetricsElsewhere(t *testing.T) {
 	if now, _ := raw["now"].(map[string]any); now["cpu"] != 12.5 {
 		t.Fatalf("member: %v", raw)
 	}
-	for _, k := range []string{"people", "disks", "public", "other"} {
+	for _, k := range []string{"people", "disks", "procs", "public", "other"} {
 		if _, ok := raw[k]; ok {
 			t.Fatalf("a member sees n1's %s", k)
 		}
 	}
-	if want := s.owner + " n1 24h"; asked[1] != want {
+
+	// Live, every few seconds: only the picked server is asked, unless
+	// the list is wanted too.
+	k := len(asked)
+	var lv struct {
+		Live    map[string]any   `json:"live"`
+		Procs   []map[string]any `json:"procs"`
+		Servers []map[string]any `json:"servers"`
+		Server  string           `json:"server"`
+	}
+	getLive := func(path string) {
+		t.Helper()
+		lv.Live, lv.Procs, lv.Servers = nil, nil, nil
+		w := s.do("GET", path, "", admin)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &lv); err != nil {
+			t.Fatal(err)
+		}
+	}
+	getLive("/api/metrics?range=live&server=n1")
+	if asked[k] != s.owner+" n1 live false" || lv.Servers != nil || lv.Server != "n1" || lv.Live == nil {
+		t.Fatalf("live n1: asked %q, %+v", asked[k], lv)
+	}
+	if len(lv.Procs) != 1 || lv.Procs[0]["ownerName"] != "admin" {
+		t.Fatalf("n1's processes: %v", lv.Procs)
+	}
+	getLive("/api/metrics?range=live&server=n1&list=1")
+	if asked[k+1] != s.owner+" n1 live true" || len(lv.Servers) != 4 {
+		t.Fatalf("live n1 with the list: asked %q, %d servers", asked[k+1], len(lv.Servers))
+	}
+	if now, _ := lv.Servers[1]["now"].(map[string]any); now["cpu"] != 12.5 {
+		t.Fatalf("n1's line from its live answer: %v", lv.Servers[1])
+	}
+	getLive("/api/metrics?range=live")
+	if len(asked) != k+2 || lv.Live == nil || lv.Procs == nil {
+		t.Fatalf("live here asked the others (%v), or %+v", asked[k+2:], lv)
+	}
+	if want := s.owner + " n1 24h true"; asked[1] != want {
 		t.Fatalf("asked %q, want %q", asked[1], want)
 	}
 	// The latest sample alone never asks the others (that is what they

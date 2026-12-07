@@ -19,9 +19,9 @@ func (m *Manager) List() []ContainerInfo {
 	return m.containers(ctx, "")
 }
 
-// RunningByUser counts the running containers of each user (by ID; those
-// of no one under ""), or says why Podman couldn't.
-func (m *Manager) RunningByUser() (map[string]int, error) {
+// RunningList lists collie's running containers, or says why Podman
+// couldn't.
+func (m *Manager) RunningList() ([]ContainerInfo, error) {
 	if !m.available {
 		return nil, errors.New("podman isn't available")
 	}
@@ -31,11 +31,25 @@ func (m *Manager) RunningByUser() (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := map[string]int{}
+	run := list[:0]
 	for _, c := range list {
 		if c.Running {
-			n[c.UserID]++
+			run = append(run, c)
 		}
+	}
+	return run, nil
+}
+
+// RunningByUser counts the running containers of each user (by ID; those
+// of no one under ""), or says why Podman couldn't.
+func (m *Manager) RunningByUser() (map[string]int, error) {
+	list, err := m.RunningList()
+	if err != nil {
+		return nil, err
+	}
+	n := map[string]int{}
+	for _, c := range list {
+		n[c.UserID]++
 	}
 	return n, nil
 }

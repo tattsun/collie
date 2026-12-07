@@ -1,4 +1,4 @@
-export type Agent = 'claude' | 'codex'
+export type Agent = 'claude' | 'codex' | 'antigravity' | 'opencode'
 
 /** The model and reasoning effort my new sessions of an agent start with ('' = the agent's own). */
 export interface AgentDefaults {

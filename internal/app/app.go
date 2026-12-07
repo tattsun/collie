@@ -263,6 +263,8 @@ func Main(o Options) {
 	noAuth := flag.Bool("no-auth", os.Getenv("COLLIE_NO_AUTH") == "1", "disable sign-in, for development on this machine only (needs a loopback --addr; requests through proxies are refused)")
 	claudeBin := flag.String("claude", env("COLLIE_CLAUDE", "claude"), "Claude Code executable")
 	codexBin := flag.String("codex", env("COLLIE_CODEX", "codex"), "Codex executable")
+	agyBin := flag.String("agy", env("COLLIE_AGY", "agy"), "Antigravity CLI executable")
+	openCodeBin := flag.String("opencode", env("COLLIE_OPENCODE", "opencode"), "OpenCode executable")
 	podmanBin := flag.String("podman", env("COLLIE_PODMAN", "podman"), "Podman executable (for isolated projects)")
 	ctrMemory := flag.String("container-memory", env("COLLIE_CONTAINER_MEMORY", defaultMemory(hostMemory())), "default memory limit per project container (default: half of the server's memory beyond 2 GB, from 2 to 6 GB)")
 	ctrCPUs := flag.String("container-cpus", env("COLLIE_CONTAINER_CPUS", defaultCPUs()), "default CPU limit per project container")
@@ -393,7 +395,8 @@ func Main(o Options) {
 	}
 	hub := session.NewHub()
 	mgr := session.NewManager(session.Config{
-		ClaudeBin: *claudeBin, CodexBin: *codexBin, ProjectRoot: absRoot, IdleTimeout: *idle, HostOwner: owner,
+		ClaudeBin: *claudeBin, CodexBin: *codexBin, AgyBin: *agyBin, OpenCodeBin: *openCodeBin,
+		ProjectRoot: absRoot, IdleTimeout: *idle, HostOwner: owner,
 	}, st, hub, sb)
 	mgr.SetAccess(users)
 	helpDocs := help.New(docs.FS(), o.Docs)

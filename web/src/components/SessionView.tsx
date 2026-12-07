@@ -20,7 +20,7 @@ import { PendingBanner } from './Pending'
 import { BesideChat } from './Media'
 import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IEye, IFolder, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
 import { recreateWorktree, RemoveWorktreesModal } from './Tidy'
-import { cls, home, money, shortMode } from '../util'
+import { agentName, cls, home, money, shortMode } from '../util'
 import { t } from '../i18n'
 
 const TerminalView = lazy(() => import('./Terminal').then((m) => ({ default: m.TerminalView })))
@@ -342,7 +342,7 @@ function SettingsModal({ s, onClose }: { s: Session; onClose: () => void }) {
         )}
         {s.agentRef && (
           <>
-            <span>{s.agent === 'claude' ? t('Claude session') : t('Codex thread')}</span>
+            <span>{s.agent === 'claude' ? t('Claude session') : s.agent === 'codex' ? t('Codex thread') : t('{agent} session', { agent: agentName(s.agent) })}</span>
             <span class="mono small">{s.agentRef}</span>
           </>
         )}

@@ -302,7 +302,7 @@ function RoomView({ art, scope }: { art: Art; scope: string }) {
         crew: m.who,
         avatar,
         voice: avatarOf(avatar).voice ?? 'pop',
-        agent: s?.agent === 'codex' ? 'codex' : 'claude',
+        agent: s?.agent || ('claude' as const),
         owner: m.owner === meId ? '' : userName(m.owner),
         status: s ? shownStatus(s) : 'idle',
         activity: s?.activity,

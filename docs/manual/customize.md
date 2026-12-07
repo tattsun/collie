@@ -15,7 +15,7 @@ Every agent starts with settings gathered from several places: your defaults for
 | Repository files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`) | The repository | Whoever commits them | Everyone working in the repository |
 
 > [!NOTE]
-> **How it works:** an agent in an isolated project runs in a container that sees nothing of the server's own Claude or Codex setup. Each time an agent starts, Collie puts together its settings from the layers above: the global ones first, then yours, then the project's and the repository's. So a change reaches agents that start after it, not the ones already running.
+> **How it works:** an agent in an isolated project runs in a container that sees nothing of the server's own agent setup (Claude, Codex, Antigravity or OpenCode). Each time an agent starts, Collie puts together its settings from the layers above: the global ones first, then yours, then the project's and the repository's. So a change reaches agents that start after it, not the ones already running.
 
 ![Diagram: where an agent's settings come from. Each time an agent starts, Collie puts its settings together from five layers, in this order; when two set the same thing, the later one wins. 1. Global, set by admins: skills and MCP, plugins, environment. 2. Group, set by the group's owners: plugins. 3. You: defaults, instructions for all sessions, skills and MCP, plugins, My environment. 4. Project, set by the project's owners: plugins, project secrets. 5. Repository, set by whoever commits: CLAUDE.md, AGENTS.md, .claude/, .mcp.json. The result goes to your agent in its container.](images/agent-settings.svg)
 
@@ -26,7 +26,7 @@ Every agent starts with settings gathered from several places: your defaults for
    ![Account → Agent accounts](images/agent-accounts.webp)
 
 2. Scroll to **New sessions**.
-3. Under **Claude Code** and **Codex**, choose a **Model** and an **Effort**. **Default** leaves the choice to the agent. Each choice is saved at once.
+3. Under each agent, choose a **Model** and an **Effort**. **Default** leaves the choice to the agent. Each choice is saved at once. Antigravity and OpenCode list their models once a session of yours with them has started; OpenCode has no **Effort**.
 
 You can also save the model and effort you picked in the new session form: under **Advanced settings**, tap **Make these my defaults**.
 
@@ -41,7 +41,7 @@ Write down how you like to work once, instead of in every message.
 1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer). Under **New sessions**, write in **Instructions for all sessions**, for example "Write pull request titles in English and descriptions in Japanese."
 2. Press **Save**. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
-- The instructions are added to the agent's system prompt, for Claude Code and Codex alike, in all of your projects (host-run ones too) and in Home. Your messages and the repository's files are left as they are.
+- The instructions are added to the agent's system prompt, for every agent, in all of your projects (host-run ones too) and in Home. An agent that can't take additions to its system prompt gets them at the start of the session's first message instead. Your messages and the repository's files are left as they are.
 - Only you see them, and they go only to the sessions you start. A shared session in a group project gets the instructions of the member who started it.
 - They apply to sessions started afterwards. A session already under way may keep the earlier ones.
 
@@ -71,6 +71,7 @@ For Codex, MCP servers go in **Codex config (MCP…)**. The other files there ar
 - They apply the next time an agent starts.
 - They reach agents in isolated projects only. A host-run project uses the server user's own setup, which Collie leaves alone.
 - An MCP server on the internet must be reachable: in a project on **Allowlist only**, add its host to the list ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
+- These files are for Claude Code and Codex. Antigravity and OpenCode get only Collie's own tools from Collie (showing you files, issues), not Playwright: give them other MCP servers and skills in their own settings, such as OpenCode's `opencode.json`.
 
 > [!NOTE]
 > **How it works:** these files reach every agent you start, and **Claude settings** can hold hooks that run commands. Someone using a device you left signed in could leave something there that keeps working with your accounts. That is why saving them asks for your passkey again ([more](troubleshooting.md#collie-asks-for-your-passkey-again)).
@@ -128,7 +129,7 @@ For GitHub, a [GitHub connection](accounts.md) is usually better than a `GH_TOKE
 The repository can carry settings that everyone working in it gets, on top of the global and personal ones:
 
 - `CLAUDE.md`: instructions for Claude Code about this project (how to build and test it, conventions).
-- `AGENTS.md`: the same for Codex.
+- `AGENTS.md`: the same for Codex, Antigravity and OpenCode.
 - `.claude/`: Claude Code's project settings, skills, commands, sub-agents and hooks. `enabledPlugins` in `.claude/settings.json` turns plugins on.
 - `.mcp.json`: MCP servers for this project.
 
@@ -141,7 +142,7 @@ Ask an agent to write or update them ("add what you learned about running the te
 
 Claude Code keeps notes for itself as it works: what it learned about the project and how you like to work. In Collie this auto memory is shared by your own sessions in a project. In a group project it is yours alone: other members' agents don't read it. Put what everyone in the group should know in the repository's `CLAUDE.md`.
 
-Codex's settings, conversations and memories are kept per project too. Only the Codex login is shared by all of your projects.
+Codex's settings, conversations and memories are kept per project too. Only the Codex login is shared by all of your projects. Antigravity and OpenCode keep everything per project, their sign-ins included.
 
 Earlier versions of Collie shared a group project's auto memory among all its members. If such notes are left, the group's owners find them in Project → **Settings** → **Old shared auto memory**. Move what still helps everyone into `CLAUDE.md` (**Copy all** and paste it into a session), then **Delete** them.
 

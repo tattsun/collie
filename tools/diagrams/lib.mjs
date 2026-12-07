@@ -32,8 +32,10 @@ const TOKENS = {
   red: ['--red', '#b9272d', '#f26d6d'],
   claude: ['--claude', '#a54523', '#e08a68'],
   codex: ['--codex', '#047055', '#3cc6a0'],
+  antigravity: ['--antigravity', '#3846b8', '#9fa8ff'],
+  opencode: ['--opencode', '#8436a8', '#d39af0'],
 }
-export const TONES = ['accent', 'blue', 'green', 'amber', 'red', 'claude', 'codex']
+export const TONES = ['accent', 'blue', 'green', 'amber', 'red', 'claude', 'codex', 'antigravity', 'opencode']
 
 function style() {
   const vars = (i) =>

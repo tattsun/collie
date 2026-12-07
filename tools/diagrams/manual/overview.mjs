@@ -1,8 +1,10 @@
 // What is Collie › The big picture: your devices, the server, Home,
 // projects, containers and sessions, and your own agent accounts.
+import { textWidth } from '../lib.mjs'
+
 export default {
   width: 360,
-  height: 540,
+  height: 566,
   title: (L) => L('Collie at a glance', 'Collie の全体像'),
   draw(d, L) {
     const you = d.box(16, 14, 328, 52, {
@@ -34,7 +36,19 @@ export default {
     d.box(40, 420, 280, 30, { tone: 'green', title: L('Your container › Session 3', 'あなたのコンテナ › セッション 3'), size: 12 })
 
     d.text(180, server.y + server.h + 14, L('Agents run on your own accounts', 'エージェントはあなた自身のアカウントで動く'), { size: 11.5, dim: true, anchor: 'middle' })
-    d.pill(126, 508, 'Claude (Anthropic)', { tone: 'claude' })
-    d.pill(250, 508, 'Codex (OpenAI)', { tone: 'codex' })
+    // Two rows of pills, each centered.
+    const rows = [
+      [['Claude (Anthropic)', 'claude'], ['Codex (OpenAI)', 'codex']],
+      [['Antigravity (Google)', 'antigravity'], [L('OpenCode (any provider)', 'OpenCode（提供元を選ぶ）'), 'opencode']],
+    ]
+    rows.forEach((row, i) => {
+      const gap = 10
+      const ws = row.map(([s]) => textWidth(s, 11, true) + 14)
+      let x = 180 - (ws.reduce((a, b) => a + b, 0) + gap * (row.length - 1)) / 2
+      row.forEach(([s, tone], j) => {
+        d.pill(x, 506 + i * 28, s, { tone, anchor: 'start' })
+        x += ws[j] + gap
+      })
+    })
   },
 }

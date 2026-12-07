@@ -209,12 +209,22 @@ type allAdmins struct{ fakeAccess }
 func (allAdmins) IsAdmin(string) bool { return true }
 
 // fakeAgent writes an agent that records what it was started with to log:
-// Claude's command line, or Codex's thread/start request.
+// Claude's command line, Codex's thread/start request, or an ACP agent's
+// session/new request (as an agent that takes a system prompt).
 func fakeAgent(t *testing.T, kind, log string) string {
 	t.Helper()
 	script := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '" + log + "'\nexit 1\n"
-	if kind == "codex" {
+	switch kind {
+	case "codex":
 		script = "#!/bin/sh\nread -r line\nprintf '%s\\n' '{\"id\":1,\"result\":{}}'\nread -r line\nread -r line\nprintf '%s\\n' \"$line\" > '" + log + "'\nexit 1\n"
+	case "opencode", "antigravity":
+		// Each declares a system prompt the way it does: ACP's own, or
+		// Antigravity's _meta.
+		caps := `{"sessionCapabilities":{"systemPrompt":{}}}`
+		if kind == "antigravity" {
+			caps = `{"_meta":{"antigravity":{"systemPrompt":{"append":true}}}}`
+		}
+		script = "#!/bin/sh\nread -r line\nprintf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":" + caps + "}}'\nread -r line\nprintf '%s\\n' \"$line\" > '" + log + "'\nexit 1\n"
 	}
 	p := filepath.Join(t.TempDir(), kind)
 	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
@@ -230,6 +240,7 @@ func TestInstructionsReachOnlyTheirOwnersAgents(t *testing.T) {
 	m.SetAccess(allAdmins{fakeAccess{"team": {"alice": "owner", "bob": "member", "carol": "member"}}})
 	log := filepath.Join(t.TempDir(), "started")
 	m.cfg.ClaudeBin, m.cfg.CodexBin = fakeAgent(t, "claude", log), fakeAgent(t, "codex", log)
+	m.cfg.OpenCodeBin, m.cfg.AgyBin = fakeAgent(t, "opencode", log), fakeAgent(t, "antigravity", log)
 	m.st.PutProject(model.Project{ID: "pt", Name: "team", Path: t.TempDir(), OwnerGroup: "team"})
 	for uid, text := range map[string]string{"alice": "ALICE: titles in English", "bob": "BOB: answer in Japanese"} {
 		if _, err := m.PatchSessionPrefs(uid, SessionPrefsPatch{Instructions: ptr(text)}); err != nil {
@@ -260,6 +271,9 @@ func TestInstructionsReachOnlyTheirOwnersAgents(t *testing.T) {
 		{"x-bob", "bob", "codex", `"developerInstructions":"BOB: answer in Japanese"`, "ALICE"},
 		{"s-carol", "carol", "claude", "", "--append-system-prompt"},
 		{"x-carol", "carol", "codex", `"method":"thread/start"`, "developerInstructions"},
+		{"o-bob", "bob", "opencode", `"systemPrompt":{"content":[{"text":"BOB: answer in Japanese","type":"text"}],"mode":"append"}`, "ALICE"},
+		{"o-carol", "carol", "opencode", `"method":"session/new"`, "systemPrompt"},
+		{"g-alice", "alice", "antigravity", `"_meta":{"antigravity":{"systemPrompt":{"append":"ALICE: titles in English"}}}`, "BOB"},
 	} {
 		m.st.PutSession(model.Session{ID: c.sid, ProjectID: "pt", Owner: c.owner, Agent: c.agent, Shared: true, Cwd: t.TempDir()})
 		got := started(c.sid)
@@ -269,5 +283,48 @@ func TestInstructionsReachOnlyTheirOwnersAgents(t *testing.T) {
 	}
 	if !slices.Contains(strings.Split(started("s-alice"), "\n"), "--session-id") {
 		t.Error("the fake claude did not record its command line")
+	}
+}
+
+// An ACP agent's session gets Collie's tools as an MCP server, started by
+// its absolute path (ACP requires one), for that session.
+func TestACPSessionsGetCollieTools(t *testing.T) {
+	m := newHomeTestManager(t)
+	m.SetAccess(allAdmins{fakeAccess{}})
+	log := filepath.Join(t.TempDir(), "started")
+	m.cfg.AgyBin = fakeAgent(t, "antigravity", log)
+	m.st.PutProject(model.Project{ID: "pa", Name: "a", Path: t.TempDir(), OwnerUser: "alice"})
+	m.st.PutSession(model.Session{ID: "g-1", ProjectID: "pa", Owner: "alice", Agent: "antigravity", Cwd: t.TempDir()})
+	r, err := m.runtime("g-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, serr := r.startDriver(false)
+	if serr == nil {
+		t.Fatal("the fake agent started")
+	}
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatalf("the agent did not run: %v (%v)", err, serr)
+	}
+	var req struct {
+		Method string `json:"method"`
+		Params struct {
+			MCP []struct {
+				Name    string   `json:"name"`
+				Command string   `json:"command"`
+				Args    []string `json:"args"`
+			} `json:"mcpServers"`
+		} `json:"params"`
+	}
+	if err := json.Unmarshal(b, &req); err != nil {
+		t.Fatalf("%v: %s", err, b)
+	}
+	if req.Method != "session/new" || len(req.Params.MCP) != 1 {
+		t.Fatalf("started with %s", b)
+	}
+	srv := req.Params.MCP[0]
+	if srv.Name != "collie" || !filepath.IsAbs(srv.Command) || len(srv.Args) < 3 || srv.Args[0] != "mcp-bridge" || srv.Args[len(srv.Args)-1] != "g-1" {
+		t.Errorf("Collie's tools: %+v", srv)
 	}
 }

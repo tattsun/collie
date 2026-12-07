@@ -230,7 +230,7 @@ const scheduleAWSSkipped = "This project's Claude account needs an AWS sign-in. 
 // sign-in, and if so reminds the schedule's owner once (one push per ended
 // sign-in, however many runs it skips).
 func (m *Manager) awsSkip(sc model.Schedule) bool {
-	if sc.Agent == "codex" || m.awsSignInNotice(sc.ProjectID, sc.Owner) == "" {
+	if sc.Agent != "claude" || m.awsSignInNotice(sc.ProjectID, sc.Owner) == "" {
 		return false
 	}
 	switch id, _, far, ok := m.ssoAccount(sc.ProjectID, sc.Owner); {

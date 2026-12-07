@@ -178,8 +178,9 @@ func (m *Manager) stageRoot(p model.Project, s model.Session) (string, error) {
 
 // stageInput prepares a message for delivery once the agent is up (and
 // with it the container's home): copies of the attached files where the
-// agent can read them, listed after the text, and for Codex in a container
-// the images, which it takes by path.
+// agent can read them, listed after the text, and for Codex and the ACP
+// agents in a container the images, which they take by path (an ACP agent
+// that can't take them inline reads them there).
 func (m *Manager) stageInput(sid string, q queued) (agent.Input, error) {
 	in := q.Input
 	if len(q.files) == 0 && len(in.Images) == 0 {
@@ -193,7 +194,7 @@ func (m *Manager) stageInput(sid string, q queued) (agent.Input, error) {
 	if !ok {
 		return in, errSessionGone
 	}
-	if s.Agent == "codex" && p.Isolated() && m.sb != nil {
+	if (s.Agent == "codex" || agent.IsACP(s.Agent)) && p.Isolated() && m.sb != nil {
 		in.Images = append([]agent.Image(nil), in.Images...)
 		for i := range in.Images {
 			ap, err := m.sb.StageUpload(p.ID, s.Owner, in.Images[i].Path, stageDir+"/"+filepath.Base(in.Images[i].Path))

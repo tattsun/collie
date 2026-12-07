@@ -300,8 +300,8 @@ func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, cr
 		sc.Prompt = prompt
 	}
 	if req.Agent != nil {
-		if *req.Agent != "claude" && *req.Agent != "codex" {
-			return errors.New("agent must be claude or codex")
+		if !agent.Known(*req.Agent) {
+			return errUnknownAgent
 		}
 		if *req.Agent != sc.Agent {
 			sc.Agent = *req.Agent

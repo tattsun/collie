@@ -350,6 +350,8 @@ On a Mac, Collie runs as a LaunchAgent of your own user, and the agents run dire
    codex login
    ```
 
+   For Antigravity and OpenCode, install `agy` and `opencode` as Google and OpenCode describe, then sign in with `agy acp --login` and `opencode auth login`.
+
 3. Get the source and install Collie, with the option for your way:
 
    ```bash
@@ -371,10 +373,10 @@ Good to know:
 
 ## After installing
 
-1. **Connect your Claude account**: Account → **Agent accounts**. A Claude subscription means a paid plan (Pro, Max, Ultra, Team or Enterprise); the free plan doesn't work with Claude Code. Amazon Bedrock works with keys or by [signing in to AWS](bedrock.md) (AWS SSO or `aws login`), and an Anthropic API key works too. Connect Codex on the same screen if you use it. With several Claude accounts, choose one per project in Project → Settings → **Claude account**.
+1. **Connect your Claude account**: Account → **Agent accounts**. A Claude subscription means a paid plan (Pro, Max, Ultra, Team or Enterprise); the free plan doesn't work with Claude Code. Amazon Bedrock works with keys or by [signing in to AWS](bedrock.md) (AWS SSO or `aws login`), and an Anthropic API key works too. Connect Codex on the same screen if you use it. Antigravity and OpenCode are signed in from a project's **Terminal** instead ([Connecting your accounts](manual/accounts.md#sign-in-to-antigravity-or-opencode)). With several Claude accounts, choose one per project in Project → Settings → **Claude account**.
 2. **GitHub** (skip if agents won't work with GitHub): [Connect GitHub](github.md).
 3. **Notifications**: on each device, Account → **Notifications**, then **Send a test notification**. On iPhone, first add Collie to the Home Screen (Share → Add to Home Screen) and open it from there ([Notifications](how-it-works.md#notifications)).
-4. **Invite people** (skip on a Mac and over plain HTTP): Admin → Users → **Invite…**. You can choose the groups they join. Send them the link and tell them to open it in Safari or Chrome: the browsers inside LINE, Slack and similar apps often can't create passkeys. Their agents run on their own Claude / Codex accounts, so each person pays for their own usage, and each does steps 1 to 3 for themselves. Behind Cloudflare Access, check first that the Access policy lets their address through.
+4. **Invite people** (skip on a Mac and over plain HTTP): Admin → Users → **Invite…**. You can choose the groups they join. Send them the link and tell them to open it in Safari or Chrome: the browsers inside LINE, Slack and similar apps often can't create passkeys. Their agents run on their own accounts (Claude, Codex, Google, their OpenCode provider), so each person pays for their own usage, and each does steps 1 to 3 for themselves. Behind Cloudflare Access, check first that the Access policy lets their address through.
 5. **Try it**: start a session in a new project and ask the agent to start a small web app and keep it running. Its **Preview** tab lists the server; tap it to open it. Where it opens depends on your way, as its guide says.
 
 ## Previews
@@ -400,7 +402,7 @@ The **Preview** tab of a session opens the dev servers its agent started ([Dev s
 The command in each guide downloads Collie's quick installer, `deploy/get.sh`, and runs it with sudo. It asks how people will open Collie, then does what [By hand](#by-hand) describes, without building anything:
 
 - It installs the latest release. Before it installs anything, it checks the release's signature against Collie's key, as Admin → Updates does, and the setup scripts it runs come from that release ([Security](security.md#updates)).
-- The agent image is built on the server: its base comes ready-made, and the latest Claude Code, Codex and Playwright go on top. That takes a few minutes.
+- The agent image is built on the server: its base comes ready-made, and the latest Claude Code, Codex, Antigravity, OpenCode and Playwright go on top. That takes a few minutes.
 - For Tailscale, it offers to install Tailscale with Tailscale's own script and to sign the server in.
 
 Options go after the command, as in `sudo bash -c "$(curl -fsSL …/get.sh)" get.sh --allow 192.168.1.20/32`. Run `curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | bash -s -- --help` to list them, including how to install without questions (from cloud-init, say). Don't pipe it into `sudo bash` when it should ask questions: it then can't read your answers.
@@ -459,7 +461,7 @@ mise install
 mise run install --domain collie.example.com    # with the same options you used the first time
 ```
 
-To update only Claude Code / Codex in the image, use Admin → Containers → **Collie standard** → **Details** → **Rebuild**, or run `collie --build-image`. This reinstalls only the agents; the base stays as it is and is updated with Collie. Agent images that admins added are rebuilt on top of it. Each project's container switches to the new image the next time it restarts while nothing in it is in use. That first start on a new image can take a few minutes (Podman copies the image's files for the container's user IDs); the session shows a notice meanwhile.
+To update only the agents in the image (Claude Code, Codex, Antigravity, OpenCode), use Admin → Containers → **Collie standard** → **Details** → **Rebuild**, or run `collie --build-image`. This reinstalls only the agents; the base stays as it is and is updated with Collie. Agent images that admins added are rebuilt on top of it. Each project's container switches to the new image the next time it restarts while nothing in it is in use. That first start on a new image can take a few minutes (Podman copies the image's files for the container's user IDs); the session shows a notice meanwhile.
 
 ### Roll back an update
 
@@ -573,6 +575,8 @@ codex login --device-auth
 ```
 
 Keep `allow_builds=true`. Without it, mise skips Claude Code's install script and `claude` fails with `native binary not installed`. If you already installed it without the option, add `allow_builds = true` to that line in `~/.config/mise/config.toml` and run `mise install -f npm:@anthropic-ai/claude-code`.
+
+For Antigravity and OpenCode, install `agy` and `opencode` as `collie` as Google and OpenCode describe, and sign them in there with `agy acp --login` and `opencode auth login`. Collie runs them from the service's `PATH`; `--agy` and `--opencode` (or `COLLIE_AGY`, `COLLIE_OPENCODE`) name other executables.
 
 As in a container, the agents, Terminal and clones there get the Claude account and environment of whoever starts them from Collie: the account chosen in Account → **Agent accounts** (or Project → Settings), the global environment, My environment and the project's secrets. Without an Agent account, Claude Code uses `collie`'s own login (run `claude` once to sign in). A `GH_TOKEN` there, or else the person's [GitHub connection](github.md), is also git's credential for `https://github.com`, after any credential helpers `collie` has set up. For other hosts or SSH URLs, set git up as `collie`.
 

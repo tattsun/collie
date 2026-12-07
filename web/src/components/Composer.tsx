@@ -3,7 +3,7 @@ import type { RefObject } from 'preact'
 import type { Caps, Session } from '../types'
 import { api } from '../api'
 import { me, modes, needsClaudeAccount, needsCodexLogin, projectById, toastError, userName } from '../store'
-import { cls, isTouch, riskyMode, shortMode } from '../util'
+import { agentName, cls, isTouch, riskyMode, shortMode } from '../util'
 import { t, ts } from '../i18n'
 import { IClip, IQuote, ISend, IStop, IShield, IX, Spinner } from './icons'
 import { findComment, quoteDraft } from './Comments'
@@ -228,7 +228,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
           ref={ta}
           rows={1}
           value={text}
-          placeholder={session.status === 'waiting' ? t('Reply to decline with instructions…') : running ? t('Send a follow-up…') : t('Message {agent}…', { agent: session.agent === 'claude' ? 'Claude' : 'Codex' })}
+          placeholder={session.status === 'waiting' ? t('Reply to decline with instructions…') : running ? t('Send a follow-up…') : t('Message {agent}…', { agent: agentName(session.agent, true) })}
           onInput={(e) => {
             setText((e.target as HTMLTextAreaElement).value)
             setPick(0)

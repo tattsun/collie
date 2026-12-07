@@ -350,6 +350,8 @@ Mac では、Collie はあなた自身のユーザーの LaunchAgent として�
    codex login
    ```
 
+   Antigravity と OpenCode を使うときは、Google と OpenCode の案内に従って `agy` と `opencode` を入れ、`agy acp --login` と `opencode auth login` でサインインします。
+
 3. ソースを取ってきて、選んだ方法のオプションを付けて Collie を入れます:
 
    ```bash
@@ -371,10 +373,10 @@ Mac では、Collie はあなた自身のユーザーの LaunchAgent として�
 
 ## インストールのあと
 
-1. **Claude のアカウントをつなぐ**: アカウント → **エージェントのアカウント**。Claude のサブスクリプションは有料プラン（Pro・Max・Ultra・Team・Enterprise）のことで、無料プランでは Claude Code を使えません。Amazon Bedrock はキーか [AWS へのサインイン](bedrock.ja.md)（AWS SSO か `aws login`）で使え、Anthropic の API キーも使えます。Codex を使うなら同じ画面でつなぎます。Claude のアカウントが複数あるときは、プロジェクト → 設定 → **Claude アカウント** でプロジェクトごとに選びます。
+1. **Claude のアカウントをつなぐ**: アカウント → **エージェントのアカウント**。Claude のサブスクリプションは有料プラン（Pro・Max・Ultra・Team・Enterprise）のことで、無料プランでは Claude Code を使えません。Amazon Bedrock はキーか [AWS へのサインイン](bedrock.ja.md)（AWS SSO か `aws login`）で使え、Anthropic の API キーも使えます。Codex を使うなら同じ画面でつなぎます。Antigravity と OpenCode は、代わりにプロジェクトの **ターミナル** からサインインします（[アカウントをつなぐ](manual/accounts.ja.md#antigravity-や-opencode-にサインインする)）。Claude のアカウントが複数あるときは、プロジェクト → 設定 → **Claude アカウント** でプロジェクトごとに選びます。
 2. **GitHub**（エージェントに GitHub を使わせないなら不要）: [GitHub をつなぐ](github.ja.md)
 3. **通知**: 各端末で アカウント → **通知** を開き、**テスト通知を送る** で確かめます。iPhone では、先に Collie をホーム画面に追加して（共有 → ホーム画面に追加）、そこから開いてください（[通知](how-it-works.ja.md#通知)）。
-4. **人を招待する**（Mac と HTTP では不要）: 管理 → ユーザー → **招待…**。入るグループも選べます。リンクを送り、Safari か Chrome で開くよう伝えてください。LINE や Slack などのアプリ内ブラウザでは、パスキーを作れないことがよくあります。エージェントは各自の Claude / Codex アカウントで動くので、利用料もそれぞれの負担です。手順 1〜3 は各自で行います。Cloudflare Access の後ろなら、先にその人のアドレスが Access のポリシーで許可されているか確かめてください。
+4. **人を招待する**（Mac と HTTP では不要）: 管理 → ユーザー → **招待…**。入るグループも選べます。リンクを送り、Safari か Chrome で開くよう伝えてください。LINE や Slack などのアプリ内ブラウザでは、パスキーを作れないことがよくあります。エージェントは各自のアカウント（Claude、Codex、Google、各自が選んだ OpenCode の提供元）で動くので、利用料もそれぞれの負担です。手順 1〜3 は各自で行います。Cloudflare Access の後ろなら、先にその人のアドレスが Access のポリシーで許可されているか確かめてください。
 5. **使ってみる**: 新しいプロジェクトでセッションを始め、エージェントに小さな Web アプリを起動して動かしたままにするよう頼みます。セッションの **プレビュー** タブにそのサーバが出るので、タップして開きます。どこで開くかは方法ごとに違い、それぞれのガイドに書いてあります。
 
 ## プレビュー
@@ -400,7 +402,7 @@ Mac では、Collie はあなた自身のユーザーの LaunchAgent として�
 各ガイドのコマンドは、Collie のかんたんインストーラ（`deploy/get.sh`）をダウンロードして sudo で実行します。どうやって Collie を開くかを聞いてから、[手作業で入れる](#手作業で入れる)と同じことを、何もビルドせずに行います:
 
 - 最新のリリースを入れます。何かを入れる前に、管理 → アップデート と同じくリリースの署名を Collie の鍵で確かめます。実行するセットアップ用のスクリプトも、同じリリースのものです（[セキュリティ](security.ja.md#アップデート)）。
-- エージェント用イメージはサーバでビルドします。土台はできあがったものを取ってきて、その上に最新の Claude Code・Codex・Playwright を入れます。数分かかります。
+- エージェント用イメージはサーバでビルドします。土台はできあがったものを取ってきて、その上に最新の Claude Code・Codex・Antigravity・OpenCode・Playwright を入れます。数分かかります。
 - Tailscale を選んだときは、Tailscale 公式のスクリプトでのインストールと、サーバのログインもするか聞きます。
 
 オプションは `sudo bash -c "$(curl -fsSL …/get.sh)" get.sh --allow 192.168.1.20/32` のように、コマンドの後ろに付けます。一覧は `curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main/deploy/get.sh | bash -s -- --help` で見られます。質問なしで入れる方法（cloud-init からなど）もそこにあります。質問に答えながら入れるときは、`sudo bash` にパイプしないでください。答えを読み取れなくなります。
@@ -459,7 +461,7 @@ mise install
 mise run install --domain collie.example.com    # 初回と同じオプションで
 ```
 
-イメージの中の Claude Code / Codex だけを更新したいときは、管理 → コンテナ → **Collie 標準** → **詳細** → **再ビルド** か、`collie --build-image` を実行します。入れ直すのはエージェントだけで、土台はそのまま残り、Collie の更新と一緒に新しくなります。管理者が追加したエージェント用イメージも、その上に作り直されます。各プロジェクトのコンテナは、中で何も使われていないときに次に再起動したタイミングで、新しいイメージに切り替わります。新しいイメージでの最初の起動には数分かかることがあり（Podman がコンテナのユーザー ID 用にイメージのファイルをコピーするため）、その間セッションにお知らせが表示されます。
+イメージの中のエージェント（Claude Code・Codex・Antigravity・OpenCode）だけを更新したいときは、管理 → コンテナ → **Collie 標準** → **詳細** → **再ビルド** か、`collie --build-image` を実行します。入れ直すのはエージェントだけで、土台はそのまま残り、Collie の更新と一緒に新しくなります。管理者が追加したエージェント用イメージも、その上に作り直されます。各プロジェクトのコンテナは、中で何も使われていないときに次に再起動したタイミングで、新しいイメージに切り替わります。新しいイメージでの最初の起動には数分かかることがあり（Podman がコンテナのユーザー ID 用にイメージのファイルをコピーするため）、その間セッションにお知らせが表示されます。
 
 ### アップデートを戻す
 
@@ -573,6 +575,8 @@ codex login --device-auth
 ```
 
 `allow_builds=true` は外さないでください。付けないと mise が Claude Code のインストールスクリプトを実行せず、`claude` が `native binary not installed` で起動しません。付けずに入れてしまった場合は、`~/.config/mise/config.toml` の該当行に `allow_builds = true` を足して `mise install -f npm:@anthropic-ai/claude-code` を実行します。
+
+Antigravity と OpenCode を使うときは、Google と OpenCode の案内に従って `collie` ユーザーで `agy` と `opencode` を入れ、そこで `agy acp --login` と `opencode auth login` でサインインします。Collie はサービスの `PATH` からこれらを起動します。別の実行ファイルを使うときは `--agy` と `--opencode`（または `COLLIE_AGY`、`COLLIE_OPENCODE`）で指定します。
 
 コンテナと同じく、そこでのエージェント・ターミナル・clone には、Collie から起動した人の Claude のアカウントと環境変数が渡ります。アカウント → **エージェントのアカウント**（またはプロジェクト → 設定）で選んだアカウント、全体共通の環境変数、自分の環境変数、プロジェクトのシークレットです。エージェントのアカウントがなければ、Claude Code は `collie` ユーザー自身のログインを使います（`claude` を一度起動してログイン）。そこに `GH_TOKEN` があれば（なければその人の [GitHub の接続](github.ja.md)が）、`https://github.com` への git の認証にも使われます（`collie` ユーザーが credential helper を設定していれば、そちらが先です）。ほかのホストや SSH の URL は、`collie` ユーザーで git を設定してください。
 

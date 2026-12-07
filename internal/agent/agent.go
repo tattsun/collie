@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -83,6 +84,16 @@ type Config struct {
 	// agent's credentials (HTTP 401): the notice to show instead of the
 	// agent's error text (see codexRefusedNotice for when it isn't set).
 	CodexRefused func() string
+	// MCP, if set, is an MCP server the agent gets for the session
+	// (Collie's tools), for agents that take it from their client (ACP).
+	MCP *MCPServer
+}
+
+// MCPServer is an MCP server an agent starts on stdio.
+type MCPServer struct {
+	Name    string
+	Command string // absolute, where the agent runs
+	Args    []string
 }
 
 type Image struct {
@@ -122,6 +133,26 @@ type TaskStopper interface {
 	StopTask(id string) error
 }
 
+// Names are the agents Collie runs, in the order they are offered.
+var Names = []string{"claude", "codex", "antigravity", "opencode"}
+
+// Known reports whether name is one of the agents Collie runs.
+func Known(name string) bool { return slices.Contains(Names, name) }
+
+// Label is an agent's name as shown.
+func Label(name string) string {
+	switch name {
+	case "claude":
+		return "Claude Code"
+	case "codex":
+		return "Codex"
+	}
+	if a, ok := ACPAgents[name]; ok {
+		return a.Label
+	}
+	return name
+}
+
 // Modes lists the permission modes offered for each agent.
 var Modes = map[string][]ModeInfo{
 	// The first mode is the default in the UI (see DefaultMode).
@@ -138,6 +169,21 @@ var Modes = map[string][]ModeInfo{
 		{ID: "read-only", Label: "Read only"},
 		{ID: "full", Label: "Full access (no sandbox)"},
 	},
+	// The ACP agents decide themselves what they ask permission for (by
+	// their own settings); Collie either asks the user, or answers yes for
+	// them. Plan mode is the agent's own.
+	"antigravity": {
+		{ID: "default", Label: "Ask when its own settings say to"},
+		{ID: "acceptEdits", Label: "Auto-accept edits"},
+		{ID: "auto", Label: "Auto (asks before irreversible actions)"},
+		{ID: "plan", Label: "Plan mode"},
+		{ID: "bypassPermissions", Label: "Bypass all permissions"},
+	},
+	"opencode": {
+		{ID: "default", Label: "Ask when its own settings say to"},
+		{ID: "plan", Label: "Plan mode"},
+		{ID: "bypassPermissions", Label: "Bypass all permissions"},
+	},
 }
 
 // Efforts lists the reasoning efforts each agent takes, lowest first ("" is
@@ -145,6 +191,8 @@ var Modes = map[string][]ModeInfo{
 var Efforts = map[string][]string{
 	"claude": {"low", "medium", "high", "xhigh", "max"},
 	"codex":  {"low", "medium", "high", "xhigh"},
+	// Antigravity's thinking levels (Low … Max, "Extra" being xhigh).
+	"antigravity": {"low", "medium", "high", "xhigh"},
 }
 
 type ModeInfo struct {
@@ -153,8 +201,9 @@ type ModeInfo struct {
 }
 
 // DefaultMode is the mode a session starts in when none is chosen: auto
-// for both agents. Claude Code falls back to asking by itself when auto
-// mode is not available for the account or model.
+// for Claude Code and Codex, asking for the ACP agents. Claude Code falls
+// back to asking by itself when auto mode is not available for the
+// account or model.
 func DefaultMode(agent string) string {
 	if m := Modes[agent]; len(m) > 0 {
 		return m[0].ID

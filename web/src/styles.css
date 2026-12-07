@@ -24,6 +24,8 @@
   --red: #f26d6d;
   --claude: #e08a68;
   --codex: #3cc6a0;
+  --antigravity: #9fa8ff;
+  --opencode: #d39af0;
   --add-bg: rgba(63, 185, 80, 0.12);
   --add: #8fe39c;
   --del-bg: rgba(242, 109, 109, 0.12);
@@ -86,6 +88,8 @@
   --red: #b9272d;
   --claude: #a54523;
   --codex: #047055;
+  --antigravity: #3846b8;
+  --opencode: #8436a8;
   --add-bg: rgba(34, 151, 58, 0.1);
   --add: #19692b;
   --del-bg: rgba(214, 69, 69, 0.09);
@@ -672,6 +676,21 @@ button.chip {
 .agent-opt.codex::before {
   background: var(--codex);
 }
+.agent-opt.antigravity::before {
+  background: var(--antigravity);
+}
+.agent-opt.opencode::before {
+  background: var(--opencode);
+}
+/* Four agents: in one row where they fit, else two by two (the basis is
+   a quarter in a box over 460px wide, half in a narrower one). */
+.seg.agents {
+  flex-wrap: wrap;
+}
+.seg.agents .seg-btn {
+  flex: 1 0 clamp(calc(25% - 3px), calc((460px - 100%) * 999), calc(50% - 2px));
+  white-space: nowrap;
+}
 .toggle {
   display: flex;
   gap: 10px;
@@ -797,6 +816,14 @@ button.chip {
 .agent.codex {
   color: var(--codex);
   background: color-mix(in srgb, var(--codex) 14%, transparent);
+}
+.agent.antigravity {
+  color: var(--antigravity);
+  background: color-mix(in srgb, var(--antigravity) 14%, transparent);
+}
+.agent.opencode {
+  color: var(--opencode);
+  background: color-mix(in srgb, var(--opencode) 14%, transparent);
 }
 .spinner {
   display: inline-block;

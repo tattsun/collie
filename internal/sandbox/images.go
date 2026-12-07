@@ -616,7 +616,7 @@ func buildArgs(args []string) []string {
 }
 
 // imageNeeds is what a container image must have to run Collie's agents.
-var imageNeeds = []string{"bash", "sleep", "claude", "codex", "collie-exec", "collie-kill"}
+var imageNeeds = []string{"bash", "sleep", "claude", "codex", "agy", "opencode", "collie-exec", "collie-kill"}
 
 // checkImage makes sure a custom build can still run Collie's agents.
 func (m *Manager) checkImage(ctx context.Context, tag string) error {

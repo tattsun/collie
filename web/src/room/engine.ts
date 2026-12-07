@@ -9,6 +9,7 @@ import { DOORS, FOOT, ROOMS, SIZE, route, type Dir, type Pt, type RoomId, type S
 import { charSheet, drawFrame, drawTopper, framesOf, type Art, type Frame, type Sheet } from './sprites'
 import type { Crewmate, Like } from './crew'
 import type { Sfx } from './sound'
+import type { Agent as AgentKind } from '../types'
 
 export type AgentStatus = 'starting' | 'running' | 'waiting' | 'idle' | 'stopped' | 'error'
 
@@ -23,7 +24,7 @@ export interface AgentIn {
    *  tapped (with the sound on) */
   avatar: string
   voice: Sfx
-  agent: 'claude' | 'codex'
+  agent: AgentKind
   /** the owner's name for a tag; '' for mine */
   owner: string
   status: AgentStatus

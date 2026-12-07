@@ -53,8 +53,8 @@ for (const f of !only && fs.existsSync(out) ? fs.readdirSync(out) : []) {
 if (preview) {
   const theme = (dark) =>
     dark
-      ? '--bg:#111214;--panel:#1a1b1f;--border:#2a2c32;--border2:#363940;--text:#e9e9eb;--dim:#a3a5ad;--faint:#888b94;--accent:#e3a857;--blue:#5aa2ff;--green:#3fb950;--amber:#f2a93b;--red:#f26d6d;--claude:#e08a68;--codex:#3cc6a0;color-scheme:dark'
-      : '--bg:#f7f7f5;--panel:#ffffff;--border:#e2e2de;--border2:#d3d3ce;--text:#1c1c1e;--dim:#52545b;--faint:#696b72;--accent:#956000;--blue:#095dca;--green:#057c27;--amber:#8d5704;--red:#b9272d;--claude:#a54523;--codex:#047055;color-scheme:light'
+      ? '--bg:#111214;--panel:#1a1b1f;--border:#2a2c32;--border2:#363940;--text:#e9e9eb;--dim:#a3a5ad;--faint:#888b94;--accent:#e3a857;--blue:#5aa2ff;--green:#3fb950;--amber:#f2a93b;--red:#f26d6d;--claude:#e08a68;--codex:#3cc6a0;--antigravity:#9fa8ff;--opencode:#d39af0;color-scheme:dark'
+      : '--bg:#f7f7f5;--panel:#ffffff;--border:#e2e2de;--border2:#d3d3ce;--text:#1c1c1e;--dim:#52545b;--faint:#696b72;--accent:#956000;--blue:#095dca;--green:#057c27;--amber:#8d5704;--red:#b9272d;--claude:#a54523;--codex:#047055;--antigravity:#3846b8;--opencode:#8436a8;color-scheme:light'
   const cell = (s, dark) => `<div class="cell" style="${theme(dark)}">${s.svg.replace(/^<svg /, '<svg style="width:100%;height:auto" ')}</div>`
   const html = `<!doctype html><meta charset="utf-8"><title>Diagrams</title>
 <style>body{margin:0;padding:16px;font:14px system-ui;background:#888}h2{margin:24px 0 8px;font-size:15px}.row{display:flex;gap:16px;flex-wrap:wrap}.cell{width:328px;padding:16px;background:var(--bg)}</style>

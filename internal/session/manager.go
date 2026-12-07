@@ -32,9 +32,13 @@ import (
 
 var errSessionGone = errors.New("session not found")
 
+var errUnknownAgent = errors.New("agent must be claude, codex, antigravity or opencode")
+
 type Config struct {
 	ClaudeBin   string
 	CodexBin    string
+	AgyBin      string // Antigravity CLI
+	OpenCodeBin string
 	ProjectRoot string
 	IdleTimeout time.Duration
 	// HostOwner is the user who owns the server user's own agent state (the
@@ -837,8 +841,8 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	if err := m.diskFull(); err != nil {
 		return model.Session{}, err
 	}
-	if req.Agent != "claude" && req.Agent != "codex" {
-		return model.Session{}, errors.New("agent must be claude or codex")
+	if !agent.Known(req.Agent) {
+		return model.Session{}, errUnknownAgent
 	}
 	if req.Mode == "" {
 		req.Mode = agent.DefaultMode(req.Agent)

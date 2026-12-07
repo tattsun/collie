@@ -11,7 +11,7 @@ A session's agent works inside one project. Home sits one level above: it reads 
 ![Diagram: how Home works with your sessions. You chat with Home. Home reads all your projects but edits none of them: to Home, the projects' files are read-only. Home starts sessions and instructs them, and each session does the editing, on its own branch. When a session Home watches finishes, waits or fails, Collie wakes Home with a Notification from Collie. A session's approvals and questions don't go to Home: they come to you, under Needs you.](images/home-coordinator.svg)
 
 > [!NOTE]
-> **How it works:** Home is an agent (Claude Code or Codex, on your own account) in a container of its own. Your projects are in that container as read-only folders, and Collie gives it tools to list your projects and sessions, read what was said in them and what they changed, start and instruct sessions, and manage your schedules. It can't change your projects' files itself: every change goes through a session, with its own branch and its own approvals, exactly as if you had started it. Home sees only what you can see.
+> **How it works:** Home is an agent (Claude Code, Codex, Antigravity or OpenCode, on your own account) in a container of its own. Your projects are in that container as read-only folders, and Collie gives it tools to list your projects and sessions, read what was said in them and what they changed, start and instruct sessions, and manage your schedules. It can't change your projects' files itself: every change goes through a session, with its own branch and its own approvals, exactly as if you had started it. Home sees only what you can see.
 
 ## Talk to Home
 

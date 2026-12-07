@@ -52,6 +52,7 @@ const ja: Record<string, string> = {
   Branch: 'ブランチ',
   'Claude session': 'Claude セッション',
   'Codex thread': 'Codex スレッド',
+  '{agent} session': '{agent} セッション',
   Cost: 'コスト',
   Cancel: 'キャンセル',
   Save: '保存',
@@ -386,6 +387,13 @@ const ja: Record<string, string> = {
 
   // ---- Server texts: timeline notices
   'Context compacted': 'コンテキストを圧縮しました',
+  'Could not compact the context': 'コンテキストを圧縮できませんでした',
+  "The reply reached the model's output limit.": '返答がモデルの出力の上限に達しました。',
+  'The agent asked to open a link, which Collie declined.': 'エージェントがリンクを開こうとしましたが、Collie は断りました。',
+  "Antigravity isn't signed in here: open Terminal in this project, run `agy acp --login` and sign in with Google, then send your message again.":
+    'Antigravity はここではまだサインインしていません。このプロジェクトのターミナルを開いて `agy acp --login` を実行し、Google でサインインしてから、もう一度メッセージを送ってください。',
+  'OpenCode has no model provider it can use here: open Terminal in this project and run `opencode auth login`, or set one up in opencode.json, then send your message again.':
+    'OpenCode が使えるモデルのプロバイダーがここにはありません。このプロジェクトのターミナルを開いて `opencode auth login` を実行するか、opencode.json で設定してから、もう一度メッセージを送ってください。',
   'Review started': 'レビューを開始しました',
   'Could not resume the previous Claude conversation; started a fresh one.':
     '以前の Claude の会話を再開できなかったため、新しい会話を開始しました。',

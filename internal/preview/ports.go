@@ -98,9 +98,9 @@ func parseHexAddr(h string) (netip.Addr, bool) {
 
 // hidden are programs whose ports are Collie's or the agents' own
 // machinery (the network bridge, a browser's debugging port), not
-// something the user would want to open. They can still be opened by
-// number.
-var hidden = []string{"collie", "claude", "codex", "chrome", "chromium", "chrome_crashpad", "chrome_crashpad_handler", "headless_shell", "msedge",
+// something the user would want to open (OpenCode's own server, say).
+// They can still be opened by number.
+var hidden = []string{"collie", "claude", "codex", "agy", "antigravity", "opencode", "chrome", "chromium", "chrome_crashpad", "chrome_crashpad_handler", "headless_shell", "msedge",
 	"pasta", "pasta.avx2", "rootlessport", "conmon", "podman"}
 
 // shortCmd turns a command line into a label: the program and its first

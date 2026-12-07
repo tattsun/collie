@@ -121,11 +121,17 @@ const ja: Record<string, string> = {
   'Ask for untrusted commands': 'Untrusted（信頼済み以外のコマンドは確認）',
   'Read only': 'Read only',
   'Full access (no sandbox)': 'Full access（サンドボックスなし）',
+  'Ask when its own settings say to': 'Ask first（エージェント自身の設定で確認が必要なときに確認）',
+  'Auto (asks before irreversible actions)': 'Auto（取り消せない操作の前だけ確認）',
   // approval options
   Allow: '許可',
   Deny: '拒否',
   'Allow for this session': 'このセッションでは常に許可',
   'Allow for this turn': 'このターンでは許可',
+  // OpenCode's
+  'Allow once': '今回だけ許可',
+  'Always allow': '常に許可',
+  Reject: '拒否',
   'Yes, auto-accept edits': 'はい、編集は自動で承認',
   'Yes, ask before edits': 'はい、編集の前に確認',
   'No, keep planning': 'いいえ、計画を続ける',
@@ -153,7 +159,7 @@ const ja: Record<string, string> = {
   'user not found': 'ユーザーが見つかりません',
   'no such user': 'そのユーザーは存在しません',
   'empty message': 'メッセージが空です',
-  'agent must be claude or codex': 'エージェントは claude か codex を指定してください',
+  'agent must be claude, codex, antigravity or opencode': 'エージェントは claude、codex、antigravity、opencode のどれかを指定してください',
   'the instructions contain a NUL character': '指示に NUL 文字が含まれています',
   // auth
   'not an invitation': '招待リンクではありません',
@@ -388,6 +394,11 @@ export const patterns: [RegExp, string][] = [
   [/^Background work stopped because access to the project changed: ([\s\S]*)$/, 'プロジェクトへのアクセス権が変わったため、バックグラウンドの作業が止まりました: $1'],
   [/^Background work stopped because Collie restarted: ([\s\S]*)$/, 'Collie の再起動で、バックグラウンドの作業が止まりました: $1'],
   [/^Could not resume the previous Codex thread \(([\s\S]*)\); starting a new one\.$/, '前の Codex スレッドを再開できませんでした（$1）。新しいスレッドで続けます。'],
+  // the ACP agents: Antigravity, OpenCode (agent/acp.go)
+  [/^Could not resume the previous (\S+) session \(([\s\S]*)\); starting a new one\.$/, '前の $1 セッションを再開できませんでした（$2）。新しいセッションで続けます。'],
+  [/^(\S+) refused to go on\.$/, '$1 が続行を拒否しました。'],
+  [/^Could not compact the context: ([\s\S]*)$/, 'コンテキストを圧縮できませんでした: $1'],
+  [/^The agent asked to open (.+), which Collie declined\.$/, 'エージェントが $1 を開こうとしましたが、Collie は断りました。'],
   [/^The agent process was killed by signal (\d+) \((\w+)\)\.(\n[\s\S]*)?$/, 'エージェントのプロセスがシグナル $1（$2）で終了しました。$3'],
   [
     /^The agent was killed because the project's container went over its memory limit \(([^)]+)\)\. Send a message to resume\. To avoid it, run fewer memory-hungry jobs at once \(builds, tests, browsers\), or have an admin raise the project's memory limit\.$/,

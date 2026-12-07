@@ -2,13 +2,13 @@
 
 **English** | [日本語](what-is-collie.ja.md) · [Contents](README.md)
 
-Collie lets you hand coding work to AI agents, Claude Code and Codex, that run on a server, and follow them from your phone or your computer. This chapter gives you the big picture: what runs where, the few ideas everything else builds on, and why Collie is built that way. Read it once before you start. You don't need to remember the details: the later chapters come back to each idea when you use it.
+Collie lets you hand coding work to AI agents (Claude Code, Codex, Antigravity or OpenCode) that run on a server, and follow them from your phone or your computer. This chapter gives you the big picture: what runs where, the few ideas everything else builds on, and why Collie is built that way. Read it once before you start. You don't need to remember the details: the later chapters come back to each idea when you use it.
 
 ## The big picture
 
 Collie is a program that runs on a server: usually a Linux machine that you, or an admin on your team, set Collie up on. You open Collie in a web browser, on your phone or your computer. The agents don't run on your phone or in your browser. They run on the server, and your browser is a window onto them.
 
-![Diagram: Collie at a glance. Your phone or computer opens Collie in a web browser: you send instructions and answers, and get progress and alerts back. On the server Collie runs on are Home, an agent that sees all your projects, and your projects. Each project is a folder; in it, your container (a closed box) holds your sessions, each on its own collie/… branch. The agents run on your own Claude (Anthropic) or Codex (OpenAI) accounts.](images/overview.svg)
+![Diagram: Collie at a glance. Your phone or computer opens Collie in a web browser: you send instructions and answers, and get progress and alerts back. On the server Collie runs on are Home, an agent that sees all your projects, and your projects. Each project is a folder; in it, your container (a closed box) holds your sessions, each on its own collie/… branch. The agents run on your own accounts: Claude (Anthropic), Codex (OpenAI), Antigravity (Google), or OpenCode with the model provider you choose.](images/overview.svg)
 
 In short:
 
@@ -18,7 +18,7 @@ In short:
 - In a git project, each session works on its own **branch**, in its own copy of the files (a **worktree**).
 - When an agent wants to do something risky, it waits for your **approval**, and your phone tells you.
 - **Home** is an agent that knows all your projects and can run sessions for you.
-- The agents use **your own** Claude or Codex account. Collie doesn't provide an AI model.
+- The agents use **your own** accounts (Claude, Codex, Google, or the model provider you choose). Collie doesn't provide an AI model.
 
 The rest of this chapter explains each of these, and why it is there.
 
@@ -33,9 +33,9 @@ When an agent has had nothing to do for 30 minutes, Collie stops its process to 
 
 ## Your own agent accounts
 
-Collie doesn't include an AI model. The agents are Claude Code, made by Anthropic, and Codex, made by OpenAI. Each is a program that sends what it reads to its maker's service and gets back what to do next.
+Collie doesn't include an AI model. The agents are Claude Code, made by Anthropic, Codex, made by OpenAI, Antigravity, made by Google, and OpenCode, an open-source agent that works with the model provider you choose. Each is a program that sends what it reads to a model's service and gets back what to do next.
 
-So each person connects their own accounts, in Account → **Agent accounts**: a Claude plan, an Anthropic API key or Amazon Bedrock for Claude Code, and a login for Codex. Your agents run on your account, and their usage counts against your plan or your bill, not anyone else's. [Connecting your accounts](accounts.md) shows how.
+So each person connects their own accounts, in Account → **Agent accounts**: a Claude plan, an Anthropic API key or Amazon Bedrock for Claude Code, and a login for Codex. Antigravity and OpenCode are signed in from a project's terminal. Your agents run on your account, and their usage counts against your plan or your bill, not anyone else's. [Connecting your accounts](accounts.md) shows how.
 
 > [!NOTE]
 > **How it works:** An agent always works with the accounts of the person who started its session: their Claude account, their GitHub connection, their settings. That is why only you can instruct your sessions. Others in your group can read a session you share, but can't drive it, because it would act with your accounts.
@@ -80,7 +80,7 @@ You can turn **Worktree** off under **Advanced settings** when you start a sessi
 
 ## Approvals: you decide on risky steps
 
-Each session has a **permission mode** that sets what the agent may do without asking. By default, sessions start in **Auto**: the agent does routine work on its own and stops to ask before an action it treats as risky. Other modes ask before every edit and command, or never ask (**Bypass** for Claude Code, **Full access** for Codex).
+Each session has a **permission mode** that sets what the agent may do without asking. By default, Claude Code and Codex sessions start in **Auto**: the agent does routine work on its own and stops to ask before an action it treats as risky. Other modes ask before every edit and command, or never ask (**Bypass**, or **Full access** for Codex). Antigravity and OpenCode start in **Ask first**, asking as their own settings say.
 
 When the agent asks, it waits. The request appears in the session, the session moves to **Needs you** at the top of your session list, and you get a notification. You read what it wants to do and tap **Allow** or **Deny**. An agent can also ask you a question with choices, or show you a plan to approve before it starts.
 
@@ -150,8 +150,8 @@ An open session has tabs: **Chat** (the conversation), **Changes**, **Files**, *
 
 ## What Collie is not
 
-- **Not an AI service.** It doesn't come with Claude or Codex. You need your own paid Claude plan, an API key, Amazon Bedrock, or a Codex login ([Connecting your accounts](accounts.md)).
-- **Not a place where your code stays private from the AI provider.** Your projects stay on your server, but what an agent reads is sent to the service behind your account (Anthropic, OpenAI or Amazon Bedrock), as it is when you use Claude Code or Codex on your own computer.
+- **Not an AI service.** It doesn't come with an AI model. You need your own paid Claude plan, an API key, Amazon Bedrock, a Codex login, a Google account for Antigravity, or a model provider for OpenCode ([Connecting your accounts](accounts.md)).
+- **Not a place where your code stays private from the AI provider.** Your projects stay on your server, but what an agent reads is sent to the service behind your account (Anthropic, OpenAI, Amazon Bedrock, Google, or OpenCode's provider), as it is when you use these agents on your own computer. With OpenCode and a model server of your own, it stays on your network.
 - **Not a code editor.** You mostly give instructions and review the results. For hands-on work, there are the **Files** and **Terminal** tabs.
 - **Not something to share with strangers.** Everyone who signs in can have agents run commands on the server. Containers keep projects apart, but invite only people you would trust with a server, and treat invite links and signed-in devices like keys to it.
 

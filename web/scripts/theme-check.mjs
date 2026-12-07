@@ -81,11 +81,11 @@ for (const [id, v] of Object.entries(themes)) {
   }
   const surfaces = ['bg', 'bg2', 'panel', 'elev']
   // text on every surface: body, secondary, hints, links, status labels, agent names
-  for (const k of ['text', 'dim', 'faint', 'accent', 'blue', 'green', 'amber', 'red', 'claude', 'codex']) {
+  for (const k of ['text', 'dim', 'faint', 'accent', 'blue', 'green', 'amber', 'red', 'claude', 'codex', 'antigravity', 'opencode']) {
     for (const s of surfaces) check(`${k} on ${s}`, c(k), c(s), text)
   }
   // status pills and agent chips: text on its own tint (color-mix … 13–14%)
-  for (const [k, a] of [['amber', 0.13], ['blue', 0.13], ['red', 0.13], ['claude', 0.14], ['codex', 0.14]]) {
+  for (const [k, a] of [['amber', 0.13], ['blue', 0.13], ['red', 0.13], ['claude', 0.14], ['codex', 0.14], ['antigravity', 0.14], ['opencode', 0.14]]) {
     for (const s of ['bg', 'panel']) check(`${k} on its tint over ${s}`, c(k), over(withAlpha(c(k), a), c(s)), text)
   }
   // diff lines (on --bg in the timeline and Changes, --panel in Files)

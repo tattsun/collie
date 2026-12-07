@@ -2,14 +2,14 @@
 
 **English** | [日本語](accounts.ja.md) · [Contents](README.md)
 
-Collie doesn't come with an AI model. Your agents run on your own Claude or Codex account, and they reach GitHub and AWS as you. This chapter connects these accounts, all on one page, Account → **Agent accounts**, and shows how to keep an eye on your usage and its cost. Connect at least one Claude account (or Codex) before you start your first session.
+Collie doesn't come with an AI model. Your agents run on your own accounts (Claude, Codex, Google for Antigravity, or the model provider you choose for OpenCode), and they reach GitHub and AWS as you. This chapter connects these accounts, most of them on one page, Account → **Agent accounts**, and shows how to keep an eye on your usage and its cost. Connect at least one Claude account (or Codex) before you start your first session, or sign in to Antigravity or OpenCode if you use those.
 
 ## Why your own accounts
 
-Claude Code and Codex are programs that need an account with their maker, Anthropic or OpenAI, to work. Collie runs them for you on the server, but with your account: the one you connect here.
+Claude Code, Codex and Antigravity are programs that need an account with their maker, Anthropic, OpenAI or Google, to work. OpenCode works with the model provider you choose: OpenRouter, a model server of your own, and many more. Collie runs them for you on the server, but with your account: the one you connect here.
 
 > [!NOTE]
-> **How it works:** An agent always runs with the accounts of the person who started its session: their Claude account, their Codex login, their GitHub connection and their environment variables. So each person's usage counts against their own plan or bill, and an agent reaches on GitHub only what the person who started it can reach. That is also why only that person can instruct the session: for anyone else, the agent would be acting with someone else's accounts. In a shared session of a group project, everyone else can read along, but the agent keeps running on its starter's accounts.
+> **How it works:** An agent always runs with the accounts of the person who started its session: their Claude account, their Codex login, their Antigravity or OpenCode sign-in, their GitHub connection and their environment variables. So each person's usage counts against their own plan or bill, and an agent reaches on GitHub only what the person who started it can reach. That is also why only that person can instruct the session: for anyone else, the agent would be acting with someone else's accounts. In a shared session of a group project, everyone else can read along, but the agent keeps running on its starter's accounts.
 
 ![Diagram: your accounts and what uses them. In Agent accounts you connect a Claude account (a plan, an API key, Bedrock…), which Claude Code uses in your sessions and Home; a Codex login, once for all projects, which Codex uses in your sessions and Home; a GitHub connection to the repositories you choose, which git and gh use to clone, push and open pull requests; and My environment, KEY=VALUE lines that go to all your agents and terminals. They are always your own accounts: usage counts against your plan or bill, not anyone else's.](images/accounts.svg)
 
@@ -126,6 +126,35 @@ Without a Codex sign-in, the message box in a Codex session shows **Sign in to C
 > [!NOTE]
 > In a project that runs directly on the server (host-run, admins only), agents use the server's own Codex login instead ([Setup](../setup.md#host-run-projects-optional)).
 
+## Sign in to Antigravity or OpenCode
+
+Antigravity is Google's coding agent. OpenCode is an open-source coding agent that works with many model providers, such as OpenRouter or a model server you run yourself (an on-premises LLM). Neither has a place on the **Agent accounts** page: you sign them in from a project's **Terminal**, once in each project where you use them.
+
+For Antigravity, with your Google account:
+
+1. Open the project, then its **Terminal** tab.
+2. Run `agy acp --login`. It shows a link to Google's sign-in page.
+3. Open the link, sign in with your Google account, and paste the code Google shows back into the terminal.
+4. Start an Antigravity session.
+
+For OpenCode:
+
+1. Open the project, then its **Terminal** tab.
+2. Run `opencode auth login`, choose your provider (OpenRouter, say), and paste its API key or sign in as it asks.
+3. Start an OpenCode session. Under **Advanced settings**, **Model** lists the models of the providers you set up, as `provider/model`.
+
+To use a model server of your own, describe it as a provider in an `opencode.json` (OpenCode's documentation shows how): at the top of the repository for everyone who works on it, or in `~/.config/opencode/opencode.json` from the terminal for you alone. Put the API keys it uses in [My environment](#my-environment), such as `OPENROUTER_API_KEY=…`, rather than in the file. If the project's network is **Allowlist only**, add the provider's host to the list ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
+
+To use one of them as your Home agent, sign it in the same way from the **Terminal** tab in Home.
+
+If an agent isn't signed in, its session says so, with the command to run, instead of answering. Sign in as above and send your message again.
+
+> [!NOTE]
+> **How it works:** each of these agents keeps its sign-in in your home folder in the project's container, which Collie keeps for you, for that project. That is why you sign in once per project, and why your sign-in stays yours: other members' agents use their own. Collie runs both as they are, through the Agent Client Protocol (ACP), the same way an editor would. In a project that runs directly on the server (host-run, admins only), they use the server's own sign-in.
+
+> [!IMPORTANT]
+> With no provider set up, OpenCode can still answer with its own free models, which sends what the agent reads to OpenCode's service. To turn them off, add `OPENCODE_DISABLE_FREE_MODELS=1` to [My environment](#my-environment).
+
 ## Connect GitHub
 
 A GitHub connection lets your agents clone private repositories, push branches and open pull requests as you. You sign in on GitHub; there is no token to copy.
@@ -170,7 +199,7 @@ They reach agents and terminals started from then on. When the same name is set 
 
 ## Keep an eye on usage and cost
 
-Claude and Codex plans allow so much use per period, such as five hours and a week. Collie shows how much you have used, as your agents report it:
+Claude and Codex plans allow so much use per period, such as five hours and a week. Collie shows how much you have used, as your agents report it (Antigravity and OpenCode don't report their plans' use, so they have no bars):
 
 - **At the bottom of the sidebar** (under **More** on a phone): a bar for each period (**5h**, **Week**, and some for single models), with the share used and the time until it resets. The bars appear once your agents have run.
 - **In a session, next to Send**: a meter with how full the conversation is (**Context**) and your plan's fullest period. Tap it for the details: each period with its reset time, and the session's cost.

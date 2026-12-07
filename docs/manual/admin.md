@@ -84,7 +84,7 @@ So that agents can push and open pull requests as each person, an admin creates 
 
 **Admin** → **Containers** has three parts:
 
-- **Agent images**: the image projects run. **Collie standard** → **Details** → **Rebuild (update agents)** installs the latest Claude Code and Codex. **New image** adds your own on top of the standard one: a name and a few Containerfile lines (system packages, your company's CA certificate, internal tools), then **Create & build**. **Default image** chooses what projects that don't pick one, and everyone's Home, run. More in [How it works](../how-it-works.md#agent-images).
+- **Agent images**: the image projects run. **Collie standard** → **Details** → **Rebuild (update agents)** installs the latest Claude Code, Codex, Antigravity and OpenCode. **New image** adds your own on top of the standard one: a name and a few Containerfile lines (system packages, your company's CA certificate, internal tools), then **Create & build**. **Default image** chooses what projects that don't pick one, and everyone's Home, run. More in [How it works](../how-it-works.md#agent-images).
 - **Running containers per person**: how many project containers one person can have running at once. No limit by default; over it, starting another asks them to stop one first.
 - **Containers**: every project's container for each person, with its memory and CPU use and a **Kill** button. Admins see usage, not content.
 

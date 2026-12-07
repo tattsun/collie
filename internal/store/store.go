@@ -443,6 +443,17 @@ func (s *Store) Sessions() []model.Session {
 	return out
 }
 
+// EachSession calls fn with each session, under the store's lock (so fn
+// must be quick, and must neither keep nor change the session): for
+// counting without copying them all.
+func (s *Store) EachSession(fn func(*model.Session)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, x := range s.sessions {
+		fn(x)
+	}
+}
+
 func (s *Store) Session(id string) (model.Session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

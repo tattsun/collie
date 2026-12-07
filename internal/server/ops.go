@@ -308,7 +308,7 @@ func (s *Server) settingsView() map[string]any {
 	st := s.m.Store().Settings()
 	return map[string]any{"keepScheduleRuns": st.ScheduleRunsKept(), "archiveDays": st.ArchiveDays,
 		"defaultKeepScheduleRuns": model.DefaultKeepScheduleRuns, "maxContainers": st.MaxContainers,
-		"adminGroups": s.users.Settings().AdminGroups, "room": st.RoomOn()}
+		"adminGroups": s.users.Settings().AdminGroups, "room": st.RoomOn(), "metricsPublic": st.MetricsPublic}
 }
 
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -336,6 +336,9 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		// Room: the room shows for those who haven't chosen (the default),
 		// or not.
 		Room *bool `json:"room"`
+		// MetricsPublic: everyone sees the server's metrics, or only
+		// admins (the default).
+		MetricsPublic *bool `json:"metricsPublic"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
@@ -370,10 +373,16 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		if req.Room != nil {
 			x.NoRoom = !*req.Room
 		}
+		if req.MetricsPublic != nil {
+			x.MetricsPublic = *req.MetricsPublic
+		}
 	})
 	if after.RoomOn() != before.RoomOn() {
 		// Open pages show it (or stop) at once.
 		s.m.Hub().Broadcast(map[string]any{"t": "roomDefault", "on": after.RoomOn()})
+	}
+	if after.MetricsPublic != before.MetricsPublic {
+		s.m.Hub().Broadcast(map[string]any{"t": "metricsPublic", "on": after.MetricsPublic})
 	}
 	if req.AdminGroups != nil && *req.AdminGroups != s.users.Settings().AdminGroups {
 		if _, err := s.users.SetSettings(func(st *auth.Settings) { st.AdminGroups = *req.AdminGroups }); err != nil {
@@ -384,8 +393,9 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if after != before {
 		ops.Emit(ops.Event{Kind: "settings.changed", Actor: current(r).ID,
-			Attrs: map[string]any{"keepScheduleRuns": after.ScheduleRunsKept(), "archiveDays": after.ArchiveDays, "maxContainers": after.MaxContainers, "room": after.RoomOn()},
-			Text:  "Changed the server settings"})
+			Attrs: map[string]any{"keepScheduleRuns": after.ScheduleRunsKept(), "archiveDays": after.ArchiveDays, "maxContainers": after.MaxContainers, "room": after.RoomOn(),
+				"metricsPublic": after.MetricsPublic},
+			Text: "Changed the server settings"})
 	}
 	writeJSON(w, s.settingsView())
 }

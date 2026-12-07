@@ -18,7 +18,7 @@ Admins manage people, groups and the server. They don't get to read other people
 
 ## Open the Admin screen
 
-Open **Admin**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Admin**. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Updates** and **Activity**.
+Open **Admin**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Admin**. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Metrics**, **Updates** and **Activity**.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
@@ -100,6 +100,19 @@ Memory, CPU and process limits, containers inside, GPUs and moving a project to 
 - Archived sessions' worktrees can be removed only by their owners, from the session list ([Reviewing and landing the work](changes.md)).
 
 More in [Disk space](../operations.md#disk-space).
+
+## Server metrics
+
+**Admin** → **Metrics** shows how busy the server is: CPU, memory, disk, network, agents at work, people with Collie open and containers running.
+
+1. Choose a range at the top: **1 hour**, **24 hours**, **7 days** or **30 days**.
+2. Move the pointer over a chart, or tap it, to read the values at that time. Over the longer ranges, the line is the average and the faint band above it reaches the peak.
+3. **Who is using it now**, below the charts, lists the people with Collie open, agents at work or waiting, or containers running.
+
+To let everyone see the charts, turn on **Let everyone see the server’s metrics** at the bottom. They then find **Server metrics** in the account menu, or under **More** on a phone. They don't see who is using the server, nor the disks' paths.
+
+> [!NOTE]
+> **How it works:** Collie records the numbers every 10 seconds and keeps them for 30 days, longer ranges in coarser steps. A gap in a chart is time when Collie wasn't running. More in [Metrics](../operations.md#metrics).
 
 ## Update Collie
 

@@ -1521,6 +1521,32 @@ func (m *Manager) BusySessions(staleWaiting time.Duration) int {
 	return n
 }
 
+// Activity is how many of someone's sessions are at work and waiting.
+type Activity struct {
+	// Working: their agents are starting or running a turn.
+	Working int
+	// Waiting: they wait for an answer (an approval or a question).
+	Waiting int
+}
+
+// ActivityByOwner counts the sessions at work and waiting, by owner.
+func (m *Manager) ActivityByOwner() map[string]Activity {
+	out := map[string]Activity{}
+	m.st.EachSession(func(x *model.Session) {
+		a := out[x.Owner]
+		switch x.Status {
+		case model.StatusStarting, model.StatusRunning:
+			a.Working++
+		case model.StatusWaiting:
+			a.Waiting++
+		default:
+			return
+		}
+		out[x.Owner] = a
+	})
+	return out
+}
+
 // PreviewsInUse counts the containers (and host-run sessions' owners)
 // whose dev servers someone had open in a preview within the last d.
 func (m *Manager) PreviewsInUse(d time.Duration) int {

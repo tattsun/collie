@@ -237,6 +237,21 @@ func (h *Hub) each(fn func(c *Client)) {
 // Each calls fn for every connected client.
 func (h *Hub) Each(fn func(c *Client)) { h.each(fn) }
 
+// Users lists the users with a connected page, each once.
+func (h *Hub) Users() []string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	seen := map[string]bool{}
+	var out []string
+	for c := range h.clients {
+		if !seen[c.UserID] {
+			seen[c.UserID] = true
+			out = append(out, c.UserID)
+		}
+	}
+	return out
+}
+
 // Broadcast sends a message to everyone (only for data visible to all).
 func (h *Hub) Broadcast(v any) {
 	b, err := json.Marshal(v)

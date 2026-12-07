@@ -218,7 +218,7 @@ interface StorageView {
   settings: Settings
 }
 
-function DiskBar({ d }: { d: DiskUsage }) {
+export function DiskBar({ d }: { d: DiskUsage }) {
   if (d.error) return <div class="dim small">{d.paths.join(', ') + ': ' + ts(d.error)}</div>
   return (
     <div class="col gap-s">

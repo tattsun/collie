@@ -75,6 +75,15 @@ Admins get a banner in Collie and a notification on their devices when:
 
 These events, and what admins change (settings, deleted folders, users), are also in Collie's log, one line each starting with `event`: `journalctl --user -u collie | grep ' event '`.
 
+## Metrics
+
+Admin → **Metrics** shows how loaded the server is and how much Collie is used, over the last hour, day, week or 30 days: CPU and load, memory, the fullest of the disks Collie keeps data on, network traffic, agents at work and waiting for an answer, people with Collie open, and project containers running. Below them, admins see who is using the server right now and each disk.
+
+- Collie samples every 10 seconds. The longer ranges keep each step's average (the line) and peak (the band above it): 5 minutes over a day, 30 minutes over a week, 2 hours over 30 days. Nothing older than 30 days is kept.
+- The history is saved in Collie's data folder every few minutes and when Collie stops, so a restart shows as a short gap. While Collie is down, nothing is recorded.
+- CPU, load, memory and network come from Linux (`/proc`). On another system those charts aren't shown. Network counts the server's own interfaces, not the containers' virtual ones, so traffic to and from the internet isn't counted twice.
+- **Let everyone see the server’s metrics** (in Metrics, off by default) shows the same charts to everyone, under **Server metrics** in the account menu (**More** on a phone). They never see who is using the server, nor the disks' paths. Turning it on or off is in the audit log, as a change of the server settings.
+
 ## Offboarding
 
 When someone leaves, do it in this order:

@@ -12,6 +12,7 @@ function svg(path: JSX.Element, { size = 16, class: c }: P) {
 
 export const IPlus = (p: P) => svg(<path d="M12 5v14M5 12h14" />, p)
 export const IBack = (p: P) => svg(<path d="M15 18l-6-6 6-6" />, p)
+export const IPulse = (p: P) => svg(<path d="M22 12h-4l-3 9L9 3l-3 9H2" />, p)
 export const IChevron = (p: P) => svg(<path d="M9 18l6-6-6-6" />, p)
 export const IDown = (p: P) => svg(<path d="M6 9l6 6 6-6" />, p)
 export const ISend = (p: P) => svg(<path d="M12 19V5M5 12l7-7 7 7" />, p)

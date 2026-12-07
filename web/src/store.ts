@@ -59,6 +59,10 @@ export const security = signal<SecurityAlerts>({ notices: [] })
 export const canCreateGroups = signal(true)
 /** The room for those who haven't chosen: on, unless an admin turned it off. */
 export const roomDefault = signal(false)
+/** Everyone, not only admins, sees the server's metrics (an admin's choice). */
+export const metricsPublic = signal(false)
+/** Whether the server's metrics are mine to see. */
+export const canSeeMetrics = computed(() => !!me.value?.admin || metricsPublic.value)
 /** Whether the room shows: my own choice, else the server's. */
 export const roomOn = computed(() => sessionPrefs.value.room ?? roomDefault.value)
 export const legacyLogin = signal(false)
@@ -208,7 +212,7 @@ export const attention = computed(() =>
 // ---------------------------------------------------------------- routing
 
 export interface Route {
-  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'module'
+  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'metrics' | 'module'
   /** A module's screen: its path (modules.ts), with the rest of the address in tab. */
   id?: string
   tab?: string
@@ -235,6 +239,7 @@ export function parseHash(hash = location.hash): Route {
   if (parts[0] === 'room') return { name: 'room', id: parts[1], query }
   if (parts[0] === 'help') return { name: 'help', tab: parts.slice(1).join('/'), query }
   if (parts[0] === 'more') return { name: 'more', query }
+  if (parts[0] === 'metrics') return { name: 'metrics', query }
   if (parts[0] && screens.value.some((s) => s.path === parts[0])) return { name: 'module', id: parts[0], tab: parts.slice(1).join('/'), query }
   return { name: 'home', query }
 }
@@ -294,6 +299,7 @@ export function parentOf(r: Route): string {
     case 'account':
     case 'admin':
     case 'room':
+    case 'metrics':
     case 'module':
       return more
     default:
@@ -698,6 +704,7 @@ export function applyState(d: any) {
     security.value = d.security || { notices: [] }
     canCreateGroups.value = d.canCreateGroups !== false
     roomDefault.value = d.roomDefault !== false
+    metricsPublic.value = !!d.metricsPublic
   })
   moduleState(d)
 }
@@ -792,6 +799,9 @@ function onMessage(m: any) {
       break
     case 'roomDefault':
       roomDefault.value = m.on !== false
+      break
+    case 'metricsPublic':
+      metricsPublic.value = !!m.on
       break
     case 'users':
       users.value = m.users || []

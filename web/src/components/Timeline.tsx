@@ -10,7 +10,7 @@ import { describeTool, riskTags } from './tools'
 import { clockTime, cls, copyText, duration, firstLine, isTouch, shortMode } from '../util'
 import { t, ts } from '../i18n'
 import { ICheck, IX, IChevron, IBrain, IShield, IDown, IStop, IBell, Spinner } from './icons'
-import { MediaCard, Thumbstrip, imagesAsMedia, openViewer } from './Media'
+import { MediaCard, Thumbstrip, imagesAsMedia, openMedia } from './Media'
 import { FileChips } from './attach'
 import { rich } from './ui'
 import { deniedProfile } from '../awsConfig'
@@ -143,7 +143,7 @@ function UserMsg({ item, sid }: { item: Item; sid: string }) {
       {item.images && item.images.length > 0 && (
         <div class="thumbs">
           {item.images.map((id, i) => (
-            <button key={id} class="thumb-btn" onClick={() => openViewer(imagesAsMedia(item.images!), i)} aria-label={t('Open')}>
+            <button key={id} class="thumb-btn" onClick={() => openMedia(imagesAsMedia(item.images!), i, item.id)} aria-label={t('Open')}>
               <img src={`/api/uploads/${id}`} loading="lazy" alt="" />
             </button>
           ))}
@@ -353,7 +353,7 @@ function ToolCall({ item, kids, cwd }: { item: Item; kids?: Item[]; cwd: string 
           <StatusIcon status={tool.status} />
         </span>
       </button>
-      {item.images && item.images.length > 0 && <Thumbstrip ids={item.images} class="tool-shots" />}
+      {item.images && item.images.length > 0 && <Thumbstrip ids={item.images} item={item.id} class="tool-shots" />}
       {open && (
         <div class="tool-body">
           {tool.name === 'Bash' && tool.input?.command && <Pre class="cmd" text={'$ ' + tool.input.command} />}

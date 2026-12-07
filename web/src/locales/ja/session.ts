@@ -15,6 +15,8 @@ const ja: Record<string, string> = {
   'Scripts are running — sandboxed, offline and without access to Collie.': 'スクリプト実行中（サンドボックス内・オフライン・Collie には触れられません）',
   'Scripts are off and nothing is loaded from the network.': 'スクリプトは無効、ネットワークからの読み込みもありません',
   'Show files': 'ファイルを表示',
+  'Show beside the chat': 'チャットの横に表示',
+  Resize: '幅を変える',
   // ---- Background tasks (Tasks.tsx)
   'In background': 'バックグラウンド実行中',
   '1 task running in the background': 'バックグラウンドで 1 件実行中',

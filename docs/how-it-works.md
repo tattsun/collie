@@ -85,7 +85,8 @@ The **Room** draws the agents of the sessions you can see as a crew of little ch
 Agents in every session can show you files right in the chat. Try asking "make three design options and show me screenshots", "record the sign-in flow and show me" or "write it up as an HTML page and show me".
 
 - Playwright records video as WebM. If a video won't play on your iPhone, ask for MP4.
-- HTML pages open in a sandbox without network access, so they have to be a single file with styles and images embedded. The agent is told this. Scripts run only after you press **Run scripts**, and only in Collie's viewer: **Open in a new tab** shows the page without them.
+- On a wide screen, files open beside the chat; on a phone or in a narrow window, full screen. A newer file the agent shows takes the place of the one beside the chat only if that was the newest; an earlier one you went back to stays.
+- HTML pages open in a sandbox without network access, so they have to be a single file with styles and images embedded. The agent is told this. Scripts run only after you press **Run scripts**, only for the page you pressed it on, and only inside Collie (beside the chat or full screen): **Open in a new tab** shows the page without them.
 
 ## Attaching files
 

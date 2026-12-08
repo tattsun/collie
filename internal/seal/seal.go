@@ -1,9 +1,9 @@
 // Package seal runs a command in a view of its container that leaves out
 // what the container's other users left there: `collie seal`, which Collie
 // puts in front of a sealed session's agent (session.CreateSessionReq.Seal).
-// An agent that is measured on data it must not see (an AutoResearch trial
-// agent) shares its container with its owner's other sessions, whose
-// conversations, uploads, worktrees and scratch files may hold that data.
+// An agent that is measured on data it must not see shares its container
+// with its owner's other sessions, whose conversations, uploads, worktrees
+// and scratch files may hold that data.
 //
 // The view is a mount namespace of the command's own, in a user namespace
 // of its own that maps only the container's user (no privileges outside

@@ -230,9 +230,11 @@ mod mac {
         }
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&note.id), &content, None);
         let (tx, rx) = mpsc::channel();
-        let asked = RcBlock::new(move |granted: Bool, error: *mut NSError| {
+        let asked = RcBlock::new(move |granted: Bool, _error: *mut NSError| {
+            // Whatever the reason (you said no, or turned them off in System
+            // Settings), the page then says where to allow them.
             if !granted.as_bool() {
-                let _ = tx.send(Err(describe(error).unwrap_or_else(|| "denied".into())));
+                let _ = tx.send(Err("denied".into()));
                 return;
             }
             let tx = tx.clone();

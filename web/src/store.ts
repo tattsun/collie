@@ -61,8 +61,9 @@ export const canCreateGroups = signal(true)
 export const roomDefault = signal(false)
 /** Everyone, not only admins, sees the server's metrics (an admin's choice). */
 export const metricsPublic = signal(false)
-/** Whether the server's metrics are mine to see. */
-export const canSeeMetrics = computed(() => !!me.value?.admin || metricsPublic.value)
+/** Whether the server's metrics are mine to see. Not in the desktop app:
+ * Collie reads them from Linux, and a Mac has Activity Monitor. */
+export const canSeeMetrics = computed(() => !desktop.value && (!!me.value?.admin || metricsPublic.value))
 /** Whether the room shows: my own choice, else the server's. */
 export const roomOn = computed(() => sessionPrefs.value.room ?? roomDefault.value)
 export const legacyLogin = signal(false)

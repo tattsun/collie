@@ -135,9 +135,10 @@ function RecoveryRequests({ run, setLink }: { run: (key: string, fn: () => Promi
 const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github', 'storage', 'metrics', 'updates', 'activity']
 // Not in the desktop app, for one person on a Mac: the other people (and
 // everyone's activity, which is yours in Account), the containers and what
-// only agents in containers get, and the environment for everyone, which
-// is yours in Account.
-const notOnDesktop = ['users', 'containers', 'profile', 'plugins', 'env', 'activity']
+// only agents in containers get, the environment for everyone, which is
+// yours in Account, and the metrics, which Collie reads from Linux (a Mac
+// has Activity Monitor).
+const notOnDesktop = ['users', 'containers', 'profile', 'plugins', 'env', 'metrics', 'activity']
 
 export function AdminPage() {
   const shown = (k: string) => !desktop.value || !notOnDesktop.includes(k)

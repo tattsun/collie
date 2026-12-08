@@ -485,6 +485,11 @@ func trashLeft(t *testing.T, dir string) []string {
 	}
 }
 
+// breakFirst is a sequence editor that stops an interactive rebase before
+// its first step, as `sed -i '1i break'` would with GNU sed (BSD sed, on a
+// Mac, reads that differently).
+const breakFirst = `f() { { echo break; cat "$1"; } > "$1.new" && mv "$1.new" "$1"; }; f`
+
 // What only the worktree holds keeps it: commits off its branch (a
 // detached HEAD), a rebase stopped midway, a lock. Nothing is moved or
 // deleted, and the list says why beforehand.
@@ -496,7 +501,7 @@ func TestRemoveWorktreeKeepsWhatOnlyItHas(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(s["detached"].Cwd, "off.txt"), []byte("off the branch"), 0o644)
 	gitIn(t, s["detached"].Cwd, "add", ".")
 	gitIn(t, s["detached"].Cwd, "commit", "-q", "-m", "off the branch")
-	gitIn(t, s["rebase"].Cwd, "-c", "sequence.editor=sed -i '1i break'", "rebase", "-q", "-i", "main")
+	gitIn(t, s["rebase"].Cwd, "-c", "sequence.editor="+breakFirst, "rebase", "-q", "-i", "main")
 	gitIn(t, p.Path, "worktree", "unlock", s["locked"].Cwd) // Collie's own lock
 	gitIn(t, p.Path, "worktree", "lock", "--reason", "on a USB disk", s["locked"].Cwd)
 	archiveAll(t, m, s, "detached", "rebase", "locked", "plain")

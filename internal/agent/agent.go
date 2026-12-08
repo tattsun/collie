@@ -435,9 +435,31 @@ func (p *proc) signal(name string, sig syscall.Signal) {
 	if p.kill != nil {
 		p.kill(name)
 	}
-	if p.cmd.Process != nil {
-		_ = syscall.Kill(-p.cmd.Process.Pid, sig)
+	if p.cmd.Process == nil {
+		return
 	}
+	pgid := p.cmd.Process.Pid
+	_ = syscall.Kill(-pgid, sig)
+	if sig != syscall.SIGKILL {
+		return
+	}
+	// A process the agent was forking as the group got the signal can
+	// come out of fork without it (macOS lets it; Linux doesn't), and
+	// would hold the agent's output open. Kill the group again until the
+	// agent is done. The group id stays the agent's while any of them is
+	// left, so it can't belong to anything else.
+	go func() {
+		for range 50 {
+			select {
+			case <-p.done:
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			if syscall.Kill(-pgid, syscall.SIGKILL) != nil {
+				return // (nothing left in the group)
+			}
+		}
+	}()
 }
 
 func (p *proc) exitError() error {

@@ -39,7 +39,7 @@ const (
 )
 
 // AssetName is the release file with the binary for this machine.
-func AssetName() string { return "collie-linux-" + runtime.GOARCH }
+func AssetName() string { return "collie-" + runtime.GOOS + "-" + runtime.GOARCH }
 
 // Phases of an update in progress.
 const (

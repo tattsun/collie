@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"syscall"
 )
 
 // renameNoReplace renames from to to in root, unless something is at to
@@ -18,8 +19,14 @@ func renameNoReplace(root *os.Root, from, to string) error {
 		if fi, ferr := root.Lstat(from); ferr != nil || !os.SameFile(fi, ti) {
 			return &os.LinkError{Op: "rename", Old: from, New: to, Err: os.ErrExist}
 		}
+	case errors.Is(err, syscall.ENOTDIR):
+		return ErrNotDir // (a file on the way to to, as openDir says on Linux)
 	case !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
-	return root.Rename(from, to)
+	err = root.Rename(from, to)
+	if errors.Is(err, syscall.ENOTDIR) {
+		return ErrNotDir
+	}
+	return err
 }

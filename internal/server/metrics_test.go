@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -84,7 +85,8 @@ func TestMetricsForAdminsUnlessPublic(t *testing.T) {
 		t.Fatal("a member sees the processes")
 	}
 	live = read(s.do("GET", "/api/metrics?range=live", "", admin), http.StatusOK)
-	if procs, _ := live["procs"].([]any); len(procs) == 0 {
+	// (The processes are read from /proc: on Linux only.)
+	if procs, _ := live["procs"].([]any); len(procs) == 0 && runtime.GOOS == "linux" {
 		t.Fatalf("admin, live: no processes: %v", live["procs"])
 	}
 	for _, k := range []string{"people", "disks", "public"} {

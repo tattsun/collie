@@ -12,6 +12,11 @@ import (
 	"time"
 )
 
+// breakFirst is a sequence editor that stops an interactive rebase before
+// its first step, as `sed -i '1i break'` would with GNU sed (BSD sed, on a
+// Mac, reads that differently).
+const breakFirst = `f() { { echo break; cat "$1"; } > "$1.new" && mv "$1.new" "$1"; }; f`
+
 // statesRepo is a clone of a remote, with session worktrees made from
 // main: "merged" was pushed and merged on the remote with a merge commit
 // (as a pull request is) after the clone last fetched; "unmerged" has a
@@ -397,7 +402,7 @@ func TestParkKeepsWhatOnlyTheWorktreeHas(t *testing.T) {
 
 	// A rebase stopped on its way (nothing uncommitted).
 	commitFile(t, wt["pushed"], "second.txt")
-	git(t, wt["pushed"], "-c", "sequence.editor=sed -i '1i break'", "rebase", "-q", "-i", base)
+	git(t, wt["pushed"], "-c", "sequence.editor="+breakFirst, "rebase", "-q", "-i", base)
 	kept("pushed", "collie/pushed", BlockRebase, "")
 
 	// A merge not committed yet.

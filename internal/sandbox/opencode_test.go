@@ -35,6 +35,7 @@ func TestOpenCodeAuthShared(t *testing.T) {
 }
 
 func TestLinkOpenCodeAuth(t *testing.T) {
+	skipUnlessSupported(t) // (the link is in a container's home)
 	m := newTestManager(t)
 	home := t.TempDir()
 	root, err := os.OpenRoot(home)

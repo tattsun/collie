@@ -25,6 +25,15 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// skipUnlessSupported skips a test of what only isolated projects use,
+// where there are none (see Supported).
+func skipUnlessSupported(t *testing.T) {
+	t.Helper()
+	if !Supported() {
+		t.Skip("isolated projects need Linux")
+	}
+}
+
 type fakeImage struct {
 	ID      string            `json:"Id"`
 	Names   []string          `json:"Names"`
@@ -163,6 +172,7 @@ func readState(dir string) fakeState {
 
 func newFakeManager(t *testing.T) (*Manager, string) {
 	t.Helper()
+	skipUnlessSupported(t)
 	fake := t.TempDir()
 	t.Setenv("COLLIE_FAKE_PODMAN", fake)
 	t.Setenv("GORACE", "atexit_sleep_ms=0") // a race-enabled fake would linger 1s per call

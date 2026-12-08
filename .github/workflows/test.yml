@@ -61,7 +61,13 @@ jobs:
       - name: Build
         run: mise run build
 
+      # The tests' temporary folders go to /private/tmp: under the runner's
+      # usual one (/var/folders/…), the paths of the Unix sockets they make
+      # pass macOS's limit of 104 bytes, and /var is a link to /private/var,
+      # so git names the folders differently from the tests.
       - name: Test
+        env:
+          TMPDIR: /private/tmp
         run: go vet ./... && go test ./...
 
   race:

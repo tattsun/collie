@@ -1,3 +1,7 @@
+//go:build linux
+
+// The hook runs in the Linux containers of isolated projects only.
+
 package mountguard
 
 import (

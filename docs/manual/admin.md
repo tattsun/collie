@@ -80,6 +80,8 @@ Three tabs set what everyone's agents get. Each person's own settings come on to
 
 So that agents can push and open pull requests as each person, an admin creates Collie's GitHub App once: **Admin** → **GitHub** → **Create GitHub App**, then follow GitHub's form. After that, each person connects their own account. [Connect GitHub](../github.md) has the steps.
 
+The app is optional. Without it, each person can still connect with GitHub CLI's sign-in or a token, which reach every repository of their account (or what the token allows) rather than only the ones they choose for the app.
+
 ## Containers and agent images
 
 **Admin** → **Containers** has three parts:

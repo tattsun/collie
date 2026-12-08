@@ -32,6 +32,7 @@ type fakeGitHub struct {
 	signedIn   fakeUser            // who is signed in on github.com (authorize)
 	prompts    []string            // the prompt parameter of each authorize URL
 	refreshErr bool                // answer refreshes with 502
+	scopes     map[string]string   // tokens of the users' own → their OAuth scopes
 	issued     int
 	revoked    []string
 	conversion map[string]any
@@ -104,10 +105,14 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		js(map[string]any{"access_token": at, "expires_in": 28800,
 			"refresh_token": rt, "refresh_token_expires_in": 15897600, "token_type": "bearer"})
 	case r.Method == "GET" && r.URL.Path == "/user":
-		who, ok := f.owners[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		who, ok := f.owners[tok]
 		if !ok {
 			http.Error(w, `{"message":"Bad credentials"}`, 401)
 			return
+		}
+		if sc, ok := f.scopes[tok]; ok {
+			w.Header().Set("X-OAuth-Scopes", sc)
 		}
 		js(map[string]any{"login": who.Login, "id": who.ID, "name": strings.ToUpper(who.Login[:1]) + who.Login[1:]})
 	case r.Method == "GET" && r.URL.Path == "/user/installations":
@@ -905,4 +910,124 @@ func manifestFor(t *testing.T, s *Service, origin string) string {
 		t.Fatal(err)
 	}
 	return m
+}
+
+// Tokens of the users' own (GitHub CLI's sign-in, or pasted) work without
+// the app, next to it, and after it is removed; Collie only forgets them,
+// and finds out within the hour when GitHub stops taking one.
+func TestTokenConnections(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	f, srv := newFake(t)
+	s, pub := newService(t, srv, &now)
+	ctx := context.Background()
+	cli, pat := "gho_"+strings.Repeat("c", 36), "ghp_"+strings.Repeat("p", 36)
+	f.mu.Lock()
+	f.owners[cli], f.owners[pat] = alice, aliceCorp
+	f.scopes = map[string]string{cli: "repo, read:org, gist", pat: "repo"}
+	f.mu.Unlock()
+
+	// Refused: an app's tokens (they last hours), what isn't a token, and
+	// what GitHub doesn't take.
+	for tok, want := range map[string]error{"ghu_" + strings.Repeat("u", 36): ErrShortToken, "ghs_" + strings.Repeat("s", 36): ErrShortToken,
+		"not a token": ErrNotToken, "ghp_" + strings.Repeat("x", 36): ErrBadToken} {
+		if _, _, err := s.AddToken(ctx, "alice", tok, KindToken); !errors.Is(err, want) {
+			t.Errorf("AddToken(%.8s…) = %v, want %v", tok, err, want)
+		}
+	}
+	if _, _, err := s.AddToken(ctx, "alice", cli, "app"); err == nil {
+		t.Error("a token of an unknown kind was taken")
+	}
+
+	// Without the app: the first becomes the default.
+	c, updated, err := s.AddToken(ctx, "alice", " "+cli+"\n", KindGH)
+	if err != nil || updated || c.ID != "token-42" || c.Kind != KindGH || c.Login != "alice" || c.Scopes != "repo, read:org, gist" {
+		t.Fatalf("AddToken: %+v %v %v", c, updated, err)
+	}
+	if v := s.Connections("alice"); v.Default != c.ID || len(v.Conns) != 1 || v.Conns[0].TokenType != "oauth" || len(v.Conns[0].Scopes) != 3 {
+		t.Errorf("connections: %+v", v)
+	}
+	if pub.get("alice") != cli {
+		t.Errorf("p1 got %q", pub.get("alice"))
+	}
+	if tok, err := s.Token(ctx, "alice", c.ID); err != nil || tok != cli {
+		t.Errorf("Token: %q %v", tok, err)
+	}
+	corp, _, err := s.AddToken(ctx, "alice", pat, KindToken)
+	if err != nil || corp.ID != "token-4242" {
+		t.Fatalf("second token: %+v %v", corp, err)
+	}
+	if err := s.SetProject("alice", "p2", corp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if pub.get("alice") != cli || pub.in("alice", "p2") != pat {
+		t.Errorf("p1 %q, p2 %q", pub.get("alice"), pub.in("alice", "p2"))
+	}
+
+	// With the app, its connection to the same account is another one.
+	setUpApp(t, s, f)
+	viaApp := connect(t, s, f, "alice")
+	if viaApp.ID != "42" || len(s.Connections("alice").Conns) != 3 {
+		t.Fatalf("connected through the app: %+v %+v", viaApp, s.Connections("alice"))
+	}
+	if err := s.SetProject("alice", "p3", viaApp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if pub.in("alice", "p3") != viaApp.AccessToken {
+		t.Errorf("p3 got %q", pub.in("alice", "p3"))
+	}
+	if s.Connected() != 1 {
+		t.Errorf("Connected() = %d", s.Connected())
+	}
+	// Removing the app ends its connection only; projects that chose it
+	// get none.
+	if err := s.RemoveApp(); err != nil {
+		t.Fatal(err)
+	}
+	waitRevoked(t, f, viaApp.AccessToken)
+	v := s.Connections("alice")
+	if len(v.Conns) != 2 || v.Default != c.ID || v.Projects["p3"] != None || pub.get("alice") != cli || pub.in("alice", "p2") != pat || pub.in("alice", "p3") != "" {
+		t.Errorf("after removing the app: %+v; p1 %q p2 %q p3 %q", v, pub.get("alice"), pub.in("alice", "p2"), pub.in("alice", "p3"))
+	}
+
+	// Revoked on GitHub: found out within the hour, not at every round.
+	f.mu.Lock()
+	delete(f.owners, cli)
+	f.mu.Unlock()
+	now = now.Add(30 * time.Minute)
+	s.RefreshDue(ctx)
+	if pub.get("alice") != cli {
+		t.Error("checked again within the hour")
+	}
+	now = now.Add(31 * time.Minute)
+	s.RefreshDue(ctx)
+	st, _ := firstConn(s, "alice")
+	if pub.get("alice") != "" || st.Broken == "" || pub.in("alice", "p2") != pat {
+		t.Errorf("after GitHub stopped taking it: %+v; p1 %q p2 %q", st, pub.get("alice"), pub.in("alice", "p2"))
+	}
+	if _, err := s.Token(ctx, "alice", c.ID); err == nil {
+		t.Error("a broken connection's token")
+	}
+	// Signing in again mends it.
+	f.mu.Lock()
+	f.owners[cli] = alice
+	f.mu.Unlock()
+	if _, updated, err := s.AddToken(ctx, "alice", cli, KindGH); err != nil || !updated || pub.get("alice") != cli {
+		t.Errorf("again: %v %v %q", updated, err, pub.get("alice"))
+	}
+
+	// Disconnecting forgets the token, which GitHub isn't asked to revoke.
+	f.mu.Lock()
+	f.revoked = nil
+	f.mu.Unlock()
+	if revoked, err := s.Disconnect(ctx, "alice", corp.ID); err != nil || revoked {
+		t.Errorf("Disconnect: %v %v", revoked, err)
+	}
+	if pub.in("alice", "p2") != "" || s.Connections("alice").Projects["p2"] != None {
+		t.Errorf("p2 after disconnecting: %q", pub.in("alice", "p2"))
+	}
+	s.Revoke("alice")
+	time.Sleep(50 * time.Millisecond)
+	if f.wasRevoked(cli) || pub.get("alice") != "" {
+		t.Error("a token of the user's own was revoked at GitHub, or kept")
+	}
 }

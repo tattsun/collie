@@ -422,7 +422,7 @@ func TestGitHubConnection(t *testing.T) {
 	if w := s.do("DELETE", "/api/admin/github/app", "", admin, app); w.Code != 200 {
 		t.Fatalf("remove: %d %s", w.Code, w.Body.String())
 	}
-	if w := s.do("GET", "/api/me/github", "", me, app); strings.TrimSpace(w.Body.String()) != "{}" {
+	if w := s.do("GET", "/api/me/github", "", me, app); strings.Contains(w.Body.String(), `"app"`) || strings.Contains(w.Body.String(), `"conn"`) || !strings.Contains(w.Body.String(), `"conns":[]`) {
 		t.Errorf("after removing the app: %s", w.Body.String())
 	}
 }

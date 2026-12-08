@@ -135,6 +135,8 @@ type Server struct {
 	awsLogins   awsLogins
 	codexLogins codexLogins
 	agyLogins   agyLogins
+	ghCLILogins ghCLILogins
+	ghSignIn    ghSignIn // tests: how GitHub CLI's sign-in runs (nil: gitHubCLI finds gh)
 	limit       *limiter // public sign-in endpoints, per client address
 	pv          *preview.Proxy
 	upstreams   preview.Upstreams

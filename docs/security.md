@@ -31,6 +31,7 @@ These need a passkey check from the last 15 minutes. Signing in counts. If yours
 - adding or removing group members and changing their roles (leaving a group yourself needs no check)
 - the global skills, MCP, plugins and environment, the plugins of a group or a group project, a project's secrets, and the agent images, which reach everyone's agents
 - creating and removing Collie's GitHub App
+- connecting GitHub with GitHub CLI's sign-in or a pasted token
 - your own environment, skills & MCP (including `claude/settings.json`, whose hooks run commands), plugins, Claude accounts and instructions for all sessions, which reach all of your agents
 - registering an existing server folder and running a project's agents on the host (on a server without Podman, that is every new project)
 - turning on **Allow containers inside** for a project, or giving it a GPU
@@ -133,6 +134,12 @@ What [connecting GitHub](github.md) gives Collie and its agents:
 - Collie keeps each person's tokens and renewal tokens, which last six months, in that person's folder of its data, and the app's client secret next to the rest of Collie's settings, readable only by the `collie` user. Containers get only the current eight-hour token of the connection chosen for them, never a renewal token or the app's secret, and neither does Home. Host-run agents can read them, like everything else there. None of them is sent to the browser or written to the log.
 - A sign-in belongs to the Collie sign-in (the browser or device) that started it. It works for 15 minutes, finishes once, and takes at most five codes. If it comes back to a browser signed in to Collie as someone else, Collie ends it. If it comes back to one that isn't signed in, or to another sign-in of the same person (an iPhone's Safari next to its Home Screen app), the page shows the code to paste where the sign-in started. That code works nowhere else: GitHub ties it to a secret Collie keeps for that sign-in (PKCE). Connect only from your own Account page, and don't give that code to anyone.
 - Creating the app works the same way, and Collie also checks that the app GitHub made carries a one-time value from the form Collie sent. A code for an app made from anyone else's form is refused.
+
+A connection made with [GitHub CLI's sign-in or a token](github.md#without-the-app-github-cli-or-a-token) doesn't go through the app:
+
+- It reaches whatever the account or the token reaches. GitHub CLI's sign-in has the scopes `repo`, `read:org` and `gist`: every repository the account can reach, but not workflows. A classic token's scopes, or a fine-grained token's repositories and permissions, are what you gave it. A project that uses such a connection, and Home when it is the default, reaches all of that.
+- Collie can't renew or revoke such a token. It keeps it, like an app connection's tokens, in that person's folder of its data, hands it to the containers of the projects that use it, and takes it out of them once GitHub stops accepting it (asked every hour) or the person disconnects. When someone is disabled or deleted, Collie takes their tokens out of their containers and forgets them, but the tokens keep working on GitHub until their owner revokes them there.
+- Signing in with GitHub CLI and pasting a token take a fresh passkey check, like the other accounts the agents use. The sign-in runs `gh auth login` in a throwaway container of the agent image, with the internet and nothing of anyone's but a folder for gh's configuration, or, on a server without Podman, with the server's own `gh` in a folder of its own. Collie shows only GitHub's page for devices (`github.com/login/device`) and the code gh printed; the token goes from GitHub to the server, never to the browser.
 
 ## AWS sign-ins
 

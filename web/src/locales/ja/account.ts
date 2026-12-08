@@ -503,10 +503,7 @@ const ja: Record<string, string> = {
   'Disconnected here, but GitHub didn’t confirm it: revoke Collie under GitHub → Settings → Applications.':
     'Collie では解除しましたが、GitHub で確認できませんでした。GitHub の Settings → Applications で Collie のアクセスを取り消してください。',
   'not connected': '未接続',
-  'Set up GitHub in {where}, so that everyone here can connect their account.': '{where} で GitHub を設定すると、この Collie の全員が自分の GitHub アカウントを接続できるようになります。',
   'Admin → GitHub': '管理 → GitHub',
-  'GitHub isn’t set up on this Collie yet. Ask an admin, or put a {var} in My environment below.':
-    'この Collie ではまだ GitHub が設定されていません。管理者に頼むか、下の「自分の環境変数」に {var} を入れてください。',
   'Lets your agents clone, push and open pull requests in the repositories you choose. You sign in on GitHub; there is no token to copy.':
     '選んだリポジトリで、エージェントが clone・push・プルリクエストの作成をできるようになります。GitHub でサインインするだけで、トークンをコピーする必要はありません。',
   'Connect GitHub': 'GitHub に接続',
@@ -555,6 +552,46 @@ const ja: Record<string, string> = {
   'A GitHub organization you own, to own the app. Empty: your own account.': 'アプリの持ち主にする、あなたがオーナーの GitHub Organization です。空なら自分のアカウントになります。',
   'Create GitHub App': 'GitHub App を作成',
   'On GitHub, check the name (it must be unique on GitHub) and press Create.': 'GitHub で名前を確認して（GitHub 全体で重複できません）、Create を押してください。',
+  'Without an app, everyone can still connect their account with GitHub CLI’s sign-in or a token, in Account → Agent accounts. Those reach every repository the account can, not only the ones chosen for the app.':
+    'アプリがなくても、各自が「アカウント → エージェントのアカウント」で、GitHub CLI でのサインインかトークンで自分のアカウントを接続できます。その場合は、アプリで選んだリポジトリだけでなく、そのアカウントが扱えるすべてのリポジトリを扱えます。',
+  // GitHub CLI's sign-in and pasted tokens (GitHub.tsx)
+  'Personal access token': '個人用アクセストークン',
+  Token: 'トークン',
+  'Reaches the repositories chosen for this token on GitHub.': 'GitHub でこのトークンに選んだリポジトリを扱えます。',
+  'Reaches every repository @{login} can.': '@{login} がアクセスできるすべてのリポジトリを扱えます。',
+  'Scopes: {scopes}.': 'スコープ: {scopes}。',
+  'Expires on {date}.': '{date} に期限が切れます。',
+  'Without the repo scope, it can’t reach private repositories.': 'repo スコープがないため、非公開のリポジトリは扱えません。',
+  'Collie no longer has the token. To revoke it on GitHub too: Settings → Applications → Authorized OAuth Apps → GitHub CLI (that signs GitHub CLI out of the account everywhere).':
+    'Collie からトークンを消しました。GitHub でも取り消すには、Settings → Applications → Authorized OAuth Apps → GitHub CLI で取り消してください（そのアカウントの GitHub CLI が、ほかのパソコンでもすべてサインアウトします）。',
+  'Collie no longer has the token. To revoke it on GitHub too: Settings → Developer settings → Personal access tokens.':
+    'Collie からトークンを消しました。GitHub でも取り消すには、Settings → Developer settings → Personal access tokens で削除してください。',
+  'Collie no longer has the token. Revoke it on GitHub where you made it.': 'Collie からトークンを消しました。GitHub でも取り消すには、トークンを作った画面で取り消してください。',
+  'Disconnected @{login}.': '@{login} の接続を解除しました。',
+  'GitHub CLI didn’t get a sign-in: the code expired, or it was cancelled on GitHub. Start again.':
+    'GitHub CLI のサインインが完了しませんでした。コードの期限が切れたか、GitHub でキャンセルされました。もう一度始めてください。',
+  'Collie couldn’t start GitHub CLI: {detail}': 'Collie が GitHub CLI を起動できませんでした: {detail}',
+  'Sign in with GitHub CLI': 'GitHub CLI でサインイン',
+  'Starting GitHub CLI… The first time can take a minute.': 'GitHub CLI を起動しています… 初回は 1 分ほどかかることがあります。',
+  'Open GitHub’s page for signing in devices.': 'GitHub のデバイス用のサインインページを開きます。',
+  'Open GitHub': 'GitHub を開く',
+  'GitHub connects the account you are signed in to on github.com there. To connect another account, switch to it first (your profile picture → Switch account).':
+    'GitHub では、そのブラウザで github.com にサインインしているアカウントが接続されます。別のアカウントを接続するときは、先にそのアカウントに切り替えてください（プロフィール画像 → Switch account）。',
+  'Enter this one-time code there, and authorize GitHub CLI.': 'そこでこのワンタイムコードを入力し、GitHub CLI を承認します。',
+  'Paste a GitHub token': 'GitHub のトークンを貼り付ける',
+  'What {cmd} prints on a computer where GitHub CLI is signed in, or a personal access token.':
+    'GitHub CLI にサインインしているパソコンで {cmd} を実行して表示されたもの、または個人用アクセストークンです。',
+  'A personal access token needs, if classic, the repo and read:org scopes; if fine-grained, the repositories your agents may use, with Contents, Pull requests and Issues: Read and write.':
+    '個人用アクセストークンには、classic なら repo と read:org のスコープが、fine-grained ならエージェントに使わせるリポジトリと、Contents・Pull requests・Issues の Read and write が必要です。',
+  'Collie keeps it, and gives it only to the projects that use this connection. It can’t renew it: when the token expires or is revoked, paste a new one.':
+    'トークンは Collie が保管し、この接続を使うプロジェクトにだけ渡します。Collie はトークンを更新できないので、期限が切れたり取り消されたりしたら、新しいものを貼り付けてください。',
+  'Lets your agents clone, push and open pull requests as you: sign in with GitHub CLI, as gh auth login does, or paste a token.':
+    'エージェントが、あなたのアカウントで clone・push・プルリクエストの作成をできるようになります。gh auth login と同じように GitHub CLI でサインインするか、トークンを貼り付けてください。',
+  'Paste a token': 'トークンを貼り付ける',
+  'Connect GitHub reaches only the repositories you choose, with the app’s permissions. GitHub CLI’s sign-in and a token reach what your account (or the token) can.':
+    '「GitHub に接続」では、選んだリポジトリだけをアプリの権限で扱います。GitHub CLI でのサインインやトークンでは、そのアカウント（またはトークン）が扱えるものをすべて扱えます。',
+  'To have agents reach only the repositories each person chooses, set up a GitHub App in {where}.':
+    'エージェントが扱えるリポジトリを、各自が選んだものだけにするには、{where} で GitHub App を設定してください。',
   // GitHub: the server's messages
   "GitHub isn't set up on this Collie yet: an admin can do it in Admin → GitHub": 'この Collie ではまだ GitHub が設定されていません。管理者が「管理 → GitHub」で設定できます',
   'this Collie already has a GitHub App: remove it first': 'この Collie にはもう GitHub App があります。先に外してください',
@@ -568,6 +605,11 @@ const ja: Record<string, string> = {
   'GitHub sent no code back': 'GitHub からコードが返ってきませんでした',
   'this GitHub sign-in was started on another device or browser: paste the code there': 'この GitHub のサインインは、ほかの端末かブラウザで始めたものです。コードをそちらに貼り付けてください',
   "the app GitHub created isn't the one Collie's form described: start again from Admin → GitHub": 'GitHub が作ったアプリは、Collie のフォームのものではありません。「管理 → GitHub」からやり直してください',
+  "GitHub doesn't accept this token": 'GitHub がこのトークンを受け付けません',
+  "that doesn't look like a GitHub token (ghp_…, github_pat_… or gho_…)": 'GitHub のトークン（ghp_…、github_pat_…、gho_…）ではないようです',
+  "this token lasts only hours (a GitHub App's): use GitHub CLI's sign-in or a personal access token":
+    'このトークンは数時間しか使えません（GitHub App のトークンです）。GitHub CLI でのサインインか、個人用アクセストークンを使ってください',
+  'signing in with GitHub CLI needs Podman or gh on the server: paste a token instead': 'GitHub CLI でのサインインには、サーバに Podman か gh が必要です。代わりにトークンを貼り付けてください',
   // SessionPrefs.tsx
   'New sessions': '新しいセッション',
   'What the sessions you start get unless you choose otherwise, from New session or through your Home agent. Default leaves the choice to the agent.':

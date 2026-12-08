@@ -86,7 +86,7 @@ export function NewProjectForm({ onDone }: { onDone?: (p: Project) => void }) {
           <span class="field-h">{inContainer ? t('https:// only. Cloned inside your container for the project, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.') : t("Cloned on the server with the server user's git setup and your environment, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.")}</span>
         </label>
       )}
-      {kind === 'clone' && gh?.app && (gh.conns?.length || 0) > 0 && (
+      {kind === 'clone' && gh && !!gh.conns?.length && (
         <label class="field">
           <span class="field-l">{t('GitHub account')}</span>
           <ConnSelect d={gh} value={ghConn} onChange={setGhConn} />
@@ -417,7 +417,7 @@ function CloneFailed({ p }: { p: Project }) {
     e.preventDefault()
     setBusy(true)
     try {
-      if (gh?.app && ghConn !== (gh.projects?.[p.id] || '')) await api('PUT', `/api/me/github/projects/${p.id}`, { id: ghConn })
+      if (gh?.conns?.length && ghConn !== (gh.projects?.[p.id] || '')) await api('PUT', `/api/me/github/projects/${p.id}`, { id: ghConn })
       await api('POST', `/api/projects/${p.id}/clone`, { url })
     } catch (err) {
       toastError(err)
@@ -440,7 +440,7 @@ function CloneFailed({ p }: { p: Project }) {
             <span class="field-l">{t('Repository URL')}</span>
             <input class="input mono" value={url} autoCapitalize="off" autoCorrect="off" spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
           </label>
-          {gh?.app && (gh.conns?.length || 0) > 0 && (
+          {gh && !!gh.conns?.length && (
             <label class="field">
               <span class="field-l">{t('GitHub account')}</span>
               <ConnSelect d={gh} value={ghConn} onChange={setGhConn} />

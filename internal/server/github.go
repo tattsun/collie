@@ -11,7 +11,8 @@ import (
 
 // GitHub: an admin creates this Collie's GitHub App once; then each user
 // connects their GitHub account, and their agents get a token for the
-// repositories they chose (package github).
+// repositories they chose (package github). With or without the app, a
+// user may also connect with GitHub CLI's sign-in or a token (ghcli.go).
 func (s *Server) gitHubRoutes() {
 	mx := s.mux
 	mx.HandleFunc("GET /api/admin/github", s.adminGitHub)
@@ -26,6 +27,7 @@ func (s *Server) gitHubRoutes() {
 	mx.HandleFunc("DELETE /api/me/github/conns/{id}", s.gitHubDisconnect)
 	mx.HandleFunc("PUT /api/me/github/default", s.gitHubDefault)
 	mx.HandleFunc("PUT /api/me/github/projects/{pid}", s.gitHubProject)
+	s.gitHubCLIRoutes()
 }
 
 func (s *Server) gitHub(w http.ResponseWriter) (*github.Service, bool) {
@@ -158,22 +160,22 @@ func (s *Server) gitHubRemoveApp(w http.ResponseWriter, r *http.Request) {
 	ok(w)
 }
 
-// myGitHub is the user's connections and choices. conn is one that works
-// (the default, if it does), for pages that only ask whether there is
-// one.
+// myGitHub is the user's connections and choices: app if there is this
+// Collie's GitHub App to connect through, cli if GitHub CLI's sign-in can
+// run here. conn is one that works (the default, if it does), for pages
+// that only ask whether there is one.
 func (s *Server) myGitHub(w http.ResponseWriter, r *http.Request) {
 	g, found := s.gitHub(w)
 	if !found {
 		return
 	}
-	out := map[string]any{}
+	v := g.Connections(current(r).ID)
+	out := map[string]any{"conns": v.Conns, "default": v.Default, "projects": v.Projects, "cli": s.gitHubCLI() != nil}
 	if a, ok := g.App(); ok {
-		v := g.Connections(current(r).ID)
 		out["app"] = map[string]string{"name": a.Name, "url": a.HTMLURL, "installUrl": a.InstallURL()}
-		out["conns"], out["default"], out["projects"] = v.Conns, v.Default, v.Projects
-		if c, ok := workingConn(v); ok {
-			out["conn"] = c
-		}
+	}
+	if c, ok := workingConn(v); ok {
+		out["conn"] = c
 	}
 	writeJSON(w, out)
 }

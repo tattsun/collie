@@ -184,9 +184,10 @@ NAS や社内の API、Collie のサーバ自身への接続が、失敗する�
 理由: コンテナの中の git は、`https://` で、あなたの GitHub の接続（または自分で設定した `GH_TOKEN`）を使ってだけ GitHub に届きます。git のメッセージを見てください。
 
 - **`could not read Username for 'https://github.com'`**: プロジェクトに GitHub の接続がありません。**アカウント** → **エージェントのアカウント** で GitHub に接続し、プロジェクトの **設定** → **GitHub** を確かめます（[アカウントをつなぐ](accounts.ja.md)）。すでに動いていたエージェントは、次に起動したときに接続を受け取ります。⋯ → **エージェントのプロセスを停止** を選んでから、もう一度メッセージを送ってください。
-- **`Repository not found` や、権限がないというメッセージ**: Collie の GitHub App が、そのリポジトリに入っていません。**エージェントのアカウント** → **GitHub** で **リポジトリを選ぶ** を押し、追加します（[GitHub をつなぐ](../github.ja.md#2-自分のアカウントを接続する各自)）。
+- **`Repository not found` や、権限がないというメッセージ**: Collie の GitHub App が、そのリポジトリに入っていません。**エージェントのアカウント** → **GitHub** で **リポジトリを選ぶ** を押し、追加します（[GitHub をつなぐ](../github.ja.md#2-自分のアカウントを接続する各自)）。GitHub CLI でのサインインやトークンの接続なら、そのアカウントやトークンがリポジトリに届いていません。リポジトリの Organization が GitHub CLI を承認する必要があるか、fine-grained のトークンにそのリポジトリを足す必要があります（[GitHub をつなぐ](../github.ja.md#アプリなしでつなぐ-github-cli-かトークン)）。
+- **`Bad credentials` や、接続に「再接続が必要」と表示される**: GitHub CLI でのサインインやトークンの接続のトークンを、GitHub が受け付けなくなりました（期限切れか取り消し）。もう一度サインインするか、新しいトークンを貼ってください。
 - **リモートが `git@github.com:` で始まる**: コンテナには SSH の鍵がありません。リモートを `https://` に変えます。たとえば `git remote set-url origin https://github.com/OWNER/REPO.git` です。
-- **GitHub App にワークフローの作成・更新を許さない、と GitHub に断られた**: Collie の接続では `.github/workflows/` の中のファイルを変えられません。その変更は自分のパソコンから push してください。管理者がアプリに権限を足すこともできます。その前に [GitHub](../security.ja.md#github) を読んでもらってください。
+- **GitHub App（または OAuth App）にワークフローの作成・更新を許さない、と GitHub に断られた**: Collie の接続では `.github/workflows/` の中のファイルを変えられません。その変更は自分のパソコンから push してください。管理者がアプリに権限を足すこともできます。その前に [GitHub](../security.ja.md#github) を読んでもらってください。
 - **「Blocked by Collie (not on the project's network allowlist)」**: github.com がプロジェクトのリストにありません。[ホストがブロックされた](#ホストがブロックされた) を見てください。
 
 ### 変更タブが空

@@ -184,9 +184,10 @@ To work on it yourself, tap **Continue as my own session** ([Working as a team](
 Why: in a container, git reaches GitHub only over `https://`, with your GitHub connection (or a `GH_TOKEN` you set yourself). Look at git's message:
 
 - **`could not read Username for 'https://github.com'`**: the project has no GitHub connection. Connect GitHub in **Account** → **Agent accounts**, and check the project's **Settings** → **GitHub** ([Connecting your accounts](accounts.md)). An agent that was already running gets the connection when it next starts: use ⋯ → **Stop agent process**, then send your message again.
-- **`Repository not found`, or permission denied**: Collie's GitHub App isn't installed on that repository. Under **Agent accounts** → **GitHub**, tap **Choose repositories** and add it ([Connect GitHub](../github.md#2-connect-your-account-each-person)).
+- **`Repository not found`, or permission denied**: Collie's GitHub App isn't installed on that repository. Under **Agent accounts** → **GitHub**, tap **Choose repositories** and add it ([Connect GitHub](../github.md#2-connect-your-account-each-person)). With GitHub CLI's sign-in or a token, the account or the token can't reach it: the repository's organization may have to approve GitHub CLI, or a fine-grained token needs that repository ([Connect GitHub](../github.md#without-the-app-github-cli-or-a-token)).
+- **`Bad credentials`, or the connection says needs connecting again**: GitHub no longer accepts the token of a connection made with GitHub CLI's sign-in or a token (it expired or was revoked). Sign in again, or paste a new token.
 - **The remote starts with `git@github.com:`**: containers have no SSH keys. Switch the remote to `https://`, for example `git remote set-url origin https://github.com/OWNER/REPO.git`.
-- **GitHub refuses to let a GitHub App create or update a workflow**: Collie's connection can't change files in `.github/workflows/`. Push that change from your own computer. An admin can add the permission to the app, after reading [GitHub](../security.md#github).
+- **GitHub refuses to let a GitHub App (or an OAuth App) create or update a workflow**: Collie's connection can't change files in `.github/workflows/`. Push that change from your own computer. An admin can add the permission to the app, after reading [GitHub](../security.md#github).
 - **"Blocked by Collie (not on the project's network allowlist)"**: github.com isn't on the project's list. See [A host is blocked](#a-host-is-blocked).
 
 ### The Changes tab is empty

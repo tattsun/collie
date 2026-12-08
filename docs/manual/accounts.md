@@ -177,9 +177,12 @@ If Antigravity isn't signed in, or OpenCode has no provider it can use, the sess
 
 ## Connect GitHub
 
-A GitHub connection lets your agents clone private repositories, push branches and open pull requests as you. You sign in on GitHub; there is no token to copy.
+A GitHub connection lets your agents clone private repositories, push branches and open pull requests as you. There are two ways to connect, and you can use both:
 
-An admin sets GitHub up once for the whole server ([Connect GitHub](../github.md)). Until then, the **GitHub** section says that it isn't set up. You can put a `GH_TOKEN` in [My environment](#my-environment) meanwhile.
+- **Connect GitHub** goes through the GitHub App an admin set up once for the whole server ([Connect GitHub](../github.md)), and reaches only the repositories you choose. It is there only once an admin has set it up.
+- **Sign in with GitHub CLI** (as `gh auth login` does) or **Paste a token** needs no app, and reaches what your account or the token can ([below](#with-github-cli-or-a-token)).
+
+Through the app:
 
 1. In **Agent accounts**, under **GitHub**, tap **Connect GitHub**.
 2. Tap **Continue on GitHub**. GitHub opens.
@@ -192,12 +195,23 @@ To check that it works, run `gh api user --jq .login` in a project's **Terminal*
 > [!NOTE]
 > **How it works:** Collie gives your agents a token that lasts a few hours and renews it while Collie runs. It reaches only the repositories you chose, with the permissions of Collie's GitHub app, and it can't change GitHub Actions workflows. Every project that uses the connection (and Home, when it is your default) can reach all of those repositories, so choose them with that in mind. **Disconnect** revokes the connection on GitHub.
 
+### With GitHub CLI or a token
+
+1. In **Agent accounts**, under **GitHub**, tap **Sign in with GitHub CLI**. Collie asks for your passkey, then shows a one-time code.
+2. Tap **Open GitHub**, enter the code there and authorize GitHub CLI. GitHub connects the account that is signed in on github.com in that browser.
+3. Back in Collie, it says which account it connected ("Connected @…").
+
+Or tap **Paste a token** and paste what `gh auth token` prints on a computer where GitHub CLI is signed in, or a personal access token, then tap **Save**.
+
+> [!NOTE]
+> **How it works:** Collie runs GitHub CLI's own sign-in for you and keeps the token it gets. That token reaches every repository your account can, not only chosen ones, so every project that uses the connection can push to all of them. It can't change GitHub Actions workflows. Collie can't renew or revoke it: when GitHub stops accepting it, the connection says **needs connecting again**, and **Disconnect** only removes it from Collie ([Connect GitHub](../github.md#without-the-app-github-cli-or-a-token)).
+
 ### Personal and work accounts
 
 You can connect more than one GitHub account and choose one per project:
 
 1. On github.com, switch to the other account first: GitHub connects whichever account is signed in there.
-2. In **Agent accounts**, under **GitHub**, tap **Connect another account**, then **Continue on GitHub**.
+2. In **Agent accounts**, under **GitHub**, tap **Connect another account**, then **Continue on GitHub**. Or tap **Sign in with GitHub CLI** again, or paste the other account's token.
 3. Name each connection with ✎, such as "Personal" and "Work".
 4. Choose your **Default**: the connection for projects without a choice of their own, and for Home. **Don’t use GitHub** gives them none.
 5. In a project's **Settings**, choose its connection under **GitHub**. When you clone a project, you choose it in the form, under **GitHub account**.

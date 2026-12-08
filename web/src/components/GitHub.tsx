@@ -1,15 +1,17 @@
 import { signal } from '@preact/signals'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api'
 import { t, ts } from '../i18n'
 import { authed, go, me, toast, toastError } from '../store'
 import { copyText } from '../util'
 import { ICheck, IExternal, IPlus, ITrash, Spinner } from './icons'
-import { rich } from './ui'
+import { Modal, rich } from './ui'
 
 // Connecting GitHub (package github on the server): an admin creates this
 // Collie's GitHub App once (Admin → GitHub), then everyone connects their
-// own account (Account → Agent accounts).
+// own account (Account → Agent accounts). With or without the app, an
+// account can also be connected with GitHub CLI's sign-in, which the
+// server runs (`gh auth login`), or a pasted token (server/ghcli.go).
 //
 // GitHub sends the browser back to /github/… on Collie. That page may not
 // be the one that started: an iPhone Home Screen app hands GitHub to
@@ -35,14 +37,23 @@ interface AdminGitHub {
 }
 export interface Conn {
   id: string
+  /** How it was made: "" through the GitHub App, "gh" with GitHub CLI's
+   *  sign-in, "token" with a pasted token. */
+  kind?: '' | 'gh' | 'token'
   label: string
   login: string
   name?: string
   connectedAt: number
   broken?: string
+  /** A token's: what sort it is, its OAuth scopes, when it expires (Unix seconds). */
+  tokenType?: '' | 'oauth' | 'classic' | 'fine-grained'
+  scopes?: string[]
+  expires?: number
 }
 export interface MyGitHub {
   app?: { name: string; url: string; installUrl: string }
+  /** GitHub CLI's sign-in can run on this server. */
+  cli?: boolean
   conns?: Conn[]
   /** The connection of projects without a choice ("" = none). */
   default?: string
@@ -52,8 +63,15 @@ export interface MyGitHub {
 
 export const loadMyGitHub = () => api<MyGitHub>('GET', '/api/me/github')
 
-/** How a connection is named in a list: its name, and the account. */
-export const connName = (c: Conn) => (c.label && c.label !== c.login ? `${c.label} (@${c.login})` : `@${c.login}`)
+/** What a token connection is: GitHub CLI's (its sign-in, or what `gh auth token` printed), a personal access token, or another token. */
+const kindLabel = (c: Conn) =>
+  c.kind === 'gh' || c.tokenType === 'oauth' ? 'GitHub CLI' : c.tokenType === 'classic' || c.tokenType === 'fine-grained' ? t('Personal access token') : t('Token')
+
+/** How a connection is named in a list: its name, the account, and how it is connected if not through the app. */
+export const connName = (c: Conn) => {
+  const n = c.label && c.label !== c.login ? `${c.label} (@${c.login})` : `@${c.login}`
+  return c.kind ? `${n} · ${kindLabel(c)}` : n
+}
 
 /** What GitHub said it connected. updated: that account was connected
  *  already (its connection is renewed, not added). */
@@ -320,9 +338,59 @@ function ConnRepos({ c, installUrl }: { c: Conn; installUrl: string }) {
   )
 }
 
+/** Where a token connection reaches, as GitHub says now (it also finds
+ *  out whether GitHub still takes the token). */
+function TokenReach({ c, onChanged }: { c: Conn; onChanged: () => void }) {
+  const [st, setSt] = useState<Conn | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setSt(null)
+    setErr('')
+    if (c.broken) return
+    api<{ conn: Conn }>('GET', `/api/me/github/conns/${c.id}/check`)
+      .then((r) => {
+        setSt(r.conn)
+        if (r.conn.broken) onChanged()
+      })
+      .catch((e) => setErr(ts(e.message)))
+  }, [c.id, c.connectedAt, c.broken])
+  if (c.broken) return <div class="err small">{ts(c.broken)}</div>
+  const x = st || c
+  const scopes = x.scopes || []
+  return (
+    <>
+      <p class="dim small">
+        {x.tokenType === 'fine-grained' ? t('Reaches the repositories chosen for this token on GitHub.') : t('Reaches every repository @{login} can.', { login: x.login })}
+        {scopes.length > 0 && (
+          <>
+            <br />
+            {t('Scopes: {scopes}.', { scopes: scopes.join(', ') })}
+          </>
+        )}
+        {!!x.expires && (
+          <>
+            <br />
+            {t('Expires on {date}.', { date: new Date(x.expires * 1000).toLocaleDateString() })}
+          </>
+        )}
+      </p>
+      {x.tokenType !== 'fine-grained' && scopes.length > 0 && !scopes.includes('repo') && <div class="warn small">{t('Without the repo scope, it can’t reach private repositories.')}</div>}
+      {err && <div class="err small">{err}</div>}
+    </>
+  )
+}
+
+/** Where to revoke a token on GitHub, which Collie can't do. */
+const revokeHint = (c: Conn) =>
+  c.kind === 'gh' || c.tokenType === 'oauth'
+    ? t('Collie no longer has the token. To revoke it on GitHub too: Settings → Applications → Authorized OAuth Apps → GitHub CLI (that signs GitHub CLI out of the account everywhere).')
+    : c.tokenType === 'classic' || c.tokenType === 'fine-grained'
+      ? t('Collie no longer has the token. To revoke it on GitHub too: Settings → Developer settings → Personal access tokens.')
+      : t('Collie no longer has the token. Revoke it on GitHub where you made it.')
+
 /** One connection: its name (editable), account, default mark, and where
  *  it reaches. */
-function ConnRow({ c, isDefault, installUrl, onChanged }: { c: Conn; isDefault: boolean; installUrl: string; onChanged: () => void }) {
+function ConnRow({ c, isDefault, installUrl, onChanged, onNote }: { c: Conn; isDefault: boolean; installUrl?: string; onChanged: () => void; onNote: (text: string) => void }) {
   const [editing, setEditing] = useState(false)
   const [label, setLabel] = useState(c.label)
   const rename = async (e: Event) => {
@@ -339,7 +407,8 @@ function ConnRow({ c, isDefault, installUrl, onChanged }: { c: Conn; isDefault: 
     if (!confirm(t('Disconnect @{login}? Projects that use it get no GitHub connection until you choose another.', { login: c.login }))) return
     try {
       const r = await api<{ revoked: boolean }>('DELETE', `/api/me/github/conns/${c.id}`)
-      toast(r.revoked ? t('Disconnected') : t('Disconnected here, but GitHub didn’t confirm it: revoke Collie under GitHub → Settings → Applications.'))
+      if (c.kind) onNote(t('Disconnected @{login}.', { login: c.login }) + ' ' + revokeHint(c))
+      else toast(r.revoked ? t('Disconnected') : t('Disconnected here, but GitHub didn’t confirm it: revoke Collie under GitHub → Settings → Applications.'))
       onChanged()
     } catch (err) {
       toastError(err)
@@ -367,6 +436,7 @@ function ConnRow({ c, isDefault, installUrl, onChanged }: { c: Conn; isDefault: 
             ) : (
               <b>@{c.login}</b>
             )}
+            {c.kind && <span class="chip">{kindLabel(c)}</span>}
             {isDefault && (
               <span class="chip ok-chip">
                 <ICheck size={11} /> {t('default')}
@@ -382,8 +452,192 @@ function ConnRow({ c, isDefault, installUrl, onChanged }: { c: Conn; isDefault: 
           </button>
         </div>
       )}
-      <ConnRepos c={c} installUrl={installUrl} />
+      {c.kind ? <TokenReach c={c} onChanged={onChanged} /> : installUrl && <ConnRepos c={c} installUrl={installUrl} />}
     </div>
+  )
+}
+
+// ---- GitHub CLI's sign-in, and pasted tokens ----
+
+/** GitHub CLI's sign-in that the server runs (`gh auth login`). */
+interface CLISignIn {
+  id: string
+  state: 'starting' | 'code' | 'done' | 'error'
+  /** GitHub's page to enter the code on. */
+  url: string
+  userCode: string
+  expiresAt?: number
+  reason?: 'setup' | 'expired' | 'refused' | 'failed'
+  /** What gh or Collie said. */
+  detail?: string
+  login?: string
+  updated?: boolean
+}
+
+function cliError(l: CLISignIn): string {
+  switch (l.reason) {
+    case 'expired':
+      return t('The code expired before you finished. Start again.')
+    case 'refused':
+      return t('GitHub CLI didn’t get a sign-in: the code expired, or it was cancelled on GitHub. Start again.')
+    case 'setup':
+      return t('Collie couldn’t start GitHub CLI: {detail}', { detail: l.detail || '' })
+  }
+  return t('The sign-in failed: {detail}', { detail: l.detail || t('unknown error') })
+}
+
+/** Signs an account in with GitHub CLI: GitHub's page for devices, and the one-time code to enter there. */
+function GitHubCLIModal({ another, onClose, onDone }: { another: boolean; onClose: () => void; onDone: (text: string) => void }) {
+  const [login, setLogin] = useState<CLISignIn | null>(null)
+  const [err, setErr] = useState('')
+  const idRef = useRef('')
+  const doneRef = useRef(false)
+
+  useEffect(() => {
+    let alive = true
+    let timer: number | undefined
+    const poll = async () => {
+      if (!alive || !idRef.current) return
+      try {
+        const l = await api<CLISignIn>('GET', `/api/me/github/cli/${idRef.current}`)
+        if (!alive) return
+        setLogin(l)
+        if (l.state === 'done') {
+          doneRef.current = true
+          announce()
+          onDone(connectedText(l.login || '', !!l.updated))
+          return
+        }
+        if (l.state === 'error') return
+      } catch (e) {
+        if (alive) setErr(ts(String((e as Error).message || e)))
+        return
+      }
+      timer = window.setTimeout(poll, 1500)
+    }
+    api<CLISignIn>('POST', '/api/me/github/cli')
+      .then((l) => {
+        if (!alive) {
+          api('DELETE', `/api/me/github/cli/${l.id}`).catch(() => {})
+          return
+        }
+        idRef.current = l.id
+        setLogin(l)
+        timer = window.setTimeout(poll, 1000)
+      })
+      .catch((e) => alive && setErr(ts(String(e.message || e))))
+    return () => {
+      alive = false
+      clearTimeout(timer)
+      if (idRef.current && !doneRef.current) api('DELETE', `/api/me/github/cli/${idRef.current}`).catch(() => {})
+    }
+  }, [])
+
+  const failed = err || (login?.state === 'error' ? cliError(login) : '')
+  const done = login?.state === 'done'
+  return (
+    <Modal title={t('Sign in with GitHub CLI')} onClose={onClose}>
+      {failed && <div class="error-box">{failed}</div>}
+      {failed && login?.reason === 'refused' && login.detail && <p class="dim small mono">{login.detail}</p>}
+      {!failed && (!login || login.state === 'starting') && (
+        <p class="dim row gap">
+          <Spinner size={14} /> {t('Starting GitHub CLI… The first time can take a minute.')}
+        </p>
+      )}
+      {!failed && login?.state === 'code' && (
+        <div class="col gap">
+          <p>
+            <b>1.</b> {t('Open GitHub’s page for signing in devices.')}
+          </p>
+          <div class="row gap wrap">
+            <a class="btn primary" href={login.url} target="_blank" rel="noopener noreferrer">
+              {t('Open GitHub')} <IExternal size={12} />
+            </a>
+            <button class="btn" onClick={() => copyText(login.url).then((ok) => toast(ok ? t('Copied') : t('Copy failed')))}>
+              {t('Copy link')}
+            </button>
+          </div>
+          <p class={another ? 'gh-note small' : 'dim small'}>{t('GitHub connects the account you are signed in to on github.com there. To connect another account, switch to it first (your profile picture → Switch account).')}</p>
+          <p>
+            <b>2.</b> {t('Enter this one-time code there, and authorize GitHub CLI.')}
+          </p>
+          <div class="row gap wrap">
+            <div class="aws-code mono">{login.userCode}</div>
+            <button class="btn small" onClick={() => copyText(login.userCode).then((ok) => toast(ok ? t('Copied') : t('Copy failed')))}>
+              {t('Copy code')}
+            </button>
+          </div>
+          <p class="dim small">{t('The code works for 15 minutes. Enter it only if you started this sign-in yourself.')}</p>
+          <p class="dim small row gap">
+            <Spinner size={12} /> {t('Waiting for you to finish signing in…')}
+          </p>
+        </div>
+      )}
+      {!failed && done && (
+        <p class="row gap">
+          <ICheck size={16} /> {connectedText(login.login || '', !!login.updated)}
+        </p>
+      )}
+      <div class="modal-actions">
+        {done ? (
+          <button class="btn primary" onClick={onClose}>
+            {t('Close')}
+          </button>
+        ) : (
+          <button class="btn" onClick={onClose}>
+            {t('Cancel')}
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/** Makes a pasted token one of my connections. */
+function GitHubTokenModal({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true)
+    try {
+      const r = await api<{ login: string; updated: boolean }>('POST', '/api/me/github/token', { token })
+      announce()
+      onDone(connectedText(r.login, r.updated))
+      onClose()
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={t('Paste a GitHub token')} onClose={onClose}>
+      <div class="col gap">
+        <p class="dim small">{rich(t('What {cmd} prints on a computer where GitHub CLI is signed in, or a personal access token.'), { cmd: <code>gh auth token</code> })}</p>
+        <p class="dim small">{t('A personal access token needs, if classic, the repo and read:org scopes; if fine-grained, the repositories your agents may use, with Contents, Pull requests and Issues: Read and write.')}</p>
+        <input
+          class="input mono"
+          type="password"
+          autocomplete="off"
+          spellcheck={false}
+          value={token}
+          autofocus
+          aria-label={t('Token')}
+          placeholder="ghp_… / github_pat_… / gho_…"
+          onInput={(e) => setToken((e.target as HTMLInputElement).value)}
+          onKeyDown={(e) => e.key === 'Enter' && token.trim() && !busy && save()}
+        />
+        <p class="dim small">{t('Collie keeps it, and gives it only to the projects that use this connection. It can’t renew it: when the token expires or is revoked, paste a new one.')}</p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onClick={onClose}>
+          {t('Cancel')}
+        </button>
+        <button class="btn primary" disabled={!token.trim() || busy} onClick={save}>
+          {busy && <Spinner size={12} />} {t('Save')}
+        </button>
+      </div>
+    </Modal>
   )
 }
 
@@ -396,6 +650,7 @@ export function GitHubCard() {
   // there, which may not be the one meant.
   const [result, setResult] = useState('')
   const [busy, setBusy] = useState(false)
+  const [modal, setModal] = useState<'cli' | 'token' | null>(null)
 
   const load = async () => {
     const g = await loadMyGitHub()
@@ -454,6 +709,11 @@ export function GitHubCard() {
   }
 
   const working = conns.filter((c) => !c.broken)
+  const reload = () => load().catch(toastError)
+  const connected = (text: string) => {
+    setResult(text)
+    reload()
+  }
   return (
     <section class="card col gap">
       <h3>
@@ -467,24 +727,19 @@ export function GitHubCard() {
         )}
       </h3>
       {!d && <Spinner />}
-      {d && !d.app && (
-        <p class="dim small">
-          {me.value?.admin
-            ? rich(t('Set up GitHub in {where}, so that everyone here can connect their account.'), { where: <a href="#/admin/github">{t('Admin → GitHub')}</a> })
-            : rich(t('GitHub isn’t set up on this Collie yet. Ask an admin, or put a {var} in My environment below.'), { var: <code>GH_TOKEN</code> })}
-        </p>
-      )}
-      {d?.app && (
+      {d && (
         <>
           <p class="dim small">
-            {conns.length === 0
-              ? t('Lets your agents clone, push and open pull requests in the repositories you choose. You sign in on GitHub; there is no token to copy.')
-              : t('Each project’s agents get one of these: the default, unless you choose another one, or none, in the project’s Settings. Connect a personal and a work account to keep them apart.')}
+            {conns.length > 0
+              ? t('Each project’s agents get one of these: the default, unless you choose another one, or none, in the project’s Settings. Connect a personal and a work account to keep them apart.')
+              : d.app
+                ? t('Lets your agents clone, push and open pull requests in the repositories you choose. You sign in on GitHub; there is no token to copy.')
+                : t('Lets your agents clone, push and open pull requests as you: sign in with GitHub CLI, as gh auth login does, or paste a token.')}
           </p>
           {conns.map((c) => (
-            <ConnRow key={c.id} c={c} isDefault={c.id === d.default} installUrl={d.app!.installUrl} onChanged={() => load().catch(toastError)} />
+            <ConnRow key={c.id} c={c} isDefault={c.id === d.default} installUrl={d.app?.installUrl} onChanged={reload} onNote={setResult} />
           ))}
-          {conns.length > 1 && <p class="dim small">{t('Choose repositories, too, applies to the account signed in on github.com: switch to the matching one there first.')}</p>}
+          {conns.filter((c) => !c.kind).length > 1 && <p class="dim small">{t('Choose repositories, too, applies to the account signed in on github.com: switch to the matching one there first.')}</p>}
           {conns.length > 0 && (
             <label class="field">
               <span class="field-l">{t('Default')}</span>
@@ -508,9 +763,19 @@ export function GitHubCard() {
             </div>
           )}
           {!pending && (
-            <div>
-              <button class={conns.length === 0 ? 'btn primary small' : 'btn small'} onClick={start} disabled={busy}>
-                {busy ? <Spinner size={12} /> : conns.length > 0 && <IPlus size={12} />} {conns.length === 0 ? t('Connect GitHub') : t('Connect another account')}
+            <div class="row gap wrap">
+              {d.app && (
+                <button class={conns.length === 0 ? 'btn primary small' : 'btn small'} onClick={start} disabled={busy}>
+                  {busy ? <Spinner size={12} /> : conns.length > 0 && <IPlus size={12} />} {conns.length === 0 ? t('Connect GitHub') : t('Connect another account')}
+                </button>
+              )}
+              {d.cli && (
+                <button class={!d.app && conns.length === 0 ? 'btn primary small' : 'btn small'} onClick={() => (setResult(''), setModal('cli'))}>
+                  {t('Sign in with GitHub CLI')}
+                </button>
+              )}
+              <button class={!d.app && !d.cli && conns.length === 0 ? 'btn primary small' : 'btn small'} onClick={() => (setResult(''), setModal('token'))}>
+                {t('Paste a token')}
               </button>
             </div>
           )}
@@ -529,11 +794,21 @@ export function GitHubCard() {
               <Waiting onCode={finish} onCancel={() => setPending(null)} />
             </>
           )}
-          <p class="dim small">
-            {rich(conns.length > 1 ? t('A {var} in My environment or in a project’s secrets is used instead of these.') : t('A {var} in My environment or in a project’s secrets is used instead of this.'), { var: <code>GH_TOKEN</code> })}
-          </p>
+          {/* One block, so that the notes' margins collapse. */}
+          <div>
+            {d.app ? (
+              <p class="dim small">{t('Connect GitHub reaches only the repositories you choose, with the app’s permissions. GitHub CLI’s sign-in and a token reach what your account (or the token) can.')}</p>
+            ) : (
+              me.value?.admin && <p class="dim small">{rich(t('To have agents reach only the repositories each person chooses, set up a GitHub App in {where}.'), { where: <a href="#/admin/github">{t('Admin → GitHub')}</a> })}</p>
+            )}
+            <p class="dim small">
+              {rich(conns.length > 1 ? t('A {var} in My environment or in a project’s secrets is used instead of these.') : t('A {var} in My environment or in a project’s secrets is used instead of this.'), { var: <code>GH_TOKEN</code> })}
+            </p>
+          </div>
         </>
       )}
+      {modal === 'cli' && <GitHubCLIModal another={conns.length > 0} onClose={() => setModal(null)} onDone={connected} />}
+      {modal === 'token' && <GitHubTokenModal onClose={() => setModal(null)} onDone={connected} />}
     </section>
   )
 }
@@ -563,7 +838,7 @@ export function ProjectGitHub({ projectId, isolated }: { projectId: string; isol
   useEffect(() => {
     loadMyGitHub().then(setD).catch(() => {})
   }, [projectId])
-  if (!d?.app) return null
+  if (!d || (!d.app && !d.cli && !d.conns?.length)) return null
   const conns = d.conns || []
   const chosen = d.projects?.[projectId] || ''
   const pick = async (id: string) => {
@@ -699,6 +974,7 @@ export function GitHubAdmin() {
       ) : (
         <>
           <p class="dim small">{t('Create a GitHub App for this Collie, so that everyone here can connect their GitHub account instead of pasting a token. Collie fills in the form on GitHub; you only confirm it there.')}</p>
+          <p class="dim small">{t('Without an app, everyone can still connect their account with GitHub CLI’s sign-in or a token, in Account → Agent accounts. Those reach every repository the account can, not only the ones chosen for the app.')}</p>
           <p class="dim small">{t('It asks for: {perms}. Nothing that runs or changes workflows.', { perms })}</p>
           {!form && (
             <>

@@ -82,8 +82,8 @@ Collie で使う言葉を、それぞれ 1〜2 文で説明し、詳しく説明
 - **Claude アカウント**: Claude Code のエージェントが Claude を使う方法です。サブスク、API キー、Amazon Bedrock、カスタムのどれかです。1 つがデフォルトになり、プロジェクトごとに別のものも選べます。（[アカウントをつなぐ](accounts.ja.md#claude-のアカウントをつなぐ)）
 - **サブスク**: Claude の有料プラン（Pro・Max・Ultra・Team・Enterprise）です。（[アカウントをつなぐ](accounts.ja.md#claude-のプランで)）
 - **Amazon Bedrock**: 会社の AWS アカウントの中で Claude を動かす Amazon のサービスです。（[アカウントをつなぐ](accounts.ja.md#amazon-bedrock-で)）
-- **GitHub の接続**: あなたの GitHub アカウントを Collie につないだものです。選んだリポジトリで、エージェントがあなたとして clone・push・プルリクエストの作成をできます。（[アカウントをつなぐ](accounts.ja.md#github-をつなぐ)）
-- **GitHub App**: 管理者がサーバのために一度だけ作るアプリで、全員がこれを通して GitHub アカウントをつなぎます。（[GitHub をつなぐ](../github.ja.md)）
+- **GitHub の接続**: あなたの GitHub アカウントを Collie につないだものです。サーバの GitHub App を通すか、GitHub CLI でのサインインかトークンでつなぎ、エージェントがあなたとして clone・push・プルリクエストの作成をできます。（[アカウントをつなぐ](accounts.ja.md#github-をつなぐ)）
+- **GitHub App**: 管理者がサーバのために一度だけ作るアプリで、全員がこれを通して、選んだリポジトリだけに GitHub アカウントをつなげます。（[GitHub をつなぐ](../github.ja.md)）
 - **自分の環境変数**: すべてのプロジェクトで、あなたのすべてのエージェントとターミナルに渡す `KEY=VALUE` の変数です。（[アカウントをつなぐ](accounts.ja.md#自分の環境変数)）
 - **プランの使用量**: プランで決まった期間（5 時間、1 週間など）ごとの使える量のうち、どれだけ使ったかです。上限に達すると、リセットされるまでターンはエラーで終わります。（[アカウントをつなぐ](accounts.ja.md#使用量と費用を見る)）
 - **費用**: セッションの費用を API 料金で見積もった目安です。Claude Code が見積もった額か、Codex なら Collie が OpenAI の公表価格で計算した額です。サブスクではこの金額は請求されません。（[アカウントをつなぐ](accounts.ja.md#使用量と費用を見る)）

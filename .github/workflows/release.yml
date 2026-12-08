@@ -23,10 +23,10 @@
 #
 # The Mac app (desktop/) is built in `mac-app`, without secrets, around the
 # release's own binaries for the Mac. The release doesn't wait for it:
-# `publish` publishes first, then signs the app with the Developer ID
-# certificate, has Apple notarize it and adds it as Collie.dmg. Without the
-# Apple secrets in the `release` environment, the release stays without it
-# (docs/releasing.md).
+# `publish` publishes, and `mac-sign`, approved with it, then signs the app
+# with the Developer ID certificate, has Apple notarize it and adds it as
+# Collie.dmg. Without the Apple secrets in the `release` environment, the
+# release stays without it (docs/releasing.md).
 #
 # The agent image's base (internal/sandbox/image/base/Containerfile) is
 # published to GHCR as ghcr.io/<owner>/collie-agent-base:<hash of that
@@ -214,7 +214,7 @@ jobs:
           retention-days: 7
 
   # The Mac app, for Apple Silicon and Intel in one, carrying the release's
-  # Collie binaries for the Mac. Unsigned: `publish` signs it. Its npm
+  # Collie binaries for the Mac. Unsigned: `mac-sign` signs it. Its npm
   # packages and Rust crates build here, without any secret, and without
   # caches from other runs.
   mac-app:
@@ -258,16 +258,13 @@ jobs:
           retention-days: 7
 
   # Signs on a fresh runner and publishes, once a reviewer of the `release`
-  # environment approves; then adds the Mac app to the release, once
-  # `mac-app` has built it. The release doesn't wait for the app. A Mac,
-  # to sign the app and have Apple notarize it.
+  # environment approves. It doesn't wait for the Mac app (`mac-sign`).
   publish:
     needs: [check, build]
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     environment: release
     permissions:
       contents: write
-      actions: read # (to see when `mac-app` is done)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -298,11 +295,10 @@ jobs:
           COLLIE_SIGNING_KEY: ${{ secrets.COLLIE_RELEASE_KEY }}
         run: |
           [ -n "$COLLIE_SIGNING_KEY" ] || { echo "::error::The release environment has no secret COLLIE_RELEASE_KEY (docs/releasing.md)"; exit 1; }
-          (cd dist && shasum -a 256 -c SHA256SUMS)
+          (cd dist && sha256sum -c SHA256SUMS)
           mise exec -- go run ./tools/release sign -tag "$TAG" dist/SHA256SUMS
           mise exec -- go run ./tools/release verify -tag "$TAG" dist/SHA256SUMS
 
-      # (Already out when only the Mac app is being added again: re-run.)
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -311,16 +307,36 @@ jobs:
         run: |
           got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
           [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "$TAG is already published"
-            exit 0
-          fi
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
           gh release create "$TAG" dist/* --verify-tag --generate-notes --title "$TAG" $pre
 
-      - id: mac
-        name: Wait for the Mac app
+  # Signs the Mac app with the Developer ID certificate, has Apple notarize
+  # it and adds it to the release as Collie.dmg, once `mac-app` has built it
+  # and `publish` has published. It needs no more than `publish` does, so
+  # both wait for the same approval at once; it waits for the other two
+  # itself (polling this run's jobs), and the release doesn't wait for it.
+  mac-sign:
+    needs: [check, build]
+    runs-on: macos-latest
+    timeout-minutes: 180
+    environment: release
+    permissions:
+      contents: write
+      actions: read # (to see when `mac-app` and `publish` are done)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Check the tag still points at the checked commit
+        env:
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          got="$(git rev-parse HEAD)"
+          [ "$got" = "$SHA" ] || { echo "$TAG moved to $got after it was checked ($SHA)"; exit 1; }
+
+      - id: wait
+        name: Wait for the Mac app and the release
         env:
           GH_TOKEN: ${{ github.token }}
           APPLE: ${{ secrets.APPLE_CERTIFICATE != '' }}
@@ -329,17 +345,23 @@ jobs:
             echo "::warning::The release environment has no secret APPLE_CERTIFICATE: this release goes out without the Mac app (docs/releasing.md)"
             exit 0
           fi
-          for i in $(seq 1 120); do
-            job="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.name == "mac-app") | "\(.status) \(.conclusion)"')"
-            case "$job" in
-              "completed success") echo "sign=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
-              completed*) echo "::error::The Mac app wasn't built ($job): $TAG is out without it. Re-run the failed jobs to add it."; exit 1 ;;
+          for i in $(seq 1 180); do
+            jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.name == "mac-app" or .name == "publish") | "\(.name)=\(.status)/\(.conclusion)"' | sort | tr '\n' ' ')"
+            case "$jobs" in
+              "mac-app=completed/success publish=completed/success ") echo "sign=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              *=completed/failure*|*=completed/cancelled*|*=completed/skipped*|*=completed/timed_out*)
+                echo "::error::$jobs: no Mac app for $TAG. Once the release is out, re-run the failed jobs to add it."; exit 1 ;;
             esac
             sleep 30
           done
-          echo "::error::The Mac app took over an hour: $TAG is out without it. Re-run the failed jobs to add it."
+          echo "::error::$jobs after 90 minutes: no Mac app for $TAG. Re-run the failed jobs to add it."
           exit 1
-      - if: steps.mac.outputs.sign == 'true'
+      - if: steps.wait.outputs.sign == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - if: steps.wait.outputs.sign == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mac-app
@@ -347,8 +369,8 @@ jobs:
 
       # The `release` environment's Apple secrets (`mise run release-apple`),
       # for this step only.
-      - name: Add the Mac app
-        if: steps.mac.outputs.sign == 'true'
+      - name: Sign and add the Mac app
+        if: steps.wait.outputs.sign == 'true'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -360,6 +382,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ needs.check.outputs.sha }}
         run: |
+          got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
+          [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
+          (cd dist && shasum -a 256 -c SHA256SUMS)
           ditto -x -k mac/Collie.app.zip "$RUNNER_TEMP/mac"
           app="$RUNNER_TEMP/mac/Collie.app"
           # The app carries the release's binaries for the Mac, as they are.

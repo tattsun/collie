@@ -58,7 +58,7 @@ git add internal/update/release.pub && git commit -m "Add the release signing ke
 2. main から、タグ `v0.4.0` でワークフローを開始します。Actions → **Release** → **Run workflow** か、`gh workflow run release.yml -f tag=v0.4.0` です。エージェントが開始しても構いません。
 3. ビルドが通ると、実行はレビュアーの承認待ちになり、GitHub がレビュアーに通知します。何をリリースするのかを確かめてから（下記）、実行を開いて **Review deployments** → `release` にチェック → **Approve and deploy** を押します。スマホのブラウザからでもできます。
 
-ワークフローは、タグが main 上にあるかを確かめてから、amd64 と arm64 のビルド、テスト、署名、リリースの公開まで行います。サーバはその時点から更新できます。Mac アプリはその間にビルドされ、できあがると同じジョブが署名してリリースに加えます。実行が終わるのはそのときです。`internal/sandbox/image/base/Containerfile` が変わっていれば、エージェント用イメージの土台を GHCR（`ghcr.io/<owner>/collie-agent-base`）に公開し、リリースに固定します。このファイルを変えずに Ubuntu の更新を取り込みたいときは、実行時に **Rebuild the agent base image** にチェックを入れます。`v0.4.0-rc.1` のような接尾辞つきのタグはプレリリースになり、サーバはそこへは更新しません。
+ワークフローは、タグが main 上にあるかを確かめてから、amd64 と arm64 のビルド、テスト、署名、リリースの公開まで行います。サーバはその時点から更新できます。Mac アプリはその間にビルドされ、できあがると、リリースと一緒に承認されたジョブが署名してリリースに加えます。実行が終わるのはそのときです。`internal/sandbox/image/base/Containerfile` が変わっていれば、エージェント用イメージの土台を GHCR（`ghcr.io/<owner>/collie-agent-base`）に公開し、リリースに固定します。このファイルを変えずに Ubuntu の更新を取り込みたいときは、実行時に **Rebuild the agent base image** にチェックを入れます。`v0.4.0-rc.1` のような接尾辞つきのタグはプレリリースになり、サーバはそこへは更新しません。
 
 承認する前に、前回のリリースからの変更（`https://github.com/<owner>/<repo>/compare/<前回のタグ>...<タグ>`）を見てください。特に `.github/workflows/`、`tools/release/`、`tools/desktop-sign/`、`mise.toml` です。署名のジョブは、これらを鍵と一緒に実行します。main に push できる人なら、エージェントも含めて誰でも、そこに変更を入れられます。これが前提にしているトークンの権限については、[セキュリティ](security.ja.md#アップデート)を見てください。
 

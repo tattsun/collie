@@ -2,6 +2,7 @@ package seal
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -34,6 +35,9 @@ func TestSpecCheck(t *testing.T) {
 		"showing in the home":   func(s *Spec) { s.Show = append(s.Show, Show{From: "/x", At: "/home/agent/y"}) },
 		"showing where hidden":  func(s *Spec) { s.Show = append(s.Show, Show{From: "/x", At: "/srv/p/y"}) },
 		"showing a relative":    func(s *Spec) { s.Show = append(s.Show, Show{From: "x", At: "/y"}) },
+		"a git setting":         func(s *Spec) { s.GitConfig = []string{"gc.auto"} },
+		"a git setting's key":   func(s *Spec) { s.GitConfig = []string{"=0"} },
+		"a git setting's lines": func(s *Spec) { s.GitConfig = []string{"a.b=1\nc.d=2"} },
 	} {
 		s := ok
 		s.Hide = append([]string(nil), ok.Hide...)
@@ -49,6 +53,26 @@ func TestSpecCheck(t *testing.T) {
 	s.Dir = "/opt"
 	if err := s.Check(); err != nil {
 		t.Errorf("starting in a shown folder: %v", err)
+	}
+}
+
+// The git settings go after those the environment has (a credential
+// helper), which stay; a count git wouldn't take is left alone.
+func TestGitConfigEnv(t *testing.T) {
+	set := []string{"gc.auto=0", "maintenance.auto=false"}
+	for _, c := range []struct{ env, want []string }{
+		{[]string{"A=1"}, []string{"A=1", "GIT_CONFIG_KEY_0=gc.auto", "GIT_CONFIG_VALUE_0=0", "GIT_CONFIG_KEY_1=maintenance.auto", "GIT_CONFIG_VALUE_1=false", "GIT_CONFIG_COUNT=2"}},
+		{[]string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=x", "GIT_CONFIG_KEY_1=stale"},
+			[]string{"GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=x", "GIT_CONFIG_KEY_1=gc.auto", "GIT_CONFIG_VALUE_1=0", "GIT_CONFIG_KEY_2=maintenance.auto", "GIT_CONFIG_VALUE_2=false", "GIT_CONFIG_COUNT=3"}},
+		{[]string{"GIT_CONFIG_COUNT=x"}, []string{"GIT_CONFIG_COUNT=x"}},
+		{[]string{"GIT_CONFIG_COUNT="}, []string{"GIT_CONFIG_KEY_0=gc.auto", "GIT_CONFIG_VALUE_0=0", "GIT_CONFIG_KEY_1=maintenance.auto", "GIT_CONFIG_VALUE_1=false", "GIT_CONFIG_COUNT=2"}},
+	} {
+		if got := gitConfigEnv(c.env, set); !slices.Equal(got, c.want) {
+			t.Errorf("%q:\n got %q\nwant %q", c.env, got, c.want)
+		}
+	}
+	if env := []string{"A=1"}; !slices.Equal(gitConfigEnv(env, nil), env) {
+		t.Error("no settings changed the environment")
 	}
 }
 

@@ -133,6 +133,11 @@ func (m *Manager) SealPrefix(p model.Project, userID string, a SealArgs) ([]stri
 			{Path: at(".local/share/mise"), ReadOnly: true},
 		},
 		Dir: wt,
+		// git's housekeeping after a commit (gc --auto packs the refs
+		// into the repository's packed-refs) can't write to the read-only
+		// repository: it would say so after every commit that went
+		// through.
+		GitConfig: []string{"gc.auto=0", "maintenance.auto=false"},
 	}
 	if a.OwnRepo {
 		// Its objects are borrowed from the project's repository.

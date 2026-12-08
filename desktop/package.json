@@ -1,0 +1,11 @@
+{
+  "name": "collie-desktop",
+  "private": true,
+  "description": "Collie for the Mac: the Tauri app around a Collie that runs on your Mac",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

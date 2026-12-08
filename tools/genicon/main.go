@@ -1,8 +1,14 @@
 // Command genicon rasterizes the Collie app icon (web/public/icon.svg) to the
 // PNG sizes needed by the web manifest and iOS. Run: go run ./tools/genicon
+//
+// With -desktop it draws the Mac app's icons instead: the app icon, with
+// the margin macOS icons have, and the menu bar's template icon (the arch
+// and the dots alone, in black: macOS colors it). `mise run desktop-icons`
+// runs it and turns the app icon into the sizes the app needs.
 package main
 
 import (
+	"flag"
 	"image"
 	"image/color"
 	"image/png"
@@ -48,17 +54,33 @@ func shade(x, y float64) (rgba, float64, bool) {
 	return rgba{}, 0, false
 }
 
+// glyph is the icon without its background, all in black: the menu bar's
+// template icon.
+func glyph(x, y float64) (rgba, float64, bool) {
+	c, cov, ok := shade(x, y)
+	if !ok || c == bg {
+		return rgba{}, 0, false
+	}
+	return rgba{}, cov, true
+}
+
 func render(size int, path string) {
+	renderArea(size, 0, 64, shade, path)
+}
+
+// renderArea draws the square of the 64-unit icon space from (from, from)
+// to (to, to) into a size×size image.
+func renderArea(size int, from, to float64, shade func(x, y float64) (rgba, float64, bool), path string) {
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 	const ss = 4
-	scale := 64 / float64(size)
+	scale := (to - from) / float64(size)
 	for py := 0; py < size; py++ {
 		for px := 0; px < size; px++ {
 			var r, g, b, a float64
 			for sy := 0; sy < ss; sy++ {
 				for sx := 0; sx < ss; sx++ {
-					x := (float64(px) + (float64(sx)+0.5)/ss) * scale
-					y := (float64(py) + (float64(sy)+0.5)/ss) * scale
+					x := from + (float64(px)+(float64(sx)+0.5)/ss)*scale
+					y := from + (float64(py)+(float64(sy)+0.5)/ss)*scale
 					c, cov, ok := shade(x, y)
 					if ok {
 						r += c.r * cov
@@ -85,6 +107,21 @@ func render(size int, path string) {
 }
 
 func main() {
+	desktop := flag.Bool("desktop", false, "draw the Mac app's icons into desktop/src-tauri/icons")
+	flag.Parse()
+	if *desktop {
+		out := "desktop/src-tauri/icons"
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			log.Fatal(err)
+		}
+		// macOS app icons leave a margin around the rounded square: 824 of
+		// 1024 pixels (Apple's template), so 64 units span 1024·64/824.
+		m := 100 * 64.0 / 824
+		renderArea(1024, -m, 64+m, shade, filepath.Join(out, "app-1024.png"))
+		// The menu bar shows it 18 points high: 36 pixels on a Retina screen.
+		renderArea(36, 10, 54, glyph, filepath.Join(out, "tray.png"))
+		return
+	}
 	out := "web/public"
 	for _, s := range []int{192, 512} {
 		render(s, filepath.Join(out, "icon-"+itoa(s)+".png"))

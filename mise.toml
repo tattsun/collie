@@ -52,6 +52,42 @@ cd dist && sha256sum collie-*-* > SHA256SUMS
 echo "built $v into dist/"
 """
 
+# The Mac app (desktop/, docs/desktop.md): a Tauri app that carries this
+# Mac's Collie binary. Needs a Mac with Rust (https://rustup.rs).
+[tasks.desktop]
+description = "Build the Mac app into desktop/src-tauri/target/release/bundle/macos/Collie.app (on a Mac, with Rust)"
+depends = ["web"]
+run = '''
+set -e
+[ "$(uname -s)" = Darwin ] || { echo "the Mac app is built on a Mac" >&2; exit 1; }
+command -v cargo >/dev/null || { echo "the Mac app needs Rust: https://rustup.rs" >&2; exit 1; }
+triple="$(rustc -vV | sed -n 's/^host: //p')"
+mkdir -p desktop/src-tauri/binaries
+go build -trimpath -ldflags "$(./tools/ldflags.sh)" -o "desktop/src-tauri/binaries/collie-server-$triple" .
+# The app's version is the release's (0.7.47 also for 0.7.47-3-gabc1234);
+# 0.0.0 for other builds.
+app="$(./tools/version.sh)"
+app="${app%%-*}"
+case "$app" in [0-9]*.[0-9]*.[0-9]*) ;; *) app=0.0.0 ;; esac
+cd desktop
+npm ci --no-audit --no-fund
+# (--locked: the Rust crates in desktop/src-tauri/Cargo.lock, no others)
+npx tauri build --bundles app --config "{\"version\": \"$app\"}" -- --locked
+'''
+
+[tasks.desktop-icons]
+description = "Draw the Mac app's icons into desktop/src-tauri/icons (tools/genicon, then the sizes the app needs)"
+run = '''
+set -e
+go run ./tools/genicon -desktop
+cd desktop
+npm ci --no-audit --no-fund
+tmp="$(mktemp -d)"
+npx tauri icon src-tauri/icons/app-1024.png -o "$tmp" >/dev/null
+cp "$tmp"/icon.icns "$tmp"/icon.png "$tmp"/32x32.png "$tmp"/128x128.png "$tmp"/128x128@2x.png src-tauri/icons/
+rm -rf "$tmp"
+'''
+
 [tasks.release-key]
 description = "Create the release signing key: public half into internal/update/release.pub, private half into the secret COLLIE_RELEASE_KEY of the release environment (create the environment first; gh needs permission to write its secrets)"
 usage = 'arg "[file]" help="where to also keep the private key" default="collie-release.key"'

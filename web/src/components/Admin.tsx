@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { ContainerUsage, Modal, Segmented, TabLink } from './ui'
 import { api } from '../api'
 import { t } from '../i18n'
-import { back, groups, me, route, security, toast, toastError } from '../store'
+import { back, desktop, groups, me, route, security, toast, toastError } from '../store'
 import { ago, cls, until } from '../util'
 import { LinkBox } from './Account'
 import { EnvEditor, ProfileEditor } from './Editors'
@@ -201,9 +201,11 @@ export function AdminPage() {
           <section class="card col gap">
             <div class="row gap wrap">
               <h3 class="grow">{t('Users')}</h3>
-              <button class="btn primary small" onClick={() => setInviting(true)} disabled={!!busy}>
-                <IPlus size={14} /> {t('Invite…')}
-              </button>
+              {!desktop.value && (
+                <button class="btn primary small" onClick={() => setInviting(true)} disabled={!!busy}>
+                  <IPlus size={14} /> {t('Invite…')}
+                </button>
+              )}
             </div>
             {inviting && (
               <InviteModal
@@ -250,7 +252,7 @@ export function AdminPage() {
                   >
                     <option value="">{t('Actions…')}</option>
                     <option value="admin">{u.admin ? t('Remove admin') : t('Make admin')}</option>
-                    <option value="link">{t('Passkey recovery link')}</option>
+                    {!desktop.value && <option value="link">{t('Passkey recovery link')}</option>}
                     <option value="disable">{u.disabled ? t('Enable') : t('Disable')}</option>
                     {u.id !== me.value?.id && <option value="transfer">{t('Move projects & schedules…')}</option>}
                     {u.id !== me.value?.id && <option value="delete">{t('Delete…')}</option>}

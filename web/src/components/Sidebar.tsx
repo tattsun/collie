@@ -3,7 +3,7 @@ import { Brand } from '@collie/brand'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, canSeeMetrics, conn, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, whereLabel } from '../store'
+import { attention, canSeeMetrics, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, whereLabel } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
 import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IHome, IIssues, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
@@ -454,7 +454,7 @@ export function Sidebar() {
             { label: t('Getting started'), onClick: showChecklist },
             ...(canSeeMetrics.value ? [{ label: t('Server metrics'), onClick: () => go('#/metrics') }] : []),
             ...(me.value?.admin ? [{ label: t('Admin'), onClick: () => go('#/admin') }] : []),
-            { label: t('Sign out'), onClick: signOut, danger: true },
+            ...(desktop.value ? [] : [{ label: t('Sign out'), onClick: signOut, danger: true }]),
           ]}
         />
         <button class={cls('foot-btn', notifyEnabled.value && 'on')} onClick={() => setNotify(!notifyEnabled.value)} title={t('Notifications')}>

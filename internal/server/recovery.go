@@ -32,7 +32,7 @@ import (
 
 func (s *Server) recoveryRoutes() {
 	mx := s.mux
-	mx.HandleFunc("POST /api/admin/users/{id}/link", s.userDeviceLink)
+	mx.HandleFunc("POST /api/admin/users/{id}/link", s.offOnDesktop(s.userDeviceLink))
 	mx.HandleFunc("POST /api/admin/recoveries/{id}/approve", s.approveRecovery)
 	mx.HandleFunc("DELETE /api/admin/recoveries/{id}", s.declineRecovery)
 	mx.HandleFunc("POST /api/me/passkeys/{id}/seen", s.ackPasskey)

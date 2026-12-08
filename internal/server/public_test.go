@@ -407,3 +407,39 @@ func TestLimiter(t *testing.T) {
 		t.Fatal("overflow bucket never ran dry")
 	}
 }
+
+// The desktop app's Collie keeps its one way in, the setup token, which a
+// passkey would turn off: nothing that adds a passkey, or someone else, is
+// offered there. Elsewhere these stay as they are.
+func TestDesktopKeepsTheTokenTheWayIn(t *testing.T) {
+	tok := header("Authorization", "Bearer the-setup-token")
+	for _, desktop := range []bool{false, true} {
+		s := newTestServer(t, Options{Desktop: desktop})
+		for _, path := range []string{"/api/auth/status", "/api/state"} {
+			var st struct {
+				Desktop bool `json:"desktop"`
+			}
+			if err := json.Unmarshal(s.do("GET", path, "", tok).Body.Bytes(), &st); err != nil || st.Desktop != desktop {
+				t.Errorf("desktop %v: %s says desktop %v (%v)", desktop, path, st.Desktop, err)
+			}
+		}
+		for _, c := range []struct{ path, body string }{
+			{"/api/me/passkeys/begin", `{"name":"laptop"}`},
+			{"/api/me/passkeys/finish", `{}`},
+			{"/api/me/link", ""},
+			{"/api/admin/invites", `{"note":"a friend"}`},
+			{"/api/admin/users/" + s.owner + "/link", ""},
+			{"/api/auth/invite/begin", `{"code":"x"}`},
+			{"/api/auth/invite/finish", `{}`},
+		} {
+			w := s.do("POST", c.path, c.body, tok)
+			off := w.Code == http.StatusForbidden && strings.Contains(w.Body.String(), "the desktop app signs you in")
+			if off != desktop {
+				t.Errorf("desktop %v: POST %s: %d %s", desktop, c.path, w.Code, strings.TrimSpace(w.Body.String()))
+			}
+		}
+		if !signedIn(t, s.do("GET", "/api/auth/status", "", tok)) {
+			t.Errorf("desktop %v: the setup token did not sign in", desktop)
+		}
+	}
+}

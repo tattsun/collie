@@ -6,7 +6,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
 import { pushBlock, setNotify } from '../notify'
-import { claudeMissing, go, groups, homeProject, me, notifyEnabled, passkeyCount, pushID, sandbox, sessions, toastError } from '../store'
+import { claudeMissing, desktop, go, groups, homeProject, me, notifyEnabled, passkeyCount, pushID, sandbox, sessions, toastError } from '../store'
 import { cls } from '../util'
 import { IAlert, ICheck, IChevron, IX } from './icons'
 
@@ -65,7 +65,8 @@ export function Checklist() {
   const block = pushBlock()
   const myGroups = groups.value.filter((g) => g.myRole)
   const steps: Step[] = [
-    { key: 'passkey', done: passkeyCount.value > 0, label: t('Create a passkey'), href: '#/account' },
+    // (The desktop app signs its one user in by itself.)
+    ...(desktop.value ? [] : [{ key: 'passkey', done: passkeyCount.value > 0, label: t('Create a passkey'), href: '#/account' }]),
     {
       key: 'claude',
       done: (accounts || 0) > 0 || claudeElsewhere,
@@ -86,15 +87,19 @@ export function Checklist() {
           : t('Hear when an agent needs you or finishes, also while Collie is closed.'),
       ...(block === 'ios-install' || block === 'ios-old' ? { href: '#/account' } : { action: { label: t('Turn on'), run: () => setNotify(true) } }),
     },
-    {
-      key: 'groups',
-      done: myGroups.length > 0,
-      label: t('Check your groups'),
-      hint: myGroups.length
-        ? t('You are in {names}. Their projects and shared sessions are in your lists.', { names: myGroups.map((g) => g.name).join(', ') })
-        : t('You are not in a group yet. Ask an admin to add you to your team’s group.'),
-      href: '#/groups',
-    },
+    ...(desktop.value
+      ? []
+      : [
+          {
+            key: 'groups',
+            done: myGroups.length > 0,
+            label: t('Check your groups'),
+            hint: myGroups.length
+              ? t('You are in {names}. Their projects and shared sessions are in your lists.', { names: myGroups.map((g) => g.name).join(', ') })
+              : t('You are not in a group yet. Ask an admin to add you to your team’s group.'),
+            href: '#/groups',
+          },
+        ]),
     ...(home
       ? [
           {

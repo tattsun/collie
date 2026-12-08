@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { acceptInvite, addPasskey, authStatus, deviceName, inviteCode, reauthRequest, signInWithPasskey, verifyWithPasskey } from '../authflow'
 import { login, boot } from '../boot'
 import { lang, setLang, t, ts } from '../i18n'
-import { go, legacyLogin, me, toast } from '../store'
+import { desktop, go, legacyLogin, me, toast } from '../store'
 import { passkeyError, passkeysSupported } from '../webauthn'
 import { IAlert, IShield, Spinner } from './icons'
 import { copyText } from '../util'
@@ -254,7 +254,7 @@ function VerifyPrompt({ resolve, reject }: { resolve: () => void; reject: (e: Er
  * passkeys yet. */
 export function PasskeyBanner() {
   const [busy, setBusy] = useState(false)
-  if (!legacyLogin.value) return null
+  if (!legacyLogin.value || desktop.value) return null
   const st = authStatus.value
   const setup = async () => {
     setBusy(true)

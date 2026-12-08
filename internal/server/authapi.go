@@ -27,8 +27,8 @@ func (s *Server) authRoutes() {
 	mx.HandleFunc("POST /api/auth/login/begin", s.loginBegin)
 	mx.HandleFunc("POST /api/auth/login/finish", s.loginFinish)
 	mx.HandleFunc("GET /api/auth/invite", s.inviteInfo)
-	mx.HandleFunc("POST /api/auth/invite/begin", s.inviteBegin)
-	mx.HandleFunc("POST /api/auth/invite/finish", s.inviteFinish)
+	mx.HandleFunc("POST /api/auth/invite/begin", s.offOnDesktop(s.inviteBegin))
+	mx.HandleFunc("POST /api/auth/invite/finish", s.offOnDesktop(s.inviteFinish))
 	mx.HandleFunc("POST /api/auth/logout", s.logout)
 	mx.HandleFunc("POST /api/login", s.legacyLogin)
 	// re-verification before sensitive changes (signed in)
@@ -38,11 +38,11 @@ func (s *Server) authRoutes() {
 	// the signed-in user
 	mx.HandleFunc("GET /api/me", s.me)
 	mx.HandleFunc("PATCH /api/me", s.patchMe)
-	mx.HandleFunc("POST /api/me/passkeys/begin", s.addPasskeyBegin)
-	mx.HandleFunc("POST /api/me/passkeys/finish", s.addPasskeyFinish)
+	mx.HandleFunc("POST /api/me/passkeys/begin", s.offOnDesktop(s.addPasskeyBegin))
+	mx.HandleFunc("POST /api/me/passkeys/finish", s.offOnDesktop(s.addPasskeyFinish))
 	mx.HandleFunc("PATCH /api/me/passkeys/{id}", s.renamePasskey)
 	mx.HandleFunc("DELETE /api/me/passkeys/{id}", s.deletePasskey)
-	mx.HandleFunc("POST /api/me/link", s.myDeviceLink)
+	mx.HandleFunc("POST /api/me/link", s.offOnDesktop(s.myDeviceLink))
 	mx.HandleFunc("POST /api/me/signout-others", s.signoutOthers)
 	mx.HandleFunc("DELETE /api/me/sessions/{id}", s.signoutDevice)
 	mx.HandleFunc("GET /api/me/env", s.getMyEnv)
@@ -65,7 +65,7 @@ func (s *Server) authRoutes() {
 
 	// administration
 	mx.HandleFunc("GET /api/admin/overview", s.adminOverview)
-	mx.HandleFunc("POST /api/admin/invites", s.createInvite)
+	mx.HandleFunc("POST /api/admin/invites", s.offOnDesktop(s.createInvite))
 	mx.HandleFunc("DELETE /api/admin/invites/{hash}", s.revokeInvite)
 	mx.HandleFunc("PATCH /api/admin/users/{id}", s.patchUser)
 	mx.HandleFunc("DELETE /api/admin/users/{id}", s.deleteUser)
@@ -90,11 +90,24 @@ func (s *Server) authRoutes() {
 
 // ---- sign-in ----
 
+// offOnDesktop turns h off in the desktop app (Options.Desktop): what
+// would add a passkey (and so turn the app's sign-in with the setup token
+// off) or bring in someone else.
+func (s *Server) offOnDesktop(h http.HandlerFunc) http.HandlerFunc {
+	if !s.opt.Desktop {
+		return h
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		httpError(w, http.StatusForbidden, "the desktop app signs you in by itself: passkeys, invitations and sign-in links are for Collie on a server")
+	}
+}
+
 func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 	rp, rpErr := s.relyingParty(r)
 	st := map[string]any{
 		"passkeys": s.users.PasskeysExist(),
 		"noAuth":   s.opt.NoAuth,
+		"desktop":  s.opt.Desktop,
 		"rpId":     rp.ID,
 	}
 	if rpErr != nil {

@@ -102,7 +102,8 @@ func TestSealedView(t *testing.T) {
 			{Path: filepath.Join(home, ".gitconfig"), ReadOnly: true},
 			{Path: filepath.Join(home, ".missing")},
 		},
-		Dir: filepath.Join(wts, "own"),
+		Dir:       filepath.Join(wts, "own"),
+		GitConfig: []string{"gc.auto=0", "maintenance.auto=false"},
 	}
 	b, _ := json.Marshal(spec)
 	script := `
@@ -136,6 +137,7 @@ try "signal parent" 'kill -0 $PARENT'
 try "unmount" 'umount "$P"'
 try "remount" 'unshare -Urm umount "$P"'
 try "abstract socket" "$CONNECT"
+try "git settings" 'test "$GIT_CONFIG_COUNT" = 3 && test "$GIT_CONFIG_KEY_0" = credential.helper && test "$GIT_CONFIG_KEY_1" = gc.auto && test "$GIT_CONFIG_VALUE_2" = false'
 pwd
 `
 	cmd := sealCmd(b, "sh", "-c", script)
@@ -153,7 +155,8 @@ pwd
 			t.Fatalf("connect outside the view: %v: %s", err, out)
 		}
 	}
-	cmd.Env = append(cmd.Env, "H="+home, "P="+proj, "W="+wts, "R="+run, fmt.Sprintf("PARENT=%d", os.Getpid()), "CONNECT="+connect)
+	cmd.Env = append(cmd.Env, "H="+home, "P="+proj, "W="+wts, "R="+run, fmt.Sprintf("PARENT=%d", os.Getpid()), "CONNECT="+connect,
+		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=x")
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -168,7 +171,7 @@ pwd
 		"other worktree": "no", "own worktree": "yes", "write worktree": "yes",
 		"shared socket": "no", "own socket": "yes",
 		"parent's root": "no", "parent's environ": "no", "parent's cwd": "no",
-		"unmount": "no", "remount": "no",
+		"unmount": "no", "remount": "no", "git settings": "yes",
 	}
 	if abi >= 6 {
 		want["signal parent"] = "no"

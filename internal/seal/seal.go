@@ -29,6 +29,8 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -65,6 +67,10 @@ type Spec struct {
 	Keep []Keep `json:"keep,omitempty"`
 	// Dir is the folder the command starts in.
 	Dir string `json:"dir"`
+	// GitConfig are git settings ("key=value") the command gets through
+	// its environment, after the GIT_CONFIG_COUNT entries it has there
+	// (gitConfigEnv).
+	GitConfig []string `json:"gitConfig,omitempty"`
 }
 
 // Show is a folder shown at another path.
@@ -145,7 +151,46 @@ func (s Spec) Check() error {
 	if !shown(s.Dir) && !s.kept(s.Dir) {
 		return fmt.Errorf("the folder to start in, %s, isn't in the view", s.Dir)
 	}
+	for _, kv := range s.GitConfig {
+		if k, _, ok := strings.Cut(kv, "="); !ok || k == "" || strings.ContainsAny(kv, "\x00\n") {
+			return fmt.Errorf("%q is not a git setting (key=value)", kv)
+		}
+	}
 	return nil
+}
+
+// gitConfigEnv is env with the git settings set ("key=value") added to
+// git's configuration through it: as GIT_CONFIG_KEY_<n> and
+// GIT_CONFIG_VALUE_<n> after the GIT_CONFIG_COUNT entries env has already
+// (a credential helper, say), which stay. A count git wouldn't take
+// leaves env as it is.
+func gitConfigEnv(env, set []string) []string {
+	if len(set) == 0 {
+		return env
+	}
+	n := 0
+	for _, kv := range env {
+		if c, ok := strings.CutPrefix(kv, "GIT_CONFIG_COUNT="); ok && c != "" {
+			var err error
+			if n, err = strconv.Atoi(c); err != nil || n < 0 {
+				return env
+			}
+		}
+	}
+	out := slices.Clone(env)
+	for _, kv := range set {
+		k, v, _ := strings.Cut(kv, "=")
+		out = setVar(out, fmt.Sprintf("GIT_CONFIG_KEY_%d", n), k)
+		out = setVar(out, fmt.Sprintf("GIT_CONFIG_VALUE_%d", n), v)
+		n++
+	}
+	return setVar(out, "GIT_CONFIG_COUNT", strconv.Itoa(n))
+}
+
+// setVar is env with key set to v (and only once).
+func setVar(env []string, key, v string) []string {
+	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, key+"=") })
+	return append(env, key+"="+v)
 }
 
 // kept reports whether p is within one of the kept files and folders.

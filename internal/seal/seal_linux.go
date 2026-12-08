@@ -80,7 +80,7 @@ func inner(s Spec, argv []string, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	return fail(unix.Exec(path, argv, os.Environ()))
+	return fail(unix.Exec(path, argv, gitConfigEnv(os.Environ(), s.GitConfig)))
 }
 
 // openNoLinks opens path (O_PATH) without following a symbolic link in it

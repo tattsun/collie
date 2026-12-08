@@ -195,7 +195,7 @@ jobs:
         run: |
           got="$(./dist/collie-linux-amd64 --version)"
           [ "v$got" = "$TAG" ] || { echo "binary says $got, tag is $TAG"; exit 1; }
-          for f in dist/collie-linux-*; do
+          for f in dist/collie-*-*; do
             grep -qaF "$COLLIE_BASE_IMAGE" "$f" || { echo "$f does not pin $COLLIE_BASE_IMAGE"; exit 1; }
           done
 

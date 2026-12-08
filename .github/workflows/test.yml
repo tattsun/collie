@@ -23,9 +23,10 @@ concurrency:
 
 jobs:
   # The same steps as release.yml's build job: the release build (web UI,
-  # linux amd64/arm64 binaries), then `mise run test`. The tests themselves
+  # linux and darwin binaries), then `mise run test`. The tests themselves
   # only need the web UI's npm packages; the build is here so that a broken
-  # UI or arm64 build also shows up before the release.
+  # UI or a broken build for another platform also shows up before the
+  # release.
   test:
     name: Build and test
     runs-on: ubuntu-latest
@@ -44,9 +45,24 @@ jobs:
       - name: Test
         run: mise run test
 
-      # Collie also runs on a Mac (from the source); nothing else builds it.
-      - name: Build for macOS
-        run: mise run cross darwin/arm64
+  # Collie also runs on a Mac. The Go tests there, on Apple Silicon; the
+  # checks of the docs and the web UI don't depend on the platform.
+  macos:
+    name: Go tests on macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      - name: Build
+        run: mise run build
+
+      - name: Test
+        run: go vet ./... && go test ./...
 
   race:
     name: Go tests with the race detector

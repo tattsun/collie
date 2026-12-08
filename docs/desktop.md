@@ -16,6 +16,7 @@ The Mac app is Collie for you alone, on your own Mac: open it like any other app
 - Collie listens on this Mac only. Its previews of the agents' servers open in windows of the app; other links open in your browser.
 - The agents run directly on your Mac, with your own `claude` / `codex` logins and everything your account can reach, as with Collie [on a Mac](setup.md#on-a-mac): there are no containers.
 - Closing the window leaves Collie and its agents running, with Collie's icon in the menu bar. Quitting the app (⌘Q, or **Quit Collie** in that icon's menu) stops them.
+- Admin has only what concerns one person on a Mac: **GitHub**, **Storage**, **Metrics** and **Updates**. There are no other people, groups or containers to manage, and your own settings are under **Account**.
 - Collie updates itself, as on a Linux server (Admin → **Updates**). The app around it stays as it is until you install a newer `Collie.dmg`.
 
 ## Build it yourself

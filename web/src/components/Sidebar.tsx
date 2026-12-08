@@ -449,7 +449,7 @@ export function Sidebar() {
           items={[
             { label: t('{name} — account', { name: me.value?.displayName || '' }), onClick: () => go('#/account') },
             { label: t('Agent accounts'), onClick: () => go('#/account/agents') },
-            { label: t('Groups'), onClick: () => go('#/groups') },
+            ...(desktop.value ? [] : [{ label: t('Groups'), onClick: () => go('#/groups') }]),
             { label: t('Help'), onClick: () => go('#/help') },
             { label: t('Getting started'), onClick: showChecklist },
             ...(canSeeMetrics.value ? [{ label: t('Server metrics'), onClick: () => go('#/metrics') }] : []),

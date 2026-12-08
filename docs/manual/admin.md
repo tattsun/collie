@@ -106,7 +106,7 @@ More in [Disk space](../operations.md#disk-space).
 **Admin** → **Metrics** shows how busy the server is, right now and over time.
 
 1. **Right now** (at the top) shows the machine as it is, refreshed every few seconds: its CPU, cores, memory, GPUs and system, each CPU's use, the load average, memory, the GPUs, disk and network throughput.
-2. Under **Top processes**, tap **CPU**, **Memory** or **GPU memory** to sort by it. Tap a process to see its whole command line. A process in a project's container shows the project and whose container it is.
+2. Under **Top processes**, tap **CPU**, **Memory** or **GPU memory** to sort by it. Tap a process to see its command line (up to 600 bytes). A process in a project's container shows the project and whose container it is.
 3. **Who is using it now** lists the people with Collie open, agents at work or waiting, or containers running.
 4. **Over time** shows the history. Choose a range: **1 hour**, **24 hours**, **7 days** or **30 days**. Move the pointer over a chart, or tap it, to read the values at that time. Over the longer ranges, the line is the average and the faint band above it reaches the peak.
 

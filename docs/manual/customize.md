@@ -142,7 +142,7 @@ Ask an agent to write or update them ("add what you learned about running the te
 
 Claude Code keeps notes for itself as it works: what it learned about the project and how you like to work. In Collie this auto memory is shared by your own sessions in a project. In a group project it is yours alone: other members' agents don't read it. Put what everyone in the group should know in the repository's `CLAUDE.md`.
 
-Codex's settings, conversations and memories are kept per project too. Only the Codex login is shared by all of your projects. Antigravity and OpenCode keep everything per project, their sign-ins included.
+Codex's settings, conversations and memories are kept per project too. Only the Codex login is shared by all of your projects. Antigravity and OpenCode keep their settings and conversations per project too, but their sign-ins are kept for all of your projects ([Connecting your accounts](accounts.md#sign-in-to-antigravity)).
 
 Earlier versions of Collie shared a group project's auto memory among all its members. If such notes are left, the group's owners find them in Project → **Settings** → **Old shared auto memory**. Move what still helps everyone into `CLAUDE.md` (**Copy all** and paste it into a session), then **Delete** them.
 

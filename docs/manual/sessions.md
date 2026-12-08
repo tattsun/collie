@@ -125,7 +125,7 @@ From gentlest to strongest:
 
 Agents can put files right in the chat: screenshots, screen recordings and HTML pages. Ask for them in plain words: "make three design options and show me screenshots", "record the sign-in flow and show me", "write it up as an HTML page and show me".
 
-- On a computer, a file you open shows beside the chat, so you can talk it over with the agent while you look at it. When the agent shows a new version of the file you have open, the new one takes its place. Drag the line between them to change the width, and press **Full screen** to see the file on its own. On a phone or in a narrow window, files open full screen.
+- On a computer, a file you open shows beside the chat, so you can talk it over with the agent while you look at it. While the file beside the chat is the latest the agent showed, the next one it shows (a new version of a report, say) takes its place; an earlier one you went back to stays. Drag the line between them to change the width, and press **Full screen** to see the file on its own. On a phone or in a narrow window, files open full screen.
 - HTML pages open in a sandbox without network access. Their scripts run only after you tap **Run scripts**.
 - If a video won't play on your iPhone, ask for MP4.
 - Formulas in replies are typeset, not left as text in a code block: Collie asks agents to write them in LaTeX (`$…$` within a line, `$$…$$` on lines of their own). An Issue's text and comments can have them too.

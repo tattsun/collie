@@ -2,7 +2,7 @@
 
 **English** | [日本語](README.ja.md)
 
-A self-hosted web UI for running many Claude Code and Codex sessions at once on your own Linux server. Each project runs in a sandbox that can't reach your LAN, so you can leave agents working and check on them from your phone, over your own domain or Tailscale.
+A self-hosted web UI for running many Claude Code, Codex, Antigravity and OpenCode sessions at once on your own Linux server. Each project runs in a sandbox that can't reach your LAN, so you can leave agents working and check on them from your phone, over your own domain or Tailscale.
 
 <p align="center">
   <img src="docs/images/demo-dark.gif" width="320" alt="On a phone: start a task, watch the agent work, approve a command, look at the screenshots it shows and review the diff">
@@ -18,7 +18,7 @@ A self-hosted web UI for running many Claude Code and Codex sessions at once on 
 - **Approve from your phone**: permission requests, questions and plans wait for you under *Needs you*, and you get a notification
 - **Agents can show you things**: screenshots, screen recordings and HTML pages appear right in the chat
 - **Try what they built**: the dev servers agents start open in your browser, on an address of their own ([Setup](docs/setup.md#previews))
-- **Multi-user**: passkey sign-in, invite links and shared group projects. Everyone's agents run on their own Claude / Codex account
+- **Multi-user**: passkey sign-in, invite links and shared group projects. Everyone's agents run on their own accounts
 - **Home**: an agent that knows all your projects and can start or steer sessions for you
 - **Issues and epics**: a board of each project's work for people and agents alike. Start a session from an issue, and plan a feature across projects (a server and its client) as an epic
 - **One binary** (about 20 MB, UI included), with HTTPS certificates from Let's Encrypt built in

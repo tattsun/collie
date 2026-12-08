@@ -49,7 +49,12 @@ type Options struct {
 	// NoAuth skips sign-in. Only requests made directly on this machine
 	// are served then.
 	NoAuth bool
-	Web    fs.FS
+	// Desktop is Collie run by the desktop app, for its one user on this
+	// machine. The app signs them in with Token, so nothing that would
+	// turn the token off or let anyone else in is offered: passkeys,
+	// invitations, links to sign in elsewhere (see offOnDesktop).
+	Desktop bool
+	Web     fs.FS
 	// PublicURL pins the origin passkeys are bound to (default: the host the
 	// first passkey was registered on).
 	PublicURL string
@@ -931,6 +936,7 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"build":     s.build,
 		"legacy":    legacy,
 		"passkeys":  len(u.Passkeys),
+		"desktop":   s.opt.Desktop,
 		"update":    s.updateStatus(u.Admin),
 		// Projects where the user's Claude sessions would have no account.
 		"claudeMissing": s.claudeMissing(u.ID),

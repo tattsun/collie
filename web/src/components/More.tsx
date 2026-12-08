@@ -1,4 +1,4 @@
-import { back, canSeeMetrics, me, notifyEnabled, roomOn, version } from '../store'
+import { back, canSeeMetrics, desktop, me, notifyEnabled, roomOn, version } from '../store'
 import { setNotify } from '../notify'
 import { signOut } from '../authflow'
 import { t } from '../i18n'
@@ -91,9 +91,11 @@ export function MorePage() {
         <VersionBadge version={version.value} />
         <ImageIndicator />
         <span class="grow" />
-        <button type="button" class="btn ghost small danger" onClick={signOut}>
-          {t('Sign out')}
-        </button>
+        {!desktop.value && (
+          <button type="button" class="btn ghost small danger" onClick={signOut}>
+            {t('Sign out')}
+          </button>
+        )}
       </div>
     </div>
   )

@@ -276,6 +276,7 @@ func Main(o Options) {
 	root := flag.String("root", env("COLLIE_ROOT", filepath.Join(home, "projects")), "directory where new projects are created")
 	token := flag.String("token", os.Getenv("COLLIE_TOKEN"), "setup token for the first sign-in, before any passkey exists (default: generated once and stored in <data>/token)")
 	noAuth := flag.Bool("no-auth", os.Getenv("COLLIE_NO_AUTH") == "1", "disable sign-in, for development on this machine only (needs a loopback --addr; requests through proxies are refused)")
+	desktop := flag.Bool("desktop", os.Getenv("COLLIE_DESKTOP") == "1", "run for the desktop app: for one person, on this machine only (needs a loopback --addr), signed in with the setup token; passkeys, invitations and sign-in links are off, so the token keeps working")
 	claudeBin := flag.String("claude", env("COLLIE_CLAUDE", "claude"), "Claude Code executable")
 	codexBin := flag.String("codex", env("COLLIE_CODEX", "codex"), "Codex executable")
 	agyBin := flag.String("agy", env("COLLIE_AGY", "agy"), "Antigravity CLI executable")
@@ -320,6 +321,11 @@ func Main(o Options) {
 			log.Fatalf("--no-auth is only for development on this machine: use --addr 127.0.0.1:PORT (and no --domain)")
 		}
 	}
+	if *desktop {
+		if err := desktopCheck(*addr, *domain, *cfTeam, *noAuth); err != nil {
+			log.Fatal(err)
+		}
+	}
 	switch *firewallCheck {
 	case "":
 		*firewallCheck = server.FirewallEnforce
@@ -330,7 +336,7 @@ func Main(o Options) {
 	default:
 		log.Fatalf("--firewall-check: enforce, warn or off")
 	}
-	pv, err := previewSetup(*addr, *domain, *publicURL, *previewAddr, *previewURL, *previewCount, *noAuth)
+	pv, err := previewSetup(*addr, *domain, *publicURL, *previewAddr, *previewURL, *previewCount, *noAuth || *desktop)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -396,6 +402,11 @@ func Main(o Options) {
 	users, err := auth.Open(*dataDir)
 	if err != nil {
 		log.Fatalf("users: %v", err)
+	}
+	if *desktop && users.PasskeysExist() {
+		// Their owners sign in with them, and the setup token no longer
+		// does: this is a server's data.
+		log.Fatalf("--desktop: %s has passkeys, so it is the data of a Collie that people sign in to with them; give the desktop app a --data of its own", *dataDir)
 	}
 	auditLog, err := audit.Open(*dataDir)
 	if err != nil {
@@ -594,7 +605,7 @@ func Main(o Options) {
 			log.Fatalf("extend: %v", err)
 		}
 	}
-	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Web: o.web(),
+	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Desktop: *desktop, Web: o.web(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
 		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, TermsElsewhere: ext.Terms, ClaudeMissingElsewhere: ext.ClaudeMissing, Help: helpDocs,
@@ -658,7 +669,10 @@ func Main(o Options) {
 		for _, u := range signInURLs(ln.Addr().(*net.TCPAddr), *publicURL, *token, *noAuth, interactive) {
 			log.Printf("  open: %s", u)
 		}
-		if !interactive && !*noAuth {
+		switch {
+		case *desktop:
+			log.Printf("  the desktop app signs in with the setup token in %s", filepath.Join(*dataDir, "token"))
+		case !interactive && !*noAuth:
 			log.Printf("  sign in with the token from `collie --print-token` (or get links with `collie --login-url`), then add a passkey")
 		}
 	}
@@ -772,6 +786,18 @@ func addrSet() bool {
 	return set
 }
 
+// desktopCheck refuses --desktop with what would let anyone but this
+// machine reach Collie: the setup token stays the way in there.
+func desktopCheck(addr, domain, cfTeam string, noAuth bool) error {
+	switch {
+	case noAuth:
+		return errors.New("--desktop signs you in with the setup token: leave out --no-auth")
+	case domain != "" || cfTeam != "" || !loopbackAddr(addr):
+		return errors.New("--desktop is for this machine only: use --addr 127.0.0.1:PORT, and no --domain or Cloudflare Access")
+	}
+	return nil
+}
+
 // loopbackAddr reports whether a listen address only accepts connections
 // from this machine.
 func loopbackAddr(addr string) bool {
@@ -813,7 +839,7 @@ const maxPreviewPorts = 16
 // other host name for previews is refused: the browser wouldn't send
 // Collie's cookie there, which is how previews on Collie's name check that
 // a link is opened by the browser it was made for (see package preview).
-func previewSetup(addr, domain, publicURL, pAddr, pURL string, n int, noAuth bool) (previewConf, error) {
+func previewSetup(addr, domain, publicURL, pAddr, pURL string, n int, local bool) (previewConf, error) {
 	if pAddr == "off" || pURL == "off" {
 		return previewConf{url: "off"}, nil
 	}
@@ -896,8 +922,8 @@ func previewSetup(addr, domain, publicURL, pAddr, pURL string, n int, noAuth boo
 	if domain != "" && c.url == "" {
 		c.url = "https://" + net.JoinHostPort(domain, first)
 	}
-	if noAuth && !loopbackAddr(c.addr) {
-		return c, fmt.Errorf("--no-auth: --preview-addr must be a loopback address too")
+	if local && !loopbackAddr(c.addr) {
+		return c, fmt.Errorf("with --no-auth or --desktop, --preview-addr must be a loopback address too")
 	}
 	return c, nil
 }

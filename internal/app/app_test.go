@@ -169,3 +169,27 @@ func TestOptionsDefaults(t *testing.T) {
 		t.Errorf("update source %+v", src)
 	}
 }
+
+// The desktop app's Collie is signed in to with the setup token, so only
+// this machine may reach it.
+func TestDesktopIsForThisMachine(t *testing.T) {
+	for _, c := range []struct {
+		addr, domain, cf string
+		noAuth           bool
+		ok               bool
+	}{
+		{addr: "127.0.0.1:7878", ok: true},
+		{addr: "[::1]:7878", ok: true},
+		{addr: "localhost:7878", ok: true},
+		{addr: ":7878"},
+		{addr: "0.0.0.0:7878"},
+		{addr: "192.168.1.5:7878"},
+		{addr: "127.0.0.1:7878", domain: "collie.example.com"},
+		{addr: "127.0.0.1:7878", cf: "team.cloudflareaccess.com"},
+		{addr: "127.0.0.1:7878", noAuth: true},
+	} {
+		if err := desktopCheck(c.addr, c.domain, c.cf, c.noAuth); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+}

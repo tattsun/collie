@@ -2,7 +2,7 @@ import { rich, TabLink } from './ui'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { addPasskey, deviceName, lastVerified, signOut } from '../authflow'
-import { back, me, route, sandbox, toast, toastError } from '../store'
+import { back, desktop, me, route, sandbox, toast, toastError } from '../store'
 import { ago, copyText } from '../util'
 import { lang, setLang, t, type Lang } from '../i18n'
 import { passkeyError, passkeysSupported } from '../webauthn'
@@ -97,9 +97,11 @@ export function AccountPage() {
         </button>
         <h1>{me.value?.displayName || t('Account')}</h1>
         <span class="grow" />
-        <button class="btn small" onClick={signOut}>
-          {t('Sign out')}
-        </button>
+        {!desktop.value && (
+          <button class="btn small" onClick={signOut}>
+            {t('Sign out')}
+          </button>
+        )}
       </div>
       <nav class="tabs flat">
         <TabLink href="#/account" on={tab === 'account'}>
@@ -153,101 +155,105 @@ export function AccountPage() {
 
           <NotificationsCard />
 
-          <section class="card col gap">
-            <h3>
-              <IShield size={15} /> {t('Passkeys')}
-            </h3>
-            {info.passkeys.length === 0 && <p class="warn small">{t('No passkey yet — create one to protect your account.')}</p>}
-            {info.passkeys.map((p) => (
-              <div key={p.id} class="row gap list-row">
-                <span class="grow">
-                  <b>{p.name}</b>
-                  <span class="dim small">
-                    {' · '}
-                    {t('added {time} ago', { time: ago(p.createdAt) })}
-                    {p.lastUsed ? ' · ' + t('used {time} ago', { time: ago(p.lastUsed) }) : ''}
-                  </span>
-                  {p.via && (
-                    <span class="warn small">
-                      {' · '}
-                      {p.via === 'server'
-                        ? t('added with a link made on the server')
-                        : p.approved
-                          ? t('added with a recovery link made by {by} and approved by {approved}', { by: p.by, approved: p.approved })
-                          : t('added with a recovery link made by {by}', { by: p.by })}
+          {!desktop.value && (
+            <>
+              <section class="card col gap">
+                <h3>
+                  <IShield size={15} /> {t('Passkeys')}
+                </h3>
+                {info.passkeys.length === 0 && <p class="warn small">{t('No passkey yet — create one to protect your account.')}</p>}
+                {info.passkeys.map((p) => (
+                  <div key={p.id} class="row gap list-row">
+                    <span class="grow">
+                      <b>{p.name}</b>
+                      <span class="dim small">
+                        {' · '}
+                        {t('added {time} ago', { time: ago(p.createdAt) })}
+                        {p.lastUsed ? ' · ' + t('used {time} ago', { time: ago(p.lastUsed) }) : ''}
+                      </span>
+                      {p.via && (
+                        <span class="warn small">
+                          {' · '}
+                          {p.via === 'server'
+                            ? t('added with a link made on the server')
+                            : p.approved
+                              ? t('added with a recovery link made by {by} and approved by {approved}', { by: p.by, approved: p.approved })
+                              : t('added with a recovery link made by {by}', { by: p.by })}
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
-                <button
-                  class="icon-btn"
-                  aria-label={t('Rename')}
-                  onClick={() => {
-                    const n = prompt(t('Name'), p.name)
-                    if (n) act('rn', () => api('PATCH', `/api/me/passkeys/${encodeURIComponent(p.id)}`, { name: n }))()
-                  }}
-                >
-                  ✎
-                </button>
-                <button
-                  class="icon-btn"
-                  aria-label={t('Delete')}
-                  onClick={() => confirm(t('Delete passkey “{name}”?', { name: p.name })) && act('del', () => api('DELETE', `/api/me/passkeys/${encodeURIComponent(p.id)}`))()}
-                >
-                  <ITrash size={14} />
-                </button>
-              </div>
-            ))}
-            <div class="row gap wrap">
-              <button class="btn primary" onClick={add} disabled={!!busy || !passkeysSupported()}>
-                {busy === 'add' ? <Spinner size={12} /> : <IPlus size={14} />} {t('Add a passkey on this device')}
-              </button>
-              <button
-                class="btn"
-                disabled={!!busy}
-                onClick={act('link', async () => {
-                  const r = await api<{ url: string }>('POST', '/api/me/link')
-                  setLink(r.url)
-                })}
-              >
-                {t('Add another device…')}
-              </button>
-            </div>
-            {link && <LinkBox url={link} onClose={() => setLink('')} />}
-          </section>
-
-          <section class="card col gap">
-            <h3>{t('Signed-in devices')}</h3>
-            {info.sessions.map((s) => (
-              <div key={s.id} class="row gap list-row">
-                <span class="grow">
-                  {s.agent}
-                  {s.current && <span class="chip">{t('this device')}</span>}
-                  <span class="dim small">
-                    {' · '}
-                    {t('since {time}', { time: ago(s.createdAt) })}
-                    {' · '}
-                    {t('active {time}', { time: ago(s.lastSeen) })}
-                    {(s.lastIp || s.ip) && <span class="mono">{' · ' + (s.lastIp || s.ip)}</span>}
-                  </span>
-                </span>
-                {!s.current && (
+                    <button
+                      class="icon-btn"
+                      aria-label={t('Rename')}
+                      onClick={() => {
+                        const n = prompt(t('Name'), p.name)
+                        if (n) act('rn', () => api('PATCH', `/api/me/passkeys/${encodeURIComponent(p.id)}`, { name: n }))()
+                      }}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      class="icon-btn"
+                      aria-label={t('Delete')}
+                      onClick={() => confirm(t('Delete passkey “{name}”?', { name: p.name })) && act('del', () => api('DELETE', `/api/me/passkeys/${encodeURIComponent(p.id)}`))()}
+                    >
+                      <ITrash size={14} />
+                    </button>
+                  </div>
+                ))}
+                <div class="row gap wrap">
+                  <button class="btn primary" onClick={add} disabled={!!busy || !passkeysSupported()}>
+                    {busy === 'add' ? <Spinner size={12} /> : <IPlus size={14} />} {t('Add a passkey on this device')}
+                  </button>
                   <button
-                    class="btn small"
+                    class="btn"
                     disabled={!!busy}
-                    onClick={() => confirm(t('Sign out “{device}”?', { device: s.agent })) && act('out1', () => api('DELETE', `/api/me/sessions/${encodeURIComponent(s.id)}`))()}
+                    onClick={act('link', async () => {
+                      const r = await api<{ url: string }>('POST', '/api/me/link')
+                      setLink(r.url)
+                    })}
                   >
-                    {t('Sign out')}
+                    {t('Add another device…')}
+                  </button>
+                </div>
+                {link && <LinkBox url={link} onClose={() => setLink('')} />}
+              </section>
+
+              <section class="card col gap">
+                <h3>{t('Signed-in devices')}</h3>
+                {info.sessions.map((s) => (
+                  <div key={s.id} class="row gap list-row">
+                    <span class="grow">
+                      {s.agent}
+                      {s.current && <span class="chip">{t('this device')}</span>}
+                      <span class="dim small">
+                        {' · '}
+                        {t('since {time}', { time: ago(s.createdAt) })}
+                        {' · '}
+                        {t('active {time}', { time: ago(s.lastSeen) })}
+                        {(s.lastIp || s.ip) && <span class="mono">{' · ' + (s.lastIp || s.ip)}</span>}
+                      </span>
+                    </span>
+                    {!s.current && (
+                      <button
+                        class="btn small"
+                        disabled={!!busy}
+                        onClick={() => confirm(t('Sign out “{device}”?', { device: s.agent })) && act('out1', () => api('DELETE', `/api/me/sessions/${encodeURIComponent(s.id)}`))()}
+                      >
+                        {t('Sign out')}
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <p class="dim small">{t('Don’t recognize a device or address? Sign it out, then check your passkeys above, the recent changes below and your schedules.')}</p>
+                {info.sessions.length > 1 && (
+                  <button class="btn small" onClick={act('out', () => api('POST', '/api/me/signout-others'))}>
+                    {t('Sign out all other devices')}
                   </button>
                 )}
-              </div>
-            ))}
-            <p class="dim small">{t('Don’t recognize a device or address? Sign it out, then check your passkeys above, the recent changes below and your schedules.')}</p>
-            {info.sessions.length > 1 && (
-              <button class="btn small" onClick={act('out', () => api('POST', '/api/me/signout-others'))}>
-                {t('Sign out all other devices')}
-              </button>
-            )}
-          </section>
+              </section>
+            </>
+          )}
 
           <RecentChangesCard />
         </div>

@@ -66,6 +66,9 @@ export const canSeeMetrics = computed(() => !!me.value?.admin || metricsPublic.v
 /** Whether the room shows: my own choice, else the server's. */
 export const roomOn = computed(() => sessionPrefs.value.room ?? roomDefault.value)
 export const legacyLogin = signal(false)
+/** Collie runs for the desktop app: one person on this machine, signed in by
+ * the app, so there are no passkeys, invitations or sign-in links. */
+export const desktop = signal(false)
 export const passkeyCount = signal(0)
 /** Projects (Home too) where my Claude Code agents would find no account to
  *  use: sending there would only fail, so the UI asks for one first. */
@@ -691,6 +694,7 @@ export function applyState(d: any) {
     users.value = d.users || []
     groups.value = d.groups || []
     legacyLogin.value = !!d.legacy
+    desktop.value = !!d.desktop
     passkeyCount.value = d.passkeys || 0
     claudeMissing.value = d.claudeMissing || []
     codexStatus.value = d.codex || null

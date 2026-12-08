@@ -68,29 +68,33 @@ set -e
 command -v cargo >/dev/null || { echo "the Mac app needs Rust: https://rustup.rs" >&2; exit 1; }
 target="${usage_target:-}"
 triple="${target:-$(rustc -vV | sed -n 's/^host: //p')}"
+# (Go's architecture:Rust's)
 case "$triple" in
-  aarch64-apple-darwin) archs=arm64 ;;
-  x86_64-apple-darwin) archs=amd64 ;;
-  universal-apple-darwin) archs="arm64 amd64" ;;
+  aarch64-apple-darwin) archs=arm64:aarch64 ;;
+  x86_64-apple-darwin) archs=amd64:x86_64 ;;
+  universal-apple-darwin) archs="arm64:aarch64 amd64:x86_64" ;;
   *) echo "not a Mac target: $triple" >&2; exit 1 ;;
 esac
+# The app carries collie-server-<target>. A universal build builds the app
+# for each architecture first, and each of those wants its own as well.
 mkdir -p desktop/src-tauri/binaries
-bin="desktop/src-tauri/binaries/collie-server-$triple"
+bin="desktop/src-tauri/binaries/collie-server"
 if [ -n "${usage_collie:-}" ]; then
-  cp "$usage_collie" "$bin"
+  cp "$usage_collie" "$bin-$triple"
+  if [ "$triple" = universal-apple-darwin ]; then
+    lipo "$bin-$triple" -thin arm64 -output "$bin-aarch64-apple-darwin"
+    lipo "$bin-$triple" -thin x86_64 -output "$bin-x86_64-apple-darwin"
+  fi
 else
   flags="$(./tools/ldflags.sh)"
   for a in $archs; do
-    GOOS=darwin GOARCH=$a go build -trimpath -ldflags "$flags" -o "$bin.$a" .
+    GOOS=darwin GOARCH=${a%%:*} go build -trimpath -ldflags "$flags" -o "$bin-${a##*:}-apple-darwin" .
   done
   if [ "$triple" = universal-apple-darwin ]; then
-    lipo -create "$bin.arm64" "$bin.amd64" -output "$bin"
-    rm -f "$bin.arm64" "$bin.amd64"
-  else
-    mv "$bin.$archs" "$bin"
+    lipo -create "$bin-aarch64-apple-darwin" "$bin-x86_64-apple-darwin" -output "$bin-$triple"
   fi
 fi
-chmod +x "$bin"
+chmod +x "$bin"-*
 # The app's version is the release's (0.7.47 also for 0.7.47-3-gabc1234);
 # 0.0.0 for other builds.
 app="$(./tools/version.sh)"

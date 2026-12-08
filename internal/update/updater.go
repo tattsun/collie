@@ -93,6 +93,9 @@ type Config struct {
 	Exe    string                    // the installed binary that gets replaced
 	Unit   string                    // the systemd user unit running Collie
 	Launch func(args []string) error // starts the apply step outside Collie's unit
+	// NoApply, if set, is why this Collie doesn't install updates itself,
+	// whatever the checks below would find.
+	NoApply string
 
 	Interval time.Duration // between checks (default 6h)
 	Quiet    time.Duration // how long nothing must be busy (default 10m)
@@ -194,6 +197,9 @@ func New(cfg Config) *Updater {
 	}
 	u := &Updater{cfg: cfg, dir: filepath.Join(cfg.DataDir, "update")}
 	u.why = u.cannotApply(viaSystemd)
+	if cfg.NoApply != "" {
+		u.why = cfg.NoApply
+	}
 	if b, err := os.ReadFile(filepath.Join(u.dir, "settings.json")); err == nil {
 		_ = json.Unmarshal(b, &u.set)
 		// Older versions could keep a GitHub token here, for when the

@@ -30,7 +30,7 @@ type rollbackOpts struct {
 
 // rollback stops Collie, swaps the previous binary in, starts it and waits
 // for it to come up. It returns the version now running.
-func rollback(o rollbackOpts, svc service, t timing) (string, error) {
+func rollback(o rollbackOpts, svc Service, t timing) (string, error) {
 	prev := o.exe + ".prev"
 	if _, err := os.Stat(prev); err != nil {
 		return "", fmt.Errorf("there is no previous version to go back to (%s): Collie keeps one only after it updated itself", prev)

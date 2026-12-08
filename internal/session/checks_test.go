@@ -94,6 +94,9 @@ func TestChecks(t *testing.T) {
 	if n := m.BusySessions(time.Hour); n != 1 {
 		t.Errorf("a running check is %d busy sessions", n)
 	}
+	if !m.AtWork() {
+		t.Error("a running check isn't work")
+	}
 	results <- func(w io.Writer) (sandbox.CheckResult, error) {
 		fmt.Fprintln(w, "ok all tests")
 		return sandbox.CheckResult{Commit: "abc", Exit: 0}, nil
@@ -101,6 +104,16 @@ func TestChecks(t *testing.T) {
 	if got := ended(s.ID); got.Status != model.CheckPassed || got.Commit != "abc" || got.EndedAt == 0 {
 		t.Errorf("passed: %+v", got)
 	}
+	// At work: agents starting or on a turn, not those waiting for the user.
+	cur, _ := m.st.Session(s.ID)
+	status := cur.Status
+	for st, want := range map[string]bool{status: false, model.StatusWaiting: false, model.StatusStarting: true, model.StatusRunning: true} {
+		m.updateSession(s.ID, func(x *model.Session) { x.Status = st })
+		if got := m.AtWork(); got != want {
+			t.Errorf("%s: at work = %v", st, got)
+		}
+	}
+	m.updateSession(s.ID, func(x *model.Session) { x.Status = status })
 	// Whoever sees the session reads the log; only its owner starts checks.
 	if out, err := m.CheckLog(alice, s.ID, c.ID); err != nil || out.Text != "ok all tests\n" {
 		t.Errorf("log: %q %v", out.Text, err)

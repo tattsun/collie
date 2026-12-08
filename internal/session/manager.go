@@ -1544,6 +1544,20 @@ func (m *Manager) BusySessions(staleWaiting time.Duration) int {
 	return n
 }
 
+// AtWork reports whether an agent is starting or working on a turn, or a
+// check is running: work that ends by itself. (Not background work such as
+// a dev server, which may run for days, nor questions waiting for the
+// user.)
+func (m *Manager) AtWork() bool {
+	for _, s := range m.st.Sessions() {
+		if s.Status == model.StatusStarting || s.Status == model.StatusRunning ||
+			slices.ContainsFunc(s.Checks, func(c model.Check) bool { return c.Status == model.CheckRunning }) {
+			return true
+		}
+	}
+	return false
+}
+
 // Activity is how many of someone's sessions are at work and waiting.
 type Activity struct {
 	// Working: their agents are starting or running a turn.

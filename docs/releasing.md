@@ -32,7 +32,7 @@ Builds without the public key can't verify releases. Install a build made after 
 
 ## Once: the Mac app's signature
 
-Releases carry the [Mac app](desktop.md) as `Collie.dmg`, signed with your Developer ID and notarized by Apple, once the `release` environment has what this takes. Without it, the workflow warns and publishes the release without the app. You need a membership of the Apple Developer Program and a Mac.
+Releases carry the [Mac app](desktop.md) as `Collie.dmg`, signed with your Developer ID and notarized by Apple, once the `release` environment has what this takes. Without it, the workflow warns, and the release goes out without the app. You need a membership of the Apple Developer Program and a Mac.
 
 1. Create a **Developer ID Application** certificate, on the Mac, as the team's Account Holder: Xcode → Settings → **Accounts** → your team → **Manage Certificates** → **+** → **Developer ID Application**.
 2. In Keychain Access, under **login** → **My Certificates**, right-click the certificate `Developer ID Application: <your name> (<team ID>)` → **Export**, as `DeveloperID.p12` with a password. Its team ID is the one for step 4.
@@ -58,7 +58,7 @@ Only the signing job reads these secrets. The app is built in a job of its own, 
 2. Start the workflow from main, with the tag `v0.4.0`: Actions → **Release** → **Run workflow**, or `gh workflow run release.yml -f tag=v0.4.0`. An agent can do this too.
 3. When the build has passed, the run waits for a reviewer, and GitHub notifies the reviewers. Check what you are releasing (below), then open the run → **Review deployments** → tick `release` → **Approve and deploy**. This works from a phone browser too.
 
-The workflow checks that the tag is on main, builds for amd64 and arm64, runs the tests, builds the Mac app, signs and publishes the release. It also publishes the agent image's base to GHCR (`ghcr.io/<owner>/collie-agent-base`) when `internal/sandbox/image/base/Containerfile` has changed, and pins it in the release. To pick up Ubuntu updates without changing that file, tick **Rebuild the agent base image** when you run it. A tag with a suffix such as `v0.4.0-rc.1` becomes a pre-release, which servers don't update to.
+The workflow checks that the tag is on main, builds for amd64 and arm64, runs the tests, signs and publishes the release. Servers can update to it from then on. The Mac app is built meanwhile, and once it is, a job approved with the release signs it and adds it: the run ends then. It also publishes the agent image's base to GHCR (`ghcr.io/<owner>/collie-agent-base`) when `internal/sandbox/image/base/Containerfile` has changed, and pins it in the release. To pick up Ubuntu updates without changing that file, tick **Rebuild the agent base image** when you run it. A tag with a suffix such as `v0.4.0-rc.1` becomes a pre-release, which servers don't update to.
 
 Before you approve, look at what changed since the last release (`https://github.com/<owner>/<repo>/compare/<last tag>...<tag>`), above all `.github/workflows/`, `tools/release/`, `tools/desktop-sign/` and `mise.toml`: the signing job runs them with the keys. Anyone who can push to main, agents included, could have put a change there. See [Security](security.md#updates) for the token permissions this relies on.
 
@@ -77,7 +77,7 @@ Up to v0.7.10 the key was the repository secret `COLLIE_SIGNING_KEY`. The workfl
 ## Gotchas
 
 - GHCR may create the `collie-agent-base` package as private the first time. Servers can't pull it then: in the package's settings, change its visibility to public.
-- The release waits for the Mac app's build too. If it fails, re-run the failed jobs. If the app itself doesn't build, fix it on main, tag the fix and start again.
+- If the Mac app fails, the release is already out without it, and the run fails. Re-run the failed jobs to add the app (you approve again). If the app itself doesn't build, fix it on main and release again.
 - Notarization fails while an updated agreement of the Apple Developer Program waits for the Account Holder to accept it at [developer.apple.com](https://developer.apple.com/account). Accept it, then re-run the failed job.
 - The Developer ID certificate is valid for five years. Before it expires, create a new one and run `mise run release-apple` again. Apps signed with the old one keep opening.
 - Approve within 7 days. The build's files are kept that long, and after that the signing job fails: start a new run.

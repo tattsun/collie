@@ -32,7 +32,7 @@ git add internal/update/release.pub && git commit -m "Add the release signing ke
 
 ## 最初に 1 回: Mac アプリの署名
 
-`release` environment に次のものを入れると、リリースに [Mac アプリ](desktop.ja.md)が `Collie.dmg` として入ります。あなたの Developer ID で署名し、Apple の公証を受けたものです。入れていなければ、ワークフローは警告を出して、アプリなしでリリースを公開します。Apple Developer Program のメンバーシップと Mac が必要です。
+`release` environment に次のものを入れると、リリースに [Mac アプリ](desktop.ja.md)が `Collie.dmg` として入ります。あなたの Developer ID で署名し、Apple の公証を受けたものです。入れていなければ、ワークフローは警告を出し、リリースはアプリなしで出ます。Apple Developer Program のメンバーシップと Mac が必要です。
 
 1. チームのアカウント保持者（Account Holder）として、Mac で **Developer ID Application** 証明書を作ります。Xcode → Settings → **Accounts** → チーム → **Manage Certificates** → **+** → **Developer ID Application** です。
 2. キーチェーンアクセスの **ログイン** → **自分の証明書** で、証明書 `Developer ID Application: <名前> (<チーム ID>)` を右クリック → **書き出す** で、パスワードを付けて `DeveloperID.p12` に書き出します。そのチーム ID を手順 4 で使います。
@@ -58,7 +58,7 @@ git add internal/update/release.pub && git commit -m "Add the release signing ke
 2. main から、タグ `v0.4.0` でワークフローを開始します。Actions → **Release** → **Run workflow** か、`gh workflow run release.yml -f tag=v0.4.0` です。エージェントが開始しても構いません。
 3. ビルドが通ると、実行はレビュアーの承認待ちになり、GitHub がレビュアーに通知します。何をリリースするのかを確かめてから（下記）、実行を開いて **Review deployments** → `release` にチェック → **Approve and deploy** を押します。スマホのブラウザからでもできます。
 
-ワークフローは、タグが main 上にあるかを確かめてから、amd64 と arm64 のビルド、テスト、Mac アプリのビルド、署名、リリースの公開まで行います。`internal/sandbox/image/base/Containerfile` が変わっていれば、エージェント用イメージの土台を GHCR（`ghcr.io/<owner>/collie-agent-base`）に公開し、リリースに固定します。このファイルを変えずに Ubuntu の更新を取り込みたいときは、実行時に **Rebuild the agent base image** にチェックを入れます。`v0.4.0-rc.1` のような接尾辞つきのタグはプレリリースになり、サーバはそこへは更新しません。
+ワークフローは、タグが main 上にあるかを確かめてから、amd64 と arm64 のビルド、テスト、署名、リリースの公開まで行います。サーバはその時点から更新できます。Mac アプリはその間にビルドされ、できあがると、リリースと一緒に承認されたジョブが署名してリリースに加えます。実行が終わるのはそのときです。`internal/sandbox/image/base/Containerfile` が変わっていれば、エージェント用イメージの土台を GHCR（`ghcr.io/<owner>/collie-agent-base`）に公開し、リリースに固定します。このファイルを変えずに Ubuntu の更新を取り込みたいときは、実行時に **Rebuild the agent base image** にチェックを入れます。`v0.4.0-rc.1` のような接尾辞つきのタグはプレリリースになり、サーバはそこへは更新しません。
 
 承認する前に、前回のリリースからの変更（`https://github.com/<owner>/<repo>/compare/<前回のタグ>...<タグ>`）を見てください。特に `.github/workflows/`、`tools/release/`、`tools/desktop-sign/`、`mise.toml` です。署名のジョブは、これらを鍵と一緒に実行します。main に push できる人なら、エージェントも含めて誰でも、そこに変更を入れられます。これが前提にしているトークンの権限については、[セキュリティ](security.ja.md#アップデート)を見てください。
 
@@ -77,7 +77,7 @@ v0.7.10 までは、鍵はリポジトリの secret `COLLIE_SIGNING_KEY` でし�
 ## 注意点
 
 - GHCR は、`collie-agent-base` パッケージを初回に非公開で作ることがあります。その状態ではサーバが pull できないので、パッケージの設定で公開に変えてください。
-- リリースは Mac アプリのビルドも待ちます。失敗したら、失敗したジョブを実行し直してください。アプリ自体がビルドできないときは、main で直し、直したコミットにタグを打って、もう一度始めます。
+- Mac アプリが失敗しても、リリースはアプリなしですでに出ていて、実行は失敗になります。アプリを加えるには、失敗したジョブを実行し直してください（もう一度承認します）。アプリ自体がビルドできないときは、main で直して、次のリリースを出してください。
 - Apple Developer Program の規約が更新され、アカウント保持者が [developer.apple.com](https://developer.apple.com/account) で同意するまでの間は、公証が失敗します。同意してから、失敗したジョブを実行し直してください。
 - Developer ID の証明書の有効期間は 5 年です。切れる前に新しく作り、`mise run release-apple` をもう一度実行してください。古い証明書で署名したアプリは、そのまま開けます。
 - 承認は 7 日以内にしてください。ビルドしたファイルはその間だけ残り、それを過ぎると署名のジョブが失敗します。そのときは新しく実行し直してください。

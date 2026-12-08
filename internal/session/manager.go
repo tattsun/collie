@@ -820,9 +820,8 @@ type CreateSessionReq struct {
 	// Seal, only for callers in Go: Session.Sealed. For an agent that is
 	// measured on what it mustn't see, which its owner's other sessions
 	// in the project may have left in the container (their conversations,
-	// files and worktrees): AutoResearch's trial agents. It needs a
-	// worktree, a container and an agent that keeps its sign-in outside
-	// the home (Claude Code or Codex).
+	// files and worktrees). It needs a worktree, a container and an agent
+	// that keeps its sign-in outside the home (Claude Code or Codex).
 	Seal bool `json:"-"`
 	// Set by schedules: the new session's id, and the schedule starting it.
 	id, schedule string

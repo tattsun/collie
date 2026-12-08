@@ -17,8 +17,8 @@ import (
 // own: the one the container's other agents share would let it name
 // another session of its owner's, and get that one's issue tools. Its own
 // serves only it, and it gets no issue tools at all. The folder is
-// <tools folder>/<session id> on the server (sealedRunDir), where Collie
-// EE also puts the socket of a trial agent's way to the LLM API.
+// <tools folder>/<session id> on the server (sealedRunDir): what else is
+// put there while the agent runs shows up in its view too.
 
 // errSealOld: the container lacks what sealing the agent off needs.
 var errSealOld = errors.New("this project's container is from before Collie could seal an agent off; it is made again once nothing in it is at work")

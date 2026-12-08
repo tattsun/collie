@@ -387,6 +387,9 @@ func (m *Manager) removeWorktreeOf(a Actor, sid string) (gitutil.Parked, error) 
 	m.updateSession(sid, func(x *model.Session) {
 		x.WorktreeRemoved, x.WorktreeTip = true, tip
 	})
+	if s.Sealed {
+		m.goBg(func() { m.dropSealed(p, s) })
+	}
 	if t := res.Trash; t != "" && filepath.Dir(t) == filepath.Dir(s.Cwd) && strings.HasPrefix(filepath.Base(t), gitutil.TrashPrefix) {
 		if p.Isolated() && m.sb != nil {
 			t = m.sb.RealWorktree(p.ID, s.Owner, t) // a path in the container

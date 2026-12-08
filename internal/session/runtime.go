@@ -378,8 +378,9 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		}); err != nil {
 			return nil, setupError{err}
 		}
-		if sess.Agent == "claude" {
+		if sess.Agent == "claude" && !sess.Sealed {
 			// Before Claude Code starts: it loads plugins only at startup.
+			// (A sealed one has a home of its own, without them.)
 			r.m.syncPlugins(proj, sess.Owner, sess.Cwd, func(msg string) {
 				r.sinkPut(&model.Item{ID: model.NewID(), Kind: model.KindNotice, Done: true, Text: msg})
 			})
@@ -405,6 +406,8 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 			toolCmd, toolArgs = c, args
 		case proj.Home:
 			return nil, setupError{fmt.Errorf("prepare Home tools: %w", err)}
+		case sess.Sealed:
+			return nil, setupError{fmt.Errorf("prepare Collie's tools: %w", err)}
 		default:
 			log.Printf("session %s: Collie's tools: %v", r.id, err)
 		}
@@ -428,6 +431,20 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		signIn = r.m.prepareACPSignIn(sess.Agent, proj.ID, sess.Owner)
 	}
 
+	// A sealed session's agent runs in a view of the container of its own
+	// (sealed.go). Nothing runs without it.
+	var sealed []string
+	if sess.Sealed {
+		if !isolated {
+			return nil, setupError{errors.New("a session is sealed off only in a container")}
+		}
+		p, err := r.m.sealPrefix(proj, sess)
+		if err != nil {
+			return nil, setupError{fmt.Errorf("seal the agent off: %w", err)}
+		}
+		sealed = p
+	}
+
 	// What it writes is masked with its starter's secrets as they are now
 	// (read before r.mu: files).
 	red := r.m.redactorFor(sess)
@@ -448,6 +465,9 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		owner := sess.Owner
 		envFiles := signIn.envFiles
 		cfg.Wrap = func(argv []string, dir string) ([]string, func(string)) {
+			if len(sealed) > 0 {
+				argv = append(slices.Clone(sealed), argv...)
+			}
 			if len(envFiles) > 0 {
 				return sb.ExecWith(proj.ID, owner, dir, execID, envFiles, argv)
 			}
@@ -473,8 +493,11 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		cfg.Bin = r.m.cfg.CodexBin
 		if isolated {
 			cfg.Bin = "codex"
-			if err := r.m.sb.PrepareCodex(proj.ID, sess.Owner); err != nil {
-				log.Printf("session %s: prepare codex config: %v", r.id, err)
+			// (A sealed one's home is readied with its view.)
+			if !sess.Sealed {
+				if err := r.m.sb.PrepareCodex(proj.ID, sess.Owner); err != nil {
+					log.Printf("session %s: prepare codex config: %v", r.id, err)
+				}
 			}
 			owner := sess.Owner
 			at := r.m.codexLoginAt(owner)

@@ -180,7 +180,9 @@ func homeIssueTool(name string) bool {
 // gets: those for its project, and those for its issue if it has one.
 func (m *Manager) agentIssueDefs(tc *toolConn) []map[string]any {
 	s, ok := m.st.Session(tc.session)
-	if tc.session == "" || !ok {
+	if tc.session == "" || !ok || s.Sealed {
+		// A sealed session's agent gets none: the project's issues may
+		// say what it mustn't see.
 		return nil
 	}
 	var x model.Issue
@@ -215,6 +217,9 @@ func (m *Manager) callAgentIssueTool(tc *toolConn, name string, raw json.RawMess
 	s, ok := m.st.Session(tc.session)
 	if tc.session == "" || !ok {
 		return "", errors.New("Collie doesn't know which session this agent is in")
+	}
+	if s.Sealed {
+		return "", errors.New("this session's agent has no issue tools")
 	}
 	if m.issuesElsewhere != nil {
 		text, err := m.issuesElsewhere.AgentTool(tc.scope.uid, s, name, orEmpty(raw))

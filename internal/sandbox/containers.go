@@ -935,7 +935,13 @@ func (m *Manager) MemoryLimit(projectID, userID string) (int64, error) {
 // the project, with the agents' permissions. It fails for files larger
 // than limit bytes.
 func (m *Manager) ReadFile(projectID, userID, path string, limit int64) ([]byte, error) {
-	out, err := m.readEnd(projectID, userID, "head", path, limit)
+	return m.ReadFileAs(projectID, userID, nil, path, limit)
+}
+
+// ReadFileAs is ReadFile in the view the command line prefix runs a
+// command in (a sealed session's agent's: SealPrefix).
+func (m *Manager) ReadFileAs(projectID, userID string, prefix []string, path string, limit int64) ([]byte, error) {
+	out, err := m.readEnd(projectID, userID, prefix, "head", path, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -949,7 +955,7 @@ func (m *Manager) ReadFile(projectID, userID, path string, limit int64) ([]byte,
 // it in their container for the project; more reports that the file holds
 // more before them.
 func (m *Manager) TailFile(projectID, userID, path string, limit int64) (data []byte, more bool, err error) {
-	out, err := m.readEnd(projectID, userID, "tail", path, limit)
+	out, err := m.readEnd(projectID, userID, nil, "tail", path, limit)
 	if err != nil {
 		return nil, false, err
 	}
@@ -961,13 +967,13 @@ func (m *Manager) TailFile(projectID, userID, path string, limit int64) (data []
 
 // readEnd runs head or tail in the container for up to limit+1 bytes of
 // one end of a file, so the caller can tell whether there is more.
-func (m *Manager) readEnd(projectID, userID, end, path string, limit int64) ([]byte, error) {
+func (m *Manager) readEnd(projectID, userID string, prefix []string, end, path string, limit int64) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("path must be absolute")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	args := append(append([]string(nil), m.global...), "exec", Name(projectID, userID),
+	args := append(append(append(append([]string(nil), m.global...), "exec", Name(projectID, userID)), prefix...),
 		end, "-c", strconv.FormatInt(limit+1, 10), "--", path)
 	cmd := exec.CommandContext(ctx, m.cfg.Podman, args...)
 	// The container's head or tail may not be the real one (an agent with

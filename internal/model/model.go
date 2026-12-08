@@ -165,7 +165,12 @@ type Session struct {
 	// doesn't notify them of its turns ending, failing or being cut off.
 	// It still does when the session waits for them (an approval or a
 	// question): only they can answer.
-	Quiet     bool    `json:"quiet,omitempty"`
+	Quiet bool `json:"quiet,omitempty"`
+	// Sealed: its agent runs sealed off from the rest of its container
+	// (see session.CreateSessionReq.Seal and package seal): it has a home
+	// and temporary folders of its own, and sees none of the project's
+	// folders but its own worktree and the repository behind it.
+	Sealed    bool    `json:"sealed,omitempty"`
 	Preview   string  `json:"preview,omitempty"`
 	CostUSD   float64 `json:"costUsd,omitempty"`
 	CtxUsed   int64   `json:"ctxUsed,omitempty"`

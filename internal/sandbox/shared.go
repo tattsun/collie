@@ -502,6 +502,12 @@ func (m *Manager) PrepareCodex(projectID, userID string) error {
 		return err
 	}
 	defer root.Close()
+	return m.prepareCodexIn(root, userID)
+}
+
+// prepareCodexIn readies ~/.codex in the home root (a container home, or
+// a sealed session's own one).
+func (m *Manager) prepareCodexIn(root *os.Root, userID string) error {
 	if err := m.linkCodexAuth(root, userID); err != nil {
 		return fmt.Errorf("link the Codex login: %w", err)
 	}

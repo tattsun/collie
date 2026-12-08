@@ -182,6 +182,9 @@ func (m *Manager) toolDir(sc toolScope) string {
 type toolConn struct {
 	scope   toolScope
 	session string // set once the bridge has named a session it may serve
+	// sealed: the connection is to a sealed session's own socket (see
+	// sealed.go), and serves that session only, whatever the bridge says.
+	sealed bool
 	// elsewhere: another server's Home calls (CallToolHere), so the
 	// user's Home conversations here are left out.
 	elsewhere bool
@@ -207,27 +210,30 @@ func (m *Manager) toolSocket(sc toolScope) (string, error) {
 	}
 	_ = os.Chmod(sock, 0o600)
 	m.toolLn[sc.key()] = ln
-	go func() {
-		// Each agent process holds one connection; more than this many
-		// at once is an agent hoarding them.
-		slots := make(chan struct{}, maxToolConns)
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			select {
-			case slots <- struct{}{}:
-				go func() {
-					defer func() { <-slots }()
-					m.serveTools(&toolConn{scope: sc}, c)
-				}()
-			default:
-				c.Close()
-			}
-		}
-	}()
+	go m.acceptTools(ln, func() *toolConn { return &toolConn{scope: sc} })
 	return dir, nil
+}
+
+// acceptTools serves the connections to a tools socket until it closes.
+func (m *Manager) acceptTools(ln net.Listener, conn func() *toolConn) {
+	// Each agent process holds one connection; more than this many at
+	// once is an agent hoarding them.
+	slots := make(chan struct{}, maxToolConns)
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		select {
+		case slots <- struct{}{}:
+			go func() {
+				defer func() { <-slots }()
+				m.serveTools(conn(), c)
+			}()
+		default:
+			c.Close()
+		}
+	}
 }
 
 // closeToolSockets stops the tools sockets of a deleted project.
@@ -288,6 +294,12 @@ func (m *Manager) collieTools(p model.Project, s model.Session) (string, []strin
 		return "", nil, err
 	}
 	if p.Isolated() {
+		if s.Sealed {
+			// Its own, which it sees at the same path (sealed.go).
+			if err := m.sealedToolSocket(s); err != nil {
+				return "", nil, err
+			}
+		}
 		return sandbox.CollieBinPath, []string{"mcp-bridge", sandbox.CollieRunDir + "/" + toolSockName, s.ID}, nil
 	}
 	exe, err := os.Executable()
@@ -501,6 +513,14 @@ func (m *Manager) readAgentFile(p model.Project, s model.Session, path string, l
 	if p.Isolated() {
 		if m.sb == nil || !m.sb.Available() {
 			return nil, errors.New("podman is not available")
+		}
+		if s.Sealed {
+			// What it sees, not what the rest of the container has.
+			prefix, err := m.sealPrefix(p, s)
+			if err != nil {
+				return nil, err
+			}
+			return m.sb.ReadFileAs(p.ID, s.Owner, prefix, path, limit)
 		}
 		return m.sb.ReadFile(p.ID, s.Owner, path, limit)
 	}

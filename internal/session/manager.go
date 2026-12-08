@@ -817,6 +817,13 @@ type CreateSessionReq struct {
 	// Session.Quiet. The caller watches how the session's turns end
 	// (OnChange) and tells its owner what matters itself.
 	Quiet bool `json:"-"`
+	// Seal, only for callers in Go: Session.Sealed. For an agent that is
+	// measured on what it mustn't see, which its owner's other sessions
+	// in the project may have left in the container (their conversations,
+	// files and worktrees): AutoResearch's trial agents. It needs a
+	// worktree, a container and an agent that keeps its sign-in outside
+	// the home (Claude Code or Codex).
+	Seal bool `json:"-"`
 	// Set by schedules: the new session's id, and the schedule starting it.
 	id, schedule string
 	// Set by ContinueSession: the session continued.
@@ -839,6 +846,16 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	}
 	if req.FromRev != "" && !req.Worktree {
 		return model.Session{}, errors.New("a session starts from a given revision only in a worktree of its own")
+	}
+	if req.Seal {
+		switch {
+		case !req.Worktree:
+			return model.Session{}, errors.New("a sealed session needs a worktree of its own")
+		case !p.Isolated() || p.Home:
+			return model.Session{}, errors.New("a session is sealed off only in a project's container")
+		case req.Agent != "claude" && req.Agent != "codex":
+			return model.Session{}, errors.New("only Claude Code and Codex sessions can be sealed off")
+		}
 	}
 	if !p.Isolated() && !a.Admin {
 		return model.Session{}, errHostOnly
@@ -875,7 +892,7 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 		Model: strings.TrimSpace(req.Model), Effort: req.Effort,
 		Cwd: p.Path, Status: model.StatusStopped, CreatedAt: now, UpdatedAt: now,
 		Title: strings.TrimSpace(req.Title), Owner: a.ID, Schedule: req.schedule, From: req.from,
-		StartedByHome: req.home, Issue: iss.ID, Quiet: req.Quiet,
+		StartedByHome: req.home, Issue: iss.ID, Quiet: req.Quiet, Sealed: req.Seal,
 	}
 	if p.OwnerGroup != "" {
 		s.Shared = req.Shared == nil || *req.Shared
@@ -1313,6 +1330,9 @@ func (m *Manager) deleteSessionLocked(sid string, removeWorktree bool) error {
 			// worktree again goes.
 			_, _ = m.git(p, s.Owner, false).RetireWorktree(m.sessionRepo(p, s), s.Cwd, gitutil.RetireOpts{DropRef: gitutil.KeepRef(s.ID)})
 		}
+	}
+	if p, ok := m.st.Project(s.ProjectID); ok && s.Sealed {
+		m.goBg(func() { m.dropSealed(p, s) })
 	}
 	m.mu.Lock()
 	delete(m.rts, sid)

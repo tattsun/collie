@@ -14,11 +14,13 @@ tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2.7"
 sys-locale = "0.3"
 
-# JavaScript's alert(), confirm() and prompt() as macOS alerts (dialogs.rs).
+# JavaScript's alert(), confirm() and prompt() as macOS alerts (dialogs.rs),
+# and notifications in the notification center (notify.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSGeometry", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSGeometry", "NSDictionary", "NSError", "NSObject", "objc2-core-foundation"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotification", "UNNotificationSound", "UNNotificationTrigger"] }
 
 [profile.release]
 lto = true

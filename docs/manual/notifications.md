@@ -58,6 +58,15 @@ From now on, open Collie from the Home Screen icon. The **Getting started** list
 > [!NOTE]
 > **How it works:** Notifications reach a device through its browser's push service (Apple's, Google's, Mozilla's or Microsoft's), so they arrive even when Collie isn't open. That needs Collie's HTTPS address: on a plain `http://` address (a server only being tried out), the browser won't register for them. Turning them on registers this browser on this device, which is why you do it on each device. Signing out on a device ends its notifications.
 
+## In the Mac app
+
+The [Mac app](../desktop.md) shows notifications in the macOS notification center while it runs, also with its window closed. They are on from the start.
+
+1. At the first one, macOS asks whether Collie may send you notifications. Allow it.
+2. To try it, open your account page (**Account** at the bottom of the sidebar, then your name) and tap **Send a test notification** under **Notifications**.
+
+The app tells you about your sessions and comments, as listed above. Collie's updates and problems show in its window instead, and the app doesn't notify you about your schedules, AWS sign-ins or your account's security. Clicking a notification opens the app at its session. To turn them off, tap **Turn off on this device**. To change how they look, or to allow them after saying no, open System Settings → **Notifications** → **Collie**.
+
 ## One device at a time
 
 You may have Collie on a phone, a laptop and a desktop. Collie doesn't make all of them buzz for the same thing.

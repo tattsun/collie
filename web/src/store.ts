@@ -4,6 +4,7 @@ import { themeFromServer } from './theme'
 import type { Agent, AgentUsage, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Project, ProjectRuntime, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 import { moduleMessage, moduleState, screens } from './modules'
+import { inMacApp, macNotify } from './macapp'
 
 // ---------------------------------------------------------------- state
 
@@ -882,14 +883,22 @@ function onMessage(m: any) {
 
 // ---------------------------------------------------------------- notifications
 
-// Turned on and off in notify.ts.
-export const notifyEnabled = signal(localStorage.getItem('collie.notify') === '1')
+// Turned on and off in notify.ts. In the Mac app they are on until turned
+// off: macOS asks whether Collie may notify at the first one.
+const notifySaved = localStorage.getItem('collie.notify')
+export const notifyEnabled = signal(notifySaved === '1' || (notifySaved === null && inMacApp))
 /** This browser's Web Push registration on the server ('' = none). */
 export const pushID = signal('')
 
 /** Whether this page shows notifications itself (maybeNotify). */
 function showsNotifications(): boolean {
-  return notifyEnabled.value && 'Notification' in window && Notification.permission === 'granted'
+  return notifyEnabled.value && (inMacApp || ('Notification' in window && Notification.permission === 'granted'))
+}
+
+/** Whether I'm looking at this page. In the Mac app, a window behind other
+ *  apps' isn't looked at, and nothing else tells me what happens there. */
+function inView(): boolean {
+  return !document.hidden && (!inMacApp || document.hasFocus())
 }
 
 // ---------------------------------------------------------------- presence
@@ -950,7 +959,7 @@ route.subscribe(() => reportVisibility())
 
 function maybeNotify(prev: Session | undefined, s: Session) {
   if (!prev || prev.status === s.status || !mine(s)) return
-  const viewing = route.value.name === 'session' && route.value.id === s.id && !document.hidden
+  const viewing = route.value.name === 'session' && route.value.id === s.id && inView()
   if (viewing) return
   // In the background, Web Push brings them (with the same tag, so even a
   // race shows them once).
@@ -963,7 +972,8 @@ function maybeNotify(prev: Session | undefined, s: Session) {
   // Home tells me about it, or the code that started a quiet session does
   // (as Web Push leaves it out).
   if (!body || s.homeTells || (s.quiet && s.status !== 'waiting')) return
-  if (showsNotifications()) {
+  if (showsNotifications() && inMacApp) macNotify(s.title, body, s.id, `#/s/${s.id}`).catch(() => {})
+  else if (showsNotifications()) {
     const opts: NotificationOptions = { body, tag: s.id, icon: '/icon-192.png', data: { url: `/#/s/${s.id}` } }
     const fallback = () => {
       try {
@@ -990,11 +1000,15 @@ function maybeNotifyComment(sid: string, by: string, kind: string) {
   const s = sessionById.value.get(sid)
   if (!s || sessionPrefs.value.noCommentPush) return
   const r = route.value
-  if (r.name === 'session' && r.id === sid && !document.hidden) return
+  if (r.name === 'session' && r.id === sid && inView()) return
   if (document.hidden && pushID.value) return
   if (!showsNotifications()) return
   const who = userName(by)
   const body = kind === 'mention' ? t('{name} mentioned you in a comment', { name: who }) : kind === 'reply' ? t('{name} replied in a thread', { name: who }) : t('{name} commented', { name: who })
+  if (inMacApp) {
+    macNotify(s.title, body, 'collie-comment-' + sid, `#/s/${sid}/comments`).catch(() => {})
+    return
+  }
   const url = `/#/s/${sid}/comments`
   const opts: NotificationOptions = { body, tag: 'collie-comment-' + sid, icon: '/icon-192.png', data: { url } }
   const fallback = () => {

@@ -5,6 +5,7 @@ import { signal } from '@preact/signals'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
+import { inMacApp } from '../macapp'
 import { pushBlock, setNotify } from '../notify'
 import { claudeMissing, desktop, go, groups, homeProject, me, notifyEnabled, passkeyCount, pushID, sandbox, sessions, toastError } from '../store'
 import { cls } from '../util'
@@ -79,12 +80,14 @@ export function Checklist() {
       : []),
     {
       key: 'notify',
-      done: notifyEnabled.value && (!!pushID.value || !!block),
+      done: notifyEnabled.value && (inMacApp || !!pushID.value || !!block),
       label: t('Turn on notifications'),
       hint:
         block === 'ios-install'
           ? t('On iPhone, add Collie to the Home Screen first (Share → Add to Home Screen) and open it from there. Then turn notifications on.')
-          : t('Hear when an agent needs you or finishes, also while Collie is closed.'),
+          : inMacApp
+            ? t('Hear when an agent needs you or finishes, also while the window is closed.')
+            : t('Hear when an agent needs you or finishes, also while Collie is closed.'),
       ...(block === 'ios-install' || block === 'ios-old' ? { href: '#/account' } : { action: { label: t('Turn on'), run: () => setNotify(true) } }),
     },
     ...(desktop.value

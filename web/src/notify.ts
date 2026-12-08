@@ -1,9 +1,12 @@
 // Notifications on this device. While Collie is open, the page shows them
 // itself from the live updates (store.ts). For while it is closed, the
 // browser is registered for Web Push: the server sends, public/sw.js shows.
+// The Mac app has no Web Push: the page there shows them while the app runs
+// (macapp.ts).
 import { signal } from '@preact/signals'
 import { api } from './api'
 import { lang, t, ts } from './i18n'
+import { inMacApp, macNotify } from './macapp'
 import { go, notifyEnabled, pushID, toast } from './store'
 
 /** Why this device can't get notifications while Collie is closed ('' = it can). */
@@ -89,6 +92,12 @@ async function unsubscribe() {
 
 /** Turns notifications on this device on or off. Call it from a tap: browsers only ask for permission then. */
 export async function setNotify(on: boolean) {
+  if (inMacApp) {
+    // macOS asks whether Collie may notify at the first one.
+    notifyEnabled.value = on
+    localStorage.setItem('collie.notify', on ? '1' : '0')
+    return
+  }
   const block = pushBlock()
   if (on && block === 'ios-install') {
     toast(t('On iPhone and iPad, notifications need Collie on the Home Screen: Share → Add to Home Screen, then open it from there.'), 'error')
@@ -115,7 +124,7 @@ export async function setNotify(on: boolean) {
 
 /** On start-up: renews this device's registration (it follows the sign-in and the server's key). */
 export async function syncPush() {
-  if (!notifyEnabled.peek() || pushBlock() || Notification.permission !== 'granted') return
+  if (inMacApp || !notifyEnabled.peek() || pushBlock() || Notification.permission !== 'granted') return
   try {
     await subscribe()
   } catch (e) {
@@ -123,8 +132,17 @@ export async function syncPush() {
   }
 }
 
-/** Asks the server to push a test notification to this device. */
+/** Asks the server to push a test notification to this device; in the Mac
+ *  app, shows one. */
 export async function testPush() {
+  if (inMacApp) {
+    try {
+      await macNotify('Collie', t('Test notification: this Mac gets notifications from Collie.'), 'collie-test', '')
+    } catch (e) {
+      throw new Error(e === 'denied' ? t('macOS doesn’t let Collie notify you. Allow it in System Settings → Notifications → Collie.') : String(e))
+    }
+    return
+  }
   const reg = await worker()
   const sub = await reg.pushManager.getSubscription()
   if (!sub) throw new Error(t('This device is not registered for notifications'))

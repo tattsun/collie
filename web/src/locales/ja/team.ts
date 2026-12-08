@@ -14,6 +14,7 @@ const ja: Record<string, string> = {
   'Turn on notifications': '通知をオンにする',
   'Turn on': 'オンにする',
   'Hear when an agent needs you or finishes, also while Collie is closed.': 'エージェントが確認を求めたときや終わったときに、Collie を閉じていても知らせます。',
+  'Hear when an agent needs you or finishes, also while the window is closed.': 'エージェントが確認を求めたときや終わったときに、ウィンドウを閉じていても知らせます。',
   'On iPhone, add Collie to the Home Screen first (Share → Add to Home Screen) and open it from there. Then turn notifications on.':
     'iPhone では、まず Collie をホーム画面に追加し（共有 → ホーム画面に追加）、そこから開いてください。そのあと通知をオンにします。',
   'Check your groups': '所属グループを確認',

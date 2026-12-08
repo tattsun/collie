@@ -54,8 +54,9 @@ fn clip(s: &str, max: usize) -> String {
 /// page's address as it is.
 fn route(url: &str) -> bool {
     url.len() <= 200
-        && url.starts_with("#/")
-        && url.bytes().all(|b| b.is_ascii_alphanumeric() || b"/-_".contains(&b))
+        && url
+            .strip_prefix("#/")
+            .is_some_and(|path| path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/-_".contains(&b)))
 }
 
 /// Shows a notification. It returns when macOS has taken it (or after a

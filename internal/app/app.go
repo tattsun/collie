@@ -32,6 +32,7 @@ import (
 	"github.com/tattsun/collie/docs"
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/awake"
 	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/backup"
 	"github.com/tattsun/collie/internal/cfaccess"
@@ -452,6 +453,8 @@ func Main(o Options) {
 		} else {
 			updCfg.NoApply = "Collie installs updates itself when the desktop app runs it (`collie desktop`)"
 		}
+		// The Mac doesn't go to sleep on its own while agents work.
+		go awake.Run(context.Background(), mgr.AtWork, 15*time.Second)
 	}
 	upd := update.New(updCfg)
 	// COLLIE_GITHUB_URL / COLLIE_GITHUB_API_URL: a stand-in GitHub, for testing.

@@ -45,7 +45,7 @@ A build of your own isn't signed by a developer, as the release's is: macOS open
 
 - The app gives Collie, the agents and the terminals the `PATH` of your login shell, as in Terminal, so they find what you installed with Homebrew or mise. After you change it, choose **Restart Collie** in the menu bar icon's menu.
 - Your projects go to `~/projects`, as with Collie on a server. In Desktop, Documents or Downloads, macOS first asks whether Collie may use the folder.
-- Your Mac sleeps as usual, and the agents stop while it does.
+- While an agent works, your Mac doesn't go to sleep on its own; the display still turns off as usual. Agents waiting for you don't keep it awake, and neither do servers they left running. Closing a laptop's lid still puts it to sleep, and the agents stop until it wakes.
 - Collie's data is in `~/.collie-desktop`, apart from a Collie you installed on this Mac with `mise run install`: both can run at once. Its log is `~/Library/Logs/Collie/collie.log` (**Show Log** in the menu bar icon's menu).
 - If Collie can't start, the window says why, with the end of its log. **Restart Collie** tries again.
 

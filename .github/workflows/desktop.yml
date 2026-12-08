@@ -1,6 +1,7 @@
-# Builds the Mac app (desktop/, docs/desktop.md) on Apple Silicon, for pull
-# requests that change it and for main, and runs its tests. The app is not
-# signed here; the build is kept for a week, to try it.
+# Builds the Mac app (desktop/, docs/desktop.md) for Apple Silicon and Intel
+# in one, unsigned, as the Release workflow does before it signs, for pull
+# requests that change it and for main, and runs its tests. The build is
+# signed ad hoc and kept for a week, to try it.
 #
 # Read-only: no secrets, nothing published. It runs on `pull_request`, never
 # `pull_request_target`.
@@ -58,17 +59,31 @@ jobs:
           restore-keys: desktop-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build
-        run: mise run desktop
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          mise run desktop --target universal-apple-darwin --unsigned
+          app=desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Collie.app
+          exe="$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
+          lipo "$app/Contents/MacOS/$exe" -verify_arch arm64 x86_64
+          lipo "$app/Contents/MacOS/collie-server" -verify_arch arm64 x86_64
+          # The release signs Collie in the app only after checking it is the
+          # release's own, as it was handed to the build.
+          cmp desktop/src-tauri/binaries/collie-server-universal-apple-darwin "$app/Contents/MacOS/collie-server"
 
       - name: Test
         working-directory: desktop/src-tauri
         run: cargo test --locked
 
       - name: Pack
-        run: ditto -c -k --keepParent desktop/src-tauri/target/release/bundle/macos/Collie.app Collie-macos-arm64.zip
+        run: |
+          app=desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Collie.app
+          codesign --force --sign - "$app/Contents/MacOS/collie-server"
+          codesign --force --sign - "$app"
+          codesign --verify --strict --deep "$app"
+          ditto -c -k --keepParent "$app" Collie-macos.zip
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Collie-macos-arm64
-          path: Collie-macos-arm64.zip
+          name: Collie-macos
+          path: Collie-macos.zip
           retention-days: 7

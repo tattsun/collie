@@ -2,7 +2,7 @@
 //! it runs, the PATH it needs, and `collie desktop` itself.
 
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -115,8 +115,18 @@ pub fn install(bundled: &Path, exe: &Path) -> Result<(), String> {
     let dir = exe.parent().ok_or("no folder for Collie")?;
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let tmp = dir.join(".collie.new");
-    fs::copy(bundled, &tmp).map_err(|e| format!("copy Collie to {}: {e}", tmp.display()))?;
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    // Its bytes only: fs::copy would bring the app's extended attributes
+    // along, a download's quarantine among them, and macOS would treat the
+    // copy as a download of its own. The signature is in the bytes.
+    let bytes = fs::read(bundled).map_err(|e| format!("{}: {e}", bundled.display()))?;
+    let _ = fs::remove_file(&tmp);
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o755)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(&bytes))
+        .map_err(|e| format!("copy Collie to {}: {e}", tmp.display()))?;
     fs::rename(&tmp, exe).map_err(|e| format!("{}: {e}", exe.display()))
 }
 

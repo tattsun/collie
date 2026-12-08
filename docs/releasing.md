@@ -30,6 +30,23 @@ Don't keep the key as a repository secret: every job of every workflow, on any b
 
 Builds without the public key can't verify releases. Install a build made after this commit by hand once.
 
+## Once: the Mac app's signature
+
+Releases carry the [Mac app](desktop.md) as `Collie.dmg`, signed with your Developer ID and notarized by Apple, once the `release` environment has what this takes. Without it, the workflow warns and publishes the release without the app. You need a membership of the Apple Developer Program and a Mac.
+
+1. Create a **Developer ID Application** certificate, on the Mac, as the team's Account Holder: Xcode → Settings → **Accounts** → your team → **Manage Certificates** → **+** → **Developer ID Application**.
+2. In Keychain Access, under **login** → **My Certificates**, right-click the certificate `Developer ID Application: <your name> (<team ID>)` → **Export**, as `DeveloperID.p12` with a password. Its team ID is the one for step 4.
+3. In [App Store Connect](https://appstoreconnect.apple.com), open **Users and Access** → **Integrations** → **App Store Connect API** → **Team Keys** (the first time, the Account Holder requests access there), and generate a key with **Developer** access. Download it (`AuthKey_<key ID>.p8`; Apple lets you do this only once) and note the **Issuer ID** above the list.
+4. Store them in the environment's secrets. It asks for the `.p12`'s password and checks the file before storing anything:
+
+   ```bash
+   mise run release-apple --team <team ID> --issuer <issuer ID> DeveloperID.p12 AuthKey_<key ID>.p8
+   ```
+
+5. Keep both files somewhere offline, or delete them, and never commit them.
+
+Only the signing job reads these secrets. The app is built in a job of its own, without any secret, around the release's Collie for the Mac; the signing job checks it carries exactly that before it signs.
+
 ## Each release
 
 1. Tag a commit on main and push the tag. An agent can do this for you. Pick a commit whose **Test** run passed (Actions → Test): it runs the same tests as the release.
@@ -41,9 +58,9 @@ Builds without the public key can't verify releases. Install a build made after 
 2. Start the workflow from main, with the tag `v0.4.0`: Actions → **Release** → **Run workflow**, or `gh workflow run release.yml -f tag=v0.4.0`. An agent can do this too.
 3. When the build has passed, the run waits for a reviewer, and GitHub notifies the reviewers. Check what you are releasing (below), then open the run → **Review deployments** → tick `release` → **Approve and deploy**. This works from a phone browser too.
 
-The workflow checks that the tag is on main, builds for amd64 and arm64, runs the tests, signs and publishes the release. It also publishes the agent image's base to GHCR (`ghcr.io/<owner>/collie-agent-base`) when `internal/sandbox/image/base/Containerfile` has changed, and pins it in the release. To pick up Ubuntu updates without changing that file, tick **Rebuild the agent base image** when you run it. A tag with a suffix such as `v0.4.0-rc.1` becomes a pre-release, which servers don't update to.
+The workflow checks that the tag is on main, builds for amd64 and arm64, runs the tests, builds the Mac app, signs and publishes the release. It also publishes the agent image's base to GHCR (`ghcr.io/<owner>/collie-agent-base`) when `internal/sandbox/image/base/Containerfile` has changed, and pins it in the release. To pick up Ubuntu updates without changing that file, tick **Rebuild the agent base image** when you run it. A tag with a suffix such as `v0.4.0-rc.1` becomes a pre-release, which servers don't update to.
 
-Before you approve, look at what changed since the last release (`https://github.com/<owner>/<repo>/compare/<last tag>...<tag>`), above all `.github/workflows/`, `tools/release/` and `mise.toml`: the signing job runs them with the key. Anyone who can push to main, agents included, could have put a change there. See [Security](security.md#updates) for the token permissions this relies on.
+Before you approve, look at what changed since the last release (`https://github.com/<owner>/<repo>/compare/<last tag>...<tag>`), above all `.github/workflows/`, `tools/release/`, `tools/desktop-sign/` and `mise.toml`: the signing job runs them with the keys. Anyone who can push to main, agents included, could have put a change there. See [Security](security.md#updates) for the token permissions this relies on.
 
 The workflow builds and signs only the commit the tag pointed to when it started: if the tag is moved meanwhile, it stops.
 
@@ -60,6 +77,9 @@ Up to v0.7.10 the key was the repository secret `COLLIE_SIGNING_KEY`. The workfl
 ## Gotchas
 
 - GHCR may create the `collie-agent-base` package as private the first time. Servers can't pull it then: in the package's settings, change its visibility to public.
+- The release waits for the Mac app's build too. If it fails, re-run the failed jobs. If the app itself doesn't build, fix it on main, tag the fix and start again.
+- Notarization fails while an updated agreement of the Apple Developer Program waits for the Account Holder to accept it at [developer.apple.com](https://developer.apple.com/account). Accept it, then re-run the failed job.
+- The Developer ID certificate is valid for five years. Before it expires, create a new one and run `mise run release-apple` again. Apps signed with the old one keep opening.
 - Approve within 7 days. The build's files are kept that long, and after that the signing job fails: start a new run.
 - Servers trust every key in the `release.pub` of the version they run. Those that miss the release of step 2 can't verify the ones after step 3: install a newer build on them by hand.
 - The installer takes `get.sh` from main and installs the latest release. Merge the removal of the old key right before you start the release of step 3: until that release is out, new installs can't verify the latest one. After it, the installer can't install releases signed with the old key, with `--version` either.

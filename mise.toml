@@ -52,27 +52,62 @@ cd dist && sha256sum collie-*-* > SHA256SUMS
 echo "built $v into dist/"
 """
 
-# The Mac app (desktop/, docs/desktop.md): a Tauri app that carries this
-# Mac's Collie binary. Needs a Mac with Rust (https://rustup.rs).
+# The Mac app (desktop/, docs/desktop.md): a Tauri app that carries
+# Collie's binary for the Mac. Needs a Mac with Rust (https://rustup.rs).
 [tasks.desktop]
-description = "Build the Mac app into desktop/src-tauri/target/release/bundle/macos/Collie.app (on a Mac, with Rust)"
+description = "Build the Mac app into desktop/src-tauri/target/[TARGET/]release/bundle/macos/Collie.app (on a Mac, with Rust)"
 depends = ["web"]
+usage = '''
+flag "--target <target>" help="Rust target: universal-apple-darwin for Apple Silicon and Intel Macs in one (rustup target add aarch64-apple-darwin x86_64-apple-darwin); default: this Mac's"
+flag "--collie <file>" help="the Collie binary to carry, for that target (the release's); default: built from this checkout"
+flag "--unsigned" help="leave the app unsigned, for the release to sign (default: signed ad hoc, for this Mac)"
+'''
 run = '''
 set -e
 [ "$(uname -s)" = Darwin ] || { echo "the Mac app is built on a Mac" >&2; exit 1; }
 command -v cargo >/dev/null || { echo "the Mac app needs Rust: https://rustup.rs" >&2; exit 1; }
-triple="$(rustc -vV | sed -n 's/^host: //p')"
+target="${usage_target:-}"
+triple="${target:-$(rustc -vV | sed -n 's/^host: //p')}"
+# (Go's architecture:Rust's)
+case "$triple" in
+  aarch64-apple-darwin) archs=arm64:aarch64 ;;
+  x86_64-apple-darwin) archs=amd64:x86_64 ;;
+  universal-apple-darwin) archs="arm64:aarch64 amd64:x86_64" ;;
+  *) echo "not a Mac target: $triple" >&2; exit 1 ;;
+esac
+# The app carries collie-server-<target>. A universal build builds the app
+# for each architecture first, and each of those wants its own as well.
 mkdir -p desktop/src-tauri/binaries
-go build -trimpath -ldflags "$(./tools/ldflags.sh)" -o "desktop/src-tauri/binaries/collie-server-$triple" .
+bin="desktop/src-tauri/binaries/collie-server"
+if [ -n "${usage_collie:-}" ]; then
+  cp "$usage_collie" "$bin-$triple"
+  if [ "$triple" = universal-apple-darwin ]; then
+    lipo "$bin-$triple" -thin arm64 -output "$bin-aarch64-apple-darwin"
+    lipo "$bin-$triple" -thin x86_64 -output "$bin-x86_64-apple-darwin"
+  fi
+else
+  flags="$(./tools/ldflags.sh)"
+  for a in $archs; do
+    GOOS=darwin GOARCH=${a%%:*} go build -trimpath -ldflags "$flags" -o "$bin-${a##*:}-apple-darwin" .
+  done
+  if [ "$triple" = universal-apple-darwin ]; then
+    lipo -create "$bin-aarch64-apple-darwin" "$bin-x86_64-apple-darwin" -output "$bin-$triple"
+  fi
+fi
+chmod +x "$bin"-*
 # The app's version is the release's (0.7.47 also for 0.7.47-3-gabc1234);
 # 0.0.0 for other builds.
 app="$(./tools/version.sh)"
 app="${app%%-*}"
 case "$app" in [0-9]*.[0-9]*.[0-9]*) ;; *) app=0.0.0 ;; esac
+config="\"version\": \"$app\""
+if [ "${usage_unsigned:-}" = true ]; then
+  config="$config, \"bundle\": {\"macOS\": {\"signingIdentity\": null}}"
+fi
 cd desktop
 npm ci --no-audit --no-fund
 # (--locked: the Rust crates in desktop/src-tauri/Cargo.lock, no others)
-npx tauri build --bundles app --config "{\"version\": \"$app\"}" -- --locked
+npx tauri build --bundles app ${target:+--target "$target"} --config "{$config}" -- --locked
 '''
 
 [tasks.desktop-icons]
@@ -100,6 +135,44 @@ echo
 echo "Stored as the secret COLLIE_RELEASE_KEY of the release environment. Commit internal/update/release.pub."
 echo "Keep $key somewhere safe and offline (or delete it); never commit it."
 """
+
+[tasks.release-apple]
+description = "Store what signs and notarizes the Mac app in the release environment's secrets (APPLE_*): your Developer ID Application certificate with its key (.p12) and an App Store Connect API key (.p8); asks for the .p12's password"
+usage = '''
+arg "<p12>" help="the Developer ID Application certificate and its private key, exported from Keychain Access"
+arg "<p8>" help="the App Store Connect API key, as downloaded: AuthKey_<key ID>.p8"
+flag "--team <id>" required=#true help="your team ID (Apple Developer → Membership details)"
+flag "--issuer <id>" required=#true help="the API keys' issuer ID (App Store Connect → Users and Access → Integrations)"
+'''
+shell = "bash -c"
+run = '''
+set -euo pipefail
+p12="${usage_p12}" p8="${usage_p8}" team="${usage_team}" issuer="${usage_issuer}"
+key="$(basename "$p8" .p8)"
+key="${key#AuthKey_}"
+[[ "$key" =~ ^[A-Z0-9]{10}$ ]] || { echo "can't tell the key ID from $p8: keep the name it was downloaded with, AuthKey_<key ID>.p8" >&2; exit 1; }
+[[ "$team" =~ ^[A-Z0-9]{10}$ ]] || { echo "not a team ID: $team" >&2; exit 1; }
+[[ "$issuer" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "not an issuer ID: $issuer" >&2; exit 1; }
+grep -q "BEGIN PRIVATE KEY" "$p8" || { echo "$p8 is not an API key" >&2; exit 1; }
+read -rsp "Password of $p12: " APPLE_CERTIFICATE_PASSWORD
+echo
+export APPLE_CERTIFICATE_PASSWORD
+# (OpenSSL 3 opens older .p12 files only with -legacy; LibreSSL has no -legacy.)
+certs="$(openssl pkcs12 -in "$p12" -nokeys -passin env:APPLE_CERTIFICATE_PASSWORD 2>/dev/null ||
+  openssl pkcs12 -legacy -in "$p12" -nokeys -passin env:APPLE_CERTIFICATE_PASSWORD 2>/dev/null)" ||
+  { echo "can't open $p12 with that password" >&2; exit 1; }
+grep -q "Developer ID Application: .*($team)" <<<"$certs" ||
+  { echo "$p12 holds no Developer ID Application certificate of team $team" >&2; exit 1; }
+base64 < "$p12" | tr -d '\n' | gh secret set APPLE_CERTIFICATE --env release
+printf '%s' "$APPLE_CERTIFICATE_PASSWORD" | gh secret set APPLE_CERTIFICATE_PASSWORD --env release
+gh secret set APPLE_TEAM_ID --env release --body "$team"
+gh secret set APPLE_API_ISSUER --env release --body "$issuer"
+gh secret set APPLE_API_KEY_ID --env release --body "$key"
+gh secret set APPLE_API_KEY --env release < "$p8"
+echo
+echo "Stored in the secrets of the release environment: releases now carry the Mac app, signed and notarized."
+echo "Keep $p12 and $p8 somewhere safe and offline (or delete them); never commit them."
+'''
 
 [tasks.test]
 description = "Run Go tests (the docs' links included), the check that the docs' diagrams are drawn from their scripts, the frontend type check, the translation check, the color themes' contrast check, the check that buttons don't submit forms by accident and the ~/.aws/config import check"

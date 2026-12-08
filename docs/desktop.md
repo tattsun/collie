@@ -4,8 +4,11 @@
 
 The Mac app is Collie for you alone, on your own Mac: open it like any other app, and Collie runs while it is open. It suits your own projects on a laptop, next to the Collie your team uses on a server. For a Collie that other people sign in to, or that keeps working while your Mac is closed, install it on a server instead ([Setup](setup.md)).
 
-> [!NOTE]
-> The releases don't carry the app yet. Until they do, build it on your Mac ([Build it](#build-it)).
+## Install
+
+1. Install the tools and the agents, and sign in to the agents: steps 1 and 2 of [On a Mac](setup.md#on-a-mac).
+2. Download `Collie.dmg` from the [latest release](https://github.com/tattsun/collie/releases/latest), open it, and drag Collie to Applications. It runs on macOS 12 or later, on Apple Silicon and Intel Macs.
+3. Open Collie from Applications.
 
 ## How it differs from Collie on a server
 
@@ -13,9 +16,11 @@ The Mac app is Collie for you alone, on your own Mac: open it like any other app
 - Collie listens on this Mac only. Its previews of the agents' servers open in windows of the app; other links open in your browser.
 - The agents run directly on your Mac, with your own `claude` / `codex` logins and everything your account can reach, as with Collie [on a Mac](setup.md#on-a-mac): there are no containers.
 - Closing the window leaves Collie and its agents running, with Collie's icon in the menu bar. Quitting the app (⌘Q, or **Quit Collie** in that icon's menu) stops them.
-- Collie updates itself, as on a Linux server (Admin → **Updates**).
+- Collie updates itself, as on a Linux server (Admin → **Updates**). The app around it stays as it is until you install a newer `Collie.dmg`.
 
-## Build it
+## Build it yourself
+
+To try changes to Collie or to the app:
 
 1. Install the tools and the agents, and sign in to the agents: steps 1 and 2 of [On a Mac](setup.md#on-a-mac).
 2. Install Rust:
@@ -34,7 +39,7 @@ The Mac app is Collie for you alone, on your own Mac: open it like any other app
 
 4. Move `desktop/src-tauri/target/release/bundle/macos/Collie.app` to Applications, and open it.
 
-A build of your own isn't signed by a developer: macOS opens it on the Mac that built it, but blocks a copy downloaded to another Mac.
+A build of your own isn't signed by a developer, as the release's is: macOS opens it on the Mac that built it, but blocks a copy downloaded to another Mac.
 
 ## Good to know
 

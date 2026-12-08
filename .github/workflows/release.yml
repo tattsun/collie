@@ -21,6 +21,12 @@
 # The tag is resolved once, in `check`; every later job stops unless the
 # tag still points at that commit, so only it gets built and signed.
 #
+# The Mac app (desktop/) is built in `mac-app`, without secrets, around the
+# release's own binaries for the Mac. `publish` signs it with the Developer
+# ID certificate, has Apple notarize it and adds it as Collie.dmg; without
+# the Apple secrets in the `release` environment, the release goes out
+# without it (docs/releasing.md).
+#
 # The agent image's base (internal/sandbox/image/base/Containerfile) is
 # published to GHCR as ghcr.io/<owner>/collie-agent-base:<hash of that
 # file>. It is built only when that tag is missing, or when "rebuild_base"
@@ -206,11 +212,55 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Signs on a fresh runner and publishes, once a reviewer of the `release`
-  # environment approves.
-  publish:
+  # The Mac app, for Apple Silicon and Intel in one, carrying the release's
+  # Collie binaries for the Mac. Unsigned: `publish` signs it. Its npm
+  # packages and Rust crates build here, without any secret, and without
+  # caches from other runs.
+  mac-app:
     needs: [check, build]
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Check the tag still points at the checked commit
+        env:
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          got="$(git rev-parse HEAD)"
+          [ "$got" = "$SHA" ] || { echo "$TAG moved to $got after it was checked ($SHA)"; exit 1; }
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Build
+        run: |
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+          lipo -create dist/collie-darwin-arm64 dist/collie-darwin-amd64 -output "$RUNNER_TEMP/collie"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          COLLIE_VERSION="$TAG" mise run desktop --target universal-apple-darwin --collie "$RUNNER_TEMP/collie" --unsigned
+          app=desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Collie.app
+          version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+          want="${TAG#v}"
+          [ "$version" = "${want%%-*}" ] || { echo "the app says $version, tag is $TAG"; exit 1; }
+          ditto -c -k --keepParent "$app" Collie.app.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-app
+          path: Collie.app.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # Signs on a fresh runner and publishes, once a reviewer of the `release`
+  # environment approves. A Mac, to sign and notarize the Mac app.
+  publish:
+    needs: [check, build, mac-app]
+    runs-on: macos-latest
     environment: release
     permissions:
       contents: write
@@ -229,6 +279,10 @@ jobs:
         with:
           name: dist
           path: dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-app
+          path: mac/
 
       - name: Check the tag still points at the checked commit (before signing)
         env:
@@ -237,6 +291,31 @@ jobs:
           got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
           [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
 
+      # The `release` environment's Apple secrets (`mise run release-apple`),
+      # for this step only.
+      - name: Sign the Mac app
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "::warning::The release environment has no secret APPLE_CERTIFICATE: this release goes out without the Mac app (docs/releasing.md)"
+            exit 0
+          fi
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+          ditto -x -k mac/Collie.app.zip "$RUNNER_TEMP/mac"
+          app="$RUNNER_TEMP/mac/Collie.app"
+          # The app carries the release's binaries for the Mac, as they are.
+          for a in arm64:arm64 x86_64:amd64; do
+            lipo "$app/Contents/MacOS/collie-server" -thin "${a%%:*}" -output "$RUNNER_TEMP/slice"
+            cmp "$RUNNER_TEMP/slice" "dist/collie-darwin-${a##*:}" || { echo "the app's Collie (${a%%:*}) is not the release's"; exit 1; }
+          done
+          tools/desktop-sign/sign.sh "$app" dist/Collie.dmg
+
       - name: Sign
         env:
           # The `release` environment's secret, under the name tools/release
@@ -244,7 +323,10 @@ jobs:
           COLLIE_SIGNING_KEY: ${{ secrets.COLLIE_RELEASE_KEY }}
         run: |
           [ -n "$COLLIE_SIGNING_KEY" ] || { echo "::error::The release environment has no secret COLLIE_RELEASE_KEY (docs/releasing.md)"; exit 1; }
-          (cd dist && sha256sum -c SHA256SUMS)
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+          if [ -f dist/Collie.dmg ]; then
+            (cd dist && shasum -a 256 Collie.dmg >> SHA256SUMS)
+          fi
           mise exec -- go run ./tools/release sign -tag "$TAG" dist/SHA256SUMS
           mise exec -- go run ./tools/release verify -tag "$TAG" dist/SHA256SUMS
 

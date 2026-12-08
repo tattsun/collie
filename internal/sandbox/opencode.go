@@ -432,16 +432,15 @@ func (m *Manager) linkOpenCodeAuth(home *os.Root, userID string) error {
 	l := m.openCodeLock(userID)
 	l.Lock()
 	defer l.Unlock()
-	m.syncOpenCodeCopy(home, userID)
 	fi, err := home.Lstat(openCodeAuthName)
+	linked := false
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
 		return err
 	case fi.Mode()&fs.ModeSymlink != 0:
-		if t, err := home.Readlink(openCodeAuthName); err == nil && t == openCodeAuthLink {
-			return nil
-		}
+		t, err := home.Readlink(openCodeAuthName)
+		linked = err == nil && t == openCodeAuthLink
 	case fi.Mode().IsRegular():
 		if err := m.adoptOpenCodeAuth(home, openCodeAuthName, userID); err != nil {
 			// Kept aside, rather than lost.
@@ -451,6 +450,12 @@ func (m *Manager) linkOpenCodeAuth(home *os.Root, userID string) error {
 				return err
 			}
 		}
+	}
+	// The copy only now: written before what OpenCode wrote at auth.json
+	// joined the user's, it would hold their older entries, as newer ones.
+	m.syncOpenCodeCopy(home, userID)
+	if linked {
+		return nil
 	}
 	if err := home.RemoveAll(openCodeAuthName); err != nil {
 		return err

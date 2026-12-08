@@ -82,6 +82,10 @@ func TestLinkOpenCodeAuth(t *testing.T) {
 	os.Chtimes(shared, old, old)
 	os.Remove(link)
 	os.WriteFile(link, []byte(`{"openai":{"type":"api","key":"sk-theirs"},"anthropic":{"type":"api","key":"sk-ant-theirs"}}`), 0o600)
+	// (A while ago, so that the home's copy Collie writes now is newer: it
+	// must not bring the user's older entries back.)
+	newer := time.Now().Add(-time.Minute)
+	os.Chtimes(link, newer, newer)
 	check("newer file of its own")
 	if got := keys(); got["openai"] != "sk-theirs" || got["anthropic"] != "sk-ant-theirs" || got["groq"] != "gsk-ours" {
 		t.Fatalf("merged = %v", got)

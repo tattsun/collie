@@ -170,14 +170,18 @@ type Session struct {
 	// (see session.CreateSessionReq.Seal and package seal): it has a home
 	// and temporary folders of its own, and sees none of the project's
 	// folders but its own worktree and the repository behind it.
-	Sealed    bool    `json:"sealed,omitempty"`
-	Preview   string  `json:"preview,omitempty"`
-	CostUSD   float64 `json:"costUsd,omitempty"`
-	CtxUsed   int64   `json:"ctxUsed,omitempty"`
-	CtxMax    int64   `json:"ctxMax,omitempty"`
-	Archived  bool    `json:"archived,omitempty"`
-	CreatedAt int64   `json:"createdAt"`
-	UpdatedAt int64   `json:"updatedAt"`
+	Sealed  bool   `json:"sealed,omitempty"`
+	Preview string `json:"preview,omitempty"`
+	// CostUSD is what its agent's calls cost at API prices, an estimate;
+	// Spend says it by model, with the tokens behind it. Its costs add up
+	// to CostUSD, less what was counted before sessions kept them.
+	CostUSD   float64      `json:"costUsd,omitempty"`
+	Spend     []ModelSpend `json:"spend,omitempty"`
+	CtxUsed   int64        `json:"ctxUsed,omitempty"`
+	CtxMax    int64        `json:"ctxMax,omitempty"`
+	Archived  bool         `json:"archived,omitempty"`
+	CreatedAt int64        `json:"createdAt"`
+	UpdatedAt int64        `json:"updatedAt"`
 	// Owner started the session; its agent runs with the owner's agent
 	// accounts, and only the owner acts on it. In group projects a Shared
 	// session is visible to every member of the group (view-only).
@@ -653,6 +657,66 @@ type Result struct {
 	// limit, which resets at ResetsAt (unix ms; 0 if not known).
 	Limit    bool  `json:"limit,omitempty"`
 	ResetsAt int64 `json:"resetsAt,omitempty"`
+}
+
+// ModelSpend is what calls to one model cost at API prices (an estimate,
+// not a bill), with their tokens.
+type ModelSpend struct {
+	Model string `json:"model"`
+	// Input are the input tokens not read from the prompt cache nor
+	// written to it; CacheRead and CacheWrite those that were. Output
+	// counts the model's reasoning too.
+	Input      int64   `json:"input,omitempty"`
+	CacheRead  int64   `json:"cacheRead,omitempty"`
+	CacheWrite int64   `json:"cacheWrite,omitempty"`
+	Output     int64   `json:"output,omitempty"`
+	CostUSD    float64 `json:"costUsd,omitempty"`
+	// By says who priced the tokens (SpendByAgent...).
+	By string `json:"by,omitempty"`
+}
+
+// Who priced a ModelSpend's tokens.
+const (
+	// SpendByAgent: the agent said what its calls cost.
+	SpendByAgent = "agent"
+	// SpendByCollie: Collie priced them, at the model's list prices.
+	SpendByCollie = "collie"
+	// SpendUnpriced: no one: the agent didn't say, and Collie doesn't know
+	// the model's prices (CostUSD is 0).
+	SpendUnpriced = "unpriced"
+)
+
+// Tokens are all its tokens.
+func (m ModelSpend) Tokens() int64 { return m.Input + m.CacheRead + m.CacheWrite + m.Output }
+
+// AddSpend is list with d added to the model's line priced the same way
+// (a new line if there is none). It leaves list as it was: copies of a
+// session share it. A d with nothing in it changes nothing.
+func AddSpend(list []ModelSpend, d ModelSpend) []ModelSpend {
+	if d.Tokens() == 0 && d.CostUSD == 0 {
+		return list
+	}
+	list = append([]ModelSpend(nil), list...)
+	for i := range list {
+		if l := &list[i]; l.Model == d.Model && l.By == d.By {
+			l.Input += d.Input
+			l.CacheRead += d.CacheRead
+			l.CacheWrite += d.CacheWrite
+			l.Output += d.Output
+			l.CostUSD += d.CostUSD
+			return list
+		}
+	}
+	return append(list, d)
+}
+
+// SpendCost is what the lines in list cost together.
+func SpendCost(list []ModelSpend) float64 {
+	var c float64
+	for _, l := range list {
+		c += l.CostUSD
+	}
+	return c
 }
 
 // Usage is how much of an agent account's plan allowance is used, per

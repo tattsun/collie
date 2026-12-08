@@ -222,11 +222,11 @@ They reach agents and terminals started from then on. When the same name is set 
 Claude and Codex plans allow so much use per period, such as five hours and a week. Collie shows how much you have used, as your agents report it (Antigravity and OpenCode don't report their plans' use, so they have no bars):
 
 - **At the bottom of the sidebar** (under **More** on a phone): a bar for each period (**5h**, **Week**, and some for single models), with the share used and the time until it resets. The bars appear once your agents have run.
-- **In a session, next to Send**: a meter with how full the conversation is (**Context**) and your plan's fullest period. Tap it for the details: each period with its reset time, and the session's cost.
+- **In a session, next to Send**: a meter with how full the conversation is (**Context**) and your plan's fullest period. Tap it for the details: each period with its reset time, and the session's cost, by model, with the tokens behind it.
 
 The **Context** figure is how much of the model's working memory (its context window) the conversation fills. Near 100%, the agent summarizes the older part of the conversation and carries on.
 
-The cost is Claude Code's estimate at API prices. On a subscription you aren't billed that amount. With an API key or Bedrock, your provider's bill is what counts.
+The cost is an estimate at API prices. Claude Code says what its calls cost; Codex doesn't, so Collie prices the tokens it counts at OpenAI's list prices (Standard processing, not Fast or Flex), and a model OpenAI publishes no price for shows its tokens with **price unknown**. On a subscription you aren't billed that amount. With an API key or Bedrock, your provider's bill is what counts.
 
 In someone else's session, the meter doesn't show their plan: it says the agent runs on their account.
 

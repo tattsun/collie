@@ -189,7 +189,9 @@ export interface Session {
   /** the code that started it runs it unattended and tells me what matters: no notification of its turns ending, only of waiting for me */
   quiet?: boolean
   preview?: string
+  /** what its agent's calls cost at API prices (an estimate); spend says it by model */
   costUsd?: number
+  spend?: ModelSpend[]
   ctxUsed?: number
   ctxMax?: number
   archived?: boolean
@@ -224,6 +226,20 @@ export interface Session {
   activityLabel?: string
   /** which of its owner's crew the room draws it as, from 1 (room/crew.ts) */
   crew?: number
+}
+
+/** What calls to one model cost at API prices, with their tokens. */
+export interface ModelSpend {
+  model: string
+  /** input tokens neither read from the prompt cache nor written to it */
+  input?: number
+  cacheRead?: number
+  cacheWrite?: number
+  /** output tokens, the reasoning's too */
+  output?: number
+  costUsd?: number
+  /** who priced the tokens: the agent, Collie (at the model's list prices), or no one */
+  by?: 'agent' | 'collie' | 'unpriced'
 }
 
 /** A run of the project's check command on a session's committed work, in a new container. */

@@ -31,6 +31,13 @@ type Codex struct {
 	modeDirty  bool
 	modelDirty bool
 	diffs      map[string]string
+	// model is the model the thread runs on (Codex prices its tokens by
+	// it); counted: a token count came (thread/tokenUsage/updated), and
+	// count is its running total; turnCost what the turn's calls cost.
+	model    string
+	counted  bool
+	count    codexCount
+	turnCost float64
 }
 
 type rpcError struct {
@@ -159,6 +166,7 @@ func (c *Codex) Start() error {
 	}
 	c.mu.Lock()
 	c.threadID = tr.Thread.ID
+	c.model = tr.Model
 	c.mu.Unlock()
 	c.sink.Meta(func(s *model.Session) {
 		s.AgentRef = tr.Thread.ID
@@ -372,6 +380,9 @@ func (c *Codex) Send(in Input) error {
 	if modelDirty {
 		c.modelDirty = false
 	}
+	if _, ok := params["model"]; ok {
+		c.model = mdl
+	}
 	if tr.Turn.ID != "" {
 		c.turnID = tr.Turn.ID
 	}
@@ -517,6 +528,31 @@ func (c *Codex) onLine(line []byte) {
 	}
 }
 
+// spent is what the calls Codex counted since its last count cost (its
+// running total total, and last, its last call's), priced at the thread's
+// model's list prices. The first count of a resumed thread includes what
+// its earlier process counted (and, out of a turn, only that).
+func (c *Codex) spent(total, last codexCount) model.ModelSpend {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var d codexCount
+	switch {
+	case !c.counted && total == last:
+		d = total
+	case !c.counted && c.turnID == "":
+	case !c.counted, total.less(c.count):
+		// (A new thread since: the count started again.)
+		d = last
+	default:
+		d = total.minus(c.count)
+	}
+	c.counted, c.count = true, total
+	// A count is usually one call's: its input says what it is priced at.
+	l := d.spend(c.model, d == last && last.Input > openAILong)
+	c.turnCost += l.CostUSD
+	return l
+}
+
 func (c *Codex) onNotify(method string, p map[string]any) {
 	switch method {
 	case "turn/started":
@@ -532,10 +568,12 @@ func (c *Codex) onNotify(method string, p map[string]any) {
 			c.turnID = ""
 		}
 		waiting := len(c.pending) > 0
+		cost := c.turnCost
+		c.turnCost = 0
 		c.mu.Unlock()
 		status := str(t, "status")
 		now := model.NowMs()
-		res := &model.Result{DurationMs: int64(num(t, "durationMs")), Status: status, IsError: status == "failed"}
+		res := &model.Result{DurationMs: int64(num(t, "durationMs")), CostUSD: cost, Status: status, IsError: status == "failed"}
 		if status == "failed" {
 			e := obj(t, "error")
 			msg := str(e, "message")
@@ -610,7 +648,9 @@ func (c *Codex) onNotify(method string, p map[string]any) {
 		last := obj(tu, "last")
 		used := int64(num(last, "totalTokens"))
 		win := int64(num(tu, "modelContextWindow"))
+		spent := c.spent(codexCountOf(obj(tu, "total")), codexCountOf(last))
 		c.sink.Meta(func(s *model.Session) {
+			addSpend(s, []model.ModelSpend{spent}, spent.CostUSD)
 			s.CtxUsed = used
 			if win > 0 {
 				s.CtxMax = win

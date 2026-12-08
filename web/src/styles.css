@@ -4502,6 +4502,28 @@ a.cn-title:hover {
 .mp-cost > :last-child {
   color: var(--text);
 }
+/* the cost by model, under the total */
+.mp-spend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  font-size: 11.5px;
+}
+.mp-sm {
+  font-family: var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-sc {
+  color: var(--text);
+  text-align: right;
+}
+.mp-st {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+  color: var(--faint);
+}
 /* phones: make room for the five tabs of a session or project, and the
    meter next to them */
 @media (max-width: 440px) {

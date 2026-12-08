@@ -21,16 +21,22 @@ type Claude struct {
 	sink Sink
 	proc procHolder
 
-	mu         sync.Mutex
-	seq        int
-	waiters    map[string]chan map[string]any
-	pending    map[string]*claudeAsk
-	order      []string
-	blocks     map[string][]*streamBlock // message id -> blocks in stream order
-	curMsg     map[string]string         // parent tool id -> streaming message id
-	byIdx      map[string]*streamBlock   // parent:index -> block (for deltas)
-	textSeq    int
-	lastCost   float64
+	mu       sync.Mutex
+	seq      int
+	waiters  map[string]chan map[string]any
+	pending  map[string]*claudeAsk
+	order    []string
+	blocks   map[string][]*streamBlock // message id -> blocks in stream order
+	curMsg   map[string]string         // parent tool id -> streaming message id
+	byIdx    map[string]*streamBlock   // parent:index -> block (for deltas)
+	textSeq  int
+	lastCost float64
+	// lastUsage is the last result's modelUsage, Claude Code's running
+	// totals by model; sinceSeen: a result of this process said what it
+	// counted since the one before (model_usage_since_last_result), which
+	// is what is added up then.
+	lastUsage  []model.ModelSpend
+	sinceSeen  bool
 	busy       bool
 	tasks      map[string]*claudeTask // task id -> task (see claude_tasks.go)
 	shownTasks []model.Task           // last list reported to the session
@@ -687,12 +693,32 @@ func (c *Claude) onUser(msg map[string]any, parent string) {
 
 func (c *Claude) onResult(o map[string]any) {
 	total := num(o, "total_cost_usd")
+	usage := claudeSpend(obj(o, "modelUsage"))
+	since, hasSince := o["model_usage_since_last_result"].(map[string]any)
 	c.mu.Lock()
-	delta := total - c.lastCost
-	if delta < 0 {
-		delta = total
+	var spent []model.ModelSpend
+	var delta float64
+	switch {
+	case hasSince:
+		// What the calls since the last result cost. Unlike the running
+		// totals, it doesn't count again what a resumed session's earlier
+		// process counted.
+		spent = claudeSpend(since)
+		delta = model.SpendCost(spent)
+		c.sinceSeen = true
+	case c.sinceSeen:
+		// A result Claude Code wrote by hand (a start-up failure, an error
+		// that escaped the run) says nothing of its calls.
+	default:
+		// An older Claude Code: the running totals' growth.
+		delta = total - c.lastCost
+		restarted := delta < 0
+		if restarted {
+			delta = total
+		}
+		spent = spendSince(usage, c.lastUsage, restarted)
 	}
-	c.lastCost = total
+	c.lastCost, c.lastUsage = total, usage
 	c.busy = false
 	limited, limitResets := c.limited, c.limitResets
 	c.limited, c.limitResets = false, 0
@@ -749,7 +775,7 @@ func (c *Claude) onResult(o map[string]any) {
 		}
 	}
 	c.sink.Meta(func(s *model.Session) {
-		s.CostUSD += delta
+		addSpend(s, spent, delta)
 		if win > 0 {
 			s.CtxMax = win
 		}

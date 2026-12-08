@@ -86,7 +86,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **GitHub App**: the app an admin creates once for the server, through which everyone connects their GitHub account. ([Connect GitHub](../github.md))
 - **My environment**: `KEY=VALUE` variables given to all of your agents and terminals, in every project. ([Connecting your accounts](accounts.md#my-environment))
 - **Plan usage**: how much of your plan's allowance for each period (such as 5 hours or a week) you have used. At the limit, turns end with an error until it resets. ([Connecting your accounts](accounts.md#keep-an-eye-on-usage-and-cost))
-- **Cost**: Claude Code's estimate of a session's cost at API prices. On a subscription, you aren't billed that amount. ([Connecting your accounts](accounts.md#keep-an-eye-on-usage-and-cost))
+- **Cost**: an estimate of a session's cost at API prices: Claude Code's own, or for Codex, Collie's at OpenAI's list prices. On a subscription, you aren't billed that amount. ([Connecting your accounts](accounts.md#keep-an-eye-on-usage-and-cost))
 
 ## Teams
 

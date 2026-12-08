@@ -21,7 +21,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **House with an arrow**: the mark on sessions your Home started, and on runs of schedules it made. Only you see it. ([Home](home.md))
 - **Schedule**: a task that runs at set times, as a new session each time. Under **Schedules**: a tab on a phone, a row of the sidebar on a computer. ([Schedules](schedules.md))
 - **Room**: a live pixel-art picture of the agents you can see at work, under **More** on a phone and in the sidebar on a computer. Turn it off in Account → your name → **Appearance**. ([Signing in and your devices](sign-in.md#your-name-language-and-theme))
-- **More**: the last tab on a phone. It holds the **Room**, your plan's usage, your account page (your name), **Agent accounts**, **Groups**, **Admin** for admins, **Help** and **Getting started**. On a computer these are in the sidebar and its **Account** menu. ([What Collie is](what-is-collie.md#find-your-way-around-the-screen))
+- **More**: the last tab on a phone. It holds the **Room**, your plan's usage, your account page (your name), **Agent accounts**, **Groups**, **Server metrics** (for admins, or for everyone when an admin allows it), **Admin** for admins, **Help** and **Getting started**. On a computer these are in the sidebar and its **Account** menu. ([What Collie is](what-is-collie.md#find-your-way-around-the-screen))
 - **Help**: this manual, inside Collie: **More** → **Help** on a phone; the **?** at the bottom of the sidebar, or **Account** → **Help**, on a computer. ([Contents](README.md))
 
 ## Where agents run

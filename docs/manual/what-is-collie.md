@@ -135,14 +135,14 @@ The tab bar on a phone:
 - **Home**: your conversations with Home ([Home](home.md)).
 - **Issues**: the boards of your projects' work ([Issues and epics](issues.md)).
 - **Schedules**: tasks that run at set times ([Schedules](schedules.md)).
-- **More**: the **Room** (the agents drawn at work in a pixel-art office), your plan's usage, your account, **Agent accounts**, **Groups**, **Admin** for admins, a switch for notifications on this device, **Help** (this manual), **Getting started**, and Collie's version.
+- **More**: the **Room** (the agents drawn at work in a pixel-art office), your plan's usage, your account, **Agent accounts**, **Groups**, **Server metrics** (for admins, or for everyone when an admin allows it), **Admin** for admins, a switch for notifications on this device, **Help** (this manual), **Getting started**, and Collie's version.
 
 The tab bar stays at the bottom inside a session too, under the message box. It steps aside while the keyboard is up.
 
 > [!NOTE]
 > **How it works:** Each tab keeps the screen you left it on. Reading a session, you can tap **Home**, ask something, then tap **Sessions** to be back in the session. Tap the tab you are on to go to its first screen, or to the top of it if you are there already. Back, and a back swipe, stay inside the tab you are on.
 
-On a computer, the sidebar has the same places: **Home**, **Issues**, **Schedules** and **Room** as rows above the list, and at the bottom your plan's usage, the **Account** menu (your settings, **Agent accounts**, **Groups**, **Help**, **Getting started**, and **Admin** for admins), a switch for notifications on this device, **?**, which opens this manual (**Help**), and Collie's version.
+On a computer, the sidebar has the same places: **Home**, **Issues**, **Schedules** and **Room** as rows above the list, and at the bottom your plan's usage, the **Account** menu (your settings, **Agent accounts**, **Groups**, **Help**, **Getting started**, **Server metrics** when you may see them, and **Admin** for admins), a switch for notifications on this device, **?**, which opens this manual (**Help**), and Collie's version.
 
 Where this manual writes **Account** → …, start from **More** on a phone. Your name there opens your account page.
 

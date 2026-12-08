@@ -19,8 +19,9 @@ import (
 )
 
 // The apply step runs as `collie update apply …` in a transient systemd
-// unit (started by the server, see systemdRun), using the binary that is
-// installed now — known to work, unlike the new one:
+// unit (started by the server, see systemdRun), or in the supervisor of
+// the desktop app's Collie (ApplyWith), using the binary that is installed
+// now — known to work, unlike the new one:
 //
 //  1. stop Collie's unit
 //  2. back up state.json / auth.json, keep the current binary as <exe>.prev
@@ -34,8 +35,10 @@ type applyOpts struct {
 	data, exe, unit, staged, sha, from, to string
 }
 
-// service controls Collie's systemd unit (faked in tests).
-type service interface {
+// Service controls what runs Collie: its systemd unit, or a supervisor
+// that runs it as a child (`collie desktop`, see ApplyWith), and fakes in
+// tests.
+type Service interface {
 	Stop(unit string) error
 	Start(unit string) error
 	// State returns whether the unit is active and how often systemd has
@@ -55,7 +58,12 @@ var defaultTiming = timing{start: 90 * time.Second, stable: 10 * time.Second, po
 // may have rewritten them in a form the old one cannot read.
 var backedUp = []string{"state.json", "auth.json"}
 
-func runApply(args []string) int {
+func runApply(args []string) int { return ApplyWith(args, systemctl{}) }
+
+// ApplyWith is the apply step with svc in place of systemd: args are what
+// follows `collie update apply` in what Config.Launch is given. It returns
+// the exit status of the step, and leaves the outcome in update/result.json.
+func ApplyWith(args []string, svc Service) int {
 	fs := flag.NewFlagSet("update apply", flag.ContinueOnError)
 	var o applyOpts
 	fs.StringVar(&o.data, "data", "", "data directory")
@@ -74,7 +82,7 @@ func runApply(args []string) int {
 	}
 	log.SetFlags(0)
 	log.Printf("updating collie %s → %s (%s)", o.from, o.to, o.unit)
-	err := apply(o, systemctl{}, defaultTiming)
+	err := apply(o, svc, defaultTiming)
 	res := Result{From: o.from, To: o.to, OK: err == nil, At: time.Now().UnixMilli()}
 	if err != nil {
 		res.Error = err.Error()
@@ -92,7 +100,7 @@ func runApply(args []string) int {
 	return 0
 }
 
-func apply(o applyOpts, svc service, t timing) error {
+func apply(o applyOpts, svc Service, t timing) error {
 	dir := filepath.Join(o.data, "update")
 	lock, err := os.OpenFile(filepath.Join(dir, "apply.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -161,7 +169,7 @@ func apply(o applyOpts, svc service, t timing) error {
 
 // startAndWait starts the unit and waits until the new version reports in
 // and stays up.
-func startAndWait(o applyOpts, svc service, t timing) error {
+func startAndWait(o applyOpts, svc Service, t timing) error {
 	_ = os.Remove(markerPath(o.data))
 	if err := svc.Start(o.unit); err != nil {
 		return fmt.Errorf("start %s: %w", o.unit, err)

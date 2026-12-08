@@ -35,6 +35,7 @@ import (
 	"github.com/tattsun/collie/internal/awssso"
 	"github.com/tattsun/collie/internal/backup"
 	"github.com/tattsun/collie/internal/cfaccess"
+	supervisor "github.com/tattsun/collie/internal/desktop"
 	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/github"
@@ -255,6 +256,9 @@ func Main(o Options) {
 	if len(os.Args) == 2 && os.Args[1] == "git-helper" {
 		os.Exit(gitutil.ServeHelper(os.Stdin, os.Stdout))
 	}
+	if len(os.Args) > 1 && os.Args[1] == supervisor.Command {
+		os.Exit(supervisor.Supervise(os.Args[2:]))
+	}
 	home, _ := os.UserHomeDir()
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		os.Exit(update.Main(os.Args[2:], update.Config{
@@ -432,14 +436,24 @@ func Main(o Options) {
 	if sb.Available() {
 		podman = *podmanBin
 	}
-	upd := update.New(update.Config{
+	updCfg := update.Config{
 		Source: o.updateSource(*repo), DataDir: *dataDir, Current: version.Version, Podman: podman,
 		// What a restart would interrupt: agents at work (or asking something
 		// in the last day) and terminals in use in the last half hour.
 		Busy: func() int {
 			return mgr.BusySessions(24*time.Hour) + terms.Active(30*time.Minute) + mgr.PreviewsInUse(10*time.Minute)
 		},
-	})
+	}
+	if *desktop {
+		// `collie desktop` runs it, and installs updates (internal/desktop).
+		if pipe := supervisor.Pipe(); pipe != nil {
+			updCfg.Unit = "desktop"
+			updCfg.Launch = func(args []string) error { return supervisor.Request(pipe, args) }
+		} else {
+			updCfg.NoApply = "Collie installs updates itself when the desktop app runs it (`collie desktop`)"
+		}
+	}
+	upd := update.New(updCfg)
 	// COLLIE_GITHUB_URL / COLLIE_GITHUB_API_URL: a stand-in GitHub, for testing.
 	// The server hands it to the sandbox, which asks it for each project's
 	// token and is told when they change.
@@ -1171,6 +1185,7 @@ func isTailscale(ip net.IP) bool {
 func usage() {
 	fmt.Fprintf(os.Stderr, `Usage:
   collie [flags]                 run the server
+  collie desktop [flags]         run it for the desktop app: started again if it stops, updates installed (implies --desktop)
   collie link [--user NAME]      print a one-time link to add a passkey (recovery)
   collie users                   list users
   collie make-admin NAME         make a user an admin

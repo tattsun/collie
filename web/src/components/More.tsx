@@ -52,11 +52,13 @@ export function MorePage() {
           <span class="srow-title">{t('Agent accounts')}</span>
           <IChevron size={15} />
         </a>
-        <a href="#/groups" class="prow more-row">
-          <IUsers size={16} />
-          <span class="srow-title">{t('Groups')}</span>
-          <IChevron size={15} />
-        </a>
+        {!desktop.value && (
+          <a href="#/groups" class="prow more-row">
+            <IUsers size={16} />
+            <span class="srow-title">{t('Groups')}</span>
+            <IChevron size={15} />
+          </a>
+        )}
         {canSeeMetrics.value && (
           <a href="#/metrics" class="prow more-row">
             <IPulse size={16} />

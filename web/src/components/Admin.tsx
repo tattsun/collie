@@ -133,9 +133,16 @@ function RecoveryRequests({ run, setLink }: { run: (key: string, fn: () => Promi
 }
 
 const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github', 'storage', 'metrics', 'updates', 'activity']
+// Not in the desktop app, for one person on a Mac: the other people (and
+// everyone's activity, which is yours in Account), the containers and what
+// only agents in containers get, and the environment for everyone, which
+// is yours in Account.
+const notOnDesktop = ['users', 'containers', 'profile', 'plugins', 'env', 'activity']
 
 export function AdminPage() {
-  const tab = route.value.tab || 'users'
+  const shown = (k: string) => !desktop.value || !notOnDesktop.includes(k)
+  const asked = route.value.tab
+  const tab = asked && shown(asked) ? asked : desktop.value ? 'github' : 'users'
   // Tabs another build adds (modules.ts), never in place of Collie's own.
   const extraTabs = adminTabs.value.filter((m) => !builtinTabs.includes(m.id))
   const extra = extraTabs.find((m) => m.id === tab)
@@ -188,11 +195,13 @@ export function AdminPage() {
           ['updates', t('Updates')],
           ...extraTabs.map((m) => [m.id, m.label()]),
           ['activity', t('Activity')],
-        ].map(([k, label]) => (
-          <TabLink key={k} href={`#/admin/${k}`} on={tab === k}>
-            {label}
-          </TabLink>
-        ))}
+        ]
+          .filter(([k]) => shown(k))
+          .map(([k, label]) => (
+            <TabLink key={k} href={`#/admin/${k}`} on={tab === k}>
+              {label}
+            </TabLink>
+          ))}
       </nav>
       {!d && !extra && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && tab !== 'metrics' && tab !== 'activity' && <Spinner />}
 

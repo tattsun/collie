@@ -46,7 +46,9 @@ export function LinkBox({ url, onClose }: { url: string; onClose: () => void }) 
 }
 
 export function AccountPage() {
-  const tab = route.value.tab || 'account'
+  // (Plugins are for agents in containers, which the desktop app has none of.)
+  const asked = route.value.tab || 'account'
+  const tab = desktop.value && asked === 'plugins' ? 'account' : asked
   const [info, setInfo] = useState<MeInfo | null>(null)
   const [busy, setBusy] = useState('')
   const [link, setLink] = useState('')
@@ -116,9 +118,11 @@ export function AccountPage() {
         <TabLink href="#/account/activity" on={tab === 'activity'}>
           {t('Activity')}
         </TabLink>
-        <TabLink href="#/account/plugins" on={tab === 'plugins'}>
-          {t('My plugins')}
-        </TabLink>
+        {!desktop.value && (
+          <TabLink href="#/account/plugins" on={tab === 'plugins'}>
+            {t('My plugins')}
+          </TabLink>
+        )}
       </nav>
 
       {!info && <Spinner />}

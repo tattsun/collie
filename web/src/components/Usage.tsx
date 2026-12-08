@@ -1,7 +1,7 @@
 // Plan usage (rate-limit windows of my agent accounts) and context fill,
 // shown in the sidebar and next to the composer so they are always in view.
 import { Fragment } from 'preact'
-import type { Agent, Session, UsageWindow } from '../types'
+import type { Agent, ModelSpend, Session, UsageWindow } from '../types'
 import { clock, me, usage, userName } from '../store'
 import { agentName, cls, money, tokens, until } from '../util'
 import { lang, t } from '../i18n'
@@ -118,6 +118,44 @@ export function UsagePanel() {
   )
 }
 
+/** "in 12k · cache read 1.2M · cache write 40k · out 8k" */
+function spendTokens(l: ModelSpend) {
+  const parts: string[] = []
+  if (l.input) parts.push(t('in {n}', { n: tokens(l.input) }))
+  if (l.cacheRead) parts.push(t('cache read {n}', { n: tokens(l.cacheRead) }))
+  if (l.cacheWrite) parts.push(t('cache write {n}', { n: tokens(l.cacheWrite) }))
+  if (l.output) parts.push(t('out {n}', { n: tokens(l.output) }))
+  return parts.join(' · ')
+}
+
+/** What a session spent by model, the most first, with the tokens behind it. */
+function SpendLines({ s }: { s: Session }) {
+  const ls = [...(s.spend || [])].sort((a, b) => (b.costUsd || 0) - (a.costUsd || 0) || a.model.localeCompare(b.model))
+  if (!ls.length) return null
+  // What the session counted before it kept its cost by model.
+  const before = (s.costUsd || 0) - ls.reduce((n, l) => n + (l.costUsd || 0), 0)
+  return (
+    <div class="mp-spend">
+      {ls.map((l) => (
+        <Fragment key={l.model + '/' + l.by}>
+          <span class="mp-sm">{l.model || t('Default model')}</span>
+          <span class="mp-sc">{l.by === 'unpriced' ? t('price unknown') : money(l.costUsd) || '$0.00'}</span>
+          <span class="mp-st">
+            {spendTokens(l)}
+            {l.by === 'collie' && ' · ' + t('priced by Collie at the model’s list prices')}
+          </span>
+        </Fragment>
+      ))}
+      {before >= 0.005 && (
+        <>
+          <span class="mp-sm">{t('Before it was kept by model')}</span>
+          <span class="mp-sc">{money(before)}</span>
+        </>
+      )}
+    </div>
+  )
+}
+
 /** Session: context fill and the account's tightest window, details on tap. */
 export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; up?: boolean; align?: 'left' | 'right'; compact?: boolean }) {
   const now = clock.value
@@ -127,7 +165,8 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
   const ws = u ? sortWindows(u.windows || []).map((w) => live(w, now)) : []
   const top = ws.reduce<UsageWindow | null>((m, w) => (!m || w.pct > m.pct ? w : m), null)
   const ctx = s.ctxMax ? Math.min(100, ((s.ctxUsed || 0) / s.ctxMax) * 100) : null
-  if (ctx === null && !top && !(mine && s.costUsd)) return null
+  const spent = mine && (!!s.costUsd || !!s.spend?.length)
+  if (ctx === null && !top && !spent) return null
   const ctxText = ctx !== null ? t('Context {used} / {max}', { used: tokens(s.ctxUsed), max: tokens(s.ctxMax) }) : ''
   const title = [ctxText, top && describe(top)].filter(Boolean).join('\n')
   return (
@@ -184,12 +223,13 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
         )}
         {u && ws.length > 0 && <div class="mp-note">{t('Updated {time}', { time: at(u.updatedAt) })}</div>}
         {!mine && <div class="mp-note">{t('Runs on {name}’s account', { name: userName(s.owner) })}</div>}
-        {mine && !!s.costUsd && (
+        {spent && (
           <div class="mp-cost">
             <span>{t('Estimate at API prices (not billed on a subscription)')}</span>
-            <span>{money(s.costUsd)}</span>
+            <span>{money(s.costUsd) || '$0.00'}</span>
           </div>
         )}
+        {spent && <SpendLines s={s} />}
       </div>
     </Popover>
   )

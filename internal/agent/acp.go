@@ -1265,16 +1265,22 @@ func (c *ACP) onUpdate(u map[string]any) {
 			if size > 0 {
 				s.CtxMax = size
 			}
+			// What it says it spent, on the session's model (it doesn't
+			// say which).
+			var d float64
 			switch {
 			case !priced:
 			case !seen && counted:
 				// The resumed session's total so far, which the session
 				// has counted already (unless it was cut short).
-				s.CostUSD = max(s.CostUSD, total)
+				d = max(0, total-s.CostUSD)
 			case !seen || total < prev:
-				s.CostUSD += total
+				d = total
 			default:
-				s.CostUSD += total - prev
+				d = total - prev
+			}
+			if d > 0 {
+				addSpend(s, nil, d)
 			}
 		})
 	case "notice":

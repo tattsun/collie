@@ -121,6 +121,13 @@ const ja: Record<string, string> = {
   'How much of the model’s context window this conversation fills. Near 100%, the agent compacts it: it summarizes the older part and carries on.':
     'この会話がモデルのコンテキストウィンドウをどれだけ使っているかです。100% 近くになると、エージェントが古い部分を要約してコンテキストを圧縮し、続けます。',
   'Estimate at API prices (not billed on a subscription)': 'API 料金に換算した目安（サブスクでは請求されません）',
+  'in {n}': '入力 {n}',
+  'cache read {n}': 'キャッシュ読み込み {n}',
+  'cache write {n}': 'キャッシュ書き込み {n}',
+  'out {n}': '出力 {n}',
+  'price unknown': '単価不明',
+  'priced by Collie at the model’s list prices': 'Collie がモデルの公表価格で計算',
+  'Before it was kept by model': 'モデル別に記録する前のぶん',
 
   // ---- Approvals
   Network: 'ネットワーク',

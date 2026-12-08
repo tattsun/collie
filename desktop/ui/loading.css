@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f7f5f2;
+  --fg: #1a1b1f;
+  --dim: #6b6b70;
+  --box: #ebe7e1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1b1f;
+    --fg: #ece8e1;
+    --dim: #9a9aa0;
+    --box: #26272c;
+  }
+}
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+  -webkit-user-select: text;
+  user-select: text;
+}
+main {
+  box-sizing: border-box;
+  min-height: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+}
+.status {
+  margin: 0;
+  font-size: 17px;
+}
+.starting .status {
+  color: var(--dim);
+}
+.detail {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 40vh;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--box);
+  font: 12px/1.45 ui-monospace, Menlo, monospace;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.hint {
+  margin: 0;
+  color: var(--dim);
+  font-size: 13px;
+  white-space: pre-line;
+}

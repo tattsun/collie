@@ -19,7 +19,7 @@ This page installs Collie on a Linux server, on Windows with WSL, or on a Mac, a
 - On AWS EC2, prepare the instance first: [On AWS EC2](#on-aws-ec2).
 - To install from the source, or your own build: [By hand](#by-hand).
 - On Windows: [On Windows (WSL)](#on-windows-wsl).
-- On a Mac: [On a Mac](#on-a-mac).
+- On a Mac: [On a Mac](#on-a-mac). For you alone, there is also [the Mac app](desktop.md).
 
 Choose before you create the first passkey. Passkeys work only on the address they were created on, so changing it later means everyone adds a passkey again ([Moving to another address](#moving-to-another-address)). Passkeys, notifications and the Home Screen app need HTTPS. Plain HTTP is for trying Collie out, or for using it on the same machine at `http://localhost`, where passkeys work too.
 

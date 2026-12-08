@@ -1,0 +1,53 @@
+# Mac アプリ
+
+[English](desktop.md) | **日本語** · [← README](../README.ja.md)
+
+Mac アプリは、あなたの Mac で、あなただけが使う Collie です。ほかのアプリと同じように開くと、開いている間 Collie が動きます。チームではサーバの Collie を使いつつ、自分のプロジェクトはノートパソコンで進めたい、といったときに向いています。ほかの人もログインする Collie や、Mac を閉じている間も動き続ける Collie なら、サーバに入れてください（[セットアップ](setup.ja.md)）。
+
+> [!NOTE]
+> アプリはまだリリースに含まれていません。含まれるまでは、Mac でビルドしてください（[ビルドする](#ビルドする)）。
+
+## サーバの Collie との違い
+
+- あなた 1 人用なので、パスキー・招待・ログインリンクはありません。アプリがあなたを自動でログインさせます（[セキュリティ](security.ja.md#守られていないもの)）。
+- Collie はこの Mac の中でだけ待ち受けます。エージェントのサーバのプレビューはアプリのウィンドウで開き、それ以外のリンクはブラウザで開きます。
+- エージェントは、[Mac で動かす](setup.ja.md#mac-で動かす)ときと同じく、Mac の上で直接、あなたの `claude` / `codex` のログインのまま、あなたのアカウントが届くものすべてに届く状態で動きます。コンテナはありません。
+- ウィンドウを閉じても、Collie とエージェントは動き続け、メニューバーに Collie のアイコンが残ります。アプリを終了すると（⌘Q か、そのアイコンのメニューの **Collie を終了**）、どちらも止まります。
+- Collie は Linux サーバと同じく自分で更新します（管理 → **アップデート**）。
+
+## ビルドする
+
+1. ツールとエージェントを入れ、エージェントにログインします: [Mac で動かす](setup.ja.md#mac-で動かす)の手順 1・2 です。
+2. Rust を入れます:
+
+   ```bash
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   ```
+
+3. ソースを取ってきて、アプリをビルドします:
+
+   ```bash
+   git clone https://github.com/tattsun/collie.git && cd collie
+   mise trust && mise install
+   mise run desktop
+   ```
+
+4. `desktop/src-tauri/target/release/bundle/macos/Collie.app` をアプリケーションフォルダに移して、開きます。
+
+自分でビルドしたアプリには開発者の署名がありません。ビルドした Mac では開けますが、ほかの Mac にダウンロードしたものは macOS が止めます。
+
+## 知っておくこと
+
+- アプリは、Collie・エージェント・ターミナルに、ターミナル.app と同じくログインシェルの `PATH` を渡すので、Homebrew や mise で入れたものが見つかります。`PATH` を変えたら、メニューバーのアイコンのメニューから **Collie を再起動** を選んでください。
+- プロジェクトはサーバの Collie と同じく `~/projects` にできます。デスクトップ・書類・ダウンロードの中だと、macOS が最初に、Collie がそのフォルダを使ってよいか尋ねます。
+- Mac はいつもどおりスリープし、その間エージェントは止まります。
+- Collie のデータは `~/.collie-desktop` にあり、この Mac に `mise run install` で入れた Collie とは別です。両方を同時に動かせます。ログは `~/Library/Logs/Collie/collie.log` です（メニューバーのアイコンのメニューの **ログを表示**）。
+- Collie が起動できないときは、ウィンドウに理由とログの末尾が出ます。**Collie を再起動** でもう一度試せます。
+
+## アンインストール
+
+アプリを終了し、アプリケーションフォルダからゴミ箱に移します。Collie のデータ（セッション・設定・ログイン。プロジェクトは消えません）も消すなら:
+
+```bash
+rm -rf ~/.collie-desktop ~/Library/Logs/Collie ~/Library/WebKit/io.github.tattsun.collie.desktop ~/Library/Caches/io.github.tattsun.collie.desktop
+```

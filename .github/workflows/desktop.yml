@@ -1,0 +1,76 @@
+# Builds the Mac app (desktop/, docs/desktop.md) on Apple Silicon, for pull
+# requests that change it and for main, and runs its tests. The app is not
+# signed here; the build is kept for a week, to try it.
+#
+# Read-only: no secrets, nothing published. It runs on `pull_request`, never
+# `pull_request_target`.
+name: Desktop app
+
+on:
+  pull_request:
+    paths:
+      - desktop/**
+      - internal/desktop/**
+      - internal/update/**
+      - tools/genicon/**
+      - mise.toml
+      - .github/workflows/desktop.yml
+  push:
+    branches: [main]
+    paths:
+      - desktop/**
+      - internal/desktop/**
+      - internal/update/**
+      - tools/genicon/**
+      - mise.toml
+      - .github/workflows/desktop.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build the Mac app
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      # Actions are pinned to commits, the same ones as in release.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      # Rust's downloads and builds, to build again faster. (Only here: a
+      # release builds from nothing.)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+          key: desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/src-tauri/Cargo.toml', 'desktop/src-tauri/Cargo.lock') }}
+          restore-keys: desktop-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build
+        run: mise run desktop
+
+      - name: Test
+        working-directory: desktop/src-tauri
+        run: cargo test
+
+      - name: Pack
+        run: ditto -c -k --keepParent desktop/src-tauri/target/release/bundle/macos/Collie.app Collie-macos-arm64.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Collie-macos-arm64
+          path: |
+            Collie-macos-arm64.zip
+            desktop/src-tauri/Cargo.lock
+          retention-days: 7

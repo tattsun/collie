@@ -375,8 +375,8 @@ fn tray(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &restart_item, &log, &separator, &quit_item])?;
     let d = d.clone();
     TrayIconBuilder::with_id("collie")
-        .icon(tauri::include_image!("icons/tray.png"))
-        .icon_as_template(true)
+        // Drawn by its alpha alone: macOS colors it for the menu bar.
+        .icon_templated(tauri::include_image!("icons/tray.png"))
         .tooltip("Collie")
         .menu(&menu)
         .show_menu_on_left_click(true)

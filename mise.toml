@@ -71,7 +71,8 @@ app="${app%%-*}"
 case "$app" in [0-9]*.[0-9]*.[0-9]*) ;; *) app=0.0.0 ;; esac
 cd desktop
 npm ci --no-audit --no-fund
-npx tauri build --bundles app --config "{\"version\": \"$app\"}"
+# (--locked: the Rust crates in desktop/src-tauri/Cargo.lock, no others)
+npx tauri build --bundles app --config "{\"version\": \"$app\"}" -- --locked
 '''
 
 [tasks.desktop-icons]

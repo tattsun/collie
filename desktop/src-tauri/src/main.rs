@@ -4,13 +4,15 @@
 //! The app runs `collie desktop`, which runs the server, starts it again if
 //! it stops and installs its updates (internal/desktop in Collie). It signs
 //! you in with Collie's setup token, opens Collie's previews in windows of
-//! its own (they need its sign-in) and other sites in your browser, and
-//! stops Collie and its agents when you quit it. Closing the window leaves
-//! Collie running: the menu bar icon opens it again.
+//! its own (they need its sign-in) and other sites in your browser, shows
+//! Collie's notifications in the notification center, and stops Collie and
+//! its agents when you quit it. Closing the window leaves Collie running:
+//! the menu bar icon opens it again.
 
 mod collie;
 #[cfg(target_os = "macos")]
 mod dialogs;
+mod notify;
 
 use std::fs::File;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering::SeqCst};
@@ -67,6 +69,7 @@ fn main() {
     let (setup_d, window_d, run_d) = (d.clone(), d.clone(), d.clone());
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![notify::notify])
         .setup(move |app| {
             setup(app.handle(), &setup_d)?;
             Ok(())
@@ -104,6 +107,7 @@ fn setup(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
     main.with_webview(|w| dialogs::install(w.inner()))?;
     #[cfg(not(target_os = "macos"))]
     let _ = main;
+    notify::install(app);
     tray(app, d)?;
     d.starting.store(true, SeqCst);
     let (app, d) = (app.clone(), d.clone());
@@ -146,6 +150,7 @@ fn start(app: &AppHandle, d: &Desktop) -> Result<(), String> {
         }
     };
     *d.collie.lock().unwrap() = Some(running);
+    notify::allow(app, port);
     let mut url = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
     url.query_pairs_mut().append_pair("token", &token);
     let main = app.get_webview_window(MAIN).ok_or("the window is gone")?;

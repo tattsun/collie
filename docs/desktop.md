@@ -16,6 +16,7 @@ The Mac app is Collie for you alone, on your own Mac: open it like any other app
 - Collie listens on this Mac only. Its previews of the agents' servers open in windows of the app; other links open in your browser.
 - The agents run directly on your Mac, with your own `claude` / `codex` logins and everything your account can reach, as with Collie [on a Mac](setup.md#on-a-mac): there are no containers.
 - Closing the window leaves Collie and its agents running, with Collie's icon in the menu bar. Quitting the app (⌘Q, or **Quit Collie** in that icon's menu) stops them.
+- Notifications come from the app, in the macOS notification center, while it runs: a session needs your approval or an answer, finished or stopped with an error, and comments for you. They are on from the start, and macOS asks at the first one whether Collie may notify you ([Notifications](manual/notifications.md#in-the-mac-app)). Updates and problems with Collie show in its window instead, and the app doesn't notify you about your schedules, AWS sign-ins or your account's security.
 - Admin has only what concerns one person on a Mac: **GitHub**, **Storage** and **Updates**. There are no other people, groups or containers to manage, and your own settings are under **Account**. For the Mac's CPU and memory, use Activity Monitor.
 - Collie updates itself, as on a Linux server (Admin → **Updates**). The app around it stays as it is until you install a newer `Collie.dmg`.
 

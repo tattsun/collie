@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { t } from '../i18n'
+import { inMacApp } from '../macapp'
 import { pushBlock, pushError, setNotify, testPush } from '../notify'
 import { notifyEnabled, pushID, sessionPrefs, toast, toastError } from '../store'
 import { IBell, ICheck, Spinner } from './icons'
@@ -9,9 +10,10 @@ import { patchSessionPrefs } from './SessionPrefs'
 /** Notifications on this device: on/off, a test, and why they can't work here. */
 export function NotificationsCard() {
   const [busy, setBusy] = useState('')
-  const block = pushBlock()
+  // The Mac app shows them while it runs, with macOS's permission.
+  const block = inMacApp ? '' : pushBlock()
   const on = notifyEnabled.value
-  const denied = 'Notification' in window && Notification.permission === 'denied'
+  const denied = !inMacApp && 'Notification' in window && Notification.permission === 'denied'
   const run = (key: string, fn: () => Promise<unknown>) => async () => {
     setBusy(key)
     try {
@@ -32,13 +34,17 @@ export function NotificationsCard() {
     <section class="card col gap">
       <h3>
         <IBell size={15} /> {t('Notifications')}
-        {on && pushID.value && (
+        {on && (pushID.value || inMacApp) && (
           <span class="chip ok-chip">
             <ICheck size={11} /> {t('on for this device')}
           </span>
         )}
       </h3>
-      <p class="dim small">{t('When a session needs your approval or an answer, finishes, or stops with an error — also while Collie is closed. They show only the project, the session’s title and its state, never what was said.')}</p>
+      {inMacApp ? (
+        <p class="dim small">{t('When a session needs your approval or an answer, finishes, or stops with an error, while the app runs — also with its window closed. They show only the session’s title and its state, never what was said. macOS asks at the first one whether Collie may notify you. To change that, or how they look, open System Settings → Notifications → Collie.')}</p>
+      ) : (
+        <p class="dim small">{t('When a session needs your approval or an answer, finishes, or stops with an error — also while Collie is closed. They show only the project, the session’s title and its state, never what was said.')}</p>
+      )}
       {block && <p class="warn small">{hint[block]}</p>}
       {denied && <p class="warn small">{t('Notifications for Collie are blocked in this browser’s settings. Allow them there, then turn them on here.')}</p>}
       {on && !block && !pushID.value && pushError.value && (
@@ -54,10 +60,10 @@ export function NotificationsCard() {
         </button>
         <button
           class="btn"
-          disabled={!!busy || !on || !pushID.value}
+          disabled={!!busy || !on || (!pushID.value && !inMacApp)}
           onClick={run('test', async () => {
             await testPush()
-            toast(t('Test notification sent. It should arrive in a few seconds.'))
+            if (!inMacApp) toast(t('Test notification sent. It should arrive in a few seconds.'))
           })}
         >
           {busy === 'test' && <Spinner size={12} />} {t('Send a test notification')}

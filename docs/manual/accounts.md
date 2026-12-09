@@ -246,7 +246,7 @@ In someone else's session, the meter doesn't show their plan: it says the agent 
 
 ### When you reach the usage limit
 
-When your plan's limit is reached in the middle of a task, the agent's turn ends with an error. You get a notification, as for any error, and the session list says **Usage limit reached**, with about when it resumes. Collie doesn't continue by itself: after that time, send a message, such as "continue", and the agent picks up where it stopped.
+When your plan's limit is reached in the middle of a task, the agent's turn ends with an error. You get a notification, as for any error, and the session list says **Usage limit reached**, with about when it resumes. Antigravity running out of its quota for the model counts as this too; the time shows only when Antigravity says it. Collie doesn't continue by itself: after that time, send a message, such as "continue", and the agent picks up where it stopped.
 
 ---
 

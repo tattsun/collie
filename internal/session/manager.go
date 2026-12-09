@@ -785,6 +785,11 @@ func (m *Manager) notifyStatus(s model.Session, ev string) {
 
 // ---- sessions ----
 
+// sealable are the agents a session can be sealed off with
+// (CreateSessionReq.Seal): those whose sign-in Collie puts into a sealed
+// home (sandbox.SealPrefix).
+var sealable = []string{"claude", "codex", "antigravity"}
+
 type CreateSessionReq struct {
 	ProjectID string   `json:"projectId"`
 	Shared    *bool    `json:"shared"` // group projects: visible to the group (default true)
@@ -821,7 +826,7 @@ type CreateSessionReq struct {
 	// measured on what it mustn't see, which its owner's other sessions
 	// in the project may have left in the container (their conversations,
 	// files and worktrees). It needs a worktree, a container and an agent
-	// that keeps its sign-in outside the home (Claude Code or Codex).
+	// whose sign-in Collie puts into its home of its own (sealable).
 	Seal bool `json:"-"`
 	// Set by schedules: the new session's id, and the schedule starting it.
 	id, schedule string
@@ -852,8 +857,8 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 			return model.Session{}, errors.New("a sealed session needs a worktree of its own")
 		case !p.Isolated() || p.Home:
 			return model.Session{}, errors.New("a session is sealed off only in a project's container")
-		case req.Agent != "claude" && req.Agent != "codex":
-			return model.Session{}, errors.New("only Claude Code and Codex sessions can be sealed off")
+		case !slices.Contains(sealable, req.Agent):
+			return model.Session{}, errors.New("only Claude Code, Codex and Antigravity sessions can be sealed off")
 		}
 	}
 	if !p.Isolated() && !a.Admin {

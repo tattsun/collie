@@ -208,8 +208,9 @@ func (m *Manager) adoptAntigravity(home *os.Root, userID string) error {
 }
 
 // AntigravityLogout removes the user's Antigravity sign-in, and the ones
-// in all of their containers' homes (a terminal's, too): signed out of
-// all of their projects at once.
+// in all of their containers' homes (a terminal's, and the sealed
+// sessions' own homes there, too): signed out of all of their projects at
+// once.
 func (m *Manager) AntigravityLogout(userID string) error {
 	l := m.antigravityLock(userID)
 	l.Lock()
@@ -225,6 +226,7 @@ func (m *Manager) AntigravityLogout(userID string) error {
 			continue
 		}
 		clearAntigravity(root, now)
+		clearSealedAntigravity(root, now)
 		root.Close()
 	}
 	return nil
@@ -361,6 +363,48 @@ func (m *Manager) PrepareAntigravity(projectID, userID string) (AntigravityStart
 	}
 	st.Adopted = adopted
 	return st, nil
+}
+
+// prepareAntigravityIn readies a sealed session's own home (home) for
+// Antigravity, as PrepareAntigravity does a container home: the user's
+// sign-in, unless it has that one already (Antigravity renews the token
+// there), or none once they signed out. A sign-in found there never
+// becomes the user's: no one signs in there, and its agent may have put
+// it there.
+func (m *Manager) prepareAntigravityIn(home *os.Root, userID string) error {
+	l := m.antigravityLock(userID)
+	l.Lock()
+	defer l.Unlock()
+	login, ok := m.AntigravityLoginOf(userID)
+	if !ok {
+		clearAntigravity(home, time.Now())
+		return nil
+	}
+	marker, _ := readRegular(home, antigravityMarker, 200)
+	if strings.TrimSpace(string(marker)) == login.version() {
+		return nil
+	}
+	return m.placeAntigravity(home, userID, login)
+}
+
+// clearSealedAntigravity removes the sign-ins in the sealed sessions'
+// own homes in a container home (sealedDir), as clearAntigravity does.
+func clearSealedAntigravity(home *os.Root, out time.Time) {
+	ents, err := fs.ReadDir(home.FS(), sealedDir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if !e.IsDir() || !sealedIDRe.MatchString(e.Name()) {
+			continue
+		}
+		own, err := home.OpenRoot(sealedDir + "/" + e.Name() + "/home")
+		if err != nil {
+			continue
+		}
+		clearAntigravity(own, out)
+		own.Close()
+	}
 }
 
 // placeAntigravity puts the user's sign-in into a container home.

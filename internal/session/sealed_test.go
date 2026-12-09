@@ -101,8 +101,8 @@ func TestSealedTools(t *testing.T) {
 	}
 }
 
-// Only a worktree session in a container with Claude Code or Codex is
-// sealed off.
+// Only a worktree session in a container with Claude Code, Codex or
+// Antigravity is sealed off.
 func TestSealedSessionNeeds(t *testing.T) {
 	m, _ := newTestManager(t)
 	m.st.PutProject(model.Project{ID: "pc", Name: "c", Path: t.TempDir(), OwnerUser: "bob", Runtime: "container"})

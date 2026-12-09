@@ -115,7 +115,9 @@ func TestCodexSignInWithoutPodman(t *testing.T) {
 	bob, _ := s.users.CreateUser("bob", "Bob", false)
 	w := s.do("POST", "/api/me/codex/login", "", admin)
 	var l struct{ ID, State, Reason, Detail string }
-	if json.Unmarshal(w.Body.Bytes(), &l) != nil || l.ID == "" || l.State != "starting" {
+	// The sign-in fails in the background at once: the answer may already
+	// say so.
+	if json.Unmarshal(w.Body.Bytes(), &l) != nil || l.ID == "" || (l.State != "starting" && l.State != "error") {
 		t.Fatalf("start: %d %s", w.Code, w.Body)
 	}
 	if w := s.do("GET", "/api/me/codex/login/"+l.ID, "", as(bob.ID)); w.Code != http.StatusNotFound {

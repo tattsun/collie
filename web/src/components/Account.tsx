@@ -46,9 +46,11 @@ export function LinkBox({ url, onClose }: { url: string; onClose: () => void }) 
 }
 
 export function AccountPage() {
-  // (Plugins are for agents in containers, which the desktop app has none of.)
+  // (Plugins, skills and MCP are for agents in containers, which the
+  // desktop app on a Mac has none of.)
+  const noProfile = desktop.value && !sandbox.value.available
   const asked = route.value.tab || 'account'
-  const tab = desktop.value && asked === 'plugins' ? 'account' : asked
+  const tab = (desktop.value && asked === 'plugins') || (noProfile && asked === 'profile') ? 'account' : asked
   const [info, setInfo] = useState<MeInfo | null>(null)
   const [busy, setBusy] = useState('')
   const [link, setLink] = useState('')
@@ -112,9 +114,11 @@ export function AccountPage() {
         <TabLink href="#/account/agents" on={tab === 'agents'}>
           {t('Agent accounts')}
         </TabLink>
-        <TabLink href="#/account/profile" on={tab === 'profile'}>
-          {t('My skills & MCP')}
-        </TabLink>
+        {!noProfile && (
+          <TabLink href="#/account/profile" on={tab === 'profile'}>
+            {t('My skills & MCP')}
+          </TabLink>
+        )}
         <TabLink href="#/account/activity" on={tab === 'activity'}>
           {t('Activity')}
         </TabLink>

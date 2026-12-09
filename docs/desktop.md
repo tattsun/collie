@@ -7,7 +7,7 @@ The Mac app is Collie for you alone, on your own Mac: open it like any other app
 ## Install
 
 1. Install the tools and the agents, and sign in to the agents: steps 1 and 2 of [On a Mac](setup.md#on-a-mac).
-2. Download `Collie.dmg` from the [latest release](https://github.com/tattsun/collie/releases/latest), open it, and drag Collie to Applications. It runs on macOS 12 or later, on Apple Silicon and Intel Macs.
+2. Download `Collie.dmg` from the [latest release](https://github.com/tattsun/collie/releases/latest), open it, and drag Collie to Applications. It runs on macOS 12 or later, on Apple Silicon and Intel Macs. A release gets `Collie.dmg` a little after the rest. If the latest one has none yet, take it from an [earlier release](https://github.com/tattsun/collie/releases) and update Collie from Admin → **Updates** once it runs.
 3. Open Collie from Applications.
 
 ## How it differs from Collie on a server
@@ -15,6 +15,7 @@ The Mac app is Collie for you alone, on your own Mac: open it like any other app
 - It is for one person, so there are no passkeys, invitations or sign-in links: the app signs you in by itself ([Security](security.md#what-is-not-protected)).
 - Collie listens on this Mac only. Its previews of the agents' servers open in windows of the app; other links open in your browser.
 - The agents run directly on your Mac, with your own `claude` / `codex` logins and everything your account can reach, as with Collie [on a Mac](setup.md#on-a-mac): there are no containers.
+- Skills, MCP servers and plugins come from Claude Code's and Codex's own settings on your Mac (`~/.claude`, `~/.codex`), as when you run them in Terminal. Collie's own (**My skills & MCP**, **My plugins**) are for agents in containers, so the app doesn't have them. **My environment** and **Instructions for all sessions** do reach your agents.
 - Closing the window leaves Collie and its agents running, with Collie's icon in the menu bar. Quitting the app (⌘Q, or **Quit Collie** in that icon's menu) stops them.
 - Notifications come from the app, in the macOS notification center, while it runs: a session needs your approval or an answer, finished or stopped with an error, and comments for you. They are on from the start, and macOS asks at the first one whether Collie may notify you ([Notifications](manual/notifications.md#in-the-mac-app)). Updates and problems with Collie show in its window instead, and the app doesn't notify you about your schedules, AWS sign-ins or your account's security.
 - Admin has only what concerns one person on a Mac: **GitHub**, **Storage** and **Updates**. There are no other people, groups or containers to manage, and your own settings are under **Account**. For the Mac's CPU and memory, use Activity Monitor.

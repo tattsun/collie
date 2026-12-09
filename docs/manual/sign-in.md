@@ -4,6 +4,8 @@
 
 Collie has no passwords: you sign in with a passkey on your phone or computer. This chapter shows how to join with an invite link, sign in on your other devices, put Collie on your phone's home screen, check which devices are signed in, and what to do if you lose your passkey. It ends with your name, language and theme.
 
+In [the Mac app](../desktop.md), the app signs you in by itself. It has no passkeys, invite links or signed-in devices: of this chapter, only [Getting started](#after-you-sign-in-getting-started) and [your name, language and theme](#your-name-language-and-theme) apply there.
+
 ## What a passkey is
 
 A passkey is a sign-in key that your device creates and keeps for one website. You unlock it the way you unlock your device: with Face ID, a fingerprint or the device's PIN. A security key (a small USB or NFC device) can hold one too. You never type it, and there is nothing to remember.

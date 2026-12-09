@@ -18,7 +18,7 @@ Admins manage people, groups and the server. They don't get to read other people
 
 ## Open the Admin screen
 
-Open **Admin**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Admin**. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Metrics**, **Updates** and **Activity**.
+Open **Admin**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Admin**. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Metrics**, **Updates** and **Activity**. In [the Mac app](../desktop.md), only **GitHub**, **Storage** and **Updates**: it has no other people or containers.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 

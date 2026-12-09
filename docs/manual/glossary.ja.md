@@ -8,6 +8,7 @@ Collie で使う言葉を、それぞれ 1〜2 文で説明し、詳しく説明
 
 - **Collie**: コーディングエージェント（Claude Code、Codex、Antigravity、OpenCode）のセッションをサーバで動かし、スマホや PC のブラウザから見守り、指示できる Web アプリです。（[Collie とは](what-is-collie.ja.md)）
 - **サーバ**: Collie が動くマシンです。プロジェクトはここに置かれ、エージェントはここで作業します。ブラウザを閉じている間も同じです。（[Collie とは](what-is-collie.ja.md#サーバで動く理由)）
+- **Mac アプリ**: あなたの Mac で、アプリを開いている間だけ動く、あなた 1 人用の Collie です。ログインもコンテナもありません。（[Mac アプリ](../desktop.ja.md)）
 - **エージェント**: セッションで作業をするプログラムで、Claude Code、Codex、Antigravity、OpenCode のどれかです。ファイルを読み、コマンドを実行し、コードを編集するところまで自分で進めます。（[Collie とは](what-is-collie.ja.md#エージェントは自分のアカウントで動く)）
 - **Claude Code**: Anthropic のコーディングエージェントです。あなたの Claude アカウントで動きます。（[アカウントをつなぐ](accounts.ja.md#claude-のアカウントをつなぐ)）
 - **Codex**: OpenAI のコーディングエージェントです。あなたの Codex のログインで動きます。（[アカウントをつなぐ](accounts.ja.md#codex-をつなぐ)）

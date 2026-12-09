@@ -8,6 +8,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 
 - **Collie**: a web app that runs coding agents' sessions (Claude Code, Codex, Antigravity, OpenCode) on a server, for you to follow and steer from a browser on your phone or computer. ([What Collie is](what-is-collie.md))
 - **Server**: the machine Collie runs on. Your projects are kept there, and the agents work there, also while your browser is closed. ([What Collie is](what-is-collie.md#why-it-runs-on-a-server))
+- **Mac app**: Collie for you alone on your own Mac, running while the app is open, without sign-in or containers. ([The Mac app](../desktop.md))
 - **Agent**: the program that does the work in a session: Claude Code, Codex, Antigravity or OpenCode. It reads files, runs commands and edits code on its own. ([What Collie is](what-is-collie.md#your-own-agent-accounts))
 - **Claude Code**: Anthropic's coding agent. It runs on your Claude account. ([Connecting your accounts](accounts.md#connect-your-claude-account))
 - **Codex**: OpenAI's coding agent. It runs on your Codex login. ([Connecting your accounts](accounts.md#connect-codex))

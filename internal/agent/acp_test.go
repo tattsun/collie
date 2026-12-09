@@ -723,3 +723,19 @@ func TestACPQuestionChoiceNames(t *testing.T) {
 		}
 	}
 }
+
+// Collie's own tools are shown under their usual names, however the agent
+// names them.
+func TestACPCollieToolNames(t *testing.T) {
+	for name, want := range map[string]string{
+		"collie_show_media":     "mcp__collie__show_media",
+		"mcp_collie_show_media": "mcp__collie__show_media",
+		"mcp_other_tool":        "mcp_other_tool",
+	} {
+		tl := &acpTool{id: "t1", status: "completed"}
+		tl.merge(map[string]any{"name": name, "kind": "other", "rawInput": map[string]any{"files": []any{"/w/a.png"}}}, newRecSink())
+		if got, _, _, _, _ := tl.view(); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
+}

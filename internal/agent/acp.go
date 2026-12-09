@@ -1644,9 +1644,13 @@ func (t *acpTool) view() (name string, input json.RawMessage, output, diff strin
 		name, v = "WebSearch", map[string]any{"query": pick("query")}
 	default:
 		name = orDefault(t.name, orDefault(t.title, "Tool"))
-		if rest, ok := strings.CutPrefix(name, "collie_"); ok {
-			// Collie's own MCP tools, as the agent names them.
-			name = "mcp__collie__" + rest
+		// Collie's own MCP tools, as the agent names them (OpenCode
+		// collie_show_media, Antigravity mcp_collie_show_media).
+		for _, pre := range []string{"collie_", "mcp_collie_"} {
+			if rest, ok := strings.CutPrefix(name, pre); ok {
+				name = "mcp__collie__" + rest
+				break
+			}
 		}
 		v = map[string]any{}
 		for k, x := range in {

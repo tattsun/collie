@@ -135,6 +135,10 @@ func fakeACPAgent(log string) {
 				case strings.Contains(text, "fail"):
 					send(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
 					return
+				case strings.Contains(text, "quota"):
+					send(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32603,
+						"message": "You have exhausted your capacity on this model. Your quota will reset after 1h2m3s."}})
+					return
 				case strings.Contains(text, "usage"):
 					update(map[string]any{"sessionUpdate": "usage_update", "used": 900, "size": 200000, "cost": map[string]any{"amount": 0.4, "currency": "USD"}})
 					end("end_turn")
@@ -494,6 +498,48 @@ func TestACPSignIn(t *testing.T) {
 	r := s.find(func(it *model.Item) bool { return it.Kind == model.KindResult })
 	if !r.Result.IsError || r.Result.Status != "failed" {
 		t.Errorf("result = %+v", r)
+	}
+}
+
+// A turn that fails on the account's quota for the model is the usage
+// limit's, with when it resets where the agent says.
+func TestACPQuota(t *testing.T) {
+	c, s, _ := startFakeACP(t, Config{})
+	before := time.Now()
+	if err := c.Send(Input{Text: "quota"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the end of the turn", func() bool { return s.find(func(it *model.Item) bool { return it.Kind == model.KindResult }) != nil })
+	r := s.find(func(it *model.Item) bool { return it.Kind == model.KindResult }).Result
+	want := before.Add(time.Hour + 2*time.Minute + 3*time.Second)
+	if !r.IsError || !r.Limit || r.ResetsAt < want.UnixMilli() || r.ResetsAt > want.Add(10*time.Second).UnixMilli() {
+		t.Errorf("result = %+v", r)
+	}
+	if e := s.find(func(it *model.Item) bool { return it.Kind == model.KindError }); e == nil || !strings.Contains(e.Text, "exhausted your capacity") {
+		t.Errorf("error = %+v", e)
+	}
+}
+
+func TestACPUsageLimit(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	for msg, want := range map[string]string{
+		"You have exhausted your quota on this model.":                                             "true 0",
+		"You have exhausted your capacity on this model. Your quota will reset after 2h30m.":       "true 1800009000000",
+		"You have exhausted your capacity on this model. Your quota will reset after 45s.":         "true 1800000045000",
+		"5-hour usage limit reached":                                                               "true 0",
+		"Claude AI usage limit reached|1800000600":                                                 "true 1800000600000",
+		"Authentication required":                                                                  "false 0",
+		"Rate limit reached for model in organization org-x on tokens per min":                     "false 0",
+		"You have exhausted your quota on this model. Your quota will reset after soon":            "true 0",
+		"You have exhausted your capacity on this model. Your quota will reset after 999999h0m0s.": "true 0",
+	} {
+		limit, at := acpUsageLimit(&acpCallError{msg: msg}, now)
+		if got := fmt.Sprintf("%v %d", limit, at); got != want {
+			t.Errorf("%q: %s, want %s", msg, got, want)
+		}
+	}
+	if limit, _ := acpUsageLimit(errors.New("You have exhausted your quota on this model."), now); limit {
+		t.Error("not the agent's error, but read as its quota")
 	}
 }
 

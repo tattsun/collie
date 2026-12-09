@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -703,6 +704,42 @@ func acpAuthError(err error) bool {
 	return errors.As(err, &ce) && ce.code == errAuthRequired
 }
 
+// acpQuotaWords are in the errors of a turn that failed because the
+// account's quota for the model ran out (Antigravity's "You have exhausted
+// your quota on this model.", Google's "You have exhausted your capacity on
+// this model. Your quota will reset after 1h2m3s."), besides the usage
+// limit's own (usageLimitText).
+var acpQuotaWords = []string{"exhausted your quota", "exhausted your capacity"}
+
+// acpQuotaReset reads when such a quota resets, as "reset after 1h2m3s".
+var acpQuotaReset = regexp.MustCompile(`(?i)reset(?:s)? after ((?:\d+h)?(?:\d+m)?(?:\d+(?:\.\d+)?s)?)`)
+
+// acpUsageLimit reports whether a turn failed with err because the plan's
+// usage limit or quota was reached, and when that resets (unix ms; 0 if
+// it doesn't say), at now.
+func acpUsageLimit(err error, now time.Time) (bool, int64) {
+	var ce *acpCallError
+	if !errors.As(err, &ce) {
+		return false, 0
+	}
+	hit, at := usageLimitText(ce.msg)
+	low := strings.ToLower(ce.msg)
+	for _, w := range acpQuotaWords {
+		if strings.Contains(low, w) {
+			hit = true
+		}
+	}
+	if !hit {
+		return false, 0
+	}
+	if m := acpQuotaReset.FindStringSubmatch(ce.msg); at == 0 && m != nil && m[1] != "" {
+		if d, err := time.ParseDuration(m[1]); err == nil && d > 0 && d < 31*24*time.Hour {
+			at = now.Add(d).UnixMilli()
+		}
+	}
+	return true, at
+}
+
 // acpNoModels says whether the agent has no model it can use (OpenCode
 // with no provider set up and its free models off).
 func acpNoModels(err error) bool {
@@ -951,6 +988,7 @@ func (c *ACP) endTurn(res json.RawMessage, err error) {
 		default:
 		}
 		r.IsError, r.Status = true, "failed"
+		r.Limit, r.ResetsAt = acpUsageLimit(err, time.Now())
 		text, code := err.Error(), ""
 		if acpAuthError(err) {
 			text, code = c.signInError(err).Error(), "signin"

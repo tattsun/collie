@@ -21,7 +21,8 @@ import (
 //
 //   - a home of its own, in the container home's sealedDir, with the
 //     profile Collie mounts into the home (read-only), the agents' sign-ins
-//     and mise's tools (read-only) put back;
+//     (Antigravity's a copy, as it replaces its files whole) and mise's
+//     tools (read-only) put back;
 //   - temporary folders of its own;
 //   - of the project folder and the worktrees, only its own worktree and
 //     the repository behind it. The repository is read-only but for what
@@ -41,7 +42,7 @@ var sealedIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 // SealArgs say which session a sealed view is for.
 type SealArgs struct {
 	Session string // its id
-	Agent   string // "claude" or "codex"
+	Agent   string // "claude", "codex" or "antigravity"
 	// Worktree is the session's worktree (its Cwd) and OwnRepo whether it
 	// is of the owner's own repository for the project (group projects)
 	// rather than the project's.
@@ -95,15 +96,25 @@ func (m *Manager) SealPrefix(p model.Project, userID string, a SealArgs) ([]stri
 			return nil, err
 		}
 	}
-	if a.Agent == "codex" {
+	// Its agent's sign-in and settings, where they aren't put back from
+	// the container's home (below).
+	var prepare func(*os.Root, string) error
+	name := ""
+	switch a.Agent {
+	case "codex":
+		prepare, name = m.prepareCodexIn, "Codex"
+	case "antigravity":
+		prepare, name = m.prepareAntigravityIn, "Antigravity"
+	}
+	if prepare != nil {
 		own, err := root.OpenRoot(dir + "/home")
 		if err != nil {
 			return nil, err
 		}
-		err = m.prepareCodexIn(own, userID)
+		err = prepare(own, userID)
 		own.Close()
 		if err != nil {
-			return nil, fmt.Errorf("prepare Codex: %w", err)
+			return nil, fmt.Errorf("prepare %s: %w", name, err)
 		}
 	}
 

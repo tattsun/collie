@@ -255,3 +255,107 @@ func TestAntigravityAPIKey(t *testing.T) {
 		t.Fatal("a plain exec gets Antigravity's key")
 	}
 }
+
+// A sealed session's own home gets the user's sign-in too, keeps the token
+// Antigravity renews there, and loses it when they sign out. What its
+// agent put in its folder doesn't lead signing out elsewhere.
+func TestSealedAntigravity(t *testing.T) {
+	m := newTestManager(t)
+	sealed := sealedDir + "/s1/home/"
+	open := func(t *testing.T) *os.Root {
+		t.Helper()
+		dir := filepath.Join(m.HomeDir("pa", "u1"), sealed)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		r, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { r.Close() })
+		return r
+	}
+	// Not signed in: nothing there.
+	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(m.HomeDir("pa", "u1"), sealed, ".gemini")); err == nil {
+		t.Fatal("wrote into a sealed home without a sign-in")
+	}
+
+	writeHome(t, m, "home", antigravityToken, "TOKEN-1")
+	if err := m.AdoptAntigravitySignIn("home", "u1", time.Now().Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readHome(t, m, "pa", sealed+antigravityToken); got != "TOKEN-1" {
+		t.Fatalf("token = %q", got)
+	}
+	if got := readHome(t, m, "pa", sealed+antigravityState); !strings.Contains(got, AntigravityMethodGoogle) {
+		t.Fatalf("state = %q", got)
+	}
+	// Not the container's own home.
+	if got := readHome(t, m, "pa", antigravityToken); got != "" {
+		t.Fatalf("token in the container's home = %q", got)
+	}
+	writeHome(t, m, "pa", sealed+antigravityToken, "TOKEN-1-renewed")
+	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readHome(t, m, "pa", sealed+antigravityToken); got != "TOKEN-1-renewed" {
+		t.Fatalf("token = %q, want the renewed one kept", got)
+	}
+
+	// A folder linked in among the sealed sessions' is passed over.
+	other := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(other, "home", filepath.Dir(antigravityToken)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "home", antigravityToken), []byte("OTHER"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(m.HomeDir("pa", "u1"), sealedDir, "s2")); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AntigravityLogout("u1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readHome(t, m, "pa", sealed+antigravityToken); got != "" {
+		t.Fatalf("token after signing out = %q", got)
+	}
+	if got := readHome(t, m, "pa", sealed+antigravityMarker); !strings.HasPrefix(got, antigravitySignedOut) {
+		t.Fatalf("marker = %q", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(other, "home", antigravityToken)); string(b) != "OTHER" {
+		t.Fatalf("followed the link: %q", b)
+	}
+
+	// Signed out, a token there (an Antigravity still running) goes at
+	// the next start, and doesn't sign the user in.
+	writeHome(t, m, "pa", sealed+antigravityToken, "LEFT")
+	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readHome(t, m, "pa", sealed+antigravityToken); got != "" {
+		t.Fatalf("token = %q", got)
+	}
+	if _, ok := m.AntigravityLoginOf("u1"); ok {
+		t.Fatal("signed in from a sealed home")
+	}
+
+	// A Gemini API key: the method for it, no token.
+	if err := m.SaveAntigravityKey("u1", "AIza-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readHome(t, m, "pa", sealed+antigravityState); !strings.Contains(got, AntigravityMethodKey) {
+		t.Fatalf("state = %q", got)
+	}
+	if got := readHome(t, m, "pa", sealed+antigravityToken); got != "" {
+		t.Fatalf("token = %q", got)
+	}
+}

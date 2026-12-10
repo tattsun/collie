@@ -53,7 +53,7 @@ func TestAddedTools(t *testing.T) {
 
 	worker := &toolConn{scope: scope, session: "s1"}
 	// (Every session in a project gets the issue tools of its project.)
-	if got := fmt.Sprint(names(worker)); got != "[show_media issue_get issue_list issue_create echo]" {
+	if got := fmt.Sprint(names(worker)); got != "[show_media issue_get issue_list issue_create issue_revise echo]" {
 		t.Errorf("the worker's tools: %s", got)
 	}
 	if text, isErr := call(worker, map[string]any{"x": "hi"}); isErr || text != `s1 {"x":"hi"}` {
@@ -67,7 +67,7 @@ func TestAddedTools(t *testing.T) {
 		tc   *toolConn
 		want string
 	}{
-		"another session":    {&toolConn{scope: scope, session: "s2"}, "[show_media issue_get issue_list issue_create]"},
+		"another session":    {&toolConn{scope: scope, session: "s2"}, "[show_media issue_get issue_list issue_create issue_revise]"},
 		"no session named":   {&toolConn{scope: scope}, "[show_media]"},
 		"a session now gone": {&toolConn{scope: scope, session: "s9"}, "[show_media]"},
 	} {

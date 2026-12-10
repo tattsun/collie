@@ -3,6 +3,8 @@ package session
 import (
 	"errors"
 	"fmt"
+	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/store"
 )
 
 // Issues and epics (model.Issue, model.Epic): who sees and does what.
@@ -27,7 +30,8 @@ import (
 //     is merged), and what an agent creates waits in Triage until a person
 //     accepts it. An agent changes only the issue its session was started
 //     from, and only its status (In Progress, In Review), its checklist and
-//     its notes.
+//     its notes; and the issues its session proposed, while they still
+//     wait in Triage (it may change them or withdraw them).
 //   - Starting a session from an issue moves it to In Progress; Collie
 //     moves an issue in review to Done once the branches of its sessions
 //     are merged into the default branch (watchMerges).
@@ -43,21 +47,27 @@ const (
 	maxBlockedBy    = 20
 	maxEpicNotes    = 200
 	maxEpicName     = 120
-	maxProposals    = 10 // issues one session's agent may propose
+	maxProposals    = 10 // proposals one session's agent may have waiting in Triage
 	maxIssuesPerPrj = 5000
+	maxExternalKey  = 100
+	maxExternalURL  = 2000
+	maxIssueKey     = 10
 	// mergeEvery is how often Collie looks for merged branches of issues
 	// in review (and soon after a session of one ends its turn).
 	mergeEvery = 3 * time.Minute
 )
 
 var (
-	errIssueTitle    = errors.New("an issue needs a title")
-	errDoneByPeople  = errors.New("only people mark an issue done or canceled (Collie does too, when its branch is merged): agents and Home move it to In Review at most")
-	errAgentStatus   = errors.New("an agent moves its issue to in_progress or in_review only")
-	errAgentIssue    = errors.New("this session wasn't started from an issue")
-	errTooManyIssues = fmt.Errorf("a project has at most %d issues", maxIssuesPerPrj)
-	errTriageStart   = errors.New("this issue is still in Triage: accept it first")
-	errEpicName      = errors.New("an epic needs a name")
+	errIssueTitle       = errors.New("an issue needs a title")
+	errDoneByPeople     = errors.New("only people mark an issue done or canceled (Collie does too, when its branch is merged): agents and Home move it to In Review at most")
+	errAgentStatus      = errors.New("an agent moves its issue to in_progress or in_review only")
+	errAgentIssue       = errors.New("this session wasn't started from an issue")
+	errTooManyIssues    = fmt.Errorf("a project has at most %d issues", maxIssuesPerPrj)
+	errTriageStart      = errors.New("this issue is still in Triage: accept it first")
+	errTooManyProposals = fmt.Errorf("this session already has %d proposals waiting in Triage, the most it may have: "+
+		"ask the user to accept or decline them (the board does several at once), or to have their Home agent create the rest (Home has no such limit)", maxProposals)
+	errNotProposal = errors.New("not an issue this session proposed that still waits in Triage: once a person accepts or declines a proposal, it is theirs")
+	errEpicName    = errors.New("an epic needs a name")
 )
 
 // issueActor is who changes an issue: a person in Collie (via ""), their
@@ -206,15 +216,79 @@ func keyBase(name string) string {
 	return base
 }
 
+// keyChoice is the i-th key a project named so may get: API, API2, API3…
+func keyChoice(base string, i int) string {
+	if i == 0 {
+		return base
+	}
+	return base + strconv.Itoa(i+1)
+}
+
 // issueKey gives the project its issue key if it has none yet.
 func (m *Manager) issueKey(p model.Project) string {
 	base := keyBase(p.Name)
-	return m.st.EnsureIssueKey(p.ID, func(i int) string {
-		if i == 0 {
-			return base
+	return m.st.EnsureIssueKey(p.ID, func(i int) string { return keyChoice(base, i) })
+}
+
+// IssueKeyOf is the key of the project's issues: the one it has, or the
+// one its first issue would give it.
+func (m *Manager) IssueKeyOf(uid, pid string) (string, error) {
+	p, err := m.visibleIssueProject(uid, pid)
+	if err != nil || p.Home {
+		return "", ErrNotFound
+	}
+	if k := m.st.IssueKey(p.ID); k != "" {
+		return k, nil
+	}
+	taken := map[string]bool{}
+	for _, k := range m.st.IssueKeys() {
+		taken[k] = true
+	}
+	base := keyBase(p.Name)
+	for i := 0; ; i++ {
+		if k := keyChoice(base, i); !taken[k] {
+			return k, nil
 		}
-		return base + strconv.Itoa(i+1)
-	})
+	}
+}
+
+var issueKeyRe = regexp.MustCompile(`^[A-Z][A-Z0-9]*$`)
+
+// SetIssueKey changes the key of the project's issues (API in API-41), for
+// whoever manages the project; it returns the key as kept (upper case).
+// Every issue of the project takes the new key at once. Their numbers stay;
+// what names the old keys (text, branch names) stays as it was.
+func (m *Manager) SetIssueKey(a Actor, pid, key string) (string, error) {
+	p, err := m.visibleIssueProject(a.ID, pid)
+	if err != nil || p.Home {
+		return "", ErrNotFound
+	}
+	if !m.ProjectManageable(a.ID, p) {
+		return "", fmt.Errorf("%w: only whoever manages the project changes its issue key", ErrForbidden)
+	}
+	key = strings.ToUpper(strings.TrimSpace(key))
+	if len(key) > maxIssueKey || !issueKeyRe.MatchString(key) {
+		return "", fmt.Errorf("an issue key is a letter and up to %d more letters or digits (A–Z, 0–9)", maxIssueKey-1)
+	}
+	m.issueMu.Lock()
+	defer m.issueMu.Unlock()
+	was := m.st.IssueKey(p.ID)
+	if was == key {
+		return key, nil
+	}
+	if err := m.st.SetIssueKey(p.ID, key); err != nil {
+		if errors.Is(err, store.ErrIssueKeyTaken) {
+			return "", fmt.Errorf("another project's issues have the key %s", key)
+		}
+		return "", err
+	}
+	for _, x := range m.st.Issues() {
+		if x.ProjectID == p.ID {
+			m.pushIssue(x)
+		}
+	}
+	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectSettings, Detail: map[string]any{"changed": []string{"issueKey"}, "issueKey": key, "was": was}}))
+	return key, nil
 }
 
 // ---- pushing to pages ----
@@ -275,6 +349,14 @@ type IssueReq struct {
 	Epic        *string            `json:"epic"`
 	BlockedBy   *[]string          `json:"blockedBy"`
 	Checklist   *[]model.CheckItem `json:"checklist"`
+	// ExternalKey and ExternalURL: the issue it came from in another
+	// tracker (empty to clear). Creating an issue with an external key the
+	// project already has gives that issue back instead.
+	ExternalKey *string `json:"externalKey"`
+	ExternalURL *string `json:"externalUrl"`
+	// Suggested: for a proposal in Triage, the status its agent suggests
+	// accepting it into.
+	Suggested *string `json:"suggested"`
 	// Check ticks (Checked true) or unticks one line of the checklist, by
 	// its index.
 	Check   *int  `json:"check"`
@@ -300,48 +382,59 @@ func clipText(s string, max int, what string) (string, error) {
 	return s, nil
 }
 
-// CreateIssue makes an issue in a project the user sees.
+// CreateIssue makes an issue in a project the user sees; given an
+// external key the project already has, it returns that issue instead.
 func (m *Manager) CreateIssue(a Actor, req IssueReq) (model.Issue, error) {
 	return m.createIssue(issueActor{Actor: a}, req)
 }
 
 func (m *Manager) createIssue(a issueActor, req IssueReq) (model.Issue, error) {
+	x, _, err := m.createOrFind(a, req)
+	return x, err
+}
+
+// createOrFind makes an issue, or finds the one of the project with req's
+// external key (existed), so that moving issues in can be retried.
+func (m *Manager) createOrFind(a issueActor, req IssueReq) (x model.Issue, existed bool, err error) {
 	if req.ProjectID == nil || req.Title == nil {
-		return model.Issue{}, errors.New("an issue needs a project and a title")
+		return model.Issue{}, false, errors.New("an issue needs a project and a title")
 	}
 	p, err := m.visibleIssueProject(a.ID, *req.ProjectID)
 	if err != nil {
-		return model.Issue{}, err
+		return model.Issue{}, false, err
 	}
 	if p.Home {
-		return model.Issue{}, errors.New("Home has no issues: create them in a project")
+		return model.Issue{}, false, errors.New("Home has no issues: create them in a project")
 	}
 	m.issueMu.Lock()
 	defer m.issueMu.Unlock()
+	if req.ExternalKey != nil {
+		if o, ok := m.externalIssue(p.ID, *req.ExternalKey, ""); ok {
+			return m.withKey(o), true, nil
+		}
+	}
 	n := 0
-	proposed := 0
 	for _, x := range m.st.Issues() {
 		if x.ProjectID == p.ID {
 			n++
 		}
-		if a.session != "" && x.ProposedBy == a.session {
-			proposed++
-		}
 	}
 	if n >= maxIssuesPerPrj {
-		return model.Issue{}, errTooManyIssues
+		return model.Issue{}, false, errTooManyIssues
 	}
-	if a.via == "agent" && proposed >= maxProposals {
-		return model.Issue{}, fmt.Errorf("an agent proposes at most %d issues per session", maxProposals)
+	if a.via == "agent" && m.waitingProposals(a.session) >= maxProposals {
+		return model.Issue{}, false, errTooManyProposals
 	}
 	now := model.NowMs()
-	x := model.Issue{ID: model.NewID(), ProjectID: p.ID, Status: model.IssueTodo, CreatedBy: a.ID, CreatedAt: now, UpdatedAt: now}
+	x = model.Issue{ID: model.NewID(), ProjectID: p.ID, Status: model.IssueTodo, CreatedBy: a.ID, CreatedAt: now, UpdatedAt: now}
 	if err := m.applyIssue(a, p, &x, req, true); err != nil {
-		return model.Issue{}, err
+		return model.Issue{}, false, err
 	}
 	if a.via == "agent" {
 		// What an agent creates waits for a person.
 		x.Status, x.ProposedBy = model.IssueTriage, a.session
+	} else {
+		x.Suggested = ""
 	}
 	ev := a.event("created")
 	if x.ProposedBy != "" {
@@ -349,12 +442,39 @@ func (m *Manager) createIssue(a issueActor, req IssueReq) (model.Issue, error) {
 	}
 	addEvent(&x, ev)
 	if err := m.claimIssueAttachments(a.ID, x.ID, issueTexts(x)...); err != nil {
-		return model.Issue{}, err
+		return model.Issue{}, false, err
 	}
 	m.issueKey(p)
 	x = m.st.AddIssue(x)
 	m.pushIssue(x)
-	return m.withKey(x), nil
+	return m.withKey(x), false, nil
+}
+
+// externalIssue is the project's issue with the external key, other than
+// except. m.issueMu must be held.
+func (m *Manager) externalIssue(pid, key, except string) (model.Issue, bool) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return model.Issue{}, false
+	}
+	for _, x := range m.st.Issues() {
+		if x.ProjectID == pid && x.ID != except && strings.EqualFold(x.ExternalKey, key) {
+			return x, true
+		}
+	}
+	return model.Issue{}, false
+}
+
+// waitingProposals counts the proposals of the session that still wait
+// in Triage. m.issueMu must be held.
+func (m *Manager) waitingProposals(sid string) int {
+	n := 0
+	for _, x := range m.st.Issues() {
+		if sid != "" && x.ProposedBy == sid && x.Status == model.IssueTriage {
+			n++
+		}
+	}
+	return n
 }
 
 // PatchIssue changes an issue the user sees.
@@ -410,6 +530,7 @@ func cloneIssueForCompare(x model.Issue) model.Issue {
 func issueEqual(a, b model.Issue) bool {
 	return a.Title == b.Title && a.Description == b.Description && a.Status == b.Status && a.Priority == b.Priority &&
 		a.Assignee == b.Assignee && a.Epic == b.Epic && a.ProposedBy == b.ProposedBy &&
+		a.Suggested == b.Suggested && a.ExternalKey == b.ExternalKey && a.ExternalURL == b.ExternalURL &&
 		slices.Equal(a.Labels, b.Labels) && slices.Equal(a.BlockedBy, b.BlockedBy) && slices.Equal(a.Checklist, b.Checklist) &&
 		len(a.Events) == len(b.Events)
 }
@@ -419,11 +540,19 @@ func issueEqual(a, b model.Issue) bool {
 // new issue's fields).
 func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req IssueReq, create bool) error {
 	agent := a.via == "agent"
-	if agent && !create {
+	// What its session proposed is the agent's to change while it waits
+	// in Triage (but not to accept: a person does).
+	proposal := agent && !create && a.session != "" && x.ProposedBy == a.session && x.Status == model.IssueTriage
+	switch {
+	case proposal:
+		if req.Status != nil || req.Assignee != nil || req.Epic != nil || req.BlockedBy != nil || req.Check != nil {
+			return errors.New("an agent changes a proposal's title, description, priority, labels, checklist, suggested status and source only")
+		}
+	case agent && !create:
 		// An agent changes the status, the checklist and its notes, of
 		// the issue its session works on.
 		if req.Title != nil || req.Description != nil || req.Priority != nil || req.Assignee != nil || req.Labels != nil ||
-			req.Epic != nil || req.BlockedBy != nil || req.Checklist != nil {
+			req.Epic != nil || req.BlockedBy != nil || req.Checklist != nil || req.ExternalKey != nil || req.ExternalURL != nil || req.Suggested != nil {
 			return errors.New("an agent changes only its issue's status, checklist and notes")
 		}
 	}
@@ -595,6 +724,37 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 			record("check", "", map[bool]string{true: "done", false: "open"}[done], x.Checklist[i].Text)
 		}
 	}
+	if req.ExternalKey != nil || req.ExternalURL != nil {
+		k, u := x.ExternalKey, x.ExternalURL
+		if req.ExternalKey != nil {
+			k = strings.TrimSpace(*req.ExternalKey)
+			if utf8.RuneCountInString(k) > maxExternalKey || strings.ContainsFunc(k, unicode.IsControl) {
+				return fmt.Errorf("an external key is one line of at most %d characters", maxExternalKey)
+			}
+			if o, ok := m.externalIssue(p.ID, k, x.ID); ok {
+				return fmt.Errorf("%s already has the external key %s", m.withKey(o).Key, k)
+			}
+		}
+		if req.ExternalURL != nil {
+			u = strings.TrimSpace(*req.ExternalURL)
+			if u != "" && !webURL(u) {
+				return fmt.Errorf("an external address is an http or https URL of at most %d characters", maxExternalURL)
+			}
+		}
+		if k != x.ExternalKey || u != x.ExternalURL {
+			record("external", x.ExternalKey, k, u)
+			x.ExternalKey, x.ExternalURL = k, u
+		}
+	}
+	if req.Suggested != nil {
+		st := strings.TrimSpace(*req.Suggested)
+		switch st {
+		case "", model.IssueBacklog, model.IssueTodo, model.IssueInProgress, model.IssueInReview:
+		default:
+			return fmt.Errorf("a proposal is accepted into backlog, todo, in_progress or in_review, not %q", st)
+		}
+		x.Suggested = st
+	}
 	if req.Status != nil {
 		st := strings.TrimSpace(*req.Status)
 		if !validStatus(st) {
@@ -606,6 +766,9 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 		if agent && st != model.IssueInProgress && st != model.IssueInReview && st != x.Status {
 			return errAgentStatus
 		}
+		if agent && !create && x.Status == model.IssueTriage && st != x.Status {
+			return errors.New("a person accepts a proposal, not an agent")
+		}
 		if create && st == model.IssueTriage && a.person() {
 			st = model.IssueTriage
 		}
@@ -616,6 +779,9 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 					kind = "accepted"
 				}
 				record(kind, x.Status, st, "")
+			}
+			if x.Status == model.IssueTriage {
+				x.Suggested = ""
 			}
 			x.Status = st
 			x.DoneAt = 0
@@ -643,6 +809,15 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 		return errIssueTitle
 	}
 	return nil
+}
+
+// webURL: an absolute http or https address, not too long.
+func webURL(s string) bool {
+	if len(s) > maxExternalURL || strings.ContainsFunc(s, unicode.IsSpace) {
+		return false
+	}
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 // waitsFor reports whether any of the issues ids waits, directly or
@@ -686,6 +861,29 @@ func (m *Manager) DeleteIssue(a Actor, id string) error {
 	m.record(a, audit.Entry{Action: audit.IssueDelete, Scope: audit.ScopePersonal, Target: "issue:" + x.ID,
 		Detail: map[string]any{"project": x.ProjectID, "key": x.Key, "title": x.Title}})
 	return nil
+}
+
+// withdrawProposal deletes an issue the agent's session proposed, while
+// it still waits in Triage.
+func (m *Manager) withdrawProposal(a issueActor, ref string) (model.Issue, error) {
+	x, err := m.visibleIssue(a.ID, ref)
+	if err != nil {
+		return model.Issue{}, err
+	}
+	m.issueMu.Lock()
+	cur, ok := m.st.Issue(x.ID)
+	if !ok || a.session == "" || cur.ProposedBy != a.session || cur.Status != model.IssueTriage {
+		m.issueMu.Unlock()
+		return model.Issue{}, errNotProposal
+	}
+	m.st.DeleteIssue(x.ID)
+	m.dropBlocker(x.ID)
+	m.issueMu.Unlock()
+	m.pushIssueDeleted(x)
+	m.removeIssueAttachments(x)
+	m.record(a.Actor, audit.Entry{Action: audit.IssueDelete, Scope: audit.ScopePersonal, Target: "issue:" + x.ID,
+		Detail: map[string]any{"project": x.ProjectID, "key": x.Key, "title": x.Title, "withdrawn": a.session}})
+	return x, nil
 }
 
 // dropBlocker removes a gone issue from what others wait for. m.issueMu

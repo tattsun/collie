@@ -8,7 +8,7 @@ import { renderMarkdown } from '../markdown'
 import { AttachTextarea, AttachedMarkdown, uploadingIn } from './AttachText'
 import { back, epicById, go, issueById, issues, me, projectById, projectManager, putIssue, sessionById, toastError, userName } from '../store'
 import { ago, cls } from '../util'
-import { IBack, IEdit, IMore, IPlay, IPlus, ISend, IX } from './icons'
+import { IBack, IEdit, IExternal, IMore, IPlay, IPlus, ISend, IX } from './icons'
 import { Menu } from './ui'
 import { Avatar, BranchChip, EpicChip, PriorityIcon, STATUSES, SessionLine, StatusIcon, Who, epicsFor, patchIssue, priorityLabel, projectPeople, statusLabel, waitingFor } from './Issues'
 
@@ -92,6 +92,10 @@ function IssueBody({ x }: { x: Issue }) {
 
 function TriageBanner({ x }: { x: Issue }) {
   const s = x.proposedBy ? sessionById.value.get(x.proposedBy) : undefined
+  // Its agent may suggest where it goes: that is the first choice.
+  const suggested = x.suggested && x.suggested !== 'triage' && x.suggested !== 'done' && x.suggested !== 'canceled' ? x.suggested : undefined
+  const first: IssueStatus = suggested || 'todo'
+  const others = (['todo', 'backlog'] as IssueStatus[]).filter((st) => st !== first)
   return (
     <div class="card itriage">
       <div>
@@ -103,13 +107,16 @@ function TriageBanner({ x }: { x: Issue }) {
         ) : null}
       </div>
       <p class="dim small">{t('It waits here until a person accepts it. Agents never start work on what they propose.')}</p>
+      {suggested && <p class="small">{t('Its agent suggests {status}.', { status: statusLabel(suggested) })}</p>}
       <div class="row gap wrap">
-        <button type="button" class="btn primary small" onClick={() => patchIssue(x, { status: 'todo' })}>
-          {t('Accept into Todo')}
+        <button type="button" class="btn primary small" onClick={() => patchIssue(x, { status: first })}>
+          {t('Accept into {status}', { status: statusLabel(first) })}
         </button>
-        <button type="button" class="btn small" onClick={() => patchIssue(x, { status: 'backlog' })}>
-          {t('Accept into Backlog')}
-        </button>
+        {others.map((st) => (
+          <button key={st} type="button" class="btn small" onClick={() => patchIssue(x, { status: st })}>
+            {t('Accept into {status}', { status: statusLabel(st) })}
+          </button>
+        ))}
         <button type="button" class="btn ghost small" onClick={() => patchIssue(x, { status: 'canceled' })}>
           {t('Decline')}
         </button>
@@ -432,6 +439,22 @@ function Fields({ x }: { x: Issue }) {
           </div>
         </div>
       )}
+      {(x.externalKey || x.externalUrl) && (
+        <div class="ifield">
+          <span class="ifield-l">{t('Source issue')}</span>
+          <span class="ifield-v">
+            <SourceChip x={x} />
+            <button
+              type="button"
+              class="icon-btn tiny"
+              onClick={() => confirm(t('Forget that {key} came from {source}?', { key: x.key, source: sourceLabel(x) })) && patchIssue(x, { externalKey: '', externalUrl: '' })}
+              aria-label={t('Remove the source')}
+            >
+              <IX size={11} />
+            </button>
+          </span>
+        </div>
+      )}
       <div class="ifield dim small">
         <span class="ifield-l">{t('Created')}</span>
         <span class="ifield-v">
@@ -439,6 +462,30 @@ function Fields({ x }: { x: Issue }) {
         </span>
       </div>
     </div>
+  )
+}
+
+/** The source's address, if it is a web page's. */
+const sourceHref = (x: Issue) => (x.externalUrl && /^https?:\/\//i.test(x.externalUrl.trim()) ? x.externalUrl.trim() : '')
+
+/** The issue's source as shown: its key there, else its address's host. */
+function sourceLabel(x: Issue): string {
+  if (x.externalKey) return x.externalKey
+  try {
+    return new URL(sourceHref(x)).host
+  } catch {
+    return x.externalUrl || ''
+  }
+}
+
+/** The issue it came from in another tracker, linked when it has an address. */
+function SourceChip({ x }: { x: Issue }) {
+  const href = sourceHref(x)
+  if (!href) return <span class="ichip isource">{sourceLabel(x)}</span>
+  return (
+    <a class="ichip isource" href={href} target="_blank" rel="noopener noreferrer" title={href}>
+      {sourceLabel(x)} <IExternal size={11} />
+    </a>
   )
 }
 
@@ -478,6 +525,8 @@ function eventText(ev: IssueEvent): string {
       return t('started a session')
     case 'unblocked':
       return t('{key} is done: it waits for nothing now', { key: ev.text || '' })
+    case 'external':
+      return ev.to || ev.text ? t('set its source to {key}', { key: ev.to || ev.text || '' }) : t('removed its source')
   }
   return ev.kind
 }

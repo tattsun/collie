@@ -14,6 +14,10 @@ func (s *Server) issueRoutes() {
 	mx.HandleFunc("POST /api/issues", s.createIssue)
 	mx.HandleFunc("PATCH /api/issues/{id}", s.patchIssue)
 	mx.HandleFunc("DELETE /api/issues/{id}", s.deleteIssue)
+	// Not under /api/projects/{id}: a project run on another server has
+	// its issues (and their key) kept here.
+	mx.HandleFunc("GET /api/issue-keys/{project}", s.getIssueKey)
+	mx.HandleFunc("PUT /api/issue-keys/{project}", s.putIssueKey)
 	mx.HandleFunc("GET /api/epics", s.listEpics)
 	mx.HandleFunc("POST /api/epics", s.createEpic)
 	mx.HandleFunc("PATCH /api/epics/{id}", s.patchEpic)
@@ -58,6 +62,31 @@ func (s *Server) deleteIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w)
+}
+
+func (s *Server) getIssueKey(w http.ResponseWriter, r *http.Request) {
+	k, err := s.m.IssueKeyOf(actor(r).ID, r.PathValue("project"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"key": k})
+}
+
+func (s *Server) putIssueKey(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Key string `json:"key"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	k, err := s.m.SetIssueKey(actor(r), r.PathValue("project"), req.Key)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"key": k})
 }
 
 func (s *Server) listEpics(w http.ResponseWriter, r *http.Request) {

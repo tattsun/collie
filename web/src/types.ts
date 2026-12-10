@@ -505,6 +505,11 @@ export interface Issue {
   sessions?: string[]
   /** the session whose agent proposed it (it starts in Triage) */
   proposedBy?: string
+  /** on a proposal: the status its agent suggests accepting it into (none: todo) */
+  suggested?: IssueStatus
+  /** the issue it came from in another tracker: its key there (BLI-52) and address */
+  externalKey?: string
+  externalUrl?: string
   createdBy?: string
   createdAt: number
   updatedAt: number

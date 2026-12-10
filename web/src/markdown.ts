@@ -109,12 +109,40 @@ const mathInline: Ext = {
  *  Read mathReady while rendering, as render does. */
 export const mathExtensions = [mathBlock, mathInline]
 
+// Folded parts, written as GitHub does: <details> (open or not) and
+// <summary> are kept as HTML; any other tag still shows as text. That is
+// safe: no attribute but `open` is kept (no handlers, styles or links),
+// and the page puts the HTML in with innerHTML, which parses it as a
+// fragment of its own, so a tag left open or closed too often can't reach
+// outside it.
+const FOLD_TAG = /^<(\/?)(details|summary)(\s+open(?:\s*=\s*(?:"open"|'open'|open|""|''))?)?\s*>$/i
+
+/** The HTML with its fold tags kept and the text between escaped, or null
+ *  if it has any other tag. */
+function foldTags(html: string): string | null {
+  const parts = html.split(/(<[^>]*>)/)
+  let out = ''
+  for (let i = 0; i < parts.length; i++) {
+    if (i % 2 === 0) {
+      out += esc(parts[i])
+      continue
+    }
+    const m = FOLD_TAG.exec(parts[i])
+    if (!m) return null
+    const name = m[2].toLowerCase()
+    if (m[3] && (m[1] || name !== 'details')) return null
+    out += m[1] ? `</${name}>` : `<${name}${m[3] ? ' open' : ''}>`
+  }
+  return out
+}
+
 const md = new Marked({ gfm: true, breaks: true })
 const mdAttach = new Marked({ gfm: true, breaks: true })
 const renderer: RendererObject = {
-  // Raw HTML from the model is shown as text, never interpreted.
+  // Raw HTML from the model is shown as text, never interpreted, but for
+  // folded parts (foldTags).
   html(t: Tokens.HTML | Tokens.Tag) {
-    return esc(t.text)
+    return foldTags(t.text) ?? esc(t.text)
   },
   link(t: Tokens.Link) {
     const text = this.parser.parseInline(t.tokens)

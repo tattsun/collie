@@ -6,7 +6,7 @@ An **issue** is one piece of work in one project: a bug to fix, a screen to buil
 
 ## What an issue is
 
-An issue has a title, a description, a status, a priority, an assignee, labels and a checklist of what done means. Its key, such as API-41, is a few letters from the project's name and a number.
+An issue has a title, a description, a status, a priority, an assignee, labels and a checklist of what done means. Its key, such as API-41, is a few letters from the project's name and a number. Whoever manages the project can change those letters ([Project settings](project-settings.md#change-the-issue-key)).
 
 The statuses have the names Linear gives them:
 
@@ -24,7 +24,7 @@ The statuses have the names Linear gives them:
 ## Make an issue
 
 1. Tap **Issues** (the tab on a phone, in the sidebar on a computer), then **Issue** at the top. Or open a project's **Issues** tab and tap **Issue** at the top. On the board, the **+** at the top of a column makes an issue with that column's status.
-2. Choose the **Project**, and write a **Title** and a **Description**. Write the description for the agent too: what to change and why. Agents started from the issue read it. Paste or drop screenshots and files into it, or use **Attach images or files** (see [Images and files](#images-and-files)).
+2. Choose the **Project**, and write a **Title** and a **Description**. Write the description for the agent too: what to change and why. Agents started from the issue read it. It is Markdown: `<details>` and `<summary>` fold a part away; other HTML shows as written. Paste or drop screenshots and files into it, or use **Attach images or files** (see [Images and files](#images-and-files)).
 3. Set the **Status**, **Priority** and **Assignee** if you like. **Add a checklist** adds lines that say what done means.
 4. Tap **Create issue**. The issue's page opens.
 
@@ -50,7 +50,8 @@ A project's **Issues** tab shows its issues; **Issues** → **All issues** shows
 
 - **Board** has a column per status. Drag a card to another column to move it. On a phone, press and hold a card, then drag it; a plain swipe scrolls the board.
 - **List** groups the issues by status, most urgent first, and shows the latest 30 done ones: the **Show all** button below them brings the rest. On a phone or a tablet it starts as the list; after that, Collie remembers which one you chose.
-- The filters above choose by assignee and epic, and search titles, keys and labels. **Show canceled** adds the Canceled column.
+- The filters above choose by assignee and epic, and search titles, keys, labels and the keys of source issues. **Show canceled** adds the Canceled column.
+- **Select** changes several issues at once: tap the issues (or **Select all**, for the open ones shown), then **Move to…** a status, set a **Priority…**, or **Accept as suggested** for proposals.
 - A card shows what the issue waits for, its epic, its labels, how much of its checklist is done, and, while one of its sessions is at work or waits for someone, that session.
 
 **Issues** → **My issues** gathers what is assigned to you, by status, the issues agents proposed (Triage), and what you finished this week. The sidebar's **Issues** row counts the proposals to accept and your issues in review, and says how many of your issues are open (Todo, In Progress and In Review). On a phone, the **Issues** tab shows the first count.
@@ -83,12 +84,29 @@ When the agent thinks the work is ready, it moves the issue to **In Review** and
 
 ## Issues that agents propose
 
-While it works, an agent may find something outside its task: a flaky test, a bug next door. It can propose an issue for it in its project. Proposals wait in **Triage**, at the left of the board and at the top of **My issues**, marked **Proposed by an agent**.
+While it works, an agent may find something outside its task: a flaky test, a bug next door. It can propose an issue for it in its project, with a priority, labels and the status it suggests. Proposals wait in **Triage**, at the left of the board and at the top of **My issues**, marked **Proposed by an agent**.
 
-1. Open the proposal. Its page says which session proposed it.
-2. Tap **Accept into Todo** or **Accept into Backlog**, or **Decline** to cancel it.
+1. Open the proposal. Its page says which session proposed it, and the status its agent suggests.
+2. Tap **Accept into …**: the suggested status comes first, then Todo or Backlog. **Decline** cancels it.
 
-Agents never start work on what they propose, and propose at most 10 issues per session.
+For several at once, tap **Select** next to **Triage** in **My issues**, tap the proposals, then **Accept as suggested** or **Decline**.
+
+Agents never start work on what they propose. A session has at most 10 proposals waiting in Triage at a time, its subagents' included: once you accept or decline some, it may propose more. Until a person accepts or declines a proposal, its agent may change it or withdraw it, which deletes it.
+
+## Move issues in from another tracker
+
+To bring the issues of Linear, Jira or GitHub Issues into a project:
+
+1. If that tracker's keys start like the project's (both BLI-…), change the project's key first ([Project settings](project-settings.md#change-the-issue-key)): a key in the text you bring over then can only mean the other tracker's issue.
+2. Ask an agent that can read the other tracker (with its MCP server, see [Making the agents yours](customize.md#add-a-skill-or-an-mcp-server)): "Move the open issues of the BLI team into the project blizzard, with their status, priority and labels."
+   - **Home** creates them straight away, in the status they had, with no limit.
+   - A session's agent proposes them: they wait in **Triage**, 10 at a time, each with the status it suggests. Accept them with **Select** → **Accept as suggested**, then tell the agent to go on.
+3. Each issue shows the one it came from under **Source issue**, with a link.
+
+Asking again doesn't make copies: a project has one issue for each source issue, so a move that stopped halfway can simply be run again.
+
+> [!NOTE]
+> **How it works:** The source issue's key is kept with the issue. When an agent or Home creates an issue with a key the project already has, Collie hands back the existing issue instead. Collie has no sub-issues: a parent in the other tracker goes in the description, or becomes an epic.
 
 ## Work across projects: epics
 
@@ -120,6 +138,7 @@ Like the agents, Home can't mark issues **Done** or **Canceled**: that is for yo
 ## Good to know
 
 - Moving an issue to another project isn't possible: make a new one in the other project.
+- Changing a project's issue key renames all its issues at once. Text that names the old keys stays as it was, and the old keys no longer find the issues.
 - Deleting a project deletes its issues, with their images and files. Deleting an epic keeps its issues, without the epic.
 - An epic's **⋯** menu has **Close epic**: the epic leaves the **Epics** list (**Show closed epics** shows it again) and takes no new issues. **Delete epic** is for whoever created it and, for a group's epic, the group's owners.
 - Comments can't be edited or deleted. An issue keeps the latest 300 entries of its history, comments included.

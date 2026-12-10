@@ -44,13 +44,13 @@ Images show in the text, and tap to open them large; files download. Each can be
 
 ## The board and the list
 
-A project's **Issues** tab shows its issues; **Issues** → **All issues** shows those of every project you can see, with a project filter.
+A project's **Issues** tab shows its issues; **Issues** → **All issues** shows those of every project you can see, with a project filter. **Epics** shares that filter: a project chosen in one is chosen in the other.
 
 ![A project's Issues tab on a phone, as a list: Backlog, Todo, In Progress with the session working on REC-1 waiting for you, and In Review](images/issues.webp)
 
 - **Board** has a column per status. Drag a card to another column to move it. On a phone, press and hold a card, then drag it; a plain swipe scrolls the board.
 - **List** groups the issues by status, most urgent first, and shows the latest 30 done ones: the **Show all** button below them brings the rest. On a phone or a tablet it starts as the list; after that, Collie remembers which one you chose.
-- The filters above choose by assignee and epic, and search titles, keys, labels and the keys of source issues. **Show canceled** adds the Canceled column.
+- The filters above choose by assignee and epic, and search titles, keys, labels and the keys of source issues. With a project chosen, the epic filter lists the epics linked to that project first, even those without issues yet. **Show canceled** adds the Canceled column.
 - **Select** changes several issues at once: tap the issues (or **Select all**, for the open ones shown), then **Move to…** a status, set a **Priority…**, or **Accept as suggested** for proposals.
 - A card shows what the issue waits for, its epic, its labels, how much of its checklist is done, and, while one of its sessions is at work or waits for someone, that session.
 
@@ -116,9 +116,12 @@ An epic gathers the issues of one feature. Its page shows them by project, how f
 
 1. Tap **Issues** → **Epics** → **Epic**.
 2. Give it a **Name** and a **Description**. Under **Whose**, choose **Personal** or one of your groups: its issues must be in projects of that owner.
-3. In **Contract**, write what the work in each project must agree on: endpoints and their fields, names, which part ships first. You can do it later.
-4. Tap **Create epic**, then **Issue** on its page to add an issue in each project the feature touches.
-5. On an issue's page, under **Waits for**, add the issues that must be done first. The epic's **Order of work** draws them in columns, with arrows to the issues that wait.
+3. Under **Projects**, tick the projects the feature touches. The project chosen in the filter above **Epics** is ticked already. A project can be linked before it has any issue in the epic: a roadmap epic, say.
+4. In **Contract**, write what the work in each project must agree on: endpoints and their fields, names, which part ships first. You can do it later.
+5. Tap **Create epic**. On its page, each linked project without issues yet has **Add an issue**; **Issue** at the top adds one in any project of the epic's owner.
+6. On an issue's page, under **Waits for**, add the issues that must be done first. The epic's **Order of work** draws them in columns, with arrows to the issues that wait.
+
+An epic's projects are those linked to it and those its issues are in. Its page lists them under **Projects**: **Link a project…** adds one, and **×** removes a link. A project with issues in the epic has no **×**: it counts as long as one of its issues is in the epic. With a project chosen above **Epics**, the list shows the epics of that project, linked or through an issue.
 
 The agents of the epic's issues read its contract, and leave **Notes** for the work in other projects: "the register endpoint also returns `credentialId`". You can add notes too. When an issue is done, the ones that now wait for nothing say so in their history.
 
@@ -130,6 +133,7 @@ The agents of the epic's issues read its contract, and leave **Notes** for the w
 Home can list, read, create and change your issues and epics, and start sessions from issues. For example:
 
 - "What's left on the passkey epic?"
+- "Which epics are about blizzard? Link the winter roadmap to it too."
 - "Plan the passkey sign-in across api-server and web-client: make an epic with the API contract, an issue in each project, the client waiting for the server."
 - "Start a session for API-41 and tell me when it's in review."
 
@@ -139,7 +143,7 @@ Home can also tidy up: "Cancel the duplicates among the blizzard issues and tell
 
 - Moving an issue to another project isn't possible: make a new one in the other project.
 - Changing a project's issue key renames all its issues at once. Text that names the old keys stays as it was, and the old keys no longer find the issues.
-- Deleting a project deletes its issues, with their images and files. Deleting an epic keeps its issues, without the epic.
+- Deleting a project deletes its issues, with their images and files, and unlinks it from its epics. Deleting an epic keeps its issues, without the epic.
 - An epic's **⋯** menu has **Close epic**: the epic leaves the **Epics** list (**Show closed epics** shows it again) and takes no new issues. **Delete epic** is for whoever created it and, for a group's epic, the group's owners.
 - Comments can't be edited or deleted. An issue keeps the latest 300 entries of its history, comments included.
 - More details are in [Issues and epics](../how-it-works.md#issues-and-epics), and who sees what in [Security](../security.md#who-can-see-what).

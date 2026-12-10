@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,7 +28,8 @@ func TestIssuesPersist(t *testing.T) {
 	if a.Number != 1 || b.Number != 2 {
 		t.Fatalf("numbers %d %d", a.Number, b.Number)
 	}
-	s.PutEpic(model.Epic{ID: "e", Name: "Passkeys", OwnerUser: "u"})
+	s.PutEpic(model.Epic{ID: "e", Name: "Passkeys", OwnerUser: "u", Projects: []string{"p1", "p2"}, CreatedAt: 1})
+	s.PutEpic(model.Epic{ID: "e2", Name: "Other", OwnerUser: "u", Projects: []string{"p2"}, CreatedAt: 2})
 	s.UpdateIssue("a", func(x *model.Issue) bool { x.Epic = "e"; return true })
 	s.DeleteIssue("b")
 	if err := s.Close(); err != nil {
@@ -49,8 +51,19 @@ func TestIssuesPersist(t *testing.T) {
 	if _, ok := s.Issue("b"); ok {
 		t.Fatal("a deleted issue came back")
 	}
-	if e, ok := s.Epic("e"); !ok || e.Name != "Passkeys" {
-		t.Fatal("the epic is gone")
+	if e, ok := s.Epic("e"); !ok || e.Name != "Passkeys" || !slices.Equal(e.Projects, []string{"p1", "p2"}) {
+		t.Fatalf("the epic is gone or changed: %+v", e)
+	}
+	// A project gone: unlinked from the epics that had it, others alone.
+	changed := s.UnlinkEpicProject("p2")
+	if len(changed) != 2 || changed[0].ID != "e" || !slices.Equal(changed[0].Projects, []string{"p1"}) || changed[1].Projects != nil {
+		t.Fatalf("unlinked: %+v", changed)
+	}
+	if e, _ := s.Epic("e"); !slices.Equal(e.Projects, []string{"p1"}) {
+		t.Fatalf("after unlinking: %v", e.Projects)
+	}
+	if len(s.UnlinkEpicProject("p3")) != 0 {
+		t.Fatal("unlinked a project no epic had")
 	}
 	// Numbers go on from where they were, not reused.
 	if c := s.AddIssue(model.Issue{ID: "c", ProjectID: "p1"}); c.Number != 3 {

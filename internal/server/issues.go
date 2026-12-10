@@ -89,7 +89,13 @@ func (s *Server) putIssueKey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"key": k})
 }
 
+// listEpics lists the epics the user sees; ?project= only those whose
+// projects include it: linked to it, or with issues in it.
 func (s *Server) listEpics(w http.ResponseWriter, r *http.Request) {
+	if pid := r.URL.Query().Get("project"); pid != "" {
+		writeJSON(w, s.m.EpicsOfProject(actor(r).ID, pid))
+		return
+	}
 	writeJSON(w, s.m.ClientEpics(actor(r).ID))
 }
 

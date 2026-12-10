@@ -3,7 +3,7 @@
 // the server's (session/issues.go): people move issues anywhere, agents
 // up to In Review, Home there or to Canceled, and Collie to Done once
 // their branches are merged.
-import { computed } from '@preact/signals'
+import { computed, signal } from '@preact/signals'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import type { Epic, Issue, IssueStatus, Project, Session } from '../types'
@@ -18,7 +18,7 @@ import { AttachTextarea, uploadingIn } from './AttachText'
 
 /** The projects that can have issues: those on this server, and those on
  *  another server whose issues this one keeps. */
-const issueProjects = computed(() => projects.value.filter(hasIssues))
+export const issueProjects = computed(() => projects.value.filter(hasIssues))
 
 /** Whether a project's issues are this server's to show. */
 export function hasIssues(p: Project): boolean {
@@ -60,10 +60,60 @@ export function projectPeople(p: Project | undefined): string[] {
   return [p.ownerUser || me.value?.id || ''].filter(Boolean)
 }
 
-/** The epics an issue of the project can be in: those of the project's owner. */
+/** Whether the project has the epic's owner: then its issues can be in
+ *  the epic, and it can be linked to the epic. */
+export function sameOwner(e: Pick<Epic, 'ownerUser' | 'ownerGroup'>, p: Project): boolean {
+  return (e.ownerGroup || '') === (p.ownerGroup || '') && (!!e.ownerGroup || e.ownerUser === (p.ownerUser || me.value?.id))
+}
+
+/** The epic's projects: those linked to it by hand, then those of its
+ *  issues (which count without being linked). */
+export function epicProjects(e: Epic): { linked: string[]; through: string[] } {
+  const linked = (e.projects || []).filter((id) => projectById.value.has(id))
+  const through: string[] = []
+  for (const x of issues.value) if (x.epic === e.id && !linked.includes(x.projectId) && !through.includes(x.projectId)) through.push(x.projectId)
+  return { linked, through }
+}
+
+/** Whether the project is one of the epic's: linked to it, or through an issue. */
+export const epicHasProject = (e: Epic, pid: string) => !!e.projects?.includes(pid) || issues.value.some((x) => x.epic === e.id && x.projectId === pid)
+
+/** The epics an issue of the project can be in: those of the project's
+ *  owner, the project's own first (linked to it, then through its issues). */
 export function epicsFor(p: Project | undefined): Epic[] {
   if (!p) return []
-  return epics.value.filter((e) => !e.closed && (e.ownerGroup || '') === (p.ownerGroup || '') && (e.ownerGroup || e.ownerUser === (p.ownerUser || me.value?.id)))
+  const rank = (e: Epic) => (e.projects?.includes(p.id) ? 0 : epicHasProject(e, p.id) ? 1 : 2)
+  return epics.value.filter((e) => !e.closed && sameOwner(e, p)).sort((a, b) => rank(a) - rank(b))
+}
+
+/** The project chosen above All issues and Epics: one choice for both,
+ *  remembered. '' for all projects. */
+export const issuesProject = signal(localStorage.getItem('collie.issues.project') || '')
+
+/** The chosen project, if it is still there. */
+export const chosenProject = () => (projectById.value.has(issuesProject.value) ? issuesProject.value : '')
+
+/** The project filter of All issues and Epics. */
+export function ProjectFilter() {
+  return (
+    <select
+      class="select tiny"
+      aria-label={t('Project')}
+      value={chosenProject()}
+      onChange={(e) => {
+        const v = (e.target as HTMLSelectElement).value
+        issuesProject.value = v
+        localStorage.setItem('collie.issues.project', v)
+      }}
+    >
+      <option value="">{t('All projects')}</option>
+      {issueProjects.value.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name}
+        </option>
+      ))}
+    </select>
+  )
 }
 
 /** The project's short name for keys (API), from any of its issues. */
@@ -477,7 +527,6 @@ const byPriority = (a: Issue, b: Issue) => priorityRank(a.priority) - priorityRa
 export function IssueBoard({ projectId }: { projectId?: string }) {
   const [view, setView] = useState<'board' | 'list'>(() => (localStorage.getItem('collie.issues.view') as 'board' | 'list') || (isTouch ? 'list' : 'board'))
   const [f, setF] = useState<Filter>(loadFilter)
-  const [pf, setPf] = useState(() => (projectId ? '' : localStorage.getItem('collie.issues.project') || ''))
   const [showClosed, setShowClosed] = useState(false)
   const [creating, setCreating] = useState<IssueStatus | null>(null)
   const sel = useSelection()
@@ -485,15 +534,21 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
     setF(nf)
     localStorage.setItem('collie.issues.filter', JSON.stringify({ who: nf.who, epic: nf.epic }))
   }
-  const pid = projectId || (projectById.value.has(pf) ? pf : '')
+  const pid = projectId || chosenProject()
   const project = pid ? projectById.value.get(pid) : undefined
-  const list = useMemo(() => issues.value.filter((x) => (!pid || x.projectId === pid) && matches(x, f)), [issues.value, pid, f])
+  const inProject = useMemo(() => issues.value.filter((x) => !pid || x.projectId === pid), [issues.value, pid])
+  const list = useMemo(() => inProject.filter((x) => matches(x, f)), [inProject, f])
   const people = useMemo(() => {
     const ids = new Set<string>()
     for (const p of pid ? [project!] : issueProjects.value) for (const u of projectPeople(p)) ids.add(u)
     return [...ids].filter((u) => u !== me.value?.id && userById.value.has(u))
   }, [pid, issueProjects.value, groupById.value])
-  const epicOpts = useMemo(() => epics.value.filter((e) => !e.closed && list.some((x) => x.epic === e.id) || e.id === f.epic), [epics.value, list, f.epic])
+  // The epics of the project's issues, and those linked to the project
+  // (first), whatever the other filters choose.
+  const epicOpts = useMemo(() => {
+    const linked = pid ? epics.value.filter((e) => !e.closed && e.projects?.includes(pid)) : []
+    return [...linked, ...epics.value.filter((e) => !linked.includes(e) && ((!e.closed && inProject.some((x) => x.epic === e.id)) || e.id === f.epic))]
+  }, [epics.value, inProject, pid, f.epic])
   const cols = STATUSES.filter((s) => (s === 'triage' ? list.some((x) => x.status === 'triage') : s === 'canceled' ? showClosed : true))
   const setV = (v: 'board' | 'list') => {
     setView(v)
@@ -510,25 +565,7 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
             <IList size={13} /> {t('List')}
           </button>
         </div>
-        {!projectId && (
-          <select
-            class="select tiny"
-            aria-label={t('Project')}
-            value={pid}
-            onChange={(e) => {
-              const v = (e.target as HTMLSelectElement).value
-              setPf(v)
-              localStorage.setItem('collie.issues.project', v)
-            }}
-          >
-            <option value="">{t('All projects')}</option>
-            {issueProjects.value.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        )}
+        {!projectId && <ProjectFilter />}
         <select class="select tiny" aria-label={t('Assignee')} value={f.who} onChange={(e) => setFilter({ ...f, who: (e.target as HTMLSelectElement).value })}>
           <option value="">{t('Everyone')}</option>
           <option value="me">{t('Assigned to me')}</option>
@@ -569,7 +606,7 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
       ) : (
         <ListView list={list} withProject={!pid} showClosed={showClosed} sel={sel} />
       )}
-      {list.length === 0 && issues.value.filter((x) => !pid || x.projectId === pid).length === 0 && (
+      {list.length === 0 && inProject.length === 0 && (
         <div class="iempty">
           <p>{t('No issues yet. An issue is a piece of work in one project; start sessions from it and follow it to Done here.')}</p>
           <button type="button" class="btn primary small" onClick={() => setCreating('todo')} disabled={!issueProjects.value.length}>
@@ -880,7 +917,7 @@ export function NewIssueModal({ projectId, status = 'todo', epic, onClose }: { p
   // Projects an issue can be made in: any I see, or the epic's owner's.
   const choices = issueProjects.value.filter((p) => !p.status && (!fromEpic || ((p.ownerGroup || '') === (fromEpic.ownerGroup || '') && (fromEpic.ownerGroup || !p.ownerGroup))))
   const [pid, setPid] = useState(() => projectId || (r.name === 'project' ? r.id : '') || localStorage.getItem('collie.issues.newproject') || choices[0]?.id || '')
-  const project = projectById.value.get(pid) || choices[0]
+  const project = choices.find((p) => p.id === pid) || choices[0]
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
   const [st, setSt] = useState<IssueStatus>(status)

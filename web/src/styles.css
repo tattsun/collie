@@ -8036,6 +8036,79 @@ a.ichip:hover {
 .emeta .input.tiny {
   width: auto;
 }
+/* the epic's projects: linked ones can be unlinked, those of its issues not */
+.eprojs {
+  gap: 6px;
+}
+.eprojs .dim:first-child {
+  margin-right: 4px;
+}
+.eprojs .ichip a {
+  color: inherit;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.eprojs .ichip a:hover {
+  color: var(--text);
+}
+.eprojs .select.tiny {
+  max-width: 13em;
+}
+.eproj-empty {
+  padding: 4px 4px 8px;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+}
+.eproj-empty .link-btn {
+  flex: none;
+  white-space: nowrap;
+}
+/* the epics' project filter, and the projects of a new epic */
+.ebar {
+  display: flex;
+}
+.ebar .select.tiny {
+  max-width: 14em;
+}
+.ecard .eprojs-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.eproj-pick {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.eproj-pick legend {
+  padding: 0;
+  margin-bottom: 5px;
+}
+.eproj-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 9.5em;
+  overflow-y: auto;
+}
+.eproj-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--border2);
+  border-radius: 99px;
+  cursor: pointer;
+}
+.eproj-opt.on {
+  border-color: var(--accent);
+}
+.eproj-opt input {
+  margin: 0;
+}
 .epic-layout {
   max-width: 1080px;
   margin: 0 auto;

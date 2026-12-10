@@ -179,6 +179,7 @@ func cloneIssue(x *model.Issue) model.Issue {
 
 func cloneEpic(x *model.Epic) model.Epic {
 	c := *x
+	c.Projects = slices.Clone(x.Projects)
 	c.Notes = slices.Clone(x.Notes)
 	return c
 }
@@ -392,6 +393,31 @@ func (s *Store) UpdateEpic(id string, fn func(*model.Epic) bool) (model.Epic, bo
 	s.is.epics[id] = &c
 	s.saveIssues()
 	return cloneEpic(&c), true
+}
+
+// UnlinkEpicProject removes a project from the epics linked to it; it
+// returns the epics changed.
+func (s *Store) UnlinkEpicProject(projectID string) []model.Epic {
+	s.is.mu.Lock()
+	defer s.is.mu.Unlock()
+	var out []model.Epic
+	for id, x := range s.is.epics {
+		if !slices.Contains(x.Projects, projectID) {
+			continue
+		}
+		c := cloneEpic(x)
+		c.Projects = slices.DeleteFunc(c.Projects, func(p string) bool { return p == projectID })
+		if len(c.Projects) == 0 {
+			c.Projects = nil
+		}
+		s.is.epics[id] = &c
+		out = append(out, cloneEpic(&c))
+	}
+	if len(out) > 0 {
+		s.saveIssues()
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt < out[j].CreatedAt })
+	return out
 }
 
 func (s *Store) DeleteEpic(id string) {

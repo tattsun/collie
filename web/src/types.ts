@@ -543,6 +543,8 @@ export interface Epic {
   description?: string
   ownerUser?: string
   ownerGroup?: string
+  /** projects linked to it by hand (ids); its projects are these and those of its issues */
+  projects?: string[]
   lead?: string
   /** YYYY-MM-DD */
   target?: string

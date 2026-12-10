@@ -128,6 +128,8 @@ const ja: Record<string, string> = {
   'An epic is a feature whose work spans issues, often in several projects: a server and its client, say. Its contract (an API’s shape, names, the order of rollout) goes to every agent working on one of its issues.':
     'Epic は、複数の Issue にまたがる機能です。サーバーとクライアントのように、プロジェクトをまたぐこともあります。Epic の契約（API の形、名前、出す順番）は、その Issue に取り組むエージェント全員に渡ります。',
   'No epics yet.': 'まだ Epic はありません。',
+  'No epics in this project yet.': 'このプロジェクトの Epic はまだありません。',
+  'No open epics.': '終了していない Epic はありません。',
   Closed: '終了',
   '{done} of {all} done': '{all} 件中 {done} 件 Done',
   '{n} projects': '{n} プロジェクト',
@@ -160,6 +162,18 @@ const ja: Record<string, string> = {
   Whose: '持ち主',
   'Its issues are in projects of the same owner.': 'Issue は同じ持ち主のプロジェクトのものに限られます。',
   'Create epic': 'Epic を作成',
+  // ---- an epic's projects
+  'No issues here yet.': 'まだ Issue はありません。',
+  'Add an issue': 'Issue を追加',
+  'Unlink {name}': '{name} の紐付けを外す',
+  Unlink: '紐付けを外す',
+  'Has issues in this epic: it counts without being linked': 'この Epic の Issue があるため、紐付けなしでも含まれます',
+  'Link a project': 'プロジェクトを紐付け',
+  'Link a project…': 'プロジェクトを紐付け…',
+  'None yet': 'まだありません',
+  'No projects of this owner yet.': 'この持ち主のプロジェクトはまだありません。',
+  'The projects it touches, even before they have issues in it. Projects of its issues count too.':
+    '関わるプロジェクトです。Issue がまだなくても紐付けられます。Issue のあるプロジェクトは紐付けなしでも含まれます。',
 
   // ---- a project's settings
   'Issue key': 'Issue のキー',
@@ -187,3 +201,17 @@ const ja: Record<string, string> = {
 }
 
 export default ja
+
+/** The server's messages with a name or a number in them. */
+export const patterns: [RegExp, string][] = [
+  [
+    /^the project (.+) isn't the group's: a group's epic is linked to that group's projects only$/,
+    'プロジェクト $1 はこのグループのものではありません。グループの Epic に紐付けられるのは、そのグループのプロジェクトだけです',
+  ],
+  [
+    /^the project (.+) isn't your own: a personal epic is linked to its owner's own projects only \(a group's projects go in an epic of that group\)$/,
+    'プロジェクト $1 は自分のものではありません。個人の Epic に紐付けられるのは自分のプロジェクトだけです（グループのプロジェクトは、そのグループの Epic に紐付けてください）',
+  ],
+  [/^an epic is linked to at most (\d+) projects$/, 'Epic に紐付けられるプロジェクトは $1 個までです'],
+  [/^no project "(.+)"$/, 'プロジェクト「$1」はありません'],
+]

@@ -34,6 +34,14 @@ const ja: Record<string, string> = {
   // ---- MCP servers waiting for a sign-in (McpSignIn.tsx)
   '{name} needs you to sign in before the agent can use it': '{name} は、あなたがサインインするまでエージェントが使えません',
   'Sign in to {name}': '{name} にサインイン',
+  Later: 'あとで',
+  '{name} waits for you to sign in': '{name} がサインインを待っています',
+  '{n} MCP servers wait for you to sign in': '{n} 件の MCP サーバがサインインを待っています',
+  'Don’t use in this project': 'このプロジェクトでは使わない',
+  'Turn {name} off in this project? It applies to every member’s agents here.': 'このプロジェクトで {name} をオフにしますか？ このプロジェクトのメンバー全員のエージェントに反映されます。',
+  '{name} won’t be used in this project from the next session on.': '次のセッションから、このプロジェクトでは {name} を使いません。',
+  'To undo it, go to the project’s Settings → Plugins.': '元に戻すには、プロジェクトの 設定 → プラグイン で変更してください。',
+  "this MCP server doesn't come from a plugin that can be turned off for the project": 'この MCP サーバは、このプロジェクトでオフにできるプラグインのものではありません',
   'Open the sign-in page': 'サインインのページを開く',
   'Finish signing in there.': 'そのページでサインインを済ませてください。',
   'After you allow it there, your browser goes to a page that doesn’t load (its address starts with http://localhost). That’s expected: copy the whole address from the address bar, and paste it here.':

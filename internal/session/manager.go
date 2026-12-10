@@ -159,6 +159,10 @@ type Manager struct {
 	mcpMu      sync.Mutex
 	mcpSignIns map[string]*mcpSignIn
 
+	// Changes to a project's plugin level, one at a time (see plugins.go,
+	// mcpoff.go).
+	projPluginsMu sync.Mutex
+
 	// Plan usage by user, then agent (see usage.go).
 	umu   sync.Mutex
 	usage map[string]map[string]model.Usage

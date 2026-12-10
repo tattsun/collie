@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../types'
 import { api, ApiError } from '../api'
 import { t, ts } from '../i18n'
-import { authed, go, mine, toast, toastError } from '../store'
+import { authed, go, me, mine, projectById, toast, toastError } from '../store'
 import { copyText } from '../util'
 import { ICheck, IExternal, IPlug, Spinner } from './icons'
 
@@ -13,6 +13,57 @@ import { ICheck, IExternal, IPlug, Spinner } from './icons'
 // server's page; the browser then comes back to Collie's page (/mcp/callback),
 // or to localhost when the server only takes that, whose address the owner
 // pastes into the bar.
+//
+// The card can be put aside (Later): it folds into a plug by the composer,
+// which opens it again. A user's agents in a project load the same servers,
+// so what was put aside is kept by user, project and server, and the
+// project's next sessions start folded; a server not put aside yet opens
+// the card. A plugin's server can also be kept out of the project (the
+// project's plugin level, see session/mcpoff.go), by whoever manages it.
+
+// ---- putting the card aside ----
+
+const laterKey = (pid: string) => `collie.mcpLater.${me.value?.id || ''}.${pid}`
+/** bumped when what was put aside changes */
+const laterRev = signal(0)
+
+/** The servers put aside in a project (read in a render, it re-renders on changes). */
+function putAside(pid: string): Set<string> {
+  void laterRev.value
+  try {
+    const v = JSON.parse(localStorage.getItem(laterKey(pid)) || '[]')
+    return new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function changeAside(pid: string, f: (set: Set<string>) => void) {
+  const set = putAside(pid)
+  f(set)
+  if (set.size) localStorage.setItem(laterKey(pid), JSON.stringify([...set]))
+  else localStorage.removeItem(laterKey(pid))
+  laterRev.value++
+}
+
+/** Sessions whose card was opened again from the plug, until put aside again. */
+const reopened = signal<ReadonlySet<string>>(new Set())
+
+function reopen(sid: string, open: boolean) {
+  const set = new Set(reopened.value)
+  if (open) set.add(sid)
+  else set.delete(sid)
+  reopened.value = set
+}
+
+/** The servers the session's agent waits for its owner to sign in to, and
+ *  whether the card is folded into the plug. */
+function waiting(s: Session): { names: string[]; folded: boolean } {
+  const names = mine(s) ? s.mcpAuth || [] : []
+  if (!names.length) return { names, folded: false }
+  const aside = putAside(s.projectId)
+  return { names, folded: !reopened.value.has(s.id) && names.every((n) => aside.has(n)) }
+}
 
 /** An MCP server's name as shown: a plugin's server by the plugin's name. */
 export function mcpName(name: string): string {
@@ -28,7 +79,7 @@ interface Started {
   noCallback: boolean
 }
 
-function McpServer({ s, name }: { s: Session; name: string }) {
+function McpServer({ s, name, canTurnOff, later }: { s: Session; name: string; canTurnOff: boolean; later?: () => void }) {
   const [busy, setBusy] = useState(false)
   const [started, setStarted] = useState<Started | null>(null)
   const [pasting, setPasting] = useState(false)
@@ -37,6 +88,8 @@ function McpServer({ s, name }: { s: Session; name: string }) {
 
   const start = async () => {
     setBusy(true)
+    // Wanted after all: the next sessions show it again until signed in.
+    changeAside(s.projectId, (set) => set.delete(name))
     try {
       const r = await api<Started>('POST', `/api/sessions/${s.id}/mcp/signin`, { server: name })
       if (r.url) {
@@ -62,6 +115,25 @@ function McpServer({ s, name }: { s: Session; name: string }) {
       setBusy(false)
     }
   }
+  const turnOff = async () => {
+    // A group project's plugins are every member's.
+    if (projectById.value.get(s.projectId)?.ownerGroup && !confirm(t('Turn {name} off in this project? It applies to every member’s agents here.', { name: shown }))) return
+    setBusy(true)
+    try {
+      await api('POST', `/api/sessions/${s.id}/mcp/off`, { server: name })
+      // The project's other sessions whose agents still have it: folded.
+      changeAside(s.projectId, (set) => set.add(name))
+      toast(t('{name} won’t be used in this project from the next session on.', { name: shown }), 'info', {
+        detail: t('To undo it, go to the project’s Settings → Plugins.'),
+        action: { label: t('Settings'), run: () => go(`#/p/${s.projectId}/settings`) },
+        ms: 8000,
+      })
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <li class="mcp-auth-server">
@@ -76,6 +148,21 @@ function McpServer({ s, name }: { s: Session; name: string }) {
           </button>
         )}
       </div>
+      {!started && (canTurnOff || later) && (
+        <div class="mcp-auth-more">
+          {canTurnOff && (
+            <button class="link-btn" onClick={turnOff} disabled={busy}>
+              {t('Don’t use in this project')}
+            </button>
+          )}
+          <span class="grow" />
+          {later && (
+            <button class="link-btn mcp-auth-later" onClick={later}>
+              {t('Later')}
+            </button>
+          )}
+        </div>
+      )}
       {started && (
         <div class="mcp-auth-steps">
           <div class="row gap wrap">
@@ -112,16 +199,54 @@ function McpServer({ s, name }: { s: Session; name: string }) {
   )
 }
 
+/** The card put aside: a plug by the composer, with how many servers wait.
+ *  Tapping it opens the card again. */
+export function McpSignInButton({ s }: { s: Session }) {
+  const { names, folded } = waiting(s)
+  if (!folded) return null
+  const label = names.length === 1 ? t('{name} waits for you to sign in', { name: mcpName(names[0]) }) : t('{n} MCP servers wait for you to sign in', { n: names.length })
+  return (
+    <button class="icon-btn mcp-auth-btn" onClick={() => reopen(s.id, true)} aria-label={label} title={label}>
+      <IPlug size={17} />
+      <span class="mcp-auth-n">{names.length}</span>
+    </button>
+  )
+}
+
 /** The MCP servers the session's agent waits for its owner to sign in to,
- *  above the composer. */
-export function McpSignInBar({ s }: { s: Session }) {
-  const names = s.mcpAuth || []
-  if (!names.length || !mine(s)) return null
+ *  above the composer. Put aside, the composer shows a plug instead
+ *  (McpSignInButton); with no composer there (comments), it is shown here. */
+export function McpSignInBar({ s, plugHere }: { s: Session; plugHere?: boolean }) {
+  const { names, folded } = waiting(s)
+  // Whose plugins may be turned off for the project from here.
+  const [offable, setOffable] = useState<string[]>([])
+  const key = names.join('\n')
+  useEffect(() => {
+    if (!names.length || folded) return
+    let alive = true
+    api<{ servers: string[] }>('GET', `/api/sessions/${s.id}/mcp/off`)
+      .then((r) => alive && setOffable(r.servers || []))
+      .catch(() => alive && setOffable([]))
+    return () => {
+      alive = false
+    }
+  }, [s.id, key, folded])
+  if (!names.length) return null
+  if (folded)
+    return plugHere ? (
+      <div class="mcp-auth folded">
+        <McpSignInButton s={s} />
+      </div>
+    ) : null
+  const later = () => {
+    changeAside(s.projectId, (set) => names.forEach((n) => set.add(n)))
+    reopen(s.id, false)
+  }
   return (
     <div class="mcp-auth">
       <ul class="mcp-auth-card">
-        {names.map((n) => (
-          <McpServer key={n} s={s} name={n} />
+        {names.map((n, i) => (
+          <McpServer key={n} s={s} name={n} canTurnOff={offable.includes(n)} later={i === names.length - 1 ? later : undefined} />
         ))}
       </ul>
     </div>

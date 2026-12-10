@@ -69,3 +69,41 @@ func (s *Server) mcpReturn(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"sid": sid, "server": server})
 	}
 }
+
+// mcpOffable: the servers of the session's sign-in list the user may keep
+// out of its project, by turning their plugin off there (see
+// session/mcpoff.go).
+func (s *Server) mcpOffable(w http.ResponseWriter, r *http.Request) {
+	list, err := s.m.MCPOffable(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"servers": list})
+}
+
+func (s *Server) mcpTurnOff(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Server string `json:"server"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	plan, err := s.m.MCPOffPlan(actor(r), r.PathValue("id"), req.Server)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	// A group project's plugins reach every member's container: as in
+	// Project → Settings → Plugins, that needs a recent passkey check.
+	if plan.Project.OwnerGroup != "" && !s.verified(w, r) {
+		return
+	}
+	plugins, err := s.m.MCPTurnOff(actor(r), r.PathValue("id"), req.Server)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"plugins": plugins})
+}

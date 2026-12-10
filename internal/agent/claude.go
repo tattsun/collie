@@ -470,11 +470,13 @@ func (c *Claude) onSystem(o map[string]any) {
 	switch str(o, "subtype") {
 	case "init":
 		m := str(o, "model")
+		auth := claudeNeedsAuth(arr(o, "mcp_servers"))
 		c.sink.Meta(func(s *model.Session) {
 			s.Started = true
 			if m != "" {
 				s.Model = m
 			}
+			s.MCPAuth = auth
 		})
 	case "task_started", "task_progress", "task_updated", "task_notification":
 		c.onTask(o)

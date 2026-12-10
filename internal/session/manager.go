@@ -154,6 +154,11 @@ type Manager struct {
 	cmtMu sync.Mutex
 	books map[string]*commentBook
 
+	// Sign-ins to MCP servers waiting for the browser (see mcpauth.go),
+	// by their state.
+	mcpMu      sync.Mutex
+	mcpSignIns map[string]*mcpSignIn
+
 	// Plan usage by user, then agent (see usage.go).
 	umu   sync.Mutex
 	usage map[string]map[string]model.Usage

@@ -367,6 +367,8 @@ export const patterns: [RegExp, string][] = [
   [/^the image does not run: ([\s\S]*)$/, 'イメージを実行できません: $1'],
   [/^start project container: ([\s\S]*)$/, 'プロジェクトのコンテナを起動できません: $1'],
   // Claude Code plugins (sandbox/plugins.go)
+  // MCP servers signed in to from the session (session/mcpauth.go)
+  [/^Signed in to (.+)\. The agent can use it now\.$/, '$1 にサインインしました。エージェントが使えるようになりました。'],
   [/^Installing Claude plugins: (.+)$/, 'Claude のプラグインをインストールしています: $1'],
   [/^Removing Claude plugins: (.+)$/, 'Claude のプラグインを削除しています: $1'],
   [/^Plugin (\S+) could not be installed: ([\s\S]*)$/, 'プラグイン $1 をインストールできませんでした: $2'],

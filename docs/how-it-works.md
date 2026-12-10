@@ -207,6 +207,12 @@ There are two layers, and they are combined when an agent starts:
 
 Personal settings win when names clash. The repository's own `.claude/`, `.mcp.json` and `AGENTS.md` apply on top. Environment variables override in the order global < personal < project < the Claude account you chose for the project. Playwright MCP is enabled from the start. These layers are Claude Code's and Codex's: Antigravity and OpenCode get only Collie's own tools (show_media, issues, Home's tools) from Collie, and read their own settings and the repository's `AGENTS.md`.
 
+**MCP servers you sign in to.** An MCP server may ask you to sign in before the agent can use it (OAuth: Linear's, for one). Claude Code doesn't sign in itself the way Collie runs it, so a session whose Claude Code agent has such a server shows it above the message box while the agent runs, with **Connect**. Collie asks the server to send your browser back to the address you opened Collie at (or `--public-url`); a server that takes only `localhost` sends it to a page that doesn't load, whose address you paste into the session instead.
+
+- Claude Code keeps the sign-in with its credentials: in a project in containers, in your home in that project's container. Your later sessions in the project use it; other projects and other members need their own.
+- Only the session's starter signs it in. When the browser comes back to Collie signed in as someone else, that sign-in is cancelled.
+- Codex, Antigravity and OpenCode sign in to MCP servers their own way, in a terminal.
+
 Claude's auto memory is shared across your sessions in a project. In a group project it is yours alone too: other members' agents don't read it. Put what everyone in the group should know in the repository's `CLAUDE.md`.
 
 Earlier versions shared the auto memory of a group project among all its members. A container started before the update keeps sharing it until nothing is at work in it, when Collie restarts it. The group's owners find what was shared in Project → Settings → **Old shared auto memory**: move what still helps everyone into `CLAUDE.md`, then delete it.

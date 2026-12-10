@@ -56,6 +56,8 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("GET /api/sessions/{id}/tasks/{task}/output", s.taskOutput)
 	mx.HandleFunc("POST /api/sessions/{id}/mcp/signin", s.mcpSignIn)
 	mx.HandleFunc("POST /api/sessions/{id}/mcp/paste", s.mcpPaste)
+	mx.HandleFunc("GET /api/sessions/{id}/mcp/off", s.mcpOffable)
+	mx.HandleFunc("POST /api/sessions/{id}/mcp/off", s.mcpTurnOff)
 	mx.HandleFunc("POST /api/mcp/return", s.mcpReturn)
 	mx.HandleFunc("DELETE /api/sessions/{id}/watching/{sid}", s.unwatch)
 	mx.HandleFunc("POST /api/sessions/{id}/asks/{ask}", s.reply)

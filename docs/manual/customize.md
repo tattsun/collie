@@ -70,17 +70,8 @@ For Codex, MCP servers go in **Codex config (MCP…)**. The other files there ar
 - Your files are merged over the global ones, which admins edit in **Admin** → **Global skills & MCP**: your skills win when names clash, MCP servers and settings are merged, and instructions are added after the global ones.
 - They apply the next time an agent starts.
 - They reach agents in isolated projects only. A host-run project uses the server user's own setup, which Collie leaves alone.
-- An MCP server on the internet must be reachable: in a project on **Allowlist only**, add its host to the list ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
-
-Some MCP servers on the internet (Linear's, for one) need you to sign in before the agent can use them. When a session's agent has such a server, the session shows it above the message box. To sign in:
-
-1. Tap **Connect**.
-2. Tap **Open the sign-in page**, and allow access on the server's page.
-3. Your browser comes back to Collie, and the agent can use the server. If the page doesn't load instead and its address starts with `http://localhost`, that's expected: copy the whole address from the address bar, paste it into the session, and tap **Finish**.
-
-> [!NOTE]
-> **How it works:** Claude Code can't open a sign-in page the way Collie runs it, so Collie does it with you and hands the result to the agent. The sign-in is kept in your home in the project's container: your next sessions in that project use it, while another project needs its own ([details](../how-it-works.md#skills-mcp-and-instructions)).
 - These files are for Claude Code and Codex. Antigravity and OpenCode get only Collie's own tools from Collie (showing you files, issues), not Playwright: give them other MCP servers and skills in their own settings, such as OpenCode's `opencode.json`.
+- An MCP server on the internet must be reachable: in a project on **Allowlist only**, add its host to the list ([Project settings](project-settings.md#choose-what-the-agents-can-reach)). Some ask you to sign in first ([Sign in to MCP servers](#sign-in-to-mcp-servers)).
 
 > [!NOTE]
 > **How it works:** these files reach every agent you start, and **Claude settings** can hold hooks that run commands. Someone using a device you left signed in could leave something there that keeps working with your accounts. That is why saving them asks for your passkey again ([more](troubleshooting.md#collie-asks-for-your-passkey-again)).
@@ -115,6 +106,29 @@ Project → **Settings** → **Plugins** → **What your agents get here** lists
 
 > [!WARNING]
 > A plugin runs with the accounts and tokens of whoever's agent it is in. Plugins turned on for a group, a group project or in the repository run in every member's container. Add only plugins from sources you trust.
+
+## Sign in to MCP servers
+
+Some MCP servers on the internet (Linear's, for one) need you to sign in before the agent can use them. When a session's agent has such a server, the session shows it above the message box. To sign in:
+
+1. Tap **Connect**.
+2. Tap **Open the sign-in page**, and allow access on the server's page.
+3. Your browser comes back to Collie, and the agent can use the server. If the page doesn't load instead and its address starts with `http://localhost`, that's expected: copy the whole address from the address bar, paste it into the session, and tap **Finish**.
+
+> [!NOTE]
+> **How it works:** Claude Code can't open a sign-in page the way Collie runs it, so Collie does it with you and hands the result to the agent. The sign-in is kept in your home in the project's container: your next sessions in that project use it, while another project needs its own, so each project can use a different account ([details](../how-it-works.md#skills-mcp-and-instructions)).
+
+To leave it for now, tap **Later**. The card folds into a plug icon in the message box, with the number of servers waiting; tap the plug to open the card again. Your next sessions in the project start with it folded too, until another server asks you to sign in.
+
+If the project doesn't need a server at all (one from a plugin you turned on for all your projects, say):
+
+1. Tap **Don't use in this project** under the server.
+2. In a group project, confirm it. Collie may ask for your passkey again.
+
+The session stops showing the server, and the agents you start in the project from then on go without its plugin. To undo it, set the plugin back to **Install**, or remove it, in Project → **Settings** → **Plugins**.
+
+> [!NOTE]
+> **How it works:** **Don't use in this project** turns off the plugin the server comes from, at the project's level ([Turn on Claude Code plugins](#turn-on-claude-code-plugins)). In a group project that is every member's, so only the people who change the project's plugins see it. A server that doesn't come from a plugin, such as one in **My skills & MCP** or the repository's `.mcp.json`, has no setting of the project's to turn it off: use **Later** there ([details](../how-it-works.md#skills-mcp-and-instructions)).
 
 ## Set environment variables
 

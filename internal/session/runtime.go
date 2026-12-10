@@ -649,6 +649,10 @@ type sink struct {
 	agentID map[string]string  // the other way round
 	mine    map[string]string  // timeline ids this run made → their kind
 	streams map[string]*stream // fields being appended to, by timeline id + "\x00" + field
+	// MCP servers the user took off the session's sign-in list while this
+	// run lasts (see mcpoff.go).
+	mcpMu  sync.Mutex
+	mcpOff map[string]bool
 }
 
 func newSink(r *Runtime, gen int) *sink {
@@ -953,7 +957,10 @@ func (s *sink) Meta(fn func(*model.Session)) {
 	ok := s.r.gen == s.gen
 	s.r.mu.Unlock()
 	if ok {
-		s.r.m.updateSession(s.r.id, fn)
+		s.r.m.updateSession(s.r.id, func(x *model.Session) {
+			fn(x)
+			x.MCPAuth = s.shownMCP(x.MCPAuth)
+		})
 	}
 }
 

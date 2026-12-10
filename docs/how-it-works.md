@@ -212,6 +212,9 @@ Personal settings win when names clash. The repository's own `.claude/`, `.mcp.j
 
 - Claude Code keeps the sign-in with its credentials: in a project in containers, in your home in that project's container. Your later sessions in the project use it; other projects and other members need their own.
 - Only the session's starter signs it in. When the browser comes back to Collie signed in as someone else, that sign-in is cancelled.
+- **Later** folds the list into a plug in the message box. The browser remembers it by user, project and server: your next sessions in the project start folded, and a server you haven't put aside opens the list again.
+- **Don't use in this project** sets the plugin a server comes from (`plugin:<plugin>:<server>`) to **Turn off** at the project's level, as in Project → Settings → Plugins, with the same passkey check in a group project. Only the people who change the project's plugins get it, and only when that keeps the plugin out: not when the repository's `.claude/settings.json` turns it on (that level wins), or when it was installed by hand in a terminal (Collie leaves those). The agent that runs keeps the server, so the session stops listing it until the agent starts again.
+- MCP servers from the global or personal skills & MCP (one setup for all of a user's projects) or from the repository's `.mcp.json` have no project-level setting in Collie: only **Later**.
 - Codex, Antigravity and OpenCode sign in to MCP servers their own way, in a terminal.
 
 Claude's auto memory is shared across your sessions in a project. In a group project it is yours alone too: other members' agents don't read it. Put what everyone in the group should know in the repository's `CLAUDE.md`.

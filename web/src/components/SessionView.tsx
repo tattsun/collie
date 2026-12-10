@@ -616,7 +616,7 @@ export function SessionView({ id }: { id: string }) {
         <BesideChat sid={id}>
           <Timeline session={s} />
           <TasksBar s={s} />
-          <McpSignInBar s={s} />
+          <McpSignInBar s={s} plugHere={comments && ownerCommenting(id)} />
           {own ? (
             comments && ownerCommenting(id) ? (
               <div class="composer">

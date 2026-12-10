@@ -5250,6 +5250,44 @@ a.cn-title:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.mcp-auth-more {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: -3px;
+  padding: 0 12px 8px 34px;
+  font-size: 12px;
+}
+.mcp-auth-more .link-btn:disabled {
+  opacity: 0.5;
+}
+.mcp-auth-later {
+  color: var(--dim);
+}
+/* the card put aside: a plug by the composer (or here, with no composer) */
+.mcp-auth-btn {
+  position: relative;
+  color: var(--accent);
+}
+.mcp-auth-n {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+.mcp-auth.folded {
+  max-width: var(--content);
+  margin: 0 auto;
+  padding-bottom: 0;
+}
 .mcp-auth-steps {
   display: flex;
   flex-direction: column;

@@ -61,7 +61,10 @@ func (m *Manager) SetProjectPlugins(a Actor, id string, s sandbox.PluginSet) err
 	if !m.ProjectManageable(a.ID, p) {
 		return ErrForbidden
 	}
-	if err := sandbox.WritePluginSet(m.sb.ProjectPluginsPath(p.ID), s); err != nil {
+	m.projPluginsMu.Lock()
+	err = sandbox.WritePluginSet(m.sb.ProjectPluginsPath(p.ID), s)
+	m.projPluginsMu.Unlock()
+	if err != nil {
 		return err
 	}
 	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.PluginsProject, Detail: s.Summary()}))

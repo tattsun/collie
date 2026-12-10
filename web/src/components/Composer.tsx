@@ -13,6 +13,7 @@ import { SessionMeter } from './Usage'
 import { ClaudeAccountNeeded } from './Checklist'
 import { AntigravityLoginNeeded } from './AgentSignIns'
 import { CodexLoginNeeded } from './Codex'
+import { McpSignInButton } from './McpSignIn'
 
 const draftKey = (sid: string) => `collie.draft.${sid}`
 
@@ -265,6 +266,7 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
             items={modeList.map((m) => ({ label: ts(m.label), checked: m.id === session.mode, onClick: () => setMode(m.id) }))}
             up
           />
+          <McpSignInButton s={session} />
           <span class="grow" />
           <SessionMeter s={session} up />
           {running && !canSend ? (

@@ -160,7 +160,7 @@ Setting up the accounts themselves is in [Connecting your accounts](accounts.md)
 
 ## Plugins and skills for the project
 
-- **Plugins**: the project's owner turns Claude Code plugins on or off for this project. **What your agents get here** lists every plugin your agents get in the project, with the level that decided it ([Making the agents yours](customize.md#turn-on-claude-code-plugins)).
+- **Plugins**: the project's owner turns Claude Code plugins on or off for this project. **What your agents get here** lists every plugin your agents get in the project, with the level that decided it ([Making the agents yours](customize.md#turn-on-claude-code-plugins)). A plugin whose MCP server asks you to sign in can also be turned off from the session, with **Don't use in this project** ([Sign in to MCP servers](customize.md#sign-in-to-mcp-servers)).
 - **Skills & MCP**: a reminder of where skills and MCP servers come from: the global ones, your own, and the repository's `.claude/`, `.mcp.json` and `AGENTS.md`.
 - **Old shared auto memory** appears for a group's owners when an earlier version of Collie left shared notes ([Making the agents yours](customize.md#claudes-auto-memory)).
 

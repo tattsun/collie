@@ -410,6 +410,33 @@ func readHomePlugins(root *os.Root) homePlugins {
 	return h
 }
 
+// InstalledByCollie lists the plugins Collie installed in the user's home
+// for the project and still finds there: the ones a level turning them
+// off removes before the next Claude agent starts.
+func (m *Manager) InstalledByCollie(projectID, userID string) map[string]bool {
+	out := map[string]bool{}
+	root, err := os.OpenRoot(m.HomeDir(projectID, userID))
+	if err != nil {
+		return out
+	}
+	defer root.Close()
+	h := readHomePlugins(root)
+	for id := range h.managed {
+		if h.installed[id] {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// PluginName is a plugin's name without its marketplace (name@marketplace).
+func PluginName(id string) string {
+	if i := strings.LastIndex(id, "@"); i >= 0 {
+		return id[:i]
+	}
+	return id
+}
+
 func writeManaged(root *os.Root, managed map[string]bool) error {
 	b, _ := json.MarshalIndent(map[string]any{"managed": slices.Sorted(maps.Keys(managed))}, "", "  ")
 	tmp := managedFile + ".collie-tmp"

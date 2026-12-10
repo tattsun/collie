@@ -23,7 +23,9 @@ import (
 //     project sees its issues and may create, change and comment on them.
 //     Deleting one is for its creator and the project's managers.
 //   - An epic belongs to a user or a group, as a project does, and holds
-//     issues of that owner's projects only. Whoever sees it may change it;
+//     issues of that owner's projects only. Its projects are those linked
+//     to it by hand (of the same owner, even before they have issues in
+//     it) and those of its issues. Whoever sees it may change it;
 //     deleting it is for its creator and the group's owners.
 //   - Agents and Home act for their user, with less: they never mark an
 //     issue done (people do, or Collie when the issue's branch is merged),
@@ -48,6 +50,7 @@ const (
 	maxBlockedBy    = 20
 	maxEpicNotes    = 200
 	maxEpicName     = 120
+	maxEpicProjects = 50 // linked by hand
 	maxProposals    = 10 // proposals one session's agent may have waiting in Triage
 	maxIssuesPerPrj = 5000
 	maxExternalKey  = 100
@@ -635,7 +638,7 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 			if err != nil {
 				return fmt.Errorf("no epic %q", eid)
 			}
-			if e.OwnerUser != p.OwnerUser || e.OwnerGroup != p.OwnerGroup {
+			if !sameOwner(e, p) {
 				return errors.New("an epic holds issues of its owner's projects only: this project belongs to someone else")
 			}
 			eid = e.ID
@@ -907,17 +910,22 @@ func (m *Manager) dropBlocker(id string) {
 	}
 }
 
-// forgetProjectIssues removes a deleted project's issues.
+// forgetProjectIssues removes a deleted project's issues, and its links
+// to epics.
 func (m *Manager) forgetProjectIssues(pid string) {
 	m.issueMu.Lock()
 	gone := m.st.ForgetProjectIssues(pid)
 	for _, x := range gone {
 		m.dropBlocker(x.ID)
 	}
+	unlinked := m.st.UnlinkEpicProject(pid)
 	m.issueMu.Unlock()
 	for _, x := range gone {
 		m.pushIssueDeleted(x)
 		m.removeIssueAttachments(x)
+	}
+	for _, e := range unlinked {
+		m.pushEpic(e)
 	}
 }
 
@@ -1250,10 +1258,12 @@ type EpicReq struct {
 	Name        *string `json:"name"`
 	Description *string `json:"description"`
 	Group       *string `json:"group"`
-	Lead        *string `json:"lead"`
-	Target      *string `json:"target"`
-	Contract    *string `json:"contract"`
-	Closed      *bool   `json:"closed"`
+	// Projects are all the projects linked to it by hand, by id.
+	Projects *[]string `json:"projects"`
+	Lead     *string   `json:"lead"`
+	Target   *string   `json:"target"`
+	Contract *string   `json:"contract"`
+	Closed   *bool     `json:"closed"`
 	// Note adds a note.
 	Note *string `json:"note"`
 	// Issue: the issue a note is about (agents: their own).
@@ -1325,7 +1335,7 @@ func (m *Manager) patchEpic(a issueActor, id string, req EpicReq) (model.Epic, e
 }
 
 func (m *Manager) applyEpic(a issueActor, e *model.Epic, req EpicReq) error {
-	if a.via == "agent" && (req.Name != nil || req.Description != nil || req.Lead != nil || req.Target != nil || req.Closed != nil || req.Contract != nil) {
+	if a.via == "agent" && (req.Name != nil || req.Description != nil || req.Lead != nil || req.Target != nil || req.Closed != nil || req.Contract != nil || req.Projects != nil) {
 		return errors.New("an agent adds notes to its epic, nothing else: people keep its contract")
 	}
 	if req.Name != nil {
@@ -1344,6 +1354,13 @@ func (m *Manager) applyEpic(a issueActor, e *model.Epic, req EpicReq) error {
 			return err
 		}
 		e.Description = d
+	}
+	if req.Projects != nil {
+		ids, err := m.epicLinks(a.ID, *e, *req.Projects)
+		if err != nil {
+			return err
+		}
+		e.Projects = ids
 	}
 	if req.Lead != nil {
 		who := strings.TrimSpace(*req.Lead)
@@ -1387,6 +1404,72 @@ func (m *Manager) applyEpic(a issueActor, e *model.Epic, req EpicReq) error {
 		}
 	}
 	return nil
+}
+
+// epicLinks checks the projects to link to the epic e by hand (ids): each
+// one whose issues are kept here, that uid sees and that has e's owner,
+// as an issue of the project may join e only then. Returns them without
+// repeats, in the order given (nil for none).
+func (m *Manager) epicLinks(uid string, e model.Epic, refs []string) ([]string, error) {
+	var ids []string
+	for _, ref := range refs {
+		ref = strings.TrimSpace(ref)
+		if ref == "" || slices.Contains(ids, ref) {
+			continue
+		}
+		p, err := m.visibleIssueProject(uid, ref)
+		if err != nil || p.Home {
+			return nil, fmt.Errorf("no project %q", ref)
+		}
+		if !sameOwner(e, p) {
+			if e.OwnerGroup != "" {
+				return nil, fmt.Errorf("the project %s isn't the group's: a group's epic is linked to that group's projects only", p.Name)
+			}
+			return nil, fmt.Errorf("the project %s isn't your own: a personal epic is linked to its owner's own projects only (a group's projects go in an epic of that group)", p.Name)
+		}
+		ids = append(ids, p.ID)
+	}
+	if len(ids) > maxEpicProjects {
+		return nil, fmt.Errorf("an epic is linked to at most %d projects", maxEpicProjects)
+	}
+	return ids, nil
+}
+
+// sameOwner: the project has the epic's owner, so its issues may join it
+// and it may be linked to it.
+func sameOwner(e model.Epic, p model.Project) bool {
+	return e.OwnerUser == p.OwnerUser && e.OwnerGroup == p.OwnerGroup
+}
+
+// epicProjects are the projects of the epic e that uid sees: those linked
+// to it by hand (linked), then those of its issues (through), each once.
+// issues are those uid sees (ClientIssues).
+func (m *Manager) epicProjects(uid string, e model.Epic, issues []model.Issue) (linked, through []string) {
+	for _, pid := range e.Projects {
+		if _, err := m.visibleIssueProject(uid, pid); err == nil && !slices.Contains(linked, pid) {
+			linked = append(linked, pid)
+		}
+	}
+	for _, x := range issues {
+		if x.Epic == e.ID && !slices.Contains(linked, x.ProjectID) && !slices.Contains(through, x.ProjectID) {
+			through = append(through, x.ProjectID)
+		}
+	}
+	return linked, through
+}
+
+// EpicsOfProject are the epics uid sees whose projects (epicProjects)
+// include pid.
+func (m *Manager) EpicsOfProject(uid, pid string) []model.Epic {
+	issues := m.ClientIssues(uid)
+	out := []model.Epic{}
+	for _, e := range m.ClientEpics(uid) {
+		linked, through := m.epicProjects(uid, e, issues)
+		if slices.Contains(linked, pid) || slices.Contains(through, pid) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // DeleteEpic removes an epic (its issues stay, without it): for its

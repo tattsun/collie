@@ -101,7 +101,11 @@ type Epic struct {
 	Description string `json:"description,omitempty"`
 	OwnerUser   string `json:"ownerUser,omitempty"`
 	OwnerGroup  string `json:"ownerGroup,omitempty"`
-	Lead        string `json:"lead,omitempty"`
+	// Projects are linked to it by hand (ids), projects of its owner, even
+	// before they have issues in it. The epic's projects are these and
+	// those of its issues.
+	Projects []string `json:"projects,omitempty"`
+	Lead     string   `json:"lead,omitempty"`
 	// Target is a date, YYYY-MM-DD.
 	Target string `json:"target,omitempty"`
 	// Contract is Markdown; Version counts its changes from 1.

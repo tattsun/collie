@@ -8,9 +8,9 @@ import { t } from '../i18n'
 import { renderMarkdown } from '../markdown'
 import { back, epicById, epics, go, groupById, groups, issues, me, projectById, putEpic, sessionById, toastError, userName } from '../store'
 import { ago, cls } from '../util'
-import { IBack, IEdit, IFolder, IMore, IPlus, ISend } from './icons'
+import { IBack, IEdit, IFolder, IMore, IPlus, ISend, IX } from './icons'
 import { Menu, Modal } from './ui'
-import { IssueRow, NewIssueModal, StatusIcon, Who, isOpen, statusLabel } from './Issues'
+import { IssueRow, NewIssueModal, ProjectFilter, StatusIcon, Who, chosenProject, epicHasProject, epicProjects, isOpen, issueProjects, issuesProject, projectName, sameOwner, statusLabel } from './Issues'
 
 const epicIssues = (e: Epic) => issues.value.filter((x) => x.epic === e.id)
 
@@ -47,21 +47,36 @@ async function patchEpic(e: Epic, body: Record<string, unknown>) {
   }
 }
 
+/** The project names of an epic for its card: up to three, else how many. */
+function projectsLine(e: Epic): string {
+  const { linked, through } = epicProjects(e)
+  const ids = [...linked, ...through]
+  return ids.length > 3 ? t('{n} projects', { n: ids.length }) : ids.map(projectName).join(', ')
+}
+
 export function EpicList() {
   const [closed, setClosed] = useState(false)
-  const list = useMemo(() => epics.value.filter((e) => closed || !e.closed).sort((a, b) => Number(!!a.closed) - Number(!!b.closed) || b.updatedAt - a.updatedAt), [epics.value, closed])
-  const anyClosed = epics.value.some((e) => e.closed)
+  // The project chosen here is the one of All issues too.
+  const pid = chosenProject()
+  const inProject = useMemo(() => epics.value.filter((e) => !pid || epicHasProject(e, pid)), [epics.value, issues.value, pid])
+  const list = useMemo(() => inProject.filter((e) => closed || !e.closed).sort((a, b) => Number(!!a.closed) - Number(!!b.closed) || b.updatedAt - a.updatedAt), [inProject, closed])
+  const anyClosed = inProject.some((e) => e.closed)
   return (
     <div class="page-pad elist">
       <p class="dim small">
         {t('An epic is a feature whose work spans issues, often in several projects: a server and its client, say. Its contract (an API’s shape, names, the order of rollout) goes to every agent working on one of its issues.')}
       </p>
-      {list.length === 0 && <div class="iempty">{t('No epics yet.')}</div>}
+      {(epics.value.length > 0 || pid) && (
+        <div class="ebar">
+          <ProjectFilter />
+        </div>
+      )}
+      {list.length === 0 && <div class="iempty">{pid && !anyClosed ? t('No epics in this project yet.') : !anyClosed ? t('No epics yet.') : t('No open epics.')}</div>}
       <div class="plist">
         {list.map((e) => {
           const xs = epicIssues(e)
           const p = progress(xs)
-          const projs = new Set(xs.map((x) => x.projectId)).size
+          const projs = projectsLine(e)
           return (
             <a key={e.id} href={`#/epic/${e.id}`} class={cls('card ecard', e.closed && 'closed')}>
               <div class="row gap">
@@ -73,7 +88,12 @@ export function EpicList() {
               <Progress list={xs} />
               <div class="dim small row gap wrap">
                 <span>{ownerName(e)}</span>
-                {projs > 0 && <span>{t('{n} projects', { n: projs })}</span>}
+                {projs && (
+                  <span class="eprojs-line">
+                    <IFolder size={11} />
+                    <span class="ellipsis">{projs}</span>
+                  </span>
+                )}
                 {e.target && <span>{t('Target {date}', { date: e.target })}</span>}
                 {e.lead && <span>{t('Lead {name}', { name: userName(e.lead) })}</span>}
               </div>
@@ -106,14 +126,17 @@ export function EpicPage({ id }: { id: string }) {
 }
 
 function EpicBody({ e }: { e: Epic }) {
-  const [adding, setAdding] = useState(false)
+  // The project a new issue starts in ('' for the last one used), or null.
+  const [adding, setAdding] = useState<string | null>(null)
   const [rename, setRename] = useState<string | null>(null)
   const xs = useMemo(() => epicIssues(e), [issues.value, e.id])
+  // The projects of its issues, then those linked without issues yet.
   const byProject = useMemo(() => {
     const m = new Map<string, Issue[]>()
     for (const x of xs) m.set(x.projectId, [...(m.get(x.projectId) || []), x])
+    for (const pid of epicProjects(e).linked) if (!m.has(pid)) m.set(pid, [])
     return [...m.entries()]
-  }, [xs])
+  }, [xs, e.projects, projectById.value])
   const p = progress(xs)
   const mayDelete = e.createdBy === me.value?.id || (!!e.ownerGroup && groupById.value.get(e.ownerGroup)?.myRole === 'owner')
   const people = e.ownerGroup ? Object.keys(groupById.value.get(e.ownerGroup)?.members || {}) : [me.value?.id || '']
@@ -143,7 +166,7 @@ function EpicBody({ e }: { e: Epic }) {
             <span class="sub-item">{ownerName(e)}</span>
           </div>
         </div>
-        <button type="button" class="btn small" onClick={() => setAdding(true)} disabled={e.closed}>
+        <button type="button" class="btn small" onClick={() => setAdding('')} disabled={e.closed}>
           <IPlus size={14} /> {t('Issue')}
         </button>
         <Menu
@@ -184,6 +207,7 @@ function EpicBody({ e }: { e: Epic }) {
             </label>
             <span class="dim">{t('{done} of {all} done', { done: p.done, all: p.all })}</span>
           </div>
+          <EpicProjects e={e} />
           <Progress list={xs} />
         </div>
         <div class="epic-layout page-pad">
@@ -197,10 +221,22 @@ function EpicBody({ e }: { e: Epic }) {
                   <h3 class="ilist-h">
                     <IFolder size={14} /> <a href={`#/p/${pid}/issues`}>{pr?.name || t('(project not available)')}</a>
                     <span class="grow" />
-                    <span class="dim small">
-                      {pp.done}/{pp.all}
-                    </span>
+                    {list.length > 0 && (
+                      <span class="dim small">
+                        {pp.done}/{pp.all}
+                      </span>
+                    )}
                   </h3>
+                  {list.length === 0 && (
+                    <div class="row gap eproj-empty">
+                      <span class="dim small">{t('No issues here yet.')}</span>
+                      {!e.closed && (
+                        <button type="button" class="link-btn small" onClick={() => setAdding(pid)}>
+                          <IPlus size={12} /> {t('Add an issue')}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {list
                     .sort((a, b) => depth(a, xs) - depth(b, xs) || a.number - b.number)
                     .map((x) => (
@@ -222,7 +258,56 @@ function EpicBody({ e }: { e: Epic }) {
           </div>
         </div>
       </div>
-      {adding && <NewIssueModal epic={e.id} onClose={() => setAdding(false)} />}
+      {adding !== null && <NewIssueModal epic={e.id} projectId={adding || undefined} onClose={() => setAdding(null)} />}
+    </div>
+  )
+}
+
+/** The epic's projects: those linked to it, which can be unlinked here,
+ *  and those of its issues, which count as long as they have issues in it. */
+function EpicProjects({ e }: { e: Epic }) {
+  const { linked, through } = epicProjects(e)
+  const more = issueProjects.value.filter((p) => sameOwner(e, p) && !linked.includes(p.id) && !through.includes(p.id))
+  const save = (ids: string[]) => patchEpic(e, { projects: ids })
+  return (
+    <div class="row gap wrap small eprojs">
+      <span class="dim">{t('Projects')}</span>
+      {linked.map((id) => (
+        <span key={id} class="ichip eproj">
+          <IFolder size={11} />
+          <a href={`#/p/${id}/issues`}>{projectName(id)}</a>
+          <button type="button" class="ichip-x" onClick={() => save(linked.filter((o) => o !== id))} aria-label={t('Unlink {name}', { name: projectName(id) })} title={t('Unlink')}>
+            <IX size={10} />
+          </button>
+        </span>
+      ))}
+      {through.map((id) => (
+        <span key={id} class="ichip eproj" title={t('Has issues in this epic: it counts without being linked')}>
+          <IFolder size={11} />
+          <a href={`#/p/${id}/issues`}>{projectName(id)}</a>
+        </span>
+      ))}
+      {more.length > 0 && (
+        <select
+          class="select tiny"
+          value=""
+          aria-label={t('Link a project')}
+          onChange={(ev) => {
+            const sel = ev.target as HTMLSelectElement
+            const v = sel.value
+            sel.value = ''
+            if (v) save([...linked, v])
+          }}
+        >
+          <option value="">{t('Link a project…')}</option>
+          {more.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {!linked.length && !through.length && !more.length && <span class="dim">{t('None yet')}</span>}
     </div>
   )
 }
@@ -418,18 +503,24 @@ function DepGraph({ list }: { list: Issue[] }) {
 
 export function NewEpicModal({ onClose }: { onClose: () => void }) {
   const mine = groups.value.filter((g) => g.myRole)
+  // Starts with the project chosen in the filter, and its owner.
+  const pre = projectById.value.get(issuesProject.value)
+  const usable = pre && issueProjects.value.includes(pre) && (!pre.ownerGroup || mine.some((g) => g.id === pre.ownerGroup)) ? pre : undefined
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
-  const [owner, setOwner] = useState('')
+  const [owner, setOwner] = useState(usable?.ownerGroup || '')
+  const [projs, setProjs] = useState<string[]>(usable ? [usable.id] : [])
   const [target, setTarget] = useState('')
   const [contract, setContract] = useState('')
   const [busy, setBusy] = useState(false)
+  const choices = issueProjects.value.filter((p) => sameOwner({ ownerGroup: owner || undefined, ownerUser: owner ? undefined : me.value?.id }, p))
+  const chosen = projs.filter((id) => choices.some((p) => p.id === id))
   const create = async (ev: Event) => {
     ev.preventDefault()
     if (!name.trim()) return
     setBusy(true)
     try {
-      const e = await api<Epic>('POST', '/api/epics', { name, description: desc, group: owner || undefined, target, contract })
+      const e = await api<Epic>('POST', '/api/epics', { name, description: desc, group: owner || undefined, projects: chosen, target, contract })
       putEpic(e)
       onClose()
       go(`#/epic/${e.id}`)
@@ -468,6 +559,22 @@ export function NewEpicModal({ onClose }: { onClose: () => void }) {
             <input type="date" class="input" value={target} onInput={(ev) => setTarget((ev.target as HTMLInputElement).value)} />
           </label>
         </div>
+        <fieldset class="field eproj-pick">
+          <legend class="field-l">{t('Projects')}</legend>
+          {choices.length > 0 ? (
+            <div class="eproj-opts">
+              {choices.map((p) => (
+                <label key={p.id} class={cls('eproj-opt', chosen.includes(p.id) && 'on')}>
+                  <input type="checkbox" checked={chosen.includes(p.id)} onChange={(ev) => setProjs((ev.target as HTMLInputElement).checked ? [...chosen, p.id] : chosen.filter((o) => o !== p.id))} />
+                  {p.name}
+                </label>
+              ))}
+            </div>
+          ) : (
+            <span class="field-h">{t('No projects of this owner yet.')}</span>
+          )}
+          <span class="field-h">{t('The projects it touches, even before they have issues in it. Projects of its issues count too.')}</span>
+        </fieldset>
         <label class="field">
           <span class="field-l">{t('Contract')}</span>
           <textarea class="input mono" rows={5} value={contract} onInput={(ev) => setContract((ev.target as HTMLTextAreaElement).value)} placeholder={t('What the projects’ work must agree on: endpoints and their fields, names, which part ships first.')} />

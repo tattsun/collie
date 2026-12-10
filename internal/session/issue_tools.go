@@ -155,15 +155,17 @@ var homeIssueToolDefs = []map[string]any{
 		}, "issue"),
 	},
 	{
-		"name":        "list_epics",
-		"description": "List the user's epics (features that group issues, often across projects): name, owner, target date, and how many of their issues are done.",
+		"name": "list_epics",
+		"description": "List the user's epics (features that group issues, often across projects): name, owner, projects, target date, and how many of their issues are done. " +
+			"An epic's projects are those linked to it and those of its issues.",
 		"inputSchema": obj(map[string]any{
+			"project":        prop("string", "Project id or name: only the epics of this project (linked to it, or with issues in it)"),
 			"include_closed": prop("boolean", "Include closed epics"),
 		}),
 	},
 	{
 		"name":        "read_epic",
-		"description": "Read an epic: its description, contract (what its issues' work shares, such as an API's shape, given to every issue's agent), its issues by project with their status and order, and its notes.",
+		"description": "Read an epic: its projects (linked to it, or through its issues), description, contract (what its issues' work shares, such as an API's shape, given to every issue's agent), its issues by project with their status and order, and its notes.",
 		"inputSchema": obj(map[string]any{
 			"epic": prop("string", "Epic id or name"),
 		}, "epic"),
@@ -171,11 +173,13 @@ var homeIssueToolDefs = []map[string]any{
 	{
 		"name": "create_epic",
 		"description": "Create an epic: a feature whose work spans issues, often in several projects. Its issues must be in projects of the same owner: the user's own, or one group's (`group`). " +
+			"Link it to the projects it touches with `projects`, even before they have issues in it (projects of its issues count anyway). " +
 			"Write the contract the projects' work must agree on (API shapes, names, the order of rollout); then create its issues with create_issue and `epic`.",
 		"inputSchema": obj(map[string]any{
 			"name":        prop("string", "Name"),
 			"description": prop("string", "What and why (Markdown)"),
 			"group":       prop("string", "Group name or id, for an epic of a group's projects; omit for the user's own"),
+			"projects":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ids or names of projects to link it to: projects of the epic's owner"},
 			"target":      prop("string", "Target date, YYYY-MM-DD"),
 			"contract":    prop("string", "The contract (Markdown)"),
 		}, "name"),
@@ -187,6 +191,7 @@ var homeIssueToolDefs = []map[string]any{
 			"epic":        prop("string", "Epic id or name"),
 			"name":        prop("string", "New name"),
 			"description": prop("string", "New description"),
+			"projects":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "All the projects linked to it (ids or names), replacing those linked before; [] for none. Projects of its issues count anyway"},
 			"target":      prop("string", "Target date, YYYY-MM-DD, or empty"),
 			"contract":    prop("string", "The whole new contract (Markdown)"),
 			"note":        prop("string", "A note to add"),
@@ -569,15 +574,28 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 		return fmt.Sprintf("%s: %s (%s).", x.Key, x.Title, statusName(x.Status)), nil
 	case "list_epics":
 		var p struct {
-			Closed bool `json:"include_closed"`
+			Project string `json:"project"`
+			Closed  bool   `json:"include_closed"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
+		}
+		pid := ""
+		if strings.TrimSpace(p.Project) != "" {
+			pr, err := m.issueWorkProject(a.ID, p.Project)
+			if err != nil {
+				return "", err
+			}
+			pid = pr.ID
 		}
 		issues := m.ClientIssues(a.ID)
 		var lines []string
 		for _, e := range m.ClientEpics(a.ID) {
 			if e.Closed && !p.Closed {
+				continue
+			}
+			linked, through := m.epicProjects(a.ID, e, issues)
+			if pid != "" && !slices.Contains(linked, pid) && !slices.Contains(through, pid) {
 				continue
 			}
 			done, all := 0, 0
@@ -590,6 +608,9 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 				}
 			}
 			line := fmt.Sprintf("- %s (id %s, %s): %d of %d issues done", e.Name, e.ID, m.epicOwner(e), done, all)
+			if ps := slices.Concat(linked, through); len(ps) > 0 {
+				line += ", projects " + m.projectNames(ps)
+			}
 			if e.Target != "" {
 				line += ", target " + e.Target
 			}
@@ -616,19 +637,34 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 		return m.epicText(a.ID, e), nil
 	case "create_epic", "update_epic":
 		var p struct {
-			Epic        string  `json:"epic"`
-			Name        *string `json:"name"`
-			Description *string `json:"description"`
-			Group       string  `json:"group"`
-			Target      *string `json:"target"`
-			Contract    *string `json:"contract"`
-			Note        *string `json:"note"`
-			Closed      *bool   `json:"closed"`
+			Epic        string    `json:"epic"`
+			Name        *string   `json:"name"`
+			Description *string   `json:"description"`
+			Group       string    `json:"group"`
+			Projects    *[]string `json:"projects"`
+			Target      *string   `json:"target"`
+			Contract    *string   `json:"contract"`
+			Note        *string   `json:"note"`
+			Closed      *bool     `json:"closed"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
 		req := EpicReq{Name: p.Name, Description: p.Description, Target: p.Target, Contract: p.Contract, Note: p.Note, Closed: p.Closed}
+		if p.Projects != nil {
+			ids := []string{}
+			for _, ref := range *p.Projects {
+				if strings.TrimSpace(ref) == "" {
+					continue
+				}
+				pr, err := m.issueWorkProject(a.ID, ref)
+				if err != nil {
+					return "", err
+				}
+				ids = append(ids, pr.ID)
+			}
+			req.Projects = &ids
+		}
 		if name == "create_epic" {
 			if g := strings.TrimSpace(p.Group); g != "" {
 				gid, err := m.groupRef(a.ID, g)
@@ -641,7 +677,11 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 			if err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("Created the epic %s (id %s).", e.Name, e.ID), nil
+			out := fmt.Sprintf("Created the epic %s (id %s).", e.Name, e.ID)
+			if len(e.Projects) > 0 {
+				out += fmt.Sprintf(" Linked to %s.", m.projectNames(e.Projects))
+			}
+			return out, nil
 		}
 		e, err := m.patchEpic(a, p.Epic, req)
 		if err != nil {
@@ -650,6 +690,9 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 		out := fmt.Sprintf("Updated the epic %s.", e.Name)
 		if p.Contract != nil {
 			out += fmt.Sprintf(" Its contract is now version %d.", e.Version)
+		}
+		if p.Projects != nil {
+			out += fmt.Sprintf(" Linked to %s.", m.projectNames(e.Projects))
 		}
 		return out, nil
 	}
@@ -743,6 +786,18 @@ func (m *Manager) groupRef(uid, ref string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("you are in no group %q", ref)
+}
+
+// projectNames names projects (by id) for Home: "api-server, web-client",
+// or "none".
+func (m *Manager) projectNames(ids []string) string {
+	var names []string
+	for _, id := range ids {
+		if p, ok := m.issueProject(id); ok {
+			names = append(names, p.Name)
+		}
+	}
+	return cmp.Or(strings.Join(names, ", "), "none")
 }
 
 func (m *Manager) epicOwner(e model.Epic) string {
@@ -1012,6 +1067,16 @@ func (m *Manager) epicText(uid string, e model.Epic) string {
 		b.WriteString(" Closed.")
 	}
 	b.WriteString("\n")
+	issues := m.ClientIssues(uid)
+	linked, through := m.epicProjects(uid, e, issues)
+	var projs []string
+	if len(linked) > 0 {
+		projs = append(projs, m.projectNames(linked)+" (linked to it)")
+	}
+	if len(through) > 0 {
+		projs = append(projs, m.projectNames(through)+" (through its issues)")
+	}
+	fmt.Fprintf(&b, "Projects: %s.\n", cmp.Or(strings.Join(projs, "; "), "none yet"))
 	if e.Description != "" {
 		fmt.Fprintf(&b, "\n## Description\n%s\n", e.Description)
 	}
@@ -1020,7 +1085,7 @@ func (m *Manager) epicText(uid string, e model.Epic) string {
 	}
 	byProject := map[string][]string{}
 	var order []string
-	for _, x := range m.ClientIssues(uid) {
+	for _, x := range issues {
 		if x.Epic != e.ID {
 			continue
 		}

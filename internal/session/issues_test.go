@@ -634,3 +634,164 @@ func TestForgetProjectIssues(t *testing.T) {
 		t.Fatal("the key stayed")
 	}
 }
+
+func TestEpicProjects(t *testing.T) {
+	m := issueSetup(t)
+	m.st.PutProject(model.Project{ID: "theirs", Name: "their-app", OwnerUser: "bob"})
+	m.st.PutProject(model.Project{ID: "home", Name: "Home", OwnerUser: "alice", Home: true})
+	alice, bob := Actor{ID: "alice"}, Actor{ID: "bob"}
+
+	// A group's epic links the group's projects, before they have issues.
+	e, err := m.CreateEpic(bob, EpicReq{Name: ptr("Roadmap"), Group: ptr("team"), Projects: &[]string{"api", " web ", "api", ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.Projects, []string{"api", "web"}) {
+		t.Fatalf("linked %v", e.Projects)
+	}
+	// Only projects of the epic's owner: not a personal one, not Home, not
+	// one the user doesn't see or that doesn't exist.
+	for _, pid := range []string{"mine", "home", "theirs", "nope"} {
+		if _, err := m.PatchEpic(alice, e.ID, EpicReq{Projects: &[]string{"api", pid}}); err == nil {
+			t.Errorf("linked %s to the group's epic", pid)
+		}
+	}
+	if _, err := m.CreateEpic(alice, EpicReq{Name: ptr("Mine"), Projects: &[]string{"api"}}); err == nil {
+		t.Fatal("a personal epic linked to a group's project")
+	}
+	mine, err := m.CreateEpic(alice, EpicReq{Name: ptr("Mine"), Projects: &[]string{"mine"}})
+	if err != nil || !slices.Equal(mine.Projects, []string{"mine"}) {
+		t.Fatalf("a personal epic: %v %v", err, mine.Projects)
+	}
+	if _, err := m.CreateEpic(bob, EpicReq{Name: ptr("Not mine"), Projects: &[]string{"mine"}}); err == nil {
+		t.Fatal("bob linked alice's project")
+	}
+	// Agents don't change them.
+	agent := issueActor{Actor: alice, via: "agent", session: "s1"}
+	if _, err := m.patchEpic(agent, e.ID, EpicReq{Projects: &[]string{}}); err == nil {
+		t.Fatal("an agent changed the epic's projects")
+	}
+	// Unchanged when a patch fails.
+	if cur, _ := m.st.Epic(e.ID); !slices.Equal(cur.Projects, []string{"api", "web"}) {
+		t.Fatalf("after refused changes: %v", cur.Projects)
+	}
+
+	// The epic's projects: linked by hand, and those of its issues.
+	m.st.PutProject(model.Project{ID: "ios", Name: "ios-app", OwnerGroup: "team"})
+	x := mustIssue(t, m, alice, "ios", "screen")
+	if _, err := m.PatchIssue(alice, x.ID, IssueReq{Epic: &e.ID}); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := m.st.Epic(e.ID)
+	linked, through := m.epicProjects("alice", cur, m.ClientIssues("alice"))
+	if !slices.Equal(linked, []string{"api", "web"}) || !slices.Equal(through, []string{"ios"}) {
+		t.Fatalf("projects: linked %v, through %v", linked, through)
+	}
+	of := func(uid, pid string) (names []string) {
+		for _, e := range m.EpicsOfProject(uid, pid) {
+			names = append(names, e.Name)
+		}
+		return names
+	}
+	if got := of("alice", "api"); !slices.Equal(got, []string{"Roadmap"}) {
+		t.Fatalf("epics of api: %v", got)
+	}
+	if got := of("alice", "ios"); !slices.Equal(got, []string{"Roadmap"}) {
+		t.Fatalf("epics of ios (through an issue): %v", got)
+	}
+	if got := of("alice", "mine"); !slices.Equal(got, []string{"Mine"}) {
+		t.Fatalf("epics of mine: %v", got)
+	}
+	if got := of("carol", "api"); len(got) != 0 {
+		t.Fatalf("carol sees %v", got)
+	}
+	// Unlinking keeps the projects of its issues.
+	if _, err := m.PatchEpic(alice, e.ID, EpicReq{Projects: &[]string{"web", "ios"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := of("alice", "api"); len(got) != 0 {
+		t.Fatalf("api after unlinking: %v", got)
+	}
+
+	// A deleted project leaves the epics linked to it.
+	m.forgetProjectIssues("web")
+	cur, _ = m.st.Epic(e.ID)
+	if !slices.Equal(cur.Projects, []string{"ios"}) {
+		t.Fatalf("after deleting web: %v", cur.Projects)
+	}
+	m.forgetProjectIssues("mine")
+	if cur, _ := m.st.Epic(mine.ID); cur.Projects != nil {
+		t.Fatalf("after deleting mine: %v", cur.Projects)
+	}
+}
+
+func TestEpicProjectsHomeTools(t *testing.T) {
+	m := issueSetup(t)
+	alice := Actor{ID: "alice"}
+	htc := &toolConn{scope: toolScope{uid: "alice"}}
+	call := func(name, args string) string {
+		t.Helper()
+		text, err := m.callHomeIssueTool(htc, name, []byte(args))
+		if err != nil {
+			t.Fatalf("%s %s: %v", name, args, err)
+		}
+		return text
+	}
+	// By name or id.
+	if text := call("create_epic", `{"name":"Passkeys","group":"team","projects":["api-server","web"]}`); !strings.Contains(text, "Linked to api-server, web-client") {
+		t.Fatalf("create_epic: %s", text)
+	}
+	call("create_epic", `{"name":"Billing","group":"team"}`)
+	call("create_epic", `{"name":"Mine","projects":["my-app"]}`)
+	if _, err := m.callHomeIssueTool(htc, "create_epic", []byte(`{"name":"Wrong","projects":["api-server"]}`)); err == nil || !strings.Contains(err.Error(), "group") {
+		t.Fatalf("a personal epic with a group's project: %v", err)
+	}
+	if _, err := m.callHomeIssueTool(htc, "update_epic", []byte(`{"epic":"Billing","projects":["nope"]}`)); err == nil {
+		t.Fatal("linked a project that doesn't exist")
+	}
+	// An issue in Billing makes api-server one of its projects.
+	x := mustIssue(t, m, alice, "api", "invoice")
+	call("update_issue", `{"issue":"`+x.Key+`","epic":"Billing"}`)
+
+	list := call("list_epics", `{}`)
+	for _, want := range []string{"Passkeys (id", "projects api-server, web-client", "Billing (id", "Mine (id"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("list_epics lacks %q:\n%s", want, list)
+		}
+	}
+	list = call("list_epics", `{"project":"api-server"}`)
+	if !strings.Contains(list, "Passkeys") || !strings.Contains(list, "Billing") || strings.Contains(list, "Mine") {
+		t.Fatalf("list_epics of api-server:\n%s", list)
+	}
+	list = call("list_epics", `{"project":"web-client"}`)
+	if !strings.Contains(list, "Passkeys") || strings.Contains(list, "Billing") {
+		t.Fatalf("list_epics of web-client:\n%s", list)
+	}
+	if _, err := m.callHomeIssueTool(htc, "list_epics", []byte(`{"project":"nope"}`)); err == nil {
+		t.Fatal("list_epics of a project that doesn't exist")
+	}
+
+	text := call("read_epic", `{"epic":"Billing"}`)
+	if !strings.Contains(text, "Projects: api-server (through its issues).") {
+		t.Fatalf("read_epic Billing:\n%s", text)
+	}
+	if text := call("update_epic", `{"epic":"Billing","projects":["web-client","api"]}`); !strings.Contains(text, "Linked to web-client, api-server") {
+		t.Fatalf("update_epic: %s", text)
+	}
+	text = call("read_epic", `{"epic":"Billing"}`)
+	if !strings.Contains(text, "Projects: web-client, api-server (linked to it).") {
+		t.Fatalf("read_epic Billing after linking:\n%s", text)
+	}
+	// [] unlinks them all; the issue's project stays.
+	call("update_epic", `{"epic":"Billing","projects":[]}`)
+	text = call("read_epic", `{"epic":"Billing"}`)
+	if !strings.Contains(text, "Projects: api-server (through its issues).") {
+		t.Fatalf("read_epic Billing after unlinking:\n%s", text)
+	}
+	if e, _ := m.visibleEpic("alice", "Billing"); e.Projects != nil {
+		t.Fatalf("still linked: %v", e.Projects)
+	}
+	if text := call("read_epic", `{"epic":"Mine"}`); !strings.Contains(text, "Projects: my-app (linked to it).") {
+		t.Fatalf("read_epic Mine:\n%s", text)
+	}
+}

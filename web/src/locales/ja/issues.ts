@@ -27,6 +27,16 @@ const ja: Record<string, string> = {
   'Turn finished': 'ターン終了',
   '{n} more in the list': 'ほか {n} 件は一覧で',
   'Show all {n}': '{n} 件すべて表示',
+  // ---- choosing several
+  '{n} selected': '{n} 件を選択中',
+  'Select all': 'すべて選択',
+  'Select none': '選択を解除',
+  'Accept as suggested': '提案どおりに受け入れる',
+  'Move to…': '状態を変える…',
+  'Priority…': '優先度…',
+  'Stop selecting': '選択をやめる',
+  'Changed {n} issues': '{n} 件の Issue を変更しました',
+  'Changed {n}; {m} failed: {error}': '{n} 件を変更しました。{m} 件は失敗しました: {error}',
   'No issues yet. An issue is a piece of work in one project; start sessions from it and follow it to Done here.':
     'まだ Issue はありません。Issue は 1 つのプロジェクトの作業です。Issue からセッションを始め、Done まで進み具合をここで追えます。',
   'Proposed by agents while they worked. Accept one to put it on the board, or cancel it.': 'エージェントが作業中に提案したものです。受け入れるとボードに載ります。不要なら却下してください。',
@@ -56,8 +66,11 @@ const ja: Record<string, string> = {
   'Delete {key} “{title}”? Its sessions stay.': '{key}「{title}」を削除しますか？ セッションは残ります。',
   in: '提案元:',
   'It waits here until a person accepts it. Agents never start work on what they propose.': '人が受け入れるまでここで待ちます。エージェントが自分の提案に着手することはありません。',
-  'Accept into Todo': 'Todo に受け入れる',
-  'Accept into Backlog': 'Backlog に受け入れる',
+  'Accept into {status}': '{status} に受け入れる',
+  'Its agent suggests {status}.': 'エージェントは {status} を提案しています。',
+  'Source issue': '元の Issue',
+  'Forget that {key} came from {source}?': '{key} の元の Issue（{source}）の記録を外しますか？',
+  'Remove the source': '元の Issue を外す',
   'Click to edit': 'クリックで編集',
   'No description.': '説明はありません。',
   'Edit description': '説明を編集',
@@ -106,6 +119,8 @@ const ja: Record<string, string> = {
   'unticked “{line}”': 'が「{line}」を未完了に',
   'started a session': 'がセッションを開始',
   '{key} is done: it waits for nothing now': ': {key} が Done になり、待つものがなくなりました',
+  'set its source to {key}': 'が元の Issue を {key} に設定',
+  'removed its source': 'が元の Issue を外した',
   '{name}’s agent': '{name}のエージェント',
   '{name}’s Home': '{name}の Home',
   'Its issue is done': 'Issue が Done になりました',
@@ -145,6 +160,13 @@ const ja: Record<string, string> = {
   Whose: '持ち主',
   'Its issues are in projects of the same owner.': 'Issue は同じ持ち主のプロジェクトのものに限られます。',
   'Create epic': 'Epic を作成',
+
+  // ---- a project's settings
+  'Issue key': 'Issue のキー',
+  'Rename the {n} issues of “{name}” from {old}-… to {key}-…?': '「{name}」の {n} 件の Issue のキーを {old}-… から {key}-… に変えますか？',
+  'A letter first, then up to 9 letters or digits.': '英字で始め、続けて英字か数字を 9 文字まで。',
+  'Its issues’ keys are this and a number ({example}). Changing it renames every issue of the project at once. Text that names the old keys stays as it was, and the old keys no longer find them.':
+    'Issue のキーは、これと番号です（{example}）。変えると、プロジェクトのすべての Issue のキーが一度に変わります。古いキーを書いた文章はそのままで、古いキーでは見つからなくなります。',
 
   // ---- the audit log
   '{who} deleted the issue {key} “{title}”': '{who}が Issue {key}「{title}」を削除しました',

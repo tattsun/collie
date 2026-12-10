@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ContainerInfo, Project } from '../types'
 import { api } from '../api'
-import { mayStopAll, me, projectManager, projectSandbox, sessions, toast, toastError } from '../store'
+import { issues, mayStopAll, me, projectManager, projectSandbox, sessions, toast, toastError } from '../store'
 import { useRuntime } from '../runtime'
 import { ProjectClaudeAccount } from './ClaudeAccounts'
 import { ProjectGitHub } from './GitHub'
@@ -11,6 +11,7 @@ import { EffectivePlugins, PluginsEditor } from './Plugins'
 import { ImageLog, ProjectImage, customImageState, projectImage } from './Images'
 import { PendingBanner } from './Pending'
 import { ProjectCheck } from './Checks'
+import { hasIssues } from './Issues'
 import { cls, copyText } from '../util'
 import { IAlert, IBox, Spinner } from './icons'
 import { Segmented, Toggle, rich, ContainerUsage } from './ui'
@@ -98,6 +99,76 @@ function OldMemory({ p }: { p: Project }) {
           {busy && <Spinner size={12} />} {t('Delete')}
         </button>
       </div>
+    </section>
+  )
+}
+
+const KEY_RE = /^[A-Z][A-Z0-9]{0,9}$/
+
+/** The project's issue key (API in API-41): whoever manages the project
+ *  changes it, which renames every issue of it at once. The server that
+ *  keeps the issues answers, so it isn't under /api/projects/. */
+function IssueKey({ p }: { p: Project }) {
+  const manager = projectManager(p)
+  const [key, setKey] = useState<string | null>(null)
+  const [edit, setEdit] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api<{ key: string }>('GET', `/api/issue-keys/${p.id}`)
+      .then((r) => {
+        setKey(r.key)
+        setEdit(r.key)
+      })
+      .catch(() => setKey(null))
+  }, [p.id])
+  if (key === null) return null
+  const valid = KEY_RE.test(edit)
+  const save = async (e: Event) => {
+    e.preventDefault()
+    if (!valid || edit === key) return
+    const n = issues.value.filter((x) => x.projectId === p.id).length
+    if (n > 0 && !confirm(t('Rename the {n} issues of “{name}” from {old}-… to {key}-…?', { n, name: p.name, old: key, key: edit }))) return
+    setBusy(true)
+    try {
+      const r = await api<{ key: string }>('PUT', `/api/issue-keys/${p.id}`, { key: edit })
+      setKey(r.key)
+      setEdit(r.key)
+      toast(t('Saved'))
+    } catch (err) {
+      toastError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section class="card col gap">
+      <h3>{t('Issues')}</h3>
+      {manager ? (
+        <form class="row gap ikey-form" onSubmit={save}>
+          <label class="field">
+            <span class="field-l">{t('Issue key')}</span>
+            <input
+              class="input mono ikey-in"
+              value={edit}
+              maxLength={10}
+              autoCapitalize="characters"
+              spellcheck={false}
+              onInput={(e) => setEdit((e.target as HTMLInputElement).value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+            />
+          </label>
+          <button type="submit" class="btn primary small" disabled={busy || !valid || edit === key}>
+            {busy && <Spinner size={12} />} {t('Save')}
+          </button>
+        </form>
+      ) : (
+        <p class="small">
+          {t('Issue key')}: <span class="mono">{key}</span>
+        </p>
+      )}
+      {manager && edit && !valid && <p class="warn small">{t('A letter first, then up to 9 letters or digits.')}</p>}
+      <p class="dim small">
+        {t('Its issues’ keys are this and a number ({example}). Changing it renames every issue of the project at once. Text that names the old keys stays as it was, and the old keys no longer find them.', { example: `${key}-41` })}
+      </p>
     </section>
   )
 }
@@ -388,6 +459,7 @@ export function ProjectSettings({ p }: { p: Project }) {
           </p>
         </section>
       )}
+      {hasIssues(p) && <IssueKey p={p} />}
       {showLog && <ImageLog onClose={() => setShowLog(false)} />}
     </div>
   )

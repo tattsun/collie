@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tattsun/collie/internal/model"
@@ -13,6 +14,9 @@ import (
 
 // The issue tools of agents (in a project) and of Home. See issues.go for
 // what each may do.
+
+// suggestable are the statuses a proposal may suggest being accepted into.
+var suggestable = []string{model.IssueBacklog, model.IssueTodo, model.IssueInProgress, model.IssueInReview}
 
 var agentIssueToolDefs = []map[string]any{
 	{
@@ -25,7 +29,7 @@ var agentIssueToolDefs = []map[string]any{
 	},
 	{
 		"name":        "issue_list",
-		"description": "List this project's open issues (not done or canceled): key, status, priority, title, assignee, and what each waits for.",
+		"description": "List this project's open issues (not done or canceled): key, status, priority, title, assignee, what each waits for, the issue each came from in another tracker, and which this session proposed.",
 		"inputSchema": obj(map[string]any{
 			"include_done": prop("boolean", "Include done and canceled issues"),
 		}),
@@ -43,12 +47,38 @@ var agentIssueToolDefs = []map[string]any{
 	},
 	{
 		"name": "issue_create",
-		"description": "Propose a new issue in this project, for work you found but that is outside this session's task (a bug, a follow-up). " +
-			"It waits in Triage until a person accepts it. Don't propose what this session should just do.",
+		"description": "Propose a new issue in this project: work you found that is outside this session's task (a bug, a follow-up), or issues the user asked you to bring in from another tracker. " +
+			"Don't propose what this session should just do. It waits in Triage until a person accepts it, into the status you suggest. " +
+			"A session has at most " + strconv.Itoa(maxProposals) + " proposals waiting in Triage at once (its subagents count with it); each reply says how many more it may propose. " +
+			"Bringing issues in from another tracker: give each its `external_key` and `external_url`. A project has one issue per external key, so proposing one again returns the existing issue: retrying is safe. " +
+			"That tracker's keys may look like this project's (both BLI-5): write them as links to it. " +
+			"To create many issues at once, or set assignees, epics or what issues wait for, or reorganize issues, tell the user to ask their Home agent: it does that without Triage or a limit. " +
+			"Descriptions are GitHub-flavored Markdown; HTML shows as text, except <details> and <summary> for a folded part.",
 		"inputSchema": obj(map[string]any{
-			"title":       prop("string", "Short title"),
-			"description": prop("string", "What and why (Markdown)"),
+			"title":        prop("string", "Short title"),
+			"description":  prop("string", "What and why (Markdown)"),
+			"priority":     prop("integer", "0 none (default), 1 urgent, 2 high, 3 medium, 4 low"),
+			"labels":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Labels"},
+			"status":       map[string]any{"type": "string", "enum": suggestable, "description": "The status you suggest accepting it into (default todo)"},
+			"external_key": prop("string", "Its key in the tracker it comes from (LIN-52)"),
+			"external_url": prop("string", "Its address in that tracker"),
 		}, "title"),
+	},
+	{
+		"name": "issue_revise",
+		"description": "Change or withdraw an issue this session proposed, while it still waits in Triage (once a person accepts or declines it, it is theirs). " +
+			"Give only what changes; `withdraw` deletes the proposal.",
+		"inputSchema": obj(map[string]any{
+			"issue":        prop("string", "Its key (API-41)"),
+			"title":        prop("string", "New title"),
+			"description":  prop("string", "New description (Markdown)"),
+			"priority":     prop("integer", "0 none, 1 urgent, 2 high, 3 medium, 4 low"),
+			"labels":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "All its labels"},
+			"status":       map[string]any{"type": "string", "enum": suggestable, "description": "The status you suggest accepting it into"},
+			"external_key": prop("string", "Its key in the tracker it comes from; empty to remove"),
+			"external_url": prop("string", "Its address in that tracker; empty to remove"),
+			"withdraw":     prop("boolean", "Delete the proposal"),
+		}, "issue"),
 	},
 	{
 		"name": "epic_note",
@@ -84,18 +114,23 @@ var homeIssueToolDefs = []map[string]any{
 	{
 		"name": "create_issue",
 		"description": "Create an issue in a project. An issue is work in one project; for a feature across projects (a server and its client, say), create an epic and one issue in each project, " +
-			"with `blocked_by` for the order they must be done in. Returns its key.",
+			"with `blocked_by` for the order they must be done in. Returns its key. " +
+			"Moving issues in from another tracker (Linear, Jira, GitHub): give each its `external_key` and `external_url`. A project has one issue per external key, so creating one again returns the existing issue: retrying is safe. " +
+			"That tracker's keys may look like the project's (both BLI-5): write them as links to it. " +
+			"Descriptions are GitHub-flavored Markdown; HTML shows as text, except <details> and <summary> for a folded part.",
 		"inputSchema": obj(map[string]any{
-			"project":     prop("string", "Project id or name"),
-			"title":       prop("string", "Short title"),
-			"description": prop("string", "What and why (Markdown); the agent working on it reads it"),
-			"status":      map[string]any{"type": "string", "enum": []string{model.IssueBacklog, model.IssueTodo}, "description": "backlog or todo (default todo)"},
-			"priority":    prop("integer", "0 none (default), 1 urgent, 2 high, 3 medium, 4 low"),
-			"assignee":    prop("string", `A user's name, or "me"`),
-			"labels":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Labels"},
-			"epic":        prop("string", "Epic id or name"),
-			"blocked_by":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Keys of issues that must be done first"},
-			"checklist":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Checklist lines (what done means)"},
+			"project":      prop("string", "Project id or name"),
+			"title":        prop("string", "Short title"),
+			"description":  prop("string", "What and why (Markdown); the agent working on it reads it"),
+			"status":       map[string]any{"type": "string", "enum": suggestable, "description": "backlog, todo (default), in_progress or in_review"},
+			"external_key": prop("string", "Its key in the tracker it comes from (LIN-52)"),
+			"external_url": prop("string", "Its address in that tracker"),
+			"priority":     prop("integer", "0 none (default), 1 urgent, 2 high, 3 medium, 4 low"),
+			"assignee":     prop("string", `A user's name, or "me"`),
+			"labels":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Labels"},
+			"epic":         prop("string", "Epic id or name"),
+			"blocked_by":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Keys of issues that must be done first"},
+			"checklist":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Checklist lines (what done means)"},
 		}, "project", "title"),
 	},
 	{
@@ -103,17 +138,19 @@ var homeIssueToolDefs = []map[string]any{
 		"description": "Change an issue: any field given, or add a comment. Statuses you may set: backlog, todo, in_progress, in_review (accepting a triage issue moves it to backlog or todo). " +
 			"Only the user marks an issue done or canceled, in Collie; Collie marks it done itself when its branch is merged.",
 		"inputSchema": obj(map[string]any{
-			"issue":       prop("string", "Issue key (API-41) or id"),
-			"title":       prop("string", "New title"),
-			"description": prop("string", "New description (Markdown)"),
-			"status":      map[string]any{"type": "string", "enum": []string{model.IssueBacklog, model.IssueTodo, model.IssueInProgress, model.IssueInReview}},
-			"priority":    prop("integer", "0 none, 1 urgent, 2 high, 3 medium, 4 low"),
-			"assignee":    prop("string", `A user's name, "me", or "none"`),
-			"labels":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "All its labels"},
-			"epic":        prop("string", `Epic id or name, or "none"`),
-			"blocked_by":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "All the keys of issues that must be done first"},
-			"checklist":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "All its checklist lines (lines already ticked stay ticked)"},
-			"comment":     prop("string", "A comment (Markdown)"),
+			"issue":        prop("string", "Issue key (API-41) or id"),
+			"title":        prop("string", "New title"),
+			"description":  prop("string", "New description (Markdown)"),
+			"status":       map[string]any{"type": "string", "enum": []string{model.IssueBacklog, model.IssueTodo, model.IssueInProgress, model.IssueInReview}},
+			"priority":     prop("integer", "0 none, 1 urgent, 2 high, 3 medium, 4 low"),
+			"assignee":     prop("string", `A user's name, "me", or "none"`),
+			"labels":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "All its labels"},
+			"epic":         prop("string", `Epic id or name, or "none"`),
+			"blocked_by":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "All the keys of issues that must be done first"},
+			"checklist":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "All its checklist lines (lines already ticked stay ticked)"},
+			"comment":      prop("string", "A comment (Markdown)"),
+			"external_key": prop("string", "Its key in the tracker it came from; empty to remove"),
+			"external_url": prop("string", "Its address in that tracker; empty to remove"),
 		}, "issue"),
 	},
 	{
@@ -289,7 +326,11 @@ func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw j
 		var lines []string
 		for _, x := range m.ClientIssues(a.ID) {
 			if x.ProjectID == s.ProjectID && (p.Done || issueOpen(x)) {
-				lines = append(lines, m.issueLine(x, false))
+				line := m.issueLine(x, false)
+				if x.ProposedBy == s.ID && x.Status == model.IssueTriage {
+					line += " — proposed by this session"
+				}
+				lines = append(lines, line)
 			}
 		}
 		if len(lines) == 0 {
@@ -322,17 +363,67 @@ func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw j
 		return fmt.Sprintf("%s is %s.", nx.Key, statusName(nx.Status)), nil
 	case "issue_create":
 		var p struct {
-			Title       string `json:"title"`
-			Description string `json:"description"`
+			Title       string    `json:"title"`
+			Description string    `json:"description"`
+			Priority    *int      `json:"priority"`
+			Labels      *[]string `json:"labels"`
+			Status      *string   `json:"status"`
+			ExternalKey *string   `json:"external_key"`
+			ExternalURL *string   `json:"external_url"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		x, err := m.createIssue(a, IssueReq{ProjectID: &s.ProjectID, Title: &p.Title, Description: &p.Description})
+		x, existed, err := m.createOrFind(a, IssueReq{ProjectID: &s.ProjectID, Title: &p.Title, Description: &p.Description, Priority: p.Priority, Labels: p.Labels,
+			Suggested: p.Status, ExternalKey: p.ExternalKey, ExternalURL: p.ExternalURL})
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("Proposed %s; it waits in Triage until a person accepts it.", x.Key), nil
+		if existed {
+			return fmt.Sprintf("%s already has the external key %s (%s, %q); nothing was created.", x.Key, x.ExternalKey, statusName(x.Status), x.Title), nil
+		}
+		m.issueMu.Lock()
+		left := maxProposals - m.waitingProposals(s.ID)
+		m.issueMu.Unlock()
+		more := fmt.Sprintf("This session may propose %d more while its proposals wait.", left)
+		if left <= 0 {
+			more = "This session may propose no more until a person accepts or declines some of its proposals; for the rest, the user can ask their Home agent."
+		}
+		return fmt.Sprintf("Proposed %s; it waits in Triage until a person accepts it. %s", x.Key, more), nil
+	case "issue_revise":
+		var p struct {
+			Issue       string    `json:"issue"`
+			Title       *string   `json:"title"`
+			Description *string   `json:"description"`
+			Priority    *int      `json:"priority"`
+			Labels      *[]string `json:"labels"`
+			Status      *string   `json:"status"`
+			ExternalKey *string   `json:"external_key"`
+			ExternalURL *string   `json:"external_url"`
+			Withdraw    bool      `json:"withdraw"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return "", err
+		}
+		x, err := m.visibleIssue(a.ID, p.Issue)
+		if err != nil || x.ProjectID != s.ProjectID {
+			return "", fmt.Errorf("no issue %q in this project", p.Issue)
+		}
+		if x.ProposedBy != s.ID || x.Status != model.IssueTriage {
+			return "", errNotProposal
+		}
+		if p.Withdraw {
+			if _, err := m.withdrawProposal(a, x.ID); err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("Withdrew %s: it is deleted.", x.Key), nil
+		}
+		nx, err := m.patchIssue(a, x.ID, IssueReq{Title: p.Title, Description: p.Description, Priority: p.Priority, Labels: p.Labels,
+			Suggested: p.Status, ExternalKey: p.ExternalKey, ExternalURL: p.ExternalURL})
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("%s: %s (still in Triage).", nx.Key, nx.Title), nil
 	case "epic_note":
 		var p struct {
 			Text string `json:"text"`
@@ -404,11 +495,14 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 			BlockedBy   *[]string `json:"blocked_by"`
 			Checklist   *[]string `json:"checklist"`
 			Comment     *string   `json:"comment"`
+			ExternalKey *string   `json:"external_key"`
+			ExternalURL *string   `json:"external_url"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		req := IssueReq{Title: p.Title, Description: p.Description, Status: p.Status, Priority: p.Priority, Labels: p.Labels, BlockedBy: p.BlockedBy, Comment: p.Comment}
+		req := IssueReq{Title: p.Title, Description: p.Description, Status: p.Status, Priority: p.Priority, Labels: p.Labels, BlockedBy: p.BlockedBy, Comment: p.Comment,
+			ExternalKey: p.ExternalKey, ExternalURL: p.ExternalURL}
 		if p.Assignee != nil {
 			who, err := m.userRef(a.ID, *p.Assignee)
 			if err != nil {
@@ -452,12 +546,15 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 				todo := model.IssueTodo
 				req.Status = &todo
 			}
-			if st := *req.Status; st != model.IssueBacklog && st != model.IssueTodo {
-				return "", errors.New("a new issue starts in backlog or todo")
+			if !slices.Contains(suggestable, *req.Status) {
+				return "", errors.New("a new issue starts in backlog, todo, in_progress or in_review")
 			}
-			x, err := m.createIssue(a, req)
+			x, existed, err := m.createOrFind(a, req)
 			if err != nil {
 				return "", err
+			}
+			if existed {
+				return fmt.Sprintf("%s already has the external key %s (%s, %q); nothing was created.", x.Key, x.ExternalKey, statusName(x.Status), x.Title), nil
 			}
 			return fmt.Sprintf("Created %s in %s (%s).", x.Key, pr.Name, statusName(x.Status)), nil
 		}
@@ -702,6 +799,9 @@ func (m *Manager) issueLine(x model.Issue, withProject bool) string {
 	if x.Assignee != "" {
 		more = append(more, "assignee "+m.personName(x.Assignee))
 	}
+	if x.ExternalKey != "" {
+		more = append(more, "from "+x.ExternalKey)
+	}
 	if x.Epic != "" {
 		if e, ok := m.st.Epic(x.Epic); ok {
 			more = append(more, "epic "+e.Name)
@@ -744,7 +844,10 @@ func (m *Manager) issueText(uid string, x model.Issue, full bool) string {
 	}
 	b.WriteString("\n")
 	if x.ProposedBy != "" && x.Status == model.IssueTriage {
-		b.WriteString("Proposed by an agent; waits in Triage for a person to accept it.\n")
+		fmt.Fprintf(&b, "Proposed by an agent; waits in Triage for a person to accept it (it suggests %s).\n", statusName(cmp.Or(x.Suggested, model.IssueTodo)))
+	}
+	if x.ExternalKey != "" || x.ExternalURL != "" {
+		fmt.Fprintf(&b, "Came from another tracker: %s\n", strings.TrimSpace(x.ExternalKey+" "+x.ExternalURL))
 	}
 	if len(x.BlockedBy) > 0 {
 		var w []string
@@ -871,6 +974,8 @@ func (m *Manager) eventLine(ev model.IssueEvent) string {
 		what = ev.Text + " is done, so it waits for nothing now"
 	case "check":
 		what = fmt.Sprintf("marked %q %s", ev.Text, ev.To)
+	case "external":
+		what = "set where it came from to " + cmp.Or(strings.TrimSpace(ev.To+" "+ev.Text), "nothing")
 	default:
 		what = "changed the " + ev.Kind
 	}

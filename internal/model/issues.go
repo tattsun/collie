@@ -44,6 +44,15 @@ type Issue struct {
 	// ProposedBy is the session whose agent proposed the issue (it starts
 	// in Triage).
 	ProposedBy string `json:"proposedBy,omitempty"`
+	// Suggested is, while the issue waits in Triage, the status its agent
+	// suggests accepting it into (backlog, todo, in_progress, in_review;
+	// todo if empty).
+	Suggested string `json:"suggested,omitempty"`
+	// ExternalKey and ExternalURL are the issue it came from in another
+	// tracker (one moved in from Linear, say): its key there and its
+	// address. A project has at most one issue for an external key.
+	ExternalKey string `json:"externalKey,omitempty"`
+	ExternalURL string `json:"externalUrl,omitempty"`
 	CreatedBy  string `json:"createdBy,omitempty"`
 	CreatedAt  int64  `json:"createdAt"`
 	UpdatedAt  int64  `json:"updatedAt"`
@@ -73,7 +82,8 @@ type IssueEvent struct {
 	// Kind: created, proposed, accepted, status, comment, summary (an
 	// agent's note on its progress), assignee, priority, epic, title,
 	// description, labels, blocked, check, session (one started from it),
-	// unblocked (Text: the key of the issue that was done).
+	// unblocked (Text: the key of the issue that was done), external (To:
+	// the external key, Text: its address).
 	Kind string `json:"kind"`
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`

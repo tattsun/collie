@@ -16,7 +16,7 @@ Each project has a **Settings** tab: what its agents can reach on the network, h
 | Setting | Who changes it |
 |---|---|
 | **Where agents run**: limits, containers inside, GPU, moving to the host | Admins |
-| **Network**, **Agent image**, **Clean check**, **Project secrets**, **Plugins** | The project's owner. For a group project, the group's owners |
+| **Network**, **Agent image**, **Clean check**, **Project secrets**, **Plugins**, **Issue key** | The project's owner. For a group project, the group's owners |
 | **Claude account**, **GitHub** | Each person, for themselves |
 | **Containers** | Everyone stops their own. The project's owner and admins stop everyone's |
 
@@ -163,6 +163,15 @@ Setting up the accounts themselves is in [Connecting your accounts](accounts.md)
 - **Plugins**: the project's owner turns Claude Code plugins on or off for this project. **What your agents get here** lists every plugin your agents get in the project, with the level that decided it ([Making the agents yours](customize.md#turn-on-claude-code-plugins)).
 - **Skills & MCP**: a reminder of where skills and MCP servers come from: the global ones, your own, and the repository's `.claude/`, `.mcp.json` and `AGENTS.md`.
 - **Old shared auto memory** appears for a group's owners when an earlier version of Collie left shared notes ([Making the agents yours](customize.md#claudes-auto-memory)).
+
+## Change the issue key
+
+The project's issues have keys such as API-41: a few letters from the project's name and a number. To use other letters (when another tracker whose issues you bring over uses the same ones, say):
+
+1. Under **Issues**, type the new **Issue key**: a letter, then up to 9 letters or digits.
+2. Tap **Save**, and confirm.
+
+Every issue of the project takes the new key at once, with the same number. Text that names the old keys (descriptions, comments, branch names of earlier sessions) stays as it was, and the old keys no longer find the issues. Each key belongs to one project; once changed, the old one is free for another.
 
 ## Move a project to the host
 

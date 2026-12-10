@@ -306,6 +306,25 @@ func (s *Store) EnsureIssueKey(projectID string, want func(i int) string) string
 	}
 }
 
+// ErrIssueKeyTaken: another project has that issue key.
+var ErrIssueKeyTaken = errors.New("another project has that issue key")
+
+// SetIssueKey gives the project the key, unless another project has it.
+func (s *Store) SetIssueKey(projectID, key string) error {
+	s.is.mu.Lock()
+	defer s.is.mu.Unlock()
+	for pid, k := range s.is.keys {
+		if pid != projectID && k == key {
+			return ErrIssueKeyTaken
+		}
+	}
+	if s.is.keys[projectID] != key {
+		s.is.keys[projectID] = key
+		s.saveIssues()
+	}
+	return nil
+}
+
 // ForgetProjectIssues removes a project's issues and key; it returns the
 // issues removed.
 func (s *Store) ForgetProjectIssues(projectID string) []model.Issue {

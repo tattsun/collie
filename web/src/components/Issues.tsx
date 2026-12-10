@@ -8,10 +8,10 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import type { Epic, Issue, IssueStatus, Project, Session } from '../types'
 import { api } from '../api'
-import { t } from '../i18n'
-import { back, epicById, epics, go, groupById, issueById, issues, me, projectById, projects, putIssue, route, sessionById, toastError, userById, userName } from '../store'
+import { t, ts } from '../i18n'
+import { back, epicById, epics, go, groupById, issueById, issues, me, projectById, projects, putIssue, route, sessionById, toast, toastError, userById, userName } from '../store'
 import { ago, cls, isTouch } from '../util'
-import { IBack, IBranch, ICheck, IIssues, IList, IPlus, ISearch } from './icons'
+import { IBack, IBranch, ICheck, IIssues, IList, IPlus, ISearch, IX } from './icons'
 import { AgentBadge, Modal, StatusDot, TabLink } from './ui'
 import { EpicList, NewEpicModal } from './Epics'
 import { AttachTextarea, uploadingIn } from './AttachText'
@@ -219,12 +219,21 @@ function checkCount(x: Issue) {
 }
 
 /** One issue on the board. */
-function IssueCard({ x, withProject, onPointerDown }: { x: Issue; withProject?: boolean; onPointerDown?: (e: PointerEvent) => void }) {
+function IssueCard({ x, withProject, onPointerDown, sel }: { x: Issue; withProject?: boolean; onPointerDown?: (e: PointerEvent) => void; sel?: Selection }) {
   const waits = waitingFor(x)
   const s = liveSession(x)
+  const picking = !!sel?.on
   return (
-    <a href={`#/i/${x.id}`} class={cls('icard', x.status === 'canceled' && 'canceled')} data-issue={x.id} onPointerDown={onPointerDown} draggable={false}>
+    <a
+      href={`#/i/${x.id}`}
+      class={cls('icard', x.status === 'canceled' && 'canceled', picking && 'picking', picking && sel!.ids.has(x.id) && 'picked')}
+      data-issue={x.id}
+      onPointerDown={picking ? undefined : onPointerDown}
+      onClick={picking ? pick(sel!, x.id) : undefined}
+      draggable={false}
+    >
       <div class="icard-top">
+        {picking && <PickBox on={sel!.ids.has(x.id)} />}
         <span class="ikey">{x.key}</span>
         <PriorityIcon p={x.priority} />
         {withProject && <span class="iproj ellipsis">{projectName(x.projectId)}</span>}
@@ -255,11 +264,13 @@ function IssueCard({ x, withProject, onPointerDown }: { x: Issue; withProject?: 
 }
 
 /** One issue in a list. */
-export function IssueRow({ x, withProject, noEpic }: { x: Issue; withProject?: boolean; noEpic?: boolean }) {
+export function IssueRow({ x, withProject, noEpic, sel }: { x: Issue; withProject?: boolean; noEpic?: boolean; sel?: Selection }) {
   const waits = waitingFor(x)
   const s = liveSession(x)
+  const picking = !!sel?.on
   return (
-    <a href={`#/i/${x.id}`} class={cls('irow', !isOpen(x) && 'closed')}>
+    <a href={`#/i/${x.id}`} class={cls('irow', !isOpen(x) && 'closed', picking && 'picking', picking && sel!.ids.has(x.id) && 'picked')} onClick={picking ? pick(sel!, x.id) : undefined}>
+      {picking && <PickBox on={sel!.ids.has(x.id)} />}
       <span class="irow-prio">
         <PriorityIcon p={x.priority} />
       </span>
@@ -286,6 +297,156 @@ export function IssueRow({ x, withProject, noEpic }: { x: Issue; withProject?: b
   )
 }
 
+// ---------------------------------------------------------------- choosing several
+
+/** Issues chosen to change at once (the board's and list's Select). */
+export type Selection = { on: boolean; ids: Set<string>; start: () => void; stop: () => void; toggle: (id: string) => void; setIds: (ids: string[]) => void }
+
+function useSelection(): Selection {
+  const [on, setOn] = useState(false)
+  const [ids, setSet] = useState<Set<string>>(() => new Set())
+  return {
+    on,
+    ids,
+    start: () => setOn(true),
+    stop: () => {
+      setOn(false)
+      setSet(new Set())
+    },
+    toggle: (id) =>
+      setSet((cur) => {
+        const n = new Set(cur)
+        if (n.has(id)) n.delete(id)
+        else n.add(id)
+        return n
+      }),
+    setIds: (list) => setSet(new Set(list)),
+  }
+}
+
+/** While choosing, a tap on a card or row picks it instead of opening it. */
+const pick = (sel: Selection, id: string) => (e: MouseEvent) => {
+  e.preventDefault()
+  sel.toggle(id)
+}
+
+function PickBox({ on }: { on: boolean }) {
+  return (
+    <span class={cls('ipick', on && 'on')} role="checkbox" aria-checked={on}>
+      {on && <ICheck size={11} />}
+    </span>
+  )
+}
+
+/** Changes the issues, a few at a time; says in one toast how it went.
+ *  body gives each issue's change (null: none for it). Returns the ids of
+ *  those that failed. */
+async function changeIssues(xs: Issue[], body: (x: Issue) => Record<string, unknown> | null): Promise<string[]> {
+  const jobs = xs.flatMap((x) => {
+    const b = body(x)
+    return b ? [{ x, b }] : []
+  })
+  let next = 0
+  let done = 0
+  const failed: string[] = []
+  let first = ''
+  const worker = async () => {
+    while (next < jobs.length) {
+      const { x, b } = jobs[next++]
+      try {
+        putIssue(await api<Issue>('PATCH', `/api/issues/${x.id}`, b))
+        done++
+      } catch (e) {
+        failed.push(x.id)
+        if (!first) first = ts(e instanceof Error ? e.message : String(e))
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, worker))
+  if (failed.length) toast(t('Changed {n}; {m} failed: {error}', { n: done, m: failed.length, error: first }), 'error')
+  else toast(t('Changed {n} issues', { n: done }))
+  return failed
+}
+
+/** What to do with the chosen issues. shown are the issues on screen:
+ *  only those chosen among them are changed, and Select all picks their
+ *  open ones. */
+function SelectBar({ sel, shown, triage }: { sel: Selection; shown: Issue[]; triage?: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const chosen = shown.filter((x) => sel.ids.has(x.id))
+  const proposals = chosen.filter((x) => x.status === 'triage')
+  const run = async (body: (x: Issue) => Record<string, unknown> | null) => {
+    setBusy(true)
+    try {
+      const failed = await changeIssues(chosen, body)
+      if (failed.length) sel.setIds(failed)
+      else sel.stop()
+    } finally {
+      setBusy(false)
+    }
+  }
+  const open = shown.filter(isOpen).map((x) => x.id)
+  const all = open.length > 0 && open.every((id) => sel.ids.has(id))
+  return (
+    <div class="iselbar">
+      <span class="iselbar-n">{t('{n} selected', { n: chosen.length })}</span>
+      <button type="button" class="btn ghost small" onClick={() => sel.setIds(all ? [] : open)} disabled={!open.length}>
+        {all ? t('Select none') : t('Select all')}
+      </button>
+      {proposals.length > 0 && (
+        <button type="button" class="btn primary small" disabled={busy} onClick={() => run((x) => (x.status === 'triage' ? { status: x.suggested && x.suggested !== 'triage' ? x.suggested : 'todo' } : null))}>
+          {t('Accept as suggested')}
+        </button>
+      )}
+      {triage && proposals.length > 0 && (
+        <button type="button" class="btn small" disabled={busy} onClick={() => run((x) => (x.status === 'triage' ? { status: 'canceled' } : null))}>
+          {t('Decline')}
+        </button>
+      )}
+      <select
+        class="select tiny"
+        value=""
+        aria-label={t('Move to…')}
+        disabled={busy || !chosen.length}
+        onChange={(e) => {
+          const st = (e.target as HTMLSelectElement).value as IssueStatus
+          ;(e.target as HTMLSelectElement).value = ''
+          if (st) run((x) => (x.status === st ? null : { status: st }))
+        }}
+      >
+        <option value="">{t('Move to…')}</option>
+        {STATUSES.filter((s) => s !== 'triage').map((s) => (
+          <option key={s} value={s}>
+            {statusLabel(s)}
+          </option>
+        ))}
+      </select>
+      <select
+        class="select tiny"
+        value=""
+        aria-label={t('Priority…')}
+        disabled={busy || !chosen.length}
+        onChange={(e) => {
+          const v = (e.target as HTMLSelectElement).value
+          ;(e.target as HTMLSelectElement).value = ''
+          if (v !== '') run((x) => ((x.priority || 0) === Number(v) ? null : { priority: Number(v) }))
+        }}
+      >
+        <option value="">{t('Priority…')}</option>
+        {[1, 2, 3, 4, 0].map((p) => (
+          <option key={p} value={p}>
+            {priorityLabel(p)}
+          </option>
+        ))}
+      </select>
+      <span class="grow" />
+      <button type="button" class="icon-btn tiny" onClick={sel.stop} aria-label={t('Stop selecting')} title={t('Stop selecting')}>
+        <IX size={15} />
+      </button>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------- board
 
 type Filter = { who: string; epic: string; q: string }
@@ -305,7 +466,7 @@ function matches(x: Issue, f: Filter): boolean {
   if (f.epic && f.epic !== 'none' && x.epic !== f.epic) return false
   if (f.q) {
     const q = f.q.toLowerCase()
-    if (!x.title.toLowerCase().includes(q) && !x.key.toLowerCase().includes(q) && !(x.labels || []).some((l) => l.toLowerCase().includes(q))) return false
+    if (!x.title.toLowerCase().includes(q) && !x.key.toLowerCase().includes(q) && !(x.externalKey || '').toLowerCase().includes(q) && !(x.labels || []).some((l) => l.toLowerCase().includes(q))) return false
   }
   return true
 }
@@ -319,6 +480,7 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
   const [pf, setPf] = useState(() => (projectId ? '' : localStorage.getItem('collie.issues.project') || ''))
   const [showClosed, setShowClosed] = useState(false)
   const [creating, setCreating] = useState<IssueStatus | null>(null)
+  const sel = useSelection()
   const setFilter = (nf: Filter) => {
     setF(nf)
     localStorage.setItem('collie.issues.filter', JSON.stringify({ who: nf.who, epic: nf.epic }))
@@ -395,11 +557,17 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
         <label class="ishow-closed small">
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed((e.target as HTMLInputElement).checked)} /> {t('Show canceled')}
         </label>
+        {list.length > 0 && (
+          <button type="button" class={cls('btn small iselect-btn', sel.on ? 'primary' : 'ghost')} onClick={sel.on ? sel.stop : sel.start} aria-pressed={sel.on}>
+            <ICheck size={13} /> {t('Select')}
+          </button>
+        )}
       </div>
+      {sel.on && <SelectBar sel={sel} shown={list.filter((x) => x.status !== 'canceled' || showClosed)} />}
       {view === 'board' ? (
-        <Board cols={cols} list={list} withProject={!pid} onNew={(s) => setCreating(s)} />
+        <Board cols={cols} list={list} withProject={!pid} onNew={(s) => setCreating(s)} sel={sel} />
       ) : (
-        <ListView list={list} withProject={!pid} showClosed={showClosed} />
+        <ListView list={list} withProject={!pid} showClosed={showClosed} sel={sel} />
       )}
       {list.length === 0 && issues.value.filter((x) => !pid || x.projectId === pid).length === 0 && (
         <div class="iempty">
@@ -417,7 +585,7 @@ export function IssueBoard({ projectId }: { projectId?: string }) {
 // Done issues shown before Show all: the latest, as most are old news.
 const DONE_SHOWN = 30
 
-function ListView({ list, withProject, showClosed }: { list: Issue[]; withProject: boolean; showClosed: boolean }) {
+function ListView({ list, withProject, showClosed, sel }: { list: Issue[]; withProject: boolean; showClosed: boolean; sel: Selection }) {
   const [allDone, setAllDone] = useState(false)
   const groups = STATUSES.filter((s) => s !== 'canceled' || showClosed)
     .map((s) => [s, list.filter((x) => x.status === s).sort(s === 'done' ? (a, b) => (b.doneAt || 0) - (a.doneAt || 0) : byPriority)] as const)
@@ -432,7 +600,7 @@ function ListView({ list, withProject, showClosed }: { list: Issue[]; withProjec
               <StatusIcon status={s} /> {statusLabel(s)} <span class="dim">{xs.length}</span>
             </h3>
             {(cut ? xs.slice(0, DONE_SHOWN) : xs).map((x) => (
-              <IssueRow key={x.id} x={x} withProject={withProject} />
+              <IssueRow key={x.id} x={x} withProject={withProject} sel={sel} />
             ))}
             {cut && (
               <button type="button" class="btn ghost small ilist-more" onClick={() => setAllDone(true)}>
@@ -451,7 +619,7 @@ function ListView({ list, withProject, showClosed }: { list: Issue[]; withProjec
 // scrolls the board).
 type Drag = { id: string; x0: number; y0: number; active: boolean; touch: boolean; timer?: number; ghost?: HTMLElement; dx: number; dy: number; over?: IssueStatus }
 
-function Board({ cols, list, withProject, onNew }: { cols: IssueStatus[]; list: Issue[]; withProject: boolean; onNew: (s: IssueStatus) => void }) {
+function Board({ cols, list, withProject, onNew, sel }: { cols: IssueStatus[]; list: Issue[]; withProject: boolean; onNew: (s: IssueStatus) => void; sel: Selection }) {
   const [over, setOver] = useState<IssueStatus | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const boardRef = useRef<HTMLDivElement>(null)
@@ -586,7 +754,7 @@ function Board({ cols, list, withProject, onNew }: { cols: IssueStatus[]; list: 
             <div class="icol-body">
               {shown.map((x) => (
                 <div key={x.id} class={cls('icard-slot', dragId === x.id && 'lifted')}>
-                  <IssueCard x={x} withProject={withProject} onPointerDown={down(x.id)} />
+                  <IssueCard x={x} withProject={withProject} onPointerDown={down(x.id)} sel={sel} />
                 </div>
               ))}
               {xs.length > shown.length && <div class="dim small icol-more">{t('{n} more in the list', { n: xs.length - shown.length })}</div>}
@@ -652,16 +820,22 @@ function MyIssues() {
     return { triage, mineOpen, done }
   }, [issues.value, uid])
   const order: IssueStatus[] = ['in_review', 'in_progress', 'todo', 'backlog']
+  const sel = useSelection()
   return (
     <div class="ilist page-pad">
       {triage.length > 0 && (
         <section class="ilist-group">
           <h3 class="ilist-h">
             <StatusIcon status="triage" /> {statusLabel('triage')} <span class="dim">{triage.length}</span>
+            <span class="grow" />
+            <button type="button" class={cls('btn small iselect-btn', sel.on ? 'primary' : 'ghost')} onClick={sel.on ? sel.stop : sel.start} aria-pressed={sel.on}>
+              <ICheck size={13} /> {t('Select')}
+            </button>
           </h3>
           <p class="dim small ilist-note">{t('Proposed by agents while they worked. Accept one to put it on the board, or cancel it.')}</p>
+          {sel.on && <SelectBar sel={sel} shown={triage} triage />}
           {triage.map((x) => (
-            <IssueRow key={x.id} x={x} withProject />
+            <IssueRow key={x.id} x={x} withProject sel={sel} />
           ))}
         </section>
       )}

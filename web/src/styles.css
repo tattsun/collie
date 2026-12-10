@@ -2083,6 +2083,22 @@ a.file-chip:hover {
   border-top: 1px solid var(--border);
   margin: 1em 0;
 }
+/* folded parts (<details>, the one HTML Markdown keeps) */
+.md details {
+  margin: 0.55em 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 10px;
+}
+.md summary {
+  cursor: pointer;
+  color: var(--dim);
+  font-weight: 600;
+  padding: 2px 0;
+}
+.md details[open] > summary {
+  margin-bottom: 4px;
+}
 /* Formulas (KaTeX). One of its own scrolls sideways when it is wider
    than the screen; the padding keeps its tall parts from being cut. */
 .md .katex {
@@ -7286,6 +7302,75 @@ a.ichip:hover {
   gap: 5px;
   color: var(--dim);
 }
+.iselect-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ilist-h .iselect-btn {
+  font-weight: normal;
+}
+
+/* choosing several issues: the bar of what to do with them, and the box
+   on each card and row */
+.iselbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 14px 10px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+}
+.ilist-group .iselbar {
+  margin: 0 0 8px;
+}
+.iselbar-n {
+  font-size: 13px;
+  font-weight: 600;
+}
+.iselbar .select.tiny {
+  max-width: 11em;
+}
+.ipick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--border2);
+  border-radius: 4px;
+  color: var(--bg);
+  background: var(--bg);
+}
+.ipick.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.icard.picking {
+  cursor: pointer;
+}
+.icard.picked {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+.irow.picked {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+/* the issue key, in a project's settings */
+.ikey-form {
+  align-items: flex-end;
+}
+.ikey-in {
+  max-width: 10em;
+  text-transform: uppercase;
+}
 
 /* the board: a column per status, side by side */
 .iboard {
@@ -7512,6 +7597,18 @@ a.ichip:hover {
   .irow-who {
     grid-area: who;
     padding-left: 4px;
+  }
+  .irow.picking {
+    grid-template-columns: 18px 16px auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'pick status title title who'
+      'pick prio key meta who';
+  }
+  .irow .ipick {
+    grid-area: pick;
+  }
+  .iselbar {
+    margin: 0 12px 8px;
   }
 }
 .iempty {

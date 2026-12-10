@@ -2,6 +2,7 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -149,14 +150,176 @@ func TestIssueAgentsAndHome(t *testing.T) {
 	if err != nil || acc.Events[len(acc.Events)-1].Kind != "accepted" {
 		t.Fatalf("accept: %v %+v", err, acc.Events)
 	}
-	// Agents propose a few per session at most.
-	for i := 1; i < maxProposals; i++ {
-		if _, err := m.createIssue(agent, IssueReq{ProjectID: ptr("api"), Title: ptr("more")}); err != nil {
+	// A session has a few proposals waiting at most; accepting or
+	// declining one makes room (p, accepted above, doesn't count).
+	var more []model.Issue
+	for range maxProposals {
+		y, err := m.createIssue(agent, IssueReq{ProjectID: ptr("api"), Title: ptr("more")})
+		if err != nil {
 			t.Fatal(err)
 		}
+		more = append(more, y)
 	}
-	if _, err := m.createIssue(agent, IssueReq{ProjectID: ptr("api"), Title: ptr("too many")}); err == nil {
-		t.Fatal("no limit on proposals")
+	if _, err := m.createIssue(agent, IssueReq{ProjectID: ptr("api"), Title: ptr("too many")}); !errors.Is(err, errTooManyProposals) {
+		t.Fatalf("no limit on proposals: %v", err)
+	}
+	if _, err := m.createIssue(issueActor{Actor: alice, via: "agent", session: "s2"}, IssueReq{ProjectID: ptr("api"), Title: ptr("another session's")}); err != nil {
+		t.Fatalf("the limit is per session: %v", err)
+	}
+	if _, err := m.PatchIssue(alice, more[0].ID, IssueReq{Status: ptr(model.IssueCanceled)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.createIssue(agent, IssueReq{ProjectID: ptr("api"), Title: ptr("one more")}); err != nil {
+		t.Fatalf("after a decline: %v", err)
+	}
+}
+
+func TestIssueProposalRevise(t *testing.T) {
+	m := issueSetup(t)
+	alice := Actor{ID: "alice"}
+	agent := issueActor{Actor: alice, via: "agent", session: "s1"}
+	other := issueActor{Actor: alice, via: "agent", session: "s2"}
+	p, err := m.createIssue(agent, IssueReq{ProjectID: ptr("api"), Title: ptr("imported"), Priority: ptr(2), Labels: &[]string{"perf"}, Suggested: ptr(model.IssueInProgress)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Status != model.IssueTriage || p.Priority != 2 || !slices.Equal(p.Labels, []string{"perf"}) || p.Suggested != model.IssueInProgress {
+		t.Fatalf("proposal: %+v", p)
+	}
+	if _, err := m.createIssue(agent, IssueReq{ProjectID: ptr("api"), Title: ptr("x"), Suggested: ptr(model.IssueDone)}); err == nil {
+		t.Fatal("a proposal suggested Done")
+	}
+	// Its session's agent changes it; another session's doesn't.
+	nx, err := m.patchIssue(agent, p.ID, IssueReq{Title: ptr("imported, fixed"), Description: ptr("see [LIN-5](https://linear.app/x/issue/LIN-5)"), Suggested: ptr(model.IssueBacklog)})
+	if err != nil || nx.Title != "imported, fixed" || nx.Suggested != model.IssueBacklog || nx.Events[len(nx.Events)-1].Via != "agent" {
+		t.Fatalf("revise: %v %+v", err, nx)
+	}
+	if _, err := m.patchIssue(other, p.ID, IssueReq{Title: ptr("mine")}); err == nil {
+		t.Fatal("another session's agent changed the proposal")
+	}
+	// Not its status, assignee or epic: a person accepts it.
+	for _, req := range []IssueReq{{Status: ptr(model.IssueTodo)}, {Status: ptr(model.IssueInProgress)}, {Assignee: ptr("alice")}, {Epic: ptr("")}} {
+		if _, err := m.patchIssue(agent, p.ID, req); err == nil {
+			t.Fatalf("the agent changed %+v of its proposal", req)
+		}
+	}
+	if _, err := m.withdrawProposal(other, p.ID); !errors.Is(err, errNotProposal) {
+		t.Fatalf("another session withdrew it: %v", err)
+	}
+	// Accepted, it is a person's: the suggestion goes, the agent can't change it.
+	acc, err := m.PatchIssue(alice, p.ID, IssueReq{Status: ptr(model.IssueBacklog)})
+	if err != nil || acc.Suggested != "" || acc.Status != model.IssueBacklog {
+		t.Fatalf("accept: %v %+v", err, acc)
+	}
+	if _, err := m.patchIssue(agent, p.ID, IssueReq{Title: ptr("again")}); err == nil {
+		t.Fatal("the agent changed an accepted proposal")
+	}
+	if _, err := m.withdrawProposal(agent, p.ID); !errors.Is(err, errNotProposal) {
+		t.Fatalf("withdrew an accepted proposal: %v", err)
+	}
+	// Withdrawn, it is gone, and others no longer wait for it.
+	q, _ := m.createIssue(agent, IssueReq{ProjectID: ptr("api"), Title: ptr("mistake")})
+	w := mustIssue(t, m, alice, "api", "waits")
+	if _, err := m.PatchIssue(alice, w.ID, IssueReq{BlockedBy: &[]string{q.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.withdrawProposal(agent, q.Key); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.st.Issue(q.ID); ok {
+		t.Fatal("the withdrawn proposal is still there")
+	}
+	if got := mustGet(t, m, w.ID); len(got.BlockedBy) != 0 {
+		t.Fatalf("still waits for the withdrawn proposal: %v", got.BlockedBy)
+	}
+}
+
+func TestIssueExternalKey(t *testing.T) {
+	m := issueSetup(t)
+	alice := Actor{ID: "alice"}
+	req := IssueReq{ProjectID: ptr("api"), Title: ptr("from Linear"), ExternalKey: ptr("BLI-52"), ExternalURL: ptr("https://linear.app/x/issue/BLI-52")}
+	x, existed, err := m.createOrFind(issueActor{Actor: alice}, req)
+	if err != nil || existed || x.ExternalKey != "BLI-52" || x.ExternalURL != "https://linear.app/x/issue/BLI-52" {
+		t.Fatalf("create: %v %v %+v", err, existed, x)
+	}
+	// Again (any case, from anyone): the same issue, nothing new.
+	again := req
+	again.ExternalKey, again.Title = ptr(" bli-52 "), ptr("again")
+	y, existed, err := m.createOrFind(issueActor{Actor: alice, via: "agent", session: "s1"}, again)
+	if err != nil || !existed || y.ID != x.ID || y.Key != x.Key {
+		t.Fatalf("again: %v %v %+v", err, existed, y)
+	}
+	if n := len(m.ClientIssues("alice")); n != 1 {
+		t.Fatalf("%d issues", n)
+	}
+	// Another project may have the same key; within one, it's taken.
+	if _, err := m.CreateIssue(alice, IssueReq{ProjectID: ptr("web"), Title: ptr("same key"), ExternalKey: ptr("BLI-52")}); err != nil {
+		t.Fatal(err)
+	}
+	z := mustIssue(t, m, alice, "api", "other")
+	if _, err := m.PatchIssue(alice, z.ID, IssueReq{ExternalKey: ptr("BLI-52")}); err == nil || !strings.Contains(err.Error(), x.Key) {
+		t.Fatalf("a taken external key: %v", err)
+	}
+	for _, bad := range []IssueReq{{ExternalURL: ptr("javascript:alert(1)")}, {ExternalURL: ptr("linear.app/x")}, {ExternalKey: ptr("a\nb")}, {ExternalKey: ptr(strings.Repeat("k", maxExternalKey+1))}} {
+		if _, err := m.PatchIssue(alice, z.ID, bad); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+	nz, err := m.PatchIssue(alice, z.ID, IssueReq{ExternalKey: ptr("BLI-53"), ExternalURL: ptr("https://linear.app/x/issue/BLI-53")})
+	if err != nil || nz.ExternalKey != "BLI-53" {
+		t.Fatalf("set: %v %+v", err, nz)
+	}
+	if ev := nz.Events[len(nz.Events)-1]; ev.Kind != "external" || ev.To != "BLI-53" || ev.Text != "https://linear.app/x/issue/BLI-53" || len(nz.Events) != 2 {
+		t.Fatalf("event: %+v", nz.Events)
+	}
+	nz, err = m.PatchIssue(alice, z.ID, IssueReq{ExternalKey: ptr(""), ExternalURL: ptr("")})
+	if err != nil || nz.ExternalKey != "" || nz.ExternalURL != "" {
+		t.Fatalf("clear: %v %+v", err, nz)
+	}
+}
+
+func TestSetIssueKey(t *testing.T) {
+	m := issueSetup(t)
+	alice, bob := Actor{ID: "alice"}, Actor{ID: "bob"}
+	// Before its first issue: the key it would get.
+	if k, err := m.IssueKeyOf("bob", "api"); err != nil || k != "API" {
+		t.Fatalf("before: %q %v", k, err)
+	}
+	if _, err := m.IssueKeyOf("carol", "api"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("carol: %v", err)
+	}
+	w := mustIssue(t, m, alice, "web", "screen")
+	x := mustIssue(t, m, alice, "api", "endpoint")
+	if _, err := m.SetIssueKey(bob, "api", "BLZ"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("a member changed the key: %v", err)
+	}
+	for _, bad := range []string{"", "1AB", "A-B", "ABCDEFGHIJK", "日本"} {
+		if _, err := m.SetIssueKey(alice, "api", bad); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	if _, err := m.SetIssueKey(alice, "api", "web"); err == nil || !strings.Contains(err.Error(), "WEB") {
+		t.Fatalf("took web-client's key: %v", err)
+	}
+	k, err := m.SetIssueKey(alice, "api", " blz ")
+	if err != nil || k != "BLZ" {
+		t.Fatalf("set: %q %v", k, err)
+	}
+	if got, _ := m.visibleIssue("bob", "BLZ-1"); got.ID != x.ID || got.Key != "BLZ-1" {
+		t.Fatalf("by its new key: %+v", got)
+	}
+	if _, err := m.visibleIssue("bob", "API-1"); err == nil {
+		t.Fatal("found by its old key")
+	}
+	if y := mustIssue(t, m, alice, "api", "next"); y.Key != "BLZ-2" {
+		t.Fatalf("next: %s", y.Key)
+	}
+	if got := mustGet(t, m, w.ID); m.withKey(got).Key != "WEB-1" {
+		t.Fatalf("another project's key changed: %s", m.withKey(got).Key)
+	}
+	// Its old key is free again.
+	if _, err := m.SetIssueKey(alice, "web", "API"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -336,7 +499,7 @@ func TestIssueTools(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(tc); !slices.Equal(got, []string{"issue_get", "issue_list", "issue_update", "issue_create"}) {
+	if got := names(tc); !slices.Equal(got, []string{"issue_get", "issue_list", "issue_update", "issue_create", "issue_revise"}) {
 		t.Fatalf("tools of an issue's session: %v", got)
 	}
 	if got := names(&toolConn{scope: tc.scope, session: "s2"}); slices.Contains(got, "issue_update") {
@@ -358,8 +521,34 @@ func TestIssueTools(t *testing.T) {
 	if _, err := call(&toolConn{scope: tc.scope, session: "s2"}, "issue_update", `{"status":"in_review"}`); !errors.Is(err, errAgentIssue) {
 		t.Fatalf("issue_update without an issue: %v", err)
 	}
-	if text, err := call(tc, "issue_create", `{"title":"flaky test"}`); err != nil || !strings.Contains(text, "Triage") {
+	if text, err := call(tc, "issue_create", `{"title":"flaky test"}`); err != nil || !strings.Contains(text, "Triage") || !strings.Contains(text, fmt.Sprintf("%d more", maxProposals-1)) {
 		t.Fatalf("issue_create: %v %s", err, text)
+	}
+	// Brought in from another tracker: once per external key.
+	imp := `{"title":"from Linear","status":"in_progress","priority":2,"labels":["perf"],"external_key":"LIN-7","external_url":"https://linear.app/x/issue/LIN-7"}`
+	if text, err := call(tc, "issue_create", imp); err != nil || !strings.Contains(text, "API-3") {
+		t.Fatalf("import: %v %s", err, text)
+	}
+	if text, err := call(tc, "issue_create", imp); err != nil || !strings.Contains(text, "API-3 already has the external key LIN-7") {
+		t.Fatalf("import again: %v %s", err, text)
+	}
+	if text, _ := call(tc, "issue_list", `{}`); !strings.Contains(text, "API-3 [triage] high from Linear (from LIN-7) — proposed by this session") {
+		t.Fatalf("issue_list: %s", text)
+	}
+	if text, _ := call(tc, "issue_get", `{"issue":"API-3"}`); !strings.Contains(text, "it suggests In Progress") || !strings.Contains(text, "LIN-7 https://linear.app/x/issue/LIN-7") {
+		t.Fatalf("issue_get of a proposal: %s", text)
+	}
+	if text, err := call(tc, "issue_revise", `{"issue":"API-3","title":"from Linear (LIN-7)"}`); err != nil || !strings.Contains(text, "still in Triage") {
+		t.Fatalf("issue_revise: %v %s", err, text)
+	}
+	if _, err := call(tc, "issue_revise", `{"issue":"API-1","title":"x"}`); !errors.Is(err, errNotProposal) {
+		t.Fatalf("revised its own issue: %v", err)
+	}
+	if _, err := call(&toolConn{scope: tc.scope, session: "s2"}, "issue_revise", `{"issue":"API-3","withdraw":true}`); !errors.Is(err, errNotProposal) {
+		t.Fatalf("another session withdrew it: %v", err)
+	}
+	if text, err := call(tc, "issue_revise", `{"issue":"API-3","withdraw":true}`); err != nil || !strings.Contains(text, "Withdrew API-3") {
+		t.Fatalf("withdraw: %v %s", err, text)
 	}
 	// Home: create with an epic, list, read.
 	htc := &toolConn{scope: toolScope{uid: "alice"}}
@@ -372,6 +561,20 @@ func TestIssueTools(t *testing.T) {
 	}
 	if _, err := m.callHomeIssueTool(htc, "update_issue", []byte(`{"issue":"WEB-2","status":"done"}`)); err == nil {
 		t.Fatal("Home marked an issue done")
+	}
+	// Moving issues in: no Triage, any open status, once per external key.
+	mv := []byte(`{"project":"web-client","title":"moved","status":"in_progress","external_key":"LIN-9","external_url":"https://linear.app/x/issue/LIN-9"}`)
+	if text, err := m.callHomeIssueTool(htc, "create_issue", mv); err != nil || !strings.Contains(text, "WEB-3 in web-client (In Progress)") {
+		t.Fatalf("create_issue moved in: %v %s", err, text)
+	}
+	if text, err := m.callHomeIssueTool(htc, "create_issue", mv); err != nil || !strings.Contains(text, "WEB-3 already has the external key LIN-9") {
+		t.Fatalf("create_issue again: %v %s", err, text)
+	}
+	if _, err := m.callHomeIssueTool(htc, "update_issue", []byte(`{"issue":"WEB-3","external_key":"LIN-10"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := m.callHomeIssueTool(htc, "read_issue", []byte(`{"issue":"WEB-3"}`)); !strings.Contains(text, "LIN-10 https://linear.app/x/issue/LIN-9") {
+		t.Fatalf("read_issue: %s", text)
 	}
 	list, _ := m.callHomeIssueTool(htc, "list_issues", []byte(`{"assignee":"me"}`))
 	if !strings.Contains(list, "WEB-2") || !strings.Contains(list, "waits for API-1") || strings.Contains(list, "API-1 [") {

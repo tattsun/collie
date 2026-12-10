@@ -70,7 +70,7 @@ Any of these:
 - **Turn off approvals.** It can't start sessions or schedules in **Bypass** or **Full access**. Only you can.
 - **Act on other people's sessions.** It instructs, stops and archives only sessions you started. It can read, watch and compare other members' shared sessions, but it isn't told when they wait for their owner.
 - **Delete work.** It never removes a worktree or a branch.
-- **Close issues.** It can't mark an issue **Done** or **Canceled**: you do, or Collie when the issue's branch is merged.
+- **Mark issues Done.** You do, or Collie when the issue's branch is merged. Home may cancel issues you ask it to, such as duplicates.
 - **Drive host-run projects.** When Home runs in a container, it doesn't start, instruct or schedule agents in projects that run directly on the server. Do that yourself.
 - **Reach other people's Home.** Your Home conversations can be listed, read and archived by your Home, but never messaged, stopped or watched by one another, so they can't keep setting each other off. Home never archives the conversation you are talking in. Other people's Home conversations are out of its reach, even for admins.
 

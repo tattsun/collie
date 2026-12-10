@@ -135,13 +135,14 @@ var homeIssueToolDefs = []map[string]any{
 	},
 	{
 		"name": "update_issue",
-		"description": "Change an issue: any field given, or add a comment. Statuses you may set: backlog, todo, in_progress, in_review (accepting a triage issue moves it to backlog or todo). " +
-			"Only the user marks an issue done or canceled, in Collie; Collie marks it done itself when its branch is merged.",
+		"description": "Change an issue: any field given, or add a comment. Statuses you may set: backlog, todo, in_progress, in_review (accepting a triage issue moves it to backlog or todo), canceled. " +
+			"Cancel only what the user asked you to (a duplicate, work no longer wanted, a proposal they decline), and say which you canceled. " +
+			"Only the user marks an issue done, in Collie; Collie marks it done itself when its branch is merged.",
 		"inputSchema": obj(map[string]any{
 			"issue":        prop("string", "Issue key (API-41) or id"),
 			"title":        prop("string", "New title"),
 			"description":  prop("string", "New description (Markdown)"),
-			"status":       map[string]any{"type": "string", "enum": []string{model.IssueBacklog, model.IssueTodo, model.IssueInProgress, model.IssueInReview}},
+			"status":       map[string]any{"type": "string", "enum": []string{model.IssueBacklog, model.IssueTodo, model.IssueInProgress, model.IssueInReview, model.IssueCanceled}},
 			"priority":     prop("integer", "0 none, 1 urgent, 2 high, 3 medium, 4 low"),
 			"assignee":     prop("string", `A user's name, "me", or "none"`),
 			"labels":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "All its labels"},

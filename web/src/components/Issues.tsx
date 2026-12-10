@@ -1,8 +1,8 @@
 // Issues: the work of each project on a board, across projects in epics
 // (Epics.tsx), one issue on its page (IssueView.tsx). Who may do what is
 // the server's (session/issues.go): people move issues anywhere, agents
-// and Home up to In Review, and Collie to Done once their branches are
-// merged.
+// up to In Review, Home there or to Canceled, and Collie to Done once
+// their branches are merged.
 import { computed } from '@preact/signals'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'

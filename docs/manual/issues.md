@@ -133,7 +133,7 @@ Home can list, read, create and change your issues and epics, and start sessions
 - "Plan the passkey sign-in across api-server and web-client: make an epic with the API contract, an issue in each project, the client waiting for the server."
 - "Start a session for API-41 and tell me when it's in review."
 
-Like the agents, Home can't mark issues **Done** or **Canceled**: that is for you ([Home](home.md)).
+Home can also tidy up: "Cancel the duplicates among the blizzard issues and tell me which." It cancels only what you ask it to, and like the agents, it can't mark issues **Done**: that is for you ([Home](home.md)).
 
 ## Good to know
 

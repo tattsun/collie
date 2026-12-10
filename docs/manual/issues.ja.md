@@ -133,7 +133,7 @@ Home は、あなたの Issue と Epic を一覧し、読み、作成し、変�
 - 「api-server と web-client にまたがるパスキーのサインインを計画して。API の契約つきの Epic と、プロジェクトごとの Issue を作って、クライアントはサーバを待つようにして」
 - 「API-41 のセッションを始めて、In Review になったら教えて」
 
-エージェントと同じく、Home も Issue を **Done** や **Canceled** にはできません。それはあなたがします（[Home](home.ja.md)）。
+Home は整理もできます。「blizzard の Issue の重複を Canceled にして、どれを閉じたか教えて」。Canceled にするのは頼まれたものだけです。エージェントと同じく、Issue を **Done** にはできません。それはあなたがします（[Home](home.ja.md)）。
 
 ## 知っておくと便利なこと
 

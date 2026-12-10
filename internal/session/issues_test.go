@@ -116,13 +116,22 @@ func TestIssueAgentsAndHome(t *testing.T) {
 	if p.Status != model.IssueTriage || p.ProposedBy != "s1" || p.Events[0].Kind != "proposed" {
 		t.Fatalf("proposal: %+v", p)
 	}
-	// Agents and Home never mark an issue done or canceled.
+	// Agents and Home never mark an issue done; agents don't cancel one
+	// either, but Home may (and open it again).
 	for _, a := range []issueActor{agent, home} {
-		for _, st := range []string{model.IssueDone, model.IssueCanceled} {
-			if _, err := m.patchIssue(a, x.ID, IssueReq{Status: ptr(st)}); !errors.Is(err, errDoneByPeople) {
-				t.Errorf("%s to %s: %v", a.via, st, err)
-			}
+		if _, err := m.patchIssue(a, x.ID, IssueReq{Status: ptr(model.IssueDone)}); !errors.Is(err, errDoneByPeople) {
+			t.Errorf("%s to done: %v", a.via, err)
 		}
+	}
+	if _, err := m.patchIssue(agent, x.ID, IssueReq{Status: ptr(model.IssueCanceled)}); !errors.Is(err, errAgentCancel) {
+		t.Errorf("agent to canceled: %v", err)
+	}
+	dup := mustIssue(t, m, alice, "api", "duplicate")
+	if c, err := m.patchIssue(home, dup.ID, IssueReq{Status: ptr(model.IssueCanceled)}); err != nil || c.Status != model.IssueCanceled || c.Events[len(c.Events)-1].Via != "home" {
+		t.Fatalf("Home cancels: %v %+v", err, c)
+	}
+	if c, err := m.patchIssue(home, dup.ID, IssueReq{Status: ptr(model.IssueTodo)}); err != nil || c.Status != model.IssueTodo {
+		t.Fatalf("Home opens it again: %v %+v", err, c)
 	}
 	// An agent: in review, a comment, a tick; nothing else.
 	if _, err := m.patchIssue(agent, x.ID, IssueReq{Status: ptr(model.IssueBacklog)}); !errors.Is(err, errAgentStatus) {
@@ -166,8 +175,8 @@ func TestIssueAgentsAndHome(t *testing.T) {
 	if _, err := m.createIssue(issueActor{Actor: alice, via: "agent", session: "s2"}, IssueReq{ProjectID: ptr("api"), Title: ptr("another session's")}); err != nil {
 		t.Fatalf("the limit is per session: %v", err)
 	}
-	if _, err := m.PatchIssue(alice, more[0].ID, IssueReq{Status: ptr(model.IssueCanceled)}); err != nil {
-		t.Fatal(err)
+	if d, err := m.PatchIssue(alice, more[0].ID, IssueReq{Status: ptr(model.IssueCanceled)}); err != nil || d.Events[len(d.Events)-1].Kind != "status" {
+		t.Fatalf("decline: %v %+v", err, d.Events)
 	}
 	if _, err := m.createIssue(agent, IssueReq{ProjectID: ptr("api"), Title: ptr("one more")}); err != nil {
 		t.Fatalf("after a decline: %v", err)
@@ -575,6 +584,9 @@ func TestIssueTools(t *testing.T) {
 	}
 	if text, _ := m.callHomeIssueTool(htc, "read_issue", []byte(`{"issue":"WEB-3"}`)); !strings.Contains(text, "LIN-10 https://linear.app/x/issue/LIN-9") {
 		t.Fatalf("read_issue: %s", text)
+	}
+	if text, err := m.callHomeIssueTool(htc, "update_issue", []byte(`{"issue":"WEB-3","status":"canceled"}`)); err != nil || !strings.Contains(text, "Canceled") {
+		t.Fatalf("Home cancels: %v %s", err, text)
 	}
 	list, _ := m.callHomeIssueTool(htc, "list_issues", []byte(`{"assignee":"me"}`))
 	if !strings.Contains(list, "WEB-2") || !strings.Contains(list, "waits for API-1") || strings.Contains(list, "API-1 [") {

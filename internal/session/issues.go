@@ -26,8 +26,9 @@ import (
 //     issues of that owner's projects only. Whoever sees it may change it;
 //     deleting it is for its creator and the group's owners.
 //   - Agents and Home act for their user, with less: they never mark an
-//     issue done or canceled (people do, or Collie when the issue's branch
-//     is merged), and what an agent creates waits in Triage until a person
+//     issue done (people do, or Collie when the issue's branch is merged),
+//     agents never cancel one (Home may, to tidy the board up for its
+//     user), and what an agent creates waits in Triage until a person
 //     accepts it. An agent changes only the issue its session was started
 //     from, and only its status (In Progress, In Review), its checklist and
 //     its notes; and the issues its session proposed, while they still
@@ -59,7 +60,8 @@ const (
 
 var (
 	errIssueTitle       = errors.New("an issue needs a title")
-	errDoneByPeople     = errors.New("only people mark an issue done or canceled (Collie does too, when its branch is merged): agents and Home move it to In Review at most")
+	errDoneByPeople     = errors.New("only people mark an issue done (Collie does too, when its branch is merged): agents and Home move it to In Review at most")
+	errAgentCancel      = errors.New("an agent doesn't cancel issues: a person or their Home agent does")
 	errAgentStatus      = errors.New("an agent moves its issue to in_progress or in_review only")
 	errAgentIssue       = errors.New("this session wasn't started from an issue")
 	errTooManyIssues    = fmt.Errorf("a project has at most %d issues", maxIssuesPerPrj)
@@ -760,8 +762,11 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 		if !validStatus(st) {
 			return fmt.Errorf("unknown status %q (one of %s)", st, strings.Join(model.IssueStatuses, ", "))
 		}
-		if !a.person() && (st == model.IssueDone || st == model.IssueCanceled) {
+		if !a.person() && st == model.IssueDone {
 			return errDoneByPeople
+		}
+		if agent && st == model.IssueCanceled {
+			return errAgentCancel
 		}
 		if agent && st != model.IssueInProgress && st != model.IssueInReview && st != x.Status {
 			return errAgentStatus
@@ -775,7 +780,7 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 		if st != x.Status {
 			if !create {
 				kind := "status"
-				if x.Status == model.IssueTriage && x.ProposedBy != "" {
+				if x.Status == model.IssueTriage && x.ProposedBy != "" && st != model.IssueCanceled {
 					kind = "accepted"
 				}
 				record(kind, x.Status, st, "")

@@ -191,6 +191,10 @@ type Session struct {
 	// sub-agents...), which goes on after its turn has ended. It lives only
 	// as long as the agent process.
 	Tasks []Task `json:"tasks,omitempty"`
+	// MCPAuth lists the MCP servers the agent can't use until its owner
+	// signs in to them (OAuth), by the agent's names for them. Like Tasks,
+	// it lives only as long as the agent process.
+	MCPAuth []string `json:"mcpAuth,omitempty"`
 	// Schedule is the schedule that started the session, if one did.
 	Schedule string `json:"schedule,omitempty"`
 	// From is the session this one continues (another member's, see

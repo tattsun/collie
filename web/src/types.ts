@@ -201,6 +201,8 @@ export interface Session {
   shared?: boolean
   /** work the agent has running in the background, past the end of its turn */
   tasks?: BgTask[]
+  /** the MCP servers the agent can't use until its owner signs in to them */
+  mcpAuth?: string[]
   /** the schedule that started it */
   schedule?: string
   /** the session (someone else's) it continues */

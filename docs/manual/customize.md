@@ -71,6 +71,15 @@ For Codex, MCP servers go in **Codex config (MCP…)**. The other files there ar
 - They apply the next time an agent starts.
 - They reach agents in isolated projects only. A host-run project uses the server user's own setup, which Collie leaves alone.
 - An MCP server on the internet must be reachable: in a project on **Allowlist only**, add its host to the list ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
+
+Some MCP servers on the internet (Linear's, for one) need you to sign in before the agent can use them. When a session's agent has such a server, the session shows it above the message box. To sign in:
+
+1. Tap **Connect**.
+2. Tap **Open the sign-in page**, and allow access on the server's page.
+3. Your browser comes back to Collie, and the agent can use the server. If the page doesn't load instead and its address starts with `http://localhost`, that's expected: copy the whole address from the address bar, paste it into the session, and tap **Finish**.
+
+> [!NOTE]
+> **How it works:** Claude Code can't open a sign-in page the way Collie runs it, so Collie does it with you and hands the result to the agent. The sign-in is kept in your home in the project's container: your next sessions in that project use it, while another project needs its own ([details](../how-it-works.md#skills-mcp-and-instructions)).
 - These files are for Claude Code and Codex. Antigravity and OpenCode get only Collie's own tools from Collie (showing you files, issues), not Playwright: give them other MCP servers and skills in their own settings, such as OpenCode's `opencode.json`.
 
 > [!NOTE]

@@ -1066,9 +1066,10 @@ func (s *sink) Exited(err error) {
 		}
 	}
 	r.mu.Unlock()
-	if len(sess.Tasks) > 0 {
-		// Its background tasks ended with it.
-		r.m.updateSession(r.id, func(s *model.Session) { s.Tasks = nil })
+	if len(sess.Tasks) > 0 || len(sess.MCPAuth) > 0 {
+		// Its background tasks ended with it, and what it said of its MCP
+		// servers is the next one's to say.
+		r.m.updateSession(r.id, func(s *model.Session) { s.Tasks, s.MCPAuth = nil, nil })
 	}
 	if duringStart {
 		return

@@ -22,6 +22,7 @@ import { MorePage } from './components/More'
 import { MetricsPage } from './components/Metrics'
 import { TabBar, typing } from './components/TabBar'
 import { GitHubReturnPage, gitHubReturn } from './components/GitHub'
+import { McpReturnPage, mcpReturn } from './components/McpSignIn'
 import { OpsBanner } from './components/Ops'
 import { AlertBanners } from './components/Alerts'
 import { screens } from './modules'
@@ -86,6 +87,13 @@ export function App() {
     return (
       <>
         <GitHubReturnPage />
+        <Toasts />
+      </>
+    )
+  if (mcpReturn.value)
+    return (
+      <>
+        <McpReturnPage />
         <Toasts />
       </>
     )

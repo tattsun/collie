@@ -407,6 +407,10 @@ func formatBytes(n int64) string {
 func (m *Manager) interruptedByRestart() (cut, bg []string) {
 	now := model.NowMs()
 	for _, s := range m.st.Sessions() {
+		if len(s.MCPAuth) > 0 {
+			// Its agent said so; the next one will say again.
+			m.st.UpdateSession(s.ID, func(x *model.Session) { x.MCPAuth = nil })
+		}
 		switch {
 		case s.Status == model.StatusStarting || s.Status == model.StatusRunning || s.Status == model.StatusWaiting:
 			it := &model.Item{ID: model.NewID(), Kind: model.KindError, TS: now, Done: true, Text: interruptedText(whyRestart), Code: "interrupted"}

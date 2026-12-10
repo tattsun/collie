@@ -139,6 +139,36 @@ type TaskStopper interface {
 	StopTask(id string) error
 }
 
+// MCPSigner is a driver that can sign its agent in to an MCP server that
+// asks the user to sign in (OAuth) before the agent can use it
+// (model.Session.MCPAuth). The user signs in in their own browser.
+type MCPSigner interface {
+	// MCPSignIn starts signing in to server. redirect is the page the
+	// browser should come back to; a server that doesn't take it sends the
+	// browser to localhost instead (MCPAuth.Local).
+	MCPSignIn(server, redirect string) (MCPAuth, error)
+	// MCPFinish finishes signing in with the address the browser came back
+	// to, and connects the agent to the server.
+	MCPFinish(server, callback string) error
+}
+
+// MCPAuth is a sign-in to an MCP server that has started.
+type MCPAuth struct {
+	// URL is the page to open in the browser; "" when the agent could
+	// connect without one after all (a sign-in made elsewhere).
+	URL string
+	// State identifies the sign-in in the address the browser comes back
+	// to.
+	State string
+	// Local: the browser comes back to localhost (the agent's machine)
+	// rather than the redirect asked for, and fails to load it there; the
+	// user pastes that address back.
+	Local bool
+	// NoCallback: the sign-in ends in the browser; nothing comes back
+	// (a connector signed in on the agent's own site).
+	NoCallback bool
+}
+
 // Names are the agents Collie runs, in the order they are offered.
 var Names = []string{"claude", "codex", "antigravity", "opencode"}
 

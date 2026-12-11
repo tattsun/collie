@@ -86,7 +86,8 @@ function SignInModal({ accountId, name, onDone, onClose }: { accountId?: string;
       }
       timer = window.setTimeout(poll, 1200)
     }
-    api<Login>('POST', '/api/me/claude/login', { id: accountId || '', name: name || '' })
+    // Without an account: a new one, even when another plan is signed in already.
+    api<Login>('POST', '/api/me/claude/login', { id: accountId || '', name: name || '', new: !accountId })
       .then((l) => {
         if (!alive) {
           api('DELETE', `/api/me/claude/login/${l.id}`).catch(() => {})
@@ -456,8 +457,16 @@ function Field({ label, children, hint }: { label: string; children: any; hint?:
   )
 }
 
-/** Add or edit an account. */
-function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; onSaved: () => void; onClose: () => void }) {
+/** base, or “base 2”, “base 3”… when another account has that name. */
+const freeName = (base: string, names: string[]) => {
+  const taken = new Set(names.map((n) => n.toLowerCase()))
+  let n = base
+  for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${base} ${i}`
+  return n
+}
+
+/** Add or edit an account. names: the user's accounts' names. */
+function AccountForm({ account, names, onSaved, onClose }: { account?: ClaudeAccount; names: string[]; onSaved: () => void; onClose: () => void }) {
   const editing = !!account
   // Set once the account exists (an AWS sign-in saves a new one first).
   const [savedId, setSavedId] = useState(account?.id || '')
@@ -504,7 +513,8 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
       onInput={(e) => set(k, (e.target as HTMLInputElement).value)}
     />
   )
-  const defaultName = kind === 'bedrock' ? 'Bedrock' : kind === 'apikey' ? 'API key' : kind === 'custom' ? 'Custom' : 'Claude subscription'
+  const baseName = kind === 'bedrock' ? 'Bedrock' : kind === 'apikey' ? 'API key' : kind === 'custom' ? 'Custom' : 'Claude subscription'
+  const defaultName = editing ? baseName : freeName(baseName, names)
   // Where Claude Code calls Bedrock, and the inference profile prefix it then uses.
   const bedrockRegion = (vals.AWS_REGION || '').trim() || (auth === 'login' ? lg.signInRegion.trim() : '') || 'us-east-1'
   const profilePrefix = vals.ANTHROPIC_BEDROCK_REGION_PREFIX || regionPrefix(bedrockRegion)
@@ -539,7 +549,7 @@ function AccountForm({ account, onSaved, onClose }: { account?: ClaudeAccount; o
     try {
       const nm = name.trim() || defaultName
       if (kind === 'subscription') {
-        await api('POST', '/api/me/claude/token', { token: extra?.token || '', id: account?.id || '', name: nm })
+        await api('POST', '/api/me/claude/token', { token: extra?.token || '', id: account?.id || '', name: nm, new: !account })
       } else {
         const values: Record<string, string> = { ...vals }
         const clear: string[] = []
@@ -939,7 +949,7 @@ export function ClaudeAccountsCard() {
           <IPlus size={14} /> {t('Add account')}
         </button>
       </div>
-      {form && <AccountForm account={form === 'new' ? undefined : form} onSaved={saved} onClose={saved} />}
+      {form && <AccountForm account={form === 'new' ? undefined : form} names={data?.accounts.map((a) => a.name) || []} onSaved={saved} onClose={saved} />}
       {awsSignIn && (
         <AWSSignInModal
           accountId={awsSignIn.id}

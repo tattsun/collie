@@ -218,7 +218,7 @@ func TestSSOAccountValidationAndDelete(t *testing.T) {
 		t.Fatal("a failed save created the account")
 	}
 	// Only Bedrock accounts take SSO settings.
-	sub, _ := m.SaveSubscriptionToken("u1", "", "", "sk-ant-oat01-x")
+	sub, _ := m.SaveSubscriptionToken("u1", "", "", "sk-ant-oat01-x", false)
 	if _, err := m.LoadSSO("u1", sub); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("subscription account: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestBedrockHostsOnAnAllowlist(t *testing.T) {
 	sso, _ := m.SaveAccount("u1", AccountInput{Name: "SSO", Kind: KindBedrock, SSO: &cfg, Values: map[string]string{"AWS_REGION": "ap-northeast-1"}})
 	keys, _ := m.SaveAccount("u1", AccountInput{Name: "Keys", Kind: KindBedrock, Values: map[string]string{"AWS_ACCESS_KEY_ID": "AKIA", "AWS_SECRET_ACCESS_KEY": "s"}})
 	custom, _ := m.SaveAccount("u1", AccountInput{Name: "Custom", Kind: KindCustom, Raw: "CLAUDE_CODE_USE_BEDROCK=1\nAWS_REGION=\"eu-central-1\"\nANTHROPIC_SMALL_FAST_MODEL_AWS_REGION=us-west-2\n"})
-	sub, _ := m.SaveSubscriptionToken("u2", "", "", "sk-ant-oat01-x")
+	sub, _ := m.SaveSubscriptionToken("u2", "", "", "sk-ant-oat01-x", false)
 	_ = sub
 	for _, c := range []struct {
 		account string

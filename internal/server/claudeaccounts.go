@@ -127,12 +127,14 @@ func (s *Server) setClaudeProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveClaudeToken stores a pasted `claude setup-token` token (into the
-// given subscription account, else the first one, else a new one).
+// given subscription account; else, with new, a new one; else the first
+// one, else a new one).
 func (s *Server) saveClaudeToken(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Token string `json:"token"`
 		ID    string `json:"id"`
 		Name  string `json:"name"`
+		New   bool   `json:"new"`
 	}
 	sb := s.m.Sandbox()
 	if err := decode(r, &req); err != nil || sb == nil {
@@ -142,7 +144,7 @@ func (s *Server) saveClaudeToken(w http.ResponseWriter, r *http.Request) {
 	if !s.verified(w, r) {
 		return
 	}
-	id, err := sb.SaveSubscriptionToken(current(r).ID, req.ID, req.Name, req.Token)
+	id, err := sb.SaveSubscriptionToken(current(r).ID, req.ID, req.Name, req.Token, req.New && req.ID == "")
 	if err != nil {
 		fail(w, err)
 		return
@@ -157,7 +159,8 @@ func (s *Server) saveClaudeToken(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) startClaudeLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID   string `json:"id"` // existing subscription account to refresh
+		ID   string `json:"id"`  // existing subscription account to refresh
+		New  bool   `json:"new"` // else: a new account, not the first one's token
 		Name string `json:"name"`
 	}
 	if err := decode(r, &req); err != nil {
@@ -174,7 +177,16 @@ func (s *Server) startClaudeLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)
-	if req.ID == "" && name == "" {
+	add := req.New && req.ID == ""
+	if add {
+		// A name another account has would only fail once the token is back.
+		n, err := sb.NewAccountName(a.ID, name, "Claude subscription")
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		name = n
+	} else if req.ID == "" && name == "" {
 		name = "Claude subscription"
 	}
 	sp := term.Spec{Cols: loginCols, Rows: 40, User: a.ID, Title: "Claude sign-in"}
@@ -192,7 +204,7 @@ func (s *Server) startClaudeLogin(w http.ResponseWriter, r *http.Request) {
 	l := &claudeLogin{id: newLoginID(), uid: a.ID, name: name, t: t, state: "starting"}
 	s.logins.put(l)
 	go s.watchLogin(l, func(token string) (string, error) {
-		id, err := sb.SaveSubscriptionToken(a.ID, req.ID, name, token)
+		id, err := sb.SaveSubscriptionToken(a.ID, req.ID, name, token, add)
 		if err == nil {
 			s.pushClaudeMissing(a.ID)
 			s.opt.Audit.Record(audit.Entry{Action: audit.ClaudeAccount, Scope: audit.ScopePersonal, Actor: a.ID, ActorName: a.Name,

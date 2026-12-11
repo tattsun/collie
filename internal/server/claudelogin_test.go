@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -101,4 +102,43 @@ func TestWatchLoginReportsFailure(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("state = %v", l.snapshot())
+}
+
+// Adding a subscription account adds one: a second plan doesn't replace the
+// first one's token, and a sign-in whose name is taken stops before it
+// starts.
+func TestAddSecondSubscriptionAccount(t *testing.T) {
+	s := newAuditedServer(t, Options{})
+	bob, _ := s.users.CreateUser("bob", "", false)
+	me := s.signIn(t, bob.ID)
+	for _, body := range []string{
+		`{"token":"sk-ant-oat01-personal","name":"Personal","new":true}`,
+		`{"token":"sk-ant-oat01-work","name":"Work","new":true}`,
+		`{"token":"sk-ant-oat01-third","new":true}`,
+	} {
+		if w := s.do("POST", "/api/me/claude/token", body, me); w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	v, err := s.m.Sandbox().Accounts(bob.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, a := range v.Accounts {
+		names = append(names, a.Name)
+	}
+	if strings.Join(names, ",") != "Personal,Work,Claude subscription" {
+		t.Fatalf("accounts: %v", names)
+	}
+	if w := s.do("POST", "/api/me/claude/login", `{"name":"work","new":true}`, me); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "already exists") {
+		t.Fatalf("sign-in under a taken name: %d %s", w.Code, w.Body.String())
+	}
+	// Without new, a token still goes to the first subscription account.
+	if w := s.do("POST", "/api/me/claude/token", `{"token":"sk-ant-oat01-again"}`, me); w.Code != http.StatusOK {
+		t.Fatalf("plain token: %d %s", w.Code, w.Body.String())
+	}
+	if v, _ := s.m.Sandbox().Accounts(bob.ID); len(v.Accounts) != 3 {
+		t.Fatalf("a plain token added an account: %+v", v.Accounts)
+	}
 }

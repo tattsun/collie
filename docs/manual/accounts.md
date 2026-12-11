@@ -56,6 +56,8 @@ Collie says "Signed in — used by your agents from their next start".
 
 If you'd rather not sign in through Collie, tap **Paste a token instead**: run `claude setup-token` on a computer where you are signed in to Claude, paste the token it prints, and tap **Save**.
 
+For a second plan, such as a work plan beside your own, add another account the same way, with a name of its own. On Claude's page, check that you are signed in to that plan's Claude account: the browser may still be signed in to the first one. Then choose which account each project uses ([Choose the Claude account for a project](#choose-the-claude-account-for-a-project)).
+
 > [!NOTE]
 > **How it works:** Collie runs Claude's sign-in on the server for you and keeps the result for your agents, so you don't need a terminal. It is used by your agents only: other people's agents use their own accounts.
 

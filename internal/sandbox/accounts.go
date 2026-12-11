@@ -420,14 +420,21 @@ func (m *Manager) SaveAccount(uid string, in AccountInput) (string, error) {
 }
 
 // SaveSubscriptionToken stores a `claude setup-token` token: into the
-// account id if given, else into the user's first subscription account
-// (creating one named name when there is none).
-func (m *Manager) SaveSubscriptionToken(uid, id, name, token string) (string, error) {
+// account id if given; else, with add, into a new account named name (a
+// second plan beside the first); else into the user's first subscription
+// account (creating one named name when there is none).
+func (m *Manager) SaveSubscriptionToken(uid, id, name, token string, add bool) (string, error) {
 	token = strings.Join(strings.Fields(token), "") // tokens copied from a narrow terminal may carry line breaks
 	if token == "" {
 		return "", errors.New("the token is empty")
 	}
-	if id == "" {
+	if id == "" && add {
+		var err error
+		if name, err = m.NewAccountName(uid, name, "Claude subscription"); err != nil {
+			return "", err
+		}
+	}
+	if id == "" && !add {
 		v, err := m.Accounts(uid)
 		if err != nil {
 			return "", err
@@ -444,6 +451,36 @@ func (m *Manager) SaveSubscriptionToken(uid, id, name, token string) (string, er
 		name = "Claude subscription"
 	}
 	return m.SaveAccount(uid, AccountInput{ID: id, Name: name, Kind: KindSubscription, Values: map[string]string{EnvOAuthToken: token}})
+}
+
+// NewAccountName is the name a new account of uid's gets: name, unless
+// another account has it already (an error); with no name, base, or
+// "base 2", "base 3"… when that is taken. Lets a sign-in fail before it
+// starts rather than after.
+func (m *Manager) NewAccountName(uid, name, base string) (string, error) {
+	accountsMu.Lock()
+	defer accountsMu.Unlock()
+	f, err := m.loadAccounts(uid)
+	if err != nil {
+		return "", err
+	}
+	taken := func(n string) bool {
+		return slices.ContainsFunc(f.Accounts, func(a Account) bool { return strings.EqualFold(a.Name, n) })
+	}
+	if name = strings.TrimSpace(name); name != "" {
+		if len(name) > 60 {
+			return "", errors.New("give the account a name (up to 60 characters)")
+		}
+		if taken(name) {
+			return "", errors.New("an account with that name already exists")
+		}
+		return name, nil
+	}
+	name = base
+	for i := 2; taken(name); i++ {
+		name = fmt.Sprintf("%s %d", base, i)
+	}
+	return name, nil
 }
 
 // DeleteAccount removes an account; projects that used it fall back to the

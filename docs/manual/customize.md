@@ -109,16 +109,22 @@ Project → **Settings** → **Plugins** → **What your agents get here** lists
 
 ## Sign in to MCP servers
 
-Some MCP servers on the internet (Linear's, for one) need you to sign in before the agent can use them. When a session's agent has such a server, the session shows it above the message box. To sign in:
+Some MCP servers on the internet (Linear's, for one) need you to sign in before the agent can use them. When a Claude Code session's agent has such a server, the session shows it above the message box, only to you who started it. To sign in:
 
 1. Tap **Connect**.
 2. Tap **Open the sign-in page**, and allow access on the server's page.
-3. Your browser comes back to Collie, and the agent can use the server. If the page doesn't load instead and its address starts with `http://localhost`, that's expected: copy the whole address from the address bar, paste it into the session, and tap **Finish**.
+3. Your browser comes back to Collie, and the agent can use the server. Two other endings are expected too:
+   - The page doesn't load, and its address starts with `http://localhost`. Copy the whole address from the address bar.
+   - Collie's page shows an address to paste. It opened in a browser that isn't signed in to Collie, such as Safari when Collie is on your iPhone's Home Screen. Tap **Copy**.
+
+   Then go back to the session, tap **Paste the address instead** if there is no box for it yet, paste the address and tap **Finish**, within a few minutes.
+
+Sessions of Codex, Antigravity and OpenCode don't show this: those agents sign in to MCP servers their own way, in a terminal.
 
 > [!NOTE]
 > **How it works:** Claude Code can't open a sign-in page the way Collie runs it, so Collie does it with you and hands the result to the agent. The sign-in is kept in your home in the project's container: your next sessions in that project use it, while another project needs its own, so each project can use a different account ([details](../how-it-works.md#skills-mcp-and-instructions)).
 
-To leave it for now, tap **Later**. The card folds into a plug icon in the message box, with the number of servers waiting; tap the plug to open the card again. Your next sessions in the project start with it folded too, until another server asks you to sign in.
+To leave it for now, tap **Later**. The card folds into a plug icon in the message box, with the number of servers waiting; tap the plug to open the card again. Your next sessions in the project start with it folded too, in the same browser, until another server asks you to sign in.
 
 If the project doesn't need a server at all (one from a plugin you turned on for all your projects, say):
 

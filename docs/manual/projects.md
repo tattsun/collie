@@ -111,7 +111,7 @@ Only the project's owner (for a group project, the group's owners) can clone aga
 2. Scroll to the bottom and tap **Remove project**.
 3. Confirm.
 
-- The project's sessions are deleted, for everyone, with their worktrees: changes not committed in them are lost. Its schedules are deleted too, and its issues, with their images and files.
+- The project's sessions are deleted, for everyone, with their worktrees: changes not committed in them are lost. Its schedules are deleted too, and its issues, with their images and files. Epics lose their link to it.
 - The project's folder and its files on the server are left as they are. Push what you want to keep anyway.
 - Only the project's owner (for a group project, the group's owners) can remove it.
 - Since the folder stays, a new project with the same name can't use it. Pick another name, or ask an admin to delete the folder (Admin → **Storage**).

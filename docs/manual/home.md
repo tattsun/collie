@@ -31,6 +31,7 @@ You can keep several conversations with Home, one per topic. They show in the se
 - **Tidying up**: "Archive the sessions that are finished." Home lists the finished ones with the same check as **Archive sessions…** ([Reviewing and landing the work](changes.md)) and archives them in one go. "Tidy up my sessions" covers your other Home conversations too.
 - **Recurring work**: "Every Friday at 18:00, sum up what was merged this week." See [Schedules through Home](#schedules-through-home).
 - **Planning across projects**: "Plan the passkey sign-in across api-server and web-client." Home makes an epic with its contract and an issue in each project, and starts sessions from them. See [Issues and epics](issues.md#ask-home).
+- **Moving issues in**: "Move the open issues of the BLI team in Linear into blizzard." Home creates them as they were, without Triage and with no limit, when it can read the other tracker ([Issues and epics](issues.md#move-issues-in-from-another-tracker)). It also cancels the issues you ask it to, such as duplicates.
 - **Anything else**: everyday questions, ideas, planning. Home is a conversation like any other.
 
 Home asks before it starts work that is large, costly or hard to undo. Clear, simple requests it carries out right away.

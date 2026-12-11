@@ -143,11 +143,19 @@ Why: agents in isolated projects are kept off your LAN, your tailnet, the server
 
 Details in [Security](../security.md#what-agents-can-reach).
 
+### An MCP server needs you to sign in
+
+The agent says it can't use an MCP server (Linear's, say) until someone signs in, and the session shows "linear needs you to sign in before the agent can use it" above the message box, or a plug icon with a number in the message box.
+
+Why: Claude Code can't open the server's sign-in page the way Collie runs it, so it waits for you to sign in from the session.
+
+Tap **Connect** and follow [Sign in to MCP servers](customize.md#sign-in-to-mcp-servers). The plug icon opens the list again. If the project doesn't need a server that comes from a plugin, **Don't use in this project** keeps the plugin out of the project's next sessions.
+
 ### Reached the plan's usage limit
 
 The session says "Reached the plan's usage limit. It can continue around 15:00." and the session list says **Usage limit reached · resumes around 15:00**.
 
-Why: your Claude or Codex plan allows so much use per period. Collie runs on your plan, so it stops where your plan stops.
+Why: your Claude or Codex plan allows so much use per period, and Antigravity's quota for a model runs out the same way. Collie runs on your plan, so it stops where your plan stops. Antigravity's message has a time only when Antigravity says when its quota resets.
 
 After that time, send a message such as "continue". Collie doesn't continue by itself. The usage bars (at the bottom of the sidebar, or under **More** on a phone) show when each period resets ([Connecting your accounts](accounts.md)).
 

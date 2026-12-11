@@ -35,7 +35,7 @@ func TestLegacyTokenMigratesToAccount(t *testing.T) {
 
 func TestBedrockAccountAndProjectChoice(t *testing.T) {
 	m := newTestManager(t)
-	sub, err := m.SaveSubscriptionToken("u1", "", "", "sk-ant-oat01-aaa\nbbb")
+	sub, err := m.SaveSubscriptionToken("u1", "", "", "sk-ant-oat01-aaa\nbbb", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +104,65 @@ func TestBedrockAccountAndProjectChoice(t *testing.T) {
 	}
 }
 
+// A second plan is a new account beside the first, not a new token for
+// it; a token saved without saying where still goes to the first.
+func TestSecondSubscriptionAccount(t *testing.T) {
+	m := newTestManager(t)
+	first, err := m.SaveSubscriptionToken("u1", "", "", "sk-ant-oat01-first", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := m.SaveSubscriptionToken("u1", "", "", "sk-ant-oat01-second", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work, err := m.SaveSubscriptionToken("u1", "", " Work ", "sk-ant-oat01-work", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == second || second == work {
+		t.Fatalf("new accounts reused an id: %s %s %s", first, second, work)
+	}
+	v, _ := m.Accounts("u1")
+	var names []string
+	for _, a := range v.Accounts {
+		names = append(names, a.Name)
+	}
+	if !slices.Equal(names, []string{"Claude subscription", "Claude subscription 2", "Work"}) || v.Default != first {
+		t.Fatalf("accounts: %v, default %s", names, v.Default)
+	}
+	for id, want := range map[string]string{first: "sk-ant-oat01-first", second: "sk-ant-oat01-second", work: "sk-ant-oat01-work"} {
+		if got := readEnv(m.AccountEnvPath("u1", id))[EnvOAuthToken]; got != want {
+			t.Fatalf("token of %s: %q, want %q", id, got, want)
+		}
+	}
+	if _, err := m.SaveSubscriptionToken("u1", "", "work", "sk-ant-oat01-x", true); err == nil {
+		t.Fatal("a new account must not take another's name")
+	}
+	if _, err := m.NewAccountName("u1", "WORK", "Claude subscription"); err == nil {
+		t.Fatal("names are compared without case")
+	}
+	if n, err := m.NewAccountName("u1", "", "Claude subscription"); err != nil || n != "Claude subscription 3" {
+		t.Fatalf("free default name: %q %v", n, err)
+	}
+
+	// Without an account or add: the first subscription account.
+	id, err := m.SaveSubscriptionToken("u1", "", "", "sk-ant-oat01-again", false)
+	if err != nil || id != first {
+		t.Fatalf("plain save went to %s (%v), want %s", id, err, first)
+	}
+	// Into a given account, keeping the others.
+	if id, err := m.SaveSubscriptionToken("u1", work, "Work", "sk-ant-oat01-work2", false); err != nil || id != work {
+		t.Fatalf("save into account: %s %v", id, err)
+	}
+	if got := readEnv(m.AccountEnvPath("u1", second))[EnvOAuthToken]; got != "sk-ant-oat01-second" {
+		t.Fatalf("second account's token changed: %q", got)
+	}
+	if v, _ := m.Accounts("u1"); len(v.Accounts) != 3 {
+		t.Fatalf("accounts after updates: %+v", v.Accounts)
+	}
+}
+
 func TestCustomAccountRaw(t *testing.T) {
 	m := newTestManager(t)
 	if _, err := m.SaveAccount("u1", AccountInput{Name: "gw", Kind: KindCustom, Raw: "not env"}); err == nil {
@@ -136,7 +195,7 @@ func TestHostEnv(t *testing.T) {
 	write(m.SharedEnvPath(), "# global\nWHO=global\nSHARED=1\n")
 	write(m.UserEnvPath("alice"), "WHO=alice\nGH_TOKEN=github_pat_alice\n")
 	write(m.ProjectEnvPath("p1"), "WHO=project\n")
-	if _, err := m.SaveSubscriptionToken("alice", "", "", "sk-ant-oat01-alice"); err != nil {
+	if _, err := m.SaveSubscriptionToken("alice", "", "", "sk-ant-oat01-alice", false); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("GIT_CONFIG_COUNT", "")

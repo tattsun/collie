@@ -47,7 +47,7 @@ func TestProjectSecretsDontSteerMembersAgents(t *testing.T) {
 		"https_proxy=http://proxy.example:8080", "NODE_OPTIONS=--require /p/hook.js",
 	}, "\n")+"\n")
 	write(m.UserEnvPath("alice"), "WHO=alice\n")
-	if _, err := m.SaveSubscriptionToken("alice", "", "", "sk-ant-oat01-alice"); err != nil {
+	if _, err := m.SaveSubscriptionToken("alice", "", "", "sk-ant-oat01-alice", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.SaveAccount("bob", AccountInput{Name: "Bedrock", Kind: KindBedrock, Values: map[string]string{"AWS_REGION": "us-west-2", "AWS_BEARER_TOKEN_BEDROCK": "bob-bedrock-token"}}); err != nil {

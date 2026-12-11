@@ -25,7 +25,7 @@ func TestBedrockModelIDsFollowTheAccount(t *testing.T) {
 	m.sb = sandbox.New(sandbox.Config{DataDir: m.st.Dir()})
 	log := filepath.Join(t.TempDir(), "args")
 	m.cfg.ClaudeBin = fakeAgent(t, "claude", log)
-	if _, err := m.sb.SaveSubscriptionToken("alice", "", "", "sk-ant-oat01-alice"); err != nil {
+	if _, err := m.sb.SaveSubscriptionToken("alice", "", "", "sk-ant-oat01-alice", false); err != nil {
 		t.Fatal(err)
 	}
 	bedrock, err := m.sb.SaveAccount("alice", sandbox.AccountInput{Name: "Bedrock", Kind: sandbox.KindBedrock,

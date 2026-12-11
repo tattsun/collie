@@ -23,13 +23,13 @@ func TestHostRunAgentGetsCollieEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.cfg.ClaudeBin = bin
-	if _, err := m.sb.SaveSubscriptionToken("alice", "", "", "sk-ant-oat01-alice"); err != nil {
+	if _, err := m.sb.SaveSubscriptionToken("alice", "", "", "sk-ant-oat01-alice", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.SetUserEnv("alice", "GH_TOKEN=github_pat_alice"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.sb.SaveSubscriptionToken("bob", "", "", "sk-ant-oat01-bob"); err != nil {
+	if _, err := m.sb.SaveSubscriptionToken("bob", "", "", "sk-ant-oat01-bob", false); err != nil {
 		t.Fatal(err)
 	}
 	for _, u := range []string{"alice", "bob"} {

@@ -113,7 +113,7 @@ From gentlest to strongest:
 
 1. **Interrupt** the current turn: tap the square stop button in the message box (it shows while the agent works and the box is empty), press Esc on a computer, or use ⋯ → **Interrupt**. The agent stops what it is doing. The conversation stays; send a message to go on.
 2. ⋯ → **Stop agent process**: ends the agent's process. Your next message starts it again, with the conversation intact.
-3. ⋯ → **Kill my container** (or **Kill project container** if you manage the project; in a group project that stops every member's): stops everything running in the container at once, for an agent that has run away. Conversations resume on the next message.
+3. ⋯ → **Kill my container** (or **Kill project container** if you manage the project or are an admin; in a group project that stops every member's): stops everything running in the container at once, for an agent that has run away. Conversations resume on the next message.
 
 ## Attach files
 

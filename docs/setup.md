@@ -546,7 +546,7 @@ This deletes Collie's data and every project on the server. [Back up](operations
    sudo userdel -r collie
    ```
 
-4. Take down your way's pieces as in [Moving to another address](#moving-to-another-address), step 7. For your own domain, also remove the ufw or firewalld rules the installer added on the server (ports 80, 443 and 8443 to 8446). Behind Cloudflare, also delete the tunnel and the Access application in Cloudflare's dashboard.
+4. Take down your way's pieces as in [Moving to another address](#moving-to-another-address), step 7. For your own domain, also remove the ufw or firewalld rules the installer added on the server (ports 80, 443 and 8443 to 8446), and let only root use ports below 1024 again with `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1024` (removing its file in step 3 does that only from the next boot). Behind Cloudflare, also delete the tunnel and the Access application in Cloudflare's dashboard.
 5. If the installer added a swap file: `sudo swapoff /swapfile && sudo rm /swapfile`, and remove its line from `/etc/fstab`.
 
 Podman, nftables and the other packages stay installed.

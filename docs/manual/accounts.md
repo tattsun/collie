@@ -18,7 +18,7 @@ Claude Code, Codex and Antigravity are programs that need an account with their 
 1. On a phone, tap **More**. On a computer, tap **Account** at the bottom of the sidebar.
 2. Tap **Agent accounts**.
 
-![Account → Agent accounts: the Claude Code accounts, Codex, GitHub, New sessions and My environment](images/agent-accounts.webp)
+![Account → Agent accounts: the Claude Code accounts, then Codex and Antigravity, not signed in yet](images/agent-accounts.webp)
 
 The page has, from top to bottom:
 
@@ -170,7 +170,7 @@ To use a model server of your own, describe it as a provider in an `opencode.jso
 > **How it works:** OpenCode keeps its providers' keys and sign-ins in one file. Collie keeps that file on the server and links it into each of your containers, so a provider added here, or in any of your terminals, works in all of them. The page shows which providers there are, never their keys. An agent that is already running starts again with the change before your next message to it.
 
 > [!IMPORTANT]
-> With no provider set up, OpenCode can still answer with its own free models, which sends what the agent reads to OpenCode's service. To turn them off, add `OPENCODE_DISABLE_FREE_MODELS=1` to [My environment](#my-environment).
+> With no provider set up, OpenCode can still answer with its own free models, which sends what the agent reads to OpenCode's service. To turn them off, add `OPENCODE_CONFIG_CONTENT={"disabled_providers":["opencode"]}` to [My environment](#my-environment): OpenCode then doesn't use its own provider, free models included.
 
 If Antigravity isn't signed in, or OpenCode has no provider it can use, the session says so instead of answering, with a button to sign in or add a provider. Do that, then send your message again.
 

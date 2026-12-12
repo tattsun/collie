@@ -79,7 +79,7 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/tattsun/collie/main
 | The Access application's Application Audience (AUD) tag | 手順 3 で控えたタグ |
 | Tunnel token | 手順 4 で控えたトークン。貼り付けても画面には出ません |
 | Previews | `https://*.example-preview.com`。プレビューなしなら Enter |
-| Add a 2 GB swap file? | メモリが 1GB ほどのサーバでだけ聞かれます。Enter |
+| Add a 2 GB swap file (/swapfile)? | メモリが 1GB ほどのサーバでだけ聞かれます。Enter |
 | Continue? | Enter |
 
 インストーラは Cloudflare のパッケージリポジトリから cloudflared を入れ（apt か dnf の場合。ほかのシステムでは、先に cloudflared 2025.4 以降を自分で入れておきます）、トンネルを `collie-tunnel` というサービスとして専用のユーザーで動かします。トークンは、root だけが読める `/etc/cloudflared/collie-tunnel.token` に置きます。数分後、最後に `https://collie.example.com/?token=…` のようなリンクが表示されます。

@@ -79,7 +79,7 @@ Answer its questions:
 | The Access application's Application Audience (AUD) tag | The tag from step 3 |
 | Tunnel token | The token from step 4. It isn't shown as you paste it |
 | Previews | `https://*.example-preview.com`, or Enter for none |
-| Add a 2 GB swap file? | Only asked on a server with about 1 GB of memory: Enter |
+| Add a 2 GB swap file (/swapfile)? | Only asked on a server with about 1 GB of memory: Enter |
 | Continue? | Enter |
 
 It installs cloudflared from Cloudflare's package repository (with apt or dnf; on other systems, install cloudflared 2025.4 or later yourself first) and runs the tunnel as the service `collie-tunnel`, under a user of its own. The token goes into `/etc/cloudflared/collie-tunnel.token`, which only root can read. After a few minutes it ends with a link like `https://collie.example.com/?token=…`.

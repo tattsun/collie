@@ -658,6 +658,9 @@ const manualShots = [
   },
   {
     name: 'new-session',
+    // Taller than the phone: with four agents, Advanced settings would end
+    // under the tab bar.
+    height: 960,
     clip: (page) => page.locator('.new-adv'),
     async ready({ page, show, demo, text }) {
       await show(`#/new?project=${demo.projects.recipe.id}`)

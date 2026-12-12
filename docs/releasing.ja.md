@@ -15,6 +15,14 @@
 5. **Save protection rules** を押します。
 6. **Deployment branches and tags** で **Selected branches and tags** を選び、**Add deployment branch or tag rule** で Ref type を **Branch**、名前を `main` にします。
 
+## 最初に 1 回: バージョンタグの保護
+
+[かんたんインストール](setup.ja.md#かんたんインストール)は、リリースのタグにあるセットアップ用のスクリプトを root で実行します。署名を確かめるのはバイナリだけです（[セキュリティ](security.ja.md#アップデート)）。リリースのあとでタグが別のコミットに動かされると、新しいインストールに別のスクリプトが渡ります。リポジトリの Settings → **Rules** → **Rulesets** → **New ruleset** → **New tag ruleset** を開きます。
+
+1. 名前を `v*` にして、**Enforcement status** を **Active** にします。
+2. **Target tags** で **Add target** → **Include by pattern** を選び、`v*` と入れます。対象のないルールセットは、どのタグも守りません。
+3. **Restrict updates**、**Restrict deletions**、**Block force pushes** にチェックを入れて、**Create** を押します。
+
 ## 最初に 1 回: 署名鍵
 
 先に environment を作ってから、次を実行します。

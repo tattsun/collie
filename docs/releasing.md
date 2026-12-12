@@ -15,6 +15,14 @@ The signing key and the job that uses it live in the repository's `release` envi
 5. **Save protection rules**.
 6. Under **Deployment branches and tags**, choose **Selected branches and tags** → **Add deployment branch or tag rule**, with Ref type **Branch** and the name `main`.
 
+## Once: protect the version tags
+
+The [quick install](setup.md#quick-install) runs the setup scripts of a release's tag as root, and checks the signature of the binary only ([Security](security.md#updates)). A tag moved to another commit after the release would hand new installs other scripts. Open the repository's Settings → **Rules** → **Rulesets** → **New ruleset** → **New tag ruleset**:
+
+1. Name it `v*` and set **Enforcement status** to **Active**.
+2. Under **Target tags**, choose **Add target** → **Include by pattern** and enter `v*`. A ruleset without a target protects no tag.
+3. Tick **Restrict updates**, **Restrict deletions** and **Block force pushes**, then **Create**.
+
 ## Once: the signing key
 
 Create the environment first, then:

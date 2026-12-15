@@ -168,7 +168,7 @@ When a turn hits your plan's usage limit, the session says when it can continue.
 2. Change the **Title**, or the **Model** (**Other…** lets you type a model id). A new model applies from the next message.
 3. Tap **Save**.
 
-The same window shows the session's folder, its branch and its cost estimate.
+The same window shows the session's folder, its branch and its cost estimate. On a computer, the header shows the model and the reasoning effort the session runs with, after its branch: **Effort Default** when none was chosen, so the agent uses its own.
 
 ## Archive a session
 

@@ -10,9 +10,11 @@
 # next to the binary), or else one built here with Go (the web UI must be
 # built first: npm ci && npm run build in web/).
 set -euo pipefail
-cd "$(dirname "$0")/.."
 collie="${1:-}"
 version="${2:-}"
+# (A path from where you are, before going to the checkout's top.)
+[ -z "$collie" ] || collie="$(cd "$(dirname "$collie")" && pwd)/$(basename "$collie")"
+cd "$(dirname "$0")/.."
 bin=desktop/src-tauri/binaries/collie-linux
 mkdir -p desktop/src-tauri/binaries
 if [ -n "$collie" ]; then

@@ -159,6 +159,10 @@ jobs:
           set -- desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
           [ $# = 1 ] && [ -f "$1" ] || { echo "expected one installer: $*" >&2; exit 1; }
           cp "$1" Collie-Setup.exe
+          # As the release checks before adding it: the installer carries
+          # the Linux Collie it was handed (7-Zip reads NSIS installers).
+          7z e -y -oinstaller Collie-Setup.exe collie-linux -r >/dev/null
+          cmp collie-linux/collie-linux-amd64 installer/collie-linux
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

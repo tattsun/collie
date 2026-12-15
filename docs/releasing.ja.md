@@ -29,10 +29,10 @@
 
 ```bash
 mise run release-key
-git add internal/update/release.pub && git commit -m "Add the release signing key"
+git add internal/update/release.pub desktop/src-tauri/tauri.conf.json && git commit -m "Add the release signing key"
 ```
 
-公開鍵がソースに入り、秘密鍵が `release` environment の secret `COLLIE_RELEASE_KEY` に入ります。`gh` に、その environment の secret を書き込める権限が必要です。手元に残る秘密鍵のファイルは、オフラインの場所に保管するか削除してください。コミットはしないでください。
+公開鍵が、Collie 用とデスクトップアプリの更新用（`tauri.conf.json`）にソースに入り、秘密鍵が `release` environment の secret `COLLIE_RELEASE_KEY` に入ります。`gh` に、その environment の secret を書き込める権限が必要です。手元に残る秘密鍵のファイルは、オフラインの場所に保管するか削除してください。コミットはしないでください。
 
 鍵をリポジトリの secret にはしないでください。リポジトリの secret は、どのブランチやタグのどのワークフローのどのジョブからでも読めます。承認を待たない古い版の Release ワークフローからもです。
 
@@ -66,7 +66,7 @@ git add internal/update/release.pub && git commit -m "Add the release signing ke
 2. main から、タグ `v0.4.0` でワークフローを開始します。Actions → **Release** → **Run workflow** か、`gh workflow run release.yml -f tag=v0.4.0` です。エージェントが開始しても構いません。
 3. ビルドが通ると、実行はレビュアーの承認待ちになり、GitHub がレビュアーに通知します。何をリリースするのかを確かめてから（下記）、実行を開いて **Review deployments** → `release` にチェック → **Approve and deploy** を押します。スマホのブラウザからでもできます。
 
-ワークフローは、タグが main 上にあるかを確かめてから、amd64 と arm64 のビルド、テスト、署名、リリースの公開まで行います。サーバはその時点から更新できます。Mac と Windows のアプリはその間にビルドされ、できあがると、リリースと一緒に承認されたジョブがリリースに加えます。Mac アプリは署名して、Windows アプリはそのまま加えます。実行が終わるのはそのときです。`internal/sandbox/image/base/Containerfile` が変わっていれば、エージェント用イメージの土台を GHCR（`ghcr.io/<owner>/collie-agent-base`）に公開し、リリースに固定します。このファイルを変えずに Ubuntu の更新を取り込みたいときは、実行時に **Rebuild the agent base image** にチェックを入れます。`v0.4.0-rc.1` のような接尾辞つきのタグはプレリリースになり、サーバはそこへは更新しません。
+ワークフローは、タグが main 上にあるかを確かめてから、amd64 と arm64 のビルド、テスト、署名、リリースの公開まで行います。サーバはその時点から更新できます。Mac と Windows のアプリはその間にビルドされ、できあがると、リリースと一緒に承認されたジョブがリリースに加えます。Mac アプリは署名して、Windows アプリはそのまま加えます。それぞれ、インストール済みのアプリが取り込む更新（`latest-darwin.json`、`latest-windows.json`）もリリースの鍵で署名して加えます。プレリリースには加えません。実行が終わるのはそのときです。`internal/sandbox/image/base/Containerfile` が変わっていれば、エージェント用イメージの土台を GHCR（`ghcr.io/<owner>/collie-agent-base`）に公開し、リリースに固定します。このファイルを変えずに Ubuntu の更新を取り込みたいときは、実行時に **Rebuild the agent base image** にチェックを入れます。`v0.4.0-rc.1` のような接尾辞つきのタグはプレリリースになり、サーバはそこへは更新しません。
 
 承認する前に、前回のリリースからの変更（`https://github.com/<owner>/<repo>/compare/<前回のタグ>...<タグ>`）を見てください。特に `.github/workflows/`、`tools/release/`、`tools/desktop-sign/`、`mise.toml` です。署名のジョブは、これらを鍵と一緒に実行します。main に push できる人なら、エージェントも含めて誰でも、そこに変更を入れられます。これが前提にしているトークンの権限については、[セキュリティ](security.ja.md#アップデート)を見てください。
 
@@ -76,8 +76,8 @@ git add internal/update/release.pub && git commit -m "Add the release signing ke
 
 サーバが信頼するのは、動いている版の `release.pub` にある鍵です。新しい鍵は、まず古い鍵で署名したリリースで配ります。
 
-1. 自分のマシンで新しい鍵ペアを作ります。`go run ./tools/release keygen -out collie-release.key` を実行すると、公開鍵が `internal/update/release.pub` の古い鍵の後ろに追加されます。`deploy/get.sh` の `keys=` の行にも足してください（`mise run test` が確かめます）。
-2. 2 つのファイルをコミットし、リリースを 1 回出します。このリリースは、サーバが信頼している古い鍵で署名され、新しい鍵を含みます。
+1. 自分のマシンで新しい鍵ペアを作ります。`go run ./tools/release keygen -out collie-release.key` を実行すると、公開鍵が `internal/update/release.pub` の古い鍵の後ろに追加され、`desktop/src-tauri/tauri.conf.json` にも入ります。デスクトップアプリが信頼する鍵は 1 つで、次のリリースのアプリからは新しい鍵を信頼させるためです。`deploy/get.sh` の `keys=` の行にも足してください（`mise run test` が確かめます）。
+2. 3 つのファイルをコミットし、リリースを 1 回出します。このリリースは、サーバとアプリが信頼している古い鍵で署名され、新しい鍵を含みます。
 3. サーバがそのリリースに更新したら、`gh secret set COLLIE_RELEASE_KEY --env release < collie-release.key` で新しい秘密鍵を入れ、ファイルはオフラインの場所に保管するか削除してください。古い公開鍵を `release.pub` と `get.sh` から消して、次のリリースを出します。このリリースは新しい鍵だけで署名されます。secret が `release.pub` と合わなければ、ワークフローは公開の前に止まります。
 
 v0.7.10 までは、鍵はリポジトリの secret `COLLIE_SIGNING_KEY` でした。ワークフローはもう読みませんが、どのワークフローからでも読めるので削除してください。
@@ -85,9 +85,9 @@ v0.7.10 までは、鍵はリポジトリの secret `COLLIE_SIGNING_KEY` でし�
 ## 注意点
 
 - GHCR は、`collie-agent-base` パッケージを初回に非公開で作ることがあります。その状態ではサーバが pull できないので、パッケージの設定で公開に変えてください。
-- Mac や Windows のアプリが失敗しても、リリースはアプリなしですでに出ていて、実行は失敗になります。アプリを加えるには、失敗したジョブを実行し直してください（もう一度承認します）。アプリ自体がビルドできないときは、main で直して、次のリリースを出してください。
+- Mac や Windows のアプリが失敗しても、リリースはアプリなしですでに出ていて、実行は失敗になります。加えるまでは、インストール済みのアプリは更新しません。アプリを加えるには、失敗したジョブを実行し直してください（もう一度承認します）。アプリ自体がビルドできないときは、main で直して、次のリリースを出してください。
 - Apple Developer Program の規約が更新され、アカウント保持者が [developer.apple.com](https://developer.apple.com/account) で同意するまでの間は、公証が失敗します。同意してから、失敗したジョブを実行し直してください。
 - Developer ID の証明書の有効期間は 5 年です。切れる前に新しく作り、`mise run release-apple` をもう一度実行してください。古い証明書で署名したアプリは、そのまま開けます。
 - 承認は 7 日以内にしてください。ビルドしたファイルはその間だけ残り、それを過ぎると署名のジョブが失敗します。そのときは新しく実行し直してください。
-- サーバが信頼するのは、動いている版の `release.pub` にある鍵です。手順 2 のリリースを飛ばしたサーバは、手順 3 より後のリリースを検証できません。新しいビルドを手動で入れてください。
+- サーバが信頼するのは、動いている版の `release.pub` にある鍵です。手順 2 のリリースを飛ばしたサーバは、手順 3 より後のリリースを検証できません。新しいビルドを手動で入れてください。デスクトップアプリも同じで、新しい `Collie.dmg` や `Collie-Setup.exe` を入れてください。
 - インストーラは main の `get.sh` を使い、最新のリリースを入れます。古い鍵を消す変更は、手順 3 のリリースを開始する直前にマージしてください。そのリリースが出るまでは、新しくインストールしても最新のリリースを検証できません。出たあとは、古い鍵で署名されたリリースは `--version` で指定してもインストールできません。

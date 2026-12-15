@@ -7,15 +7,16 @@
 # become pre-releases, which servers do not update to.
 #
 # Anyone allowed to run workflows, agents included, can start a release,
-# but `publish`, the only job that gets the signing key, runs in the
-# `release` environment: it waits for a required reviewer, and only main
-# may use it. The key belongs in that environment's secrets, never the
-# repository's, which every job of every workflow on any branch or tag can
-# read. Agents' tokens may have the Actions and Workflows permissions, never
-# Secrets, Environments, Deployments or Administration, and the environment
-# must keep a required reviewer (docs/security.md#updates). Agents can change
-# this file on main, so check what changed since the last release before
-# approving (docs/releasing.md). The key is the environment's secret
+# but `publish`, `mac-sign` and `windows-add`, the only jobs that get the
+# signing key, run in the `release` environment: they wait for a required
+# reviewer, and only main may use it. The key belongs in that
+# environment's secrets, never the repository's, which every job of every
+# workflow on any branch or tag can read. Agents' tokens may have the
+# Actions and Workflows permissions, never Secrets, Environments,
+# Deployments or Administration, and the environment must keep a required
+# reviewer (docs/security.md#updates). Agents can change this file on
+# main, so check what changed since the last release before approving
+# (docs/releasing.md). The key is the environment's secret
 # COLLIE_RELEASE_KEY (`mise run release-key`).
 #
 # The tag is resolved once, in `check`; every later job stops unless the
@@ -33,6 +34,12 @@
 # signed: `windows-add`, approved with `publish` too, checks it carries
 # that binary and adds it as Collie-Setup.exe. The release doesn't wait for
 # it either.
+#
+# The apps update themselves (desktop/src-tauri/src/appupdate.rs) from
+# latest-darwin.json and latest-windows.json, which `mac-sign` and
+# `windows-add` add last: the app's update (Collie.app.tar.gz, the signed
+# app; Collie-Setup.exe) signed with the release key, for the release's
+# version (`release app`). Pre-releases get none.
 #
 # The agent image's base (internal/sandbox/image/base/Containerfile) is
 # published to GHCR as ghcr.io/<owner>/collie-agent-base:<hash of that
@@ -448,7 +455,31 @@ jobs:
           tools/desktop-sign/sign.sh "$app" "$RUNNER_TEMP/Collie.dmg"
           got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
           [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
-          gh release upload "$TAG" "$RUNNER_TEMP/Collie.dmg" --clobber
+          # The signed app again, for the apps' updates.
+          COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/Collie.app.tar.gz" -C "$RUNNER_TEMP/mac" Collie.app
+          gh release upload "$TAG" "$RUNNER_TEMP/Collie.dmg" "$RUNNER_TEMP/Collie.app.tar.gz" --clobber
+
+      - if: steps.wait.outputs.sign == 'true' && !contains(inputs.tag, '-')
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      # The Macs' update, signed with the release key, which only this step
+      # gets (as `publish`'s Sign).
+      - name: Add the Mac app's update
+        if: steps.wait.outputs.sign == 'true' && !contains(inputs.tag, '-')
+        env:
+          COLLIE_SIGNING_KEY: ${{ secrets.COLLIE_RELEASE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          [ -n "$COLLIE_SIGNING_KEY" ] || { echo "::error::The release environment has no secret COLLIE_RELEASE_KEY (docs/releasing.md)"; exit 1; }
+          mise exec -- go run ./tools/release app -tag "$TAG" \
+            -url "https://github.com/$GH_REPO/releases/download/$TAG/Collie.app.tar.gz" \
+            -platforms darwin-aarch64,darwin-x86_64 \
+            -notes "https://github.com/$GH_REPO/releases/tag/$TAG" \
+            -out "$RUNNER_TEMP/latest-darwin.json" "$RUNNER_TEMP/Collie.app.tar.gz"
+          got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
+          [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
+          gh release upload "$TAG" "$RUNNER_TEMP/latest-darwin.json" --clobber
 
   # Adds the Windows app to the release as Collie-Setup.exe, once
   # `windows-app` has built it and `publish` has published, after checking
@@ -514,3 +545,25 @@ jobs:
           got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
           [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
           gh release upload "$TAG" windows/Collie-Setup.exe --clobber
+
+      - if: ${{ !contains(inputs.tag, '-') }}
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      # The Windows app's update, signed with the release key, which only
+      # this step gets (as `publish`'s Sign).
+      - name: Add the Windows app's update
+        if: ${{ !contains(inputs.tag, '-') }}
+        env:
+          COLLIE_SIGNING_KEY: ${{ secrets.COLLIE_RELEASE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          [ -n "$COLLIE_SIGNING_KEY" ] || { echo "::error::The release environment has no secret COLLIE_RELEASE_KEY (docs/releasing.md)"; exit 1; }
+          mise exec -- go run ./tools/release app -tag "$TAG" \
+            -url "https://github.com/$GH_REPO/releases/download/$TAG/Collie-Setup.exe" \
+            -platforms windows-x86_64 \
+            -notes "https://github.com/$GH_REPO/releases/tag/$TAG" \
+            -out "$RUNNER_TEMP/latest-windows.json" windows/Collie-Setup.exe
+          got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
+          [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
+          gh release upload "$TAG" "$RUNNER_TEMP/latest-windows.json" --clobber

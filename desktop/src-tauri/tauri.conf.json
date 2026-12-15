@@ -12,6 +12,18 @@
       "csp": "default-src 'self'; img-src 'self' data:"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IENvbGxpZSByZWxlYXNlIGtleQpSV1FwK09URFBUeTdLMmlTc0t3NlgrSDZPNFA0dTRNQTVJRkREbU8vQVhaOEU4NWhtSjJJYS9Yego=",
+      "endpoints": [
+        "https://github.com/tattsun/collie/releases/latest/download/latest-{{target}}.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": [

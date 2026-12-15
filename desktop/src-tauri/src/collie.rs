@@ -369,6 +369,28 @@ impl Running {
     }
 }
 
+/// Asks Collie on port, signed in with its setup token: the body of its
+/// answer to GET path, if that is 200 OK. HTTP/1.0, so the body comes as
+/// it is, without chunks.
+pub fn get(port: u16, token: &str, path: &str) -> Option<String> {
+    use std::io::{Read, Write};
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    let req = format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\r\n");
+    s.write_all(req.as_bytes()).ok()?;
+    let mut b = Vec::new();
+    let _ = s.take(64 << 10).read_to_end(&mut b);
+    body(&String::from_utf8_lossy(&b))
+}
+
+/// The body of an HTTP response, if it is 200 OK.
+fn body(response: &str) -> Option<String> {
+    let (head, body) = response.split_once("\r\n\r\n")?;
+    let ok = head.lines().next().is_some_and(|l| l.split_whitespace().nth(1) == Some("200"));
+    ok.then(|| body.to_string())
+}
+
 /// The setup token Collie signs the app in with (in its data folder,
 /// readable by you only). Collie writes it when it first starts.
 #[cfg(unix)]
@@ -396,7 +418,16 @@ pub fn log_tail(p: &Paths, lines: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::release;
+    use super::{body, release};
+
+    #[test]
+    fn bodies() {
+        let at = |status: &str, b: &str| format!("HTTP/1.0 {status}\r\nContent-Type: application/json\r\n\r\n{b}");
+        assert_eq!(body(&at("200 OK", "{\"awake\":true}\n")).as_deref(), Some("{\"awake\":true}\n"));
+        assert_eq!(body(&at("401 Unauthorized", "{}")), None);
+        assert_eq!(body(""), None);
+        assert_eq!(body("HTTP/1.0 200 OK\r\n"), None);
+    }
 
     #[test]
     fn releases_in_order() {

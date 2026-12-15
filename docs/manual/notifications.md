@@ -65,7 +65,7 @@ The [desktop app](../desktop.md) shows notifications while it runs, also with it
 1. On a Mac, macOS asks at the first one whether Collie may send you notifications. Allow it. Windows doesn't ask.
 2. To try it, open your account page (**Account** at the bottom of the sidebar, then your name) and tap **Send a test notification** under **Notifications**.
 
-The app tells you about your sessions and comments, as listed above. Collie's updates and problems show in its window instead, and the app doesn't notify you about your schedules, AWS sign-ins or your account's security. Clicking a notification opens the app at its session. To turn them off, tap **Turn off on this device**. To change how they look, or to allow them after saying no, open System Settings → **Notifications** → **Collie** on a Mac, or Settings → **System** → **Notifications** → **Collie** on Windows.
+The app tells you about your sessions and comments, as listed above, and about an update of the app itself that waits for you to install it. Collie's updates and problems show in its window instead, and the app doesn't notify you about your schedules, AWS sign-ins or your account's security. Clicking a notification opens the app at its session. To turn them off, tap **Turn off on this device**. To change how they look, or to allow them after saying no, open System Settings → **Notifications** → **Collie** on a Mac, or Settings → **System** → **Notifications** → **Collie** on Windows.
 
 ## One device at a time
 

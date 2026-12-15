@@ -7,13 +7,15 @@
 //! its own (they need its sign-in) and other sites in your browser, shows
 //! Collie's notifications in the notification center, and stops Collie and
 //! its agents when you quit it. Closing the window leaves Collie running:
-//! the menu bar icon (on Windows, the tray icon) opens it again.
+//! the menu bar icon (on Windows, the tray icon) opens it again. The app
+//! updates itself as well (appupdate.rs).
 
 // On Windows, an app without a console: otherwise Windows opens a terminal
 // beside it, and closing that quits the app. (`tauri dev` keeps the console
 // for the app's output.)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod appupdate;
 mod collie;
 #[cfg(target_os = "macos")]
 mod dialogs;
@@ -26,7 +28,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 #[cfg(windows)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::tray::TrayIconBuilder;
@@ -62,10 +64,11 @@ struct Desktop {
     starting: AtomicBool,
     quitting: AtomicBool,
     windows: AtomicUsize,
-    /// Collie's port and setup token while it runs (Windows: for
-    /// wsl::keep_awake).
-    #[cfg(windows)]
+    /// Collie's port and setup token while it runs: for asking it
+    /// (wsl::keep_awake, appupdate).
     at: Mutex<Option<(u16, String)>>,
+    /// The app's own updates (appupdate.rs).
+    update: appupdate::Updates,
 }
 
 fn main() {
@@ -84,8 +87,8 @@ fn main() {
         starting: AtomicBool::new(false),
         quitting: AtomicBool::new(false),
         windows: AtomicUsize::new(0),
-        #[cfg(windows)]
         at: Mutex::new(None),
+        update: appupdate::Updates::default(),
     });
     let (setup_d, window_d, run_d) = (d.clone(), d.clone(), d.clone());
     let builder = tauri::Builder::default();
@@ -95,6 +98,7 @@ fn main() {
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)));
     builder
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(d.clone())
         .invoke_handler(tauri::generate_handler![notify::notify, distros, use_distro, create_distro])
         .setup(move |app| {
@@ -129,6 +133,7 @@ fn setup(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
         .title("Collie")
         .inner_size(1200.0, 820.0)
         .min_inner_size(420.0, 360.0)
+        .visible(!appupdate::start_hidden(d))
         .build()?;
     #[cfg(target_os = "macos")]
     main.with_webview(|w| dialogs::install(w.inner()))?;
@@ -140,6 +145,9 @@ fn setup(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
     {
         let d = d.clone();
         wsl::keep_awake(move || d.at.lock().unwrap().clone());
+    }
+    if appupdate::enabled() {
+        appupdate::start(app, d);
     }
     d.starting.store(true, SeqCst);
     let (app, d) = (app.clone(), d.clone());
@@ -208,10 +216,7 @@ fn start(app: &AppHandle, d: &Desktop) -> Result<(), String> {
         }
     };
     *d.collie.lock().unwrap() = Some(running);
-    #[cfg(windows)]
-    {
-        *d.at.lock().unwrap() = Some((port, token.clone()));
-    }
+    *d.at.lock().unwrap() = Some((port, token.clone()));
     notify::allow(app, port);
     let mut url = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
     url.query_pairs_mut().append_pair("token", &token);
@@ -240,10 +245,7 @@ fn watch(app: &AppHandle, d: &Desktop) {
         if let Some(status) = running.exited() {
             cur.take();
             drop(cur);
-            #[cfg(windows)]
-            {
-                *d.at.lock().unwrap() = None;
-            }
+            *d.at.lock().unwrap() = None;
             failed(app, d, &format!("Collie stopped ({status})"));
             return;
         }
@@ -287,10 +289,7 @@ fn restart(app: &AppHandle, d: &Arc<Desktop>) {
 /// Stops Collie, if it runs, and waits for it.
 fn stop_collie(d: &Desktop) {
     let old = d.collie.lock().unwrap().take();
-    #[cfg(windows)]
-    {
-        *d.at.lock().unwrap() = None;
-    }
+    *d.at.lock().unwrap() = None;
     if let Some(old) = old {
         old.stop(STOP);
     }
@@ -443,6 +442,8 @@ fn quit(app: &AppHandle, d: &Desktop) {
         let _ = w.hide();
     }
     stop_collie(d);
+    // For the app opened again after an update, at once.
+    d.lock.lock().unwrap().take();
 }
 
 fn show_main(app: &AppHandle) {
@@ -597,8 +598,7 @@ fn tray(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
     let log = MenuItem::with_id(app, "log", label("Show Log", "ログを表示"), true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", label("Quit Collie", "Collie を終了"), true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    #[cfg(not(windows))]
-    let menu = Menu::with_items(app, &[&open, &restart_item, &log, &separator, &quit_item])?;
+    let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&open, &restart_item];
     #[cfg(windows)]
     let distro = MenuItem::with_id(
         app,
@@ -608,7 +608,17 @@ fn tray(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
         None::<&str>,
     )?;
     #[cfg(windows)]
-    let menu = Menu::with_items(app, &[&open, &restart_item, &distro, &log, &separator, &quit_item])?;
+    items.push(&distro);
+    items.push(&log);
+    let update = match appupdate::enabled() {
+        true => Some(appupdate::item(app, d)?),
+        false => None,
+    };
+    if let Some(update) = &update {
+        items.push(update);
+    }
+    items.extend([&separator as &dyn IsMenuItem<Wry>, &quit_item]);
+    let menu = Menu::with_items(app, &items)?;
     let d = d.clone();
     let b = TrayIconBuilder::with_id("collie").tooltip("Collie").menu(&menu);
     // Drawn by its alpha alone: macOS colors it for the menu bar. Its menu
@@ -630,6 +640,7 @@ fn tray(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
         "restart" => restart(app, &d),
         #[cfg(windows)]
         "distro" => change_distro(app, &d),
+        appupdate::ITEM => appupdate::chosen(app, &d),
         "log" => {
             let _ = app.opener().reveal_item_in_dir(&d.paths.log);
         }

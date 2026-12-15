@@ -9,6 +9,11 @@
 //! its agents when you quit it. Closing the window leaves Collie running:
 //! the menu bar icon (on Windows, the tray icon) opens it again.
 
+// On Windows, an app without a console: otherwise Windows opens a terminal
+// beside it, and closing that quits the app. (`tauri dev` keeps the console
+// for the app's output.)
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod collie;
 #[cfg(target_os = "macos")]
 mod dialogs;

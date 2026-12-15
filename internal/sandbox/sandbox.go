@@ -41,6 +41,9 @@ type Config struct {
 	Memory  string // default memory limit, e.g. "4g"
 	CPUs    string // default CPU limit, e.g. "2"
 	Pids    int    // default process limit
+	// Off: no containers, even where podman is installed (the desktop
+	// app, whose agents run as you on your own machine).
+	Off bool
 }
 
 type Status struct {
@@ -121,7 +124,7 @@ func New(cfg Config) *Manager {
 	m := &Manager{cfg: cfg, locks: map[string]*sync.Mutex{}, stale: map[string]bool{}, noTools: map[string]bool{}, buildLog: &tail{max: 6 << 10}, egress: egress.NewProxy(),
 		imgIDs: map[string]imageIDAt{}, custom: map[string]*customImage{}, customSem: make(chan struct{}, 1), started: time.Now()}
 	_, err := exec.LookPath(cfg.Podman)
-	m.available = err == nil && Supported()
+	m.available = err == nil && Supported() && !cfg.Off
 	m.tag = "localhost/collie-agent:" + imageHash()
 	m.global = []string{"--log-level=error"}
 	if !userBusAvailable() {

@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -299,5 +300,17 @@ func TestExecSaysNotRunning(t *testing.T) {
 		if got := ExecSaysNotRunning(msg); got != want {
 			t.Errorf("ExecSaysNotRunning(%q) = %v", msg, got)
 		}
+	}
+}
+
+// Off (the desktop app): no containers, even with podman installed.
+func TestOffHasNoContainers(t *testing.T) {
+	skipUnlessSupported(t)
+	podman, err := exec.LookPath("true")
+	if err != nil {
+		t.Skip("no true(1) to stand in for podman")
+	}
+	if m := New(Config{Podman: podman, DataDir: t.TempDir(), Off: true}); m.Available() {
+		t.Error("containers available with Off")
 	}
 }

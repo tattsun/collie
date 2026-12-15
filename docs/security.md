@@ -111,7 +111,7 @@ This assumes the configuration from the [setup guide](setup.md): a dedicated `co
 
 ## Firewall check
 
-Keeping agents off the cloud's instance metadata, your LAN, your tailnet and this server rests on the firewall `setup-host.sh` installs. Collie checks that it is there when it starts and every hour: from a throwaway container on the agents' network, it tries those places and expects to be turned away.
+Keeping agents off the cloud's instance metadata, your LAN, your tailnet and this server rests on the firewall `setup-host.sh` installs. Collie checks that it is there when it starts and every hour: from a throwaway container on the agents' network, it tries those places and expects to be turned away. The [desktop app](desktop.md) has no containers and doesn't check.
 
 - If an agent could get through, admins see a warning at the top of Collie and get a notification, and isolated projects don't start until the check passes. Nothing else runs on the agents' network meanwhile either, such as clean checks. On EC2 the metadata service hands out the instance role's credentials to whatever reaches it. Collie started with `--firewall-check warn` only warns.
 - If nothing got through but the firewall couldn't be confirmed (an attempt to the metadata service, the LAN, the tailnet or a DNS server wasn't turned away, `collie-firewall.service` isn't running, the rules are from an older `setup-host.sh`, or containers have no resolver of their own), admins see the warning and get a notification, and projects keep running.

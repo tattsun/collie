@@ -205,7 +205,10 @@ mod win {
     fn show(note: Note) -> Result<(), Failed> {
         let app = APP.get().ok_or(Failed::Denied)?;
         let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&app.config().identifier))?;
-        if notifier.Setting()? != NotificationSetting::Enabled {
+        // Windows knows Collie's setting only once it has shown a toast of
+        // Collie's: before that, asking fails ("Element not found"), and
+        // the toast is to be shown.
+        if notifier.Setting().is_ok_and(|s| s != NotificationSetting::Enabled) {
             return Err(Failed::Denied);
         }
         let xml = XmlDocument::new()?;

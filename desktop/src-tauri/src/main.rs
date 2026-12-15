@@ -1,5 +1,5 @@
-//! Collie for the Mac: a window onto a Collie that runs on this Mac, for
-//! you alone.
+//! Collie for the Mac and for Windows: a window onto a Collie that runs on
+//! this computer, for you alone. On Windows, Collie runs in WSL (wsl.rs).
 //!
 //! The app runs `collie desktop`, which runs the server, starts it again if
 //! it stops and installs its updates (internal/desktop in Collie). It signs
@@ -7,12 +7,13 @@
 //! its own (they need its sign-in) and other sites in your browser, shows
 //! Collie's notifications in the notification center, and stops Collie and
 //! its agents when you quit it. Closing the window leaves Collie running:
-//! the menu bar icon opens it again.
+//! the menu bar icon (on Windows, the tray icon) opens it again.
 
 mod collie;
 #[cfg(target_os = "macos")]
 mod dialogs;
 mod notify;
+mod wsl;
 
 use std::fs::File;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering::SeqCst};
@@ -21,6 +22,8 @@ use std::thread;
 use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+#[cfg(windows)]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::tray::TrayIconBuilder;
 use tauri::webview::{DownloadEvent, NewWindowFeatures, NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry};
@@ -29,8 +32,15 @@ use tauri_plugin_opener::OpenerExt;
 const MAIN: &str = "main";
 
 /// The page the app shows while Collie starts, or when it can't
-/// (desktop/ui).
+/// (desktop/ui). WebView2 serves the app's pages over http.
+#[cfg(not(windows))]
 const PAGE: &str = "tauri://localhost/index.html";
+#[cfg(windows)]
+const PAGE: &str = "http://tauri.localhost/index.html";
+
+/// The page where you choose the WSL distribution Collie runs in (Windows).
+#[cfg(windows)]
+const SETUP: &str = "http://tauri.localhost/setup.html";
 
 /// How long Collie may take to start, and to stop (it gives the server 20
 /// seconds before it kills it).
@@ -47,6 +57,10 @@ struct Desktop {
     starting: AtomicBool,
     quitting: AtomicBool,
     windows: AtomicUsize,
+    /// Collie's port and setup token while it runs (Windows: for
+    /// wsl::keep_awake).
+    #[cfg(windows)]
+    at: Mutex<Option<(u16, String)>>,
 }
 
 fn main() {
@@ -65,11 +79,19 @@ fn main() {
         starting: AtomicBool::new(false),
         quitting: AtomicBool::new(false),
         windows: AtomicUsize::new(0),
+        #[cfg(windows)]
+        at: Mutex::new(None),
     });
     let (setup_d, window_d, run_d) = (d.clone(), d.clone(), d.clone());
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Opening the app again (the Start menu, a second click) shows the one
+    // that runs: macOS does that for apps by itself.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)));
+    builder
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![notify::notify])
+        .manage(d.clone())
+        .invoke_handler(tauri::generate_handler![notify::notify, distros, use_distro, create_distro])
         .setup(move |app| {
             setup(app.handle(), &setup_d)?;
             Ok(())
@@ -109,6 +131,11 @@ fn setup(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
     let _ = main;
     notify::install(app);
     tray(app, d)?;
+    #[cfg(windows)]
+    {
+        let d = d.clone();
+        wsl::keep_awake(move || d.at.lock().unwrap().clone());
+    }
     d.starting.store(true, SeqCst);
     let (app, d) = (app.clone(), d.clone());
     thread::spawn(move || run(&app, &d));
@@ -116,8 +143,15 @@ fn setup(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
 }
 
 /// Starts Collie and opens it in the window, then watches it. The caller
-/// has set `starting`.
+/// has set `starting`. On Windows, without a WSL distribution chosen yet,
+/// it shows the page to choose one instead.
 fn run(app: &AppHandle, d: &Arc<Desktop>) {
+    #[cfg(windows)]
+    if wsl::chosen(&d.paths.app).is_none() {
+        choose(app);
+        d.starting.store(false, SeqCst);
+        return;
+    }
     let started = start(app, d);
     d.starting.store(false, SeqCst);
     match started {
@@ -133,15 +167,34 @@ fn start(app: &AppHandle, d: &Desktop) -> Result<(), String> {
             *lock = Some(collie::lock(&d.paths)?);
         }
     }
-    let bundled = std::env::current_exe()
-        .map_err(|e| e.to_string())?
-        .with_file_name("collie-server");
-    collie::install(&bundled, &d.paths.exe)?;
-    let port = collie::pick_port(&d.paths).ok_or("no free ports for Collie: 7870–7874 and the others are in use")?;
-    d.port.store(port, SeqCst);
-    let path = collie::shell_path(&d.paths.home);
-    let mut running = collie::start(&d.paths, port, &path)?;
-    let ready = running.wait_ready(port, START).and_then(|()| collie::token(&d.paths));
+    #[cfg(unix)]
+    let (mut running, port) = {
+        let bundled = std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .with_file_name("collie-server");
+        collie::install(&bundled, &d.paths.exe)?;
+        let port = pick_port(d)?;
+        let path = collie::shell_path(&d.paths.home);
+        (collie::start(&d.paths, port, &path)?, port)
+    };
+    #[cfg(windows)]
+    let distro = wsl::chosen(&d.paths.app).ok_or("no WSL distribution chosen")?;
+    #[cfg(windows)]
+    let (mut running, port) = {
+        // The Linux build of Collie, and its version
+        // (tools/desktop-windows.sh puts both into the app).
+        let dir = app.path().resource_dir().map_err(|e| e.to_string())?;
+        let bundled = dir.join("collie-linux");
+        let version = std::fs::read_to_string(dir.join("collie-linux.version")).map_err(|e| format!("{}: {e}", dir.display()))?;
+        wsl::install(&distro, &bundled, &version)?;
+        let port = pick_port(d)?;
+        (wsl::start(&distro, port, &d.paths.log)?, port)
+    };
+    #[cfg(unix)]
+    let token = || collie::token(&d.paths);
+    #[cfg(windows)]
+    let token = || wsl::token(&distro);
+    let ready = running.wait_ready(port, START).and_then(|()| token());
     let token = match ready {
         Ok(token) => token,
         Err(e) => {
@@ -150,11 +203,21 @@ fn start(app: &AppHandle, d: &Desktop) -> Result<(), String> {
         }
     };
     *d.collie.lock().unwrap() = Some(running);
+    #[cfg(windows)]
+    {
+        *d.at.lock().unwrap() = Some((port, token.clone()));
+    }
     notify::allow(app, port);
     let mut url = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
     url.query_pairs_mut().append_pair("token", &token);
     let main = app.get_webview_window(MAIN).ok_or("the window is gone")?;
     main.navigate(url).map_err(|e| e.to_string())
+}
+
+fn pick_port(d: &Desktop) -> Result<u16, String> {
+    let port = collie::pick_port(&d.paths).ok_or("no free ports for Collie: 7870–7874 and the others are in use")?;
+    d.port.store(port, SeqCst);
+    Ok(port)
 }
 
 /// Shows the page saying what went wrong when Collie stops for good
@@ -172,6 +235,10 @@ fn watch(app: &AppHandle, d: &Desktop) {
         if let Some(status) = running.exited() {
             cur.take();
             drop(cur);
+            #[cfg(windows)]
+            {
+                *d.at.lock().unwrap() = None;
+            }
             failed(app, d, &format!("Collie stopped ({status})"));
             return;
         }
@@ -206,12 +273,160 @@ fn restart(app: &AppHandle, d: &Arc<Desktop>) {
             let _ = w.navigate(Url::parse(PAGE).unwrap());
             let _ = w.show();
         }
-        let old = d.collie.lock().unwrap().take();
-        if let Some(old) = old {
-            old.stop(STOP);
-        }
+        stop_collie(&d);
         run(&app, &d);
     });
+}
+
+/// Stops Collie, if it runs, and waits for it.
+fn stop_collie(d: &Desktop) {
+    let old = d.collie.lock().unwrap().take();
+    #[cfg(windows)]
+    {
+        *d.at.lock().unwrap() = None;
+    }
+    if let Some(old) = old {
+        old.stop(STOP);
+    }
+}
+
+/// Shows the page to choose the WSL distribution (Windows).
+#[cfg(windows)]
+fn choose(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.navigate(Url::parse(SETUP).unwrap());
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Change the WSL distribution (the tray icon, Windows): stop Collie and
+/// show the page to choose one. Collie starts again from there, or from
+/// Restart Collie in the one chosen before.
+#[cfg(windows)]
+fn change_distro(app: &AppHandle, d: &Arc<Desktop>) {
+    if d.quitting.load(SeqCst) || d.starting.swap(true, SeqCst) {
+        return;
+    }
+    let (app, d) = (app.clone(), d.clone());
+    thread::spawn(move || {
+        if let Some(w) = app.get_webview_window(MAIN) {
+            let _ = w.navigate(Url::parse(PAGE).unwrap());
+            let _ = w.show();
+        }
+        stop_collie(&d);
+        choose(&app);
+        d.starting.store(false, SeqCst);
+    });
+}
+
+/// Starts Collie in the distribution just chosen (Windows), unless it is
+/// being started already.
+#[cfg(windows)]
+fn begin(app: &AppHandle) {
+    let d = app.state::<Arc<Desktop>>().inner().clone();
+    if d.quitting.load(SeqCst) || d.starting.swap(true, SeqCst) {
+        return;
+    }
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.navigate(Url::parse(PAGE).unwrap());
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        stop_collie(&d);
+        run(&app, &d);
+    });
+}
+
+/// What the page to choose a distribution shows (setup.html, Windows).
+#[derive(serde::Serialize)]
+struct Distros {
+    /// Whether WSL is there, in a version that can run Collie.
+    wsl: bool,
+    distros: Vec<wsl::Distro>,
+    /// The one chosen before.
+    chosen: Option<String>,
+    /// A name for a new one.
+    suggested: String,
+}
+
+/// The WSL distributions there are (setup.html).
+#[tauri::command]
+async fn distros(app: AppHandle) -> Result<Distros, String> {
+    #[cfg(windows)]
+    {
+        let d = app.state::<Arc<Desktop>>().inner().clone();
+        return tauri::async_runtime::spawn_blocking(move || {
+            if !wsl::installed() {
+                return Ok(Distros { wsl: false, distros: vec![], chosen: None, suggested: wsl::new_name(&[]) });
+            }
+            let distros = wsl::distros()?;
+            Ok(Distros { wsl: true, suggested: wsl::new_name(&distros), chosen: wsl::chosen(&d.paths.app), distros })
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("for Windows".into())
+    }
+}
+
+/// Runs Collie in the distribution name from now on (setup.html): after
+/// checking that it can (wsl::check's answer if not).
+#[tauri::command]
+async fn use_distro(app: AppHandle, name: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if !wsl::valid_name(&name) {
+            return Err("missing".into());
+        }
+        let d = app.state::<Arc<Desktop>>().inner().clone();
+        let a = app.clone();
+        return tauri::async_runtime::spawn_blocking(move || {
+            wsl::check(&name)?;
+            wsl::choose(&d.paths.app, &name)?;
+            begin(&a);
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, name);
+        Err("for Windows".into())
+    }
+}
+
+/// Makes a distribution called name for Collie and runs Collie in it
+/// (setup.html): returns once you have closed the window where WSL asked
+/// for your Linux user, with wsl::check's answer if Collie can't run there
+/// yet.
+#[tauri::command]
+async fn create_distro(app: AppHandle, name: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if !wsl::valid_name(&name) {
+            return Err("name".into());
+        }
+        let d = app.state::<Arc<Desktop>>().inner().clone();
+        let a = app.clone();
+        return tauri::async_runtime::spawn_blocking(move || {
+            wsl::create(&name)?;
+            wsl::choose(&d.paths.app, &name)?;
+            begin(&a);
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, name);
+        Err("for Windows".into())
+    }
 }
 
 fn quit(app: &AppHandle, d: &Desktop) {
@@ -221,10 +436,7 @@ fn quit(app: &AppHandle, d: &Desktop) {
     for w in app.webview_windows().values() {
         let _ = w.hide();
     }
-    let running = d.collie.lock().unwrap().take();
-    if let Some(running) = running {
-        running.stop(STOP);
-    }
+    stop_collie(d);
 }
 
 fn show_main(app: &AppHandle) {
@@ -253,6 +465,8 @@ enum Place {
 fn place(url: &Url, port: u16) -> Place {
     match url.scheme() {
         "tauri" => Place::App,
+        // (How WebView2 serves the app's pages, on Windows.)
+        "http" | "https" if url.host_str() == Some("tauri.localhost") => Place::App,
         "about" | "blob" | "data" => Place::Blank,
         "http" if port != 0 && matches!(url.host_str(), Some("127.0.0.1" | "localhost")) => match url.port() {
             Some(p) if p == port => Place::Collie,
@@ -377,29 +591,51 @@ fn tray(app: &AppHandle, d: &Arc<Desktop>) -> tauri::Result<()> {
     let log = MenuItem::with_id(app, "log", label("Show Log", "ログを表示"), true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", label("Quit Collie", "Collie を終了"), true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
+    #[cfg(not(windows))]
     let menu = Menu::with_items(app, &[&open, &restart_item, &log, &separator, &quit_item])?;
+    #[cfg(windows)]
+    let distro = MenuItem::with_id(
+        app,
+        "distro",
+        label("Change WSL Distribution…", "WSL のディストリビューションを変更…"),
+        true,
+        None::<&str>,
+    )?;
+    #[cfg(windows)]
+    let menu = Menu::with_items(app, &[&open, &restart_item, &distro, &log, &separator, &quit_item])?;
     let d = d.clone();
-    TrayIconBuilder::with_id("collie")
-        // Drawn by its alpha alone: macOS colors it for the menu bar.
-        .icon_templated(tauri::include_image!("icons/tray.png"))
-        .tooltip("Collie")
-        .menu(&menu)
-        .show_menu_on_left_click(true)
-        .on_menu_event(move |app, event| match event.id().as_ref() {
-            "open" => show_main(app),
-            "restart" => restart(app, &d),
-            "log" => {
-                let _ = app.opener().reveal_item_in_dir(&d.paths.log);
+    let b = TrayIconBuilder::with_id("collie").tooltip("Collie").menu(&menu);
+    // Drawn by its alpha alone: macOS colors it for the menu bar. Its menu
+    // opens with a click there; on Windows, a click opens Collie, and the
+    // menu is on the right button.
+    #[cfg(not(windows))]
+    let b = b.icon_templated(tauri::include_image!("icons/tray.png")).show_menu_on_left_click(true);
+    #[cfg(windows)]
+    let b = b
+        .icon(tauri::include_image!("icons/32x32.png"))
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_main(tray.app_handle());
             }
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .build(app)?;
+        });
+    b.on_menu_event(move |app, event| match event.id().as_ref() {
+        "open" => show_main(app),
+        "restart" => restart(app, &d),
+        #[cfg(windows)]
+        "distro" => change_distro(app, &d),
+        "log" => {
+            let _ = app.opener().reveal_item_in_dir(&d.paths.log);
+        }
+        "quit" => app.exit(0),
+        _ => {}
+    })
+    .build(app)?;
     Ok(())
 }
 
-/// Whether your Mac's first language is Japanese (the app's own words:
-/// the menu bar icon's menu and the alerts' Cancel).
+/// Whether your Mac's (or Windows') first language is Japanese (the app's
+/// own words: the menu bar icon's menu and the alerts' Cancel).
 pub fn japanese() -> bool {
     static JA: OnceLock<bool> = OnceLock::new();
     *JA.get_or_init(|| {
@@ -418,6 +654,7 @@ mod tests {
     fn places() {
         let at = |u: &str| place(&Url::parse(u).unwrap(), 7870);
         assert_eq!(at("tauri://localhost/index.html"), Place::App);
+        assert_eq!(at("http://tauri.localhost/setup.html"), Place::App);
         assert_eq!(at("about:blank"), Place::Blank);
         assert_eq!(at("http://127.0.0.1:7870/s/abc"), Place::Collie);
         assert_eq!(at("http://localhost:7870/"), Place::Collie);

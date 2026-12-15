@@ -1,12 +1,15 @@
-//! Notifications in the macOS notification center: a session needs your
-//! approval or an answer, finished or stopped, a comment for you.
+//! Notifications in the macOS notification center, or as Windows' toasts: a
+//! session needs your approval or an answer, finished or stopped, a comment
+//! for you.
 //!
 //! The page Collie serves decides when to tell you, as it does in a browser
 //! (maybeNotify in web/src/store.ts), and hands the notifications to the
-//! app's `notify` command: WKWebView has no Notification API. Only that
-//! page, in the main window, may call it (`allow`). Clicking one shows the
-//! window at its session. macOS asks you once whether Collie may notify you;
-//! System Settings → Notifications → Collie changes that later.
+//! app's `notify` command: WKWebView has no Notification API, and WebView2
+//! doesn't show its notifications. Only that page, in the main window, may
+//! call it (`allow`). Clicking one shows the window at its session. macOS
+//! asks you once whether Collie may notify you; System Settings →
+//! Notifications → Collie changes that later. Windows doesn't ask: Settings
+//! → System → Notifications → Collie turns them off.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
@@ -97,8 +100,8 @@ fn open(app: &AppHandle, url: Option<String>) {
         let Some(w) = app.get_webview_window(crate::MAIN) else {
             return;
         };
-        // Collie's page, not the one saying it couldn't start.
-        let at_collie = w.url().is_ok_and(|u| u.scheme() == "http");
+        // Collie's page, not the app's own (it couldn't start).
+        let at_collie = w.url().is_ok_and(|u| u.scheme() == "http" && u.host_str() == Some("127.0.0.1"));
         if let Some(url) = url.filter(|u| at_collie && route(u)) {
             let _ = w.eval(format!("location.hash = '{url}'"));
         }
@@ -110,12 +113,123 @@ pub use mac::install;
 #[cfg(target_os = "macos")]
 use mac::post;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub use win::install;
+#[cfg(windows)]
+use win::post;
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn install(_app: &AppHandle) {}
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn post(_note: Note) -> Result<std::sync::mpsc::Receiver<Result<(), String>>, String> {
-    Err("notifications are for macOS".into())
+    Err("notifications are for macOS and Windows".into())
+}
+
+/// A toast's XML (Windows): the title and the text, which Windows shows
+/// as plain text.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn toast_xml(note: &Note) -> String {
+    let esc = |s: &str| {
+        s.chars()
+            .filter(|&c| c == '\n' || c == '\t' || c >= ' ')
+            .map(|c| match c {
+                '&' => "&amp;".to_string(),
+                '<' => "&lt;".to_string(),
+                '>' => "&gt;".to_string(),
+                '"' => "&quot;".to_string(),
+                '\'' => "&apos;".to_string(),
+                c => c.to_string(),
+            })
+            .collect::<String>()
+    };
+    format!(
+        r#"<toast><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual></toast>"#,
+        esc(&note.title),
+        esc(&note.body)
+    )
+}
+
+#[cfg(windows)]
+mod win {
+    use std::sync::{Mutex, OnceLock, mpsc};
+
+    use tauri::AppHandle;
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::Foundation::TypedEventHandler;
+    use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager};
+    use windows::core::{HSTRING, IInspectable};
+
+    use super::Note;
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+
+    /// The toasts shown, newest last, by tag: a click reaches the app only
+    /// while it holds the toast.
+    static SHOWN: Mutex<Vec<(String, ToastNotification)>> = Mutex::new(Vec::new());
+
+    pub fn install(app: &AppHandle) {
+        let _ = APP.set(app.clone());
+    }
+
+    /// Shows the toast as the app: the installer gave the app's shortcut in
+    /// the Start menu the app's identifier as its AppUserModelID, which
+    /// Windows needs for an app's toasts. The receiver gets the outcome:
+    /// "denied" when they are turned off for Collie.
+    pub fn post(note: Note) -> Result<mpsc::Receiver<Result<(), String>>, String> {
+        let (tx, rx) = mpsc::channel();
+        let _ = tx.send(show(note).map_err(|e| e.to_string()));
+        Ok(rx)
+    }
+
+    enum Failed {
+        Denied,
+        Windows(windows::core::Error),
+    }
+
+    impl std::fmt::Display for Failed {
+        fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            match self {
+                Failed::Denied => f.write_str("denied"),
+                Failed::Windows(e) => write!(f, "{}", e.message()),
+            }
+        }
+    }
+
+    impl From<windows::core::Error> for Failed {
+        fn from(e: windows::core::Error) -> Failed {
+            Failed::Windows(e)
+        }
+    }
+
+    fn show(note: Note) -> Result<(), Failed> {
+        let app = APP.get().ok_or(Failed::Denied)?;
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&app.config().identifier))?;
+        if notifier.Setting()? != NotificationSetting::Enabled {
+            return Err(Failed::Denied);
+        }
+        let xml = XmlDocument::new()?;
+        xml.LoadXml(&HSTRING::from(super::toast_xml(&note)))?;
+        let toast = ToastNotification::CreateToastNotification(&xml)?;
+        // At most 64 characters: one per session, in the place of the last.
+        let tag = super::clip(&note.id, 64);
+        toast.SetTag(&HSTRING::from(&tag))?;
+        let url = note.url.clone();
+        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
+            if let Some(app) = APP.get() {
+                super::open(app, url.clone());
+            }
+            Ok(())
+        }))?;
+        notifier.Show(&toast)?;
+        let mut shown = SHOWN.lock().unwrap();
+        shown.retain(|(t, _)| *t != tag);
+        shown.push((tag, toast));
+        if shown.len() > 100 {
+            shown.remove(0);
+        }
+        Ok(())
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -271,6 +385,16 @@ mod tests {
         assert!(!route("#/s/a?b=c"));
         assert!(!route("https://example.com/#/s/abc"));
         assert!(!route(&format!("#/{}", "a".repeat(200))));
+    }
+
+    #[test]
+    fn toasts() {
+        let n = Note::new("Fix <b> & \"c\"", "it's\u{7}\ndone", "s1", "");
+        assert_eq!(
+            super::toast_xml(&n),
+            "<toast><visual><binding template=\"ToastGeneric\"><text>Fix &lt;b&gt; &amp; &quot;c&quot;</text>\
+             <text>it&apos;s\ndone</text></binding></visual></toast>"
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { t } from '../i18n'
-import { inMacApp } from '../macapp'
+import { appOnWindows, inApp } from '../desktopapp'
 import { pushBlock, pushError, setNotify, testPush } from '../notify'
 import { notifyEnabled, pushID, sessionPrefs, toast, toastError } from '../store'
 import { IBell, ICheck, Spinner } from './icons'
@@ -10,10 +10,11 @@ import { patchSessionPrefs } from './SessionPrefs'
 /** Notifications on this device: on/off, a test, and why they can't work here. */
 export function NotificationsCard() {
   const [busy, setBusy] = useState('')
-  // The Mac app shows them while it runs, with macOS's permission.
-  const block = inMacApp ? '' : pushBlock()
+  // The desktop app shows them while it runs, with macOS's (or Windows')
+  // permission.
+  const block = inApp ? '' : pushBlock()
   const on = notifyEnabled.value
-  const denied = !inMacApp && 'Notification' in window && Notification.permission === 'denied'
+  const denied = !inApp && 'Notification' in window && Notification.permission === 'denied'
   const run = (key: string, fn: () => Promise<unknown>) => async () => {
     setBusy(key)
     try {
@@ -34,13 +35,15 @@ export function NotificationsCard() {
     <section class="card col gap">
       <h3>
         <IBell size={15} /> {t('Notifications')}
-        {on && (pushID.value || inMacApp) && (
+        {on && (pushID.value || inApp) && (
           <span class="chip ok-chip">
             <ICheck size={11} /> {t('on for this device')}
           </span>
         )}
       </h3>
-      {inMacApp ? (
+      {appOnWindows ? (
+        <p class="dim small">{t('When a session needs your approval or an answer, finishes, or stops with an error, while the app runs — also with its window closed. They show only the session’s title and its state, never what was said. To turn them off, or change how they look, open Settings → System → Notifications → Collie.')}</p>
+      ) : inApp ? (
         <p class="dim small">{t('When a session needs your approval or an answer, finishes, or stops with an error, while the app runs — also with its window closed. They show only the session’s title and its state, never what was said. macOS asks at the first one whether Collie may notify you. To change that, or how they look, open System Settings → Notifications → Collie.')}</p>
       ) : (
         <p class="dim small">{t('When a session needs your approval or an answer, finishes, or stops with an error — also while Collie is closed. They show only the project, the session’s title and its state, never what was said.')}</p>
@@ -60,10 +63,10 @@ export function NotificationsCard() {
         </button>
         <button
           class="btn"
-          disabled={!!busy || !on || (!pushID.value && !inMacApp)}
+          disabled={!!busy || !on || (!pushID.value && !inApp)}
           onClick={run('test', async () => {
             await testPush()
-            if (!inMacApp) toast(t('Test notification sent. It should arrive in a few seconds.'))
+            if (!inApp) toast(t('Test notification sent. It should arrive in a few seconds.'))
           })}
         >
           {busy === 'test' && <Spinner size={12} />} {t('Send a test notification')}

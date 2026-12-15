@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"sync/atomic"
 	"testing"
 
 	"github.com/tattsun/collie/internal/model"
@@ -70,8 +71,10 @@ func TestDesktopHasNoContainerSignIns(t *testing.T) {
 // install themselves, and how much a restart would interrupt now.
 func TestDesktopState(t *testing.T) {
 	tok := header("Authorization", "Bearer the-setup-token")
-	busy := 2
-	up := update.New(update.Config{DataDir: t.TempDir(), Current: "0.0.1", Busy: func() int { return busy }})
+	// (Changing the setting tells everyone, which reads it meanwhile.)
+	var busy atomic.Int64
+	busy.Store(2)
+	up := update.New(update.Config{DataDir: t.TempDir(), Current: "0.0.1", Busy: func() int { return int(busy.Load()) }})
 	s := newTestServer(t, Options{Desktop: true, Updater: up})
 	state := func() (st struct {
 		Awake      bool `json:"awake"`
@@ -91,7 +94,7 @@ func TestDesktopState(t *testing.T) {
 	if err := up.SetAuto(true); err != nil {
 		t.Fatal(err)
 	}
-	busy = 0
+	busy.Store(0)
 	if st := state(); !st.AutoUpdate || st.Busy != 0 {
 		t.Errorf("automatic, nothing in use: %+v", st)
 	}

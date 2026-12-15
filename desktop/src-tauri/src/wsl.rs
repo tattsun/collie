@@ -125,13 +125,16 @@ pub fn awake_answer(response: &str) -> bool {
 
 /// The script that starts `collie desktop` in WSL, on the port in $1: with
 /// your login shell's PATH (mise's shims first when you use mise), as the
-/// Mac app does. It writes its process id first, for `stop`, and says in
-/// the log how far it got.
+/// Mac app does. It writes Collie's process id, for `stop`, and says in the
+/// log how far it got.
 ///
+/// What wsl.exe starts has a terminal, wsl.exe's hidden console. Both the
+/// login shell and Collie run without it (setsid), as on a Mac or a server:
+/// an interactive shell would wait forever to take it over, and an agent's
+/// sudo or ssh would ask there for a password no one sees, rather than fail.
 /// The login shell writes to a file, not a pipe: something it starts in the
-/// background (an ssh agent, a daemon) would keep a pipe open, and waiting
-/// for it would never end. And an interactive shell ignores SIGTERM, so
-/// `timeout` kills it.
+/// background (an ssh agent, a daemon) would keep a pipe open. And an
+/// interactive shell ignores SIGTERM, so `timeout` kills it.
 pub const START: &str = r#"d="$HOME/.collie-desktop"
 cd "$HOME" || exit 1
 mkdir -p "$d" || exit 1
@@ -142,8 +145,10 @@ case "$shell" in
 */fish) print='printf "\n__COLLIE_PATH__%s__COLLIE_PATH__\n" (string join : $PATH)' ;;
 *) print='printf "\n__COLLIE_PATH__%s__COLLIE_PATH__\n" "$PATH"' ;;
 esac
+nott=
+setsid -w true 2>/dev/null && nott="setsid -w"
 out="$d/login-path"
-timeout -s KILL 10 "$shell" -l -i -c "$print" </dev/null >"$out" 2>/dev/null
+timeout -s KILL 10 $nott "$shell" -l -i -c "$print" </dev/null >"$out" 2>/dev/null
 p=$(sed -n 's/^__COLLIE_PATH__\(.*\)__COLLIE_PATH__$/\1/p' "$out" | tail -n 1)
 rm -f "$out"
 if [ -n "$p" ]; then
@@ -156,9 +161,8 @@ if [ -d "$shims" ]; then
   case ":$PATH:" in *":$shims:"*) ;; *) PATH="$shims:$PATH" ;; esac
 fi
 export PATH SHELL="$shell" LANG="${LANG:-C.UTF-8}"
-echo $$ > "$d/desktop.pid"
 echo "collie-desktop: starting $d/bin/collie on 127.0.0.1:$1" >&2
-exec "$d/bin/collie" desktop --data "$d" --addr "127.0.0.1:$1"
+exec $nott sh -c 'echo $$ > "$1/desktop.pid"; exec "$1/bin/collie" desktop --data "$1" --addr "127.0.0.1:$2"' sh "$d" "$1"
 "#;
 
 /// The script that puts the Collie on its stdin at ~/.collie-desktop/bin.

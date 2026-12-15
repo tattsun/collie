@@ -304,7 +304,7 @@ func Main(o Options) {
 	previewCount := flag.Int("preview-ports", envInt("COLLIE_PREVIEW_PORTS", 4), "how many preview ports, in a row from --preview-addr's: a browser can have one preview open on each")
 	cfTeam := flag.String("cf-access-team-domain", os.Getenv("COLLIE_CF_ACCESS_TEAM_DOMAIN"), "behind Cloudflare Access: your team domain (<team>.cloudflareaccess.com); every request, previews included, must then carry a valid Access token for --cf-access-aud")
 	cfAUD := flag.String("cf-access-aud", os.Getenv("COLLIE_CF_ACCESS_AUD"), "behind Cloudflare Access: the Application Audience (AUD) tag of the Access application in front of Collie (several separated by commas)")
-	firewallCheck := flag.String("firewall-check", os.Getenv("COLLIE_FIREWALL_CHECK"), "check hourly that the firewall from deploy/setup-host.sh keeps agents off the instance metadata, LAN, tailnet and this server: \"enforce\" (isolated projects don't start while an agent could get through), \"warn\" (only tell admins) or \"off\" (default: enforce; warn with --no-auth)")
+	firewallCheck := flag.String("firewall-check", os.Getenv("COLLIE_FIREWALL_CHECK"), "check hourly that the firewall from deploy/setup-host.sh keeps agents off the instance metadata, LAN, tailnet and this server: \"enforce\" (isolated projects don't start while an agent could get through), \"warn\" (only tell admins) or \"off\" (default: enforce; warn with --no-auth; off in the desktop app)")
 	flag.Usage = usage
 	flag.Parse()
 	if *showVersion {
@@ -340,6 +340,11 @@ func Main(o Options) {
 	case server.FirewallEnforce, server.FirewallWarn, server.FirewallOff:
 	default:
 		log.Fatalf("--firewall-check: enforce, warn or off")
+	}
+	if *desktop {
+		// No containers, so no agents' network to check: the agents are
+		// you, on your own computer (on Linux in WSL, the check would run).
+		*firewallCheck = server.FirewallOff
 	}
 	pv, err := previewSetup(*addr, *domain, *publicURL, *previewAddr, *previewURL, *previewCount, *noAuth || *desktop)
 	if err != nil {

@@ -256,6 +256,7 @@ fn failed(app: &AppHandle, d: &Desktop, error: &str) {
     }
     let tail = collie::log_tail(&d.paths, 30);
     let detail = if tail.is_empty() { error.to_string() } else { format!("{error}\n\n{tail}") };
+    collie::note(&d.paths.log, error);
     let mut url = Url::parse(PAGE).unwrap();
     url.query_pairs_mut()
         .append_pair("error", &detail)

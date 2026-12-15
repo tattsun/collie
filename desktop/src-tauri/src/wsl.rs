@@ -125,23 +125,39 @@ pub fn awake_answer(response: &str) -> bool {
 
 /// The script that starts `collie desktop` in WSL, on the port in $1: with
 /// your login shell's PATH (mise's shims first when you use mise), as the
-/// Mac app does. It writes its process id first, for `stop`.
+/// Mac app does. It writes its process id first, for `stop`, and says in
+/// the log how far it got.
+///
+/// The login shell writes to a file, not a pipe: something it starts in the
+/// background (an ssh agent, a daemon) would keep a pipe open, and waiting
+/// for it would never end. And an interactive shell ignores SIGTERM, so
+/// `timeout` kills it.
 pub const START: &str = r#"d="$HOME/.collie-desktop"
 cd "$HOME" || exit 1
+mkdir -p "$d" || exit 1
+echo "collie-desktop: in ${WSL_DISTRO_NAME:-WSL} as $(id -un); asking your login shell for its PATH" >&2
 shell=$(getent passwd "$(id -un)" | cut -d: -f7)
 [ -x "$shell" ] || shell=/bin/sh
 case "$shell" in
 */fish) print='printf "\n__COLLIE_PATH__%s__COLLIE_PATH__\n" (string join : $PATH)' ;;
 *) print='printf "\n__COLLIE_PATH__%s__COLLIE_PATH__\n" "$PATH"' ;;
 esac
-p=$(timeout 10 "$shell" -l -i -c "$print" </dev/null 2>/dev/null | sed -n 's/^__COLLIE_PATH__\(.*\)__COLLIE_PATH__$/\1/p' | tail -n 1)
-[ -n "$p" ] && PATH=$p
+out="$d/login-path"
+timeout -s KILL 10 "$shell" -l -i -c "$print" </dev/null >"$out" 2>/dev/null
+p=$(sed -n 's/^__COLLIE_PATH__\(.*\)__COLLIE_PATH__$/\1/p' "$out" | tail -n 1)
+rm -f "$out"
+if [ -n "$p" ]; then
+  PATH=$p
+else
+  echo "collie-desktop: $shell -l -i gave no PATH within 10 seconds; using $PATH" >&2
+fi
 shims="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims"
 if [ -d "$shims" ]; then
   case ":$PATH:" in *":$shims:"*) ;; *) PATH="$shims:$PATH" ;; esac
 fi
 export PATH SHELL="$shell" LANG="${LANG:-C.UTF-8}"
 echo $$ > "$d/desktop.pid"
+echo "collie-desktop: starting $d/bin/collie on 127.0.0.1:$1" >&2
 exec "$d/bin/collie" desktop --data "$d" --addr "127.0.0.1:$1"
 "#;
 
@@ -174,7 +190,7 @@ mod sys {
     use std::time::{Duration, Instant};
 
     use super::{COPY, Distro, IMAGE, START, STOP, parse_list, text};
-    use crate::collie::{Running, open_log};
+    use crate::collie::{Running, note, open_log};
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
@@ -327,21 +343,34 @@ mod sys {
     }
 
     /// Starts `collie desktop` in the distribution on 127.0.0.1:port,
-    /// writing to the log.
+    /// writing to the log. Its output comes through pipes, which the app
+    /// copies into the log: wsl.exe relays pipes, as `run` reads them.
     pub fn start(distro: &str, port: u16, log: &Path) -> Result<Running, String> {
+        note(log, &format!("starting Collie in WSL ({distro}) on 127.0.0.1:{port}"));
         let out = open_log(log)?;
         let err = out.try_clone().map_err(|e| e.to_string())?;
         // Not WSL_UTF8: Collie's own output passes as it is.
-        let child: Child = Command::new(exe())
+        let mut child: Child = Command::new(exe())
             .args(["-d", distro, "--exec", "sh", "-c", START, "sh", &port.to_string()])
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::piped())
-            .stdout(out)
-            .stderr(err)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("wsl.exe: {e}"))?;
+        copy(child.stdout.take(), out);
+        copy(child.stderr.take(), err);
         let distro = distro.to_string();
         Ok(Running::new(child, Some(Box::new(move || stop(&distro)))))
+    }
+
+    /// Copies what comes from `from` into the log until it ends.
+    fn copy(from: Option<impl Read + Send + 'static>, mut to: File) {
+        if let Some(mut from) = from {
+            thread::spawn(move || {
+                let _ = std::io::copy(&mut from, &mut to);
+            });
+        }
     }
 
     /// Asks `collie desktop` in the distribution to stop (SIGTERM).

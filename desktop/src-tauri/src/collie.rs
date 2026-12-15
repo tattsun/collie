@@ -305,6 +305,14 @@ pub fn open_log(path: &Path) -> Result<File, String> {
     open.open(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Writes a line of the app's own into the log: what it is doing, and what
+/// went wrong.
+pub fn note(log: &Path, line: &str) {
+    if let Ok(mut f) = open_log(log) {
+        let _ = std::io::Write::write_all(&mut f, format!("Collie app: {line}\n").as_bytes());
+    }
+}
+
 impl Running {
     /// Whether it ended, and how.
     pub fn exited(&mut self) -> Option<ExitStatus> {

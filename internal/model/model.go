@@ -313,6 +313,10 @@ type Settings struct {
 	// MetricsPublic: everyone sees the server's metrics (how loaded it is
 	// and how much Collie is used, without who). By default only admins do.
 	MetricsPublic bool `json:"metricsPublic,omitempty"`
+	// Name is what the web UI calls this server in place of "Collie" (the
+	// tab, the list's header, the sign-in page, a Home Screen app), so
+	// people with several servers can tell them apart ("": Collie).
+	Name string `json:"name,omitempty"`
 }
 
 // RoomOn reports whether the room shows for those who haven't chosen.

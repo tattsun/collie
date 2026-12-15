@@ -1,6 +1,7 @@
 import { t } from './i18n'
 import { signal } from '@preact/signals'
 import { createPasskey, getPasskey } from './webauthn'
+import { serverName } from './appname'
 
 export interface AuthStatus {
   passkeys: boolean
@@ -9,6 +10,8 @@ export interface AuthStatus {
   rpError?: string
   user?: { id: string; name: string; displayName: string; admin?: boolean }
   legacy?: boolean
+  /** what the server is called ('' for Collie) */
+  name?: string
 }
 
 export const authStatus = signal<AuthStatus | null>(null)
@@ -62,6 +65,7 @@ export async function fetchAuthStatus(): Promise<AuthStatus> {
   const r = await fetch('/api/auth/status', { credentials: 'same-origin' })
   const st = (await r.json()) as AuthStatus
   authStatus.value = st
+  serverName.value = st.name || ''
   return st
 }
 

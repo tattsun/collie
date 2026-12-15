@@ -30,6 +30,8 @@ The page has, from top to bottom:
 - **New sessions**: your defaults for new sessions ([Making the agents yours](customize.md)).
 - **My environment**: variables for all of your agents.
 
+In the [desktop app](../desktop.md), agents use their own sign-ins on your computer, as in a terminal (on Windows, in the WSL distribution Collie runs in). So in place of Claude Code, Codex, Antigravity and OpenCode, the page has **Agents’ sign-ins**, with the command that signs each one in there. The sign-ins in the rest of this chapter are for Collie on a server.
+
 ## Connect your Claude account
 
 You need one of these:

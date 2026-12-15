@@ -72,6 +72,13 @@ const ja: Record<string, string> = {
   'Test notification: this PC gets notifications from Collie.': 'テスト通知です。この PC で Collie の通知を受け取れます。',
   'macOS doesn’t let Collie notify you. Allow it in System Settings → Notifications → Collie.': 'macOS で Collie の通知が許可されていません。システム設定 → 通知 → Collie で許可してください。',
   'Windows doesn’t let Collie notify you. Allow it in Settings → System → Notifications → Collie.': 'Windows で Collie の通知が許可されていません。設定 → システム → 通知 → Collie で許可してください。',
+  'Agents’ sign-ins': 'エージェントのサインイン',
+  'In the desktop app, agents use their own sign-ins in the WSL distribution Collie runs in, as in a terminal there. To sign one in, open that distribution ({cmd} and its name, in PowerShell or Command Prompt) and run:':
+    'デスクトップアプリでは、エージェントは Collie が動く WSL のディストリビューションでの自分のサインインを使います。そこのターミナルで使うときと同じです。サインインするには、そのディストリビューションを開き（PowerShell かコマンドプロンプトで {cmd} に続けてその名前）、次を実行します。',
+  'In the desktop app, agents use their own sign-ins on this Mac, as in a terminal. To sign one in, run in Terminal:':
+    'デスクトップアプリでは、エージェントはこの Mac での自分のサインインを使います。ターミナルで使うときと同じです。サインインするには、ターミナルで次を実行します。',
+  'Claude Code signs in when it starts; then leave it with /exit. If you installed an agent just now, choose Restart Collie in the menu of Collie’s icon, so that Collie finds it.':
+    'Claude Code は起動するとサインインを始めます。終わったら /exit で抜けてください。エージェントを入れたばかりなら、Collie のアイコンのメニューから「Collie を再起動」を選ぶと、Collie がそれを見つけます。',
   'On iPhone and iPad, notifications need Collie on the Home Screen: Share → Add to Home Screen, then open it from there.':
     'iPhone・iPad で通知を受け取るには、Collie をホーム画面に追加してください（共有 → ホーム画面に追加）。追加したアイコンから開いて通知をオンにします。',
   'On iPhone and iPad, notifications need Collie on the Home Screen: Share → Add to Home Screen, then open it from there (iOS 16.4 or later).':

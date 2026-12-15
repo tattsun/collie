@@ -44,3 +44,23 @@ func TestDesktopAwake(t *testing.T) {
 		t.Errorf("Collie on a server: %d, want 404", w.Code)
 	}
 }
+
+// In the desktop app, agents use their own sign-ins on the computer, as in
+// a terminal: the page gets no status of the containers' sign-ins, and
+// shows what to run instead.
+func TestDesktopHasNoContainerSignIns(t *testing.T) {
+	s, _, _ := codexTestServer(t)
+	if s.codexStatus(s.owner) == nil || s.antigravityStatus(s.owner) == nil || s.openCodeStatus(s.owner) == nil {
+		t.Fatal("Collie with containers: a sign-in has no status")
+	}
+	s.opt.Desktop = true
+	if st := s.codexStatus(s.owner); st != nil {
+		t.Errorf("Codex in the desktop app: %+v", st)
+	}
+	if st := s.antigravityStatus(s.owner); st != nil {
+		t.Errorf("Antigravity in the desktop app: %+v", st)
+	}
+	if st := s.openCodeStatus(s.owner); st != nil {
+		t.Errorf("OpenCode in the desktop app: %+v", st)
+	}
+}

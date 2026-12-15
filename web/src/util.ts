@@ -29,6 +29,9 @@ export function until(ms: number): string {
   return span(s) || date(ms)
 }
 
+/** A length of time ("5m", "3h", "2d" / "5分"…), or '' from a week up. */
+export const spanOf = (ms: number) => span(Math.max(60, ms / 1000))
+
 /** A time of day ("15:00"), with the date when it is not today ("12/3 15:00"). */
 export function clockTime(ms: number): string {
   const d = new Date(ms)

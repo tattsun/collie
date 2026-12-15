@@ -242,6 +242,11 @@ Claude and Codex plans allow so much use per period, such as five hours and a we
 - **At the bottom of the sidebar** (under **More** on a phone): a bar for each period (**5h**, **Week**, and some for single models), with the share used and the time until it resets. The bars appear once your agents have run.
 - **In a session, next to Send**: a meter with how full the conversation is (**Context**) and your plan's fullest period. Tap it for the details: each period with its reset time, and the session's cost, by model, with the tokens behind it.
 
+A bar's line marks how much of the period has passed: a bar past its line is being used faster than the period goes by. When a period would run out before it resets at the pace it has been used so far, a red line under its bar says when: "At this pace, the limit is reached Sat, 12/19 11:00 PM (2d before it resets)".
+
+> [!NOTE]
+> **How it works:** Collie keeps only the latest share each period has used, so the pace is the average since the period began: 20% used one day into a week runs out in another four days. Hours you didn't use count too. It says nothing until a twentieth of the period has passed (15 minutes of five hours, about eight hours of a week), when a guess would say little.
+
 The **Context** figure is how much of the model's working memory (its context window) the conversation fills. Near 100%, the agent summarizes the older part of the conversation and carries on.
 
 The cost is an estimate at API prices. Claude Code says what its calls cost; Codex doesn't, so Collie prices the tokens it counts at OpenAI's list prices (Standard processing, not Fast or Flex), and a model OpenAI publishes no price for shows its tokens with **price unknown**. On a subscription you aren't billed that amount. With an API key or Bedrock, your provider's bill is what counts.

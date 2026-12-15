@@ -3,7 +3,7 @@
 import { Fragment } from 'preact'
 import type { Agent, ModelSpend, Session, UsageWindow } from '../types'
 import { clock, me, usage, userName } from '../store'
-import { agentName, cls, money, tokens, until } from '../util'
+import { agentName, cls, money, spanOf, tokens, until } from '../util'
 import { lang, t } from '../i18n'
 import { AgentBadge, Popover } from './ui'
 
@@ -61,10 +61,67 @@ function describe(w: UsageWindow): string {
   return w.resetsAt ? t('{label}: {pct}% used · resets {when}', { ...vars, when: at(w.resetsAt) }) : t('{label}: {pct}% used', vars)
 }
 
-function Bar({ pct }: { pct: number }) {
+/** A window's length in ms: as the agent said, or as its name says (Claude
+ * doesn't send it); 0 when unknown. */
+function windowMs(w: UsageWindow): number {
+  if (w.mins) return w.mins * 60_000
+  if (w.id === 'five_hour') return 5 * 3600_000
+  if (w.id.startsWith('seven_day')) return 7 * 86400_000
+  return 0
+}
+
+interface Pace {
+  /** how much of the window has passed, 0-100: where the bar would be
+   * used evenly over it */
+  mark: number
+  /** when it would be used up at the pace so far, if before it resets */
+  full?: number
+}
+
+/** Where a window stands against time: the share of it gone, and when it
+ * would be used up if it goes on as it has since the window began (Collie
+ * keeps only the latest figures, so the pace is the average so far).
+ * Too early in a window, a guess says little: then there is none. */
+function pace(w: UsageWindow, now: number): Pace | null {
+  const len = windowMs(w)
+  if (!len || !w.resetsAt || w.resetsAt <= now) return null
+  const gone = len - (w.resetsAt - now)
+  if (gone <= 0) return null
+  const p: Pace = { mark: (gone / len) * 100 }
+  if (w.pct > 0 && w.pct < 100 && gone >= len / 20) {
+    const full = now + ((100 - w.pct) * gone) / w.pct
+    if (full < w.resetsAt) p.full = full
+  }
+  return p
+}
+
+/** "15:00", or "Sun 12/20 15:00" when not today: short enough for a line
+ * under the bar. */
+function atShort(ms: number): string {
+  const d = new Date(ms)
+  const loc = lang.value === 'ja' ? 'ja-JP' : undefined
+  const time = d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === new Date().toDateString()) return time
+  return `${d.toLocaleDateString(loc, { month: 'numeric', day: 'numeric', weekday: 'short' })} ${time}`
+}
+
+/** "At this pace, the limit is reached Sun 12/20 8:00 (2d before it resets)",
+ * the part in brackets kept on one line. */
+function PaceLine({ w, full }: { w: UsageWindow; full: number }) {
+  const left = spanOf((w.resetsAt || full) - full)
   return (
-    <span class={cls('ubar', level(pct))}>
+    <span class="u-pace">
+      {t('At this pace, the limit is reached {when}', { when: atShort(full) })}
+      {left && <span class="u-pace-left">{t('({left} before it resets)', { left })}</span>}
+    </span>
+  )
+}
+
+function Bar({ pct, mark }: { pct: number; mark?: number }) {
+  return (
+    <span class={cls('ubar', level(pct), mark !== undefined && 'marked')}>
       <i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+      {mark !== undefined && <b class="ubar-mark" style={{ left: `${Math.min(100, Math.max(0, mark))}%` }} />}
     </span>
   )
 }
@@ -96,7 +153,14 @@ export function UsagePanel() {
       {shown.map((a) =>
         sortWindows(all[a].windows).map((raw, i) => {
           const w = live(raw, now)
-          const tip = `${describe(w)}\n${t('Updated {time}', { time: at(all[a].updatedAt) })}`
+          const p = pace(w, now)
+          const tip = [
+            describe(w),
+            p && t('{pct}% of the period has passed (the line on the bar)', { pct: Math.round(p.mark) }),
+            t('Updated {time}', { time: at(all[a].updatedAt) }),
+          ]
+            .filter(Boolean)
+            .join('\n')
           return (
             <Fragment key={a + w.id}>
               <span class="u-agent">{i === 0 && <AgentBadge agent={a} small />}</span>
@@ -104,12 +168,13 @@ export function UsagePanel() {
                 {windowLabel(w)}
               </span>
               <span class="u-bar" title={tip}>
-                <Bar pct={w.pct} />
+                <Bar pct={w.pct} mark={p?.mark} />
               </span>
               <span class={cls('u-pct', level(w.pct))}>{pctText(w.pct)}</span>
               <span class="u-reset" title={w.resetsAt ? at(w.resetsAt) : undefined}>
                 {w.resetsAt ? t('in {time}', { time: until(w.resetsAt) }) : ''}
               </span>
+              {p?.full && <PaceLine w={w} full={p.full} />}
             </Fragment>
           )
         }),
@@ -209,16 +274,21 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
               </>
             )}
             {ws.length > 0 && <div class="mp-h">{t('{agent} plan usage', { agent: agentName(s.agent, true) })}</div>}
-            {ws.map((w) => (
-              <Fragment key={w.id}>
-                <span class="mp-l">{windowLabel(w)}</span>
-                <Bar pct={w.pct} />
-                <span class={cls('mp-pct', level(w.pct))}>{pctText(w.pct)}</span>
-                <span class="mp-r" title={w.resetsAt ? at(w.resetsAt) : undefined}>
-                  {w.resetsAt ? t('resets in {time}', { time: until(w.resetsAt) }) : ''}
-                </span>
-              </Fragment>
-            ))}
+            {ws.map((w) => {
+              const p = pace(w, now)
+              return (
+                <Fragment key={w.id}>
+                  <span class="mp-l">{windowLabel(w)}</span>
+                  <Bar pct={w.pct} mark={p?.mark} />
+                  <span class={cls('mp-pct', level(w.pct))}>{pctText(w.pct)}</span>
+                  <span class="mp-r" title={w.resetsAt ? at(w.resetsAt) : undefined}>
+                    {w.resetsAt ? t('resets in {time}', { time: until(w.resetsAt) }) : ''}
+                  </span>
+                  {p?.full && <PaceLine w={w} full={p.full} />}
+                </Fragment>
+              )
+            })}
+            {ws.some((w) => pace(w, now)) && <span class="mp-help">{t('The line on a bar is how much of the period has passed: a bar past it is being used faster than the period goes by.')}</span>}
           </div>
         )}
         {u && ws.length > 0 && <div class="mp-note">{t('Updated {time}', { time: at(u.updatedAt) })}</div>}

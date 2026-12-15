@@ -4422,6 +4422,40 @@ a.cn-title:hover {
 .ubar.hi > i {
   background: var(--red);
 }
+/* The share of the window that has passed: a bar past it is ahead of
+   time. It sticks out of the bar so it shows over the fill too. */
+.ubar.marked {
+  position: relative;
+  overflow: visible;
+}
+.ubar-mark {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
+  opacity: 0.75;
+}
+/* When the window would be used up before it resets, at the pace so far. */
+.u-pace {
+  grid-column: 2 / -1;
+  margin: -2px 0 2px;
+  color: var(--red);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.u-pace-left {
+  display: inline-block;
+  white-space: nowrap;
+}
+:lang(en) .u-pace-left {
+  margin-left: 0.3em;
+}
+.mp-grid .u-pace {
+  grid-column: 1 / -1;
+}
 .u-pct.mid,
 .mp-pct.mid,
 .m-ctx.mid,

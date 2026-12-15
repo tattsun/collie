@@ -31,7 +31,7 @@ When an agent has had nothing to do for 30 minutes, Collie stops its process to 
 > [!NOTE]
 > **How it works:** Collie is "self-hosted": it isn't a service on the internet that you sign up for. Your projects and conversations stay on the server Collie runs on. If you want to set up a server yourself, see [Setup](../setup.md).
 
-For your own projects on a laptop, there is also [the Mac app](../desktop.md): Collie for you alone, on your Mac, while the app is open. It has no sign-in and no containers, so its agents can reach everything your Mac account can.
+For your own projects on a laptop, there is also [the desktop app](../desktop.md): Collie for you alone, on your Mac or Windows PC (in WSL there), while the app is open. It has no sign-in and no containers, so its agents can reach everything your account can.
 
 ## Your own agent accounts
 

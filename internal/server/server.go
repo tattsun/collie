@@ -1182,6 +1182,7 @@ func (s *Server) routes() {
 	s.opsRoutes()
 	s.metricsRoutes()
 	s.auditRoutes()
+	s.desktopRoutes()
 	if s.opt.Help != nil {
 		h := s.opt.Help.Handler()
 		mx.Handle("GET /api/help", h)

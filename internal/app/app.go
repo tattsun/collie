@@ -281,7 +281,7 @@ func Main(o Options) {
 	root := flag.String("root", env("COLLIE_ROOT", filepath.Join(home, "projects")), "directory where new projects are created")
 	token := flag.String("token", os.Getenv("COLLIE_TOKEN"), "setup token for the first sign-in, before any passkey exists (default: generated once and stored in <data>/token)")
 	noAuth := flag.Bool("no-auth", os.Getenv("COLLIE_NO_AUTH") == "1", "disable sign-in, for development on this machine only (needs a loopback --addr; requests through proxies are refused)")
-	desktop := flag.Bool("desktop", os.Getenv("COLLIE_DESKTOP") == "1", "run for the desktop app: for one person, on this machine only (needs a loopback --addr), signed in with the setup token; passkeys, invitations and sign-in links are off, so the token keeps working")
+	desktop := flag.Bool("desktop", os.Getenv("COLLIE_DESKTOP") == "1", "run for the desktop app: for one person, on this machine only (needs a loopback --addr), signed in with the setup token; passkeys, invitations and sign-in links are off, so the token keeps working; agents run on this machine, without containers")
 	claudeBin := flag.String("claude", env("COLLIE_CLAUDE", "claude"), "Claude Code executable")
 	codexBin := flag.String("codex", env("COLLIE_CODEX", "codex"), "Codex executable")
 	agyBin := flag.String("agy", env("COLLIE_AGY", "agy"), "Antigravity CLI executable")
@@ -378,8 +378,14 @@ func Main(o Options) {
 
 	sb := sandbox.New(sandbox.Config{
 		Podman: *podmanBin, DataDir: *dataDir, Memory: *ctrMemory, CPUs: *ctrCPUs, Pids: *ctrPids,
+		// The desktop app has no containers, as on a Mac, also where
+		// podman is installed (Linux in WSL): it is for one person, and its
+		// Admin has no containers to manage.
+		Off: *desktop,
 	})
-	if !sandbox.Supported() {
+	if *desktop {
+		log.Printf("note: in the desktop app, agents run directly on this machine")
+	} else if !sandbox.Supported() {
 		log.Printf("note: isolated projects need Linux for now — agents run directly on this machine (%s)", runtime.GOOS)
 	} else if !sb.Available() {
 		log.Printf("note: podman not found — new projects will run agents directly on this host")
@@ -387,6 +393,9 @@ func Main(o Options) {
 		log.Printf("warning: no systemd user session — memory/CPU/process limits for isolated projects are NOT enforced (run `loginctl enable-linger %s` and start collie as a user service)", os.Getenv("USER"))
 	}
 	if *buildImage || *prepareImage {
+		if *desktop {
+			log.Fatal("the desktop app has no containers")
+		}
 		if !sandbox.Supported() {
 			log.Fatalf("isolated projects need Linux for now (this is %s)", runtime.GOOS)
 		}
@@ -453,7 +462,8 @@ func Main(o Options) {
 		} else {
 			updCfg.NoApply = "Collie installs updates itself when the desktop app runs it (`collie desktop`)"
 		}
-		// The Mac doesn't go to sleep on its own while agents work.
+		// The Mac doesn't go to sleep on its own while agents work. (The
+		// Windows app keeps Windows awake itself: see desktopAwake.)
 		go awake.Run(context.Background(), mgr.AtWork, 15*time.Second)
 	}
 	upd := update.New(updCfg)

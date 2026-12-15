@@ -292,3 +292,23 @@ func TestReadsOnlyUpdateRequests(t *testing.T) {
 		t.Fatal("no request")
 	}
 }
+
+// The app's stdin ends when the app goes away: a pipe from the Mac app, a
+// socket from wsl.exe. A terminal or /dev/null says nothing about the app.
+func TestStopsWhenTheAppGoes(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		mode os.FileMode
+		want bool
+	}{
+		{"pipe", os.ModeNamedPipe | 0o600, true},
+		{"socket", os.ModeSocket | 0o777, true},
+		{"terminal", os.ModeDevice | os.ModeCharDevice | 0o620, false},
+		{"/dev/null", os.ModeDevice | os.ModeCharDevice | 0o666, false},
+		{"file", 0o644, false},
+	} {
+		if got := fromApp(c.mode); got != c.want {
+			t.Errorf("%s: fromApp = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

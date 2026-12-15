@@ -49,8 +49,8 @@ var defaultTiming = timing{stop: 20 * time.Second, settled: 10 * time.Second, tr
 
 // Supervise is `collie desktop [server flags]`. It returns when it is told
 // to stop (SIGINT, SIGTERM, SIGHUP, or its stdin closing when that is a
-// pipe: the app went away), when the server ends on its own with status 0,
-// or when the server can't start at all.
+// pipe or a socket: the app went away), when the server ends on its own
+// with status 0, or when the server can't start at all.
 func Supervise(args []string) int {
 	exe, err := os.Executable()
 	if err == nil {
@@ -66,11 +66,19 @@ func Supervise(args []string) int {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	go func() { <-sig; stop() }()
-	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeNamedPipe != 0 {
+	if fi, err := os.Stdin.Stat(); err == nil && fromApp(fi.Mode()) {
 		go func() { _, _ = io.Copy(io.Discard, os.Stdin); stop() }()
 	}
 	s := newSupervisor(exe, append([]string{"--desktop"}, args...), defaultTiming)
 	return s.run(quit, func(req []string) int { return update.ApplyWith(req, s) })
+}
+
+// fromApp reports whether stdin of this mode comes from the app, which
+// closes it when it goes away: a pipe (the Mac app), or a socket (what a
+// Windows app pipes into wsl.exe reaches Linux in WSL through a relay,
+// over sockets). Not a terminal, nor /dev/null, which ends at once.
+func fromApp(m os.FileMode) bool {
+	return m&(os.ModeNamedPipe|os.ModeSocket) != 0
 }
 
 type supervisor struct {

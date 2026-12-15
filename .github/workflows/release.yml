@@ -28,6 +28,12 @@
 # Collie.dmg. Without the Apple secrets in the `release` environment, the
 # release stays without it (docs/releasing.md).
 #
+# The Windows app is built in `windows-app`, without secrets, around the
+# release's own Linux binary (amd64), which it runs in WSL. It isn't
+# signed: `windows-add`, approved with `publish` too, checks it carries
+# that binary and adds it as Collie-Setup.exe. The release doesn't wait for
+# it either.
+#
 # The agent image's base (internal/sandbox/image/base/Containerfile) is
 # published to GHCR as ghcr.io/<owner>/collie-agent-base:<hash of that
 # file>. It is built only when that tag is missing, or when "rebuild_base"
@@ -257,8 +263,55 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The Windows app, carrying the release's Collie for Linux (amd64). Its
+  # npm packages and Rust crates build here, without any secret, and
+  # without caches from other runs. `windows-add` adds it.
+  windows-app:
+    needs: [check, build]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Check the tag still points at the checked commit
+        env:
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          got="$(git rev-parse HEAD)"
+          [ "$got" = "$SHA" ] || { echo "$TAG moved to $got after it was checked ($SHA)"; exit 1; }
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Build
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          tools/desktop-windows.sh dist/collie-linux-amd64 "$TAG"
+          set -- desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          [ $# = 1 ] && [ -f "$1" ] || { echo "expected one installer: $*"; exit 1; }
+          want="${TAG#v}"
+          case "$1" in
+            */Collie_"${want%%-*}"_x64-setup.exe) ;;
+            *) echo "the installer is $1, tag is $TAG"; exit 1 ;;
+          esac
+          cp "$1" Collie-Setup.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-app
+          path: Collie-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
   # Signs on a fresh runner and publishes, once a reviewer of the `release`
-  # environment approves. It doesn't wait for the Mac app (`mac-sign`).
+  # environment approves. It doesn't wait for the Mac app (`mac-sign`) or
+  # the Windows app (`windows-add`).
   publish:
     needs: [check, build]
     runs-on: ubuntu-latest
@@ -396,3 +449,68 @@ jobs:
           got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
           [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
           gh release upload "$TAG" "$RUNNER_TEMP/Collie.dmg" --clobber
+
+  # Adds the Windows app to the release as Collie-Setup.exe, once
+  # `windows-app` has built it and `publish` has published, after checking
+  # that the Collie in it is the release's. Like `mac-sign`, it is approved
+  # with `publish` and waits for the other two itself; the release doesn't
+  # wait for it.
+  windows-add:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: release
+    permissions:
+      contents: write
+      actions: read # (to see when `windows-app` and `publish` are done)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Check the tag still points at the checked commit
+        env:
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          got="$(git rev-parse HEAD)"
+          [ "$got" = "$SHA" ] || { echo "$TAG moved to $got after it was checked ($SHA)"; exit 1; }
+
+      - name: Wait for the Windows app and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 180); do
+            jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.name == "windows-app" or .name == "publish") | "\(.name)=\(.status)/\(.conclusion)"' | sort | tr '\n' ' ')"
+            case "$jobs" in
+              "publish=completed/success windows-app=completed/success ") exit 0 ;;
+              *=completed/failure*|*=completed/cancelled*|*=completed/skipped*|*=completed/timed_out*)
+                echo "::error::$jobs: no Windows app for $TAG. Once the release is out, re-run the failed jobs to add it."; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::$jobs after 90 minutes: no Windows app for $TAG. Re-run the failed jobs to add it."
+          exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-app
+          path: windows/
+
+      - name: Add the Windows app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
+          [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
+          (cd dist && sha256sum -c SHA256SUMS)
+          # The installer carries the release's Linux binary, as it is
+          # (7-Zip reads NSIS installers).
+          7z e -y -o"$RUNNER_TEMP/windows" windows/Collie-Setup.exe collie-linux -r >/dev/null
+          cmp "$RUNNER_TEMP/windows/collie-linux" dist/collie-linux-amd64 || { echo "the Windows app's Collie is not the release's"; exit 1; }
+          got="$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n1 | cut -f1)"
+          [ "$got" = "$SHA" ] || { echo "$TAG now points at ${got:-nothing}, not $SHA"; exit 1; }
+          gh release upload "$TAG" windows/Collie-Setup.exe --clobber

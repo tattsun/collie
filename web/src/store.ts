@@ -1,10 +1,11 @@
-import { signal, computed, batch } from '@preact/signals'
+import { signal, computed, batch, effect } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
 import type { Agent, AgentUsage, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Project, ProjectRuntime, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 import { moduleMessage, moduleState, screens } from './modules'
 import { appNotify, inApp } from './desktopapp'
+import { appName, serverName } from './appname'
 
 // ---------------------------------------------------------------- state
 
@@ -711,6 +712,7 @@ export function applyState(d: any) {
     canCreateGroups.value = d.canCreateGroups !== false
     roomDefault.value = d.roomDefault !== false
     metricsPublic.value = !!d.metricsPublic
+    serverName.value = d.serverName || ''
   })
   moduleState(d)
 }
@@ -808,6 +810,9 @@ function onMessage(m: any) {
       break
     case 'metricsPublic':
       metricsPublic.value = !!m.on
+      break
+    case 'serverName':
+      serverName.value = m.name || ''
       break
     case 'users':
       users.value = m.users || []
@@ -1028,9 +1033,10 @@ function maybeNotifyComment(sid: string, by: string, kind: string) {
   } else fallback()
 }
 
-// Title badge with the number of sessions needing attention.
-attention.subscribe((a) => {
-  document.title = a.length ? `(${a.length}) Collie` : 'Collie'
+// The tab's title: the server's name, with the number of sessions needing attention.
+effect(() => {
+  const n = attention.value.length
+  document.title = n ? `(${n}) ${appName.value}` : appName.value
 })
 
 /** list with x in place of the item with its id, or added. */

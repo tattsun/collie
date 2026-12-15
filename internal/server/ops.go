@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/auth"
@@ -308,7 +311,7 @@ func (s *Server) settingsView() map[string]any {
 	st := s.m.Store().Settings()
 	return map[string]any{"keepScheduleRuns": st.ScheduleRunsKept(), "archiveDays": st.ArchiveDays,
 		"defaultKeepScheduleRuns": model.DefaultKeepScheduleRuns, "maxContainers": st.MaxContainers,
-		"adminGroups": s.users.Settings().AdminGroups, "room": st.RoomOn(), "metricsPublic": st.MetricsPublic}
+		"adminGroups": s.users.Settings().AdminGroups, "room": st.RoomOn(), "metricsPublic": st.MetricsPublic, "name": st.Name}
 }
 
 func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -320,6 +323,23 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 
 // maxDays bounds day counts in the settings (about 10 years).
 const maxDays = 3650
+
+// maxNameLen bounds the server's name, in characters: it has to fit a
+// browser tab and the list's header.
+const maxNameLen = 40
+
+// serverName is the name an admin gave the server, trimmed, or why it
+// can't be one.
+func serverName(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > maxNameLen {
+		return "", fmt.Errorf("keep the server's name to %d characters", maxNameLen)
+	}
+	if !utf8.ValidString(s) || strings.IndexFunc(s, unicode.IsControl) >= 0 {
+		return "", errors.New("the server's name can't have line breaks or control characters")
+	}
+	return s, nil
+}
 
 func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) || !s.verified(w, r) {
@@ -339,10 +359,20 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		// MetricsPublic: everyone sees the server's metrics, or only
 		// admins (the default).
 		MetricsPublic *bool `json:"metricsPublic"`
+		// Name: what the web UI calls the server ("": Collie).
+		Name *string `json:"name"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if req.Name != nil {
+		n, err := serverName(*req.Name)
+		if err != nil {
+			httpError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		req.Name = &n
 	}
 	if req.KeepScheduleRuns != nil && (*req.KeepScheduleRuns < 0 || *req.KeepScheduleRuns > 1000) {
 		httpError(w, http.StatusBadRequest, "keep between 1 and 1000 runs, or 0 for all of them")
@@ -376,6 +406,9 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		if req.MetricsPublic != nil {
 			x.MetricsPublic = *req.MetricsPublic
 		}
+		if req.Name != nil {
+			x.Name = *req.Name
+		}
 	})
 	if after.RoomOn() != before.RoomOn() {
 		// Open pages show it (or stop) at once.
@@ -383,6 +416,9 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if after.MetricsPublic != before.MetricsPublic {
 		s.m.Hub().Broadcast(map[string]any{"t": "metricsPublic", "on": after.MetricsPublic})
+	}
+	if after.Name != before.Name {
+		s.m.Hub().Broadcast(map[string]any{"t": "serverName", "name": after.Name})
 	}
 	if req.AdminGroups != nil && *req.AdminGroups != s.users.Settings().AdminGroups {
 		if _, err := s.users.SetSettings(func(st *auth.Settings) { st.AdminGroups = *req.AdminGroups }); err != nil {
@@ -394,7 +430,7 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 	if after != before {
 		ops.Emit(ops.Event{Kind: "settings.changed", Actor: current(r).ID,
 			Attrs: map[string]any{"keepScheduleRuns": after.ScheduleRunsKept(), "archiveDays": after.ArchiveDays, "maxContainers": after.MaxContainers, "room": after.RoomOn(),
-				"metricsPublic": after.MetricsPublic},
+				"metricsPublic": after.MetricsPublic, "name": after.Name},
 			Text: "Changed the server settings"})
 	}
 	writeJSON(w, s.settingsView())

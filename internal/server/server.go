@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"html"
 	"io"
 	"io/fs"
 	"log"
@@ -951,6 +952,8 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"roomDefault": s.m.Store().Settings().RoomOn(),
 		// Whether everyone, not only admins, sees the server's metrics.
 		"metricsPublic": s.m.Store().Settings().MetricsPublic,
+		// What the server is called in place of Collie ("": Collie).
+		"serverName": s.m.Store().Settings().Name,
 	}
 	s.addedState(u, st)
 	return st
@@ -1195,6 +1198,34 @@ func (s *Server) routes() {
 
 // ---- static ----
 
+// named is a file of the web UI with the server's name in place of
+// "Collie", for the files that name the app before any of its code runs:
+// the page's title and the name iOS suggests for a Home Screen app
+// (index.html), and the web app manifest's (what Android and desktop
+// browsers call an installed app). ok is false for every other file.
+func named(p string, data []byte, name string) (_ []byte, ok bool) {
+	switch p {
+	case "index.html":
+		esc := html.EscapeString(name)
+		data = bytes.Replace(data, []byte("<title>Collie</title>"), []byte("<title>"+esc+"</title>"), 1)
+		data = bytes.Replace(data, []byte(`<meta name="apple-mobile-web-app-title" content="Collie" />`),
+			[]byte(`<meta name="apple-mobile-web-app-title" content="`+esc+`" />`), 1)
+		return data, true
+	case "manifest.webmanifest":
+		var m map[string]any
+		if json.Unmarshal(data, &m) != nil {
+			return data, true
+		}
+		m["name"], m["short_name"] = name, name
+		b, err := json.Marshal(m)
+		if err != nil {
+			return data, true
+		}
+		return b, true
+	}
+	return data, false
+}
+
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	if s.opt.Web == nil {
 		http.Error(w, "web UI not built", 500)
@@ -1221,6 +1252,12 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	if p == "index.html" {
 		s.holdSignInCookie(w, r)
 	}
+	gzKey := p
+	if name := s.m.Store().Settings().Name; name != "" {
+		if b, ok := named(p, data, name); ok {
+			data, gzKey = b, p+"\x00"+name
+		}
+	}
 	w.Header().Set("Content-Type", ctype)
 	if strings.HasPrefix(p, "assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -1230,14 +1267,14 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	compressible := strings.HasPrefix(ctype, "text/") || strings.Contains(ctype, "javascript") ||
 		strings.Contains(ctype, "json") || strings.Contains(ctype, "svg")
 	if compressible && len(data) > 1024 && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
-		gz, ok := s.gz.Load(p)
+		gz, ok := s.gz.Load(gzKey)
 		if !ok {
 			var buf bytes.Buffer
 			zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 			_, _ = zw.Write(data)
 			_ = zw.Close()
 			gz = buf.Bytes()
-			s.gz.Store(p, gz)
+			s.gz.Store(gzKey, gz)
 		}
 		w.Header().Set("Content-Encoding", "gzip")
 		w.Header().Set("Vary", "Accept-Encoding")

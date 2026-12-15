@@ -17,6 +17,7 @@ import { PortsView } from './Ports'
 import { FilesView } from './Files'
 import { AgentBadge, Menu, Modal, StatusPill, TabLink, Toggle } from './ui'
 import { SessionMeter } from './Usage'
+import { defaultEffortLabel, effortOptions } from './SessionPrefs'
 import { PendingBanner } from './Pending'
 import { BesideChat } from './Media'
 import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IEye, IFolder, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
@@ -282,6 +283,15 @@ function DeleteModal({ s, onClose }: { s: Session; onClose: () => void }) {
   )
 }
 
+/** The model and reasoning effort the session runs with ("claude-opus-5-5 ·
+ * Effort high"); the effort where the agent takes one. */
+function ModelEffort({ s }: { s: Session }) {
+  const model = s.model || ''
+  const effort = s.effort || (effortOptions(s.agent, model, '').length ? defaultEffortLabel(s.agent, model) : '')
+  const text = [model, effort && t('Effort {level}', { level: effort })].filter(Boolean).join(' · ')
+  return text ? <span class="sub-item wide-only">{text}</span> : null
+}
+
 function SettingsModal({ s, onClose }: { s: Session; onClose: () => void }) {
   const [title, setTitle] = useState(s.title)
   const [model, setModel] = useState(s.model || '')
@@ -531,7 +541,7 @@ export function SessionView({ id }: { id: string }) {
                 {s.branch.replace(/^collie\//, '')}
               </span>
             )}
-            {s.model && <span class="sub-item wide-only">{s.model}</span>}
+            <ModelEffort s={s} />
             {watchers.length > 0 && (
               <span class="sub-item watched" title={t('Your Home agent is told when this session finishes, needs you, or fails')}>
                 <IBell size={11} /> {t('Home')}

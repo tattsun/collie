@@ -92,7 +92,7 @@ interface Overview {
   users: { id: string; name: string; displayName: string; admin?: boolean; disabled?: boolean; passkeys: number; createdAt: number; lastSeen?: number }[]
   invites: { hash: string; admin?: boolean; userId?: string; note?: string; groups?: Record<string, Role>; expiresAt: number }[]
   containers: { projectId: string; userId: string; project: string; user: string; running: boolean; outdated?: boolean; mem?: string; cpu?: string; pids?: string; limitsEnforced?: boolean }[]
-  settings: { adminGroups?: boolean; room?: boolean }
+  settings: { adminGroups?: boolean; room?: boolean; name?: string }
 }
 
 /** Recovery links waiting for a second admin: approve (you get the link), decline, or withdraw your own. */
@@ -139,6 +139,31 @@ const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github
 // yours in Account, and the metrics, which Collie reads from Linux (a Mac
 // has Activity Monitor).
 const notOnDesktop = ['users', 'containers', 'profile', 'plugins', 'env', 'metrics', 'activity']
+
+/** What the server is called in place of Collie, so people with several
+ * servers can tell them apart. */
+function ServerName({ saved, busy, save }: { saved: string; busy: boolean; save: (name: string) => void }) {
+  const [name, setName] = useState(saved)
+  useEffect(() => setName(saved), [saved])
+  return (
+    <section class="card col gap">
+      <h3>{t('Server name')}</h3>
+      <form
+        class="row gap"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save(name)
+        }}
+      >
+        <input class="input grow" value={name} maxLength={40} placeholder="Collie" aria-label={t('Server name')} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        <button type="submit" class="btn primary" disabled={busy || name.trim() === saved}>
+          {t('Save')}
+        </button>
+      </form>
+      <p class="dim small">{t('Shown in place of “Collie” in the browser tab, the list’s header and the sign-in page, and as the name of the app when someone adds Collie to their Home Screen. Empty, it is Collie.')}</p>
+    </section>
+  )
+}
 
 export function AdminPage() {
   const shown = (k: string) => !desktop.value || !notOnDesktop.includes(k)
@@ -208,6 +233,7 @@ export function AdminPage() {
 
       {d && tab === 'users' && (
         <div class="col gap-l">
+          <ServerName saved={d.settings?.name || ''} busy={!!busy} save={(name) => run('name', () => api('PATCH', '/api/admin/settings', { name }))()} />
           <section class="card col gap">
             <div class="row gap wrap">
               <h3 class="grow">{t('Users')}</h3>

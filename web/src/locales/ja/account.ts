@@ -746,6 +746,9 @@ const ja: Record<string, string> = {
     '端末をログアウトさせた後も効き続ける、この 7 日間の変更です。自分でしていない変更があれば元に戻し、それをした端末をログアウトさせてください。',
   'No changes in the last 7 days.': 'この 7 日間の変更はありません。',
   'Recovery links waiting for approval': '承認待ちの復旧リンク',
+  'Server name': 'サーバー名',
+  'Shown in place of “Collie” in the browser tab, the list’s header and the sign-in page, and as the name of the app when someone adds Collie to their Home Screen. Empty, it is Collie.':
+    'ブラウザのタブ、一覧の見出し、サインイン画面で「Collie」の代わりに出ます。ホーム画面に追加したときのアプリ名にもなります。空にすると Collie に戻ります。',
   'A recovery link lets whoever opens it sign in as that person. Approve only if they asked for it, for example by phone.':
     '復旧リンクを開いた人は、その人としてログインできます。本人から（電話などで）頼まれた場合だけ承認してください。',
   '{who} asks for a link for {user}': '{who}が {user} のリンクを申請',

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/tattsun/collie/internal/ops"
@@ -129,5 +130,84 @@ func TestHealthz(t *testing.T) {
 	w = s.do("GET", "/healthz", "")
 	if w.Code != http.StatusServiceUnavailable || w.Body.String() != "not ok\n" || strings.Contains(w.Body.String(), "secret") {
 		t.Fatalf("broken: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// An admin names the server; the pages, the sign-in page, the page's
+// title and the web app manifest call it that instead of Collie.
+func TestServerName(t *testing.T) {
+	web := fstest.MapFS{
+		"index.html":           {Data: []byte(`<head><meta name="apple-mobile-web-app-title" content="Collie" /><title>Collie</title></head>`)},
+		"manifest.webmanifest": {Data: []byte(`{"name": "Collie", "short_name": "Collie", "start_url": "/"}`)},
+	}
+	s := newTestServer(t, Options{Web: web})
+	bob, err := s.users.CreateUser("bob", "Bob", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn := func(uid string) reqOpt {
+		secret, err := s.users.NewSession(uid, "test", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cookie(sessionCookie, secret)
+	}
+	admin, member := signIn(s.owner), signIn(bob.ID)
+	page := func(p string) string {
+		t.Helper()
+		w := s.do("GET", p, "")
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d", p, w.Code)
+		}
+		return w.Body.String()
+	}
+	status := func() any {
+		var st map[string]any
+		_ = json.Unmarshal([]byte(page("/api/auth/status")), &st)
+		return st["name"]
+	}
+	if b := page("/"); !strings.Contains(b, "<title>Collie</title>") {
+		t.Fatalf("unnamed: %s", b)
+	}
+
+	if w := s.do("PATCH", "/api/admin/settings", `{"name":"Lab"}`, member); w.Code != http.StatusForbidden {
+		t.Fatalf("a member named the server: %d", w.Code)
+	}
+	for _, bad := range []string{`"` + strings.Repeat("x", maxNameLen+1) + `"`, `"two\nlines"`} {
+		if w := s.do("PATCH", "/api/admin/settings", `{"name":`+bad+`}`, admin); w.Code != http.StatusBadRequest {
+			t.Fatalf("name %s: %d", bad, w.Code)
+		}
+	}
+	const name = "研究室 <b>&"
+	w := s.do("PATCH", "/api/admin/settings", `{"name":"  研究室 <b>&  "}`, admin)
+	var set map[string]any
+	if _ = json.Unmarshal(w.Body.Bytes(), &set); w.Code != http.StatusOK || set["name"] != name {
+		t.Fatalf("name: %d %s", w.Code, w.Body.String())
+	}
+	if st := s.m.Store().Settings(); st.Name != name || st.RoomOn() != true {
+		t.Fatalf("stored %+v", st)
+	}
+	u, _ := s.users.User(bob.ID)
+	if got := s.stateFor(u, false)["serverName"]; got != name {
+		t.Fatalf("the pages' state: %v", got)
+	}
+	if got := status(); got != name {
+		t.Fatalf("the sign-in page's status: %v", got)
+	}
+	b := page("/")
+	if !strings.Contains(b, "<title>研究室 &lt;b&gt;&amp;</title>") || !strings.Contains(b, `content="研究室 &lt;b&gt;&amp;"`) {
+		t.Fatalf("index.html: %s", b)
+	}
+	var mf map[string]any
+	if err := json.Unmarshal([]byte(page("/manifest.webmanifest")), &mf); err != nil || mf["name"] != name || mf["short_name"] != name || mf["start_url"] != "/" {
+		t.Fatalf("manifest: %v %v", mf, err)
+	}
+
+	// Cleared, it is Collie again.
+	if w := s.do("PATCH", "/api/admin/settings", `{"name":" "}`, admin); w.Code != http.StatusOK {
+		t.Fatalf("clear: %d %s", w.Code, w.Body.String())
+	}
+	if b := page("/"); !strings.Contains(b, "<title>Collie</title>") || status() != "" {
+		t.Fatalf("cleared: %s %v", b, status())
 	}
 }

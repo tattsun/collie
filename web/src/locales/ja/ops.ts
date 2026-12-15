@@ -218,6 +218,8 @@ export const patterns: [RegExp, string][] = [
   [/^keep between 1 and 1000 runs, or 0 for all of them$/, '残す数は 1〜1000 にするか、すべて残すなら 0 にしてください'],
   [/^give a number of days between 1 and 3650, or 0 for never$/, '日数は 1〜3650 にするか、削除しないなら 0 にしてください'],
   [/^allow between 1 and 100 containers per person, or 0 for no limit$/, '1 人あたり 1〜100 にするか、制限しないなら 0 にしてください'],
+  [/^keep the server's name to (\d+) characters$/, 'サーバー名は $1 文字までにしてください'],
+  [/^the server's name can't have line breaks or control characters$/, 'サーバー名に改行や制御文字は使えません'],
   [
     /^you already have (\d+) project containers running, the most an admin allows per person\. Stop one first \(Project → Settings → Stop mine\), or wait: containers stop by themselves after (\d+) minutes without use$/,
     'すでにプロジェクトのコンテナが $1 個動いていて、管理者が決めた 1 人あたりの上限です。先にどれかを止めてください（プロジェクト → 設定 → 自分の分を停止）。使われていないコンテナは $2 分で自動的に止まります。',

@@ -158,7 +158,7 @@ The meter next to the send button shows two things at a glance:
 - **Context**, with a ring: how much of the model's context window the conversation fills. Near 100%, the agent compacts it: it summarizes the older part and carries on.
 - Your plan's busiest usage window, such as **5h** or **Week**, as a percentage.
 
-Tap the meter for details: each usage window and when it resets, and the session's cost estimate at API prices, by model. On a subscription you aren't billed that amount; with an API key or Bedrock, your provider's bill is what counts. Your plan's usage also shows at the bottom of the sidebar (under **More** on a phone).
+Tap the meter for details: each usage window and when it resets, a line on its bar for how much of the window has passed, a warning when it would run out before it resets at the pace so far ([Keep an eye on usage and cost](accounts.md#keep-an-eye-on-usage-and-cost)), and the session's cost estimate at API prices, by model. On a subscription you aren't billed that amount; with an API key or Bedrock, your provider's bill is what counts. Your plan's usage also shows at the bottom of the sidebar (under **More** on a phone).
 
 When a turn hits your plan's usage limit, the session says when it can continue. Send a message such as "continue" after that time, and it picks up where it stopped. See [Connecting your accounts](accounts.md).
 
@@ -168,7 +168,7 @@ When a turn hits your plan's usage limit, the session says when it can continue.
 2. Change the **Title**, or the **Model** (**Other…** lets you type a model id). A new model applies from the next message.
 3. Tap **Save**.
 
-The same window shows the session's folder, its branch and its cost estimate.
+The same window shows the session's folder, its branch and its cost estimate. On a computer, the header shows the model and the reasoning effort the session runs with, after its branch: **Effort Default** when none was chosen, so the agent uses its own.
 
 ## Archive a session
 

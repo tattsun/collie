@@ -126,6 +126,18 @@ When a new release is out, admins see `vX → vY` at the bottom of the sidebar. 
 
 Running agents stop at the restart and pick up again on the next message. If the new version doesn't come up, Collie goes back to the previous one by itself. **Install updates automatically** installs each new release once nothing has been in use for 10 minutes. More in [Update](../setup.md#update).
 
+## Name the server
+
+When people use more than one Collie server, every tab and Home Screen icon saying "Collie" makes them hard to tell apart. Give this one a name:
+
+1. Open **Admin** → **Users**.
+2. Type the name under **Server name** (up to 40 characters), and tap **Save**.
+
+The name takes the place of "Collie" in the browser tab, the header of the list and the sign-in page, and becomes the app's name when someone adds Collie to their Home Screen. Open pages change at once. Empty the box and save to go back to "Collie".
+
+> [!NOTE]
+> **How it works:** The sign-in page shows the name before anyone signs in, so anyone who opens the server's address sees it. A Home Screen icon keeps the name it was added with: to rename one on an iPhone, add Collie to the Home Screen again.
+
 ## The Room and who can create groups
 
 In **Admin** → **Users**:

@@ -276,6 +276,11 @@ const ja: Record<string, string> = {
   '{label}: {pct}% used · resets {when}': '{label}: {pct}% 使用 · {when} にリセット',
   '{label}: {pct}% used': '{label}: {pct}% 使用',
   'Updated {time}': '{time} 時点',
+  '({left} before it resets)': '（リセットの{left}前）',
+  'At this pace, the limit is reached {when}': 'このペースだと {when} に上限',
+  '{pct}% of the period has passed (the line on the bar)': '期間の {pct}% が経過（バーの縦線）',
+  'The line on a bar is how much of the period has passed: a bar past it is being used faster than the period goes by.':
+    'バーの縦線は、期間がどれだけ過ぎたかです。バーが線を越えていれば、期間が過ぎるより速いペースで使っています。',
   '{agent} plan usage': '{agent} のプラン使用量',
   'Runs on {name}’s account': '{name} のアカウントで実行',
   'Cost of this session': 'このセッションのコスト',

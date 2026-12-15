@@ -111,7 +111,7 @@ npx tauri build --bundles app ${target:+--target "$target"} --config "{$config}"
 '''
 
 [tasks.desktop-icons]
-description = "Draw the Mac app's icons into desktop/src-tauri/icons (tools/genicon, then the sizes the app needs)"
+description = "Draw the desktop app's icons into desktop/src-tauri/icons (tools/genicon, then the sizes the Mac and Windows need)"
 run = '''
 set -e
 go run ./tools/genicon -desktop
@@ -119,7 +119,7 @@ cd desktop
 npm ci --no-audit --no-fund
 tmp="$(mktemp -d)"
 npx tauri icon src-tauri/icons/app-1024.png -o "$tmp" >/dev/null
-cp "$tmp"/icon.icns "$tmp"/icon.png "$tmp"/32x32.png "$tmp"/128x128.png "$tmp"/128x128@2x.png src-tauri/icons/
+cp "$tmp"/icon.icns "$tmp"/icon.ico "$tmp"/icon.png "$tmp"/32x32.png "$tmp"/128x128.png "$tmp"/128x128@2x.png src-tauri/icons/
 rm -rf "$tmp"
 '''
 

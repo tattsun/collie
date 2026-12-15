@@ -39,8 +39,8 @@ func (s *Server) agentSignInRoutes(mx *http.ServeMux) {
 
 // antigravityStatus is how the user's Antigravity sign-in stands, for
 // their pages: Login nil if there is none, Elsewise if their environment
-// gives Gemini a key. Nil without containers: then Antigravity runs on the
-// server with the server user's own sign-in.
+// gives Gemini a key. Nil without containers, and in the desktop app: then
+// Antigravity runs with the server user's own sign-in.
 type antigravityStatus struct {
 	Login    *sandbox.AntigravityLogin `json:"login"`
 	Elsewise bool                      `json:"elsewise,omitempty"`
@@ -48,7 +48,7 @@ type antigravityStatus struct {
 
 func (s *Server) antigravityStatus(uid string) *antigravityStatus {
 	sb := s.m.Sandbox()
-	if sb == nil {
+	if sb == nil || s.opt.Desktop {
 		return nil
 	}
 	st := &antigravityStatus{Elsewise: sb.AntigravityElsewise(uid)}
@@ -60,7 +60,7 @@ func (s *Server) antigravityStatus(uid string) *antigravityStatus {
 
 // openCodeStatus is which providers the user's OpenCode has credentials
 // for, and which their environment gives a key to (Env). Nil without
-// containers.
+// containers, and in the desktop app.
 type openCodeStatus struct {
 	sandbox.OpenCodeAuth
 	Env []string `json:"env"`
@@ -68,7 +68,7 @@ type openCodeStatus struct {
 
 func (s *Server) openCodeStatus(uid string) *openCodeStatus {
 	sb := s.m.Sandbox()
-	if sb == nil {
+	if sb == nil || s.opt.Desktop {
 		return nil
 	}
 	env := sb.OpenCodeEnvProviders(uid)

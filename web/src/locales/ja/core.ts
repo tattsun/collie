@@ -66,8 +66,19 @@ const ja: Record<string, string> = {
   'Test notification sent. It should arrive in a few seconds.': 'テスト通知を送りました。数秒で届くはずです。',
   'When a session needs your approval or an answer, finishes, or stops with an error, while the app runs — also with its window closed. They show only the session’s title and its state, never what was said. macOS asks at the first one whether Collie may notify you. To change that, or how they look, open System Settings → Notifications → Collie.':
     'セッションが承認や回答を待っているとき、完了したとき、エラーで止まったときに通知します。アプリが動いている間は、ウィンドウを閉じていても届きます。表示されるのはセッションのタイトルと状態だけで、会話の内容は含まれません。最初の通知のときに、Collie に通知を許可するか macOS が尋ねます。あとから変えるときや表示のしかたを変えるときは、システム設定 → 通知 → Collie を開いてください。',
+  'When a session needs your approval or an answer, finishes, or stops with an error, while the app runs — also with its window closed. They show only the session’s title and its state, never what was said. To turn them off, or change how they look, open Settings → System → Notifications → Collie.':
+    'セッションが承認や回答を待っているとき、完了したとき、エラーで止まったときに通知します。アプリが動いている間は、ウィンドウを閉じていても届きます。表示されるのはセッションのタイトルと状態だけで、会話の内容は含まれません。オフにするときや表示のしかたを変えるときは、設定 → システム → 通知 → Collie を開いてください。',
   'Test notification: this Mac gets notifications from Collie.': 'テスト通知です。この Mac で Collie の通知を受け取れます。',
+  'Test notification: this PC gets notifications from Collie.': 'テスト通知です。この PC で Collie の通知を受け取れます。',
   'macOS doesn’t let Collie notify you. Allow it in System Settings → Notifications → Collie.': 'macOS で Collie の通知が許可されていません。システム設定 → 通知 → Collie で許可してください。',
+  'Windows doesn’t let Collie notify you. Allow it in Settings → System → Notifications → Collie.': 'Windows で Collie の通知が許可されていません。設定 → システム → 通知 → Collie で許可してください。',
+  'Agents’ sign-ins': 'エージェントのサインイン',
+  'In the desktop app, agents use their own sign-ins in the WSL distribution Collie runs in, as in a terminal there. To sign one in, open that distribution ({cmd} and its name, in PowerShell or Command Prompt) and run:':
+    'デスクトップアプリでは、エージェントは Collie が動く WSL のディストリビューションでの自分のサインインを使います。そこのターミナルで使うときと同じです。サインインするには、そのディストリビューションを開き（PowerShell かコマンドプロンプトで {cmd} に続けてその名前）、次を実行します。',
+  'In the desktop app, agents use their own sign-ins on this Mac, as in a terminal. To sign one in, run in Terminal:':
+    'デスクトップアプリでは、エージェントはこの Mac での自分のサインインを使います。ターミナルで使うときと同じです。サインインするには、ターミナルで次を実行します。',
+  'Claude Code signs in when it starts; then leave it with /exit. If you installed an agent just now, choose Restart Collie in the menu of Collie’s icon, so that Collie finds it.':
+    'Claude Code は起動するとサインインを始めます。終わったら /exit で抜けてください。エージェントを入れたばかりなら、Collie のアイコンのメニューから「Collie を再起動」を選ぶと、Collie がそれを見つけます。',
   'On iPhone and iPad, notifications need Collie on the Home Screen: Share → Add to Home Screen, then open it from there.':
     'iPhone・iPad で通知を受け取るには、Collie をホーム画面に追加してください（共有 → ホーム画面に追加）。追加したアイコンから開いて通知をオンにします。',
   'On iPhone and iPad, notifications need Collie on the Home Screen: Share → Add to Home Screen, then open it from there (iOS 16.4 or later).':

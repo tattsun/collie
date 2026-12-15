@@ -1,7 +1,7 @@
 {
   "name": "collie-desktop",
   "private": true,
-  "description": "Collie for the Mac: the Tauri app around a Collie that runs on your Mac",
+  "description": "Collie for the Mac and Windows: the Tauri app around a Collie that runs on your computer (on Windows, in WSL)",
   "scripts": {
     "tauri": "tauri"
   },

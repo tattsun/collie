@@ -1,12 +1,12 @@
 // Notifications on this device. While Collie is open, the page shows them
 // itself from the live updates (store.ts). For while it is closed, the
 // browser is registered for Web Push: the server sends, public/sw.js shows.
-// The Mac app has no Web Push: the page there shows them while the app runs
-// (macapp.ts).
+// The desktop app (Mac, Windows) has no Web Push: the page there shows them
+// while the app runs (desktopapp.ts).
 import { signal } from '@preact/signals'
 import { api } from './api'
 import { lang, t, ts } from './i18n'
-import { inMacApp, macNotify } from './macapp'
+import { appNotify, appOnWindows, inApp } from './desktopapp'
 import { go, notifyEnabled, pushID, toast } from './store'
 
 /** Why this device can't get notifications while Collie is closed ('' = it can). */
@@ -92,8 +92,9 @@ async function unsubscribe() {
 
 /** Turns notifications on this device on or off. Call it from a tap: browsers only ask for permission then. */
 export async function setNotify(on: boolean) {
-  if (inMacApp) {
-    // macOS asks whether Collie may notify at the first one.
+  if (inApp) {
+    // macOS asks whether Collie may notify at the first one; Windows lets
+    // it until turned off in its Settings.
     notifyEnabled.value = on
     localStorage.setItem('collie.notify', on ? '1' : '0')
     return
@@ -124,7 +125,7 @@ export async function setNotify(on: boolean) {
 
 /** On start-up: renews this device's registration (it follows the sign-in and the server's key). */
 export async function syncPush() {
-  if (inMacApp || !notifyEnabled.peek() || pushBlock() || Notification.permission !== 'granted') return
+  if (inApp || !notifyEnabled.peek() || pushBlock() || Notification.permission !== 'granted') return
   try {
     await subscribe()
   } catch (e) {
@@ -132,14 +133,24 @@ export async function syncPush() {
   }
 }
 
-/** Asks the server to push a test notification to this device; in the Mac
- *  app, shows one. */
+/** Asks the server to push a test notification to this device; in the
+ *  desktop app, shows one. */
 export async function testPush() {
-  if (inMacApp) {
+  if (inApp) {
     try {
-      await macNotify('Collie', t('Test notification: this Mac gets notifications from Collie.'), 'collie-test', '')
+      await appNotify(
+        'Collie',
+        appOnWindows ? t('Test notification: this PC gets notifications from Collie.') : t('Test notification: this Mac gets notifications from Collie.'),
+        'collie-test',
+        '',
+      )
     } catch (e) {
-      throw new Error(e === 'denied' ? t('macOS doesn’t let Collie notify you. Allow it in System Settings → Notifications → Collie.') : String(e))
+      if (e !== 'denied') throw new Error(String(e))
+      throw new Error(
+        appOnWindows
+          ? t('Windows doesn’t let Collie notify you. Allow it in Settings → System → Notifications → Collie.')
+          : t('macOS doesn’t let Collie notify you. Allow it in System Settings → Notifications → Collie.'),
+      )
     }
     return
   }

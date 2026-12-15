@@ -38,8 +38,9 @@ const codexLoginTTL = 15 * time.Minute
 
 // codexStatus is how the user's Codex login stands, for their pages:
 // Login nil if there is none, Elsewise if their agents may reach a model
-// without one (sandbox.CodexElsewise). Nil without containers: then
-// Codex runs on the server with the server user's own login.
+// without one (sandbox.CodexElsewise). Nil without containers, and in the
+// desktop app: then Codex runs with the server user's own login (yours,
+// on your computer).
 type codexStatus struct {
 	Login    *sandbox.CodexLogin `json:"login"`
 	Elsewise bool                `json:"elsewise,omitempty"`
@@ -47,7 +48,7 @@ type codexStatus struct {
 
 func (s *Server) codexStatus(uid string) *codexStatus {
 	sb := s.m.Sandbox()
-	if sb == nil {
+	if sb == nil || s.opt.Desktop {
 		return nil
 	}
 	st := &codexStatus{}

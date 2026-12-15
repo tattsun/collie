@@ -18,7 +18,7 @@ html, body {
   height: 100%;
   background: var(--bg);
   color: var(--fg);
-  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
   -webkit-user-select: text;
   user-select: text;
 }
@@ -51,7 +51,7 @@ main {
   overflow: auto;
   border-radius: 8px;
   background: var(--box);
-  font: 12px/1.45 ui-monospace, Menlo, monospace;
+  font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
   text-align: left;
   white-space: pre-wrap;
   word-break: break-word;
@@ -61,4 +61,104 @@ main {
   color: var(--dim);
   font-size: 13px;
   white-space: pre-line;
+}
+
+/* The page to choose a WSL distribution (setup.html, Windows). */
+[hidden] {
+  display: none !important;
+}
+.setup main {
+  justify-content: flex-start;
+  padding-top: 48px;
+}
+h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.setup .hint {
+  font-size: 14px;
+}
+form, #nowsl {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+}
+fieldset {
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+legend {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.choice {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--box);
+  cursor: pointer;
+}
+.choice.off {
+  cursor: default;
+  color: var(--dim);
+}
+.choice + .choice:not(.off):last-child {
+  margin-top: 10px;
+}
+.note {
+  color: var(--dim);
+  font-size: 13px;
+}
+.note.block {
+  display: block;
+  margin: 6px 0 0 24px;
+}
+.choice input[type=text], #name {
+  margin-left: 8px;
+  padding: 3px 8px;
+  width: 14em;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--dim);
+  border-radius: 6px;
+}
+button {
+  align-self: center;
+  padding: 8px 20px;
+  font: inherit;
+  color: #1a1b1f;
+  background: #e3a857;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.error {
+  margin: 0;
+  color: #c0392b;
+}
+@media (prefers-color-scheme: dark) {
+  .error {
+    color: #ff7b6b;
+  }
+}
+ol {
+  margin: 0;
+  padding-left: 22px;
+}
+ol li + li {
+  margin-top: 6px;
 }

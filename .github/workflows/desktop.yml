@@ -1,7 +1,8 @@
 # Builds the Mac app (desktop/, docs/desktop.md) for Apple Silicon and Intel
-# in one, unsigned, as the Release workflow does before it signs, for pull
-# requests that change it and for main, and runs its tests. The build is
-# signed ad hoc and kept for a week, to try it.
+# in one, unsigned, as the Release workflow does before it signs, and the
+# Windows app around the Linux build of Collie, for pull requests that
+# change them and for main, and runs their tests. The builds (the Mac one
+# signed ad hoc) are kept for a week, to try them.
 #
 # Read-only: no secrets, nothing published. It runs on `pull_request`, never
 # `pull_request_target`.
@@ -14,6 +15,7 @@ on:
       - internal/desktop/**
       - internal/update/**
       - tools/genicon/**
+      - tools/desktop-windows.sh
       - mise.toml
       - .github/workflows/desktop.yml
   push:
@@ -23,6 +25,7 @@ on:
       - internal/desktop/**
       - internal/update/**
       - tools/genicon/**
+      - tools/desktop-windows.sh
       - mise.toml
       - .github/workflows/desktop.yml
 
@@ -87,3 +90,102 @@ jobs:
           name: Collie-macos
           path: Collie-macos.zip
           retention-days: 7
+
+  # The Collie the Windows app carries: Linux, amd64, with the web UI.
+  linux-collie:
+    name: Build Collie for Linux (amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      - name: Build
+        run: |
+          mise run cross amd64
+          ./tools/version.sh > bin/collie-linux-amd64.version
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: collie-linux-amd64
+          path: |
+            bin/collie-linux-amd64
+            bin/collie-linux-amd64.version
+          retention-days: 1
+
+  windows:
+    name: Build the Windows app
+    needs: linux-collie
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: collie-linux-amd64
+          path: collie-linux
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+          key: desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/src-tauri/Cargo.toml', 'desktop/src-tauri/Cargo.lock') }}
+          restore-keys: desktop-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build
+        run: |
+          tools/desktop-windows.sh collie-linux/collie-linux-amd64
+          # The installer carries Collie as it was handed to the build.
+          cmp collie-linux/collie-linux-amd64 desktop/src-tauri/target/release/collie-linux
+
+      - name: Test
+        working-directory: desktop/src-tauri
+        run: cargo test --locked
+
+      - name: Pack
+        run: |
+          set -- desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          [ $# = 1 ] && [ -f "$1" ] || { echo "expected one installer: $*" >&2; exit 1; }
+          cp "$1" Collie-Setup.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Collie-windows
+          path: Collie-Setup.exe
+          retention-days: 7
+
+  windows-check:
+    # The release's check before it adds the installer, where the release
+    # runs it: the installer carries the Linux Collie it was handed.
+    name: Check the Windows app's Collie
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: collie-linux-amd64
+          path: dist
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Collie-windows
+          path: windows
+
+      - name: Check
+        run: |
+          # 7-Zip reads NSIS installers.
+          7z e -y -o"$RUNNER_TEMP/windows" windows/Collie-Setup.exe collie-linux -r >/dev/null
+          cmp "$RUNNER_TEMP/windows/collie-linux" dist/collie-linux-amd64 || { echo "the Windows app's Collie is not the one it was handed"; exit 1; }

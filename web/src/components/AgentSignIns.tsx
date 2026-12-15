@@ -1,5 +1,7 @@
+import { Fragment } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
+import { appOnWindows } from '../desktopapp'
 import { t } from '../i18n'
 import { type AntigravityLogin, type AntigravityStatus, type OpenCodeStatus, antigravityStatus, openCodeStatus, toast, toastError } from '../store'
 import { ago, cls, copyText } from '../util'
@@ -497,6 +499,38 @@ export function OpenCodeCard() {
         </p>
       </details>
       {adding && <OpenCodeKeyModal onClose={() => setAdding(false)} />}
+    </section>
+  )
+}
+
+/** Account → Agent accounts in the desktop app, in the place of the cards
+ *  for Claude Code, Codex, Antigravity and OpenCode: there the agents use
+ *  their own sign-ins on the computer (on Windows, in the WSL distribution
+ *  Collie runs in), as in a terminal, so this says what to run there. */
+export function DesktopSignInsCard() {
+  const cmds = [
+    ['Claude Code', 'claude'],
+    ['Codex', 'codex login'],
+    ['Antigravity', 'agy acp --login'],
+    ['OpenCode', 'opencode auth login'],
+  ]
+  return (
+    <section class="card col gap">
+      <h3>{t('Agents’ sign-ins')}</h3>
+      <p class="dim small">
+        {appOnWindows
+          ? rich(t('In the desktop app, agents use their own sign-ins in the WSL distribution Collie runs in, as in a terminal there. To sign one in, open that distribution ({cmd} and its name, in PowerShell or Command Prompt) and run:'), { cmd: <code>wsl -d</code> })
+          : t('In the desktop app, agents use their own sign-ins on this Mac, as in a terminal. To sign one in, run in Terminal:')}
+      </p>
+      <div class="kv">
+        {cmds.map(([name, cmd]) => (
+          <Fragment key={cmd}>
+            <span>{name}</span>
+            <code>{cmd}</code>
+          </Fragment>
+        ))}
+      </div>
+      <p class="dim small">{t('Claude Code signs in when it starts; then leave it with /exit. If you installed an agent just now, choose Restart Collie in the menu of Collie’s icon, so that Collie finds it.')}</p>
     </section>
   )
 }

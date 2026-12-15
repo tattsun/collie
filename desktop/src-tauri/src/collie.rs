@@ -1,33 +1,46 @@
 //! Running Collie for the app: where its files go, the copy of the binary
-//! it runs, the PATH it needs, and `collie desktop` itself.
+//! it runs, the PATH it needs, and `collie desktop` itself. On Windows,
+//! Collie runs in WSL: wsl.rs has what differs there.
 
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, ExitStatus};
+#[cfg(unix)]
+use std::process::{Command, Stdio};
+#[cfg(unix)]
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 /// Where Collie keeps its files for the app.
 pub struct Paths {
+    /// The app's own files: Collie's port (desktop-port) and the lock that
+    /// keeps a second copy of the app from running another Collie. On a
+    /// Mac, Collie's data folder; on Windows, %LOCALAPPDATA%\Collie, as
+    /// Collie's data is in WSL.
+    pub app: PathBuf,
     /// Collie's data folder. Short on purpose: the agents' Unix sockets are
     /// in it, and macOS allows them 104 bytes of path. It is not ~/.collie,
     /// so that the app leaves alone a Collie installed with `mise run
     /// install` (which has passkeys: the app's Collie can't use them).
+    #[cfg(unix)]
     pub data: PathBuf,
     /// The Collie binary that runs: a copy of the one in the app, out of
     /// the app so that Collie can update it (the app is signed and must
     /// stay as it is).
+    #[cfg(unix)]
     pub exe: PathBuf,
     /// What Collie prints.
     pub log: PathBuf,
+    #[cfg(unix)]
     pub home: PathBuf,
 }
 
 impl Paths {
+    #[cfg(unix)]
     pub fn new() -> Result<Paths, String> {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -35,11 +48,22 @@ impl Paths {
             .ok_or("HOME is not set")?;
         let data = home.join(".collie-desktop");
         Ok(Paths {
+            app: data.clone(),
             exe: data.join("bin").join("collie"),
             log: home.join("Library/Logs/Collie/collie.log"),
             data,
             home,
         })
+    }
+
+    #[cfg(windows)]
+    pub fn new() -> Result<Paths, String> {
+        let app = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .filter(|d| d.is_absolute())
+            .ok_or("LOCALAPPDATA is not set")?
+            .join("Collie");
+        Ok(Paths { log: app.join("logs").join("collie.log"), app })
     }
 }
 
@@ -51,7 +75,7 @@ const PORTS: [u16; 4] = [7870, 17870, 27870, 37870];
 /// UI keeps its settings in the window's storage for that address.
 pub fn pick_port(p: &Paths) -> Option<u16> {
     let free = |q: u16| (q..=q + 4).all(|q| TcpListener::bind(("127.0.0.1", q)).is_ok());
-    let saved = p.data.join("desktop-port");
+    let saved = p.app.join("desktop-port");
     let last = fs::read_to_string(&saved)
         .ok()
         .and_then(|s| s.trim().parse::<u16>().ok())
@@ -80,16 +104,15 @@ pub fn pick_port(p: &Paths) -> Option<u16> {
 /// Holds Collie's data folder for this app while it runs: a second copy of
 /// the app (from another folder, say) must not run another Collie on it.
 pub fn lock(p: &Paths) -> Result<File, String> {
-    fs::create_dir_all(&p.data).map_err(|e| format!("{}: {e}", p.data.display()))?;
-    let _ = fs::set_permissions(&p.data, fs::Permissions::from_mode(0o700));
-    let path = p.data.join("desktop.lock");
-    let f = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .open(&path)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    fs::create_dir_all(&p.app).map_err(|e| format!("{}: {e}", p.app.display()))?;
+    #[cfg(unix)]
+    let _ = fs::set_permissions(&p.app, fs::Permissions::from_mode(0o700));
+    let path = p.app.join("desktop.lock");
+    let mut open = OpenOptions::new();
+    open.create(true).truncate(false).write(true);
+    #[cfg(unix)]
+    open.mode(0o600);
+    let f = open.open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     match f.try_lock() {
         Ok(()) => Ok(f),
         Err(TryLockError::WouldBlock) => Err("Collie is open already (another copy of the app runs it)".into()),
@@ -99,6 +122,7 @@ pub fn lock(p: &Paths) -> Result<File, String> {
 
 /// Puts the app's Collie binary at `exe`, unless the copy there is as new:
 /// Collie updates the copy itself, so it may be newer than the app's.
+#[cfg(unix)]
 pub fn install(bundled: &Path, exe: &Path) -> Result<(), String> {
     let new = version(bundled).ok_or_else(|| format!("{} does not run", bundled.display()))?;
     let replace = match version(exe) {
@@ -125,13 +149,14 @@ pub fn install(bundled: &Path, exe: &Path) -> Result<(), String> {
         .create_new(true)
         .mode(0o755)
         .open(&tmp)
-        .and_then(|mut f| f.write_all(&bytes))
+        .and_then(|mut f| std::io::Write::write_all(&mut f, &bytes))
         .map_err(|e| format!("copy Collie to {}: {e}", tmp.display()))?;
     fs::rename(&tmp, exe).map_err(|e| format!("{}: {e}", exe.display()))
 }
 
 /// The version `collie --version` prints: 0.7.47 for a release,
 /// 0.7.47-3-gabc1234 after one, -dirty with changes, dev-abc1234.
+#[cfg(unix)]
 fn version(bin: &Path) -> Option<String> {
     if !bin.is_file() {
         return None;
@@ -143,7 +168,7 @@ fn version(bin: &Path) -> Option<String> {
 
 /// A release's version, or a commit after one, in order: (major, minor,
 /// patch, commits after it). None for other builds.
-fn release(v: &str) -> Option<(u64, u64, u64, u64)> {
+pub fn release(v: &str) -> Option<(u64, u64, u64, u64)> {
     if v.ends_with("-dirty") {
         return None;
     }
@@ -163,6 +188,7 @@ fn release(v: &str) -> Option<(u64, u64, u64, u64)> {
 /// The PATH for Collie, its agents and its terminals: your login shell's,
 /// as a Mac app gets only /usr/bin:/bin:/usr/sbin:/sbin, with mise's shims
 /// first when you use mise, as `mise run install` does for the service.
+#[cfg(unix)]
 pub fn shell_path(home: &Path) -> String {
     let shell = std::env::var("SHELL").ok().filter(|s| s.starts_with('/')).unwrap_or_else(|| "/bin/zsh".into());
     let mut path = login_path(&shell).unwrap_or_else(|| std::env::var("PATH").unwrap_or_default());
@@ -180,6 +206,7 @@ pub fn shell_path(home: &Path) -> String {
 /// The PATH an interactive login shell sets up (zsh reads ~/.zprofile and
 /// ~/.zshrc, where Homebrew and mise usually go), or None if the shell
 /// takes more than 10 seconds or fails.
+#[cfg(unix)]
 fn login_path(shell: &str) -> Option<String> {
     const MARK: &str = "__COLLIE_PATH__";
     let print = if shell.ends_with("/fish") {
@@ -198,7 +225,7 @@ fn login_path(shell: &str) -> Option<String> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let mut out = String::new();
-        let _ = stdout.read_to_string(&mut out);
+        let _ = std::io::Read::read_to_string(&mut stdout, &mut out);
         let _ = tx.send(out);
     });
     let out = match rx.recv_timeout(Duration::from_secs(10)) {
@@ -222,9 +249,20 @@ pub struct Running {
     /// Its stdin: when it closes (this app quits, or crashes), `collie
     /// desktop` stops Collie and its agents, and exits.
     stdin: Option<ChildStdin>,
+    /// Asks it once more to stop, another way, if it hasn't after its stdin
+    /// closed (Windows: through wsl.exe, see wsl::stop).
+    nudge: Option<Box<dyn FnOnce() + Send>>,
+}
+
+impl Running {
+    pub fn new(mut child: Child, nudge: Option<Box<dyn FnOnce() + Send>>) -> Running {
+        let stdin = child.stdin.take();
+        Running { child, stdin, nudge }
+    }
 }
 
 /// Starts `collie desktop` on 127.0.0.1:port, writing to the log.
+#[cfg(unix)]
 pub fn start(p: &Paths, port: u16, path: &str) -> Result<Running, String> {
     let log = open_log(&p.log)?;
     let err = log.try_clone().map_err(|e| e.to_string())?;
@@ -247,26 +285,32 @@ pub fn start(p: &Paths, port: u16, path: &str) -> Result<Running, String> {
     if std::env::var_os("SHELL").is_none() {
         cmd.env("SHELL", "/bin/zsh");
     }
-    let mut child = cmd.spawn().map_err(|e| format!("start {}: {e}", p.exe.display()))?;
-    let stdin = child.stdin.take();
-    Ok(Running { child, stdin })
+    let child = cmd.spawn().map_err(|e| format!("start {}: {e}", p.exe.display()))?;
+    Ok(Running::new(child, None))
 }
 
 /// The log, appended to; the one before is kept as collie.log.1 once it
 /// passes 10 MB.
-fn open_log(path: &Path) -> Result<File, String> {
+pub fn open_log(path: &Path) -> Result<File, String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     if fs::metadata(path).map(|m| m.len() > 10 << 20).unwrap_or(false) {
         let _ = fs::rename(path, path.with_extension("log.1"));
     }
-    OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(path)
-        .map_err(|e| format!("{}: {e}", path.display()))
+    let mut open = OpenOptions::new();
+    open.create(true).append(true);
+    #[cfg(unix)]
+    open.mode(0o600);
+    open.open(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Writes a line of the app's own into the log: what it is doing, and what
+/// went wrong.
+pub fn note(log: &Path, line: &str) {
+    if let Ok(mut f) = open_log(log) {
+        let _ = std::io::Write::write_all(&mut f, format!("Collie app: {line}\n").as_bytes());
+    }
 }
 
 impl Running {
@@ -295,23 +339,39 @@ impl Running {
 
     /// Stops Collie: closes its stdin and waits for `collie desktop` to
     /// stop the server and its agents. It gives the server 20 seconds
-    /// before it kills it; after `within`, this kills `collie desktop`.
+    /// before it kills it; after `within`, this nudges it (if it can) and
+    /// waits as long again, then kills `collie desktop`.
     pub fn stop(mut self, within: Duration) {
         drop(self.stdin.take());
-        let deadline = Instant::now() + within;
-        while Instant::now() < deadline {
-            if self.exited().is_some() {
+        if self.wait(within) {
+            return;
+        }
+        if let Some(nudge) = self.nudge.take() {
+            nudge();
+            if self.wait(within) {
                 return;
             }
-            thread::sleep(Duration::from_millis(100));
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+
+    /// Whether it ends within `within`.
+    fn wait(&mut self, within: Duration) -> bool {
+        let deadline = Instant::now() + within;
+        while Instant::now() < deadline {
+            if self.exited().is_some() {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        false
     }
 }
 
 /// The setup token Collie signs the app in with (in its data folder,
 /// readable by you only). Collie writes it when it first starts.
+#[cfg(unix)]
 pub fn token(p: &Paths) -> Result<String, String> {
     let path = p.data.join("token");
     let deadline = Instant::now() + Duration::from_secs(10);

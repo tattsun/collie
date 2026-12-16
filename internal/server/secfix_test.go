@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -396,6 +398,47 @@ func TestUploadedPagesRunScriptsOnlyInTheFrame(t *testing.T) {
 		if csp := get(header("Sec-Fetch-Dest", dest)); !strings.HasPrefix(csp, "sandbox;") || !strings.Contains(csp, "webrtc 'block'") {
 			t.Errorf("as a page (%q): %q", dest, csp)
 		}
+	}
+}
+
+// The page where Mermaid draws what Markdown says is in the sandbox of an
+// agent's HTML page, offline, and runs only its own script (and Mermaid
+// from a blob): no inline script or handler a diagram could slip in. It
+// runs nothing outside Collie's frame, and the app's own page keeps the
+// app's policy.
+func TestDiagramFrameIsSandboxed(t *testing.T) {
+	page := "<!doctype html><body><script>\n  start()\n</script></body>"
+	s := newTestServer(t, Options{Web: fstest.MapFS{
+		"index.html": {Data: []byte("<!doctype html>")},
+		diagramFrame: {Data: []byte(page)},
+	}})
+	get := func(path, dest string) *httptest.ResponseRecorder {
+		return s.do("GET", path, "", header("Sec-Fetch-Dest", dest))
+	}
+	w := get("/"+diagramFrame, "iframe")
+	h := w.Header()
+	sum := sha256.Sum256([]byte("\n  start()\n"))
+	csp := h.Get("Content-Security-Policy")
+	if w.Code != 200 || !strings.Contains(h.Get("Vary"), "Sec-Fetch-Dest") || h.Get("Referrer-Policy") != "no-referrer" {
+		t.Errorf("in the frame: %d %v", w.Code, h)
+	}
+	for _, want := range []string{"sandbox allow-scripts;", "default-src 'none';", "script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "' blob:;",
+		"img-src data:;", "font-src data:;", "webrtc 'block'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("in the frame, no %q: %q", want, csp)
+		}
+	}
+	// Only styles may be inline (Mermaid's).
+	if strings.Count(csp, "unsafe") != 1 || !strings.Contains(csp, "style-src 'unsafe-inline';") {
+		t.Errorf("in the frame: %q", csp)
+	}
+	for _, dest := range []string{"document", ""} {
+		if csp := get("/"+diagramFrame, dest).Header().Get("Content-Security-Policy"); csp != sandboxCSP {
+			t.Errorf("as a page (%q): %q", dest, csp)
+		}
+	}
+	if csp := get("/", "document").Header().Get("Content-Security-Policy"); strings.HasPrefix(csp, "sandbox") || !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Errorf("the app: %q", csp)
 	}
 }
 

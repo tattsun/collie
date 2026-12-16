@@ -1,6 +1,8 @@
 import { signal } from '@preact/signals'
 import { t as tr } from './i18n'
 import { Marked, type RendererObject, type TokenizerExtension, type RendererExtension, type Tokens } from 'marked'
+import { diagramBlock, diagramsDrawn } from './diagram'
+import { shownTheme } from './theme'
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -39,7 +41,7 @@ let loading = false
  *  what showed its formulas as TeX draws again with them typeset. */
 export const mathReady = signal(false)
 /** Whether the Markdown being rendered has a formula still waiting for
- *  KaTeX (then it isn't kept in the cache). */
+ *  KaTeX, or a diagram being drawn (then it isn't kept in the cache). */
 let waiting = false
 
 function math(tex: string, display: boolean): string {
@@ -161,6 +163,13 @@ const renderer: RendererObject = {
   code(t: Tokens.Code) {
     const lang = (t.lang || '').split(/\s/)[0]
     if (lang === 'math') return `<div class="math">${math(t.text, true)}</div>`
+    // A diagram once its block is closed: while an agent is still writing
+    // one, each new line would be drawn (or fail) in turn.
+    if (lang === 'mermaid' && /\n {0,3}(`{3,}|~{3,})[ \t]*\n*$/.test(t.raw)) {
+      const d = diagramBlock(t.text)
+      if (d.drawing) waiting = true
+      return d.html
+    }
     return `<div class="code"><div class="code-bar"><span>${esc(lang)}</span><button class="copy" data-copy>${tr('Copy')}</button></div><pre><code>${esc(t.text)}</code></pre></div>`
   },
 }
@@ -199,7 +208,9 @@ export function renderAttachedMarkdown(src: string): string {
 
 function render(m: Marked, tag: string, src: string): string {
   void mathReady.value
-  const key = tag + src
+  void diagramsDrawn.value
+  // Diagrams are drawn in the theme's colors.
+  const key = tag + shownTheme.value + '\0' + src
   const hit = cache.get(key)
   if (hit !== undefined) return hit
   waiting = false

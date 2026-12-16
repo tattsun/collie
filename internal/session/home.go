@@ -264,9 +264,11 @@ const (
 		"screen recordings (e.g. Playwright's recordVideo), HTML reports. Use it when seeing the result helps them review your work. " +
 		"They can also open a web server you start (a dev server such as `npm run dev`) in their own browser, from the session's Preview tab: " +
 		"keep it running in the background, listening on localhost or all addresses, and tell them its port. " + chatMath
-	// Collie's chat typesets math (web/src/markdown.ts). Agents made for a
-	// terminal write formulas as plain text in code blocks unless told.
-	chatMath = "Collie's chat shows Markdown with math: write formulas in LaTeX, $…$ within a line and $$…$$ on lines of their own, not as plain text in code blocks."
+	// Collie's chat typesets math and draws Mermaid diagrams
+	// (web/src/markdown.ts). Agents made for a terminal write formulas as
+	// plain text in code blocks, and draw with characters, unless told.
+	chatMath = "Collie's chat shows Markdown with math: write formulas in LaTeX, $…$ within a line and $$…$$ on lines of their own, not as plain text in code blocks. " +
+		"It draws diagrams written in ```mermaid blocks too."
 )
 
 func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {

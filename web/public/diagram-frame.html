@@ -1,0 +1,71 @@
+<!doctype html>
+<!--
+  Where Mermaid draws the diagrams in Markdown (src/diagram.ts). A
+  diagram's text comes from agents and whoever wrote the file, and Mermaid
+  builds the diagram in the page it runs in, so it runs here. The server
+  sends this page with a CSP sandbox (an opaque origin, no access to
+  Collie) that loads nothing from the network, so a diagram can't fetch an
+  image from elsewhere or send anything out, and that runs only the script
+  below (by its hash) and what it loads from a blob: Mermaid, whose code
+  Collie's page hands it with a port. Nothing written in a diagram runs,
+  not even a handler. The page then asks for diagrams through the port
+  only, and shows what comes back as an image.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+  </head>
+  <body>
+    <script>
+      addEventListener('message', function start(e) {
+        if (e.source !== parent || !e.ports[0] || typeof e.data?.code !== 'string') return
+        removeEventListener('message', start)
+        const port = e.ports[0]
+        const s = document.createElement('script')
+        s.src = URL.createObjectURL(new Blob([e.data.code], { type: 'text/javascript' }))
+        s.onerror = () => port.postMessage({ failed: true })
+        s.onload = () => (globalThis.mermaid ? serve(port, globalThis.mermaid) : port.postMessage({ failed: true }))
+        document.head.append(s)
+      })
+      function serve(port, mermaid) {
+        port.postMessage({ ready: true })
+        let n = 0
+        let queue = Promise.resolve()
+        port.onmessage = (m) => {
+          const { id, src, config } = m.data
+          // Mermaid draws one diagram at a time.
+          queue = queue.then(() => draw(id, src, config))
+        }
+        async function draw(id, src, config) {
+          try {
+            mermaid.initialize({ ...config, startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true })
+            const { svg } = await mermaid.render('d' + ++n, src)
+            port.postMessage({ id, ...asImage(svg) })
+          } catch (err) {
+            // The first line ("Parse error on line 3"): the rest points
+            // at the text in a monospaced font, under the code it quotes.
+            const line = String(err?.message || err).split('\n')[0].replace(/:\s*$/, '')
+            port.postMessage({ id, error: line.slice(0, 300) })
+          }
+        }
+        // As a file of its own: well-formed XML, its own size (an image
+        // can't take the page's width), and the inline styles of the
+        // diagram's top kept off (Mermaid's max-width).
+        function asImage(svg) {
+          const t = document.createElement('template')
+          t.innerHTML = svg
+          const el = t.content.querySelector('svg')
+          const box = el.viewBox.baseVal
+          if (box && box.width && box.height) {
+            el.setAttribute('width', String(Math.ceil(box.width)))
+            el.setAttribute('height', String(Math.ceil(box.height)))
+          }
+          el.removeAttribute('style')
+          // Its accTitle, for the image's alt text.
+          const title = el.querySelector(':scope > title')?.textContent || ''
+          return { svg: new XMLSerializer().serializeToString(el), title }
+        }
+      }
+    </script>
+  </body>
+</html>

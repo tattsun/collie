@@ -6,6 +6,7 @@ import { SessionView } from './components/SessionView'
 import { ProjectPage, ProjectsPage } from './components/Projects'
 import { Toasts } from './components/ui'
 import { Viewer } from './components/Media'
+import { DiagramView } from './components/DiagramView'
 import { Spinner } from './components/icons'
 import { cls } from './util'
 import { inviteCode } from './authflow'
@@ -120,6 +121,7 @@ export function App() {
       {conn.value === 'offline' && <div class="offline">{t('Reconnecting…')}</div>}
       <Toasts />
       <Viewer />
+      <DiagramView />
       <VerifyDialog />
     </div>
   )

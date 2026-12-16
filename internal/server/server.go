@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -1226,6 +1228,25 @@ func named(p string, data []byte, name string) (_ []byte, ok bool) {
 	return data, false
 }
 
+// diagramFrame is the web UI's page where Mermaid draws diagrams.
+const diagramFrame = "diagram-frame.html"
+
+var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+
+// diagramFrameCSP is the policy of the diagram frame's page: sandboxed and
+// offline as sandboxScriptCSP, but what runs is only the page's script (by
+// its hash) and what that loads from a blob (Mermaid, which Collie's page
+// hands it). Nothing a diagram says runs, not even a handler.
+func diagramFrameCSP(page []byte) string {
+	src := "'none'"
+	if m := inlineScript.FindSubmatch(page); m != nil {
+		sum := sha256.Sum256(m[1])
+		src = "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "' blob:"
+	}
+	return "sandbox allow-scripts; default-src 'none'; script-src " + src + "; style-src 'unsafe-inline'; img-src data:; font-src data:; " +
+		"base-uri 'none'; form-action 'none'; frame-ancestors 'self'; webrtc 'block'"
+}
+
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	if s.opt.Web == nil {
 		http.Error(w, "web UI not built", 500)
@@ -1259,6 +1280,18 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", ctype)
+	if p == diagramFrame {
+		// Mermaid draws there what Markdown says (web/src/diagram.ts): in
+		// the sandbox of an HTML page from an agent, with scripts on only
+		// in Collie's frame, and then only the page's own.
+		csp := sandboxCSP
+		if r.Header.Get("Sec-Fetch-Dest") == "iframe" {
+			csp = diagramFrameCSP(data)
+		}
+		w.Header().Set("Content-Security-Policy", csp)
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Add("Vary", "Sec-Fetch-Dest")
+	}
 	if strings.HasPrefix(p, "assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {

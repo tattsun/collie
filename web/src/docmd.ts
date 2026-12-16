@@ -52,6 +52,9 @@ export interface DocOptions {
   idPrefix?: string
   /** More Markdown to understand (math). */
   extensions?: TokenizerAndRendererExtension[]
+  /** A fenced block shown otherwise than as code (diagrams): its HTML, or
+   *  null for the code. */
+  fence?(lang: string, text: string): string | null
 }
 
 /** A page with at least this many sections gets its contents. */
@@ -125,6 +128,8 @@ export function renderDoc(src: string, o: DocOptions): string {
       },
       code(t: Tokens.Code) {
         const lang = (t.lang || '').split(/\s/)[0]
+        const own = o.fence?.(lang, t.text)
+        if (own != null) return own + '\n'
         const code = `<pre><code${lang ? ` class="language-${esc(lang)}"` : ''}>${esc(t.text.replace(/\n$/, ''))}</code></pre>`
         if (!o.copy) return code + '\n'
         return `<div class="code"><div class="code-bar"><span>${esc(lang)}</span><button class="copy" data-copy>${esc(o.copy)}</button></div>${code}</div>\n`

@@ -129,6 +129,7 @@ Agents can put files right in the chat: screenshots, screen recordings and HTML 
 - HTML pages open in a sandbox without network access. Their scripts run only after you tap **Run scripts**.
 - If a video won't play on your iPhone, ask for MP4.
 - Formulas in replies are typeset, not left as text in a code block: Collie asks agents to write them in LaTeX (`$…$` within a line, `$$…$$` on lines of their own). An Issue's text and comments can have them too.
+- Diagrams written in Mermaid (a `` ```mermaid `` code block) are drawn: flowcharts, sequence diagrams and more. Tap one to see it full screen, where you can zoom in; **Code** shows what it is drawn from. The same goes for an Issue's text and comments, and for Markdown files in the **Files** tab.
 - To try a web app the agent built, use the **Preview** tab ([Reviewing and landing the work](changes.md)).
 
 ## When the agent stops by itself

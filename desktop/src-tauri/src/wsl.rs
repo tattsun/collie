@@ -116,11 +116,10 @@ pub fn replaces(new: &str, old: Option<&str>) -> bool {
     }
 }
 
-/// Whether Collie's answer to GET /api/desktop/awake says to keep Windows
-/// awake.
-pub fn awake_answer(response: &str) -> bool {
-    let ok = response.lines().next().is_some_and(|l| l.split_whitespace().nth(1) == Some("200"));
-    ok && response.split_once("\r\n\r\n").is_some_and(|(_, body)| body.replace(' ', "").contains("\"awake\":true"))
+/// Whether Collie's answer to GET /api/desktop/awake (its body) says to
+/// keep Windows awake.
+pub fn awake_answer(body: &str) -> bool {
+    body.replace(' ', "").contains("\"awake\":true")
 }
 
 /// The script that starts `collie desktop` in WSL, on the port in $1: with
@@ -184,8 +183,7 @@ pub use sys::*;
 #[cfg(windows)]
 mod sys {
     use std::fs::File;
-    use std::io::{Read, Write};
-    use std::net::{SocketAddr, TcpStream};
+    use std::io::Read;
     use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
@@ -421,20 +419,7 @@ mod sys {
     }
 
     fn ask_awake(port: u16, token: &str) -> bool {
-        let addr = SocketAddr::from(([127, 0, 0, 1], port));
-        let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_secs(2)) else {
-            return false;
-        };
-        let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
-        let req = format!(
-            "GET /api/desktop/awake HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
-        );
-        if s.write_all(req.as_bytes()).is_err() {
-            return false;
-        }
-        let mut b = Vec::new();
-        let _ = s.take(64 << 10).read_to_end(&mut b);
-        super::awake_answer(&String::from_utf8_lossy(&b))
+        crate::collie::get(port, token, "/api/desktop/awake").is_some_and(|b| super::awake_answer(&b))
     }
 }
 
@@ -507,11 +492,9 @@ mod tests {
 
     #[test]
     fn awake_answers() {
-        let at = |status: &str, body: &str| format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\n\r\n{body}");
-        assert!(awake_answer(&at("200 OK", "{\"awake\":true}\n")));
-        assert!(awake_answer(&at("200 OK", "{\"awake\": true}")));
-        assert!(!awake_answer(&at("200 OK", "{\"awake\":false}")));
-        assert!(!awake_answer(&at("401 Unauthorized", "{\"awake\":true}")));
+        assert!(awake_answer("{\"awake\":true}\n"));
+        assert!(awake_answer("{\"awake\": true}"));
+        assert!(!awake_answer("{\"awake\":false}"));
         assert!(!awake_answer(""));
     }
 

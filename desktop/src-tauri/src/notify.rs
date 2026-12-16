@@ -74,6 +74,12 @@ pub async fn notify(title: String, body: String, tag: String, url: String) -> Re
         .unwrap_or(Ok(()))
 }
 
+/// Shows a notification of the app's own (its updates): clicking it shows
+/// the window. One with the same tag takes the place of the last.
+pub fn tell(title: &str, body: &str, tag: &str) {
+    let _ = post(Note::new(title, body, tag, ""));
+}
+
 /// Lets the page Collie serves on port call `notify` from the main window
 /// (the app's own pages and Collie's previews can't).
 pub fn allow(app: &AppHandle, port: u16) {

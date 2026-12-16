@@ -3,9 +3,11 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"sync/atomic"
 	"testing"
 
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/update"
 )
 
 // The desktop app asks whether to keep the machine awake: yes while an
@@ -62,5 +64,44 @@ func TestDesktopHasNoContainerSignIns(t *testing.T) {
 	}
 	if st := s.openCodeStatus(s.owner); st != nil {
 		t.Errorf("OpenCode in the desktop app: %+v", st)
+	}
+}
+
+// The desktop app's own updates follow Collie's: it asks whether updates
+// install themselves, and how much a restart would interrupt now.
+func TestDesktopState(t *testing.T) {
+	tok := header("Authorization", "Bearer the-setup-token")
+	// (Changing the setting tells everyone, which reads it meanwhile.)
+	var busy atomic.Int64
+	busy.Store(2)
+	up := update.New(update.Config{DataDir: t.TempDir(), Current: "0.0.1", Busy: func() int { return int(busy.Load()) }})
+	s := newTestServer(t, Options{Desktop: true, Updater: up})
+	state := func() (st struct {
+		Awake      bool `json:"awake"`
+		AutoUpdate bool `json:"autoUpdate"`
+		Busy       int  `json:"busy"`
+	}) {
+		t.Helper()
+		w := s.do("GET", "/api/desktop/state", "", tok)
+		if err := json.Unmarshal(w.Body.Bytes(), &st); w.Code != http.StatusOK || err != nil {
+			t.Fatalf("GET /api/desktop/state: %d %s (%v)", w.Code, w.Body, err)
+		}
+		return st
+	}
+	if st := state(); st.AutoUpdate || st.Busy != 2 || st.Awake {
+		t.Errorf("before: %+v", st)
+	}
+	if err := up.SetAuto(true); err != nil {
+		t.Fatal(err)
+	}
+	busy.Store(0)
+	if st := state(); !st.AutoUpdate || st.Busy != 0 {
+		t.Errorf("automatic, nothing in use: %+v", st)
+	}
+	if w := s.do("GET", "/api/desktop/state", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("without the token: %d, want 401", w.Code)
+	}
+	if w := newTestServer(t, Options{Updater: up}).do("GET", "/api/desktop/state", "", tok); w.Code != http.StatusNotFound {
+		t.Errorf("Collie on a server: %d, want 404", w.Code)
 	}
 }

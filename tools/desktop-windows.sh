@@ -30,6 +30,10 @@ printf '%s\n' "${version#v}" > "$bin.version"
 app="${version#v}"
 app="${app%%-*}"
 case "$app" in [0-9]*.[0-9]*.[0-9]*) ;; *) app=0.0.0 ;; esac
+# Only a build of a release itself updates itself (appupdate.rs).
+COLLIE_APP_UPDATES=
+[ "${version#v}" = "$app" ] && [ "$app" != 0.0.0 ] && COLLIE_APP_UPDATES=1
+export COLLIE_APP_UPDATES
 cd desktop
 npm ci --no-audit --no-fund
 # (--locked: the Rust crates in desktop/src-tauri/Cargo.lock, no others)

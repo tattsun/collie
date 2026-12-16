@@ -97,9 +97,13 @@ fi
 chmod +x "$bin"-*
 # The app's version is the release's (0.7.47 also for 0.7.47-3-gabc1234);
 # 0.0.0 for other builds.
-app="$(./tools/version.sh)"
-app="${app%%-*}"
+full="$(./tools/version.sh)"
+app="${full%%-*}"
 case "$app" in [0-9]*.[0-9]*.[0-9]*) ;; *) app=0.0.0 ;; esac
+# Only a build of a release itself updates itself (appupdate.rs).
+COLLIE_APP_UPDATES=
+[ "$full" = "$app" ] && [ "$app" != 0.0.0 ] && COLLIE_APP_UPDATES=1
+export COLLIE_APP_UPDATES
 config="\"version\": \"$app\""
 if [ "${usage_unsigned:-}" = true ]; then
   config="$config, \"bundle\": {\"macOS\": {\"signingIdentity\": null}}"
@@ -132,7 +136,7 @@ key="${usage_file}"
 go run ./tools/release keygen -out "$key"
 gh secret set COLLIE_RELEASE_KEY --env release < "$key"
 echo
-echo "Stored as the secret COLLIE_RELEASE_KEY of the release environment. Commit internal/update/release.pub."
+echo "Stored as the secret COLLIE_RELEASE_KEY of the release environment. Commit internal/update/release.pub and desktop/src-tauri/tauri.conf.json."
 echo "Keep $key somewhere safe and offline (or delete it); never commit it."
 """
 

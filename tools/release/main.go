@@ -3,8 +3,12 @@
 //
 //	go run ./tools/release keygen -out FILE            new key pair: the private key goes to FILE,
 //	                                                   the public key is added to internal/update/release.pub
+//	                                                   and is the one the desktop app trusts (tauri.conf.json)
 //	go run ./tools/release sign -tag v0.3.0 SUMS       writes SUMS.sig (private key in $COLLIE_SIGNING_KEY)
 //	go run ./tools/release verify -tag v0.3.0 SUMS     checks SUMS.sig against release.pub
+//	go run ./tools/release app -tag v0.3.0 -url URL -platforms P -out JSON FILE
+//	                                                   signs a desktop app update (app.go)
+//	go run ./tools/release app-key                     the key for the app's tauri.conf.json (keygen puts it there)
 package main
 
 import (
@@ -33,6 +37,10 @@ func main() {
 		err = sign(os.Args[2:])
 	case "verify":
 		err = verify(os.Args[2:])
+	case "app":
+		err = app(os.Args[2:])
+	case "app-key":
+		err = appKeyCmd()
 	default:
 		usage()
 	}
@@ -43,7 +51,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: release keygen -out FILE | sign -tag TAG SHA256SUMS | verify -tag TAG SHA256SUMS")
+	fmt.Fprintln(os.Stderr, "usage: release keygen -out FILE | sign -tag TAG SHA256SUMS | verify -tag TAG SHA256SUMS | app -tag TAG -url URL -platforms P -out JSON FILE | app-key")
 	os.Exit(2)
 }
 
@@ -77,7 +85,10 @@ func keygen(args []string) error {
 	if _, err := fmt.Fprintln(pf, base64.StdEncoding.EncodeToString(pub)); err != nil {
 		return err
 	}
-	fmt.Printf("private key: %s\npublic key added to %s\n", *out, pubFile)
+	if err := trustInApp(pub); err != nil {
+		return err
+	}
+	fmt.Printf("private key: %s\npublic key added to %s and put into %s\n", *out, pubFile, tauriConf)
 	return nil
 }
 

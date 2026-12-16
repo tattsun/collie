@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -271,6 +272,52 @@ func TestSearchCatalog(t *testing.T) {
 	}
 	if n := len(SearchCatalog(list, "", 2)); n != 2 {
 		t.Fatalf("empty query returned %d, want the first 2", n)
+	}
+}
+
+// The directory is a few MB of JSON (more than RunOnce keeps by default);
+// an empty listing is a failed fetch, kept neither in memory nor on disk.
+func TestPluginCatalogFetch(t *testing.T) {
+	dir := t.TempDir()
+	listing := filepath.Join(dir, "listing.json")
+	podman := filepath.Join(dir, "podman")
+	script := "#!/bin/sh\n[ \"$1\" = run ] && cat " + listing + "\nexit 0\n"
+	if err := os.WriteFile(podman, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestManager(t)
+	m.cfg.Podman, m.available, m.ready, m.tag = podman, true, true, "collie-agent:test"
+
+	_ = os.WriteFile(listing, []byte(`{"installed":[],"available":[]}`), 0o644)
+	if list, err := m.PluginCatalog(); err == nil || len(list) != 0 {
+		t.Fatalf("empty directory: %d plugins, %v", len(list), err)
+	}
+	if _, err := os.Stat(m.catalogPath()); !os.IsNotExist(err) {
+		t.Fatalf("the empty directory was saved: %v", err)
+	}
+
+	var b strings.Builder
+	b.WriteString(`{"installed":[],"available":[`)
+	const n = 6000
+	for i := range n {
+		if i > 0 {
+			b.WriteString(",\n")
+		}
+		fmt.Fprintf(&b, `{"pluginId":"p%d@anthropic-plugin-directory","name":"p%d","description":%q,"marketplaceName":"anthropic-plugin-directory"}`,
+			i, i, strings.Repeat("a plugin that does things ", 20))
+	}
+	b.WriteString("]}")
+	if b.Len() <= defaultRunOutput {
+		t.Fatalf("the listing is only %d bytes", b.Len())
+	}
+	_ = os.WriteFile(listing, []byte(b.String()), 0o644)
+	m.catErr = nil // not waiting a minute after the failure above
+	list, err := m.PluginCatalog()
+	if err != nil || len(list) != n || list[n-1].ID != fmt.Sprintf("p%d@anthropic-plugin-directory", n-1) {
+		t.Fatalf("%d-byte directory: %d plugins, %v", b.Len(), len(list), err)
+	}
+	if _, err := os.Stat(m.catalogPath()); err != nil {
+		t.Fatalf("the directory wasn't saved: %v", err)
 	}
 }
 

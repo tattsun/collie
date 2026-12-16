@@ -636,6 +636,10 @@ type CatalogPlugin struct {
 const (
 	catalogTTL   = 6 * time.Hour
 	catalogRetry = time.Minute
+	// The directory lists thousands of plugins: a few MB of JSON (3.3 MB
+	// for 5,400 plugins in December 2026), more than RunOnce keeps by
+	// default.
+	catalogMaxOutput = 64 << 20
 )
 
 func (m *Manager) catalogPath() string { return filepath.Join(m.cfg.DataDir, "plugin-catalog.json") }
@@ -693,14 +697,13 @@ func (m *Manager) fetchCatalog() ([]CatalogPlugin, error) {
 	}
 	// The network of a project with internet access.
 	run, err := m.RunOnce(context.Background(), RunSpec{Cmd: []string{"claude", "plugin", "list", "--available", "--json"},
-		Network: NetInternet, Name: "collie-plugins-", Timeout: 2 * time.Minute})
+		Network: NetInternet, Name: "collie-plugins-", Timeout: 2 * time.Minute, MaxOutput: catalogMaxOutput})
 	if err == nil && run.Exit != 0 {
 		err = fmt.Errorf("claude plugin list exited with %d: %s", run.Exit, strings.TrimSpace(run.Stderr))
 	}
 	if err != nil {
 		return nil, err
 	}
-	out := run.Stdout
 	var raw struct {
 		Available []struct {
 			PluginID    string `json:"pluginId"`
@@ -708,8 +711,17 @@ func (m *Manager) fetchCatalog() ([]CatalogPlugin, error) {
 			Description string `json:"description"`
 		} `json:"available"`
 	}
-	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+	if err := json.Unmarshal([]byte(run.Stdout), &raw); err != nil {
+		if len(run.Stdout) >= catalogMaxOutput {
+			return nil, fmt.Errorf("plugin list: more than %d MB of output", catalogMaxOutput>>20)
+		}
 		return nil, fmt.Errorf("plugin list: %v", err)
+	}
+	// An empty list is a fetch that failed (Claude Code prints one when it
+	// couldn't get the directory), not one to keep for hours: the last
+	// list is used meanwhile.
+	if len(raw.Available) == 0 {
+		return nil, errors.New("plugin list: the directory came back empty")
 	}
 	list := make([]CatalogPlugin, 0, len(raw.Available))
 	for _, a := range raw.Available {

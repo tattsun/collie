@@ -10,6 +10,8 @@ import { fileSize } from './attach'
 import { highlightLines, languageOf, type Line } from '../highlight'
 import { joinPath, renderDoc, type DocOptions } from '../docmd'
 import { mathExtensions, mathReady } from '../markdown'
+import { diagramBlock, diagramsDrawn } from '../diagram'
+import { shownTheme } from '../theme'
 import { Menu, type MenuItem } from './ui'
 import { PdfView } from './PdfView'
 import {
@@ -1205,10 +1207,13 @@ const MD_ID = 'md-'
 
 /** A Markdown file as a page: links to the folder's files open them here,
  *  its images show from the folder, and nothing is fetched from elsewhere
- *  (other images show as their text). Math as in the chat. */
+ *  (other images show as their text). Math as in the chat, and Mermaid's
+ *  diagrams drawn. */
 function MarkdownView({ base, hash, path, text }: { base: string; hash: string; path: string; text: string }) {
   const dir = parentDir(path)
   void mathReady.value
+  void diagramsDrawn.value
+  void shownTheme.value
   const html = useMemo(() => {
     // From the file's folder, or the top one for /…; null when outside it.
     const inside = (href: string) => {
@@ -1227,6 +1232,7 @@ function MarkdownView({ base, hash, path, text }: { base: string; hash: string; 
       copy: t('Copy'),
       idPrefix: MD_ID,
       extensions: mathExtensions,
+      fence: (lang, code) => (lang === 'mermaid' ? diagramBlock(code).html : null),
       callouts: { note: t('Note'), tip: t('Tip'), important: t('Important'), warning: t('Warning'), caution: t('Caution') },
       image(src) {
         if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//')) return null
@@ -1244,7 +1250,7 @@ function MarkdownView({ base, hash, path, text }: { base: string; hash: string; 
       },
     }
     return renderDoc(text, o)
-  }, [text, base, path, mathReady.value, lang.value])
+  }, [text, base, path, mathReady.value, diagramsDrawn.value, shownTheme.value, lang.value])
   const onClick = (e: MouseEvent) => {
     const el = e.target as HTMLElement
     if (el.dataset && 'copy' in el.dataset) {

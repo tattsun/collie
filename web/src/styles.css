@@ -2112,6 +2112,52 @@ a.file-chip:hover {
   padding: 0.3em 0;
   overflow: auto hidden;
 }
+/* Mermaid diagrams (diagram.ts): as wide as drawn, at most the block's
+   width. A tap shows one full screen (DiagramView.tsx); Code shows its
+   code instead, as it shows while it is drawn and when it can't be. */
+.md .code-tools {
+  display: flex;
+  gap: 2px;
+}
+.md .md-diagram-img {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  background: none;
+  text-align: center;
+  cursor: zoom-in;
+}
+.md .md-diagram-img img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  vertical-align: top;
+}
+.md .md-diagram > pre {
+  display: none;
+}
+.md .md-diagram.show-code > pre,
+.md .md-diagram.failed > pre {
+  display: block;
+}
+.md .md-diagram.show-code .md-diagram-img {
+  display: none;
+}
+.md .md-diagram-wait {
+  padding: 24px 12px;
+  color: var(--faint);
+  font-size: 13px;
+  text-align: center;
+}
+.md .md-diagram-error {
+  padding: 8px 12px 0;
+  color: var(--amber);
+  font-size: 12.5px;
+}
 .md.dim {
   color: var(--dim);
   font-size: 13px;
@@ -3520,6 +3566,57 @@ pre.out.error-box {
 }
 .file-md img {
   max-width: 100%;
+}
+/* a diagram full screen (DiagramView.tsx), on the colors it was drawn for */
+.viewer.diagram-viewer {
+  background: var(--bg);
+  color: var(--text);
+}
+.diagram-viewer .viewer-bar {
+  border-bottom: 1px solid var(--border);
+}
+.diagram-viewer .viewer-bar .icon-btn {
+  color: var(--text);
+  font-size: 18px;
+}
+.diagram-viewer .viewer-bar .icon-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.diagram-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+.diagram-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+}
+.diagram-canvas img {
+  display: block;
+  flex: none;
+  max-width: none;
+  user-select: none;
+}
+/* where Mermaid draws (public/diagram-frame.html): laid out, never seen */
+.diagram-frame {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 800px;
+  height: 600px;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 .file-md h1 {
   font-size: 1.6em;

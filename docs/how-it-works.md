@@ -107,7 +107,7 @@ A session's **Files** tab shows the folder it works in (its worktree, or the pro
 - A .zip leaves out `.git` and links, and holds at most 50,000 files or 4 GB, in folders at most 100 deep. Download a larger folder's subfolders or files one by one.
 - What you upload into a session's worktree is removed with the worktree when you delete the session, unless it was committed. Ask the agent to commit it, or upload it to the project's folder.
 - Code is highlighted for common languages, in files up to 100 KB. Larger ones are shown plain.
-- In a Markdown file, links to the folder's files open them in the tab and its images show from the folder. Its HTML and images from elsewhere aren't shown.
+- In a Markdown file, links to the folder's files open them in the tab and its images show from the folder. Its HTML and images from elsewhere aren't shown. Mermaid diagrams are drawn, as in the chat.
 - Text files in UTF-8 up to 1 MB can be edited. Their line endings (CRLF too) and permissions are kept. To edit through a link (symlink), open the file it leads to.
 - When you save, Collie checks that the file hasn't changed since you started editing it (the agent may have written to it), and asks before saving over it. An edit you haven't saved stays while you look at other files and tabs (its row has a dot), but not when you close or reload the page.
 - Deleting can't be undone: there is no trash. What was committed can be brought back with git. `.git` can't be renamed or deleted here.

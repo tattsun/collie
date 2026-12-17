@@ -33,8 +33,19 @@ type RemoteList struct {
 	Err   string // why there is none
 }
 
-// homeTool runs a Home tool: here, or where what it names is.
+// homeTool runs a Home tool: here, or where what it names is. The files
+// Home attaches are read here first (see homeFilesArg); what no session
+// took is deleted afterwards.
 func (m *Manager) homeTool(tc *toolConn, name string, raw json.RawMessage) (string, error) {
+	raw, files, err := m.homeFilesArg(tc, name, orEmpty(raw))
+	if err != nil {
+		return "", err
+	}
+	defer m.dropUnsent(files)
+	return m.homeToolWhere(tc, name, raw, len(files) > 0)
+}
+
+func (m *Manager) homeToolWhere(tc *toolConn, name string, raw json.RawMessage, files bool) (string, error) {
 	rt, ok := m.remote.(RemoteTools)
 	if !ok {
 		return m.homeToolHere(tc, name, raw)
@@ -60,7 +71,15 @@ func (m *Manager) homeTool(tc *toolConn, name string, raw json.RawMessage) (stri
 		if watches && tc.session == "" {
 			raw = withField(orEmpty(raw), "watch", false) // no conversation to tell
 		}
-		if text, found, err := rt.CallTool(a, name, orEmpty(raw)); found {
+		call := rt.CallTool
+		if files {
+			rf, ok := rt.(RemoteToolFiles)
+			if !ok {
+				return "", fmt.Errorf("no %s %q here (see list_projects and list_sessions); if it is on another server, %w", kind, ref, errFilesElsewhere)
+			}
+			call = rf.CallToolWithFiles
+		}
+		if text, found, err := call(a, name, orEmpty(raw)); found {
 			if err == nil && watches {
 				text = m.watchStarted(a, tc.session, text)
 			}
@@ -280,9 +299,15 @@ func (m *Manager) CallToolHere(uid, name string, args json.RawMessage) (text str
 	args = orEmpty(args)
 	tc := &toolConn{scope: toolScope{uid: uid}, elsewhere: true}
 	kind, ref := toolRef(name, args)
+	var o map[string]json.RawMessage
+	_ = json.Unmarshal(args, &o)
 	switch {
 	case !homeToolNames[name]:
 		return "", true, fmt.Errorf("unknown tool %q", name)
+	case o["files"] != nil && (name == "start_session" || name == "send_message"):
+		// Paths in a Home container elsewhere: that server reads them and
+		// names the copies it uploaded here (RemoteToolFiles).
+		return "", true, fmt.Errorf("files are read where Home runs, and passed in %s", attachedFilesArg)
 	case name == "archive_session":
 		var p struct {
 			Session  string     `json:"session"`

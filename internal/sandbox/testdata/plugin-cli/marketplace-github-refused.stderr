@@ -1,0 +1,10 @@
+✘ Failed to add marketplace: Fetching the marketplace from GitHub failed on both attempts. HTTPS (https://github.com/anthropics/claude-code.git): Failed to clone marketplace repository: fatal: unable to access 'https://github.com/anthropics/claude-code.git/': Failed to connect to github.com port 443 via 127.0.0.1 after 0 ms: Could not connect to server
+
+SSH (git@github.com:anthropics/claude-code.git): Failed to clone marketplace repository: SSH authentication failed. Please ensure your SSH keys are configured for GitHub, or use an HTTPS URL instead.
+
+Original error: Cloning into '/home/user/.claude/plugins/marketplaces/anthropics-claude-code..~fgbdbv'...
+git@github.com: Permission denied (publickey). 
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.

@@ -4748,6 +4748,10 @@ a.cn-title:hover {
   color: var(--dim);
   margin: 0 2px 8px;
 }
+/* Files the agent attached (attach_files): on its side, the left. */
+.media-card .thumbs {
+  justify-content: flex-start;
+}
 .media-grid {
   display: grid;
   gap: 10px;

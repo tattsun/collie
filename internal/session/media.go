@@ -343,6 +343,10 @@ var showMediaDef = map[string]any{
 type mediaFile struct {
 	Path    string `json:"path"`
 	Caption string `json:"caption"`
+	// Session and Attachment: in Home, a session's attachment instead
+	// (see home_files.go).
+	Session    string `json:"session"`
+	Attachment string `json:"attachment"`
 }
 
 // parseShowMedia reads show_media's arguments, also accepting the shapes
@@ -388,7 +392,8 @@ func parseShowMedia(raw json.RawMessage) (string, []mediaFile, error) {
 	for i := range files {
 		files[i].Path = strings.TrimSpace(files[i].Path)
 		files[i].Caption = clip(strings.TrimSpace(files[i].Caption), 300)
-		if files[i].Path == "" {
+		files[i].Attachment = strings.TrimSpace(files[i].Attachment)
+		if files[i].Path == "" && files[i].Attachment == "" {
 			return "", nil, errors.New("a file has no path")
 		}
 	}
@@ -420,6 +425,18 @@ func (m *Manager) toolShowMedia(tc *toolConn, raw json.RawMessage) (string, erro
 	var media []model.Media
 	var names []string
 	for _, f := range files {
+		if f.Attachment != "" {
+			if !p.Home {
+				return "", errors.New("attachment is for the Home agent: show a file by its path")
+			}
+			name, ext, shown, err := m.showAttachment(s, f)
+			if err != nil {
+				return "", fmt.Errorf("%s: %w", f.Attachment, err)
+			}
+			media = append(media, model.Media{ID: name, Mime: uploadTypes[ext], Caption: f.Caption, Name: shown})
+			names = append(names, shown)
+			continue
+		}
 		path := f.Path
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(s.Cwd, path)
@@ -457,6 +474,27 @@ func (m *Manager) copyAgentFile(p model.Project, s model.Session, path string) (
 	}
 	name, err := m.saveSessionUpload(s.ID, data, ext)
 	return name, ext, err
+}
+
+// showAttachment copies a session's attachment into the uploads, for the
+// Home conversation s to show; it returns the upload's name and extension,
+// and what the attachment is called.
+func (m *Manager) showAttachment(s model.Session, f mediaFile) (string, string, string, error) {
+	release, err := m.media.acquire(s.Owner)
+	if err != nil {
+		return "", "", "", err
+	}
+	defer release()
+	data, shown, err := m.attachmentBytes(m.toolActor(s.Owner), f.Session, f.Attachment, maxVideo)
+	if err != nil {
+		return "", "", "", err
+	}
+	ext := sniffUpload(shown, data, true)
+	if ext == "" {
+		return "", "", "", errors.New("Collie shows PNG, JPEG, GIF, WebP, SVG, MP4, WebM and HTML files only: copy other attachments into your workspace with get_attachment")
+	}
+	name, err := m.saveSessionUpload(s.ID, data, ext)
+	return name, ext, shown, err
 }
 
 // Each file show_media copies is held in memory whole (up to maxVideo)

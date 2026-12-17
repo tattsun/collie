@@ -387,13 +387,13 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		}
 	}
 
-	// Collie's tools: show_media and the issue tools for every agent, and
-	// for Home the tools that coordinate the projects. A container left running from before
-	// it had them mounted lacks them (it is re-created once nothing is at
-	// work in it).
+	// Collie's tools: show_media, attach_files and the issue tools for
+	// every agent, and for Home the tools that coordinate the projects. A
+	// container left running from before it had them mounted lacks them
+	// (it is re-created once nothing is at work in it).
 	var toolCmd string
 	var toolArgs []string
-	allowed := append(slices.Clone(mediaTools), agentIssueToolNames()...)
+	allowed := append(slices.Concat(mediaTools, []string{"attach_files"}), agentIssueToolNames()...)
 	if proj.Home {
 		writeHomeInstructions(proj.Path)
 		r.m.writeHomeHelp(proj.Path)

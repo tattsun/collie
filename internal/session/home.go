@@ -37,7 +37,7 @@ var (
 
 // homeReadTools never change anything, so agents may call them unasked.
 var homeReadTools = []string{"list_projects", "list_sessions", "read_session", "list_schedules", "read_diff",
-	"list_issues", "read_issue", "list_epics", "read_epic", "list_answer_rules"}
+	"list_issues", "read_issue", "list_epics", "read_epic", "get_attachment", "list_answer_rules"}
 
 func (m *Manager) homeOf(uid string) (model.Project, bool) {
 	for _, p := range m.st.Projects() {
@@ -148,6 +148,7 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 - ` + "`create_schedule`, `list_schedules`, `delete_schedule`" + `: start a session in a project (or here in Home) at set times, with the same instructions every time.
 - ` + "`list_issues`, `read_issue`, `create_issue`, `update_issue`, `list_epics`, `read_epic`, `create_epic`, `update_epic`" + `: the issues on the boards of the user's projects, and epics, which group issues of one feature across projects with a contract (what the projects' work must agree on) and notes. ` + "`start_session` with `issue`" + ` starts a session on an issue: the issue moves to In Progress and its agent can read it and report on it. Only the user marks issues Done; Collie does when the branch is merged. You may cancel issues the user asks you to (duplicates, work no longer wanted). Agents in sessions only propose issues (they wait in Triage, a few per session at a time): when the user wants many issues created, moved in from another tracker or reorganized, that's yours to do.
 - ` + "`show_media`" + `: show the user images, videos or an HTML page right in this chat.
+- Files between you and sessions: pass files from your container with ` + "`files` on `start_session` and `send_message`" + ` (a script, data, a document) instead of pasting them into the prompt; the agent gets copies outside its worktree. Sessions attach files for you with their ` + "`attach_files`" + ` tool (ask for it in your instructions: you can't see their folders). ` + "`read_session`" + ` shows attachments with their ids (` + "`attachments: true`" + ` lists them all), ` + "`get_attachment`" + ` copies one into ` + "`" + fromSessions + "/`" + ` here, and ` + "`show_media`" + ` shows an image, video or page by ` + "`session` and `attachment`" + `. Never pass keys or tokens as files: they belong in the project's secrets.
 - ` + "`list_answer_rules`, `answer_question`" + `: the user's rules for which questions you may answer for them in their sessions, and answering one (see "Answering questions for the user").
 
 ## Following work through
@@ -269,6 +270,7 @@ const (
 	homeServerInstructions  = "Collie: see the user's projects, sessions and Home conversations, start or instruct sessions in their projects, schedule recurring sessions, track work in issues and epics, and show the user files with show_media. " + chatMath
 	mediaServerInstructions = "Collie is the app the user follows this session in, often on a phone. show_media puts files in front of them: screenshots, design options, " +
 		"screen recordings (e.g. Playwright's recordVideo), HTML reports. Use it when seeing the result helps them review your work. " +
+		"attach_files attaches any other file (results, logs, data) to the conversation, for them to download and for their Home agent to read: it coordinates their sessions and can't see this session's folder. " +
 		"They can also open a web server you start (a dev server such as `npm run dev`) in their own browser, from the session's Preview tab: " +
 		"keep it running in the background, listening on localhost or all addresses, and tell them its port. " + chatMath
 	// Collie's chat typesets math and draws Mermaid diagrams
@@ -327,8 +329,11 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 	case "tools/list":
 		tools := []map[string]any{showMediaDef}
 		if home {
-			tools = append(withModels(slices.Concat(homeToolDefs, scheduleToolDefs, homeFollowToolDefs, homeIssueToolDefs, homeAnswerToolDefs), m.AgentCapsFor(tc.scope.uid)), showMediaDef)
+			tools = append(withModels(slices.Concat(homeToolDefs, scheduleToolDefs, homeFollowToolDefs, homeIssueToolDefs, homeFileToolDefs, homeAnswerToolDefs), m.AgentCapsFor(tc.scope.uid)), homeShowMediaDef)
 		} else {
+			if _, ok := m.attachFilesFor(tc); ok {
+				tools = append(tools, attachFilesDef)
+			}
 			tools = append(tools, m.agentIssueDefs(tc)...)
 		}
 		_, added := m.addedTools(tc)
@@ -360,6 +365,8 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 			text, err = added.Call(s, orEmpty(p.Arguments))
 		case p.Name == "show_media":
 			text, err = m.toolShowMedia(tc, orEmpty(p.Arguments))
+		case !home && p.Name == "attach_files":
+			text, err = m.toolAttachFiles(tc, orEmpty(p.Arguments))
 		case !home && agentIssueTool(p.Name):
 			text, err = m.callAgentIssueTool(tc, p.Name, orEmpty(p.Arguments))
 		case home:
@@ -437,6 +444,8 @@ var homeToolDefs = []map[string]any{
 			"entry":      prop("integer", "Read only this entry, whole (its number from an earlier answer)"),
 			"offset":     prop("integer", "With `entry`: go on from this character, for an entry too long for one answer (the answer says where)"),
 			"max_tokens": prop("integer", "About how many tokens the answer may take (default 12000, at most 20000: Claude Code refuses tool results over 25,000). Japanese text and code take more tokens per character than English. The latest assistant message is shown whole within the 20000"),
+
+			"attachments": prop("boolean", "List all of the conversation's attachments instead, newest first: their ids (for get_attachment and show_media), names, sizes, entries and who attached them"),
 		}, "session"),
 	},
 	{
@@ -454,6 +463,7 @@ var homeToolDefs = []map[string]any{
 			"watch":    prop("boolean", "Have Collie tell you when it finishes its turn, needs the user, or fails (default true; see watch_session)"),
 			"title":    prop("string", "Short title (default: from the prompt, or the issue's)"),
 			"issue":    prop("string", "The issue (key, e.g. API-41) the session works on: it must be out of Triage, and `project` its project (omit `project` to use it). The session's branch is named after it, the issue moves to In Progress, and the agent gets tools to read it and report progress; still put what to do in the prompt"),
+			"files":    homeFileProp,
 		}, "prompt"),
 	},
 	{
@@ -464,6 +474,7 @@ var homeToolDefs = []map[string]any{
 		"inputSchema": obj(map[string]any{
 			"session": prop("string", "Session id"),
 			"text":    prop("string", "The message"),
+			"files":   homeFileProp,
 		}, "session", "text"),
 	},
 }
@@ -557,6 +568,8 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 			Title    string `json:"title"`
 			Watch    *bool  `json:"watch"`
 			Issue    string `json:"issue"`
+
+			Files stringList `json:"attached_files"` // see homeFilesArg
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
@@ -574,22 +587,27 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 		// Watched by the conversation calling, unless asked not to (or it
 		// is not known).
 		return m.toolStartSession(a, p.Project, CreateSessionReq{Prompt: p.Prompt, Agent: p.Agent, Mode: p.Mode,
-			Model: p.Model, Effort: p.Effort, Title: p.Title, Issue: p.Issue}, p.Worktree, tc.session, p.Watch == nil || *p.Watch, tc.elsewhere)
+			Model: p.Model, Effort: p.Effort, Title: p.Title, Issue: p.Issue, Files: p.Files}, p.Worktree, tc.session, p.Watch == nil || *p.Watch, tc.elsewhere)
 	case "send_message":
 		var p struct {
 			Session string `json:"session"`
 			Text    string `json:"text"`
+
+			Files stringList `json:"attached_files"` // see homeFilesArg
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		return m.toolSendMessage(a, p.Session, p.Text)
+		return m.toolSendMessage(a, p.Session, p.Text, p.Files)
 	}
 	if text, ok, err := m.callScheduleTool(a, name, raw); ok {
 		return text, err
 	}
 	if homeIssueTool(name) {
 		return m.callHomeIssueTool(tc, name, raw)
+	}
+	if homeFileTool(name) {
+		return m.callHomeFileTool(tc, name, raw)
 	}
 	if homeAnswerTool(name) {
 		return m.callAnswerTool(tc, name, raw)
@@ -945,7 +963,7 @@ func worktreeOr(given *bool, p model.Project) bool {
 // own default.
 func orDefault(v string) string { return cmp.Or(v, "default") }
 
-func (m *Manager) toolSendMessage(a Actor, sid, text string) (string, error) {
+func (m *Manager) toolSendMessage(a Actor, sid, text string, files []string) (string, error) {
 	s, p, err := m.workSession(a.ID, sid)
 	if err != nil {
 		return "", err
@@ -957,7 +975,7 @@ func (m *Manager) toolSendMessage(a Actor, sid, text string) (string, error) {
 		return "", errHomeHostRun
 	}
 	waiting := s.Status == model.StatusWaiting
-	if err := m.send(a, s.ID, text, nil, nil, "home", nil); err != nil {
+	if err := m.send(a, s.ID, text, nil, files, "home", nil); err != nil {
 		return "", err
 	}
 	msg := fmt.Sprintf("Sent to %q in %s.", s.Title, p.Name)

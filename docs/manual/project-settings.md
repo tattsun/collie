@@ -164,6 +164,10 @@ Setting up the accounts themselves is in [Connecting your accounts](accounts.md)
 - **Skills & MCP**: a reminder of where skills and MCP servers come from: the global ones, your own, and the repository's `.claude/`, `.mcp.json` and `AGENTS.md`.
 - **Old shared auto memory** appears for a group's owners when an earlier version of Collie left shared notes ([Making the agents yours](customize.md#claudes-auto-memory)).
 
+## Questions Home may answer
+
+**Questions Home may answer for you** lists your rules that cover this project, and adds new ones for it. They are yours alone: each member sets their own, for their own sessions ([Home](home.md#let-home-answer-some-questions-for-you)).
+
 ## Change the issue key
 
 The project's issues have keys such as API-41: a few letters from the project's name and a number. To use other letters (when another tracker whose issues you bring over uses the same ones, say):

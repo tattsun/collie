@@ -3,7 +3,7 @@ import { Brand } from '@collie/brand'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, canSeeMetrics, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, whereLabel } from '../store'
+import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, whereLabel } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
 import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IHome, IIssues, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
@@ -83,7 +83,7 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep }: 
             )}
           </div>
           {s.status === 'waiting' && mine(s) ? (
-            <div class="srow-preview warn">{t('Needs your input')}</div>
+            <div class="srow-preview warn">{(s.homeMayAnswer || 0) > clock.value ? t('Needs your input · Home may answer') : t('Needs your input')}</div>
           ) : s.status === 'waiting' ? (
             <div class="srow-preview">{t('Waiting for {name}', { name: userName(s.owner) })}</div>
           ) : turnFailed(s) ? (

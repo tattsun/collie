@@ -133,7 +133,7 @@ On your account page, **Signed-in devices** lists every browser that is signed i
 
 If you don't recognize a device or an address, sign it out. Then check your passkeys, **Recent changes to your account** (below the devices) and your schedules.
 
-**Recent changes to your account** lists what changed in the last 7 days that keeps working after a device is signed out: passkeys, links that add one, your environment, skills & MCP, plugins, Claude accounts and schedules. Each shows the device and address it came from. Undo anything you didn't do. The **Activity** tab of your account page lists what you did, and what admins did to your account.
+**Recent changes to your account** lists what changed in the last 7 days that keeps working after a device is signed out: passkeys, links that add one, your environment, skills & MCP, plugins, Claude accounts, schedules and the questions Home may answer for you. Each shows the device and address it came from. Undo anything you didn't do. The **Activity** tab of your account page lists what you did, and what admins did to your account.
 
 > [!NOTE]
 > **How it works:** Signing a device out ends its sign-in at once and stops its notifications. But what was done from it stays: a schedule made from it keeps running your agents, for example. That is why you check the recent changes and your schedules too.

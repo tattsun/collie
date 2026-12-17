@@ -43,6 +43,9 @@ func (m *Manager) homeTool(tc *toolConn, name string, raw json.RawMessage) (stri
 	if name == "start_session" {
 		raw = m.issueProjectArg(a.ID, orEmpty(raw))
 	}
+	if err := m.homeAnswersOn(a.ID); name == "answer_question" && err != nil {
+		return "", err // (checked here: elsewhere, this Home isn't known)
+	}
 	kind, ref := toolRef(name, raw)
 	switch {
 	case name == "archive_session":
@@ -108,7 +111,7 @@ func toolRef(name string, raw json.RawMessage) (kind, ref string) {
 	}
 	_ = json.Unmarshal(orEmpty(raw), &p)
 	switch name {
-	case "read_session", "send_message", "read_diff", "stop_session", "watch_session", "unwatch_session":
+	case "read_session", "send_message", "read_diff", "stop_session", "watch_session", "unwatch_session", "answer_question":
 		return "session", strings.TrimSpace(p.Session)
 	case "start_session", "create_schedule", "list_sessions":
 		return "project", strings.TrimSpace(p.Project)
@@ -353,7 +356,7 @@ func (m *Manager) projectSessionHere(uid, sid string) bool {
 // homeToolNames are the Home tools CallToolHere runs.
 var homeToolNames = func() map[string]bool {
 	out := map[string]bool{}
-	for _, defs := range [][]map[string]any{homeToolDefs, scheduleToolDefs, homeFollowToolDefs} {
+	for _, defs := range [][]map[string]any{homeToolDefs, scheduleToolDefs, homeFollowToolDefs, homeAnswerToolDefs} {
 		for _, d := range defs {
 			out[d["name"].(string)] = true
 		}

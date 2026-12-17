@@ -737,7 +737,7 @@ func (s *sink) Put(it *model.Item) {
 	}
 	c := it.Clone()
 	code := c.Code
-	c.By, c.Via, c.Notes, c.Media, c.Code, c.Quotes = "", "", nil, nil, "", nil
+	c.By, c.Via, c.Notes, c.Media, c.Code, c.Quotes, c.HomeAnswer, c.Corrects = "", "", nil, nil, "", nil, nil, ""
 	if (code == "codex-login" || code == "signin") && c.Kind == model.KindError {
 		// The drivers' own (OpenAI refused Codex's login; an ACP agent
 		// isn't signed in). Should what runs in the container fake it,

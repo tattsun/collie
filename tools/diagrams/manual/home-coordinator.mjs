@@ -1,10 +1,11 @@
 // Home › What Home is: you talk to Home; Home reads your projects but
 // edits none, starts and instructs sessions, and Collie wakes it when a
 // session it watches finishes, waits or fails. A session's approvals skip
-// Home and come to you, under Needs you.
+// Home and come to you, under Needs you; questions too, unless a rule of
+// yours lets Home answer them.
 export default {
   width: 360,
-  height: 442,
+  height: 460,
   title: (L) => L('How Home works with your sessions', 'Home とセッションの関係'),
   draw(d, L) {
     const you = d.box(16, 14, 328, 46, { icon: 'user', title: L('You', 'あなた') })
@@ -43,6 +44,6 @@ export default {
     d.arrow([[200, session.y], [200, yTop]], { tone: 'accent', dash: true, label: L('wakes\nHome', '起こす'), labelDx: 0 })
     d.arrow([[needs.cx, session.y], [needs.cx, needs.y + needs.h]], { tone: 'amber' })
 
-    d.text(180, proj.y + proj.h + 14, L('Collie wakes Home with a Notification from Collie\nwhen a session it watches finishes, waits or fails.', '見守っているセッションが終わる・待つ・失敗すると\nCollie が「Collie からの通知」で Home を起こす'), { size: 11.5, dim: true, anchor: 'middle', maxWidth: 330 })
+    d.text(180, proj.y + proj.h + 14, L('Collie wakes Home with a Notification from Collie\nwhen a session it watches finishes, waits or fails.\nQuestions your rules cover, Home may answer.', '見守っているセッションが終わる・待つ・失敗すると\nCollie が「Collie からの通知」で Home を起こす\nルールに当たる質問には Home が答えることもある'), { size: 11.5, dim: true, anchor: 'middle', maxWidth: 330 })
   },
 }

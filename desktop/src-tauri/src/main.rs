@@ -97,7 +97,12 @@ fn main() {
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)));
     builder
-        .plugin(tauri_plugin_opener::init())
+        // The opener opens links from here (open_outside, Show Log), not
+        // from pages. Its script for pages would take every click on a
+        // link to a new tab, cancel it and ask the opener, which Collie's
+        // pages may not: the links did nothing. Without it, such a click
+        // asks for a new window, and window() decides where it goes.
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(d.clone())
         .invoke_handler(tauri::generate_handler![notify::notify, distros, use_distro, create_distro])

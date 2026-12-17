@@ -6,6 +6,7 @@ import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 import { moduleMessage, moduleState, screens } from './modules'
 import { appNotify, inApp } from './desktopapp'
 import { appName, serverName } from './appname'
+import { bedtimeAt } from './bedtime'
 
 // ---------------------------------------------------------------- state
 
@@ -964,6 +965,8 @@ route.subscribe(() => reportVisibility())
 
 function maybeNotify(prev: Session | undefined, s: Session) {
   if (!prev || prev.status === s.status || !mine(s)) return
+  // Bedtime: no notifications at all (the list and the title still say).
+  if (bedtimeAt(sessionPrefs.value)) return
   const viewing = route.value.name === 'session' && route.value.id === s.id && inView()
   if (viewing) return
   // In the background, Web Push brings them (with the same tag, so even a
@@ -1003,7 +1006,7 @@ function maybeNotify(prev: Session | undefined, s: Session) {
  *  this page shows it, as Web Push holds back while I use Collie. */
 function maybeNotifyComment(sid: string, by: string, kind: string) {
   const s = sessionById.value.get(sid)
-  if (!s || sessionPrefs.value.noCommentPush) return
+  if (!s || sessionPrefs.value.noCommentPush || bedtimeAt(sessionPrefs.value)) return
   const r = route.value
   if (r.name === 'session' && r.id === sid && inView()) return
   if (document.hidden && pushID.value) return

@@ -13,6 +13,21 @@ const ja: Record<string, string> = {
   'Display name': '表示名',
   'Create passkey': 'パスキーを作成',
 
+  // ---- bedtime mode (Bedtime.tsx)
+  'It’s time to sleep. Continue?': 'もう寝る時間です。続けますか？',
+  'Collie sends no notifications until {time}. Agents keep working; approvals and questions wait until you’re back.':
+    '{time} までは通知を送りません。エージェントは作業を続け、承認や質問はあなたが戻るまで待ちます。',
+  'Not tonight': '今夜は出さない',
+  'Bedtime mode': 'おやすみモード',
+  'now, until {time}': '{time} までおやすみ中',
+  'Every night': '毎晩',
+  'Each time you open Collie between these times, it asks whether you want to continue. No notifications go to any of your devices then. Agents, schedules and Home keep working; approvals and questions wait for you.':
+    'この時間帯に Collie を開くたびに、続けるかどうかを確認します。そのあいだは、どの端末にも通知を送りません。エージェント・スケジュール・Home は止まらず、承認や質問はあなたを待ちます。',
+  From: '開始',
+  Until: '終了',
+  'Times on your clock ({zone}), for all your devices. “Not tonight” stops the question for the rest of the night; notifications stay off until bedtime ends either way. If anything came up in the night, one notification then says how many sessions need you.':
+    '時刻はあなたの時計（{zone}）で読み、すべての端末に効きます。「今夜は出さない」で止まるのはその夜の確認だけで、通知はどちらにしても時間帯が終わるまで止まります。夜のあいだに何かあれば、終わったときに要対応のセッションの数を 1 回だけ通知します。',
+
   // ---- plugins (Plugins.tsx, and their sections in Admin / Account / Groups)
   Plugins: 'プラグイン',
   'Global plugins': '全体共通のプラグイン',
@@ -729,6 +744,8 @@ const ja: Record<string, string> = {
   '{who} changed My environment ({keys})': '{who}が自分の環境変数を変更しました（{keys}）',
   '{who} changed the instructions for all sessions': '{who}が全セッション共通の指示を変更しました',
   '{who} removed the instructions for all sessions': '{who}が全セッション共通の指示を削除しました',
+  '{who} set bedtime mode for {start}–{end}': '{who}がおやすみモードを {start}〜{end} に設定しました',
+  '{who} turned bedtime mode off': '{who}がおやすみモードをオフにしました',
   'now empty': '空にしました',
   '{who} deleted {path} from My skills & MCP': '{who}が自分のスキル・MCP から {path} を削除しました',
   '{who} changed {path} in My skills & MCP': '{who}が自分のスキル・MCP の {path} を変更しました',

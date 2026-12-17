@@ -67,6 +67,12 @@ type Message struct {
 	// Topic, if set, replaces a still undelivered message with the same
 	// topic (up to 32 base64url characters).
 	Topic string
+	// Asked: the user asked for this push just now (the test from their
+	// account page), so the hold (SetHold) doesn't hold it back.
+	Asked bool
+	// Keep: if the hold holds it back, it is still news later (it warns
+	// of something no page shows by itself), for whoever set the hold.
+	Keep bool
 }
 
 var (
@@ -133,6 +139,8 @@ type Service struct {
 
 	mu   sync.Mutex
 	subs []*Subscription
+
+	hold func(Subscription, Message) bool
 }
 
 // Open loads <dataDir>/push.json, creating it with a new VAPID key on
@@ -188,6 +196,11 @@ func Open(dataDir string) (*Service, error) {
 	}
 	return s, nil
 }
+
+// SetHold sets what is asked before each push goes out, every kind alike:
+// if it says to hold the push back, Send sends nothing (and reports no
+// error). Set it before the first push.
+func (s *Service) SetHold(hold func(Subscription, Message) bool) { s.hold = hold }
 
 // SetTransport replaces how requests reach the push services (tests).
 func (s *Service) SetTransport(rt http.RoundTripper) { s.client.Transport = rt }
@@ -319,11 +332,15 @@ func (s *Service) RemoveUser(userID string) {
 	}
 }
 
-// Send delivers m to one browser. A registration the push service no
-// longer knows (404 / 410) is removed and ErrGone returned.
+// Send delivers m to one browser, unless the hold (SetHold) holds it back.
+// A registration the push service no longer knows (404 / 410) is removed
+// and ErrGone returned.
 func (s *Service) Send(ctx context.Context, sub Subscription, m Message) error {
 	if err := checkEndpoint(sub.Endpoint); err != nil {
 		return err
+	}
+	if s.hold != nil && !m.Asked && s.hold(sub, m) {
+		return nil
 	}
 	body, err := encrypt(sub.P256dh, sub.Auth, m.Payload)
 	if err != nil {

@@ -131,6 +131,8 @@ export function describe(e: AuditEntry): string {
       return d.deleted ? t('{who} deleted {path} from My skills & MCP', { who, path: d.path }) : t('{who} changed {path} in My skills & MCP', { who, path: d.path })
     case 'settings.instructions':
       return d.cleared ? t('{who} removed the instructions for all sessions', { who }) : t('{who} changed the instructions for all sessions', { who })
+    case 'settings.bedtime':
+      return d.on ? t('{who} set bedtime mode for {start}–{end}', { who, start: d.start, end: d.end }) : t('{who} turned bedtime mode off', { who })
     case 'settings.server':
       if ('adminGroups' in d) return d.adminGroups ? t('{who} let only admins create groups', { who }) : t('{who} let everyone create groups', { who })
       return t('{who} changed the server settings', { who })

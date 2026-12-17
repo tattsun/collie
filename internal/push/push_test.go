@@ -366,3 +366,47 @@ func TestPayloadLimit(t *testing.T) {
 		t.Fatalf("payload modified: %v %v", err, p[:4])
 	}
 }
+
+// The hold is asked before every push, and a push it holds back never
+// reaches the push service; one the user asked for (the test) isn't held.
+func TestSendHold(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBrowser(t)
+	sub, err := s.Add(b.sub("u1", "https://fcm.googleapis.com/fcm/send/abc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := 0
+	pushService(t, s, func(w http.ResponseWriter, r *http.Request) {
+		sent++
+		w.WriteHeader(http.StatusCreated)
+	})
+	var asked []Message
+	holding := true
+	s.SetHold(func(got Subscription, m Message) bool {
+		if got.ID != sub.ID || got.UserID != "u1" {
+			t.Errorf("asked about %+v", got)
+		}
+		asked = append(asked, m)
+		return holding
+	})
+	msg := Message{Payload: []byte(`{"status":"done"}`), TTL: time.Hour, Topic: "s1", Keep: true}
+	if err := s.Send(context.Background(), sub, msg); err != nil || sent != 0 {
+		t.Fatalf("held: sent %d, %v", sent, err)
+	}
+	if len(asked) != 1 || asked[0].Topic != "s1" || !asked[0].Keep {
+		t.Fatalf("the hold was asked %+v", asked)
+	}
+	test := msg
+	test.Asked = true
+	if err := s.Send(context.Background(), sub, test); err != nil || sent != 1 || len(asked) != 1 {
+		t.Fatalf("asked for: sent %d, held asked %d times, %v", sent, len(asked), err)
+	}
+	holding = false
+	if err := s.Send(context.Background(), sub, msg); err != nil || sent != 2 {
+		t.Fatalf("not held: sent %d, %v", sent, err)
+	}
+}

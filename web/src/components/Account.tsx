@@ -13,6 +13,7 @@ import { CodexCard } from './Codex'
 import { GitHubCard } from './GitHub'
 import { EnvEditor, ProfileEditor } from './Editors'
 import { NotificationsCard } from './Notifications'
+import { BedtimeCard } from './Bedtime'
 import { PluginsEditor } from './Plugins'
 import { SessionPrefsCard } from './SessionPrefs'
 import { ActivityList, RecentChangesCard } from './Activity'
@@ -162,6 +163,8 @@ export function AccountPage() {
           <AppearanceCard />
 
           <NotificationsCard />
+
+          <BedtimeCard />
 
           {!desktop.value && (
             <>

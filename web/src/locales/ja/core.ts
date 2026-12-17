@@ -64,6 +64,8 @@ const ja: Record<string, string> = {
   'Turn off on this device': 'この端末で通知をオフにする',
   'Send a test notification': 'テスト通知を送る',
   'Test notification sent. It should arrive in a few seconds.': 'テスト通知を送りました。数秒で届くはずです。',
+  'Test notification sent. It should arrive in a few seconds; others wait until bedtime ends.':
+    'テスト通知を送りました。数秒で届くはずです。ほかの通知は、おやすみモードの時間帯が終わるまで送りません。',
   'When a session needs your approval or an answer, finishes, or stops with an error, while the app runs — also with its window closed. They show only the session’s title and its state, never what was said. macOS asks at the first one whether Collie may notify you. To change that, or how they look, open System Settings → Notifications → Collie.':
     'セッションが承認や回答を待っているとき、完了したとき、エラーで止まったときに通知します。アプリが動いている間は、ウィンドウを閉じていても届きます。表示されるのはセッションのタイトルと状態だけで、会話の内容は含まれません。最初の通知のときに、Collie に通知を許可するか macOS が尋ねます。あとから変えるときや表示のしかたを変えるときは、システム設定 → 通知 → Collie を開いてください。',
   'When a session needs your approval or an answer, finishes, or stops with an error, while the app runs — also with its window closed. They show only the session’s title and its state, never what was said. To turn them off, or change how they look, open Settings → System → Notifications → Collie.':

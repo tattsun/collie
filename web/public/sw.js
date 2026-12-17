@@ -20,6 +20,8 @@ const TEXTS = {
     'recovery-link': 'An admin made a link that adds a passkey to your account.',
     'recovery-used': 'A passkey was added to your account with a recovery link.',
     firewall: 'The firewall that keeps agents off your network needs attention.',
+    bedtime: '{n} sessions need you',
+    'bedtime-1': '1 session needs you',
   },
   ja: {
     approval: '承認待ちです',
@@ -34,6 +36,8 @@ const TEXTS = {
     'recovery-link': '管理者が、あなたのアカウントにパスキーを追加するリンクを作りました。',
     'recovery-used': '復旧リンクで、あなたのアカウントにパスキーが追加されました。',
     firewall: 'エージェントをネットワークから隔てるファイアウォールを確認してください。',
+    bedtime: '要対応のセッションが {n} 件あります',
+    'bedtime-1': '要対応のセッションが 1 件あります',
   },
 }
 
@@ -115,7 +119,8 @@ const PAGES = {
 }
 
 // The server sends only {sid, project, title, status, lang} (for the
-// server's own news {status: "system", kind, n}, for a schedule {status:
+// server's own news {status: "system", kind, n}, at the end of bedtime
+// {status: "bedtime", n}, for a schedule {status:
 // "schedule", kind, schedule, title}, for a comment also {kind, by}, for
 // another build's news {status: "notice", title, body, url, tag}):
 // never what was said in a session or a comment, or a schedule's
@@ -169,6 +174,21 @@ self.addEventListener('push', (e) => {
         renotify: true,
         icon: '/icon-192.png',
         data: { url },
+      }),
+    )
+    return
+  }
+  // Bedtime ended, and sessions need the user (n of them): one push for all.
+  if (d.status === 'bedtime') {
+    const texts = TEXTS[d.lang] || TEXTS.en
+    const n = Number(d.n) || 0
+    e.waitUntil(
+      self.registration.showNotification('Collie', {
+        body: n === 1 ? texts['bedtime-1'] : texts.bedtime.replace('{n}', String(n)),
+        tag: 'collie-bedtime',
+        renotify: true,
+        icon: '/icon-192.png',
+        data: { url: '/' },
       }),
     )
     return

@@ -75,6 +75,7 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/sessions/{id}/threads/{tid}/resolve", s.resolveThread)
 	mx.HandleFunc("POST /api/sessions/{id}/reactions", s.react)
 	mx.HandleFunc("PATCH /api/me/session-prefs", s.patchSessionPrefs)
+	mx.HandleFunc("POST /api/me/bedtime/skip", s.skipBedtime)
 
 	mx.HandleFunc("POST /api/uploads", s.upload)
 	mx.HandleFunc("GET /api/uploads/{name}", s.getUpload)
@@ -105,6 +106,7 @@ func (s *Server) patchSessionPrefs(w http.ResponseWriter, r *http.Request) {
 	if instructions && !s.verified(w, r) {
 		return
 	}
+	before := s.m.SessionPrefs(uid).Bedtime
 	p, err := s.m.PatchSessionPrefs(uid, req)
 	if err != nil {
 		fail(w, err)
@@ -112,6 +114,11 @@ func (s *Server) patchSessionPrefs(w http.ResponseWriter, r *http.Request) {
 	}
 	if instructions {
 		s.record(r, audit.Entry{Action: audit.InstructionsPersonal, Scope: audit.ScopePersonal, Detail: map[string]any{"cleared": p.Instructions == ""}})
+	}
+	// Bedtime holds every push, those about the account's security too
+	// (until it ends): the activity shows who changed it.
+	if b := p.Bedtime; b != nil && (before == nil || b.On != before.On || b.Start != before.Start || b.End != before.End) {
+		s.record(r, audit.Entry{Action: audit.Bedtime, Scope: audit.ScopePersonal, Detail: map[string]any{"on": b.On, "start": b.Start, "end": b.End}})
 	}
 	if req.Avatar != nil {
 		// others' rooms draw this user's agents with it

@@ -6,6 +6,7 @@ import { notifyEnabled, pushID, sessionPrefs, toast, toastError } from '../store
 import { IBell, ICheck, Spinner } from './icons'
 import { Toggle } from './ui'
 import { patchSessionPrefs } from './SessionPrefs'
+import { bedtimeAt } from '../bedtime'
 
 /** Notifications on this device: on/off, a test, and why they can't work here. */
 export function NotificationsCard() {
@@ -66,7 +67,7 @@ export function NotificationsCard() {
           disabled={!!busy || !on || (!pushID.value && !inApp)}
           onClick={run('test', async () => {
             await testPush()
-            if (!inApp) toast(t('Test notification sent. It should arrive in a few seconds.'))
+            if (!inApp) toast(bedtimeAt(sessionPrefs.value) ? t('Test notification sent. It should arrive in a few seconds; others wait until bedtime ends.') : t('Test notification sent. It should arrive in a few seconds.'))
           })}
         >
           {busy === 'test' && <Spinner size={12} />} {t('Send a test notification')}

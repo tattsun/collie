@@ -233,7 +233,8 @@ func (s *Server) pushSecurity() {
 
 // pushUser sends a notification about the user's account (status: what
 // it is about; it carries nothing else) to all of their browsers, also
-// while they use Collie somewhere (see pushAway).
+// while they use Collie somewhere (see pushAway). During their bedtime it
+// waits for its end (Keep, see bedtime.go).
 func (s *Server) pushUser(uid, status string) {
 	ps := s.opt.Push
 	if ps == nil {
@@ -244,7 +245,7 @@ func (s *Server) pushUser(uid, status string) {
 			ps.Remove(sub.UserID, sub.Endpoint)
 			continue
 		}
-		m := push.Message{TTL: 24 * time.Hour, Urgency: "high", Topic: status, Payload: mustJSON(pushPayload{Status: status, Lang: sub.Lang})}
+		m := push.Message{TTL: 24 * time.Hour, Urgency: "high", Topic: status, Payload: mustJSON(pushPayload{Status: status, Lang: sub.Lang}), Keep: true}
 		go func(sub push.Subscription) {
 			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			defer cancel()

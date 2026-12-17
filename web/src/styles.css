@@ -1798,6 +1798,52 @@ button.chip {
   justify-content: flex-end;
   gap: 8px;
 }
+/* Bedtime's question (Bedtime.tsx): short, centered, two even buttons. */
+.modal.bedtime-ask {
+  width: min(360px, 100%);
+  padding: 22px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.bedtime-ask h2 {
+  font-size: 17px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.bedtime-ask p {
+  margin: 0;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.bedtime-moon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--bg2);
+}
+.bedtime-actions {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+.bedtime-actions .btn {
+  justify-content: center;
+  min-height: 40px;
+}
+.bedtime-times .field {
+  flex: 0 0 auto;
+}
+.bedtime-card .toggle-text .small {
+  text-wrap: pretty;
+}
 .kv {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1818,6 +1864,13 @@ button.chip {
     width: 100%;
     border-radius: 18px 18px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+@media (max-width: 860px) {
+  /* A sheet across the bottom, as the other dialogs on a phone. */
+  .modal.bedtime-ask {
+    width: 100%;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
   }
 }
 

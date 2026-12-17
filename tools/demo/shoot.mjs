@@ -528,7 +528,7 @@ async function manualContext(b, demo, lang) {
   const ja = lang === 'ja'
   // The UI's language comes from the browser's (until one is picked under
   // Account → Language), as on a phone set to Japanese.
-  const ctx = await newContext({ ...phone, bypassCSP: true, locale: ja ? 'ja-JP' : 'en-US', timezoneId: ja ? 'Asia/Tokyo' : 'UTC' }, 'light', b)
+  const ctx = await newContext({ ...phone, bypassCSP: true, locale: ja ? 'ja-JP' : 'en-US', timezoneId: manualText[lang].tz }, 'light', b)
   await ctx.addInitScript(systemFont, { font: inter(), then: "'Noto Sans CJK JP', sans-serif" })
   // Notifications are allowed in the browser, not turned on in Collie yet.
   await ctx.grantPermissions(['notifications'], { origin: demo.base })
@@ -567,6 +567,8 @@ const manualText = {
     schedule: 'Check the dependencies for updates. If any can be updated safely, update them, run the tests and open a pull request.',
     scheduleName: 'Weekly dependency check',
     notifications: 'Notifications',
+    bedtime: 'Bedtime mode',
+    tz: 'UTC', // the browser's (manualContext)
     weekly: 'Weekly',
     // recipe-box's issues; the first is the one the search session works on.
     issues: [
@@ -583,6 +585,8 @@ const manualText = {
     schedule: '依存パッケージの更新を確かめてください。安全に更新できるものがあれば更新し、テストを実行してプルリクエストを作ってください。',
     scheduleName: '依存パッケージの週次チェック',
     notifications: '通知',
+    bedtime: 'おやすみモード',
+    tz: 'Asia/Tokyo',
     weekly: '毎週',
     issues: [
       { title: '材料からレシピを探せるようにする', status: 'todo', priority: 2, labels: ['検索'], mine: true },
@@ -733,7 +737,44 @@ const manualShots = [
       await page.locator('.port-row').first().waitFor({ timeout: 15_000 })
     },
   },
+  // Last: from here on the page's clock is stopped in the evening.
+  {
+    name: 'bedtime-settings',
+    clip: (page, text) => page.locator('section.card', { has: page.locator('h3', { hasText: text.bedtime }) }).first(),
+    async ready({ page, show, demo, text }) {
+      await demo.api('PATCH', '/api/me/session-prefs', { bedtime: { on: true, start: '23:00', end: '06:00' } })
+      // Before bedtime: the card, without the question over it.
+      await page.clock.setFixedTime(nextClockTime(text.tz, 21, 30))
+      await show('#/account')
+      await scrollToTop(this.clip(page, text))
+    },
+  },
+  {
+    // Opening Collie at bedtime.
+    name: 'bedtime',
+    async ready({ page, show, text }) {
+      await page.clock.setFixedTime(nextClockTime(text.tz, 23, 40))
+      await show('#/')
+      await page.locator('.bedtime-ask').waitFor()
+    },
+  },
 ]
+
+// The next time a clock in tz shows hh:mm (tz without daylight saving, as
+// the manual's are).
+function nextClockTime(tz, hh, mm) {
+  const now = Math.floor(Date.now() / 60_000) * 60_000
+  const c = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value]),
+  )
+  // The clock's time read as UTC, less the real time: the zone's offset.
+  const offset = Date.UTC(+c.year, +c.month - 1, +c.day, +c.hour, +c.minute) - now
+  let t = Date.UTC(+c.year, +c.month - 1, +c.day, hh, mm) - offset
+  if (t <= now) t += 24 * 3600_000
+  return new Date(t)
+}
 
 async function manual() {
   try {

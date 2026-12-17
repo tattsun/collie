@@ -183,6 +183,8 @@ Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigrav
 - Builds sit behind the same firewall as agents, so they can't reach your LAN or tailnet. To use a registry or package mirror on your network, allow it with `setup-host.sh --allow` (one on this server itself can't be allowed). Agents can then reach it too. For a private registry, run `podman login` as the `collie` user. Agents can't see that login.
 - There is no folder to copy files from. Write them in with a heredoc (`COPY <<'EOF' /path`), or take them from another image with `COPY --from=`.
 - Each image adds its own layers to the server's disk.
+- The standard image has Japanese fonts: Noto Sans CJK JP, Noto Serif CJK JP and Noto Sans Mono CJK JP (with their Chinese and Korean versions), and BIZ UDGothic, BIZ UDPGothic, BIZ UDMincho and BIZ UDPMincho. Text that doesn't say its language gets the Japanese glyphs; text marked as Chinese or Korean (`lang="zh-CN"`, `lang="ko"`) gets that language's. LibreOffice from Ubuntu's packages, in an image that installs it, also takes such text as Japanese. Windows and Mac font names are drawn with these: Yu Gothic, Meiryo and Hiragino Sans with Noto Sans CJK JP, Yu Mincho and Hiragino Mincho with Noto Serif CJK JP, MS Gothic and MS Mincho (and their P versions) with BIZ UD's. Images that admins add keep this. One that installs the real Windows or Mac fonts should delete `/etc/fonts/conf.d/62-collie-japanese.conf`, or those names keep getting the replacements.
+- In Chromium, Japanese in text set in `serif` still comes out as Gothic, because Chromium picks the font for it without looking at the family. A page that wants Mincho names it, for example `font-family: "Noto Serif CJK JP", serif`.
 
 ## Users and groups
 

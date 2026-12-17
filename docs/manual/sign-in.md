@@ -171,6 +171,7 @@ Open your account page: on a phone, **More**, then your name; on a computer, **A
 - **Language**: **English** or **日本語**. It is kept on this device, so set it on each device you use (it starts in your browser's language). The sign-in page has an **English** / **日本語** switch too. Notifications on this device follow the language.
 - **Appearance**: the colors of Collie. **System** follows each device's light or dark mode; **Light**, **Dark**, **High contrast** and a few color themes are there too. Your choice is saved to your account, so your other devices follow.
 - **Room**, under **Appearance**: shows or hides the Room (in the sidebar, or under **More** on a phone), a live pixel-art picture of the agents at work ([How it works](../how-it-works.md#room)).
+- **Bedtime mode**, under **Notifications**: every night between the times you set, Collie asks whether you want to continue each time you open it, and sends you no notifications. It is saved to your account, for all your devices ([Bedtime mode](notifications.md#bedtime-mode)).
 
 ---
 

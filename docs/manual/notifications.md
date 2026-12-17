@@ -25,6 +25,8 @@ Issues don't send notifications of their own. The sessions working on them notif
 
 A notification shows the session's title, its project and its state. It never shows what was said, the command an agent wants to run, or what a comment says.
 
+During your [bedtime](#bedtime-mode), if you turned bedtime mode on, none of these are sent.
+
 ![Diagram: what notifies you, and where it goes. A session you started notifies you when it needs your approval or has a question, when it finished its turn, and when it stopped with an error, including your plan's usage limit. Comments, schedules, AWS sign-ins, your account's security and Collie updates notify you too. Collie sends only the session's title, project and state, never what was said or the command. It goes through the browser's push service, and only to the devices where you tapped Turn on on this device: here a phone and a laptop get it, and a desktop where notifications were never turned on gets nothing. For a turn that Home started and watches, Home tells you how it ended in its reply; approvals and questions still notify you.](images/notify-flow.svg)
 
 Tapping a notification opens Collie on that session (or on the page it is about).
@@ -89,10 +91,32 @@ If your Home agent started a session or sent it a message, and it watches that s
 
 A question that one of your rules lets Home answer waits 3 minutes before it notifies you, so Home can answer it first. If Home answers, you get no notification: Home tells you in its reply, and the session stays unread until you open it ([Home](home.md#let-home-answer-some-questions-for-you)).
 
+## Bedtime mode
+
+Collie makes it easy to keep working late into the night. Bedtime mode gives you a moment to stop, and a quiet night. Your agents don't stop: they keep working, and so do your schedules and Home.
+
+1. Open your account page: on a phone, tap **More**, then your name; on a computer, tap **Account** at the bottom of the sidebar, then your name.
+2. Under **Bedtime mode**, turn on **Every night**.
+3. Set **From** and **Until**, for example 23:00 and 06:00. Bedtime can cross midnight.
+
+![Account page with the Bedtime mode section: the Every night switch on, From 23:00, Until 06:00](images/bedtime-settings.webp)
+
+Every night between those times:
+
+- Each time you open Collie, it asks **It's time to sleep. Continue?** **Continue** closes the question, and it comes again the next time you open Collie. **Not tonight** stops it until bedtime ends, on all your devices.
+- No notifications go to any of your devices, whatever they are about: approvals, questions, finished turns, errors, comments, schedules and the rest. Approvals and questions wait for you. **Needs you**, the session list and the tab's title show them as usual when you look.
+- When bedtime ends, one notification tells you how many sessions need you, if any came to need you during the night. Notifications about your account's security that came in the night are sent then too.
+
+![The question Collie asks at bedtime: It's time to sleep. Continue? Collie sends no notifications until 6:00 AM. Buttons: Not tonight and Continue](images/bedtime.webp)
+
+> [!NOTE]
+> **How it works:** Opening Collie means loading it, or coming back to it after it was in the background for 3 minutes or more. A quick switch to another app doesn't count, and neither does moving between Collie's pages. If bedtime begins while you are using Collie, it asks once then. The times are read on your clock, in the time zone your browser last told Collie, so they follow you when you travel. A night when daylight saving time starts or ends is an hour shorter or longer. Bedtime mode is saved to your account, so it works the same on all your devices, and Collie remembers **Not tonight**, so your other devices stop asking too. **Not tonight** doesn't bring notifications back: they stay off until bedtime ends either way. **Send a test notification** still sends its test during bedtime. In the [desktop app](#in-the-desktop-app), the app's own notice that an update of the app is ready to install can still show.
+
 ## Turn notifications off
 
 - On one device: **Account** → your name → **Notifications** → **Turn off on this device**, or the **Notifications** switch under **More** (on a computer, the bell button at the bottom of the sidebar).
 - Comments only, on every device: the **Comments** switch.
+- At night, on every device: [Bedtime mode](#bedtime-mode).
 - Signing a device out also stops its notifications.
 
 ## If you use Tailscale
@@ -106,9 +130,10 @@ If you reach Collie through Tailscale, notifications arrive even while the phone
    - On iPhone: add Collie to the Home Screen and turn notifications on from there.
    - "Notifications for Collie are blocked in this browser's settings": allow them in the browser's or the phone's settings, then turn them on in Collie.
 2. Tap **Turn off on this device**, then **Turn on on this device** again. Browsers sometimes drop a registration.
-3. Check the phone's own settings: Focus or Do Not Disturb, and notifications allowed for the browser or the Home Screen app.
-4. If Collie moved to a new address, turn notifications on again there, and add the Home Screen icon again.
-5. If the test fails with an error from a push service, ask an admin: the server has to reach the browsers' push services over HTTPS ([Notifications](../how-it-works.md#notifications)).
+3. Check **Bedtime mode** on your account page: during bedtime, Collie sends nothing but the test.
+4. Check the phone's own settings: Focus or Do Not Disturb, and notifications allowed for the browser or the Home Screen app.
+5. If Collie moved to a new address, turn notifications on again there, and add the Home Screen icon again.
+6. If the test fails with an error from a push service, ask an admin: the server has to reach the browsers' push services over HTTPS ([Notifications](../how-it-works.md#notifications)).
 
 More fixes are in [When something goes wrong](troubleshooting.md).
 

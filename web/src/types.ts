@@ -21,6 +21,18 @@ export interface SessionPrefs {
   room?: boolean
   /** the room's character for my agents (room/avatars.ts); unset: the sheep */
   avatar?: string
+  /** bedtime mode (bedtime.ts) */
+  bedtime?: Bedtime
+}
+
+/** Every night from start to end ("23:00", "06:00", on my clock), Collie
+ *  asks whether to go on each time I open it, and sends no notifications. */
+export interface Bedtime {
+  on: boolean
+  start: string
+  end: string
+  /** "Not tonight" was pressed: not asked again until then (ms; the end of that night's bedtime) */
+  skipUntil?: number
 }
 
 export interface Project {

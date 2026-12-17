@@ -112,6 +112,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **CLAUDE.md, AGENTS.md**: files in a repository with instructions for the agents (CLAUDE.md for Claude Code, AGENTS.md for the others), which every session there reads. ([Making the agents yours](customize.md))
 - **Auto memory**: notes Claude Code keeps about a project across your sessions in it. In a group project, yours are yours alone. ([Making the agents yours](customize.md))
 - **Global settings**: the skills, MCP servers, plugins and environment variables that admins set for everyone. ([For admins](admin.md))
+- **Bedtime mode**: your nightly hours in which Collie asks whether to continue each time you open it, and sends you no notifications. Agents keep working. ([Notifications and your phone](notifications.md#bedtime-mode))
 
 ---
 

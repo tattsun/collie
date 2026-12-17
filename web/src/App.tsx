@@ -26,6 +26,7 @@ import { GitHubReturnPage, gitHubReturn } from './components/GitHub'
 import { McpReturnPage, mcpReturn } from './components/McpSignIn'
 import { OpsBanner } from './components/Ops'
 import { AlertBanners } from './components/Alerts'
+import { BedtimeDialog } from './components/Bedtime'
 import { screens } from './modules'
 import { lazy, Suspense } from 'preact/compat'
 
@@ -123,6 +124,7 @@ export function App() {
       <Viewer />
       <DiagramView />
       <VerifyDialog />
+      <BedtimeDialog />
     </div>
   )
 }

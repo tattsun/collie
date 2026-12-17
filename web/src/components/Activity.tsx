@@ -131,6 +131,8 @@ export function describe(e: AuditEntry): string {
       return d.deleted ? t('{who} deleted {path} from My skills & MCP', { who, path: d.path }) : t('{who} changed {path} in My skills & MCP', { who, path: d.path })
     case 'settings.instructions':
       return d.cleared ? t('{who} removed the instructions for all sessions', { who }) : t('{who} changed the instructions for all sessions', { who })
+    case 'settings.bedtime':
+      return d.on ? t('{who} set bedtime mode for {start}–{end}', { who, start: d.start, end: d.end }) : t('{who} turned bedtime mode off', { who })
     case 'home.rules':
       return d.widened
         ? t('{who} changed which questions Home may answer ({added} added, {changed} changed, {removed} removed)', { who, added: d.added || 0, changed: d.changed || 0, removed: d.removed || 0 })

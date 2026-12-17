@@ -35,6 +35,7 @@ type pushPayload struct {
 	Title   string `json:"title,omitempty"`
 	// Status: approval | question | done | error, aws-signin (an
 	// account's AWS sign-in ended; Title is the account's name), test,
+	// bedtime (the user's bedtime ended and N sessions need them),
 	// system (Kind says what happened, see package ops; N is a number it
 	// shows), schedule (Kind: failed | paused, about the Schedule with
 	// Title), comment (Kind: comment | reply | mention, a comment By
@@ -170,8 +171,9 @@ func (s *Server) pushTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
+	// Asked for now: also at bedtime.
 	err := ps.Send(ctx, sub, push.Message{Payload: mustJSON(pushPayload{Status: "test", Lang: sub.Lang}),
-		TTL: 10 * time.Minute, Urgency: "high"})
+		TTL: 10 * time.Minute, Urgency: "high", Asked: true})
 	if err != nil {
 		httpError(w, http.StatusBadGateway, err.Error())
 		return

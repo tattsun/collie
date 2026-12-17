@@ -47,6 +47,9 @@ const (
 	// InstructionsPersonal: the user's instructions for all sessions
 	// (detail: cleared).
 	InstructionsPersonal = "settings.instructions"
+	// Bedtime: the user turned bedtime mode on or off, or changed its
+	// times (detail: on, start, end).
+	Bedtime = "settings.bedtime"
 
 	PluginsGlobal   = "plugins.global" // detail: plugins
 	PluginsPersonal = "plugins.personal"

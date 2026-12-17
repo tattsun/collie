@@ -56,11 +56,13 @@ type SessionPrefs struct {
 	// web UI's ids; "" = its default, the sheep). Everyone who sees the
 	// user's sessions in a room sees it, so it goes in the user directory.
 	Avatar string `json:"avatar,omitempty"`
+	// Bedtime is the user's bedtime mode (bedtime.go; nil: never set).
+	Bedtime *Bedtime `json:"bedtime,omitempty"`
 }
 
 // SessionPrefsPatch changes the defaults of the agents it lists, and the
-// instructions, theme, time zone, comment notifications and the room when
-// given.
+// instructions, theme, time zone, comment notifications, the room and
+// bedtime mode when given.
 type SessionPrefsPatch struct {
 	Agents       map[string]AgentDefaults `json:"agents"`
 	Instructions *string                  `json:"instructions"`
@@ -72,6 +74,8 @@ type SessionPrefsPatch struct {
 	Room *bool `json:"room"`
 	// Avatar: the room's character for the user's agents ("" = default).
 	Avatar *string `json:"avatar"`
+	// Bedtime turns bedtime mode on or off, or changes its times.
+	Bedtime *BedtimePatch `json:"bedtime"`
 }
 
 // maxInstructions keeps the instructions well within what one command-line
@@ -117,6 +121,12 @@ func InstructionsText(s string) string {
 
 // PatchSessionPrefs changes the user's preferences and returns them.
 func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionPrefs, error) {
+	return m.changePrefs(uid, func(p *SessionPrefs) error { return m.applyPrefs(uid, p, req) })
+}
+
+// changePrefs changes the user's preferences with change, saves them and
+// tells the user's pages.
+func (m *Manager) changePrefs(uid string, change func(*SessionPrefs) error) (SessionPrefs, error) {
 	path := m.prefsPath(uid)
 	if path == "" {
 		return SessionPrefs{}, ErrNotFound
@@ -124,60 +134,8 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
 	p := m.SessionPrefs(uid)
-	for name, d := range req.Agents {
-		if _, ok := agent.Modes[name]; !ok {
-			return SessionPrefs{}, fmt.Errorf("unknown agent %q", name)
-		}
-		d.Model, d.Effort = pickSetting(d.Model, ""), pickSetting(d.Effort, "")
-		if err := m.checkEffort(uid, name, d.Effort); err != nil {
-			return SessionPrefs{}, err
-		}
-		if d == (AgentDefaults{}) {
-			delete(p.Agents, name)
-		} else {
-			p.Agents[name] = d
-		}
-	}
-	if req.Instructions != nil {
-		text := InstructionsText(*req.Instructions)
-		if len(text) > maxInstructions {
-			return SessionPrefs{}, fmt.Errorf("the instructions are too long (at most %d KB)", maxInstructions>>10)
-		}
-		if strings.ContainsRune(text, 0) {
-			return SessionPrefs{}, errors.New("the instructions contain a NUL character")
-		}
-		p.Instructions = text
-	}
-	if req.Theme != nil {
-		switch v := *req.Theme; {
-		case v == "" || v == "system":
-			p.Theme = ""
-		case themeName.MatchString(v):
-			p.Theme = v
-		default:
-			return SessionPrefs{}, fmt.Errorf("unknown theme %q", v)
-		}
-	}
-	if req.TimeZone != nil {
-		tz := strings.TrimSpace(*req.TimeZone)
-		if tz != "" {
-			if _, _, err := parseSchedule("0 9 * * *", tz); err != nil || len(tz) > 64 {
-				return SessionPrefs{}, fmt.Errorf("unknown time zone %q", tz)
-			}
-		}
-		p.TimeZone = tz
-	}
-	if req.NoCommentPush != nil {
-		p.NoCommentPush = *req.NoCommentPush
-	}
-	if req.Room != nil {
-		p.Room = new(*req.Room)
-	}
-	if req.Avatar != nil {
-		if v := *req.Avatar; v != "" && !themeName.MatchString(v) {
-			return SessionPrefs{}, fmt.Errorf("unknown avatar %q", v)
-		}
-		p.Avatar = *req.Avatar
+	if err := change(&p); err != nil {
+		return SessionPrefs{}, err
 	}
 	b, err := json.Marshal(p)
 	if err != nil {
@@ -191,6 +149,72 @@ func (m *Manager) PatchSessionPrefs(uid string, req SessionPrefsPatch) (SessionP
 	}
 	m.hub.BroadcastWhere(map[string]any{"t": "sessionPrefs", "prefs": p}, func(id string) bool { return id == uid })
 	return p, nil
+}
+
+func (m *Manager) applyPrefs(uid string, p *SessionPrefs, req SessionPrefsPatch) error {
+	for name, d := range req.Agents {
+		if _, ok := agent.Modes[name]; !ok {
+			return fmt.Errorf("unknown agent %q", name)
+		}
+		d.Model, d.Effort = pickSetting(d.Model, ""), pickSetting(d.Effort, "")
+		if err := m.checkEffort(uid, name, d.Effort); err != nil {
+			return err
+		}
+		if d == (AgentDefaults{}) {
+			delete(p.Agents, name)
+		} else {
+			p.Agents[name] = d
+		}
+	}
+	if req.Instructions != nil {
+		text := InstructionsText(*req.Instructions)
+		if len(text) > maxInstructions {
+			return fmt.Errorf("the instructions are too long (at most %d KB)", maxInstructions>>10)
+		}
+		if strings.ContainsRune(text, 0) {
+			return errors.New("the instructions contain a NUL character")
+		}
+		p.Instructions = text
+	}
+	if req.Theme != nil {
+		switch v := *req.Theme; {
+		case v == "" || v == "system":
+			p.Theme = ""
+		case themeName.MatchString(v):
+			p.Theme = v
+		default:
+			return fmt.Errorf("unknown theme %q", v)
+		}
+	}
+	if req.TimeZone != nil {
+		tz := strings.TrimSpace(*req.TimeZone)
+		if tz != "" {
+			if _, _, err := parseSchedule("0 9 * * *", tz); err != nil || len(tz) > 64 {
+				return fmt.Errorf("unknown time zone %q", tz)
+			}
+		}
+		p.TimeZone = tz
+	}
+	if req.NoCommentPush != nil {
+		p.NoCommentPush = *req.NoCommentPush
+	}
+	if req.Room != nil {
+		p.Room = new(*req.Room)
+	}
+	if req.Avatar != nil {
+		if v := *req.Avatar; v != "" && !themeName.MatchString(v) {
+			return fmt.Errorf("unknown avatar %q", v)
+		}
+		p.Avatar = *req.Avatar
+	}
+	if req.Bedtime != nil {
+		b, err := patchBedtime(p.Bedtime, *req.Bedtime)
+		if err != nil {
+			return err
+		}
+		p.Bedtime = b
+	}
+	return nil
 }
 
 // ResolveModelEffort is the model and reasoning effort a new session of

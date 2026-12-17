@@ -282,6 +282,7 @@ const ja: Record<string, string> = {
   // Server texts
   'Home cannot be renamed, moved or deleted': 'Home は名前の変更・移動・削除ができません',
   'Home needs podman on the server (it runs in a container)': 'Home を使うにはサーバに podman が必要です（コンテナで動くため）',
+  'Needs your input · Home may answer': '入力待ち · Home が答えるかも',
 }
 export default ja
 
@@ -384,9 +385,13 @@ export const patterns: [RegExp, string][] = [
   [/^Signed in to (.+)\. The agent can use it now\.$/, '$1 にサインインしました。エージェントが使えるようになりました。'],
   [/^Installing Claude plugins: (.+)$/, 'Claude のプラグインをインストールしています: $1'],
   [/^Removing Claude plugins: (.+)$/, 'Claude のプラグインを削除しています: $1'],
+  [/^Plugin (\S+) could not be installed: could not connect to the network \(tried twice\): ([\s\S]*)$/, 'プラグイン $1 をインストールできませんでした: 通信できませんでした（2 回試しました）: $2'],
+  [/^Plugin (\S+) could not be installed: could not connect to (\S+) \(tried twice\): ([\s\S]*)$/, 'プラグイン $1 をインストールできませんでした: $2 と通信できませんでした（2 回試しました）: $3'],
   [/^Plugin (\S+) could not be installed: ([\s\S]*)$/, 'プラグイン $1 をインストールできませんでした: $2'],
   [/^Plugin (\S+) could not be removed: ([\s\S]*)$/, 'プラグイン $1 を削除できませんでした: $2'],
   [/^Marketplace (\S+) could not be added: it is named (\S+), not (\S+)$/, 'マーケットプレイス $1 を追加できませんでした: 取得元のマーケットプレイス名は $2 です'],
+  [/^Marketplace (\S+) could not be added: could not connect to the network \(tried twice\): ([\s\S]*)$/, 'マーケットプレイス $1 を追加できませんでした: 通信できませんでした（2 回試しました）: $2'],
+  [/^Marketplace (\S+) could not be added: could not connect to (\S+) \(tried twice\): ([\s\S]*)$/, 'マーケットプレイス $1 を追加できませんでした: $2 と通信できませんでした（2 回試しました）: $3'],
   [/^Marketplace (\S+) could not be added: ([\s\S]*)$/, 'マーケットプレイス $1 を追加できませんでした: $2'],
   [/^Plugin (\S+): unknown marketplace (\S+) \(add it to the plugin settings\)$/, 'プラグイン $1: マーケットプレイス $2 が登録されていません（プラグインの設定で追加してください）'],
   [/^invalid plugin "(.+)" \(use name@marketplace\)$/, 'プラグインの指定が正しくありません: $1（name@marketplace の形で書いてください）'],

@@ -198,6 +198,8 @@ export interface Session {
   resetsAt?: number
   /** my Home started its last turn and watches it, so Home tells me how it ended, not a notification */
   homeTells?: boolean
+  /** waiting on a question my Home agent may answer under my rules: my notification of it waits until then (ms); mine only */
+  homeMayAnswer?: number
   /** the code that started it runs it unattended and tells me what matters: no notification of its turns ending, only of waiting for me */
   quiet?: boolean
   preview?: string
@@ -472,6 +474,34 @@ export interface Item {
   code?: 'oom' | 'interrupted' | 'codex-login' | 'signin'
   /** comments the session's owner quoted in this message of theirs */
   quotes?: Quote[]
+  /** on a question: the owner's Home agent answered it for them, under one of their rules */
+  homeAnswer?: HomeAnswer
+  /** on a message of the owner's: the question whose Home answer it takes back */
+  corrects?: string
+}
+
+/** How the owner's Home agent answered a question for them. */
+export interface HomeAnswer {
+  /** the Home conversation that answered */
+  conv?: string
+  /** the rule it cited, and that rule's words then */
+  rule: string
+  ruleText: string
+  /** why Home took the rule to cover the question */
+  reason?: string
+  /** the owner took it back then, answering `answer` in their message `message` */
+  revokedAt?: number
+  answer?: string
+  message?: string
+}
+
+/** One kind of question my Home agent may answer for me ('' project: all of mine). */
+export interface AnswerRule {
+  id: string
+  text: string
+  project?: string
+  createdAt: number
+  updatedAt: number
 }
 
 /** A file a user attached to a message. */
@@ -490,6 +520,9 @@ export interface Note {
   detail?: string
   /** the session's issue is done (as told to the Home agent) */
   issue?: string
+  /** question: the rules under which Home may answer it, and until when my notification waited */
+  rules?: { id: string; text: string }[]
+  until?: number
 }
 
 export type IssueStatus = 'triage' | 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled'

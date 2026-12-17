@@ -61,6 +61,7 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/mcp/return", s.mcpReturn)
 	mx.HandleFunc("DELETE /api/sessions/{id}/watching/{sid}", s.unwatch)
 	mx.HandleFunc("POST /api/sessions/{id}/asks/{ask}", s.reply)
+	mx.HandleFunc("POST /api/sessions/{id}/asks/{ask}/revoke", s.revokeHomeAnswer)
 	mx.HandleFunc("GET /api/sessions/{id}/items", s.items)
 	mx.HandleFunc("GET /api/sessions/{id}/changes", s.sessionChanges)
 	mx.HandleFunc("POST /api/sessions/{id}/checks", s.startCheck)
@@ -76,6 +77,8 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/sessions/{id}/reactions", s.react)
 	mx.HandleFunc("PATCH /api/me/session-prefs", s.patchSessionPrefs)
 	mx.HandleFunc("POST /api/me/bedtime/skip", s.skipBedtime)
+	mx.HandleFunc("GET /api/me/home-answers", s.getHomeAnswers)
+	mx.HandleFunc("PUT /api/me/home-answers", s.putHomeAnswers)
 
 	mx.HandleFunc("POST /api/uploads", s.upload)
 	mx.HandleFunc("GET /api/uploads/{name}", s.getUpload)
@@ -652,6 +655,61 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w)
+}
+
+// revokeHomeAnswer takes back the answer the user's Home agent gave to a
+// question, answering it again (see session.RevokeHomeAnswer).
+func (s *Server) revokeHomeAnswer(w http.ResponseWriter, r *http.Request) {
+	var req session.RevokeReq
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	if err := s.m.RevokeHomeAnswer(actor(r), r.PathValue("id"), r.PathValue("ask"), req); err != nil {
+		fail(w, err)
+		return
+	}
+	ok(w)
+}
+
+// ---- which questions the user's Home agent may answer for them ----
+
+func (s *Server) getHomeAnswers(w http.ResponseWriter, r *http.Request) {
+	uid := current(r).ID
+	out := map[string]any{"rules": s.m.AnswerRules(uid)}
+	if off := s.m.HomeAnswersOff(uid); off != "" {
+		out["off"] = off
+	}
+	writeJSON(w, out)
+}
+
+// putHomeAnswers saves the user's rules. Their Home agent answers for
+// them by these, and a stolen sign-in could widen them to steer the
+// user's sessions through it: adding or widening a rule takes a recent
+// passkey check, like the instructions for all sessions. Deleting or
+// narrowing one doesn't.
+func (s *Server) putHomeAnswers(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Rules []session.AnswerRuleIn `json:"rules"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	saved, err := s.m.SetAnswerRules(current(r).ID, req.Rules, s.opt.NoAuth || Verified(r))
+	if errors.Is(err, session.ErrRulesNeedCheck) {
+		s.verified(w, r) // answers 403 with "reauth"
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if saved.Added+saved.Changed+saved.Removed > 0 {
+		s.record(r, audit.Entry{Action: audit.HomeRules, Scope: audit.ScopePersonal,
+			Detail: map[string]any{"added": saved.Added, "changed": saved.Changed, "removed": saved.Removed, "widened": saved.Widened}})
+	}
+	writeJSON(w, saved)
 }
 
 func (s *Server) items(w http.ResponseWriter, r *http.Request) {

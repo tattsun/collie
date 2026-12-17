@@ -62,6 +62,8 @@ The request is denied, and your text goes to the agent with the denial.
 
 **Skip** sends no answer, and the agent goes on without one. Answers to secret questions (a password an agent asks for) reach the agent but show as "(hidden)".
 
+Questions of a kind you leave to Home can be answered by your Home agent instead, under rules you set. Their answer is marked **by your Home agent**, and you can revoke it and answer again ([Home](home.md#let-home-answer-some-questions-for-you)).
+
 ## Approve a plan
 
 In **Plan mode**, Claude Code reads the code and writes a plan without changing anything. When it is done, a **Plan ready** card shows the plan.
@@ -159,7 +161,7 @@ Home can't start sessions or schedules in **Bypass** or **Full access**. Only yo
 
 ## Who can answer
 
-Only the person who started a session answers its approvals and questions. Its agent runs with that person's accounts and tokens, so approving for them would let you act as them. In a shared session, others see **Waiting for** the owner's name in place of the buttons ([Working as a team](teams.md)).
+Only the person who started a session answers its approvals and questions, or their Home agent, for questions their rules cover. Its agent runs with that person's accounts and tokens, so approving for them would let you act as them. In a shared session, others see **Waiting for** the owner's name in place of the buttons ([Working as a team](teams.md)).
 
 ---
 

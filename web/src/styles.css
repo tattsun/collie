@@ -2549,6 +2549,25 @@ pre.out.error-box {
   white-space: nowrap;
   min-width: 0;
 }
+/* A question the owner's Home agent answered (HomeAnswered). */
+.home-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0 8px 4px 29px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border2);
+  overflow-wrap: anywhere;
+}
+.home-answer > .card {
+  align-self: stretch;
+  margin-top: 4px;
+}
+.rule-row + .rule-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
 .q + .q {
   margin-top: 14px;
 }
@@ -4781,6 +4800,10 @@ a.cn-title:hover {
   font-size: 14px;
   color: var(--dim);
   margin: 0 2px 8px;
+}
+/* Files the agent attached (attach_files): on its side, the left. */
+.media-card .thumbs {
+  justify-content: flex-start;
 }
 .media-grid {
   display: grid;

@@ -133,6 +133,14 @@ export function describe(e: AuditEntry): string {
       return d.cleared ? t('{who} removed the instructions for all sessions', { who }) : t('{who} changed the instructions for all sessions', { who })
     case 'settings.bedtime':
       return d.on ? t('{who} set bedtime mode for {start}–{end}', { who, start: d.start, end: d.end }) : t('{who} turned bedtime mode off', { who })
+    case 'home.rules':
+      return d.widened
+        ? t('{who} changed which questions Home may answer ({added} added, {changed} changed, {removed} removed)', { who, added: d.added || 0, changed: d.changed || 0, removed: d.removed || 0 })
+        : t('{who} narrowed which questions Home may answer ({changed} changed, {removed} removed)', { who, changed: d.changed || 0, removed: d.removed || 0 })
+    case 'question.home':
+      return mine ? t('Your Home agent answered a question for you in {session}', { session: sessionName(e) }) : t('{who}’s Home agent answered a question for them in {session}', { who, session: sessionName(e) })
+    case 'question.revoke':
+      return t('{who} revoked Home’s answer to a question in {session} and answered again', { who, session: sessionName(e) })
     case 'settings.server':
       if ('adminGroups' in d) return d.adminGroups ? t('{who} let only admins create groups', { who }) : t('{who} let everyone create groups', { who })
       return t('{who} changed the server settings', { who })

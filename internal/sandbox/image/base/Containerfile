@@ -53,3 +53,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN npx -y playwright install-deps chromium \
     && npm cache clean --force \
     && rm -rf /var/lib/apt/lists/* /root/.npm /root/.cache
+
+# Japanese fonts, for the documents, PDFs and screenshots agents make:
+# Noto CJK (Sans, Serif and Sans Mono CJK JP, Regular and Bold, with the
+# Chinese and Korean faces alongside) and Morisawa's BIZ UD Gothic and
+# Mincho, all under the SIL Open Font License 1.1. The agent layer's
+# japanese-fonts.conf puts them ahead of WenQuanYi Zen Hei, a Chinese font
+# that the line above brings.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      fonts-noto-cjk fonts-morisawa-bizud-gothic fonts-morisawa-bizud-mincho \
+    && rm -rf /var/lib/apt/lists/*

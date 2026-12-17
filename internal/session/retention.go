@@ -237,7 +237,8 @@ func (r *Runtime) refs() refs {
 }
 
 // deleteAttachments deletes what a deleted session's timeline showed, if
-// it was the session's, and the copies its agent was given.
+// it was the session's, the copies its agent was given, and those Home
+// agents made (get_attachment).
 func (m *Manager) deleteAttachments(s model.Session, rf refs) {
 	p, _ := m.st.Project(s.ProjectID)
 	staged := func(name string) {
@@ -264,6 +265,7 @@ func (m *Manager) deleteAttachments(s model.Session, rf refs) {
 		}
 	}
 	_ = os.RemoveAll(m.hostStageDir(s.ID))
+	m.dropHomeCopies(s.ID)
 }
 
 // sweepAttachments deletes uploads and files no session holds: ones never

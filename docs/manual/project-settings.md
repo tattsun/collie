@@ -106,6 +106,8 @@ Conversations resume with the next message. Containers also stop by themselves a
 
 Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigravity, OpenCode, Playwright, mise and common tools. When admins have added images of their own (with system packages, your company's certificates, internal tools), the **Agent image** section appears.
 
+The standard image has Japanese fonts too: Noto Sans CJK JP, Noto Serif CJK JP, Noto Sans Mono CJK JP, BIZ UDGothic, BIZ UDPGothic, BIZ UDMincho and BIZ UDPMincho. In the documents, PDFs and screenshots that agents make, Japanese text gets Japanese glyphs, also where a file asks for a Windows or Mac font such as Yu Gothic, Meiryo, MS Gothic or Hiragino Sans ([How it works](../how-it-works.md#agent-images)). The fonts come with a Collie update. Collie rebuilds the image when it updates, so there is nothing to rebuild by hand; each container switches to the new image at its next restart.
+
 1. In **Settings** → **Agent image**, choose an image: **Default** (with the image's name) follows the admins' choice, **Collie standard** is Collie's own.
 2. Press **Save**.
 
@@ -163,6 +165,10 @@ Setting up the accounts themselves is in [Connecting your accounts](accounts.md)
 - **Plugins**: the project's owner turns Claude Code plugins on or off for this project. **What your agents get here** lists every plugin your agents get in the project, with the level that decided it ([Making the agents yours](customize.md#turn-on-claude-code-plugins)). A plugin whose MCP server asks you to sign in can also be turned off from the session, with **Don't use in this project** ([Sign in to MCP servers](customize.md#sign-in-to-mcp-servers)).
 - **Skills & MCP**: a reminder of where skills and MCP servers come from: the global ones, your own, and the repository's `.claude/`, `.mcp.json` and `AGENTS.md`.
 - **Old shared auto memory** appears for a group's owners when an earlier version of Collie left shared notes ([Making the agents yours](customize.md#claudes-auto-memory)).
+
+## Questions Home may answer
+
+**Questions Home may answer for you** lists your rules that cover this project, and adds new ones for it. They are yours alone: each member sets their own, for their own sessions ([Home](home.md#let-home-answer-some-questions-for-you)).
 
 ## Change the issue key
 

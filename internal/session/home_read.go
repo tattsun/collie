@@ -29,6 +29,8 @@ type readReq struct {
 	Entry     int    `json:"entry"`
 	Offset    int    `json:"offset"`
 	MaxTokens int    `json:"max_tokens"`
+	// Attachments lists the attachments instead (see home_files.go).
+	Attachments bool `json:"attachments"`
 }
 
 // readBudget is about how many tokens the entries may take: n if given,
@@ -60,6 +62,9 @@ func (m *Manager) toolReadSession(a Actor, here string, req readReq) (string, er
 	}
 	fmt.Fprintf(&b, " — %s (model %s, effort %s), mode %s, status %s, updated %s.\n",
 		s.Agent, orDefault(s.Model), orDefault(s.Effort), s.Mode, s.Status, ago(s.UpdatedAt))
+	if req.Attachments {
+		return m.readAttachments(a, s, &b)
+	}
 	if req.Entry != 0 {
 		return m.readEntry(a, s, total, req, &b)
 	}
@@ -216,16 +221,26 @@ func who(it *model.Item) string {
 func attachments(it *model.Item) string {
 	var s string
 	if len(it.Images) > 0 {
-		s += fmt.Sprintf(" [%d image(s)]", len(it.Images))
+		s += images(it.Images)
 	}
 	if len(it.Files) > 0 {
-		var names []string
-		for _, f := range it.Files {
-			names = append(names, clip(f.Name, 100))
-		}
-		s += " [attached: " + strings.Join(names, ", ") + "]"
+		s += " [attached: " + fileList(it.Files) + "]"
 	}
 	return s
+}
+
+// images notes images with their ids (get_attachment, show_media).
+func images(ids []string) string {
+	return fmt.Sprintf(" [%d image(s): ids %s]", len(ids), strings.Join(ids, ", "))
+}
+
+// fileList names files with their ids and sizes.
+func fileList(files []model.File) string {
+	var names []string
+	for _, f := range files {
+		names = append(names, fmt.Sprintf("%s (id %s, %s)", clip(f.Name, 100), f.ID, sizeLabel(f.Size)))
+	}
+	return strings.Join(names, ", ")
 }
 
 // shortItem is an older message cut to its start, saying so; ok is false
@@ -271,7 +286,7 @@ func formatItem(it *model.Item, n int) string {
 			line += ": " + clip(it.Tool.Output, 300)
 		}
 		if len(it.Images) > 0 {
-			line += fmt.Sprintf(" [%d image(s)]", len(it.Images))
+			line += images(it.Images)
 		}
 		return line
 	case model.KindMedia:
@@ -281,9 +296,20 @@ func formatItem(it *model.Item, n int) string {
 			if f.Caption != "" {
 				name += " (" + clip(f.Caption, 100) + ")"
 			}
-			files = append(files, name)
+			files = append(files, name+" [id "+f.ID+"]")
 		}
-		line := fmt.Sprintf("- #%d showed the user %s", n, strings.Join(files, ", "))
+		var line string
+		if len(files) > 0 {
+			line = fmt.Sprintf("- #%d showed the user %s", n, strings.Join(files, ", "))
+		}
+		if len(it.Files) > 0 {
+			if line == "" {
+				line = fmt.Sprintf("- #%d attached files", n)
+			} else {
+				line += ", and attached files"
+			}
+			line += " " + fileList(it.Files)
+		}
 		if it.Text != "" {
 			line += ": " + clip(it.Text, 300)
 		}
@@ -293,13 +319,16 @@ func formatItem(it *model.Item, n int) string {
 			return ""
 		}
 		what := it.Ask.Title
+		if what == "" && it.Kind == model.KindQuestion && len(it.Ask.Questions) > 0 {
+			what = "question: " + it.Ask.Questions[0].Question
+		}
 		if what == "" {
 			what = it.Ask.Tool
 		}
 		if it.Ask.State == "pending" {
 			return fmt.Sprintf("- #%d WAITING FOR THE USER: %s", n, clip(what, 300))
 		}
-		return fmt.Sprintf("- #%d asked the user: %s (%s %s)", n, clip(what, 200), it.Ask.State, clip(it.Ask.Answer, 100))
+		return fmt.Sprintf("- #%d asked the user: %s (%s %s)%s", n, clip(what, 200), it.Ask.State, clip(it.Ask.Answer, 100), homeAnswerNote(it))
 	case model.KindPlan:
 		var b strings.Builder
 		fmt.Fprintf(&b, "- #%d plan:", n)
@@ -370,8 +399,18 @@ func formatEntry(it *model.Item, n int) string {
 		}
 		section("Input", indentJSON(it.Ask.Input))
 		section("Shown", it.Ask.Body)
-		for _, q := range it.Ask.Questions {
-			fmt.Fprintf(&b, "Question: %s\n", q.Question)
+		for i, q := range it.Ask.Questions {
+			kind := ""
+			switch {
+			case q.Secret:
+				kind = " (a secret)"
+			case q.Multi:
+				kind = " (one or more options)"
+			}
+			if q.Other || len(q.Options) == 0 {
+				kind += " (takes text)"
+			}
+			fmt.Fprintf(&b, "Question %d%s: %s\n", i+1, kind, q.Question)
 			for _, o := range q.Options {
 				fmt.Fprintf(&b, "  - %s", o.Label)
 				if o.Description != "" {
@@ -381,7 +420,7 @@ func formatEntry(it *model.Item, n int) string {
 			}
 		}
 		if it.Ask.State != "pending" {
-			fmt.Fprintf(&b, "State: %s\n", it.Ask.State)
+			fmt.Fprintf(&b, "State: %s%s\n", it.Ask.State, homeAnswerNote(it))
 			section("Answer", it.Ask.Answer)
 		}
 	case model.KindMedia:
@@ -419,4 +458,18 @@ func indentJSON(raw json.RawMessage) string {
 		return string(raw)
 	}
 	return b.String()
+}
+
+// homeAnswerNote says that the user's Home agent answered a question, and
+// whether the user took that back.
+func homeAnswerNote(it *model.Item) string {
+	h := it.HomeAnswer
+	if h == nil {
+		return ""
+	}
+	s := fmt.Sprintf(" — answered by the user's Home agent, under rule %s %q", h.Rule, clip(h.RuleText, 100))
+	if h.RevokedAt != 0 {
+		s += fmt.Sprintf("; the user revoked that answer and answered %s", clip(h.Answer, 100))
+	}
+	return s
 }

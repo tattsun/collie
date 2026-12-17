@@ -89,6 +89,8 @@ The **Comments** switch, in the same **Notifications** section, turns comment no
 
 If your Home agent started a session or sent it a message, and it watches that session, you hear how that turn went from Home, in its own reply, instead of getting a notification. Approvals, questions, your plan's usage limit and agents stopped by Collie still notify you directly, because only you can act on those ([Home](home.md#how-home-follows-sessions)).
 
+A question that one of your rules lets Home answer waits 3 minutes before it notifies you, so Home can answer it first. If Home answers, you get no notification: Home tells you in its reply, and the session stays unread until you open it ([Home](home.md#let-home-answer-some-questions-for-you)).
+
 ## Bedtime mode
 
 Collie makes it easy to keep working late into the night. Bedtime mode gives you a moment to stop, and a quiet night. Your agents don't stop: they keep working, and so do your schedules and Home.

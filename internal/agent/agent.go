@@ -118,6 +118,11 @@ type Reply struct {
 	Option  string              `json:"option"`
 	Answers map[string][]string `json:"answers"`
 	Text    string              `json:"text"`
+	// Note, on answers to a question, tells the agent more about them
+	// (that the user's Home agent gave them, say) where its protocol has
+	// room for it: Claude's annotations, a "user_note:" answer for Codex.
+	// Only Collie sets it, never the web app.
+	Note string `json:"-"`
 }
 
 type Driver interface {

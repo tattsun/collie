@@ -16,6 +16,7 @@ import { NotificationsCard } from './Notifications'
 import { BedtimeCard } from './Bedtime'
 import { PluginsEditor } from './Plugins'
 import { SessionPrefsCard } from './SessionPrefs'
+import { HomeAnswersCard } from './HomeAnswers'
 import { ActivityList, RecentChangesCard } from './Activity'
 import { IBack, IPlus, IShield, ITrash, IX, Spinner } from './icons'
 
@@ -284,6 +285,7 @@ export function AccountPage() {
           )}
           <GitHubCard />
           <SessionPrefsCard />
+          <HomeAnswersCard />
           <section class="card col gap">
             <h3>{t('My environment')}</h3>
             <p class="dim small">

@@ -306,7 +306,7 @@ export function CommentOn({ s, item, count, label }: { s: Session; item: Item; c
 export function itemLabel(it: Item): string {
   if (it.kind === 'media') {
     const m = it.media?.[0]
-    return m?.caption || m?.name || t('Files the agent showed')
+    return m?.caption || m?.name || it.text || it.files?.[0]?.name || t('Files the agent showed')
   }
   const text = (it.text || '').replace(/\s+/g, ' ').trim()
   return text.length > 60 ? text.slice(0, 59) + '…' : text

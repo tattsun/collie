@@ -23,7 +23,7 @@ A **project** is a folder on the server. You can create a new one, clone a repos
 - An archived session's worktree still takes disk. **Remove worktrees…** at the bottom of the session list (while archived sessions are shown), or **Remove worktree…** in an archived session's menu, removes the folders and keeps the branches and conversations. It shows what each folder takes and which of its files git ignores (dependencies, build output, `.env` files): those go with the folder and aren't made again. A worktree that isn't running in your container is checked (the container started) before it is removed, so you see those files first. A worktree is kept if removing it would lose something: uncommitted changes, commits made off its branch (a detached HEAD or another branch checked out), a rebase, merge, cherry-pick, revert or bisect in progress, submodules (their repositories live in the worktree's git folder) or a `git worktree lock` of your own. Collie locks every worktree it makes (the reason starts with `collie:`) so that git in another member's container, which doesn't have the folder, never forgets it. That lock doesn't stop Collie's removals. To remove such a worktree by hand, run `git worktree unlock` first. Commits not pushed yet stay only on the branch, on this server. **Archive sessions…** can do the same for the sessions it archives: tick **Also remove their worktrees**, and the list of their worktrees opens once they are archived.
 - Sending a message to a session whose worktree was removed makes the worktree again at the same path, from its branch, before the agent starts, so the agent picks up the conversation as before. **Recreate worktree** on the session does it without a message. If the branch was deleted meanwhile, Collie makes it again at the commit the worktree had. Until then the Changes, Files, Terminal and Preview tabs have nothing to show.
 - Deleting a session asks first and offers Archive instead. For a session with a worktree, it says how many files with uncommitted changes would be lost with the worktree, and asks you to confirm when there are any. The branch and its commits stay, unless the default branch already has all of them: then the branch goes too.
-- Deleting a session also deletes, from the server, the images and files in it: what was attached, the agent's screenshots and what it showed you, and the copies Collie gave the agent. Copies the agent made itself, for example into the project, stay.
+- Deleting a session also deletes, from the server, the images and files in it: what was attached, the agent's screenshots and what it showed you, the copies Collie gave the agent, and the copies Home made of them. Copies the agent made itself, for example into the project, stay.
 
 ## Clean check
 
@@ -97,6 +97,7 @@ Besides images, you can attach any file to a message, such as a Word brief, a sp
 - The agent gets a copy to read, outside the project, and the message tells it where. If the file belongs in the project, upload it in the **Files** tab instead.
 - Everyone who can see the session can download its attachments.
 - Images and files you attach but don't send are deleted after a day.
+- Home attaches files to the messages it sends, and a session's agent can attach files to its own conversation, for you and Home. Those are the session's attachments too. Text files an agent attaches are masked as the chat is; other files are kept as they are. More in [Home](manual/home.md#pass-files-between-home-and-sessions).
 
 ## Files
 
@@ -184,6 +185,8 @@ Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigrav
 - Builds sit behind the same firewall as agents, so they can't reach your LAN or tailnet. To use a registry or package mirror on your network, allow it with `setup-host.sh --allow` (one on this server itself can't be allowed). Agents can then reach it too. For a private registry, run `podman login` as the `collie` user. Agents can't see that login.
 - There is no folder to copy files from. Write them in with a heredoc (`COPY <<'EOF' /path`), or take them from another image with `COPY --from=`.
 - Each image adds its own layers to the server's disk.
+- The standard image has Japanese fonts: Noto Sans CJK JP, Noto Serif CJK JP and Noto Sans Mono CJK JP (with their Chinese and Korean versions), and BIZ UDGothic, BIZ UDPGothic, BIZ UDMincho and BIZ UDPMincho. Text that doesn't say its language gets the Japanese glyphs; text marked as Chinese or Korean (`lang="zh-CN"`, `lang="ko"`) gets that language's. LibreOffice from Ubuntu's packages, in an image that installs it, also takes such text as Japanese. Windows and Mac font names are drawn with these: Yu Gothic, Meiryo and Hiragino Sans with Noto Sans CJK JP, Yu Mincho and Hiragino Mincho with Noto Serif CJK JP, MS Gothic and MS Mincho (and their P versions) with BIZ UD's. Images that admins add keep this. One that installs the real Windows or Mac fonts should delete `/etc/fonts/conf.d/62-collie-japanese.conf`, or those names keep getting the replacements.
+- In Chromium, Japanese in text set in `serif` still comes out as Gothic, because Chromium picks the font for it without looking at the family. A page that wants Mincho names it, for example `font-family: "Noto Serif CJK JP", serif`.
 
 ## Users and groups
 
@@ -242,6 +245,7 @@ Plugins can be turned on at five levels. A later level wins, and **Turn off** ke
 Project → Settings shows which plugins your agents get there and which level decided each one.
 
 - Collie installs them into your container right before Claude starts, and when you open a terminal. Progress and failures appear in the session. Changes reach agents started afterwards.
+- When installing a plugin or adding its marketplace fails because a connection couldn't be made, or because Anthropic's directory answers that it is busy for a moment, Collie tries once more a few seconds later. If the connection fails again, the session says it couldn't connect, and to which host when Claude Code's message names one. Other failures, such as a plugin its marketplace doesn't have, aren't tried again.
 - Plugins are installed per project and user, so the first session after a change in each project takes a little longer.
 - Collie removes only the plugins it installed. Plugins you install yourself in a terminal stay, even if a level turns them off.
 - Only isolated projects get plugins. Host-run projects use the server user's own `~/.claude`, which Collie leaves alone.

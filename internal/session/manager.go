@@ -245,6 +245,11 @@ type Manager struct {
 	NotifySchedule func(sc model.Schedule, event string)
 	// Audit records who did what (nil: nothing is recorded).
 	Audit *audit.Log
+	// HomeAnswerRules, if set, are a user's rules for their Home agent
+	// (see home_answers.go), for a build that keeps them elsewhere (on
+	// the server where the user's Home is); else they are read from the
+	// user's data folder here.
+	HomeAnswerRules func(uid string) []AnswerRule
 }
 
 func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Manager {
@@ -670,8 +675,16 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 	// Whether the turn this ends (if it does) is for Home to tell the
 	// owner about: worked out first, as it reads other sessions.
 	var homeTells bool
-	if cur, ok := m.st.Session(sid); ok && turnEnds(cur.Status, status) {
-		homeTells = m.homeTells(cur, f)
+	// Starting to wait on a question: whether the owner's notification of
+	// it waits for their Home agent first (see home_answers.go).
+	var homeMay int64
+	if cur, ok := m.st.Session(sid); ok {
+		if turnEnds(cur.Status, status) {
+			homeTells = m.homeTells(cur, f)
+		}
+		if status == model.StatusWaiting && cur.Status != model.StatusWaiting {
+			homeMay = m.homeMayAnswerUntil(cur)
+		}
 	}
 	// A turn starting: the room's crew member for it, unless another took it.
 	crew, newCrew := 0, false
@@ -690,6 +703,10 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 		if prev != status {
 			ev := statusEvent(prev, status)
 			s.HomeTells = homeTells && (ev == "done" || ev == "error")
+			s.HomeMayAnswer = 0
+			if status == model.StatusWaiting {
+				s.HomeMayAnswer = homeMay
+			}
 		}
 		switch status {
 		case model.StatusIdle:
@@ -720,7 +737,9 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 	if ev == "done" && s.Failed != "" {
 		ev = "error" // the turn ended, but with an error
 	}
-	if ok && ev != "" && m.Notify != nil && !s.HomeTells && (!s.Quiet || ev == "waiting") {
+	if ok && ev == "waiting" && s.HomeMayAnswer > 0 {
+		m.holdQuestion(sid, s.HomeMayAnswer)
+	} else if ok && ev != "" && m.Notify != nil && !s.HomeTells && (!s.Quiet || ev == "waiting") {
 		m.goBg(func() { m.notifyStatus(s, ev) })
 	}
 }
@@ -1078,13 +1097,20 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 		return err
 	}
 	it := &model.Item{ID: "u-" + model.NewID(), Kind: model.KindUser, Text: text, Images: imageIDs, Files: files, Done: true, By: a.ID, Via: via, Quotes: quotes}
+	m.postUser(r, sid, it, agent.Input{ItemID: it.ID, Text: m.quotedText(it), Images: imgs}, files)
+	return nil
+}
+
+// postUser puts a message to the agent on the session's timeline, and
+// hands it to the agent.
+func (m *Manager) postUser(r *Runtime, sid string, it *model.Item, in agent.Input, files []model.File) {
 	r.mu.Lock()
 	r.ensureLoaded()
 	r.put(it)
-	r.sentBy(via)
+	r.sentBy(it.Via)
 	r.mu.Unlock()
-	if len(quotes) > 0 {
-		m.markQuoted(sid, it.ID, quotes)
+	if len(it.Quotes) > 0 {
+		m.markQuoted(sid, it.ID, it.Quotes)
 	}
 	m.updateSession(sid, func(s *model.Session) {
 		s.UpdatedAt = model.NowMs()
@@ -1092,8 +1118,7 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 			s.Archived = false
 		}
 	})
-	r.enqueue(agent.Input{ItemID: it.ID, Text: m.quotedText(it), Images: imgs}, files)
-	return nil
+	r.enqueue(in, files)
 }
 
 // hostCheck refuses non-admins commanding an agent that runs directly on

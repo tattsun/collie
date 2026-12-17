@@ -1,7 +1,7 @@
 import { signal, computed, batch, effect } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { Agent, AgentUsage, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Project, ProjectRuntime, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
+import type { Agent, AgentUsage, AnswerRule, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Project, ProjectRuntime, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 import { moduleMessage, moduleState, screens } from './modules'
 import { appNotify, inApp } from './desktopapp'
@@ -32,6 +32,8 @@ export const modes = signal<Record<string, ModeInfo[]>>({})
 export const efforts = signal<Record<string, string[]>>({})
 /** What the sessions I start get unless I choose otherwise. */
 export const sessionPrefs = signal<SessionPrefs>({ agents: {} })
+/** Which questions my Home agent may answer for me (null: not loaded yet; see HomeAnswers.tsx). */
+export const answerRules = signal<AnswerRule[] | null>(null)
 /** Which agents can run, by where a project's agents run: in containers
  *  (the image has its own) or on the server (its PATH). */
 export const agentsAvail = signal<Partial<Record<'container' | 'host', Partial<Record<Agent, boolean>>>>>({})
@@ -822,6 +824,9 @@ function onMessage(m: any) {
       sessionPrefs.value = m.prefs || { agents: {} }
       themeFromServer(m.prefs?.theme)
       break
+    case 'homeAnswers':
+      answerRules.value = m.rules || []
+      break
     case 'terms':
       terms.value = m.terms || []
       break
@@ -964,7 +969,11 @@ notifyEnabled.subscribe(() => reportVisibility())
 route.subscribe(() => reportVisibility())
 
 function maybeNotify(prev: Session | undefined, s: Session) {
-  if (!prev || prev.status === s.status || !mine(s)) return
+  if (!prev || !mine(s)) return
+  // A question my Home agent may answer: I hear of it once its time is up
+  // (the server then clears homeMayAnswer), if it still waits for me.
+  const heldEnded = prev.status === 'waiting' && s.status === 'waiting' && !!prev.homeMayAnswer && !s.homeMayAnswer
+  if ((prev.status === s.status && !heldEnded) || (s.status === 'waiting' && s.homeMayAnswer)) return
   // Bedtime: no notifications at all (the list and the title still say).
   if (bedtimeAt(sessionPrefs.value)) return
   const viewing = route.value.name === 'session' && route.value.id === s.id && inView()

@@ -242,6 +242,11 @@ type Session struct {
 	// Issue is the issue the session works on, if it was started from
 	// one (session/issues.go).
 	Issue string `json:"issue,omitempty"`
+	// HomeMayAnswer (while it waits): until then (unix ms), Collie holds
+	// back the owner's notification of the question it asks, as their
+	// Home agent may answer it under their rules (see
+	// session/home_answers.go). Sent only to the owner.
+	HomeMayAnswer int64 `json:"homeMayAnswer,omitempty"`
 }
 
 // Check is a run of the project's check command on a session's
@@ -289,6 +294,7 @@ func (s Session) ForUser(uid string) Session {
 	if s.Owner != uid {
 		s.HomeTells = false
 		s.StartedByHome = ""
+		s.HomeMayAnswer = 0
 	}
 	return s
 }
@@ -466,6 +472,30 @@ type Item struct {
 	// theirs (see session/comments.go): the agent gets them before the
 	// message's text, as part of it.
 	Quotes []Quote `json:"quotes,omitempty"`
+	// HomeAnswer, on a question, says that the owner's Home agent answered
+	// it for them (By is the owner, Via "home"), under one of their rules
+	// (see session/home_answers.go). Only Collie sets it.
+	HomeAnswer *HomeAnswer `json:"homeAnswer,omitempty"`
+	// Corrects, on a message of the owner's, is the question whose Home
+	// answer it takes back (HomeAnswer.Message names this message).
+	Corrects string `json:"corrects,omitempty"`
+}
+
+// HomeAnswer is how the owner's Home agent answered a question for them.
+type HomeAnswer struct {
+	// Conv is the Home conversation that answered ("" if not known).
+	Conv string `json:"conv,omitempty"`
+	// Rule is the rule it cited, by id, and RuleText that rule's words
+	// when it answered.
+	Rule     string `json:"rule"`
+	RuleText string `json:"ruleText"`
+	// Reason is why Home took the rule to cover the question, as it said.
+	Reason string `json:"reason,omitempty"`
+	// RevokedAt: the owner took the answer back then, answering again
+	// with Answer (as Ask.Answer shows answers) in their message Message.
+	RevokedAt int64  `json:"revokedAt,omitempty"`
+	Answer    string `json:"answer,omitempty"`
+	Message   string `json:"message,omitempty"`
 }
 
 // Quote is a comment as quoted in a message.
@@ -581,6 +611,18 @@ type Note struct {
 	// Issue: the session's issue is done, as told to the agent (event
 	// issue when there is nothing else to tell).
 	Issue string `json:"issue,omitempty"`
+	// Rules (event question): the user's rules under which their Home
+	// agent may answer it, and until when Collie holds back the user's
+	// notification of it (unix ms; 0: it doesn't).
+	Rules []NoteRule `json:"rules,omitempty"`
+	Until int64      `json:"until,omitempty"`
+}
+
+// NoteRule is one of the user's rules for their Home agent, as a
+// notification told it.
+type NoteRule struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
 }
 
 // Media is one file the agent showed the user, copied into the uploads
@@ -884,6 +926,10 @@ func (it *Item) Clone() *Item {
 	}
 	if it.Quotes != nil {
 		c.Quotes = append([]Quote(nil), it.Quotes...)
+	}
+	if it.HomeAnswer != nil {
+		h := *it.HomeAnswer
+		c.HomeAnswer = &h
 	}
 	return &c
 }

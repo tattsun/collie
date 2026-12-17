@@ -56,9 +56,10 @@ export function describeTool(name: string, input: any, cwd?: string): ToolView {
     case 'ToolSearch':
       return { icon: ISearch, label: t('Find tools'), detail: s(i.query) }
   }
-  if (name === 'mcp__collie__show_media') {
+  if (name === 'mcp__collie__show_media' || name === 'mcp__collie__attach_files') {
     const files = Array.isArray(i.files) ? i.files : []
     const names = files.map((f: any) => (typeof f === 'string' ? f : s(f?.path)).split('/').pop()).filter(Boolean)
+    if (name === 'mcp__collie__attach_files') return { icon: IFile, label: t('Attach files'), detail: s(i.title) || names.join(', ') }
     return { icon: IImage, label: t('Show files'), detail: s(i.title) || names.join(', ') }
   }
   if (name.startsWith('mcp__')) {

@@ -587,8 +587,9 @@ type cliResult struct {
 // try included.
 const pluginStepTimeout = 3 * time.Minute
 
-// pluginRetryWait is how long a step that failed for want of a connection
-// waits before its second try (a variable for tests).
+// pluginRetryWait is how long a step that failed for want of a connection,
+// or because the service was busy, waits before its second try (a variable
+// for tests).
 var pluginRetryWait = 3 * time.Second
 
 // errStepTimedOut: the step ran out of time (it isn't tried again).
@@ -622,13 +623,14 @@ func (e *netError) Unwrap() error { return e.err }
 
 // pluginStep runs `claude plugin <args> --json` like pluginCLI and, when
 // that fails because a connection could not be made (a moment of trouble
-// with the network, the server's or the proxy's), tries once more after
-// pluginRetryWait. Both tries share pluginStepTimeout.
+// with the network, the server's or the proxy's) or the service said it is
+// busy, tries once more after pluginRetryWait. Both tries share
+// pluginStepTimeout.
 func (m *Manager) pluginStep(ctx context.Context, projectID, userID string, args ...string) (cliResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, pluginStepTimeout)
 	defer cancel()
 	res, err := m.pluginCLI(ctx, projectID, userID, args...)
-	if _, ok := connectFailure(err); !ok {
+	if why, _ := whyFailed(err); why == failedOther {
 		return res, err
 	}
 	log.Printf("project %s, user %s: claude plugin %s: %v (trying again)", projectID, userID, strings.Join(args, " "), err)
@@ -638,11 +640,20 @@ func (m *Manager) pluginStep(ctx context.Context, projectID, userID string, args
 	case <-time.After(pluginRetryWait):
 	}
 	res, err = m.pluginCLI(ctx, projectID, userID, args...)
-	if host, ok := connectFailure(err); ok {
+	if why, host := whyFailed(err); why == failedConnect {
 		err = &netError{host: host, err: err}
 	}
 	return res, err
 }
+
+// Why a step failed, as far as trying it again goes.
+type failure int
+
+const (
+	failedOther   failure = iota
+	failedConnect         // a connection could not be made
+	failedBusy            // the service said it can't answer for a moment
+)
 
 // Signs, in what Claude Code (2.1.337) and the git it runs report, that
 // a connection could not be made: refused, reset, timed out, or the name
@@ -662,6 +673,12 @@ var connectSigns = []string{
 	"socket hang up",
 }
 
+// What Claude Code says when Anthropic's directory answers 429 or 5xx:
+// "Anthropic Directory is unavailable: it is temporarily unavailable; try
+// again shortly" (the same for both). The message itself says why it
+// failed, so it is shown as it is.
+var busySigns = []string{"temporarily unavailable", "try again shortly"}
+
 // Signs that the place was reached and answered, or that Collie's proxy
 // turned the host away (it isn't on the project's allowlist): trying again
 // would fail the same way.
@@ -671,27 +688,32 @@ var answeredSigns = []string{
 	"blocked by your organization",
 }
 
-// connectFailure tells whether err is a step that failed because a
-// connection could not be made, and the host the message names (if any).
-// A timed-out step is not one: it had its time.
-func connectFailure(err error) (host string, ok bool) {
+// whyFailed tells why err's step failed, with the host the message names
+// (if any) when a connection could not be made. A step that timed out is
+// failedOther: it had its time.
+func whyFailed(err error) (failure, string) {
 	var ce *cliError
 	if !errors.As(err, &ce) || ce.res.FailureCode == "not_found" {
-		return "", false
+		return failedOther, ""
 	}
 	text := ce.msg + "\n" + ce.stderr
 	lower := strings.ToLower(text)
 	for _, s := range answeredSigns {
 		if strings.Contains(lower, s) {
-			return "", false
+			return failedOther, ""
 		}
 	}
 	for _, s := range connectSigns {
 		if strings.Contains(lower, s) {
-			return connectHost(text), true
+			return failedConnect, connectHost(text)
 		}
 	}
-	return "", false
+	for _, s := range busySigns {
+		if strings.Contains(lower, s) {
+			return failedBusy, ""
+		}
+	}
+	return failedOther, ""
 }
 
 // Where a message names the host it couldn't connect to, most telling first.

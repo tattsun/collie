@@ -24,8 +24,10 @@ import (
 // proxy that refused connections (as when the bridge to Collie's proxy
 // isn't listening), one that answered CONNECT with 403 (a host off the
 // allowlist) or 502 (Collie's proxy couldn't reach the host), with no
-// network at all, and with the internet for answers that aren't about
-// connections (a plugin or repository that doesn't exist).
+// network at all, with a proxy that answered as api.anthropic.com with 503
+// (install-directory-busy; 429 gives the same), and with the internet for
+// answers that aren't about connections (a plugin or repository that
+// doesn't exist).
 
 func pluginFixture(t *testing.T, name string) *cliError {
 	t.Helper()
@@ -41,18 +43,19 @@ func pluginFixture(t *testing.T, name string) *cliError {
 	return &cliError{res: res, stderr: string(stderr), msg: res.Message}
 }
 
-func TestConnectFailure(t *testing.T) {
+func TestWhyFailed(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		err  error
-		ok   bool
+		why  failure
 		host string
 	}{
-		{name: "install-directory-unreachable", ok: true},
-		{name: "marketplace-github-refused", ok: true, host: "github.com"},
-		{name: "marketplace-github-no-network", ok: true, host: "github.com"},
-		{name: "marketplace-url-refused", ok: true, host: "example.com"},
-		{name: "marketplace-url-proxy-refused", ok: true, host: "example.com"},
+		{name: "install-directory-unreachable", why: failedConnect},
+		{name: "marketplace-github-refused", why: failedConnect, host: "github.com"},
+		{name: "marketplace-github-no-network", why: failedConnect, host: "github.com"},
+		{name: "marketplace-url-refused", why: failedConnect, host: "example.com"},
+		{name: "marketplace-url-proxy-refused", why: failedConnect, host: "example.com"},
+		{name: "install-directory-busy", why: failedBusy},
 		// Collie's proxy turned github.com away: not on the allowlist.
 		{name: "marketplace-github-proxy-403"},
 		// Reached GitHub, which wants credentials (or there is no such repository).
@@ -61,9 +64,9 @@ func TestConnectFailure(t *testing.T) {
 		{name: "install-unknown-marketplace"},
 		{name: "step timed out", err: errStepTimedOut},
 		{name: "podman failed", err: errors.New("exit status 125")},
-		{name: "no JSON, Node's error on stderr", ok: true, host: "api.anthropic.com",
+		{name: "no JSON, Node's error on stderr", why: failedConnect, host: "api.anthropic.com",
 			err: &cliError{msg: "exit status 1", stderr: "Error: getaddrinfo EAI_AGAIN api.anthropic.com\n"}},
-		{name: "the bridge to the proxy refused", ok: true,
+		{name: "the bridge to the proxy refused", why: failedConnect,
 			err: &cliError{msg: "exit status 1", stderr: "Error: connect ECONNREFUSED 127.0.0.1:3128\n"}},
 		{name: "invalid name", err: &cliError{msg: `Invalid plugin name "a b"`}},
 	} {
@@ -71,9 +74,9 @@ func TestConnectFailure(t *testing.T) {
 		if err == nil {
 			err = pluginFixture(t, c.name)
 		}
-		host, ok := connectFailure(err)
-		if ok != c.ok || host != c.host {
-			t.Errorf("%s: connection failure %v, host %q; want %v, %q", c.name, ok, host, c.ok, c.host)
+		why, host := whyFailed(err)
+		if why != c.why || host != c.host {
+			t.Errorf("%s: failure %d, host %q; want %d, %q", c.name, why, host, c.why, c.host)
 		}
 	}
 }
@@ -138,6 +141,7 @@ func TestSyncPluginsTriesOnceMoreAfterAConnectionFailure(t *testing.T) {
 	const dirPlugin = "frontend-design@anthropic-plugin-directory"
 	const missing = "no-such-plugin-col18-xyz@anthropic-plugin-directory"
 	unreachable := `Could not look up "frontend-design". Anthropic Directory is unavailable: it could not be reached; check your network connection`
+	busy := `Could not look up "frontend-design". Anthropic Directory is unavailable: it is temporarily unavailable; try again shortly`
 	install := func(id string) string { return "install " + id + " --scope user" }
 	plugin := func(ids ...string) []Level {
 		s := PluginSet{EnabledPlugins: map[string]bool{}}
@@ -171,6 +175,18 @@ func TestSyncPluginsTriesOnceMoreAfterAConnectionFailure(t *testing.T) {
 		replies: []string{"install-directory-unreachable", "install-directory-unreachable"},
 		calls:   []string{install(dirPlugin), install(dirPlugin)},
 		problem: "Plugin " + dirPlugin + " could not be installed: could not connect to the network (tried twice): " + unreachable,
+	}, {
+		name:      "the directory busy, then the install",
+		levels:    plugin(dirPlugin),
+		replies:   []string{"install-directory-busy", "install-ok"},
+		calls:     []string{install(dirPlugin), install(dirPlugin)},
+		installed: true,
+	}, {
+		name:    "the directory busy twice: its own message",
+		levels:  plugin(dirPlugin),
+		replies: []string{"install-directory-busy", "install-directory-busy"},
+		calls:   []string{install(dirPlugin), install(dirPlugin)},
+		problem: "Plugin " + dirPlugin + " could not be installed: " + busy,
 	}, {
 		name:    "not found: no second try",
 		levels:  plugin(missing),
@@ -256,7 +272,7 @@ func TestPluginStepKeepsToItsTime(t *testing.T) {
 	defer cancel()
 	start := time.Now()
 	_, err := m.pluginStep(ctx, "p1", "u1", "install", "x@m", "--scope", "user")
-	if _, ok := connectFailure(err); !ok || time.Since(start) > 30*time.Second {
+	if why, _ := whyFailed(err); why != failedConnect || time.Since(start) > 30*time.Second {
 		t.Fatalf("err %v after %v, want the first failure when the step's time ran out", err, time.Since(start))
 	}
 	if n := len(fake.calls()); n != 1 {

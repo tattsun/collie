@@ -326,6 +326,8 @@ func (m *Manager) anchorFor(sid, itemID, quote string) (model.Anchor, error) {
 			if strings.HasPrefix(md.Mime, "image/") {
 				a.Media = md.ID
 			}
+		} else if len(it.Files) > 0 { // attach_files
+			a.Label = clipRunes(cmp.Or(it.Text, it.Files[0].Name), maxLabelLen)
 		}
 	default:
 		return model.Anchor{}, errAnchorKind

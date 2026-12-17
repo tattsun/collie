@@ -29,6 +29,8 @@ type readReq struct {
 	Entry     int    `json:"entry"`
 	Offset    int    `json:"offset"`
 	MaxTokens int    `json:"max_tokens"`
+	// Attachments lists the attachments instead (see home_files.go).
+	Attachments bool `json:"attachments"`
 }
 
 // readBudget is about how many tokens the entries may take: n if given,
@@ -60,6 +62,9 @@ func (m *Manager) toolReadSession(a Actor, here string, req readReq) (string, er
 	}
 	fmt.Fprintf(&b, " — %s (model %s, effort %s), mode %s, status %s, updated %s.\n",
 		s.Agent, orDefault(s.Model), orDefault(s.Effort), s.Mode, s.Status, ago(s.UpdatedAt))
+	if req.Attachments {
+		return m.readAttachments(a, s, &b)
+	}
 	if req.Entry != 0 {
 		return m.readEntry(a, s, total, req, &b)
 	}
@@ -216,16 +221,26 @@ func who(it *model.Item) string {
 func attachments(it *model.Item) string {
 	var s string
 	if len(it.Images) > 0 {
-		s += fmt.Sprintf(" [%d image(s)]", len(it.Images))
+		s += images(it.Images)
 	}
 	if len(it.Files) > 0 {
-		var names []string
-		for _, f := range it.Files {
-			names = append(names, clip(f.Name, 100))
-		}
-		s += " [attached: " + strings.Join(names, ", ") + "]"
+		s += " [attached: " + fileList(it.Files) + "]"
 	}
 	return s
+}
+
+// images notes images with their ids (get_attachment, show_media).
+func images(ids []string) string {
+	return fmt.Sprintf(" [%d image(s): ids %s]", len(ids), strings.Join(ids, ", "))
+}
+
+// fileList names files with their ids and sizes.
+func fileList(files []model.File) string {
+	var names []string
+	for _, f := range files {
+		names = append(names, fmt.Sprintf("%s (id %s, %s)", clip(f.Name, 100), f.ID, sizeLabel(f.Size)))
+	}
+	return strings.Join(names, ", ")
 }
 
 // shortItem is an older message cut to its start, saying so; ok is false
@@ -271,7 +286,7 @@ func formatItem(it *model.Item, n int) string {
 			line += ": " + clip(it.Tool.Output, 300)
 		}
 		if len(it.Images) > 0 {
-			line += fmt.Sprintf(" [%d image(s)]", len(it.Images))
+			line += images(it.Images)
 		}
 		return line
 	case model.KindMedia:
@@ -281,9 +296,20 @@ func formatItem(it *model.Item, n int) string {
 			if f.Caption != "" {
 				name += " (" + clip(f.Caption, 100) + ")"
 			}
-			files = append(files, name)
+			files = append(files, name+" [id "+f.ID+"]")
 		}
-		line := fmt.Sprintf("- #%d showed the user %s", n, strings.Join(files, ", "))
+		var line string
+		if len(files) > 0 {
+			line = fmt.Sprintf("- #%d showed the user %s", n, strings.Join(files, ", "))
+		}
+		if len(it.Files) > 0 {
+			if line == "" {
+				line = fmt.Sprintf("- #%d attached files", n)
+			} else {
+				line += ", and attached files"
+			}
+			line += " " + fileList(it.Files)
+		}
 		if it.Text != "" {
 			line += ": " + clip(it.Text, 300)
 		}

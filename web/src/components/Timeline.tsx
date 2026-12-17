@@ -726,6 +726,9 @@ function ResultLine({ item, sid }: { item: Item; sid: string }) {
 const rawLimit = (text: string) => /^Claude AI usage limit reached\|\d+$/.test(text.trim())
 
 const SHOW_MEDIA = 'mcp__collie__show_media'
+const ATTACH_FILES = 'mcp__collie__attach_files'
+/** A media item with files to show as tiles (attach_files' have only files to download). */
+const tiles = (it: Item) => it.kind === 'media' && !!it.media?.length
 
 interface ItemProps {
   item: Item
@@ -749,8 +752,8 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
     case 'tool':
       // These are shown as question / plan cards instead.
       if (!item.tool || item.tool.name === 'AskUserQuestion' || item.tool.name === 'ExitPlanMode') return null
-      // What show_media showed follows as a media item.
-      if (item.tool.name === SHOW_MEDIA && item.tool.status === 'ok') return null
+      // What show_media showed (or attach_files attached) follows as a media item.
+      if ((item.tool.name === SHOW_MEDIA || item.tool.name === ATTACH_FILES) && item.tool.status === 'ok') return null
       return <ToolCall item={item} kids={kids} cwd={cwd} />
     case 'media':
       return <MediaCard item={item} action={action} />
@@ -1060,7 +1063,7 @@ export function Timeline({ session }: { session: Session }) {
               class={cls('it it-' + it.kind, can && 'can-cmt', act === it.id && 'act')}
               data-item={it.id}
               data-done={it.done ? '1' : undefined}
-              onClick={can && isTouch && it.kind !== 'media' ? (e) => setAct(tapShows(e) ? (act === it.id ? null : it.id) : act) : undefined}
+              onClick={can && isTouch && !tiles(it) ? (e) => setAct(tapShows(e) ? (act === it.id ? null : it.id) : act) : undefined}
             >
               <ItemView
                 item={it}
@@ -1069,7 +1072,7 @@ export function Timeline({ session }: { session: Session }) {
                 cwd={session.cwd}
                 owner={session.owner}
                 action={
-                  can && it.kind === 'media' ? (
+                  can && tiles(it) ? (
                     <>
                       <ReactButton s={session} target={target} list={rx} class="media-rx" />
                       <CommentOn s={session} item={it} count={count} label={itemLabel(it)} />
@@ -1077,7 +1080,7 @@ export function Timeline({ session }: { session: Session }) {
                   ) : undefined
                 }
               />
-              {can && it.kind !== 'media' && it.done && (
+              {can && !tiles(it) && it.done && (
                 <span class="hover-cmt">
                   <ReactButton s={session} target={target} list={rx} />
                   <CommentOn s={session} item={it} label={itemLabel(it)} />

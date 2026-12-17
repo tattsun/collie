@@ -83,6 +83,32 @@ A project you create while talking to Home is readable at once. A folder an admi
 - **Home**, in place of the project name: one of your conversations with Home.
 - **A bell with Home**, in a session's header: Home is watching that session.
 
+## Pass files between Home and sessions
+
+Home and a session can hand each other files, so that a script or a document doesn't have to be pasted into the conversation, and so that what a session made without committing it (benchmark results, screenshots, logs) reaches Home.
+
+To give a session a file:
+
+1. Have the file in Home's folder: ask Home to write it there, or to get it from one of your projects.
+2. Ask Home to pass it on: "Start a session in sample2 and give it vm.sh to start the test VM."
+3. In the session, Home's message (**Sent by your Home agent**) shows the file. You can download it from there.
+
+To get files from a session:
+
+1. Ask Home to have the session attach them: "Ask the benchmark session to attach its results." The session's agent can also attach files by itself.
+2. The files show in the session's chat, where you can download them.
+3. Home copies them into its folder to read them, or shows you images, videos and pages in the Home conversation.
+
+> [!NOTE]
+> **How it works:** a file Home sends reaches the session as if you had attached it: the agent gets a copy outside its worktree, and the message tells it where. Only the path goes into the conversation, not the file's text. Home can't see a session's folder, so the session's agent hands files over with a tool of Collie's that attaches them to its conversation. What a session attaches belongs to that session, like its images: whoever can see the session can download it, and their Home can read it. In a group project, that includes the members who can read a shared session.
+
+Good to know:
+
+- Each file can be up to 25 MB, and up to 20 go at a time. To pass a folder, have it zipped first.
+- Before a text file a session's agent attaches is kept, Collie masks the secrets in it as it does in the chat: the values of project secrets, and anything that looks like a token. Other files, such as a zip, are kept as they are.
+- Don't pass keys or tokens as files. Put them in **Project secrets** ([Project settings](project-settings.md#keep-tokens-in-project-secrets)).
+- Home's copies go to `from-sessions/` in its folder. Collie deletes them with the session they came from, and Home deletes them when you ask it to.
+
 ## Ask Home for help with Collie
 
 Home has this manual at hand, along with Collie's other docs for the version your server runs. Ask it as you would ask a colleague who knows Collie:

@@ -132,7 +132,7 @@ func TestShowMedia(t *testing.T) {
 	}
 	tools := rpcOn(t, m, tc, "tools/list", nil)["result"].(map[string]any)["tools"].([]any)
 	if len(tools) != 1 || tools[0].(map[string]any)["name"] != "show_media" {
-		t.Errorf("a project's agents get only show_media: %v", tools)
+		t.Errorf("an agent Collie doesn't know the session of gets only show_media: %v", tools)
 	}
 	if text, isErr := callOn(t, m, tc, "list_projects", nil); !isErr {
 		t.Errorf("Home tools on a project socket: %s", text)

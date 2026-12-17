@@ -243,6 +243,7 @@ Plugins can be turned on at five levels. A later level wins, and **Turn off** ke
 Project → Settings shows which plugins your agents get there and which level decided each one.
 
 - Collie installs them into your container right before Claude starts, and when you open a terminal. Progress and failures appear in the session. Changes reach agents started afterwards.
+- When installing a plugin or adding its marketplace fails because a connection couldn't be made, or because Anthropic's directory answers that it is busy for a moment, Collie tries once more a few seconds later. If the connection fails again, the session says it couldn't connect, and to which host when Claude Code's message names one. Other failures, such as a plugin its marketplace doesn't have, aren't tried again.
 - Plugins are installed per project and user, so the first session after a change in each project takes a little longer.
 - Collie removes only the plugins it installed. Plugins you install yourself in a terminal stay, even if a level turns them off.
 - Only isolated projects get plugins. Host-run projects use the server user's own `~/.claude`, which Collie leaves alone.

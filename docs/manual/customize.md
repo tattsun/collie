@@ -99,7 +99,7 @@ To use another marketplace, open **Other marketplaces**, enter its name and its 
 
 Project → **Settings** → **Plugins** → **What your agents get here** lists the plugins your agents get in that project, with the level that decided each one.
 
-- Collie installs them into your container right before Claude Code starts. The first session after a change takes a little longer, and the session shows progress and failures.
+- Collie installs them into your container right before Claude Code starts. The first session after a change takes a little longer, and the session shows progress and failures. When the network couldn't be reached or the service was busy for a moment, Collie tries once more before it shows the failure.
 - Plugins are for Claude Code in isolated projects. Codex and host-run projects don't get them.
 - In a project on **Allowlist only**, the plugins' sources must be on the list. Most come from GitHub (`github.com`, `*.githubusercontent.com`).
 - Plugins you install yourself in a terminal stay, even if a level turns them off.

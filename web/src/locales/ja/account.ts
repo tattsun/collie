@@ -18,6 +18,9 @@ const ja: Record<string, string> = {
   'Collie sends no notifications until {time}. Agents keep working; approvals and questions wait until you’re back.':
     '{time} までは通知を送りません。エージェントは作業を続け、承認や質問はあなたが戻るまで待ちます。',
   'Not tonight': '今夜は出さない',
+  'Go to sleep': '寝る',
+  'Good night': 'おやすみなさい',
+  'Collie sends no notifications until {time}.': '{time} までは通知を送りません。',
   'Bedtime mode': 'おやすみモード',
   'now, until {time}': '{time} までおやすみ中',
   'Every night': '毎晩',

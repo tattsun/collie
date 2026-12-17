@@ -1919,6 +1919,27 @@ button.chip {
   border-radius: 12px;
   font-size: 15px;
 }
+/* "Go to sleep" leads, across the row; Continue beneath it, "Not tonight"
+   the quietest. */
+.bedtime-actions .bedtime-sleep {
+  grid-column: 1 / -1;
+  min-height: 54px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.bedtime-screen:focus {
+  outline: none;
+}
+/* Good night: the words alone, in the middle, coming in slowly. */
+.bedtime-screen.night .bedtime-main {
+  margin-bottom: auto;
+  animation: bedtime-in 0.8s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bedtime-screen.night .bedtime-main {
+    animation: none;
+  }
+}
 /* On the panel's color: red on the sky's bottom is short of AA in light themes. */
 .bedtime-err {
   grid-column: 1 / -1;
@@ -1928,6 +1949,39 @@ button.chip {
   background: var(--panel);
   color: var(--red);
   font-size: 13px;
+}
+@media (max-height: 520px) {
+  /* A phone on its side: smaller, so that the buttons fit without scrolling. */
+  .bedtime-screen {
+    gap: 18px;
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  .bedtime-main {
+    gap: 8px;
+  }
+  .bedtime-main h2 {
+    margin-top: 6px;
+    font-size: 20px;
+  }
+  .bedtime-moon {
+    width: 56px;
+    height: 56px;
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 5%, transparent);
+  }
+  .bedtime-moon::before {
+    inset: -60px;
+  }
+  .bedtime-moon .icon {
+    width: 26px;
+    height: 26px;
+  }
+  .bedtime-actions .btn {
+    min-height: 42px;
+  }
+  .bedtime-actions .bedtime-sleep {
+    min-height: 44px;
+  }
 }
 @media (max-width: 860px) {
   /* A phone: the words in the middle, the buttons by the thumb. */

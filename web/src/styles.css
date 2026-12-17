@@ -1799,44 +1799,196 @@ button.chip {
   gap: 8px;
 }
 /* Bedtime's question (Bedtime.tsx): short, centered, two even buttons. */
-.modal.bedtime-ask {
-  width: min(360px, 100%);
-  padding: 22px 20px 18px;
+/* Bedtime's question (Bedtime.tsx), over the whole app: the theme's own
+   colors, the sky deepening toward a night blue at the bottom. The top
+   stays the page's color, which the phone's status bar takes. Stars, and
+   a stronger glow, only in dark themes (none where light-dark() isn't
+   known). */
+.bedtime-screen {
+  --night: color-mix(in srgb, var(--bg) 80%, #4058b0);
+  --star: transparent;
+  --glow: color-mix(in srgb, var(--accent) 9%, transparent);
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 36px;
+  padding: calc(32px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   text-align: center;
+  color: var(--text);
+  background: linear-gradient(var(--bg) 0%, var(--night) 100%);
+  animation: bedtime-in 0.45s ease-out;
 }
-.bedtime-ask h2 {
-  font-size: 17px;
-  line-height: 1.4;
+.bedtime-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 45% 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle 1.6px at 14% 22%, var(--star), transparent),
+    radial-gradient(circle 1.3px at 27% 9%, var(--star), transparent),
+    radial-gradient(circle 1.8px at 71% 16%, var(--star), transparent),
+    radial-gradient(circle 1.3px at 86% 34%, var(--star), transparent),
+    radial-gradient(circle 1.3px at 58% 6%, var(--star), transparent),
+    radial-gradient(circle 1.6px at 8% 52%, var(--star), transparent),
+    radial-gradient(circle 1.3px at 92% 64%, var(--star), transparent);
+}
+@supports (color: light-dark(#000, #fff)) {
+  .bedtime-screen {
+    --star: light-dark(transparent, color-mix(in srgb, var(--text) 55%, transparent));
+    --glow: light-dark(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 15%, transparent));
+  }
+}
+@keyframes bedtime-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bedtime-screen {
+    animation: none;
+  }
+}
+/* Centered by their margins: they stay reachable when the screen is too
+   short for them and scrolls (centering would cut off the top). */
+.bedtime-main {
+  position: relative;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 400px;
+}
+.bedtime-main h2 {
+  margin: 18px 0 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
   text-wrap: balance;
 }
-.bedtime-ask p {
+.bedtime-main h2 span {
+  display: inline-block;
+}
+.bedtime-main p {
   margin: 0;
-  line-height: 1.55;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 1.65;
   text-wrap: pretty;
 }
 .bedtime-moon {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 92px;
+  height: 92px;
   border-radius: 50%;
   color: var(--accent);
-  background: var(--bg2);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 5%, transparent);
+}
+/* Its glow: a gradient (a blurred shadow this large shows as a square). */
+.bedtime-moon::before {
+  content: '';
+  position: absolute;
+  inset: -110px;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--glow), transparent);
+}
+.bedtime-moon .icon {
+  fill: currentColor;
+  stroke-width: 1.5;
 }
 .bedtime-actions {
-  align-self: stretch;
+  position: relative;
+  margin-bottom: auto;
+  width: min(400px, 100%);
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 6px;
+  gap: 10px;
 }
 .bedtime-actions .btn {
-  justify-content: center;
-  min-height: 40px;
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+/* "Go to sleep" leads, across the row; Continue beneath it, "Not tonight"
+   the quietest. */
+.bedtime-actions .bedtime-sleep {
+  grid-column: 1 / -1;
+  min-height: 54px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.bedtime-screen:focus {
+  outline: none;
+}
+/* Good night: the words alone, in the middle, coming in slowly. */
+.bedtime-screen.night .bedtime-main {
+  margin-bottom: auto;
+  animation: bedtime-in 0.8s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bedtime-screen.night .bedtime-main {
+    animation: none;
+  }
+}
+/* On the panel's color: red on the sky's bottom is short of AA in light themes. */
+.bedtime-err {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--red);
+  font-size: 13px;
+}
+@media (max-height: 520px) {
+  /* A phone on its side: smaller, so that the buttons fit without scrolling. */
+  .bedtime-screen {
+    gap: 18px;
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  .bedtime-main {
+    gap: 8px;
+  }
+  .bedtime-main h2 {
+    margin-top: 6px;
+    font-size: 20px;
+  }
+  .bedtime-moon {
+    width: 56px;
+    height: 56px;
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 5%, transparent);
+  }
+  .bedtime-moon::before {
+    inset: -60px;
+  }
+  .bedtime-moon .icon {
+    width: 26px;
+    height: 26px;
+  }
+  .bedtime-actions .btn {
+    min-height: 42px;
+  }
+  .bedtime-actions .bedtime-sleep {
+    min-height: 44px;
+  }
+}
+@media (max-width: 860px) {
+  /* A phone: the words in the middle, the buttons by the thumb. */
+  .bedtime-main {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
 }
 .bedtime-times .field {
   flex: 0 0 auto;
@@ -1864,13 +2016,6 @@ button.chip {
     width: 100%;
     border-radius: 18px 18px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
-  }
-}
-@media (max-width: 860px) {
-  /* A sheet across the bottom, as the other dialogs on a phone. */
-  .modal.bedtime-ask {
-    width: 100%;
-    padding-bottom: calc(18px + env(safe-area-inset-bottom));
   }
 }
 

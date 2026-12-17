@@ -11,6 +11,10 @@ import { bedtimeAt } from './bedtime'
 // ---------------------------------------------------------------- state
 
 export const authed = signal<boolean | null>(null)
+/** Whether this page load's or sign-in's state has arrived (applyState):
+ *  until then my preferences and the rest are the empty ones the page
+ *  starts with. A reconnect sends the state again; this stays true. */
+export const stateLoaded = signal(false)
 export const conn = signal<'connecting' | 'online' | 'offline'>('connecting')
 // Work projects; the user's Home (a project too, server-side) is kept apart.
 export const projects = signal<Project[]>([])
@@ -716,6 +720,7 @@ export function applyState(d: any) {
     roomDefault.value = d.roomDefault !== false
     metricsPublic.value = !!d.metricsPublic
     serverName.value = d.serverName || ''
+    stateLoaded.value = true
   })
   moduleState(d)
 }

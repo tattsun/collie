@@ -103,11 +103,11 @@ Collie makes it easy to keep working late into the night. Bedtime mode gives you
 
 Every night between those times:
 
-- Each time you open Collie, it asks **It's time to sleep. Continue?** **Continue** closes the question, and it comes again the next time you open Collie. **Not tonight** stops it until bedtime ends, on all your devices.
+- Each time you open Collie, a screen over the whole app asks **It's time to sleep. Continue?** **Go to sleep** says good night: the screen stays like that, without buttons, until you open Collie again. A page can't close its own tab, so close it or put your phone down. **Continue** (or Esc on a keyboard) takes you back to Collie, and the question comes again the next time you open it. **Not tonight** stops it until bedtime ends, on all your devices.
 - No notifications go to any of your devices, whatever they are about: approvals, questions, finished turns, errors, comments, schedules and the rest. Approvals and questions wait for you. **Needs you**, the session list and the tab's title show them as usual when you look.
 - When bedtime ends, one notification tells you how many sessions need you, if any came to need you during the night. Notifications about your account's security that came in the night are sent then too.
 
-![The question Collie asks at bedtime: It's time to sleep. Continue? Collie sends no notifications until 6:00 AM. Buttons: Not tonight and Continue](images/bedtime.webp)
+![The screen Collie shows over the whole app at bedtime: a moon, It's time to sleep. Continue? Collie sends no notifications until 6:00 AM. Buttons: Go to sleep, and beneath it Continue and Not tonight](images/bedtime.webp)
 
 > [!NOTE]
 > **How it works:** Opening Collie means loading it, or coming back to it after it was in the background for 3 minutes or more. A quick switch to another app doesn't count, and neither does moving between Collie's pages. If bedtime begins while you are using Collie, it asks once then. The times are read on your clock, in the time zone your browser last told Collie, so they follow you when you travel. A night when daylight saving time starts or ends is an hour shorter or longer. Bedtime mode is saved to your account, so it works the same on all your devices, and Collie remembers **Not tonight**, so your other devices stop asking too. **Not tonight** doesn't bring notifications back: they stay off until bedtime ends either way. **Send a test notification** still sends its test during bedtime. In the [desktop app](#in-the-desktop-app), the app's own notice that an update of the app is ready to install can still show.

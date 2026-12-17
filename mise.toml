@@ -179,7 +179,7 @@ echo "Keep $p12 and $p8 somewhere safe and offline (or delete them); never commi
 '''
 
 [tasks.test]
-description = "Run Go tests (the docs' links included), the check that the docs' diagrams are drawn from their scripts, the frontend type check, the translation check, the color themes' contrast check, the check that buttons don't submit forms by accident and the ~/.aws/config import check"
+description = "Run Go tests (the docs' links included), the check that the docs' diagrams are drawn from their scripts, the frontend type check, the translation check, the color themes' contrast check, the check that buttons don't submit forms by accident, the ~/.aws/config import check and the check of when bedtime mode asks"
 run = [
   "go vet ./...",
   "go test ./...",
@@ -189,6 +189,7 @@ run = [
   "cd web && node scripts/theme-check.mjs",
   "cd web && node scripts/button-check.mjs",
   "cd web && node scripts/aws-config-check.mjs",
+  "cd web && node scripts/bedtime-check.mjs",
 ]
 
 [tasks.diagrams]

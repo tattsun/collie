@@ -750,12 +750,13 @@ const manualShots = [
     },
   },
   {
-    // Opening Collie at bedtime.
+    // Opening Collie at bedtime (set here too, for `manual-shots bedtime`).
     name: 'bedtime',
-    async ready({ page, show, text }) {
+    async ready({ page, show, demo, text }) {
+      await demo.api('PATCH', '/api/me/session-prefs', { bedtime: { on: true, start: '23:00', end: '06:00' } })
       await page.clock.setFixedTime(nextClockTime(text.tz, 23, 40))
       await show('#/')
-      await page.locator('.bedtime-ask').waitFor()
+      await page.locator('.bedtime-screen').waitFor()
     },
   },
 ]

@@ -124,7 +124,7 @@ func TestAttachedFilesOnTheHost(t *testing.T) {
 	if len(items) == 0 || items[0].Kind != model.KindUser || items[0].Text != "要約して" || len(items[0].Files) != 1 || items[0].Files[0] != f {
 		t.Fatalf("user item: %+v", items)
 	}
-	if !strings.Contains(formatItem(items[0], 1), "[attached: 依頼書.docx]") {
+	if !strings.Contains(formatItem(items[0], 1), "[attached: 依頼書.docx (id "+f.ID+", 10 bytes)]") {
 		t.Errorf("Home sees: %s", formatItem(items[0], 1))
 	}
 	in, err := m.stageInput("s1", queued{agent.Input{Text: "要約して"}, []model.File{f}})

@@ -20,6 +20,7 @@ import { cls } from '../util'
 import { closeOverlayBack, openOverlay, route, timeline } from '../store'
 import { t } from '../i18n'
 import { IBack, IChevron, ICode, IExpand, IExternal, ISide, IX } from './icons'
+import { FileChips } from './attach'
 
 const url = (id: string, js = false) => `/api/uploads/${encodeURIComponent(id)}${js ? '?js=1' : ''}`
 
@@ -142,26 +143,30 @@ function Tile({ m, onOpen, onFull, on, action }: { m: Media; onOpen: () => void;
   )
 }
 
-/** Files the agent showed with show_media. */
-/** action: shown with each file (comments on the item, see Comments.tsx). */
+/** Files the agent showed with show_media, or attached with attach_files
+ *  (to download). action: shown with each tile (comments on the item, see
+ *  Comments.tsx). */
 export function MediaCard({ item, action }: { item: Item; action?: ComponentChildren }) {
   const list = item.media || []
   const on = shownBeside(item.id)
   return (
     <div class="media-card">
       {item.text && <div class="media-title">{item.text}</div>}
-      <div class={cls('media-grid', list.length === 1 && 'one')}>
-        {list.map((m, i) => (
-          <Tile
-            key={m.id}
-            m={m}
-            on={on === i}
-            onOpen={() => openMedia(list, i, item.id)}
-            onFull={() => openViewer(list, i, fromChat(item.id))}
-            action={action}
-          />
-        ))}
-      </div>
+      {list.length > 0 && (
+        <div class={cls('media-grid', list.length === 1 && 'one')}>
+          {list.map((m, i) => (
+            <Tile
+              key={m.id}
+              m={m}
+              on={on === i}
+              onOpen={() => openMedia(list, i, item.id)}
+              onFull={() => openViewer(list, i, fromChat(item.id))}
+              action={action}
+            />
+          ))}
+        </div>
+      )}
+      {!!item.files?.length && <FileChips files={item.files} />}
     </div>
   )
 }

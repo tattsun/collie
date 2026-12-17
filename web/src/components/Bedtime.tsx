@@ -1,18 +1,16 @@
-import { useEffect, useState } from 'preact/hooks'
+import { Fragment } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { effect } from '@preact/signals'
 import { api } from '../api'
-import { lang, t } from '../i18n'
+import { lang, t, ts } from '../i18n'
 import { bedtimeAsks, bedtimeAt, bedtimeZone } from '../bedtime'
+import { bedtimeAsker } from '../bedtimeAsk'
 import { browserTZ } from '../schedule'
-import { sessionPrefs, toastError } from '../store'
+import { sessionPrefs, stateLoaded, toastError } from '../store'
 import type { SessionPrefs } from '../types'
 import { IMoon, Spinner } from './icons'
 import { Toggle } from './ui'
 import { patchSessionPrefs } from './SessionPrefs'
-
-/** Away from Collie this long, coming back to it is opening it again; a
- *  quick look at another app isn't. As long as Collie takes to count you
- *  as no longer using it (pushes hold back for that long). */
-const AWAY = 3 * 60_000
 
 const START = '23:00'
 const END = '06:00'
@@ -24,43 +22,45 @@ function clock(s: string | undefined): string {
   return new Date(2000, 0, 1, +m[1], +m[2]).toLocaleTimeString(lang.value === 'ja' ? 'ja-JP' : undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
+/** s as its sentences, a line break allowed only between them: a heading
+ *  in Japanese would otherwise break inside a word (時間で|す). */
+function sentences(s: string) {
+  return (s.match(/[^.?!。？！]+[.?!。？！]*\s*/g) || [s]).map((x, i) => (
+    <Fragment key={i}>
+      <span>{x.trimEnd()}</span>
+      {/\s$/.test(x) && ' '}
+    </Fragment>
+  ))
+}
+
 /**
- * At bedtime, asks whether to go on each time Collie is opened: when the
- * page loads (or I sign in), when I come back to it after it was hidden
- * for a few minutes, and once when bedtime begins while I'm at it. Not on
- * moving between Collie's pages. "Not tonight" is kept on the server, so
- * my other devices stop asking too.
+ * At bedtime, asks whether to go on each time Collie is opened (when, see
+ * bedtimeAsk.ts), over the whole app: there is nothing to tap beside it,
+ * so only its buttons (or Esc, as Continue) close it. "Not tonight" is
+ * kept on the server, so my other devices stop asking too.
  */
 export function BedtimeDialog() {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const ask = () => bedtimeAsks(sessionPrefs.peek()) && setOpen(true)
-    ask()
-    let hiddenAt = document.hidden ? Date.now() : 0
-    let began = false // bedtime began while Collie was hidden
-    let was = bedtimeAt(sessionPrefs.peek())
-    const vis = () => {
-      if (document.hidden) {
-        hiddenAt = Date.now()
-        return
-      }
-      if (began || (hiddenAt && Date.now() - hiddenAt >= AWAY)) ask()
-      hiddenAt = 0
-      began = false
-    }
+    const p = () => sessionPrefs.peek()
+    const a = bedtimeAsker((ms) => bedtimeAt(p(), ms), (ms) => bedtimeAsks(p(), ms), document.hidden, Date.now())
+    // Once my preferences are here: at once after boot(), which loads them
+    // before the app shows, or when they come. Not again on a reconnect.
+    const stop = effect(() => {
+      if (stateLoaded.value && a.loaded(Date.now())) setOpen(true)
+    })
+    const vis = () => a.visibility(document.hidden, Date.now()) && setOpen(true)
     const tick = () => {
-      const now = bedtimeAt(sessionPrefs.peek())
-      if (now && !was) {
-        if (document.hidden) began = true
-        else ask()
-      }
-      if (!now) setOpen(false)
-      was = now
+      const r = a.tick(document.hidden, Date.now())
+      if (r) setOpen(r === 'ask')
     }
     document.addEventListener('visibilitychange', vis)
     const iv = setInterval(tick, 30_000)
     return () => {
+      stop()
       document.removeEventListener('visibilitychange', vis)
       clearInterval(iv)
     }
@@ -72,40 +72,55 @@ export function BedtimeDialog() {
   }, [p, open])
   useEffect(() => {
     if (!open) return
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('keydown', esc)
-    return () => document.removeEventListener('keydown', esc)
+    setErr('')
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+      // Tab stays on the two buttons: the app beneath is out of reach.
+      if (e.key !== 'Tab' || !ref.current) return
+      const bs = Array.from(ref.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+      if (!bs.length) return
+      e.preventDefault()
+      const i = bs.indexOf(document.activeElement as HTMLButtonElement)
+      bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus()
+    }
+    document.addEventListener('keydown', keys)
+    return () => document.removeEventListener('keydown', keys)
   }, [open])
   if (!open) return null
   const notTonight = async () => {
     setBusy(true)
+    setErr('')
     try {
       sessionPrefs.value = await api<SessionPrefs>('POST', '/api/me/bedtime/skip')
       setOpen(false)
     } catch (e) {
-      toastError(e)
+      // Toasts would be beneath this screen.
+      setErr(ts(e instanceof Error ? e.message : String(e)))
     } finally {
       setBusy(false)
     }
   }
   return (
-    <div class="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-      <div class="modal bedtime-ask" role="alertdialog" aria-labelledby="bedtime-q" aria-describedby="bedtime-d">
+    <div ref={ref} class="bedtime-screen" role="alertdialog" aria-modal="true" aria-labelledby="bedtime-q" aria-describedby="bedtime-d">
+      <div class="bedtime-main">
         <span class="bedtime-moon" aria-hidden="true">
-          <IMoon size={26} />
+          <IMoon size={38} />
         </span>
-        <h2 id="bedtime-q">{t('It’s time to sleep. Continue?')}</h2>
-        <p id="bedtime-d" class="dim small">
-          {t('Collie sends no notifications until {time}. Agents keep working; approvals and questions wait until you’re back.', { time: clock(p.bedtime?.end) })}
-        </p>
-        <div class="bedtime-actions">
-          <button class="btn" disabled={busy} onClick={notTonight}>
-            {busy && <Spinner size={12} />} {t('Not tonight')}
-          </button>
-          <button class="btn primary" onClick={() => setOpen(false)} autoFocus>
-            {t('Continue')}
-          </button>
-        </div>
+        <h2 id="bedtime-q">{sentences(t('It’s time to sleep. Continue?'))}</h2>
+        <p id="bedtime-d">{t('Collie sends no notifications until {time}. Agents keep working; approvals and questions wait until you’re back.', { time: clock(p.bedtime?.end) })}</p>
+      </div>
+      <div class="bedtime-actions">
+        {err && (
+          <p class="bedtime-err" role="alert">
+            {err}
+          </p>
+        )}
+        <button class="btn" disabled={busy} onClick={notTonight}>
+          {busy && <Spinner size={12} />} {t('Not tonight')}
+        </button>
+        <button class="btn primary" onClick={() => setOpen(false)} autoFocus>
+          {t('Continue')}
+        </button>
       </div>
     </div>
   )

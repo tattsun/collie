@@ -1,6 +1,6 @@
 import { t } from './i18n'
 import { api, ApiError } from './api'
-import { applyState, authed, connect, reroute, seedHistory, sessionPrefs, toast } from './store'
+import { applyState, authed, connect, reroute, seedHistory, sessionPrefs, stateLoaded, toast } from './store'
 import { loadModules } from './modules'
 import { fetchAuthStatus, inviteCode } from './authflow'
 import { syncPush } from './notify'
@@ -21,6 +21,8 @@ export async function login(token: string): Promise<boolean> {
 }
 
 export async function boot() {
+  // A sign-in: what was loaded before it (another account's) doesn't count.
+  stateLoaded.value = false
   try {
     const st = await fetchAuthStatus()
     if (!st.user) {

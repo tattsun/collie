@@ -1,0 +1,13 @@
+✘ Failed to add marketplace: Fetching the marketplace from GitHub failed on both attempts. HTTPS (https://github.com/anthropics/claude-code.git): Failed to clone marketplace repository: Network error or timeout while cloning repository. Please check your internet connection and try again.
+
+Original error: Cloning into '/home/user/.claude/plugins/marketplaces/anthropics-claude-code..~dfbydy'...
+fatal: unable to access 'https://github.com/anthropics/claude-code.git/': Could not resolve host: github.com
+
+SSH (git@github.com:anthropics/claude-code.git): Failed to clone marketplace repository: SSH authentication failed. Please ensure your SSH keys are configured for GitHub, or use an HTTPS URL instead.
+
+Original error: Cloning into '/home/user/.claude/plugins/marketplaces/anthropics-claude-code..~wyfxbx'...
+ssh: Could not resolve hostname github.com: Temporary failure in name resolution 
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.

@@ -538,7 +538,7 @@ func (m *Manager) SyncPlugins(p model.Project, userID string, levels []Level, no
 			arg, err := src.arg(true)
 			if err == nil {
 				var res cliResult
-				res, err = m.pluginCLI(ctx, p.ID, userID, "marketplace", "add", arg)
+				res, err = m.pluginStep(ctx, p.ID, userID, "marketplace", "add", arg)
 				if err == nil && res.Marketplace != "" && res.Marketplace != mkt {
 					err = fmt.Errorf("it is named %s, not %s", res.Marketplace, mkt)
 				}
@@ -550,7 +550,7 @@ func (m *Manager) SyncPlugins(p model.Project, userID string, levels []Level, no
 			}
 			added[mkt] = true
 		}
-		if _, err := m.pluginCLI(ctx, p.ID, userID, "install", id, "--scope", "user"); err != nil {
+		if _, err := m.pluginStep(ctx, p.ID, userID, "install", id, "--scope", "user"); err != nil {
 			report(fmt.Errorf("Plugin %s could not be installed: %v", id, err))
 			continue
 		}
@@ -560,7 +560,11 @@ func (m *Manager) SyncPlugins(p model.Project, userID string, levels []Level, no
 		notify("Removing Claude plugins: " + strings.Join(plan.uninstall, ", "))
 	}
 	for _, id := range plan.uninstall {
-		if _, err := m.pluginCLI(ctx, p.ID, userID, "uninstall", id, "--scope", "user"); err != nil {
+		// Removing needs no network: one try.
+		stepCtx, cancel := context.WithTimeout(ctx, pluginStepTimeout)
+		_, err := m.pluginCLI(stepCtx, p.ID, userID, "uninstall", id, "--scope", "user")
+		cancel()
+		if err != nil {
 			plan.managed[id] = true // still Collie's: try again next time
 			report(fmt.Errorf("Plugin %s could not be removed: %v", id, err))
 		}
@@ -576,12 +580,148 @@ type cliResult struct {
 	Outcome     string `json:"outcome"`
 	Message     string `json:"message"`
 	Marketplace string `json:"marketplace"`
+	FailureCode string `json:"failureCode"`
 }
 
-// pluginCLI runs `claude plugin <args> --json` in the user's container.
-func (m *Manager) pluginCLI(ctx context.Context, projectID, userID string, args ...string) (cliResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+// pluginStepTimeout bounds one step (a plugin's install, say), its second
+// try included.
+const pluginStepTimeout = 3 * time.Minute
+
+// pluginRetryWait is how long a step that failed for want of a connection
+// waits before its second try (a variable for tests).
+var pluginRetryWait = 3 * time.Second
+
+// errStepTimedOut: the step ran out of time (it isn't tried again).
+var errStepTimedOut = errors.New("timed out")
+
+// cliError is a step that Claude Code reported as failed.
+type cliError struct {
+	res    cliResult
+	stderr string
+	msg    string // what is shown: the JSON message, else stderr's last line
+}
+
+func (e *cliError) Error() string { return e.msg }
+
+// netError is a step that failed twice because a connection could not be
+// made (to host, when the message names one).
+type netError struct {
+	host string
+	err  error
+}
+
+func (e *netError) Error() string {
+	to := "the network"
+	if e.host != "" {
+		to = e.host
+	}
+	return "could not connect to " + to + " (tried twice): " + e.err.Error()
+}
+
+func (e *netError) Unwrap() error { return e.err }
+
+// pluginStep runs `claude plugin <args> --json` like pluginCLI and, when
+// that fails because a connection could not be made (a moment of trouble
+// with the network, the server's or the proxy's), tries once more after
+// pluginRetryWait. Both tries share pluginStepTimeout.
+func (m *Manager) pluginStep(ctx context.Context, projectID, userID string, args ...string) (cliResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, pluginStepTimeout)
 	defer cancel()
+	res, err := m.pluginCLI(ctx, projectID, userID, args...)
+	if _, ok := connectFailure(err); !ok {
+		return res, err
+	}
+	log.Printf("project %s, user %s: claude plugin %s: %v (trying again)", projectID, userID, strings.Join(args, " "), err)
+	select {
+	case <-ctx.Done():
+		return res, err
+	case <-time.After(pluginRetryWait):
+	}
+	res, err = m.pluginCLI(ctx, projectID, userID, args...)
+	if host, ok := connectFailure(err); ok {
+		err = &netError{host: host, err: err}
+	}
+	return res, err
+}
+
+// Signs, in what Claude Code (2.1.337) and the git it runs report, that
+// a connection could not be made: refused, reset, timed out, or the name
+// not resolved, also where the container reached Collie's proxy and the
+// proxy could not reach the host (Claude Code then says the proxy refused
+// the connection). Matched in lower case.
+var connectSigns = []string{
+	"could not be reached", // Anthropic Directory: "it could not be reached; check your network connection"
+	"check your network connection",
+	"check your internet connection",
+	"could not connect to",    // a URL marketplace: "Could not connect to https://…"; curl: "Could not connect to server"
+	"failed to connect to",    // git: "Failed to connect to github.com port 443 …"
+	"could not resolve host:", // git; not ssh's "Could not resolve hostname", which every clone over ssh says on an allowlist
+	"proxy refused the connection",
+	"connection refused", "connection reset", "connection timed out", "network is unreachable",
+	"econnrefused", "econnreset", "etimedout", "enotfound", "eai_again", "enetunreach", "ehostunreach",
+	"socket hang up",
+}
+
+// Signs that the place was reached and answered, or that Collie's proxy
+// turned the host away (it isn't on the project's allowlist): trying again
+// would fail the same way.
+var answeredSigns = []string{
+	"not found",
+	"response 403", // git through the proxy: "CONNECT tunnel failed, response 403"
+	"blocked by your organization",
+}
+
+// connectFailure tells whether err is a step that failed because a
+// connection could not be made, and the host the message names (if any).
+// A timed-out step is not one: it had its time.
+func connectFailure(err error) (host string, ok bool) {
+	var ce *cliError
+	if !errors.As(err, &ce) || ce.res.FailureCode == "not_found" {
+		return "", false
+	}
+	text := ce.msg + "\n" + ce.stderr
+	lower := strings.ToLower(text)
+	for _, s := range answeredSigns {
+		if strings.Contains(lower, s) {
+			return "", false
+		}
+	}
+	for _, s := range connectSigns {
+		if strings.Contains(lower, s) {
+			return connectHost(text), true
+		}
+	}
+	return "", false
+}
+
+// Where a message names the host it couldn't connect to, most telling first.
+var connectHostRes = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)failed to connect to (\[[0-9a-f:.]+\]|[a-z0-9.-]+) port`),
+	regexp.MustCompile(`(?i)could not resolve host: (\[[0-9a-f:.]+\]|[a-z0-9.-]+)`),
+	regexp.MustCompile(`(?i)connect to host (\[[0-9a-f:.]+\]|[a-z0-9.-]+) port`),
+	regexp.MustCompile(`(?:ENOTFOUND|EAI_AGAIN) ([A-Za-z0-9.-]+)`),
+	regexp.MustCompile(`(?i)\b(?:https?|ssh|git)://(?:[^@/\s]+@)?(\[[0-9a-f:.]+\]|[a-z0-9.-]+)`),
+}
+
+// connectHost is the host a message says it couldn't connect to, or "".
+// The loopback is left out: on an allowlist, that is the proxy's bridge in
+// the container, not where Claude Code was going.
+func connectHost(text string) string {
+	for _, re := range connectHostRes {
+		for _, m := range re.FindAllStringSubmatch(text, -1) {
+			h := strings.TrimRight(strings.ToLower(m[1]), ".")
+			if h == "" || h == "localhost" || h == "[::1]" || strings.HasPrefix(h, "127.") {
+				continue
+			}
+			return h
+		}
+	}
+	return ""
+}
+
+// pluginCLI runs `claude plugin <args> --json` in the user's container,
+// until ctx ends.
+func (m *Manager) pluginCLI(ctx context.Context, projectID, userID string, args ...string) (cliResult, error) {
 	argv := append(append([]string{"claude", "plugin"}, args...), "--json")
 	argv, kill := m.Exec(projectID, userID, Home, "plugins-"+randomHex(6), false, nil, argv)
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
@@ -598,7 +738,7 @@ func (m *Manager) pluginCLI(ctx context.Context, projectID, userID string, args 
 		}
 	}
 	if ctx.Err() != nil {
-		return res, errors.New("timed out")
+		return res, errStepTimedOut
 	}
 	if err != nil || (res.Outcome != "" && res.Outcome != "ok") {
 		msg := strings.TrimSpace(res.Message)
@@ -608,7 +748,7 @@ func (m *Manager) pluginCLI(ctx context.Context, projectID, userID string, args 
 		if msg == "" && err != nil {
 			msg = err.Error()
 		}
-		return res, errors.New(msg)
+		return res, &cliError{res: res, stderr: errb.String(), msg: msg}
 	}
 	return res, nil
 }

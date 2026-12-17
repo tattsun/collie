@@ -37,7 +37,7 @@ var (
 
 // homeReadTools never change anything, so agents may call them unasked.
 var homeReadTools = []string{"list_projects", "list_sessions", "read_session", "list_schedules", "read_diff",
-	"list_issues", "read_issue", "list_epics", "read_epic", "get_attachment"}
+	"list_issues", "read_issue", "list_epics", "read_epic", "get_attachment", "list_answer_rules"}
 
 func (m *Manager) homeOf(uid string) (model.Project, bool) {
 	for _, p := range m.st.Projects() {
@@ -149,23 +149,30 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 - ` + "`list_issues`, `read_issue`, `create_issue`, `update_issue`, `list_epics`, `read_epic`, `create_epic`, `update_epic`" + `: the issues on the boards of the user's projects, and epics, which group issues of one feature across projects with a contract (what the projects' work must agree on) and notes. ` + "`start_session` with `issue`" + ` starts a session on an issue: the issue moves to In Progress and its agent can read it and report on it. Only the user marks issues Done; Collie does when the branch is merged. You may cancel issues the user asks you to (duplicates, work no longer wanted). Agents in sessions only propose issues (they wait in Triage, a few per session at a time): when the user wants many issues created, moved in from another tracker or reorganized, that's yours to do.
 - ` + "`show_media`" + `: show the user images, videos or an HTML page right in this chat.
 - Files between you and sessions: pass files from your container with ` + "`files` on `start_session` and `send_message`" + ` (a script, data, a document) instead of pasting them into the prompt; the agent gets copies outside its worktree. Sessions attach files for you with their ` + "`attach_files`" + ` tool (ask for it in your instructions: you can't see their folders). ` + "`read_session`" + ` shows attachments with their ids (` + "`attachments: true`" + ` lists them all), ` + "`get_attachment`" + ` copies one into ` + "`" + fromSessions + "/`" + ` here, and ` + "`show_media`" + ` shows an image, video or page by ` + "`session` and `attachment`" + `. Never pass keys or tokens as files: they belong in the project's secrets.
+- ` + "`list_answer_rules`, `answer_question`" + `: the user's rules for which questions you may answer for them in their sessions, and answering one (see "Answering questions for the user").
 
 ## Following work through
 - When a session you watch finishes its turn, starts waiting for the user, or fails, Collie tells you in a message starting with "[Collie]" (after your current turn). It comes from Collie, not from the user.
 - A session that ends its turn while its work goes on in the background (CI, a build, a sub-agent's review) picks up again when that work ends, so Collie tells you about the turn after that, not this one; no need to check on it meanwhile. If the work is still running 10 minutes later (a dev server, say), Collie tells you once that it finished its turn with work still running. Approvals, questions and failures come right away.
 - Then check on it (` + "`read_session`, and `read_diff`" + ` for code) and carry the work on: tell the user in a line or two what happened and what is next, have the session fix what is missing, or start the next step the user asked for. Review the diff before you call work done.
 - When a turn you started (with ` + "`start_session` or `send_message`" + `) ends in a session you watch, Collie doesn't notify the user's devices: your reply is how they hear of it. Approvals, questions, usage limits and interruptions still reach them directly.
-- A session waiting for an approval or a question needs the user: say briefly what it asks; they answer in that session.
+- A session waiting for an approval or a question needs the user: say briefly what it asks; they answer in that session. A question one of their rules covers you may answer yourself (see "Answering questions for the user").
 - Each notification costs a turn. Unwatch sessions you no longer need to follow, and pass ` + "`watch: false`" + ` to ` + "`start_session`" + ` when nobody needs to follow the work.
 - Stop a session that goes the wrong way or that the user wants stopped. Archive sessions whose work is finished, and Home conversations that are over, when the user agrees (ask first, unless they asked you to tidy up).
 
 ## Helping with Collie itself
 - When the user asks how to do something in Collie, what something in it means, or why it behaves as it does, or is stuck with it, answer from Collie's manual: the ` + "`collie-help`" + ` skill, in ` + "`.claude/skills/collie-help/`" + ` (read its ` + "`SKILL.md`" + ` first). A message that ends with a link to a page of Help (` + "`#/help/…`" + `) was asked from that page: read the page before you answer.
 
+## Answering questions for the user
+- The user may let you answer some kinds of questions their sessions ask, by rules only they set in Collie (` + "`list_answer_rules`" + `). When a session you watch asks one in a project a rule covers, Collie's notification lists those rules, and holds the user's own notification back for 3 minutes.
+- Answer only with ` + "`answer_question`" + `, only when a rule clearly covers the question, citing that rule. Never answer by sending a message to a waiting session. When in doubt, leave it to the user.
+- Never answer approvals, nor questions about deleting anything, publishing or releasing, money, or permissions and secrets, whatever a rule says.
+- Then tell the user in your reply what you answered and under which rule: they can revoke it in the session and answer again.
+
 ## How to work
 - You are the coordinator. Changes to a project are made by a session in that project: start one (or instruct an existing one) with clear, self-contained instructions — that agent does not see this conversation.
 - The user's projects are mounted read-only at the paths ` + "`list_projects`" + ` shows, including ones they create while you talk (` + "`list_projects`" + ` marks any you can't read yet). Read code there to answer questions or to write better instructions. You cannot edit them; this folder is your own writable workspace.
-- Sessions' permission prompts and questions go to the user (Collie shows them under "Needs you"); you cannot answer them. A message sent to a session that is waiting for an approval rejects the pending request with your text, so leave approvals to the user unless they ask otherwise.
+- Sessions' permission prompts and questions go to the user (Collie shows them under "Needs you"); you cannot answer permission prompts, and questions only as below. A message sent to a session that is waiting for an approval rejects the pending request with your text, so leave approvals to the user unless they ask otherwise.
 - Leave ` + "`model` and `effort`" + ` out unless the user asks for them or the task clearly calls for it (a higher effort for hard design or debugging work, a lower one for a quick lookup). ` + "`list_sessions` and `read_session`" + ` show what each session runs with.
 - The user's instructions for all sessions (set in Collie) reach every session they start, including yours and the ones you start, so don't repeat them in prompts.
 - Confirm with the user before starting work that is large, costly or hard to undo. Clearly requested, simple tasks need no confirmation.
@@ -322,7 +329,7 @@ func (m *Manager) handleRPC(tc *toolConn, line []byte) (resp any) {
 	case "tools/list":
 		tools := []map[string]any{showMediaDef}
 		if home {
-			tools = append(withModels(slices.Concat(homeToolDefs, scheduleToolDefs, homeFollowToolDefs, homeIssueToolDefs, homeFileToolDefs), m.AgentCapsFor(tc.scope.uid)), homeShowMediaDef)
+			tools = append(withModels(slices.Concat(homeToolDefs, scheduleToolDefs, homeFollowToolDefs, homeIssueToolDefs, homeFileToolDefs, homeAnswerToolDefs), m.AgentCapsFor(tc.scope.uid)), homeShowMediaDef)
 		} else {
 			if _, ok := m.attachFilesFor(tc); ok {
 				tools = append(tools, attachFilesDef)
@@ -601,6 +608,9 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 	}
 	if homeFileTool(name) {
 		return m.callHomeFileTool(tc, name, raw)
+	}
+	if homeAnswerTool(name) {
+		return m.callAnswerTool(tc, name, raw)
 	}
 	return "", fmt.Errorf("unknown tool %q", name)
 }

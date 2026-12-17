@@ -93,6 +93,14 @@ const (
 	SessionWorktreeRemove  = "session.worktree_remove"
 	SessionWorktreeRestore = "session.worktree_restore"
 	Approval               = "approval" // detail: tool, answer (allow / always / deny / answer)
+	// QuestionHome: the user's Home agent answered a question for them
+	// (detail: rule, home (its conversation), answer: option or text);
+	// QuestionRevoke: the user took that answer back (detail: rule).
+	QuestionHome   = "question.home"
+	QuestionRevoke = "question.revoke"
+	// HomeRules: the user changed which questions their Home agent may
+	// answer for them (detail: added, changed, removed, widened).
+	HomeRules = "home.rules"
 
 	ContainerStop = "container.stop" // a project's agents and containers (detail: kill)
 	ContainerKill = "container.kill" // an admin's emergency stop of one user's container
@@ -123,5 +131,5 @@ var SecurityActions = []string{
 	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
 	EnvPersonal, SettingsPersonal, InstructionsPersonal, PluginsPersonal,
 	ClaudeAccount, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect,
-	"schedule.",
+	"schedule.", HomeRules,
 }

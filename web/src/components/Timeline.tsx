@@ -1,7 +1,7 @@
 import { memo } from 'preact/compat'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { Item, Session, Ask, PlanStep, Note } from '../types'
+import type { Item, Session, Ask, PlanStep, Note, Question } from '../types'
 import { antigravityStatus, clock, codexStatus, go, me, projectById, sessionById, timeline, toast, toastError, usage, userName } from '../store'
 import { api } from '../api'
 import { mathReady, renderMarkdown } from '../markdown'
@@ -140,6 +140,8 @@ function UserMsg({ item, sid }: { item: Item; sid: string }) {
     <div class="msg-user">
       {item.via === 'home' ? (
         <div class="msg-by">{other ? t('{name} · via Home', { name: userName(item.by) }) : t('Sent by your Home agent')}</div>
+      ) : item.corrects ? (
+        <div class="msg-by">{other ? t('{name} · revoked Home’s answer', { name: userName(item.by) }) : t('You revoked Home’s answer')}</div>
       ) : item.via === 'schedule' ? (
         <div class="msg-by">{other ? t('{name} · on a schedule', { name: userName(item.by) }) : t('Sent on your schedule')}</div>
       ) : (
@@ -523,24 +525,11 @@ function Approval({ item, sid, cwd, owner }: { item: Item; sid: string; cwd: str
   )
 }
 
-function QuestionCard({ item, sid, owner }: { item: Item; sid: string; owner?: string }) {
-  const ask = item.ask!
-  const qs = ask.questions || []
+/** The answers to a question's questions, as the user picks and types them. */
+function QuestionForm({ qs, disabled, children }: { qs: Question[]; disabled?: boolean; children: (answers: Record<string, string[]> | null) => ComponentChildren }) {
   const [sel, setSel] = useState<Record<string, string[]>>({})
   const [other, setOther] = useState<Record<string, string>>({})
-  const [busy, send] = useReply(sid, item.id)
-  const viewOnly = !!owner && owner !== me.value?.id
-
-  if (ask.state !== 'pending') {
-    return (
-      <div class="ask-done">
-        <ICheck size={13} />
-        <span class="label">{ask.state === 'cancelled' ? t('Cancelled') : t('Answered')}</span>
-        <span class="detail">{ask.answer === 'Declined' ? ts(ask.answer) : ask.answer}</span>
-        {ask.state !== 'cancelled' && <AnsweredBy by={item.by} />}
-      </div>
-    )
-  }
+  const complete = qs.every((q) => (sel[q.id]?.length || 0) > 0 || other[q.id]?.trim())
   const answers = () => {
     const out: Record<string, string[]> = {}
     for (const q of qs) {
@@ -550,7 +539,6 @@ function QuestionCard({ item, sid, owner }: { item: Item; sid: string; owner?: s
     }
     return out
   }
-  const complete = qs.every((q) => (sel[q.id]?.length || 0) > 0 || other[q.id]?.trim())
   const toggle = (qid: string, label: string, multi?: boolean) => {
     const cur = sel[qid] || []
     const next = multi ? (cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label]) : cur[0] === label ? [] : [label]
@@ -558,11 +546,7 @@ function QuestionCard({ item, sid, owner }: { item: Item; sid: string; owner?: s
     if (!multi && next.length) setOther({ ...other, [qid]: '' })
   }
   return (
-    <div class="card ask question">
-      <div class="card-head">
-        <IChevron size={15} />
-        <span>{qs.length > 1 ? t('Questions') : t('Question')}</span>
-      </div>
+    <>
       {qs.map((q) => (
         <div key={q.id} class="q">
           {q.header && <div class="chip">{q.header}</div>}
@@ -571,7 +555,7 @@ function QuestionCard({ item, sid, owner }: { item: Item; sid: string; owner?: s
             {(q.options || []).map((o) => {
               const on = (sel[q.id] || []).includes(o.label)
               return (
-                <button key={o.label} class={cls('q-opt', on && 'on', q.multi && 'multi')} disabled={viewOnly} onClick={() => toggle(q.id, o.label, q.multi)}>
+                <button key={o.label} class={cls('q-opt', on && 'on', q.multi && 'multi')} disabled={disabled} onClick={() => toggle(q.id, o.label, q.multi)}>
                   <span class="mark" />
                   <span class="q-label">{o.label}</span>
                   {o.description && <span class="q-desc">{o.description}</span>}
@@ -579,7 +563,7 @@ function QuestionCard({ item, sid, owner }: { item: Item; sid: string; owner?: s
               )
             })}
           </div>
-          {!viewOnly && (q.other || !q.options?.length) && (
+          {!disabled && (q.other || !q.options?.length) && (
             <input
               class="input"
               type={(q.secret ? 'password' : 'text') as 'text'}
@@ -594,17 +578,136 @@ function QuestionCard({ item, sid, owner }: { item: Item; sid: string; owner?: s
           )}
         </div>
       ))}
-      {viewOnly ? (
-        <OwnerAnswers owner={owner} />
-      ) : (
-        <div class="ask-actions">
-          <button class="btn primary" disabled={!complete || !!busy} onClick={() => send({ option: 'answer', answers: answers() }, 'ok')}>
-            {busy === 'ok' && <Spinner size={12} />}{t('Submit')}
-          </button>
-          <button class="btn" disabled={!!busy} onClick={() => send({ option: 'deny' }, 'deny')}>
-            {t('Skip')}
-          </button>
+      {children(complete ? answers() : null)}
+    </>
+  )
+}
+
+function QuestionCard({ item, sid, owner }: { item: Item; sid: string; owner?: string }) {
+  const ask = item.ask!
+  const qs = ask.questions || []
+  const [busy, send] = useReply(sid, item.id)
+  const viewOnly = !!owner && owner !== me.value?.id
+
+  if (ask.state !== 'pending') {
+    return (
+      <>
+        <div class="ask-done">
+          <ICheck size={13} />
+          <span class="label">{ask.state === 'cancelled' ? t('Cancelled') : t('Answered')}</span>
+          <span class="detail">{ask.answer === 'Declined' ? ts(ask.answer) : ask.answer}</span>
+          {ask.state !== 'cancelled' &&
+            (item.homeAnswer ? (
+              <span class="by dim small">{viewOnly ? t('by {name}’s Home agent', { name: userName(item.by) }) : t('by your Home agent')}</span>
+            ) : (
+              <AnsweredBy by={item.by} />
+            ))}
         </div>
+        {item.homeAnswer && <HomeAnswered item={item} sid={sid} viewOnly={viewOnly} />}
+      </>
+    )
+  }
+  // My Home agent may answer it: my notification of it waits till then.
+  const held = sessionById.value.get(sid)?.homeMayAnswer || 0
+  return (
+    <div class="card ask question">
+      <div class="card-head">
+        <IChevron size={15} />
+        <span>{qs.length > 1 ? t('Questions') : t('Question')}</span>
+      </div>
+      <QuestionForm qs={qs} disabled={viewOnly}>
+        {(answers) =>
+          viewOnly ? (
+            <OwnerAnswers owner={owner} />
+          ) : (
+            <>
+              {held > clock.value && (
+                <div class="hint home-may">{t('Your Home agent may answer this under your rules. If it doesn’t, you’re notified at {time}. You can answer it yourself now.', { time: clockTime(held) })}</div>
+              )}
+              <div class="ask-actions">
+                <button class="btn primary" disabled={!answers || !!busy} onClick={() => answers && send({ option: 'answer', answers }, 'ok')}>
+                  {busy === 'ok' && <Spinner size={12} />}
+                  {t('Submit')}
+                </button>
+                <button class="btn" disabled={!!busy} onClick={() => send({ option: 'deny' }, 'deny')}>
+                  {t('Skip')}
+                </button>
+              </div>
+            </>
+          )
+        }
+      </QuestionForm>
+    </div>
+  )
+}
+
+/** A question my Home agent answered for me: under which rule and why,
+ *  and, until I do, a way to take its answer back and answer myself. */
+function HomeAnswered({ item, sid, viewOnly }: { item: Item; sid: string; viewOnly: boolean }) {
+  const h = item.homeAnswer!
+  const [open, setOpen] = useState(false)
+  const [stop, setStop] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const s = sessionById.value.get(sid)
+  const working = s?.status === 'running' || s?.status === 'starting'
+  const revoke = async (answers: Record<string, string[]>) => {
+    setBusy(true)
+    try {
+      await api('POST', `/api/sessions/${sid}/asks/${item.id}/revoke`, { answers, stop: working && stop })
+      setOpen(false)
+      toast(t('Sent your answer to the agent'))
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div class="home-answer">
+      <div class="small">
+        {t('Rule: “{rule}”', { rule: h.ruleText })}
+        {!viewOnly && h.conv && (
+          <>
+            {' '}
+            <a href={`#/s/${h.conv}`}>{t('Open the Home conversation')}</a>
+          </>
+        )}
+      </div>
+      {h.reason && <div class="dim small">{t('Why: {reason}', { reason: h.reason })}</div>}
+      {h.revokedAt ? (
+        <div class="small">{viewOnly ? t('{name} revoked it and answered: {answer}', { name: userName(item.by), answer: h.answer || '' }) : t('You revoked it and answered: {answer}', { answer: h.answer || '' })}</div>
+      ) : (
+        !viewOnly &&
+        (open ? (
+          <div class="card ask question">
+            <div class="hint">{t('The agent has gone on with Home’s answer: Collie sends yours as a message, which it takes up after its turn. If it waits for an approval then, the message declines it.')}</div>
+            <QuestionForm qs={item.ask?.questions || []}>
+              {(answers) => (
+                <>
+                  {working && (
+                    <label class="row gap small">
+                      <input type="checkbox" checked={stop} onChange={(e) => setStop((e.target as HTMLInputElement).checked)} />
+                      {t('Stop its current turn first')}
+                    </label>
+                  )}
+                  <div class="ask-actions">
+                    <button class="btn primary" disabled={!answers || busy} onClick={() => answers && revoke(answers)}>
+                      {busy && <Spinner size={12} />}
+                      {t('Send my answer')}
+                    </button>
+                    <button class="btn" disabled={busy} onClick={() => setOpen(false)}>
+                      {t('Cancel')}
+                    </button>
+                  </div>
+                </>
+              )}
+            </QuestionForm>
+          </div>
+        ) : (
+          <button class="btn small" onClick={() => setOpen(true)}>
+            {t('Revoke and answer again')}
+          </button>
+        ))
       )}
     </div>
   )

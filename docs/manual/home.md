@@ -8,7 +8,7 @@
 
 A session's agent works inside one project. Home sits one level above: it reads all of your projects and talks to Collie for you.
 
-![Diagram: how Home works with your sessions. You chat with Home. Home reads all your projects but edits none of them: to Home, the projects' files are read-only. Home starts sessions and instructs them, and each session does the editing, on its own branch. When a session Home watches finishes, waits or fails, Collie wakes Home with a Notification from Collie. A session's approvals and questions don't go to Home: they come to you, under Needs you.](images/home-coordinator.svg)
+![Diagram: how Home works with your sessions. You chat with Home. Home reads all your projects but edits none of them: to Home, the projects' files are read-only. Home starts sessions and instructs them, and each session does the editing, on its own branch. When a session Home watches finishes, waits or fails, Collie wakes Home with a Notification from Collie. A session's approvals and questions don't go to Home: they come to you, under Needs you. Only questions your rules cover may be answered by Home.](images/home-coordinator.svg)
 
 > [!NOTE]
 > **How it works:** Home is an agent (Claude Code, Codex, Antigravity or OpenCode, on your own account) in a container of its own. Your projects are in that container as read-only folders, and Collie gives it tools to list your projects and sessions, read what was said in them and what they changed, start and instruct sessions, and manage your schedules. It can't change your projects' files itself: every change goes through a session, with its own branch and its own approvals, exactly as if you had started it. Home sees only what you can see.
@@ -47,7 +47,7 @@ Home watches the sessions it starts, and others you ask it to watch.
 While Home watches a session, the session's header shows a bell with **Home**.
 
 > [!NOTE]
-> **How it works:** When Home started a turn (it started the session or sent the message), you hear how that turn ended from Home's reply, not from a separate notification, so you aren't told twice. Approvals, questions, your plan's usage limit and agents stopped by Collie still notify you directly: only you can act on those. Home can't answer approvals. It tells you what the session is asking, and you answer in that session ([Approvals and "Needs you"](approvals.md)).
+> **How it works:** When Home started a turn (it started the session or sent the message), you hear how that turn ended from Home's reply, not from a separate notification, so you aren't told twice. Approvals, questions, your plan's usage limit and agents stopped by Collie still notify you directly: only you can act on those. Home can't answer approvals. It tells you what the session is asking, and you answer in that session ([Approvals and "Needs you"](approvals.md)). The same goes for questions, except those your rules let Home answer ([below](#let-home-answer-some-questions-for-you)).
 
 Good to know:
 
@@ -64,10 +64,51 @@ Any of these:
 - In the session, open the **⋯** menu and tap **Stop Home from watching**.
 - Ask Home: "Stop watching the sample2 session."
 
+## Let Home answer some questions for you
+
+When you leave a kind of decision to Home, you can also let it answer the questions sessions ask about it, instead of passing them on to you. You do this with rules, such as "Assigning protocol numbers: take the next free one" or "CI: rerun a flaky job once before asking me".
+
+1. Open **Agent accounts**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Agent accounts**.
+2. Scroll to **Questions Home may answer for you** and tap **Add a rule**.
+3. Write which questions it covers, and how Home should answer them if that matters.
+4. Under it, choose **All my projects**, or the one project it is for.
+5. Tap **Save**. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
+
+A project's **Settings** shows the same card with the rules that cover that project, and adds new ones for it.
+
+When a session Home watches asks a question a rule covers, Home may answer it in the session. In its reply it tells you what it answered and under which rule. In the session, the answer is marked **by your Home agent**, with the rule and Home's reason below it.
+
+> [!NOTE]
+> **How it works:** Collie tells Home about the question along with the rules that cover its project, and holds your notification of it back for 3 minutes. If Home answers, you get no notification: Home's reply tells you, and the session stays unread for you until you open it. If nobody has answered by then, you're notified as usual. You can answer first yourself at any time. The rules are kept on the server, out of Home's reach: only you change them, in Collie, and adding a rule or changing one asks for your passkey. Deleting a rule, or narrowing it to one project, doesn't.
+
+Home never answers these, whatever your rules say:
+
+- **Approvals**: using a tool, a plan, more permissions.
+- **Questions about deleting anything, publishing or releasing, money, or permissions and secrets.** Collie refuses Home's answer when the question or the answer has words such as delete, remove, release, deploy, push, merge, pay, permission or token in it (in English or Japanese), so some harmless questions come to you too. A rule with such words is saved, with a warning.
+- **Questions that ask for a password** or another secret.
+- **A fourth question in a row** in one session. Once you answer a question yourself or send the session a message, Home may answer again.
+- Questions in sessions Home doesn't watch, in other members' sessions or in host-run projects, and anything at all when your Home runs directly on the server rather than in a container.
+
+Whether a rule really covers a question is Home's judgment. Collie checks what it can (the list above) and records each answer in your **Activity** (on your account page), but read what Home tells you.
+
+Good to know:
+
+- Claude and Codex agents are told, with the answer, that your Home agent gave it under that rule. Antigravity and OpenCode agents get only the answer.
+- Members who can see a shared session see that your Home answered, the rule and Home's reason.
+
+### Revoke Home's answer
+
+1. In the session, under Home's answer, tap **Revoke and answer again**.
+2. Answer the question as usual. If the agent is working, you can tick **Stop its current turn first**.
+3. Tap **Send my answer**.
+
+> [!NOTE]
+> **How it works:** By then the agent has gone on with Home's answer, so it can't be undone in place. Collie sends your answer as a message from you: it says that Home's answer is taken back, gives yours, and asks the agent to change what it did based on Home's. Like any message, it reaches the agent once its turn is over, and if the agent is waiting for an approval then, the message declines it. Check what the agent did in the meantime.
+
 ## What Home doesn't do
 
 - **Edit your projects.** It reads them; the sessions it starts do the editing. In a git project those sessions work in a worktree of their own, as with **New session**, unless you ask Home for none.
-- **Answer approvals or questions.** They come to you, under **Needs you**.
+- **Answer approvals.** They come to you, under **Needs you**, and so do questions, except those your rules let Home answer ([above](#let-home-answer-some-questions-for-you)).
 - **Turn off approvals.** It can't start sessions or schedules in **Bypass** or **Full access**. Only you can.
 - **Act on other people's sessions.** It instructs, stops and archives only sessions you started. It can read, watch and compare other members' shared sessions, but it isn't told when they wait for their owner.
 - **Delete work.** It never removes a worktree or a branch.
@@ -82,6 +123,7 @@ A project you create while talking to Home is readable at once. A folder an admi
 - **A house with an arrow**: a session that Home started, or a run of a schedule Home made. It shows in your session lists and in the session's header, where it links to the Home conversation that started it. Only you see this mark; members who can read a shared session don't see that your Home started it.
 - **Home**, in place of the project name: one of your conversations with Home.
 - **A bell with Home**, in a session's header: Home is watching that session.
+- **by your Home agent**, next to the answer to a question: Home answered it for you, under the rule shown below it.
 
 ## Pass files between Home and sessions
 

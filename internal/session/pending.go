@@ -418,7 +418,7 @@ func (m *Manager) interruptedByRestart() (cut, bg []string) {
 				log.Printf("session %s: append: %v", s.ID, err)
 			}
 			m.st.UpdateSession(s.ID, func(x *model.Session) {
-				x.Status, x.Tasks, x.UpdatedAt, x.HomeTells = model.StatusError, nil, now, false
+				x.Status, x.Tasks, x.UpdatedAt, x.HomeTells, x.HomeMayAnswer = model.StatusError, nil, now, false, 0
 				x.Activity, x.ActivityLabel = "", ""
 				markUnread(x)
 			})

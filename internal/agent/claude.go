@@ -358,14 +358,23 @@ func (c *Claude) reply(askID string, r Reply, interrupt bool) error {
 			break
 		}
 		answers := map[string]any{}
+		notes := map[string]any{}
 		var parts []string
 		for _, q := range a.questions {
 			v := strings.Join(r.Answers[q.ID], ", ")
 			answers[q.ID] = v
 			parts = append(parts, v)
+			if r.Note != "" {
+				// Claude Code tells the model `"question"="answer" notes: …`
+				// (an answer of its own for the note is left out).
+				notes[q.ID] = map[string]any{"notes": r.Note}
+			}
 		}
 		in := cloneMap(a.input)
 		in["answers"] = answers
+		if len(notes) > 0 {
+			in["annotations"] = notes
+		}
 		resp, label = allow(in, nil), strings.Join(parts, " / ")
 	case "plan":
 		switch r.Option {

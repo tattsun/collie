@@ -375,6 +375,9 @@ func (m *Manager) sessionNote(uid, sid, ev string) (model.Note, bool) {
 			return model.Note{}, false // for the member who started it to answer
 		}
 		n.Event, n.Detail = pendingAsk(items)
+		if n.Event == "question" {
+			n.Rules, n.Until = m.noteRules(s)
+		}
 	case model.StatusError:
 		n.Event, n.Detail = "error", lastError(items)
 	case model.StatusIdle, model.StatusStopped:
@@ -529,6 +532,7 @@ func noteText(notes []model.Note) string {
 			fmt.Fprintf(&b, "is waiting for the user to approve: %s", n.Detail)
 		case "question":
 			fmt.Fprintf(&b, "has a question for the user: %q", n.Detail)
+			b.WriteString(noteRulesText(n))
 		case "error":
 			fmt.Fprintf(&b, "stopped with an error: %q", n.Detail)
 		case "unwatched":
@@ -541,7 +545,7 @@ func noteText(notes []model.Note) string {
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("Follow up as needed (read_session, read_diff), then tell the user briefly. Approvals and questions are for the user to answer in that session.")
+	b.WriteString("Follow up as needed (read_session, read_diff), then tell the user briefly. Approvals are for the user to answer in that session, and so are questions, unless a rule of theirs covers one (answer_question).")
 	return b.String()
 }
 

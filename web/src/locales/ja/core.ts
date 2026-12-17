@@ -280,6 +280,7 @@ const ja: Record<string, string> = {
   // Server texts
   'Home cannot be renamed, moved or deleted': 'Home は名前の変更・移動・削除ができません',
   'Home needs podman on the server (it runs in a container)': 'Home を使うにはサーバに podman が必要です（コンテナで動くため）',
+  'Needs your input · Home may answer': '入力待ち · Home が答えるかも',
 }
 export default ja
 

@@ -470,7 +470,13 @@ func (c *Codex) reply(askID string, r Reply, cancel bool) error {
 			if v == nil {
 				v = []string{}
 			}
-			answers[q.ID] = map[string]any{"answers": v}
+			sent := v
+			if i == 0 && r.Note != "" && r.Option != "deny" {
+				// Codex hands the answers to the model as they are
+				// (codex 0.174), so the note goes as one answer more.
+				sent = append(append([]string(nil), v...), "user_note: "+r.Note)
+			}
+			answers[q.ID] = map[string]any{"answers": sent}
 			shown := strings.Join(v, ", ")
 			if q.Secret && shown != "" {
 				// It goes to the agent only: the timeline is kept on disk

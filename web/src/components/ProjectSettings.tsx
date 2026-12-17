@@ -12,6 +12,7 @@ import { ImageLog, ProjectImage, customImageState, projectImage } from './Images
 import { PendingBanner } from './Pending'
 import { ProjectCheck } from './Checks'
 import { hasIssues } from './Issues'
+import { HomeAnswersCard } from './HomeAnswers'
 import { cls, copyText } from '../util'
 import { IAlert, IBox, Spinner } from './icons'
 import { Segmented, Toggle, rich, ContainerUsage } from './ui'
@@ -460,6 +461,7 @@ export function ProjectSettings({ p }: { p: Project }) {
         </section>
       )}
       {hasIssues(p) && <IssueKey p={p} />}
+      {!p.home && <HomeAnswersCard project={p} />}
       {showLog && <ImageLog onClose={() => setShowLog(false)} />}
     </div>
   )

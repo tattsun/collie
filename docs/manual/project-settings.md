@@ -106,6 +106,8 @@ Conversations resume with the next message. Containers also stop by themselves a
 
 Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigravity, OpenCode, Playwright, mise and common tools. When admins have added images of their own (with system packages, your company's certificates, internal tools), the **Agent image** section appears.
 
+The standard image has Japanese fonts too: Noto Sans CJK JP, Noto Serif CJK JP, Noto Sans Mono CJK JP, BIZ UDGothic, BIZ UDPGothic, BIZ UDMincho and BIZ UDPMincho. In the documents, PDFs and screenshots that agents make, Japanese text gets Japanese glyphs, also where a file asks for a Windows or Mac font such as Yu Gothic, Meiryo, MS Gothic or Hiragino Sans ([How it works](../how-it-works.md#agent-images)). The fonts come with a Collie update. Collie rebuilds the image when it updates, so there is nothing to rebuild by hand; each container switches to the new image at its next restart.
+
 1. In **Settings** → **Agent image**, choose an image: **Default** (with the image's name) follows the admins' choice, **Collie standard** is Collie's own.
 2. Press **Save**.
 

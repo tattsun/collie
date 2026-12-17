@@ -106,6 +106,8 @@
 
 コンテナは Collie の標準イメージで動きます。Ubuntu に Claude Code、Codex、Antigravity、OpenCode、Playwright、mise とよく使うツールを入れたものです。管理者が独自のイメージ（システムのパッケージ、社内の証明書、社内ツールなどを足したもの）を追加していると、**エージェント用イメージ** の項目が出ます。
 
+標準イメージには日本語のフォントも入っています。Noto Sans CJK JP、Noto Serif CJK JP、Noto Sans Mono CJK JP、BIZ UDGothic、BIZ UDPGothic、BIZ UDMincho、BIZ UDPMincho です。エージェントが作る文書や PDF、スクリーンショットでは、日本語が日本語の字形で描かれます。游ゴシック、メイリオ、MS ゴシック、ヒラギノ角ゴシックなど、Windows や Mac のフォントを指定したファイルでも同じです（[しくみ](../how-it-works.ja.md#エージェント用イメージ)）。フォントは Collie のアップデートで入ります。イメージはアップデートのときに Collie が作り直すので、手で作り直す必要はありません。各コンテナは、次の再起動で新しいイメージに切り替わります。
+
 1. **設定** → **エージェント用イメージ** でイメージを選びます。**デフォルト（〈名前〉）** は管理者の選んだものに従い、**Collie 標準** は Collie 自身のものです。
 2. **保存** を押します。
 

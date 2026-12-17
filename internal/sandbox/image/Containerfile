@@ -21,7 +21,13 @@ RUN echo "agents rev ${AGENTS_REV}" \
     && npm cache clean --force && rm -rf /var/lib/apt/lists/* /root/.cache
 
 COPY collie-exec collie-kill /usr/local/bin/
+# Japanese glyphs for CJK text, and Japanese fonts for the Windows and Mac
+# names documents ask for (the fonts are in the base). The same for
+# LibreOffice, in an image that installs it.
+COPY japanese-fonts.conf /etc/fonts/conf.d/62-collie-japanese.conf
+COPY japanese-libreoffice.xcd /usr/lib/libreoffice/share/registry/collie-japanese.xcd
 RUN chmod 755 /usr/local/bin/collie-exec /usr/local/bin/collie-kill \
+    && chmod 644 /etc/fonts/conf.d/62-collie-japanese.conf /usr/lib/libreoffice/share/registry/collie-japanese.xcd \
     && mkdir -p /home/agent && chmod 777 /home/agent
 
 # No setuid or setgid programs (su, passwd, mount …): agents have no use

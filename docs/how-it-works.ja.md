@@ -183,6 +183,8 @@ Windows と Linux では、Ctrl+V と Ctrl+Shift+V で貼り付け、Ctrl+C で�
 - ビルドもエージェントと同じファイアウォールの内側で動くので、LAN や tailnet には届きません。社内ネットワークのレジストリやパッケージのミラーを使うには `setup-host.sh --allow` で許可してください（このサーバ自身で動くものは許可できません）。その場合、エージェントからもそこに届くようになります。private なレジストリには、`collie` ユーザーで `podman login` してください。そのログイン情報はエージェントからは見えません。
 - ファイルをコピーしてくるフォルダはありません。ヒアドキュメント（`COPY <<'EOF' /path`）で書き込むか、`COPY --from=` でほかのイメージから取り込んでください。
 - イメージごとに、そのレイヤーの分だけサーバのディスクを使います。
+- 標準イメージには日本語のフォントが入っています。Noto Sans CJK JP・Noto Serif CJK JP・Noto Sans Mono CJK JP（同じフォントの中国語版と韓国語版も）と、BIZ UDGothic・BIZ UDPGothic・BIZ UDMincho・BIZ UDPMincho です。言語の指定がない文字は日本語の字形で描かれ、中国語や韓国語と指定された文字（`lang="zh-CN"`、`lang="ko"`）はその言語の字形で描かれます。LibreOffice を Ubuntu のパッケージで入れたイメージでは、LibreOffice も言語の指定がない文字を日本語として扱います。Windows や Mac のフォントを指定した文字は、これらのフォントで描かれます。游ゴシック・メイリオ・ヒラギノ角ゴシックは Noto Sans CJK JP、游明朝・ヒラギノ明朝は Noto Serif CJK JP、MS ゴシックと MS 明朝（P の付くものも）は BIZ UD です。管理者が追加したイメージでも同じです。本物の Windows や Mac のフォントを入れるイメージでは、`/etc/fonts/conf.d/62-collie-japanese.conf` を消してください。消さないと、それらの名前には代わりのフォントが使われたままになります。
+- Chromium では、`serif` を指定した文字の中の日本語は、ゴシック体のままです。Chromium がその文字のフォントを、フォントファミリーを見ずに選ぶためです。明朝体にしたいページでは、`font-family: "Noto Serif CJK JP", serif` のようにフォント名を指定してください。
 
 ## ユーザーとグループ
 

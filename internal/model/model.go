@@ -212,6 +212,10 @@ type Session struct {
 	Archived  bool         `json:"archived,omitempty"`
 	CreatedAt int64        `json:"createdAt"`
 	UpdatedAt int64        `json:"updatedAt"`
+	// UsageKey is whose plan usage its agent reports (see
+	// session.UsageKey): for Claude, the owner's account it started with.
+	// Set when its agent starts; sent only to the owner.
+	UsageKey string `json:"usageKey,omitempty"`
 	// Owner started the session; its agent runs with the owner's agent
 	// accounts, and only the owner acts on it. In group projects a Shared
 	// session is visible to every member of the group (view-only).
@@ -325,6 +329,7 @@ func (s Session) ForUser(uid string) Session {
 		s.HomeTells = false
 		s.StartedByHome = ""
 		s.HomeMayAnswer = 0
+		s.UsageKey = ""
 	}
 	return s
 }

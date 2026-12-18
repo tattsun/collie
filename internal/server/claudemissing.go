@@ -63,8 +63,13 @@ func (s *Server) PushClaudeMissing(uids ...string) { s.pushClaudeMissing(uids...
 // have given or taken their agents a way to reach Claude.
 func (s *Server) pushClaudeMissing(uids ...string) {
 	// What may change that (environment files, the profile, a login made
-	// in a terminal) may change how Codex stands too.
+	// in a terminal) may change how Codex stands too; a change of their
+	// Claude accounts, which plans their usage is shown for, and by what
+	// names.
 	s.pushCodex(uids...)
+	for _, uid := range uids {
+		s.m.PushUsage(uid)
+	}
 	if !s.claudeChecked() {
 		return
 	}

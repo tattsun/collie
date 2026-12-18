@@ -219,13 +219,16 @@ export function PaddockCard({ p }: { p: Project }) {
  *  it can't. The move itself asks for my passkey. */
 function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () => void }) {
   const [mv, setMv] = useState<PaddockMove | null>(null)
-  const [archive, setArchive] = useState<Set<string>>(new Set())
+  // The conversations ticked, and what becomes of them: archived, Home
+  // still reads them, so deleting is what takes them away from it.
+  const [chosen, setChosen] = useState<Set<string>>(new Set())
+  const [del, setDel] = useState(true)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     api<PaddockMove>('GET', `/api/projects/${p.id}/paddock?to=${encodeURIComponent(to)}`)
       .then((m) => {
         setMv(m)
-        setArchive(new Set(m.conversations.map((c) => c.id)))
+        setChosen(new Set(m.conversations.map((c) => c.id)))
       })
       .catch((e) => {
         toastError(e)
@@ -237,8 +240,15 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
   const move = async () => {
     setBusy(true)
     try {
-      const done = await api<PaddockMove>('POST', `/api/projects/${p.id}/paddock`, { to, archive: [...archive] })
-      toast(done.archived ? t('Moved to {name}; {n} Home conversation(s) archived', { name: target, n: done.archived }) : t('Moved to {name}', { name: target }))
+      const ids = [...chosen]
+      const done = await api<PaddockMove>('POST', `/api/projects/${p.id}/paddock`, del ? { to, delete: ids } : { to, archive: ids })
+      toast(
+        done.deleted
+          ? t('Moved to {name}; {n} Home conversation(s) deleted', { name: target, n: done.deleted })
+          : done.archived
+            ? t('Moved to {name}; {n} Home conversation(s) archived', { name: target, n: done.archived })
+            : t('Moved to {name}', { name: target }),
+      )
       onClose()
     } catch (e) {
       toastError(e)
@@ -268,18 +278,18 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
             <p class="dim small">{t('None of yours.')}</p>
           ) : (
             <>
-              <p class="dim small">{t('Archive the ones you tick, so they aren’t continued with what they read:')}</p>
+              <p class="small">{t('They still hold what they read. Archiving alone keeps them readable to that Home: delete the ones it must not keep.')}</p>
               <div class="tidy-list card">
               {mv.conversations.map((c) => (
-                <label key={c.id} class={cls('tidy-row', archive.has(c.id) && 'on')}>
+                <label key={c.id} class={cls('tidy-row', chosen.has(c.id) && 'on')}>
                   <input
                     type="checkbox"
-                    checked={archive.has(c.id)}
+                    checked={chosen.has(c.id)}
                     onChange={(e) => {
-                      const next = new Set(archive)
+                      const next = new Set(chosen)
                       if ((e.target as HTMLInputElement).checked) next.add(c.id)
                       else next.delete(c.id)
-                      setArchive(next)
+                      setChosen(next)
                     }}
                   />
                   <span class="tidy-main">
@@ -289,6 +299,19 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
                 </label>
               ))}
               </div>
+              <div class="seg" role="group" aria-label={t('What becomes of the ones you tick')}>
+                <button type="button" class={cls('seg-btn', del && 'on')} aria-pressed={del} onClick={() => setDel(true)}>
+                  {t('Delete them')}
+                </button>
+                <button type="button" class={cls('seg-btn', !del && 'on')} aria-pressed={!del} onClick={() => setDel(false)}>
+                  {t('Archive them')}
+                </button>
+              </div>
+              <p class="dim small">
+                {del
+                  ? t('Deleted, they are gone for good, for that Home too.')
+                  : t('Archived, they leave your list, but that Home can still read them and what they read.')}
+              </p>
             </>
           )}
           {mv.memory && <p class="small">{t('That Home’s workspace and memory may hold notes about it too: look through them in its Terminal (CLAUDE.md and AGENTS.md are Collie’s; NOTES.md and the agents’ memory are its own).')}</p>}
@@ -301,8 +324,13 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
             <button type="button" class="btn" onClick={onClose}>
               {t('Cancel')}
             </button>
-            <button type="button" class="btn primary" disabled={busy || !!mv.blocked?.length} onClick={move}>
-              {busy && <Spinner size={12} />} {t('Move it')}
+            <button type="button" class={cls('btn', del && chosen.size ? 'danger' : 'primary')} disabled={busy || !!mv.blocked?.length} onClick={move}>
+              {busy && <Spinner size={12} />}{' '}
+              {!chosen.size
+                ? t('Move it')
+                : del
+                  ? t('Move it and delete {n}', { n: chosen.size })
+                  : t('Move it and archive {n}', { n: chosen.size })}
             </button>
           </div>
         </div>

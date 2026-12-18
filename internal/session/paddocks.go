@@ -522,8 +522,10 @@ type PaddockMove struct {
 	Epics []string `json:"epics,omitempty"`
 	// Blocked says why it can't move, if it can't.
 	Blocked []string `json:"blocked,omitempty"`
-	// Archived: how many conversations were archived (after the move).
+	// Archived and Deleted: how many conversations were archived or
+	// deleted (after the move). Archived, the Home still reads them.
 	Archived int `json:"archived,omitempty"`
+	Deleted  int `json:"deleted,omitempty"`
 
 	epics []string // the ids of Epics
 }
@@ -681,9 +683,11 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 }
 
 // MoveToPaddock moves a project into paddock to ("" the default one). The
-// server has checked a fresh passkey. archive lists the mover's Home
-// conversations (from PaddockMovePreview) to archive once it moved.
-func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive []string) (PaddockMove, error) {
+// server has checked a fresh passkey. archive and del list the mover's
+// Home conversations (from PaddockMovePreview) to archive or delete once
+// it moved; one in both is deleted. Only deleting takes what a
+// conversation read away from its Home: Home reads archived ones too.
+func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) (PaddockMove, error) {
 	m.paddockMu.Lock()
 	defer m.paddockMu.Unlock()
 	p, pd, err := m.movable(a, pid, to)
@@ -747,8 +751,16 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive []string) (Padd
 			log.Printf("paddock move %s: answer rules: %v", p.ID, err)
 		}
 	}
+	listed := func(id string) bool {
+		return slices.ContainsFunc(mv.Conversations, func(c MoveConversation) bool { return c.ID == id })
+	}
+	for _, id := range slices.Compact(slices.Sorted(slices.Values(del))) {
+		if listed(id) && m.DeleteSession(a, id, false) == nil {
+			mv.Deleted++
+		}
+	}
 	for _, id := range archive {
-		if !slices.ContainsFunc(mv.Conversations, func(c MoveConversation) bool { return c.ID == id }) {
+		if !listed(id) || slices.Contains(del, id) {
 			continue
 		}
 		yes := true
@@ -758,7 +770,7 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive []string) (Padd
 	}
 	fromName, toName := m.paddockName(from), m.paddockName(to)
 	m.record(a, m.projectEntry(np, audit.Entry{Action: audit.PaddockMove, Detail: map[string]any{
-		"from": from, "to": to, "fromName": fromName, "toName": toName, "archived": mv.Archived, "conversations": len(mv.Conversations)}}))
+		"from": from, "to": to, "fromName": fromName, "toName": toName, "archived": mv.Archived, "deleted": mv.Deleted, "conversations": len(mv.Conversations)}}))
 	return mv, nil
 }
 

@@ -40,18 +40,19 @@ A group's paddock is made by the group's owners. Each member who works in it get
 1. Open the project and tap **Settings**.
 2. Under **Paddock**, choose the paddock.
 3. Collie shows what moving it means:
-   - your Home conversations on the side it leaves that may have read the project, ticked to be archived
+   - your Home conversations on the side it leaves that may have read the project, all ticked
    - whether that Home's workspace and memory may hold notes about it, and how many other members have a Home there that may have read it (tell them)
    - the schedules Home made for it there, which pause, and your answer rules for it there, which are deleted
    - epics that move along with it
-4. Untick the conversations you want to keep, then tap **Move it**. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
+4. Untick the conversations you want to keep. For the ticked ones, choose **Delete them** or **Archive them**.
+5. Tap **Move it and delete** (or **Move it and archive**, or **Move it** when none is ticked). Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 
 To take a project out of a paddock, choose **The default paddock** the same way.
 
 Only the project's owner moves it: you for your own project, the group's owners for a group project. Members see which paddock it is in, under **Paddock**.
 
 > [!NOTE]
-> **How it works:** after the move, the Home it left can't read the project any more, but what it read before stays in its conversations and memory. Collie can't take that back, so it offers to archive those conversations, so that nobody goes on with them. Archived, they are out of your list, but that Home can still read them: delete the ones that must be gone. Look through that Home's memory yourself, in its **Terminal**. The Home it goes to can read the project's sessions, including what other Homes wrote in them. The schedules Home made there pause because their instructions were written on the other side of the wall. Each move is in your **Activity**.
+> **How it works:** after the move, the Home it left can't read the project any more, but what it read before stays in its conversations and memory. Collie can't take that back from its memory, but it deletes those conversations with the move if you choose to. Archiving them only takes them out of your list, so that nobody goes on with them: that Home can still read them. Look through that Home's memory yourself, in its **Terminal**. The Home it goes to can read the project's sessions, including what other Homes wrote in them. The schedules Home made there pause because their instructions were written on the other side of the wall. Each move is in your **Activity**.
 
 When Collie says the project can't move yet:
 

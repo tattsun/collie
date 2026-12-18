@@ -101,11 +101,31 @@ func TestPaddockAPI(t *testing.T) {
 		t.Fatal("moved without the check")
 	}
 	setVerifiedAt(t, s, time.Now())
-	if w := s.do("POST", "/api/projects/pb/paddock", `{"to":"`+pd.ID+`"}`, me); w.Code != http.StatusOK {
+	// Bob's Home conversations that may have read beta: one archived, one
+	// deleted (and carol's, named too, neither).
+	s.m.Store().PutProject(model.Project{ID: "hb", Name: "Home", Home: true, Path: t.TempDir(), OwnerUser: bob.ID, Runtime: "container"})
+	s.m.Store().PutProject(model.Project{ID: "hc", Name: "Home", Home: true, Path: t.TempDir(), OwnerUser: carol.ID, Runtime: "container"})
+	for _, x := range []model.Session{{ID: "hb1", ProjectID: "hb", Owner: bob.ID}, {ID: "hb2", ProjectID: "hb", Owner: bob.ID}, {ID: "hc1", ProjectID: "hc", Owner: carol.ID}} {
+		x.Agent, x.Status, x.UpdatedAt = "claude", model.StatusIdle, model.NowMs()
+		s.m.Store().PutSession(x)
+	}
+	w = s.do("POST", "/api/projects/pb/paddock", `{"to":"`+pd.ID+`","archive":["hb1","hb2"],"delete":["hb2","hc1"]}`, me)
+	if w.Code != http.StatusOK {
 		t.Fatalf("move: %d %s", w.Code, w.Body.String())
 	}
+	var done session.PaddockMove
+	_ = json.Unmarshal(w.Body.Bytes(), &done)
 	if p, _ := s.m.Store().Project("pb"); p.Paddock != pd.ID {
 		t.Fatalf("not moved: %+v", p)
+	}
+	if x, _ := s.m.Store().Session("hb1"); !x.Archived || done.Archived != 1 {
+		t.Errorf("hb1 not archived: %s", w.Body.String())
+	}
+	if _, ok := s.m.Store().Session("hb2"); ok || done.Deleted != 1 {
+		t.Errorf("hb2 not deleted: %s", w.Body.String())
+	}
+	if x, ok := s.m.Store().Session("hc1"); !ok || x.Archived {
+		t.Error("carol's Home conversation was touched")
 	}
 	// Its Home, made on first use.
 	w = s.do("POST", "/api/paddocks/"+pd.ID+"/home", "", me)

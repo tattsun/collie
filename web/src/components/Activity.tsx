@@ -210,7 +210,9 @@ export function describe(e: AuditEntry): string {
         project: projectName(e),
         from: d.from ? d.fromName || t('a paddock') : t('the default paddock'),
         to: d.to ? d.toName || t('a paddock') : t('the default paddock'),
-      }) + (d.archived ? ' ' + t('({n} Home conversation(s) archived)', { n: d.archived }) : '')
+      }) +
+        (d.deleted ? ' ' + t('({n} Home conversation(s) deleted)', { n: d.deleted }) : '') +
+        (d.archived ? ' ' + t('({n} Home conversation(s) archived)', { n: d.archived }) : '')
     case 'session.delete':
       return t('{who} deleted {session}', { who, session: sessionName(e) })
     case 'session.archive':

@@ -482,13 +482,13 @@ func TestPaddockOwnersAndMoves(t *testing.T) {
 	}
 
 	// Personal projects into personal paddocks, group ones into the group's.
-	if _, err := m.MoveToPaddock(alice, "pt", "pdA", nil); err == nil {
+	if _, err := m.MoveToPaddock(alice, "pt", "pdA", nil, nil); err == nil {
 		t.Error("a group project went into alice's paddock")
 	}
-	if _, err := m.MoveToPaddock(alice, "pa", "pdT", nil); err == nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "pdT", nil, nil); err == nil {
 		t.Error("alice's project went into the group's paddock")
 	}
-	if _, err := m.MoveToPaddock(bob, "pt", "pdT", nil); err == nil {
+	if _, err := m.MoveToPaddock(bob, "pt", "pdT", nil, nil); err == nil {
 		t.Error("a member moved the group's project")
 	}
 	if err := m.DeletePaddock(alice, "pdA"); !errors.Is(err, errPaddockInUse) {
@@ -502,7 +502,7 @@ func TestPaddockOwnersAndMoves(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := m.MoveToPaddock(alice, "pa", pd.ID, nil); err == nil || !strings.Contains(err.Error(), "policy") {
+	if _, err := m.MoveToPaddock(alice, "pa", pd.ID, nil, nil); err == nil || !strings.Contains(err.Error(), "policy") {
 		t.Errorf("policy: %v", err)
 	}
 	m.PaddockPolicy = nil
@@ -510,7 +510,7 @@ func TestPaddockOwnersAndMoves(t *testing.T) {
 
 // Moving a project: the preview names the Home conversations of the
 // paddock it leaves that may have read it, and its memory; the move
-// archives those chosen, stops watches across the wall, and pauses
+// archives or deletes those chosen, stops watches across the wall, and pauses
 // schedules Home made there. An epic with other projects keeps it from
 // moving.
 func TestPaddockMoveProject(t *testing.T) {
@@ -523,6 +523,7 @@ func TestPaddockMoveProject(t *testing.T) {
 	}
 	// h1 watched a1, and was active since alpha came into the default paddock.
 	m.updateSession("h1", func(s *model.Session) { s.Watching = []string{"a1"}; s.UpdatedAt = model.NowMs() })
+	m.updateSession("h2", func(s *model.Session) { s.UpdatedAt = model.NowMs() })
 	pa := "pa"
 	sc, err := m.CreateSchedule(alice, ScheduleReq{ProjectID: &pa, Prompt: ptr("job"), Cron: ptr("0 9 * * *"), fromHome: true})
 	if err != nil {
@@ -546,7 +547,7 @@ func TestPaddockMoveProject(t *testing.T) {
 	if len(mv.Blocked) == 0 {
 		t.Fatalf("not blocked by the epic: %+v", mv)
 	}
-	if _, err := m.MoveToPaddock(alice, "pa", "pdA", nil); err == nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "pdA", nil, nil); err == nil {
 		t.Fatal("moved while in an epic with gamma")
 	}
 	if _, err := m.PatchEpic(alice, e.ID, EpicReq{Projects: &[]string{"pc"}}); err != nil {
@@ -565,10 +566,10 @@ func TestPaddockMoveProject(t *testing.T) {
 	for _, c := range mv.Conversations {
 		convs = append(convs, c.ID)
 	}
-	if !slices.Contains(convs, "h1") || slices.Contains(convs, "home-acme") || !mv.Memory || len(mv.Schedules) != 1 {
+	if !slices.Contains(convs, "h1") || !slices.Contains(convs, "h2") || slices.Contains(convs, "home-acme") || !mv.Memory || len(mv.Schedules) != 1 {
 		t.Errorf("preview: %+v", mv)
 	}
-	done, err := m.MoveToPaddock(alice, "pa", "pdA", []string{"h1", "home-acme", "a1"})
+	done, err := m.MoveToPaddock(alice, "pa", "pdA", []string{"h1", "h2", "home-acme", "a1"}, []string{"h2", "home-acme", "a1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -581,11 +582,14 @@ func TestPaddockMoveProject(t *testing.T) {
 	if h, _ := m.st.Session("h1"); done.Archived != 1 || !h.Archived {
 		t.Errorf("archived %d (only the mover's conversations of the old paddock may be)", done.Archived)
 	}
-	if h, _ := m.st.Session("home-acme"); h.Archived {
-		t.Error("a conversation of the new paddock was archived")
+	if _, ok := m.st.Session("h2"); ok || done.Deleted != 1 {
+		t.Errorf("deleted %d; h2 is still there: %v", done.Deleted, ok)
 	}
-	if s, _ := m.st.Session("a1"); s.Archived {
-		t.Error("a session of the project was archived")
+	if h, ok := m.st.Session("home-acme"); !ok || h.Archived {
+		t.Error("a conversation of the new paddock was archived or deleted")
+	}
+	if s, ok := m.st.Session("a1"); !ok || s.Archived {
+		t.Error("a session of the project was archived or deleted")
 	}
 	if h, _ := m.st.Session("h1"); slices.Contains(h.Watching, "a1") {
 		t.Error("the default Home still watches a1")
@@ -594,14 +598,14 @@ func TestPaddockMoveProject(t *testing.T) {
 		t.Error("the default Home's schedule in alpha still runs")
 	}
 	// And now the walls are where they should be.
-	if text, _ := callOn(t, m, homeConn("alice", "h2"), "list_projects", map[string]any{}); strings.Contains(text, "alpha") {
+	if text, _ := callOn(t, m, homeConn("alice", "h1"), "list_projects", map[string]any{}); strings.Contains(text, "alpha") {
 		t.Errorf("the default Home still lists alpha: %s", text)
 	}
 	if text, _ := callOn(t, m, acmeConn(), "list_projects", map[string]any{}); !strings.Contains(text, "alpha") {
 		t.Errorf("the Acme Home doesn't list alpha: %s", text)
 	}
 	// Back to the default paddock.
-	if _, err := m.MoveToPaddock(alice, "pa", "", nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if p := mustProject(t, m, "pa"); p.Paddock != "" {

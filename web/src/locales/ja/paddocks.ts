@@ -27,6 +27,7 @@ const ja: Record<string, string> = {
   'Sessions in this project can still reach the whole internet: the paddock walls off Home, not them. For a customer’s work, put the project on an allowlist (Network, below).':
     'このプロジェクトのセッションは、今もインターネット全体に出られます。パドックが囲うのは Home で、セッションではありません。顧客の作業なら、下の「ネットワーク」でプロジェクトを許可リストにしてください。',
   'Moved to {name}; {n} Home conversation(s) archived': '{name} へ移しました。Home の会話を {n} 件アーカイブしました',
+  'Moved to {name}; {n} Home conversation(s) deleted': '{name} へ移しました。Home の会話を {n} 件削除しました',
   'Moved to {name}': '{name} へ移しました',
   'Move {project} to {name}': '{project} を {name} へ移す',
   'It can’t move yet:': 'まだ移せません:',
@@ -34,7 +35,16 @@ const ja: Record<string, string> = {
     'これからは {name} の Home だけが見ます。{from} の Home からは見えなくなりますが、すでに読んだ内容はその Home に残ります。',
   'Home conversations in {from} that may have read it': '{from} で、このプロジェクトを読んだかもしれない Home の会話',
   'None of yours.': 'あなたの会話にはありません。',
-  'Archive the ones you tick, so they aren’t continued with what they read:': 'チェックした会話をアーカイブします。読んだ内容を持ったまま続けないためです:',
+  'They still hold what they read. Archiving alone keeps them readable to that Home: delete the ones it must not keep.':
+    'これらの会話には、読んだ内容が残っています。アーカイブするだけでは、その Home からはまだ読めます。残してはいけない会話は削除してください。',
+  'What becomes of the ones you tick': 'チェックした会話をどうするか',
+  'Delete them': '削除する',
+  'Archive them': 'アーカイブする',
+  'Deleted, they are gone for good, for that Home too.': '削除すると、その Home からも完全に消えます。',
+  'Archived, they leave your list, but that Home can still read them and what they read.':
+    'アーカイブすると一覧からは消えますが、その Home からは会話も、そこで読んだ内容もまだ読めます。',
+  'Move it and delete {n}': '移して {n} 件を削除',
+  'Move it and archive {n}': '移して {n} 件をアーカイブ',
   '(untitled)': '（無題）',
   'That Home’s workspace and memory may hold notes about it too: look through them in its Terminal (CLAUDE.md and AGENTS.md are Collie’s; NOTES.md and the agents’ memory are its own).':
     'その Home の作業フォルダとメモリにも、このプロジェクトのことが残っているかもしれません。その Home のターミナルで見直してください（CLAUDE.md と AGENTS.md は Collie のもの、NOTES.md とエージェントのメモリは Home 自身のものです）。',
@@ -75,6 +85,7 @@ const ja: Record<string, string> = {
   '{who} deleted the paddock {name} and its Homes': '{who} がパドック「{name}」とその Home を削除しました',
   '{who} moved {project} from {from} to {to}': '{who} が {project} を {from} から {to} へ移しました',
   '({n} Home conversation(s) archived)': '（Home の会話を {n} 件アーカイブ）',
+  '({n} Home conversation(s) deleted)': '（Home の会話を {n} 件削除）',
 
   // ---- the server's messages
   'a paddock needs a name': 'パドックには名前が必要です',

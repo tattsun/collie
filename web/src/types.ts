@@ -102,6 +102,7 @@ export interface PaddockMove {
   epics?: string[]
   blocked?: string[]
   archived?: number
+  deleted?: number
 }
 
 /** Release updates (admins only). */

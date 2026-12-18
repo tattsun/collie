@@ -100,13 +100,14 @@ func (s *Server) paddockMovePreview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, mv)
 }
 
-// moveToPaddock moves the project, archiving the Home conversations the
-// user chose of those that may have read it. It takes a passkey check
-// made for it (moveCheck).
+// moveToPaddock moves the project, archiving or deleting the Home
+// conversations the user chose of those that may have read it. It takes
+// a passkey check made for it (moveCheck).
 func (s *Server) moveToPaddock(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		To      string   `json:"to"`
 		Archive []string `json:"archive"`
+		Delete  []string `json:"delete"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
@@ -116,7 +117,7 @@ func (s *Server) moveToPaddock(w http.ResponseWriter, r *http.Request) {
 		s.reauth(w)
 		return
 	}
-	mv, err := s.m.MoveToPaddock(actor(r), r.PathValue("id"), req.To, req.Archive)
+	mv, err := s.m.MoveToPaddock(actor(r), r.PathValue("id"), req.To, req.Archive, req.Delete)
 	if err != nil {
 		fail(w, err)
 		return

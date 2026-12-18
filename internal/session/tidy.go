@@ -104,8 +104,9 @@ const tidyParallel = 3
 func (m *Manager) FinishedSessions(a Actor, projectID string) (FinishedReport, error) {
 	rep := FinishedReport{Sessions: []SessionState{}, Projects: []ProjectCheck{}}
 	if projectID != "" {
-		if _, err := m.visibleProject(a.ID, projectID); err != nil {
-			return rep, err
+		p, err := m.visibleProject(a.ID, projectID)
+		if err != nil || !m.reaches(a, p) {
+			return rep, ErrNotFound
 		}
 	}
 	byProject := map[string][]model.Session{}
@@ -113,6 +114,9 @@ func (m *Manager) FinishedSessions(a Actor, projectID string) (FinishedReport, e
 	states := map[string]*SessionState{}
 	var ids []string
 	for _, s := range m.tidyCandidates(a.ID, projectID) {
+		if a.walled() && !m.reachesSession(a, s) {
+			continue // (a Home agent's: another paddock's)
+		}
 		st := &SessionState{ID: s.ID}
 		states[s.ID] = st
 		ids = append(ids, s.ID)

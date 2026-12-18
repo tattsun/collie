@@ -250,6 +250,12 @@ type Manager struct {
 	// the server where the user's Home is); else they are read from the
 	// user's data folder here.
 	HomeAnswerRules func(uid string) []AnswerRule
+	// PaddockPolicy, if set, may refuse a change to paddocks before Collie
+	// makes it (a build's policy, say an admin's): its error goes back to
+	// whoever asked. See paddocks.go.
+	PaddockPolicy func(a Actor, c PaddockChange) error
+	// paddockMu: one project moves between paddocks at a time.
+	paddockMu sync.Mutex
 }
 
 func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Manager {
@@ -258,7 +264,8 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 		usage:     map[string]map[string]model.Usage{},
 		ctrActive: map[string]time.Time{}, ctrEnsured: map[string]time.Time{}, hostOwner: cfg.HostOwner, toolLn: map[string]net.Listener{}}
 	if sb != nil {
-		sb.SetNetRules(st.Project)
+		sb.SetNetRules(m.netProject)
+		sb.SetWalled(m.walledHome)
 		m.aws = &awssso.Broker{Client: &awssso.Client{}, Store: sb, SessionName: m.loginName}
 	}
 	if cfg.HostOwner != "" {

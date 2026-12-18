@@ -186,7 +186,7 @@ func TestHomeReachesOnlyTheUsersOwnHomeConversations(t *testing.T) {
 	m.st.PutProject(model.Project{ID: "hr", Name: "Home", Path: t.TempDir(), OwnerUser: "root", Home: true, Runtime: "host"})
 	m.st.PutSession(model.Session{ID: "r1", ProjectID: "hr", Owner: "root", Title: "root chat", Status: model.StatusIdle})
 	m.st.PutSession(model.Session{ID: "h3", ProjectID: "ha", Owner: "alice", Title: "old chat", Archived: true, Status: model.StatusIdle})
-	if !m.toolActor("root").Admin {
+	if !m.toolActor("root", "").Admin {
 		t.Fatal("root's Home tools do not act as an admin")
 	}
 	r, _ := m.runtime("h2")

@@ -49,6 +49,12 @@ type Project struct {
 	// Home marks a user's Home: a workspace outside any project where the
 	// Home agent chats with the user and coordinates their project agents.
 	Home bool `json:"home,omitempty"`
+	// Paddock is the paddock the project is in ("" the default one; see
+	// Paddock), and for a Home, the paddock it is the user's Home in.
+	// PaddockAt is when the project went into it (0: it has always been
+	// there).
+	Paddock   string `json:"paddock,omitempty"`
+	PaddockAt int64  `json:"paddockAt,omitempty"`
 	Git  bool `json:"git"` // checked again at every start
 	// A project made from a repository: Status is "cloning" while the
 	// clone runs and "error" once it failed, with the reason (secrets
@@ -80,6 +86,30 @@ type Elsewhere struct {
 	// Offline: the server can't be reached now. What it last told shows,
 	// and what is asked of the project there fails until it is back.
 	Offline bool `json:"offline,omitempty"`
+}
+
+// Paddock walls some of a user's or a group's projects off for their Home
+// agents. Each user has a Home in each paddock they see (one Project with
+// Home set and this Paddock), which sees and acts on that paddock's
+// projects only, and reaches out only to the agents' own services and the
+// hosts on NetAllow. The default paddock, where every project starts, is
+// no Paddock: its id is "", and its Home is the one every user has.
+// People see all their projects, whatever the paddock: the wall is for
+// Home agents.
+type Paddock struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Owner: exactly one of OwnerUser / OwnerGroup is set. Only projects
+	// with the same owner go into it; its owner (the user, or the
+	// group's owners) manages it.
+	OwnerUser  string `json:"ownerUser,omitempty"`
+	OwnerGroup string `json:"ownerGroup,omitempty"`
+	// NetAllow lists what its Homes may connect to besides the agents'
+	// own services (see package egress for the form of an entry).
+	NetAllow  []string `json:"netAllow,omitempty"`
+	CreatedBy string   `json:"createdBy,omitempty"`
+	CreatedAt int64    `json:"createdAt"`
+	UpdatedAt int64    `json:"updatedAt"`
 }
 
 // Project.Status values.
@@ -371,8 +401,11 @@ type Schedule struct {
 	CreatedAt int64 `json:"createdAt"`
 	UpdatedAt int64 `json:"updatedAt"`
 	// FromHome: the user's Home agent made it (its runs get no more say
-	// over host-run projects than Home itself).
-	FromHome bool `json:"fromHome,omitempty"`
+	// over host-run projects than Home itself). Paddock is that Home's
+	// paddock: its runs start only in the projects (or the Home) of that
+	// paddock, as Home could.
+	FromHome bool   `json:"fromHome,omitempty"`
+	Paddock  string `json:"paddock,omitempty"`
 	// Runs are the latest runs, newest first.
 	Runs []ScheduleRun `json:"runs,omitempty"`
 }

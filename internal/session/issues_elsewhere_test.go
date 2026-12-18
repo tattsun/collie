@@ -76,11 +76,11 @@ func TestIssuesOfProjectsElsewhere(t *testing.T) {
 	if !strings.HasPrefix(x.Key, "GPU") || !keeper.IssueVisible("alice", x) || len(keeper.ClientIssues("alice")) != 1 {
 		t.Fatalf("an issue of a project elsewhere: %+v", x)
 	}
-	if p, err := keeper.issueWorkProject("alice", "gpu-work"); err != nil || p.ID != "far" {
+	if p, err := keeper.issueWorkProject(Actor{ID: "alice"}, "gpu-work"); err != nil || p.ID != "far" {
 		t.Fatalf("Home's issue tools find it: %v %v", p.ID, err)
 	}
 	var arg struct{ Project string }
-	json.Unmarshal(keeper.issueProjectArg("alice", json.RawMessage(`{"issue":"`+x.Key+`"}`)), &arg)
+	json.Unmarshal(keeper.issueProjectArg(keeper.toolActor("alice", ""), json.RawMessage(`{"issue":"`+x.Key+`"}`)), &arg)
 	if arg.Project != "far" {
 		t.Fatalf("start_session from an issue goes to its project: %q", arg.Project)
 	}

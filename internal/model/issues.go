@@ -105,6 +105,9 @@ type Epic struct {
 	// before they have issues in it. The epic's projects are these and
 	// those of its issues.
 	Projects []string `json:"projects,omitempty"`
+	// Paddock is the paddock it is in ("" the default one): all of its
+	// projects are, and only that paddock's Home agents see it.
+	Paddock string `json:"paddock,omitempty"`
 	Lead     string   `json:"lead,omitempty"`
 	// Target is a date, YYYY-MM-DD.
 	Target string `json:"target,omitempty"`

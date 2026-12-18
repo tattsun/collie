@@ -78,7 +78,7 @@ func (m *Manager) homeReadsLost(uid string, home model.Project) bool {
 	if err != nil {
 		return false
 	}
-	want := m.homeMounts(uid, false)
+	want := m.homeMounts(uid, home.Paddock, false)
 	projects := map[string]bool{}
 	for _, p := range m.st.Projects() {
 		projects[p.Path] = true

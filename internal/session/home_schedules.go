@@ -78,7 +78,7 @@ func (m *Manager) callScheduleTool(a Actor, name string, raw json.RawMessage) (t
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", true, err
 		}
-		sc, err := m.ownSchedule(a.ID, p.Schedule)
+		sc, err := m.homeSchedule(a, p.Schedule)
 		if err == nil {
 			err = m.DeleteSchedule(a, sc.ID)
 		}
@@ -93,19 +93,44 @@ func (m *Manager) callScheduleTool(a Actor, name string, raw json.RawMessage) (t
 	return "", false, nil
 }
 
-// scheduleProject: like workProject, and "home" is the user's Home.
-func (m *Manager) scheduleProject(uid, ref string) (model.Project, error) {
-	p, err := m.workProject(uid, ref)
+// scheduleProject: like workProject, and "home" is the user's Home in the
+// paddock of the Home agent asking.
+func (m *Manager) scheduleProject(a Actor, ref string) (model.Project, error) {
+	p, err := m.workProject(a, ref)
 	if err != nil && strings.EqualFold(strings.TrimSpace(ref), "home") {
-		if h, ok := m.homeOf(uid); ok {
+		if h, ok := m.homeOf(a.ID, a.Paddock); ok {
 			return h, nil
 		}
 	}
 	return p, err
 }
 
+// homeSchedules are the user's schedules a Home agent sees: those of the
+// projects of its paddock, and of its Home there.
+func (m *Manager) homeSchedules(a Actor) []model.Schedule {
+	var out []model.Schedule
+	for _, sc := range m.Schedules(a.ID) {
+		if p, ok := m.st.Project(sc.ProjectID); ok && m.reaches(a, p) && (!p.Home || p.OwnerUser == a.ID) {
+			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+// homeSchedule is one of homeSchedules, by id.
+func (m *Manager) homeSchedule(a Actor, id string) (model.Schedule, error) {
+	sc, err := m.ownSchedule(a.ID, id)
+	if err != nil {
+		return sc, err
+	}
+	if p, ok := m.st.Project(sc.ProjectID); !ok || !m.reaches(a, p) {
+		return model.Schedule{}, ErrNotFound
+	}
+	return sc, nil
+}
+
 func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, agentName, mode, mdl, effort, title string, worktree *bool) (string, error) {
-	p, err := m.scheduleProject(a.ID, project)
+	p, err := m.scheduleProject(a, project)
 	if err != nil {
 		return "", err
 	}
@@ -135,7 +160,7 @@ func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, age
 
 func (m *Manager) toolListSchedules(a Actor) (string, error) {
 	list := []map[string]any{}
-	for _, sc := range m.Schedules(a.ID) {
+	for _, sc := range m.homeSchedules(a) {
 		list = append(list, m.scheduleSummary(sc, 1))
 	}
 	if len(list) == 0 {

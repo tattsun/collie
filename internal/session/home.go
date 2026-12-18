@@ -39,51 +39,70 @@ var (
 var homeReadTools = []string{"list_projects", "list_sessions", "read_session", "list_schedules", "read_diff",
 	"list_issues", "read_issue", "list_epics", "read_epic", "get_attachment", "list_answer_rules"}
 
-func (m *Manager) homeOf(uid string) (model.Project, bool) {
+// homeOf is the user's Home in a paddock ("" the default one), if they
+// have one there.
+func (m *Manager) homeOf(uid, paddock string) (model.Project, bool) {
 	for _, p := range m.st.Projects() {
-		if p.Home && p.OwnerUser == uid {
+		if p.Home && p.OwnerUser == uid && p.Paddock == paddock {
 			return p, true
 		}
 	}
 	return model.Project{}, false
 }
 
-func (m *Manager) homeWorkspace(uid string) string {
+func (m *Manager) homeWorkspace(uid, paddock string) string {
+	if paddock != "" {
+		return m.paddockHomeDir(uid, paddock)
+	}
 	return filepath.Join(m.st.Dir(), "users", uid, "home")
 }
 
-// EnsureHome returns the user's Home, creating it on first use, and starts
-// its tools socket.
-func (m *Manager) EnsureHome(a Actor) (model.Project, error) {
-	p, err := m.ensureHome(a)
+// EnsureHome returns the user's Home (in the default paddock), creating it
+// on first use, and starts its tools socket.
+func (m *Manager) EnsureHome(a Actor) (model.Project, error) { return m.EnsureHomeIn(a, "") }
+
+// EnsureHomeIn returns the user's Home in a paddock they see ("" the
+// default one), creating it on first use, and starts its tools socket.
+func (m *Manager) EnsureHomeIn(a Actor, paddock string) (model.Project, error) {
+	p, err := m.ensureHome(a, paddock)
 	if err != nil {
 		return p, err
 	}
-	if _, err := m.homeSocket(a.ID); err != nil {
+	if _, err := m.homeSocket(a.ID, paddock); err != nil {
 		log.Printf("home: tools socket for %s: %v", a.ID, err)
 	}
 	return p, nil
 }
 
-func (m *Manager) ensureHome(a Actor) (model.Project, error) {
+func (m *Manager) ensureHome(a Actor, paddock string) (model.Project, error) {
+	if paddock != "" {
+		if _, err := m.visiblePaddock(a.ID, paddock); err != nil {
+			return model.Project{}, err
+		}
+	}
 	m.homeMu.Lock()
 	defer m.homeMu.Unlock()
-	if p, ok := m.homeOf(a.ID); ok {
+	if p, ok := m.homeOf(a.ID, paddock); ok {
 		return p, nil
 	}
 	runtime := "container"
 	if m.sb == nil || !m.sb.Available() {
-		if !a.Admin {
+		if !a.Admin || paddock != "" {
 			return model.Project{}, errHomeUnavailable
 		}
 		runtime = "host"
 	}
-	dir := m.homeWorkspace(a.ID)
+	dir := m.homeWorkspace(a.ID, paddock)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return model.Project{}, err
 	}
 	p := model.Project{ID: model.NewID(), Name: "Home", Path: dir, CreatedAt: model.NowMs(),
-		OwnerUser: a.ID, CreatedBy: a.ID, Runtime: runtime, Home: true}
+		OwnerUser: a.ID, CreatedBy: a.ID, Runtime: runtime, Home: true, Paddock: paddock}
+	if paddock != "" {
+		// No network of its own: only the agents' services and the
+		// paddock's allowlist, through Collie's proxy (homeNet).
+		p.Network = model.NetAllowlist
+	}
 	m.st.PutProject(p)
 	m.pushProject(p)
 	return p, nil
@@ -92,12 +111,40 @@ func (m *Manager) ensureHome(a Actor) (model.Project, error) {
 // homeSpec adds what a Home container needs: the projects, and the tools
 // socket with the binary that bridges to it.
 func (m *Manager) homeSpec(sp *sandbox.Spec, uid string) error {
-	sp.ReadOnly = m.homeMounts(uid, true)
-	return m.toolsSpec(sp, toolScope{uid: uid})
+	paddock := sp.Project.Paddock
+	sp.ReadOnly = m.homeMounts(uid, paddock, true)
+	if paddock != "" {
+		sp.Project = m.homeNet(sp.Project)
+	}
+	return m.toolsSpec(sp, toolScope{uid: uid, paddock: paddock})
 }
 
-// homeSocket starts the user's Home tools socket.
-func (m *Manager) homeSocket(uid string) (string, error) { return m.toolSocket(toolScope{uid: uid}) }
+// homeNet is a Home as its container is to be: in a paddock other than
+// the default one, on that paddock's allowlist, whatever it says.
+func (m *Manager) homeNet(h model.Project) model.Project {
+	if !h.Home || h.Paddock == "" {
+		return h
+	}
+	h.Runtime, h.Network, h.NetAllow = "container", model.NetAllowlist, nil
+	if pd, ok := m.st.Paddock(h.Paddock); ok {
+		h.NetAllow = pd.NetAllow
+	}
+	return h
+}
+
+// netProject is a project as the network proxy goes by it (homeNet).
+func (m *Manager) netProject(id string) (model.Project, bool) {
+	p, ok := m.st.Project(id)
+	if !ok {
+		return p, false
+	}
+	return m.homeNet(p), true
+}
+
+// homeSocket starts the user's Home tools socket in a paddock.
+func (m *Manager) homeSocket(uid, paddock string) (string, error) {
+	return m.toolSocket(toolScope{uid: uid, paddock: paddock})
+}
 
 // homeUnreadNote is what list_projects says of a project Home can't read.
 const homeUnreadNote = "Not mounted in this Home conversation's container yet. Collie mounts it when the container restarts, once nothing runs in Home " +
@@ -535,7 +582,7 @@ func withModels(defs []map[string]any, caps map[string]model.Caps) []map[string]
 // Home conversations.
 func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (string, error) {
 	raw = orEmpty(raw)
-	a := m.toolActor(tc.scope.uid)
+	a := m.scopeActor(tc.scope)
 	switch name {
 	case "list_projects":
 		return m.toolListProjects(a)
@@ -578,7 +625,7 @@ func (m *Manager) callTool(tc *toolConn, name string, raw json.RawMessage) (stri
 			if strings.TrimSpace(p.Issue) == "" {
 				return "", errors.New("project is empty")
 			}
-			x, err := m.visibleIssue(a.ID, p.Issue)
+			x, err := m.homeIssue(a, p.Issue)
 			if err != nil {
 				return "", fmt.Errorf("no issue %q", p.Issue)
 			}
@@ -636,14 +683,12 @@ func pretty(v any) string {
 	return string(b)
 }
 
-// workProject resolves a project the Home agent may act on, by id or name.
-func (m *Manager) workProject(uid, ref string) (model.Project, error) {
+// workProject resolves a project the Home agent may act on, by id or name:
+// one of the user's in its paddock.
+func (m *Manager) workProject(a Actor, ref string) (model.Project, error) {
 	ref = strings.TrimSpace(ref)
 	var named []model.Project
-	for _, p := range m.VisibleProjects(uid) {
-		if p.Home {
-			continue
-		}
+	for _, p := range m.homeProjects(a) {
 		if p.ID == ref {
 			return p, nil
 		}
@@ -661,26 +706,28 @@ func (m *Manager) workProject(uid, ref string) (model.Project, error) {
 }
 
 // viewSession resolves a session the Home agent may read or archive: a
-// session in one of the user's projects, or one of the user's own Home
-// conversations. Nobody else's Home conversations, not even for an admin.
-func (m *Manager) viewSession(uid, sid string) (model.Session, model.Project, error) {
-	s, err := m.visibleSession(uid, strings.TrimSpace(sid))
+// session in one of the user's projects of its paddock, or one of the
+// user's own Home conversations in that paddock. Nobody else's Home
+// conversations, not even for an admin.
+func (m *Manager) viewSession(a Actor, sid string) (model.Session, model.Project, error) {
+	s, err := m.visibleSession(a.ID, strings.TrimSpace(sid))
 	p, ok := m.st.Project(s.ProjectID)
-	if err != nil || !ok || (p.Home && !ownHome(uid, p, s)) {
+	if err != nil || !ok || !m.reaches(a, p) || (p.Home && !ownHome(a, p, s)) {
 		return model.Session{}, model.Project{}, fmt.Errorf("no session %q (see list_sessions)", sid)
 	}
 	return s, p, nil
 }
 
-// ownHome: s is one of uid's own Home conversations.
-func ownHome(uid string, p model.Project, s model.Session) bool {
-	return p.Home && p.OwnerUser == uid && s.Owner == uid
+// ownHome: s is one of a's own Home conversations, in the paddock a's Home
+// agent is in.
+func ownHome(a Actor, p model.Project, s model.Session) bool {
+	return p.Home && p.OwnerUser == a.ID && s.Owner == a.ID && (!a.walled() || p.Paddock == a.Paddock)
 }
 
 // workSession resolves a session the Home agent may act on: never a Home
 // conversation, so that Home conversations cannot set each other going.
-func (m *Manager) workSession(uid, sid string) (model.Session, model.Project, error) {
-	s, p, err := m.viewSession(uid, sid)
+func (m *Manager) workSession(a Actor, sid string) (model.Session, model.Project, error) {
+	s, p, err := m.viewSession(a, sid)
 	if err != nil {
 		return s, p, err
 	}
@@ -694,7 +741,7 @@ func (m *Manager) toolListProjects(a Actor) (string, error) {
 	type counts struct{ total, active, waiting int }
 	per := map[string]*counts{}
 	last := map[string]int64{}
-	for _, s := range m.VisibleSessions(a.ID) {
+	for _, s := range m.homeSessions(a) {
 		if s.Archived {
 			continue
 		}
@@ -730,12 +777,9 @@ func (m *Manager) toolListProjects(a Actor) (string, error) {
 		Readable *bool  `json:"readable,omitempty"`
 		Note     string `json:"note,omitempty"`
 	}
-	sees := m.homeSees(a.ID)
+	sees := m.homeSees(a.ID, a.Paddock)
 	list := []out{}
-	for _, p := range m.VisibleProjects(a.ID) {
-		if p.Home {
-			continue
-		}
+	for _, p := range m.homeProjects(a) {
 		o := out{ID: p.ID, Name: p.Name, Path: p.Path, Runtime: p.Runtime, Git: p.Git, LastActivity: ago(last[p.ID])}
 		if sees != nil && !sees(p.Path) {
 			o.Readable, o.Note = new(false), homeUnreadNote
@@ -768,7 +812,7 @@ type listReq struct {
 func (m *Manager) toolListSessions(a Actor, here string, req listReq) (string, error) {
 	var only string
 	if strings.TrimSpace(req.project) != "" {
-		p, err := m.scheduleProject(a.ID, req.project)
+		p, err := m.scheduleProject(a, req.project)
 		if err != nil {
 			return "", err
 		}
@@ -814,9 +858,9 @@ func (m *Manager) toolListSessions(a Actor, here string, req listReq) (string, e
 		Finished string `json:"finished,omitempty"`
 	}
 	var ss []model.Session
-	for _, s := range m.VisibleSessions(a.ID) {
+	for _, s := range m.homeSessions(a) {
 		p, ok := m.st.Project(s.ProjectID)
-		if !ok || (p.Home && (req.noHome || !ownHome(a.ID, p, s))) || (only != "" && s.ProjectID != only) || (s.Archived && !archived) {
+		if !ok || (p.Home && (req.noHome || !ownHome(a, p, s))) || (only != "" && s.ProjectID != only) || (s.Archived && !archived) {
 			continue
 		}
 		if req.finished && why[s.ID] == "" {
@@ -863,7 +907,10 @@ func (m *Manager) finishedForHome(a Actor, only string) (map[string]string, []st
 	def := map[string]string{}
 	notes := []string{}
 	for _, pc := range rep.Projects {
-		p, _ := m.st.Project(pc.ID)
+		p, ok := m.st.Project(pc.ID)
+		if !ok || !m.reaches(a, p) {
+			continue // (another paddock's)
+		}
 		def[pc.ID] = cmp.Or(pc.Default, "the default branch")
 		switch {
 		case pc.NotRunning:
@@ -879,7 +926,10 @@ func (m *Manager) finishedForHome(a Actor, only string) (map[string]string, []st
 		if st.State != StateFinished {
 			continue
 		}
-		s, _ := m.st.Session(st.ID)
+		s, ok := m.st.Session(st.ID)
+		if !ok || !m.reachesSession(a, s) {
+			continue
+		}
 		why[st.ID] = fmt.Sprintf("%s has all %d commits of %s, nothing uncommitted", def[s.ProjectID], st.Commits, s.Branch)
 	}
 	return why, notes, nil
@@ -897,7 +947,7 @@ func clip(s string, n int) string {
 // it isn't known), watched by it if watch; far: for the user's Home on
 // another server (CallToolHere), which watches it from there if it can.
 func (m *Manager) toolStartSession(a Actor, project string, req CreateSessionReq, worktree *bool, conv string, watch, far bool) (string, error) {
-	p, err := m.workProject(a.ID, project)
+	p, err := m.workProject(a, project)
 	if err != nil {
 		return "", err
 	}
@@ -964,7 +1014,7 @@ func worktreeOr(given *bool, p model.Project) bool {
 func orDefault(v string) string { return cmp.Or(v, "default") }
 
 func (m *Manager) toolSendMessage(a Actor, sid, text string, files []string) (string, error) {
-	s, p, err := m.workSession(a.ID, sid)
+	s, p, err := m.workSession(a, sid)
 	if err != nil {
 		return "", err
 	}

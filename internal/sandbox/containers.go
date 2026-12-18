@@ -827,6 +827,11 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 	for _, e := range env {
 		argv = append(argv, "-e", e)
 	}
+	if m.isWalled(projectID) {
+		for _, e := range walledEnv {
+			argv = append(argv, "-e", e)
+		}
+	}
 	name := Name(projectID, userID)
 	argv = append(argv, name, "collie-exec", id)
 	argv = append(argv, command...)

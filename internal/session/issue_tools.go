@@ -277,13 +277,13 @@ func (m *Manager) callAgentIssueTool(tc *toolConn, name string, raw json.RawMess
 // agentIssueTool runs an issue tool of the agent of uid's session s
 // (here: s runs on this server, where its issue's files can be staged).
 func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw json.RawMessage, here bool) (string, error) {
-	a := issueActor{Actor: m.toolActor(uid), via: "agent", session: s.ID}
+	a := issueActor{Actor: m.toolActor(uid, ""), via: "agent", session: s.ID}
 	a.Via = "agent"
 	own := func() (model.Issue, error) {
 		if s.Issue == "" {
 			return model.Issue{}, errAgentIssue
 		}
-		x, err := m.visibleIssue(a.ID, s.Issue)
+		x, err := m.visibleIssue(a.Actor, s.Issue)
 		if err != nil || x.ProjectID != s.ProjectID {
 			return model.Issue{}, errors.New("this session's issue is gone")
 		}
@@ -308,9 +308,9 @@ func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw j
 			if err != nil {
 				return "", err
 			}
-			return stage(x, m.issueText(a.ID, x, false)), nil
+			return stage(x, m.issueText(a.Actor, x, false)), nil
 		}
-		x, err := m.visibleIssue(a.ID, p.Issue)
+		x, err := m.visibleIssue(a.Actor, p.Issue)
 		if err == nil && x.ProjectID != s.ProjectID {
 			// Issues of other projects: only those of this session's epic.
 			mine, _ := m.st.Issue(s.Issue)
@@ -321,7 +321,7 @@ func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw j
 		if err != nil {
 			return "", fmt.Errorf("no issue %q in this project or this session's epic", p.Issue)
 		}
-		return stage(x, m.issueText(a.ID, x, false)), nil
+		return stage(x, m.issueText(a.Actor, x, false)), nil
 	case "issue_list":
 		var p struct {
 			Done bool `json:"include_done"`
@@ -330,7 +330,7 @@ func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw j
 			return "", err
 		}
 		var lines []string
-		for _, x := range m.ClientIssues(a.ID) {
+		for _, x := range m.actorIssues(a.Actor) {
 			if x.ProjectID == s.ProjectID && (p.Done || issueOpen(x)) {
 				line := m.issueLine(x, false)
 				if x.ProposedBy == s.ID && x.Status == model.IssueTriage {
@@ -411,7 +411,7 @@ func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw j
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		x, err := m.visibleIssue(a.ID, p.Issue)
+		x, err := m.visibleIssue(a.Actor, p.Issue)
 		if err != nil || x.ProjectID != s.ProjectID {
 			return "", fmt.Errorf("no issue %q in this project", p.Issue)
 		}
@@ -456,7 +456,7 @@ func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw j
 
 func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessage) (string, error) {
 	raw = orEmpty(raw)
-	a := issueActor{Actor: m.toolActor(tc.scope.uid), via: "home", session: tc.session}
+	a := issueActor{Actor: m.scopeActor(tc.scope), via: "home", session: tc.session}
 	switch name {
 	case "list_issues":
 		var p struct {
@@ -478,11 +478,11 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		x, err := m.visibleIssue(a.ID, p.Issue)
+		x, err := m.visibleIssue(a.Actor, p.Issue)
 		if err != nil {
 			return "", fmt.Errorf("no issue %q", p.Issue)
 		}
-		text := m.issueText(a.ID, x, true)
+		text := m.issueText(a.Actor, x, true)
 		if s, ok := m.st.Session(tc.session); ok {
 			text = m.stageIssueText(s, x, text)
 		}
@@ -530,7 +530,7 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 			}
 			if p.Issue != "" {
 				// Lines already ticked stay ticked.
-				if x, err := m.visibleIssue(a.ID, p.Issue); err == nil {
+				if x, err := m.visibleIssue(a.Actor, p.Issue); err == nil {
 					for i := range list {
 						for _, old := range x.Checklist {
 							if old.Done && old.Text == strings.TrimSpace(list[i].Text) {
@@ -543,7 +543,7 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 			req.Checklist = &list
 		}
 		if name == "create_issue" {
-			pr, err := m.issueWorkProject(a.ID, p.Project)
+			pr, err := m.issueWorkProject(a.Actor, p.Project)
 			if err != nil {
 				return "", err
 			}
@@ -582,19 +582,19 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 		}
 		pid := ""
 		if strings.TrimSpace(p.Project) != "" {
-			pr, err := m.issueWorkProject(a.ID, p.Project)
+			pr, err := m.issueWorkProject(a.Actor, p.Project)
 			if err != nil {
 				return "", err
 			}
 			pid = pr.ID
 		}
-		issues := m.ClientIssues(a.ID)
+		issues := m.actorIssues(a.Actor)
 		var lines []string
-		for _, e := range m.ClientEpics(a.ID) {
+		for _, e := range m.actorEpics(a.Actor) {
 			if e.Closed && !p.Closed {
 				continue
 			}
-			linked, through := m.epicProjects(a.ID, e, issues)
+			linked, through := m.epicProjects(a.Actor, e, issues)
 			if pid != "" && !slices.Contains(linked, pid) && !slices.Contains(through, pid) {
 				continue
 			}
@@ -630,11 +630,11 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		e, err := m.visibleEpic(a.ID, p.Epic)
+		e, err := m.visibleEpic(a.Actor, p.Epic)
 		if err != nil {
 			return "", fmt.Errorf("no epic %q", p.Epic)
 		}
-		return m.epicText(a.ID, e), nil
+		return m.epicText(a.Actor, e), nil
 	case "create_epic", "update_epic":
 		var p struct {
 			Epic        string    `json:"epic"`
@@ -657,7 +657,7 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 				if strings.TrimSpace(ref) == "" {
 					continue
 				}
-				pr, err := m.issueWorkProject(a.ID, ref)
+				pr, err := m.issueWorkProject(a.Actor, ref)
 				if err != nil {
 					return "", err
 				}
@@ -702,14 +702,14 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 func (m *Manager) toolListIssues(a issueActor, project, epic, status, assignee string, done bool, limit int) (string, error) {
 	var pid, eid, who string
 	if project != "" {
-		p, err := m.issueWorkProject(a.ID, project)
+		p, err := m.issueWorkProject(a.Actor, project)
 		if err != nil {
 			return "", err
 		}
 		pid = p.ID
 	}
 	if epic != "" {
-		e, err := m.visibleEpic(a.ID, epic)
+		e, err := m.visibleEpic(a.Actor, epic)
 		if err != nil {
 			return "", fmt.Errorf("no epic %q", epic)
 		}
@@ -729,7 +729,7 @@ func (m *Manager) toolListIssues(a issueActor, project, epic, status, assignee s
 	}
 	var lines []string
 	n := 0
-	for _, x := range m.ClientIssues(a.ID) {
+	for _, x := range m.actorIssues(a.Actor) {
 		switch {
 		case pid != "" && x.ProjectID != pid,
 			eid != "" && x.Epic != eid,
@@ -883,7 +883,7 @@ func (m *Manager) issueLine(x model.Issue, withProject bool) string {
 
 // issueText is an issue as an agent reads it; full adds its sessions and
 // its whole history (for Home).
-func (m *Manager) issueText(uid string, x model.Issue, full bool) string {
+func (m *Manager) issueText(a Actor, x model.Issue, full bool) string {
 	var b strings.Builder
 	p, _ := m.issueProject(x.ProjectID)
 	fmt.Fprintf(&b, "# %s: %s\n", x.Key, x.Title)
@@ -920,7 +920,7 @@ func (m *Manager) issueText(uid string, x model.Issue, full bool) string {
 	}
 	var waiting []string
 	for _, o := range m.st.Issues() {
-		if slices.Contains(o.BlockedBy, x.ID) && m.IssueVisible(uid, o) {
+		if slices.Contains(o.BlockedBy, x.ID) && m.issueReaches(a, o) {
 			op, _ := m.issueProject(o.ProjectID)
 			waiting = append(waiting, fmt.Sprintf("%s (%s)", m.withKey(o).Key, op.Name))
 		}
@@ -982,7 +982,7 @@ func (m *Manager) issueText(uid string, x model.Issue, full bool) string {
 			}
 			var others []string
 			for _, o := range m.st.Issues() {
-				if o.Epic == e.ID && o.ID != x.ID && m.IssueVisible(uid, o) {
+				if o.Epic == e.ID && o.ID != x.ID && m.issueReaches(a, o) {
 					op, _ := m.issueProject(o.ProjectID)
 					others = append(others, fmt.Sprintf("- %s %q (%s, %s)", m.withKey(o).Key, o.Title, op.Name, statusName(o.Status)))
 				}
@@ -1053,7 +1053,7 @@ func (m *Manager) noteLine(n model.EpicNote) string {
 }
 
 // epicText is an epic as Home reads it.
-func (m *Manager) epicText(uid string, e model.Epic) string {
+func (m *Manager) epicText(a Actor, e model.Epic) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Epic: %s (id %s)\n", e.Name, e.ID)
 	fmt.Fprintf(&b, "Owner: %s.", m.epicOwner(e))
@@ -1067,8 +1067,8 @@ func (m *Manager) epicText(uid string, e model.Epic) string {
 		b.WriteString(" Closed.")
 	}
 	b.WriteString("\n")
-	issues := m.ClientIssues(uid)
-	linked, through := m.epicProjects(uid, e, issues)
+	issues := m.actorIssues(a)
+	linked, through := m.epicProjects(a, e, issues)
 	var projs []string
 	if len(linked) > 0 {
 		projs = append(projs, m.projectNames(linked)+" (linked to it)")

@@ -80,11 +80,11 @@ func (m *Manager) issueProject(id string) (model.Project, bool) {
 	return model.Project{}, false
 }
 
-// visibleIssueProject is a project whose issues are kept here, if the
-// user sees it.
-func (m *Manager) visibleIssueProject(uid, pid string) (model.Project, error) {
+// visibleIssueProject is a project whose issues are kept here, if a
+// reaches it.
+func (m *Manager) visibleIssueProject(a Actor, pid string) (model.Project, error) {
 	p, ok := m.issueProject(pid)
-	if !ok || !m.ProjectVisible(uid, p) {
+	if !ok || !m.reaches(a, p) {
 		return model.Project{}, ErrNotFound
 	}
 	return p, nil
@@ -93,15 +93,15 @@ func (m *Manager) visibleIssueProject(uid, pid string) (model.Project, error) {
 // issueWorkProject finds, for Home's issue tools, a project by its id or
 // name: one of this server's (workProject), or one elsewhere whose issues
 // are kept here.
-func (m *Manager) issueWorkProject(uid, ref string) (model.Project, error) {
-	p, err := m.workProject(uid, ref)
+func (m *Manager) issueWorkProject(a Actor, ref string) (model.Project, error) {
+	p, err := m.workProject(a, ref)
 	if err == nil || m.issueProjects == nil || strings.HasPrefix(err.Error(), "several") {
 		return p, err
 	}
 	ref = strings.TrimSpace(ref)
 	var named []model.Project
 	for _, o := range m.issueProjects.IssueProjects() {
-		if o.Home || !m.ProjectVisible(uid, o) {
+		if o.Home || !m.reaches(a, o) {
 			continue
 		}
 		if o.ID == ref {
@@ -171,7 +171,7 @@ func (m *Manager) LinkSessionElsewhere(uid, via, issueID string, s model.Session
 	if _, ok := m.sessionIssueOf(uid, s); !ok {
 		return ErrNotFound
 	}
-	m.linkSessionHere(m.toolActor(uid), via, issueID, s)
+	m.linkSessionHere(m.toolActor(uid, ""), via, issueID, s)
 	return nil
 }
 

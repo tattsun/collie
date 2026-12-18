@@ -33,6 +33,14 @@ import (
 // a group's folder may hold nothing but projects (see homeFolderOK).
 // EnforceAccess drops a Home container that mounts a folder that no longer
 // passes (see homeReadsLost).
+//
+// Paddocks (paddocks.go): a Home mounts only the projects of its paddock.
+// The default paddock's Home mounts an owner's folder whole only while no
+// project of another paddock lies in it, nor the folder of one deleted
+// while it was in another paddock (its files stay); a Home in any other
+// paddock never mounts one whole, as new projects are made there, in the
+// default paddock: it mounts its projects one by one, and one that moves
+// in once the container restarts.
 
 // ownerMarker names, inside an owner's folder, the file that says whose
 // folder it is: "user:<id>" or "group:<id>".
@@ -62,20 +70,23 @@ func (m *Manager) ownerFolders(uid string) []ownerFolder {
 	return out
 }
 
-// homeFolderOK reports whether the user's Home may mount the folder whole
-// (see above). With claim, a missing folder is made (and marked), and an
-// older one that passes is marked.
-func (m *Manager) homeFolderOK(uid string, f ownerFolder, claim bool) bool {
+// homeFolderOK reports whether the user's Home in paddock may mount the
+// folder whole (see above). With claim, a missing folder is made (and
+// marked), and an older one that passes is marked.
+func (m *Manager) homeFolderOK(uid, paddock string, f ownerFolder, claim bool) bool {
 	data := m.st.Dir()
-	if within(data, f.path) || within(f.path, data) {
+	if paddock != "" || within(data, f.path) || within(f.path, data) {
 		return false
 	}
 	projects := map[string]model.Project{}
 	for _, p := range m.st.Projects() {
-		if (within(p.Path, f.path) || within(f.path, p.Path)) && (p.Home || !m.ProjectVisible(uid, p)) {
-			return false // someone else's project in it (or around it)
+		if (within(p.Path, f.path) || within(f.path, p.Path)) && (p.Home || !m.ProjectVisible(uid, p) || m.PaddockOf(p) != paddock) {
+			return false // someone else's project in it (or around it), or another paddock's
 		}
 		projects[p.Path] = p
+	}
+	if len(m.walledIn(f.path)) > 0 {
+		return false // what a project of another paddock left
 	}
 	fi, err := os.Lstat(f.path)
 	switch {
@@ -106,7 +117,7 @@ func (m *Manager) homeFolderOK(uid string, f ownerFolder, claim bool) bool {
 				continue
 			}
 			p, ok := projects[filepath.Join(f.path, e.Name())]
-			if !ok || p.Home || !m.ProjectVisible(uid, p) {
+			if !ok || p.Home || !m.ProjectVisible(uid, p) || m.PaddockOf(p) != paddock {
 				return false
 			}
 		}
@@ -148,24 +159,32 @@ func readOwner(dir string) (owner string, ok bool) {
 	return strings.TrimSpace(string(b)), true
 }
 
-// homeMounts lists the folders a user's Home sees (read-only): the owner
-// folders it may mount whole, and the user's other projects one by one.
-// Folders holding Collie's data (or inside it) are left out: they would
-// expose other users' secrets. With claim, owner folders are made or
-// marked as needed (see homeFolderOK).
-func (m *Manager) homeMounts(uid string, claim bool) []string {
+// homeMounts lists the folders a user's Home in paddock sees (read-only):
+// the owner folders it may mount whole, and the user's other projects of
+// the paddock one by one. Folders holding Collie's data (or inside it) are
+// left out: they would expose other users' secrets. So is a project's
+// folder that holds a project the Home may not see, or what a project of
+// another paddock left. With claim, owner folders are made or marked as
+// needed (see homeFolderOK).
+func (m *Manager) homeMounts(uid, paddock string, claim bool) []string {
 	data := m.st.Dir()
 	var roots []string
 	for _, f := range m.ownerFolders(uid) {
-		if m.homeFolderOK(uid, f, claim) {
+		if m.homeFolderOK(uid, paddock, f, claim) {
 			roots = append(roots, f.path)
 		}
 	}
 	out := slices.Clone(roots)
 	seen := map[string]bool{}
+	all := m.st.Projects()
 	for _, p := range m.VisibleProjects(uid) {
-		if p.Home || seen[p.Path] || within(data, p.Path) || within(p.Path, data) {
+		if p.Home || m.PaddockOf(p) != paddock || seen[p.Path] || within(data, p.Path) || within(p.Path, data) {
 			continue
+		}
+		if slices.ContainsFunc(all, func(o model.Project) bool {
+			return o.Path != p.Path && within(o.Path, p.Path) && (o.Home || !m.ProjectVisible(uid, o) || m.PaddockOf(o) != paddock)
+		}) || len(m.walledIn(p.Path)) > 0 {
+			continue // holds what this Home may not read
 		}
 		if slices.ContainsFunc(roots, func(r string) bool { return within(p.Path, r) }) {
 			continue
@@ -180,11 +199,11 @@ func (m *Manager) homeMounts(uid string, claim bool) []string {
 	return out
 }
 
-// homeSees tells which folders the user's Home container reads now, by
-// its mounts; nil when it can't tell, or Home runs on the server itself
-// (and reads them all).
-func (m *Manager) homeSees(uid string) func(path string) bool {
-	h, ok := m.homeOf(uid)
+// homeSees tells which folders the user's Home container in paddock reads
+// now, by its mounts; nil when it can't tell, or Home runs on the server
+// itself (and reads them all).
+func (m *Manager) homeSees(uid, paddock string) func(path string) bool {
+	h, ok := m.homeOf(uid, paddock)
 	if !ok || !h.Isolated() {
 		return nil
 	}
@@ -217,7 +236,7 @@ func (m *Manager) homeMountsChanged(p model.Project) {
 		return
 	}
 	for _, h := range m.st.Projects() {
-		if h.Home && h.Isolated() && m.ProjectVisible(h.OwnerUser, p) {
+		if h.Home && h.Isolated() && h.Paddock == m.PaddockOf(p) && m.ProjectVisible(h.OwnerUser, p) {
 			m.applyPendingIn(h.ID)
 		}
 	}

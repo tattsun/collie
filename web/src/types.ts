@@ -66,11 +66,42 @@ export interface Project {
   cloneUrl?: string
   /** the user's Home: chats outside any project, coordinating the projects */
   home?: boolean
+  /** the paddock it is in ('' or none: the default one); a Home's, the paddock it is the Home of */
+  paddock?: string
+  /** when it went into its paddock */
+  paddockAt?: number
   /** a project of another server, shown here: where it runs, its GPUs, and
    *  whether this server keeps its issues */
   elsewhere?: { name: string; gpus?: string[]; issues?: boolean; offline?: boolean }
   /** users whose container still runs with older settings or an older image (in use when they changed) */
   pending?: string[]
+}
+
+/** A wall between my Homes: the Home of a paddock sees only its projects,
+ *  and reaches out only to the agents' services and its allowlist. */
+export interface Paddock {
+  id: string
+  name: string
+  ownerUser?: string
+  ownerGroup?: string
+  netAllow?: string[]
+  createdBy?: string
+  createdAt: number
+  updatedAt: number
+}
+
+/** What moving a project to another paddock takes along or leaves behind. */
+export interface PaddockMove {
+  from: string
+  to: string
+  conversations: { id: string; title: string; updatedAt: number }[]
+  memory?: boolean
+  others?: number
+  schedules?: string[]
+  rules?: number
+  epics?: string[]
+  blocked?: string[]
+  archived?: number
 }
 
 /** Release updates (admins only). */
@@ -500,6 +531,8 @@ export interface AnswerRule {
   id: string
   text: string
   project?: string
+  /** the paddock whose Home follows it ('' or none: the default one) */
+  paddock?: string
   createdAt: number
   updatedAt: number
 }

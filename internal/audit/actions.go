@@ -142,5 +142,5 @@ var SecurityActions = []string{
 	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
 	EnvPersonal, SettingsPersonal, InstructionsPersonal, PluginsPersonal,
 	ClaudeAccount, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect,
-	"schedule.", HomeRules,
+	"schedule.", HomeRules, "paddock.",
 }

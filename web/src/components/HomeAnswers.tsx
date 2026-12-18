@@ -16,10 +16,12 @@ interface Row {
 const row = (r: AnswerRule): Row => ({ id: r.id, text: r.text, project: r.project || '', key: r.id })
 
 /** Which questions my Home agent may answer for me (session/home_answers.go):
- *  all my rules, or with `project` those that cover it. Only I change them,
+ *  all my rules for the Home of a paddock ('' the default one), or with
+ *  `project` those that cover it (in its paddock). Only I change them,
  *  here; adding a rule or changing one asks for my passkey (the server says
  *  so, and api() asks). */
-export function HomeAnswersCard({ project }: { project?: Project }) {
+export function HomeAnswersCard({ project, paddock = '' }: { project?: Project; paddock?: string }) {
+  const pd = project ? project.paddock || '' : paddock
   const [off, setOff] = useState('')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -32,7 +34,8 @@ export function HomeAnswersCard({ project }: { project?: Project }) {
       })
       .catch(toastError)
   }, [])
-  const shown = (r: { project?: string }) => !project || !r.project || r.project === project.id
+  const inPaddock = (r: { paddock?: string }) => (r.paddock || '') === pd
+  const shown = (r: { project?: string; paddock?: string }) => inPaddock(r) && (!project || !r.project || r.project === project.id)
   const saved = (all || []).filter(shown).map(row)
   const same = (a: Row[], b: Row[]) => JSON.stringify(a.map(({ key: _, ...r }) => r)) === JSON.stringify(b.map(({ key: _, ...r }) => r))
   const dirty = (list: Row[]) => !same(list, saved)
@@ -45,20 +48,21 @@ export function HomeAnswersCard({ project }: { project?: Project }) {
     base.current = saved
   }, [all])
   if (all === null || rows === null) return null
-  const mine = projects.value.filter((p) => !p.home)
+  const mine = projects.value.filter((p) => !p.home && (p.paddock || '') === pd)
   const nameOf = (id: string) => mine.find((p) => p.id === id)?.name
   const set = (i: number, v: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...v } : r)))
 
   const save = async () => {
-    // Rules this page doesn't show (other projects') stay as they are.
+    // Rules this page doesn't show (other projects') stay as they are;
+    // those of other paddocks' Homes aren't sent at all.
     const edited = new Map(rows.filter((r) => r.id).map((r) => [r.id, r]))
     const list = [
-      ...all.filter((r) => !shown(r) || edited.has(r.id)).map((r) => edited.get(r.id) || row(r)),
+      ...all.filter((r) => inPaddock(r) && (!shown(r) || edited.has(r.id))).map((r) => edited.get(r.id) || row(r)),
       ...rows.filter((r) => !r.id),
     ].map((r) => ({ id: r.id, text: r.text, project: r.project }))
     setBusy(true)
     try {
-      const res = await api<{ rules: AnswerRule[]; warnings?: { rule: string; word: string }[] }>('PUT', '/api/me/home-answers', { rules: list })
+      const res = await api<{ rules: AnswerRule[]; warnings?: { rule: string; word: string }[] }>('PUT', '/api/me/home-answers', { paddock: pd, rules: list })
       answerRules.value = res.rules || []
       setRows((res.rules || []).filter(shown).map(row))
       if (res.warnings?.length) {
@@ -98,7 +102,7 @@ export function HomeAnswersCard({ project }: { project?: Project }) {
             </button>
           </div>
           <select class="select" value={r.project} aria-label={t('Where it applies')} onChange={(e) => set(i, { project: (e.target as HTMLSelectElement).value })}>
-            <option value="">{t('All my projects')}</option>
+            <option value="">{pd ? t('All projects in this paddock') : t('All my projects')}</option>
             {mine.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}

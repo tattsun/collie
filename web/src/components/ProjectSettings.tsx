@@ -6,6 +6,7 @@ import { useRuntime } from '../runtime'
 import { ProjectClaudeAccount } from './ClaudeAccounts'
 import { ProjectGitHub } from './GitHub'
 import { NetworkSettings } from './NetworkSettings'
+import { PaddockCard } from './Paddocks'
 import { EnvEditor } from './Editors'
 import { EffectivePlugins, PluginsEditor } from './Plugins'
 import { ImageLog, ProjectImage, customImageState, projectImage } from './Images'
@@ -327,6 +328,7 @@ export function ProjectSettings({ p }: { p: Project }) {
         )}
       </section>
 
+      <PaddockCard p={p} />
       {isolated && <NetworkSettings p={p} manager={manager} active={active} />}
 
       {isolated && !p.home && <ProjectImage p={p} />}

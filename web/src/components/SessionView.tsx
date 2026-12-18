@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import type { Project, Session } from '../types'
 import { api } from '../api'
-import { back, conn, go, groupById, homeProject, issueById, markCommentsSeen, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, shownStatus, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName } from '../store'
+import { back, conn, go, groupById, issueById, markCommentsSeen, markSeen, mayStopAll, me, mine, parentOf, projectById, route, scheduleById, sessionById, sessions, shownStatus, subscribe, timeline, toastError, agentCaps, turnFailed, userById, userName, homeChat } from '../store'
 import { CommentComposer, CommentsTabLabel, CommentsView, commentsNewSince, commentsOn, ownerCommenting } from './Comments'
 import { ReactionLayer } from './Reactions'
 import { Timeline } from './Timeline'
@@ -23,6 +23,7 @@ import { BesideChat } from './Media'
 import { IBack, IBell, IBox, IBranch, IChat, IClock, IDiff, IEye, IFolder, IGlobe, IMore, ITerminal, IUsers, Spinner } from './icons'
 import { recreateWorktree, RemoveWorktreesModal } from './Tidy'
 import { agentName, cls, home, money, shortMode } from '../util'
+import { PaddockMark } from './Paddocks'
 import { t } from '../i18n'
 
 const TerminalView = lazy(() => import('./Terminal').then((m) => ({ default: m.TerminalView })))
@@ -459,7 +460,7 @@ export function SessionView({ id }: { id: string }) {
   const project = projectById.value.get(s.projectId)
   const caps = timeline(id).caps.value
   const modeLabel = shortMode(s.mode)
-  const isHome = s.projectId === homeProject.value?.id
+  const isHome = !!project?.home
   const comments = commentsOn(s)
 
   const act = (fn: () => Promise<unknown>) => () => fn().catch(toastError)
@@ -475,7 +476,7 @@ export function SessionView({ id }: { id: string }) {
     if (confirm(q)) api('POST', `/api/projects/${project.id}/stop`, killAll ? { kill: true } : { kill: true, user: me.value?.id }).catch(toastError)
   }
   // Home conversations that Collie tells about this session.
-  const watchers = sessions.value.filter((h) => h.projectId === homeProject.value?.id && h.watching?.includes(id))
+  const watchers = sessions.value.filter((h) => homeChat(h) && h.watching?.includes(id))
   const del = () => setDeleting(true)
   // The tabs that need the worktree's files, while it is removed.
   const gone = !!s.worktreeRemoved && tab !== 'chat' && tab !== 'comments' && (tab !== 'term' || own)
@@ -520,6 +521,7 @@ export function SessionView({ id }: { id: string }) {
                   {project.name}
                 </a>
               ))}
+            <PaddockMark project={project} />
             {s.schedule &&
               (scheduleById.value.has(s.schedule) ? (
                 <a class="sub-link sched" href={`#/schedules/${s.schedule}`} title={t('Started by a schedule')}>

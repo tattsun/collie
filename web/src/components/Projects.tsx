@@ -9,11 +9,12 @@ import { FilesView } from './Files'
 import { AgentBadge, Segmented, StatusDot, TabLink, Toggle } from './ui'
 import { Archivable } from './Archive'
 import { HomeMark, WhoMark } from './Marks'
-import { IBack, IBox, IClock, IDiff, IFolder, IHome, IIssues, IList, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
+import { IBack, IBox, IClock, IDiff, IFolder, IHome, IIssues, IList, ILock, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
 import { IssueBoard, NewIssueModal, hasIssues } from './Issues'
 import { ProjectSettings } from './ProjectSettings'
 import { ConnSelect, loadMyGitHub, type MyGitHub } from './GitHub'
 import { t, ts } from '../i18n'
+import { OtherHomes, PaddockHomeIntro, PaddockMark, paddockName } from './Paddocks'
 
 const TerminalView = lazy(() => import('./Terminal').then((m) => ({ default: m.TerminalView })))
 
@@ -243,10 +244,18 @@ export function ProjectPage({ id }: { id: string }) {
         {p.home ? (
           <div class="sess-title-wrap">
             <div class="sess-title static">
-              <IHome size={16} /> {t('Home')}
+              {p.paddock ? (
+                <>
+                  <ILock size={16} /> {t('Home · {name}', { name: paddockName(p.paddock) })}
+                </>
+              ) : (
+                <>
+                  <IHome size={16} /> {t('Home')}
+                </>
+              )}
             </div>
             <div class="sess-sub">
-              <span class="sub-item">{t('Talk about anything · coordinate your projects')}</span>
+              <span class="sub-item">{p.paddock ? t('Sees only the projects in {name}', { name: paddockName(p.paddock) }) : t('Talk about anything · coordinate your projects')}</span>
             </div>
           </div>
         ) : (
@@ -263,6 +272,11 @@ export function ProjectPage({ id }: { id: string }) {
               )}
             </span>
             {ownerLabel(p) && <span class="sub-item">{ownerLabel(p)}</span>}
+            {p.paddock && (
+              <span class="sub-item">
+                <PaddockMark project={p} link />
+              </span>
+            )}
             {p.elsewhere && (
               <span class={cls('sub-item where', p.elsewhere.offline && 'warn')} title={t('Runs on another server')}>
                 {whereLabel(p)}
@@ -322,7 +336,9 @@ export function ProjectPage({ id }: { id: string }) {
       {tab === 'sessions' && (
         <div class="tab-body page-pad">
           {p.status === 'error' && <CloneFailed key={p.id} p={p} />}
-          {p.home && list.length === 0 && (
+          {p.home && !p.paddock && <OtherHomes />}
+          {p.home && p.paddock && <PaddockHomeIntro p={p} />}
+          {p.home && !p.paddock && list.length === 0 && (
             <div class="card home-intro">
               <p>{t('Your Home agent is for anything that is not tied to one project:')}</p>
               <ul>

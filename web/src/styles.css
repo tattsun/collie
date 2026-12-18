@@ -6354,6 +6354,74 @@ pre.out.cmd.fold {
 a.home-chip:hover {
   border-color: var(--accent);
 }
+/* Paddocks.tsx: a project in a paddock other than the default one shows
+   a lock and the paddock's name; as a button, it opens that paddock's Home. */
+.pd-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.pd-mark .icon {
+  flex: none;
+}
+button.pd-mark {
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 8px 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--elev);
+  color: var(--text);
+  cursor: pointer;
+  align-self: flex-start;
+}
+button.pd-mark:hover {
+  border-color: var(--accent);
+}
+.pd-home-row .icon {
+  color: var(--accent);
+}
+.pd-homes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.pd-intro .icon {
+  vertical-align: -2px;
+}
+.pd-head {
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  align-items: center;
+  width: 100%;
+}
+.pd-move h4 {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.pd-move ul {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+}
+.gap-s {
+  gap: 4px;
+}
 .prow-card .srow-by {
   margin-right: 6px;
 }

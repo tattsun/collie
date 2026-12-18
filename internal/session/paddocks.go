@@ -459,11 +459,11 @@ func (m *Manager) paddockEntry(pd model.Paddock, e audit.Entry) audit.Entry {
 		if m.acc != nil {
 			e.GroupName = m.acc.GroupName(pd.OwnerGroup)
 		}
-		e.TargetName = pd.Name
 	} else {
 		e.Scope = audit.ScopePersonal
 		e.User = pd.OwnerUser
 	}
+	e.TargetName = pd.Name
 	return e
 }
 
@@ -659,6 +659,9 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 				o, _ := m.st.Issue(b)
 				if mine[b] {
 					o = x
+				}
+				if op, ok := m.issueProject(o.ProjectID); ok && m.PaddockOf(op) == to {
+					continue // already on the side it goes to
 				}
 				mv.Blocked = append(mv.Blocked, fmt.Sprintf("its issues wait for, or hold up, issues of other projects (%s): remove those links first", m.withKey(o).Key))
 				return mv

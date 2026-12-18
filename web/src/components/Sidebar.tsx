@@ -23,6 +23,8 @@ import { PasskeyBanner } from './Auth'
 import { OpsBanner } from './Ops'
 import { HomeChip, HomeMark, sharedByMe, WhoMark } from './Marks'
 import { screens } from '../modules'
+import { PaddockHomeRows, PaddockMark } from './Paddocks'
+import type { Project } from '../types'
 
 export const listTab = signal<'sessions' | 'projects'>((localStorage.getItem('collie.tab') as any) || 'sessions')
 /** Which project's sessions the list shows: '' all, a project's id (Home's too), or NOT_HOME.
@@ -41,7 +43,7 @@ const busy = (s: Session) => s.status === 'running' || s.status === 'starting' |
 const needsMe = (s: Session) => mine(s) && (s.status === 'waiting' || failed(s))
 const rank = (s: Session) => (needsMe(s) ? (s.status === 'waiting' ? 0 : 1) : busy(s) ? 2 : 3)
 
-const SessionRow = memo(function SessionRow({ s, active, project, home, keep }: { s: Session; active: boolean; project?: string; home?: boolean; keep: boolean }) {
+const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj }: { s: Session; active: boolean; project?: string; home?: boolean; keep: boolean; pj?: Project }) {
   // Unread for me: each person has their own read state.
   const unread = s.unread
   return (
@@ -63,6 +65,7 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep }: 
               </span>
             )}
             {project && !home && <span class="srow-proj">{project}</span>}
+            <PaddockMark project={pj} />
             <WhoMark s={s} />
             {s.worktree && s.branch && (
               <span class="srow-branch">
@@ -196,11 +199,11 @@ function SessionList() {
       )}
       {needs.length > 0 && <div class="group-h warn">{t('Needs you · {n}', { n: needs.length })}</div>}
       {needs.map((s) => (
-        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} home={homeChat(s)} keep={showArchived.value} />
+        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} home={homeChat(s)} keep={showArchived.value} pj={pmap.get(s.projectId)} />
       ))}
       {needs.length > 0 && rest.length > 0 && <div class="group-h">{t('Sessions')}</div>}
       {rest.map((s) => (
-        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} home={homeChat(s)} keep={showArchived.value} />
+        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} home={homeChat(s)} keep={showArchived.value} pj={pmap.get(s.projectId)} />
       ))}
       {needs.length + rest.length === 0 && (
         <div class="empty dim">
@@ -279,6 +282,7 @@ function ProjectList() {
             <div class="srow-main">
               <div class="srow-top">
                 <span class="srow-title">{p.name}</span>
+                <PaddockMark project={p} />
                 {p.status === 'cloning' && <Spinner size={12} />}
                 {c && <span class="srow-time">{c.busy ? t('{busy} active · {n}', { busy: c.busy, n: c.n }) : c.n}</span>}
               </div>
@@ -426,6 +430,7 @@ export function Sidebar() {
         {/* On a phone these are tabs of the tab bar, or under its More. */}
         <div class="side-nav">
           <HomeRow />
+          <PaddockHomeRows />
           <IssuesRow />
           <SchedulesRow />
           <RoomRow />

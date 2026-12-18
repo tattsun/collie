@@ -47,12 +47,14 @@ func (m *Manager) homeTool(tc *toolConn, name string, raw json.RawMessage) (stri
 
 func (m *Manager) homeToolWhere(tc *toolConn, name string, raw json.RawMessage, files bool) (string, error) {
 	rt, ok := m.remote.(RemoteTools)
-	if !ok {
+	a := m.scopeActor(tc.scope)
+	if !ok || !m.reachesFar(a) {
+		// (A Home in a paddock other than the default one reaches only
+		// this server's projects of its paddock.)
 		return m.homeToolHere(tc, name, raw)
 	}
-	a := m.toolActor(tc.scope.uid)
 	if name == "start_session" {
-		raw = m.issueProjectArg(a.ID, orEmpty(raw))
+		raw = m.issueProjectArg(a, orEmpty(raw))
 	}
 	if err := m.homeAnswersOn(a.ID); name == "answer_question" && err != nil {
 		return "", err // (checked here: elsewhere, this Home isn't known)
@@ -64,7 +66,7 @@ func (m *Manager) homeToolWhere(tc *toolConn, name string, raw json.RawMessage, 
 	case (name == "watch_session" || name == "unwatch_session") && m.remoteWatch() != nil:
 		// Watched from here (home_watch_elsewhere.go).
 	case ref != "":
-		if m.hasRef(a.ID, kind, ref) {
+		if m.hasRef(a, kind, ref) {
 			break
 		}
 		watches := name == "start_session" && m.remoteWatch() != nil
@@ -97,7 +99,7 @@ func (m *Manager) homeToolWhere(tc *toolConn, name string, raw json.RawMessage, 
 
 // issueProjectArg names, in start_session's arguments with an issue but
 // no project, the issue's project: the session starts where that runs.
-func (m *Manager) issueProjectArg(uid string, raw json.RawMessage) json.RawMessage {
+func (m *Manager) issueProjectArg(a Actor, raw json.RawMessage) json.RawMessage {
 	var p struct {
 		Project string `json:"project"`
 		Issue   string `json:"issue"`
@@ -105,7 +107,7 @@ func (m *Manager) issueProjectArg(uid string, raw json.RawMessage) json.RawMessa
 	if json.Unmarshal(raw, &p) != nil || strings.TrimSpace(p.Project) != "" || strings.TrimSpace(p.Issue) == "" {
 		return raw
 	}
-	x, err := m.visibleIssue(uid, p.Issue)
+	x, err := m.homeIssue(a, p.Issue)
 	if err != nil {
 		return raw // (its own error says so)
 	}
@@ -142,13 +144,13 @@ func toolRef(name string, raw json.RawMessage) (kind, ref string) {
 
 // hasRef says whether a session, project or schedule is this server's.
 // One that is but that uid may not use is too: its own error says so.
-func (m *Manager) hasRef(uid, kind, ref string) bool {
+func (m *Manager) hasRef(a Actor, kind, ref string) bool {
 	switch kind {
 	case "session":
 		_, ok := m.st.Session(ref)
 		return ok
 	case "project":
-		_, err := m.scheduleProject(uid, ref)
+		_, err := m.scheduleProject(a, ref)
 		return err == nil
 	case "schedule":
 		_, ok := m.st.Schedule(ref)
@@ -176,7 +178,7 @@ func (m *Manager) archiveAcross(tc *toolConn, rt RemoteTools, a Actor, raw json.
 	var here []string
 	var parts []string
 	for _, id := range ids {
-		if m.hasRef(a.ID, "session", id) {
+		if m.hasRef(a, "session", id) {
 			here = append(here, id)
 			continue
 		}
@@ -335,7 +337,7 @@ func (m *Manager) CallToolHere(uid, name string, args json.RawMessage) (text str
 			return "", true, errWatchElsewhere
 		}
 	case kind == "project" && ref != "":
-		if _, err := m.workProject(uid, ref); err != nil {
+		if _, err := m.workProject(m.scopeActor(tc.scope), ref); err != nil {
 			return "", false, nil
 		}
 	case kind == "schedule" && ref != "":
@@ -368,14 +370,15 @@ func notWatched(text string) string {
 }
 
 // projectSessionHere: sid is one of this server's sessions in a project
-// (not a Home conversation).
+// (not a Home conversation) of the default paddock: another server's Home
+// is a default paddock's.
 func (m *Manager) projectSessionHere(uid, sid string) bool {
 	s, ok := m.st.Session(strings.TrimSpace(sid))
 	if !ok {
 		return false
 	}
 	p, ok := m.st.Project(s.ProjectID)
-	return ok && !p.Home
+	return ok && !p.Home && m.PaddockOf(p) == ""
 }
 
 // homeToolNames are the Home tools CallToolHere runs.

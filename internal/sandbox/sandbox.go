@@ -89,6 +89,9 @@ type Manager struct {
 	noTools  map[string]bool      // ...from before they had the mounts for Collie's tools
 	egress   *egress.Proxy        // for containers on an allowlist (network.go)
 	gh       GitHubTokens         // where GitHub tokens come from (github.go)
+	// walled, if set, says whether a project's containers are walled off
+	// (a Home in a paddock other than the default one; see SetWalled).
+	walled func(projectID string) bool
 	// signInCopies: the users' sign-ins here are copies of another
 	// server's (SignInsAreCopies).
 	signInCopies bool

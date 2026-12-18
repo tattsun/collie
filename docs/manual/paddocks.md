@@ -1,0 +1,102 @@
+# Paddocks
+
+**English** | [日本語](paddocks.ja.md) · [Contents](README.md)
+
+When you work on several customers' projects side by side, your Home reads all of them. What it learns in one customer's project can end up in the instructions it writes for another's, and since it can reach the internet, it could send what it read anywhere. A **paddock** keeps a customer's projects apart: they get a Home of their own that sees only them, and your other Homes don't see them at all. This chapter shows how to make a paddock, put projects in it and work with its Home.
+
+## What a paddock is
+
+Every project is in exactly one paddock. Until you put it in another one, a project is in the **default paddock**, whose Home is the Home you already have.
+
+![Diagram: a paddock and its Home. You see every project, as before. The default paddock holds billing and blog, read by your Home as you have it now, which reaches the internet as before. The Acme paddock holds acme-api and acme-web, read only by Home · Acme, which has its own memory. A wall stands between the two paddocks. Home · Acme goes out only through Collie's proxy, to the agents' services and Acme's hosts. The wall is around Home: Acme's Home has no GitHub and no web search, and sessions keep their network.](images/paddock-wall.svg)
+
+The Home of a paddock:
+
+- sees only the projects in that paddock, with their sessions, issues, epics and schedules
+- has no internet of its own: it reaches only the agents' own services (Anthropic's, OpenAI's and Google's, and Amazon Bedrock when your Claude account uses it) and the hosts you allow for the paddock
+- has no GitHub connection, and its agent's web search and web fetch are off
+- has its own conversations, workspace, memory, schedules and answer rules
+
+Your other Homes, the default one included, don't see the paddock's projects. You still see everything in Collie: lists show a project in a paddock, and its sessions, with a lock and the paddock's name.
+
+> [!NOTE]
+> **How it works:** each of your Homes runs in a container of its own. The container of a paddock's Home holds only that paddock's projects, as read-only folders, and has no network: its only way out is Collie's proxy, which lets through your agents' services and the paddock's hosts. Every time that Home asks Collie for something (a session, a diff, an issue, a file), Collie checks on the server that it is inside the paddock, and treats anything outside it as if it didn't exist. The exact rules are in [Security](../security.md#paddocks).
+
+## Make a paddock
+
+Paddocks need containers on the server (Podman). Without them, there is no **Paddocks** tab.
+
+1. Open your account page: on a phone, **More** → your name; on a computer, **Account** at the bottom of the sidebar.
+2. Tap **Paddocks**.
+3. Under **New paddock**, write a name, such as the customer's.
+4. If you own a group, choose whose paddock it is: **Mine**, or the group's. A group's projects go only into that group's paddocks.
+5. In the box under it, list the hosts its Home may reach besides your agents' services, one per line, such as the customer's documentation site. `*.example.com` covers the subdomains. Leave it empty for none. If you use OpenCode in Home, add its model provider, such as `openrouter.ai`: OpenCode's providers aren't among the agents' services.
+6. Tap **Make the paddock**. When you listed hosts and your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
+
+A group's paddock is made by the group's owners. Each member who works in it gets a Home of their own there, with the same hosts.
+
+## Put a project in a paddock
+
+1. Open the project and tap **Settings**.
+2. Under **Paddock**, choose the paddock.
+3. Collie shows what moving it means:
+   - your Home conversations on the side it leaves that may have read the project, all ticked
+   - whether that Home's workspace and memory may hold notes about it, and how many other members have a Home there that may have read it (tell them)
+   - the schedules Home made for it there, which pause, and your answer rules for it there, which are deleted
+   - epics that move along with it
+4. Untick the conversations you want to keep. For the ticked ones, choose **Delete them** or **Archive them**.
+5. Tap **Move it and delete** (or **Move it and archive**, or **Move it** when none is ticked). Collie asks for your passkey unless you confirmed it in the last 2 minutes.
+
+To take a project out of a paddock, choose **The default paddock** the same way.
+
+Only the project's owner moves it: you for your own project, the group's owners for a group project. Members see which paddock it is in, under **Paddock**.
+
+> [!NOTE]
+> **How it works:** after the move, the Home it left can't read the project any more, but what it read before stays in its conversations and memory. Collie can't take that back from its memory, but it deletes those conversations with the move if you choose to. Archiving them only takes them out of your list, so that nobody goes on with them: that Home can still read them. Look through that Home's memory yourself, in its **Terminal**. The Home it goes to can read the project's sessions, including what other Homes wrote in them. The schedules Home made there pause because their instructions were written on the other side of the wall. Each move is in your **Activity**.
+
+When Collie says the project can't move yet:
+
+- **It is in an epic with other projects.** An epic stays within one paddock. Take the project's issues out of the epic first, or move the other projects too. An epic that holds only this project moves along with it.
+- **Its issues wait for, or hold up, issues of other projects.** Remove those links first ([Issues and epics](issues.md)), unless the other projects are already in the paddock it goes to.
+- **Someone who sees the project has a Home that runs directly on the server.** That Home reads every folder on the server, so the wall wouldn't hold.
+
+Under **Paddock**, Collie also warns when the project's sessions can still reach the whole internet: the paddock walls off Home, not the sessions. For a customer's work, put the project on an allowlist as well ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
+
+## Talk to a paddock's Home
+
+1. Open the paddock's Home:
+   - On a computer, tap **Home ·** and the paddock's name (**Home · Acme**, say), under **Home** at the top of the sidebar.
+   - On a phone, tap **Home**, then the paddock's name next to **Your Homes in paddocks**.
+   - From a project in the paddock, tap the lock with the paddock's name in its header, or **Open Home · Acme** (with the paddock's name) in its **Settings**.
+2. Tap **New chat** and write, as in any Home ([Home](home.md#talk-to-home)).
+
+Collie makes your Home in a paddock the first time you open it. Its agent can be Claude Code, Codex or OpenCode. Antigravity doesn't run there, because its web search works from Google's servers, past the wall.
+
+The sessions that Home starts, the issues and epics it makes and the schedules it creates all stay inside the paddock. Its **Notification from Collie** messages are about the sessions in the paddock only.
+
+## What stays inside a paddock
+
+- **Sessions.** A paddock's Home reads, starts, instructs, watches, stops and archives only sessions of the paddock's projects. Your other Homes can't reach them.
+- **Issues and epics.** An epic holds the projects of one paddock only, and an issue waits only for issues of its own paddock. Collie refuses links across the wall.
+- **Files.** Home passes files only to sessions in its paddock, and gets attachments only from them.
+- **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules in **Paddocks**, under the paddock, or in the **Settings** of one of its projects. The rules in **Agent accounts** are for your Home in the default paddock.
+- **Notification from Collie.** A session in a paddock wakes only that paddock's Home.
+
+## Change or delete a paddock
+
+1. In **Paddocks**, tap the paddock.
+2. Change its name, or the hosts its Home may reach, and tap **Save**. Changing the hosts asks for your passkey. It applies at once, to every member's Home there.
+3. To delete it, first move its projects out. Then tap **Delete** and confirm.
+
+Deleting a paddock deletes its Homes with it: every member's conversations there, their workspaces and their memory. Its epics stay, for people to read. A group's paddocks are changed and deleted by the group's owners, and go when the group is deleted.
+
+## What a paddock doesn't do
+
+- **Wall off the sessions.** A paddock keeps Homes apart. Sessions in its projects keep the project's own network setting. Use an allowlist for them.
+- **Hide anything from people.** You, and the members of a group, see the paddock's projects as before.
+- **Close the agents' services.** Home can always reach your agents' own services, which accept uploads from any account and can fetch from other hosts. A paddock keeps Home from crossing to another customer's work by mistake, but doesn't stop an agent set on getting data out. See [What is not protected](../security.md#what-is-not-protected).
+- **Make a Home forget.** What a Home read before you moved a project away stays in its memory and in its conversations, archived ones included, until you delete them.
+
+---
+
+**Next:** [Working as a team](teams.md)

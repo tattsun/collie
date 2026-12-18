@@ -56,7 +56,8 @@ func (m *Manager) WatchElsewhere(uid, sid string, on bool) (found bool, err erro
 		return true, errors.New("this user can no longer use Collie")
 	}
 	if on {
-		if _, _, err := m.workSession(uid, sid); err != nil {
+		// Homes elsewhere are in the default paddock.
+		if _, _, err := m.workSession(m.toolActor(uid, ""), sid); err != nil {
 			return true, err
 		}
 	}
@@ -116,7 +117,7 @@ func (m *Manager) flushFar(box, uid string) {
 		if s, ok := m.st.Session(sid); !ok || !slices.Contains(s.WatchedElsewhere, uid) {
 			continue
 		}
-		if n, ok := m.noteFor(uid, sid, events[sid]); ok {
+		if n, ok := m.noteFor(m.toolActor(uid, ""), sid, events[sid]); ok {
 			notes = append(notes, n)
 		}
 	}
@@ -166,7 +167,9 @@ func (m *Manager) remoteWatch() RemoteWatch {
 
 // NotesFromElsewhere hands notifications about sessions on another server
 // to uid's Home conversations here that watch them, as for this server's
-// sessions (paced the same way). Others are dropped.
+// sessions (paced the same way). Others are dropped, and so are Homes in a
+// paddock other than the default one: another server's projects are in the
+// default paddock.
 func (m *Manager) NotesFromElsewhere(uid string, notes []model.Note) {
 	m.noteMu.Lock()
 	defer m.noteMu.Unlock()
@@ -178,7 +181,7 @@ func (m *Manager) NotesFromElsewhere(uid string, notes []model.Note) {
 			if h.Owner != uid || !slices.Contains(h.Watching, n.Session) {
 				continue
 			}
-			if p, ok := m.st.Project(h.ProjectID); !ok || !p.Home {
+			if p, ok := m.st.Project(h.ProjectID); !ok || !p.Home || p.Paddock != "" {
 				continue
 			}
 			b := m.box(h.ID)
@@ -223,7 +226,7 @@ func (m *Manager) unwatchFar(uid string, ids []string) {
 			continue
 		}
 		m.goBg(func() {
-			if _, err := rw.WatchRemote(m.toolActor(uid), id, false); err != nil {
+			if _, err := rw.WatchRemote(m.toolActor(uid, ""), id, false); err != nil {
 				log.Printf("home: no longer watching %s elsewhere: %v", id, err)
 			}
 		})

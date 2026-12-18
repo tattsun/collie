@@ -46,6 +46,9 @@ type Actor struct {
 	// the sign-in (its short id and kind of device), or "home" when the
 	// user's Home agent acts with its tools.
 	IP, Device, Agent, Via string
+	// Paddock: with Via "home", the paddock of the Home agent acting ("" the
+	// default one). It reaches that paddock's projects only (paddocks.go).
+	Paddock string
 }
 
 // Access answers questions about users and groups (implemented by the
@@ -73,16 +76,22 @@ var errHostOnly = errors.New("this project runs directly on the server; only adm
 // it never gets an admin's say over host-run projects: their agents run on
 // the server itself. (A host-run Home, on a server without Podman, runs
 // there anyway.)
-func (m *Manager) toolActor(uid string) Actor {
-	a := Actor{ID: uid, Admin: m.isAdmin(uid), Via: "home"}
+//
+// It acts as the user's Home in paddock: it reaches only that paddock's
+// projects (see paddocks.go).
+func (m *Manager) toolActor(uid, paddock string) Actor {
+	a := Actor{ID: uid, Admin: m.isAdmin(uid), Via: "home", Paddock: paddock}
 	if m.acc != nil {
 		a.Name = m.acc.UserName(uid)
 	}
-	if h, ok := m.homeOf(uid); !ok || h.Isolated() {
+	if h, ok := m.homeOf(uid, paddock); !ok || h.Isolated() || paddock != "" {
 		a.Admin = false
 	}
 	return a
 }
+
+// scopeActor is who a Home's tools socket acts for.
+func (m *Manager) scopeActor(sc toolScope) Actor { return m.toolActor(sc.uid, sc.paddock) }
 
 var errHomeHostRun = errors.New("this project runs directly on the server and Home runs in a container, so Home can't start or instruct its agents; the user can, in Collie")
 
@@ -107,7 +116,8 @@ func (m *Manager) role(groupID, userID string) string {
 
 func (m *Manager) ProjectVisible(uid string, p model.Project) bool {
 	if p.OwnerUser != "" {
-		return p.OwnerUser == uid
+		// A Home in a paddock is there while the user sees the paddock.
+		return p.OwnerUser == uid && (!p.Home || m.paddockSeen(uid, p.Paddock))
 	}
 	return m.role(p.OwnerGroup, uid) != ""
 }

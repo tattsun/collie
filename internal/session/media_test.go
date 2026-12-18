@@ -183,7 +183,7 @@ func TestToolSocketsPerProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	home, _ := m.homeSocket("alice")
+	home, _ := m.homeSocket("alice", "")
 	other, _ := m.toolSocket(toolScope{uid: "bob", project: "p1"})
 	if a == home || a == other || strings.HasPrefix(a, home+"/") {
 		t.Fatalf("sockets share a directory: %s %s %s", a, home, other)

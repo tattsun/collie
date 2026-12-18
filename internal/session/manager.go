@@ -250,6 +250,12 @@ type Manager struct {
 	// the server where the user's Home is); else they are read from the
 	// user's data folder here.
 	HomeAnswerRules func(uid string) []AnswerRule
+	// PaddockPolicy, if set, may refuse a change to paddocks before Collie
+	// makes it (a build's policy, say an admin's): its error goes back to
+	// whoever asked. See paddocks.go.
+	PaddockPolicy func(a Actor, c PaddockChange) error
+	// paddockMu: one project moves between paddocks at a time.
+	paddockMu sync.Mutex
 }
 
 func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Manager {
@@ -258,7 +264,8 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 		usage:     map[string]map[string]model.Usage{},
 		ctrActive: map[string]time.Time{}, ctrEnsured: map[string]time.Time{}, hostOwner: cfg.HostOwner, toolLn: map[string]net.Listener{}}
 	if sb != nil {
-		sb.SetNetRules(st.Project)
+		sb.SetNetRules(m.netProject)
+		sb.SetWalled(m.walledHome)
 		m.aws = &awssso.Broker{Client: &awssso.Client{}, Store: sb, SessionName: m.loginName}
 	}
 	if cfg.HostOwner != "" {
@@ -434,15 +441,27 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 	if err != nil {
 		return err
 	}
-	sp, err := m.specFor(p, uid, image)
-	if err != nil {
-		return err
-	}
-	if notify != nil {
-		sp.OnSlowStart = func() { notify(noticeSlowStart) }
-	}
-	if err := m.sb.Ensure(sp, !m.projectBusy(p.ID, uid)); err != nil {
-		return fmt.Errorf("start project container: %w", err)
+	for try := 0; ; try++ {
+		sp, err := m.specFor(p, uid, image)
+		if err != nil {
+			return err
+		}
+		if notify != nil {
+			sp.OnSlowStart = func() { notify(noticeSlowStart) }
+		}
+		if err := m.sb.Ensure(sp, !m.projectBusy(p.ID, uid)); err != nil {
+			return fmt.Errorf("start project container: %w", err)
+		}
+		// A project moved to another paddock while a Home's container
+		// started: it may have come up with a folder its Home may no
+		// longer read (enforceHomes saw no running container then).
+		if !p.Home || !m.homeReadsLost(uid, p) {
+			break
+		}
+		_ = m.sb.Stop(p.ID, uid, true)
+		if try > 0 {
+			return errors.New("what this Home may read changed while its container started: try again")
+		}
 	}
 	now := time.Now()
 	m.ctrMu.Lock()
@@ -876,6 +895,12 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	if err != nil {
 		return model.Session{}, err
 	}
+	if !m.reaches(a, p) {
+		return model.Session{}, ErrNotFound // a Home agent, behind its paddock's wall
+	}
+	if p.Home && p.Paddock != "" && !paddockAgent(req.Agent) {
+		return model.Session{}, errPaddockAgent
+	}
 	if req.FromRev != "" && !req.Worktree {
 		return model.Session{}, errors.New("a session starts from a given revision only in a worktree of its own")
 	}
@@ -1056,6 +1081,9 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 	sess, err := m.ownSession(a.ID, sid)
 	if err != nil {
 		return err
+	}
+	if !m.reachesSession(a, sess) {
+		return ErrNotFound // a Home agent, behind its paddock's wall
 	}
 	if !m.sessionDrivable(sess) {
 		return errOwnerGone

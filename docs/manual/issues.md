@@ -150,4 +150,4 @@ Home can also tidy up: "Cancel the duplicates among the blizzard issues and tell
 
 ---
 
-**Next:** [Working as a team](teams.md)
+**Next:** [Paddocks](paddocks.md)

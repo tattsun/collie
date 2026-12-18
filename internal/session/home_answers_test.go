@@ -77,7 +77,7 @@ func protocolQuestion(id string) *model.Item {
 // alicesRule gives alice a rule for her project alpha (pa), and returns it.
 func alicesRule(t *testing.T, m *Manager) AnswerRule {
 	t.Helper()
-	got, err := m.SetAnswerRules("alice", []AnswerRuleIn{{Text: "Protocol numbers: take the next free one", Project: "pa"}}, true)
+	got, err := m.SetAnswerRules("alice", "", []AnswerRuleIn{{Text: "Protocol numbers: take the next free one", Project: "pa"}}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func answerArgs(sid, rule string, answers ...map[string]any) map[string]any {
 func TestAnswerRulesAreTheUsersToWiden(t *testing.T) {
 	m := homeFixture(t)
 	set := func(checked bool, list ...AnswerRuleIn) (AnswerRules, error) {
-		return m.SetAnswerRules("alice", list, checked)
+		return m.SetAnswerRules("alice", "", list, checked)
 	}
 	// Adding takes a passkey check.
 	if _, err := set(false, AnswerRuleIn{Text: "Protocol numbers"}); !errors.Is(err, ErrRulesNeedCheck) {
@@ -220,7 +220,7 @@ func TestHomeAnswersAQuestionUnderARule(t *testing.T) {
 func TestHomeCannotAnswerEverything(t *testing.T) {
 	m := homeFixture(t)
 	rule := alicesRule(t, m)
-	all, err := m.SetAnswerRules("alice", []AnswerRuleIn{{ID: rule.ID, Text: rule.Text, Project: "pa"}, {Text: "Anything at all"}}, true)
+	all, err := m.SetAnswerRules("alice", "", []AnswerRuleIn{{ID: rule.ID, Text: rule.Text, Project: "pa"}, {Text: "Anything at all"}}, true)
 	if err != nil {
 		t.Fatal(err)
 	}

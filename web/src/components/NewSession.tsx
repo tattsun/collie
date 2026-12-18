@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
 import { useRuntime } from '../runtime'
-import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
+import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, paddockHomes, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
 import { AGENTS, agentCommand, agentName, cls, home, isTouch, riskyMode, shortMode } from '../util'
 import { IBack, IBranch, IChevron, IClip, IFolder, IHelp, IHome, ILock, IPlus, ISend, IUsers, IX, Spinner } from './icons'
+import { paddockName } from './Paddocks'
 import { StatusIcon } from './Issues'
 import { Segmented, Toggle } from './ui'
 import { Thumbs, attachBody, pastedFiles, useAttachments } from './attach'
@@ -244,7 +245,7 @@ export function NewSession() {
   }
 
   const homeId = homeProject.value?.id
-  if (!plist.length && !(homeId && projectId === homeId)) {
+  if (!plist.length && !(homeId && projectId === homeId) && !project?.home) {
     return (
       <div class="page center-page">
         <div class="hero">
@@ -277,12 +278,17 @@ export function NewSession() {
         {/* Above the text box, so a phone's keyboard doesn't cover it. */}
         <div class="new-project">
           <label class="proj-chip" title={project && !project.home ? home(project.path) : undefined}>
-            {project?.home ? <IHome size={14} /> : <IFolder size={14} />}
-            <span class="pc-name">{project ? (project.home ? t('Home') : project.name) : t('Choose a project')}</span>
+            {project?.home ? project.paddock ? <ILock size={14} /> : <IHome size={14} /> : <IFolder size={14} />}
+            <span class="pc-name">{project ? (project.home ? (project.paddock ? t('Home · {name}', { name: paddockName(project.paddock) }) : t('Home')) : project.name) : t('Choose a project')}</span>
             {ownerGroupName && <span class="pc-group">{ownerGroupName}</span>}
             <IChevron size={12} class="pc-chev" />
             <select aria-label={t('Project')} value={projectId} onChange={(e) => setProjectId((e.target as HTMLSelectElement).value)}>
               {homeId && <option value={homeId}>{t('Home')}</option>}
+              {paddockHomes.value.map((h) => (
+                <option key={h.id} value={h.id}>
+                  🔒 {t('Home · {name}', { name: paddockName(h.paddock) })}
+                </option>
+              ))}
               {projectGroups(plist).map(([label, items]) => (
                 <optgroup key={label} label={label}>
                   {items.map((p) => (

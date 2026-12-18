@@ -2,7 +2,7 @@ import { rich, TabLink } from './ui'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { addPasskey, deviceName, lastVerified, signOut } from '../authflow'
-import { back, desktop, me, route, sandbox, toast, toastError } from '../store'
+import { back, desktop, me, paddocks, route, sandbox, toast, toastError } from '../store'
 import { ago, copyText } from '../util'
 import { lang, setLang, t, type Lang } from '../i18n'
 import { passkeyError, passkeysSupported } from '../webauthn'
@@ -17,6 +17,7 @@ import { BedtimeCard } from './Bedtime'
 import { PluginsEditor } from './Plugins'
 import { SessionPrefsCard } from './SessionPrefs'
 import { HomeAnswersCard } from './HomeAnswers'
+import { PaddocksTab } from './Paddocks'
 import { ActivityList, RecentChangesCard } from './Activity'
 import { IBack, IPlus, IShield, ITrash, IX, Spinner } from './icons'
 
@@ -121,6 +122,11 @@ export function AccountPage() {
             {t('My skills & MCP')}
           </TabLink>
         )}
+        {sandbox.value.available || paddocks.value.length > 0 ? (
+          <TabLink href="#/account/paddocks" on={tab === 'paddocks'}>
+            {t('Paddocks')}
+          </TabLink>
+        ) : null}
         <TabLink href="#/account/activity" on={tab === 'activity'}>
           {t('Activity')}
         </TabLink>
@@ -297,6 +303,7 @@ export function AccountPage() {
       )}
 
       {tab === 'activity' && <ActivityList />}
+      {tab === 'paddocks' && <PaddocksTab />}
 
       {tab === 'plugins' && (
         <section class="card col gap">

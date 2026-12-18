@@ -69,8 +69,11 @@ type AnswerRule struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
 	// Project is the project it is for, by id ("" = all the user's
-	// projects).
-	Project   string `json:"project,omitempty"`
+	// projects in its paddock).
+	Project string `json:"project,omitempty"`
+	// Paddock is the paddock whose Home it is for ("" the default one):
+	// it covers that paddock's projects only (see paddocks.go).
+	Paddock   string `json:"paddock,omitempty"`
 	CreatedAt int64  `json:"createdAt"`
 	UpdatedAt int64  `json:"updatedAt"`
 }
@@ -145,14 +148,16 @@ func ruleText(s string) string {
 	return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
 }
 
-// SetAnswerRules replaces the user's rules with list (in its order).
+// SetAnswerRules replaces the user's rules for their Home in paddock ("" the
+// default one) with list (in its order); those of their other paddocks
+// stay as they are.
 // Adding a rule, changing its words, or moving it to another project or
 // to all projects widens what Home may answer: then checked must say the
 // user passed a recent passkey check, or it fails with ErrRulesNeedCheck.
 // Deleting a rule, or narrowing it from all projects to one, needs none.
-func (m *Manager) SetAnswerRules(uid string, list []AnswerRuleIn, checked bool) (AnswerRules, error) {
+func (m *Manager) SetAnswerRules(uid, paddock string, list []AnswerRuleIn, checked bool) (AnswerRules, error) {
 	path := m.answerRulesPath(uid)
-	if path == "" {
+	if path == "" || !m.paddockSeen(uid, paddock) {
 		return AnswerRules{}, ErrNotFound
 	}
 	if len(list) > maxAnswerRules {
@@ -161,12 +166,17 @@ func (m *Manager) SetAnswerRules(uid string, list []AnswerRuleIn, checked bool) 
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
 	old := map[string]AnswerRule{}
+	var others []AnswerRule // of the user's other paddocks
 	for _, r := range m.ownAnswerRules(uid) {
-		old[r.ID] = r
+		if r.Paddock == paddock {
+			old[r.ID] = r
+		} else {
+			others = append(others, r)
+		}
 	}
 	projects := map[string]bool{}
 	for _, p := range m.ClientProjects(uid) {
-		if !p.Home {
+		if !p.Home && m.PaddockOf(p) == paddock {
 			projects[p.ID] = true
 		}
 	}
@@ -188,7 +198,7 @@ func (m *Manager) SetAnswerRules(uid string, list []AnswerRuleIn, checked bool) 
 		r, was := old[in.ID]
 		switch {
 		case in.ID == "":
-			r = AnswerRule{ID: model.NewID(), CreatedAt: now, UpdatedAt: now}
+			r = AnswerRule{ID: model.NewID(), Paddock: paddock, CreatedAt: now, UpdatedAt: now}
 			out.Added++
 			out.Widened = true
 		case !was:
@@ -224,7 +234,10 @@ func (m *Manager) SetAnswerRules(uid string, list []AnswerRuleIn, checked bool) 
 	if out.Widened && !checked {
 		return AnswerRules{}, ErrRulesNeedCheck
 	}
-	b, err := json.Marshal(map[string]any{"rules": out.Rules})
+	if len(others)+len(out.Rules) > maxAnswerRules*(1+maxPaddocks) {
+		return AnswerRules{}, errors.New("too many rules")
+	}
+	b, err := json.Marshal(map[string]any{"rules": append(others, out.Rules...)})
 	if err != nil {
 		return AnswerRules{}, err
 	}
@@ -234,15 +247,36 @@ func (m *Manager) SetAnswerRules(uid string, list []AnswerRuleIn, checked bool) 
 	if err := fsutil.WriteFile(path, b, 0o600); err != nil {
 		return AnswerRules{}, err
 	}
-	m.hub.BroadcastWhere(map[string]any{"t": "homeAnswers", "rules": out.Rules}, func(id string) bool { return id == uid })
+	m.hub.BroadcastWhere(map[string]any{"t": "homeAnswers", "rules": append(others, out.Rules...)}, func(id string) bool { return id == uid })
 	return out, nil
 }
 
-// rulesFor are the user's rules that cover a project.
+// dropProjectRules deletes the user's rules for a project in a paddock (it
+// moved out of it): a narrowing, which takes no passkey check.
+func (m *Manager) dropProjectRules(uid, projectID, paddock string) error {
+	var keep []AnswerRuleIn
+	for _, r := range m.ownAnswerRules(uid) {
+		if r.Paddock == paddock && r.Project != projectID {
+			keep = append(keep, AnswerRuleIn{ID: r.ID, Text: r.Text, Project: r.Project})
+		}
+	}
+	if keep == nil {
+		keep = []AnswerRuleIn{}
+	}
+	_, err := m.SetAnswerRules(uid, paddock, keep, false)
+	return err
+}
+
+// rulesFor are the user's rules that cover a project: those of the
+// paddock it is in, for all its projects or this one.
 func (m *Manager) rulesFor(uid, projectID string) []AnswerRule {
+	p, ok := m.st.Project(projectID)
+	if !ok || p.Home {
+		return nil
+	}
 	var out []AnswerRule
 	for _, r := range m.AnswerRules(uid) {
-		if r.Project == "" || r.Project == projectID {
+		if r.Paddock == m.PaddockOf(p) && (r.Project == "" || r.Project == projectID) {
 			out = append(out, r)
 		}
 	}
@@ -318,7 +352,7 @@ func (m *Manager) HomeAnswersOff(uid string) string {
 // rewrite its own rules. (On a server without the user's Home, a build
 // that runs their sessions for another server's Home, it is that one's.)
 func (m *Manager) homeAnswersOn(uid string) error {
-	if h, ok := m.homeOf(uid); ok && !h.Isolated() {
+	if h, ok := m.homeOf(uid, ""); ok && !h.Isolated() {
 		return errHomeAnswersHost
 	}
 	return nil
@@ -332,7 +366,7 @@ func (m *Manager) homeCannotAnswer(s model.Session, p model.Project, items []*mo
 	if err := m.homeAnswersOn(s.Owner); err != nil {
 		return err
 	}
-	if !p.Isolated() && !m.toolActor(s.Owner).Admin {
+	if !p.Isolated() && !m.toolActor(s.Owner, m.PaddockOf(p)).Admin {
 		return errHomeHostRun
 	}
 	if it.Kind != model.KindQuestion || it.Ask == nil {
@@ -409,10 +443,12 @@ var homeAnswerToolDefs = []map[string]any{
 	},
 }
 
-func homeAnswerTool(name string) bool { return name == "list_answer_rules" || name == "answer_question" }
+func homeAnswerTool(name string) bool {
+	return name == "list_answer_rules" || name == "answer_question"
+}
 
 func (m *Manager) callAnswerTool(tc *toolConn, name string, raw json.RawMessage) (string, error) {
-	a := m.toolActor(tc.scope.uid)
+	a := m.scopeActor(tc.scope)
 	if name == "list_answer_rules" {
 		var p struct {
 			Project string `json:"project"`
@@ -440,14 +476,14 @@ var neverAnswered = []string{
 func (m *Manager) toolListAnswerRules(a Actor, project string) (string, error) {
 	only := ""
 	if strings.TrimSpace(project) != "" {
-		p, err := m.workProject(a.ID, project)
+		p, err := m.workProject(a, project)
 		if err != nil {
 			return "", err
 		}
 		only = p.ID
 	}
 	names := map[string]string{}
-	for _, p := range m.ClientProjects(a.ID) {
+	for _, p := range m.homeProjects(a) {
 		names[p.ID] = p.Name
 	}
 	type out struct {
@@ -457,8 +493,8 @@ func (m *Manager) toolListAnswerRules(a Actor, project string) (string, error) {
 	}
 	list := []out{}
 	for _, r := range m.AnswerRules(a.ID) {
-		if only != "" && r.Project != "" && r.Project != only {
-			continue
+		if r.Paddock != a.Paddock || only != "" && r.Project != "" && r.Project != only {
+			continue // another paddock's, or another project's
 		}
 		o := out{ID: r.ID, Rule: r.Text, Project: "all projects"}
 		if r.Project != "" {
@@ -525,7 +561,7 @@ func (m *Manager) toolAnswerQuestion(a Actor, conv string, req answerReq) (strin
 	if err := m.homeAnswersOn(a.ID); err != nil {
 		return "", err
 	}
-	s, p, err := m.workSession(a.ID, req.Session)
+	s, p, err := m.workSession(a, req.Session)
 	if err != nil {
 		return "", err
 	}

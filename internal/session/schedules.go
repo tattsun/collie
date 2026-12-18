@@ -123,6 +123,9 @@ func (m *Manager) CreateSchedule(a Actor, req ScheduleReq) (model.Schedule, erro
 	now := m.now()
 	sc := model.Schedule{ID: model.NewID(), Owner: a.ID, Agent: "claude", TZ: m.defaultTZ(a.ID),
 		CreatedAt: now.UnixMilli(), UpdatedAt: now.UnixMilli(), FromHome: req.fromHome}
+	if req.fromHome {
+		sc.Paddock = a.Paddock
+	}
 	if req.ProjectID == nil || req.Prompt == nil || req.Cron == nil {
 		return model.Schedule{}, errors.New("a schedule needs a project, instructions and a time")
 	}
@@ -270,6 +273,9 @@ func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, cr
 		p, err := m.visibleProject(a.ID, strings.TrimSpace(*req.ProjectID))
 		if err != nil {
 			return err
+		}
+		if !m.reaches(a, p) {
+			return ErrNotFound
 		}
 		if !p.Isolated() && !a.Admin {
 			return errHostOnly
@@ -610,8 +616,9 @@ func (m *Manager) launch(sc model.Schedule, trigger string, planned int64, misse
 	who := Actor{ID: sc.Owner, Admin: m.isAdmin(sc.Owner)}
 	if sc.FromHome {
 		// Home wrote its instructions: its runs may do what Home may, also
-		// in a project that moved to the host after it was made.
-		who = m.toolActor(sc.Owner)
+		// in a project that moved to the host after it was made, and only
+		// in its paddock.
+		who = m.toolActor(sc.Owner, sc.Paddock)
 		req.home = model.HomeUnknown
 	}
 	s, err := m.createSession(who, req, "schedule")

@@ -196,6 +196,23 @@ export function describe(e: AuditEntry): string {
         : t('{who} let {project} reach the internet', { who, project: projectName(e) })
     case 'project.settings':
       return t('{who} changed the settings of {project} ({what})', { who, project: projectName(e), what: list(d.changed) })
+    case 'paddock.create':
+      return t('{who} made the paddock {name}', { who, name: d.name || e.targetName }) + (d.hosts?.length ? ' ' + t('(its Home may reach {hosts})', { hosts: list(d.hosts) }) : '')
+    case 'paddock.change':
+      return d.hosts
+        ? t('{who} changed which hosts the Home of {name} may reach ({hosts})', { who, name: e.targetName, hosts: list(d.hosts) })
+        : t('{who} renamed a paddock to {name}', { who, name: d.name || e.targetName })
+    case 'paddock.delete':
+      return t('{who} deleted the paddock {name} and its Homes', { who, name: d.name || e.targetName })
+    case 'paddock.move':
+      return t('{who} moved {project} from {from} to {to}', {
+        who,
+        project: projectName(e),
+        from: d.from ? d.fromName || t('a paddock') : t('the default paddock'),
+        to: d.to ? d.toName || t('a paddock') : t('the default paddock'),
+      }) +
+        (d.deleted ? ' ' + t('({n} Home conversation(s) deleted)', { n: d.deleted }) : '') +
+        (d.archived ? ' ' + t('({n} Home conversation(s) archived)', { n: d.archived }) : '')
     case 'session.delete':
       return t('{who} deleted {session}', { who, session: sessionName(e) })
     case 'session.archive':

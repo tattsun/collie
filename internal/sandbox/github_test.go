@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -345,5 +346,115 @@ func TestHostEnvGitHubConnection(t *testing.T) {
 	}
 	if env := m.HostEnv("p1", "alice"); slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, "GH_CONFIG_DIR=") }) {
 		t.Errorf("with the user's GH_TOKEN: %q", env)
+	}
+}
+
+// A walled-off container (a paddock's Home) gets no GitHub connection,
+// even one chosen for it, and no token from env files either.
+func TestWalledContainerGetsNoGitHub(t *testing.T) {
+	m := newTestManager(t)
+	m.cfg.Podman = "podman"
+	m.SetWalled(func(pid string) bool { return pid == "p1" })
+	src := newFakeTokens(m)
+	src.set(func() {
+		src.conns["personal"] = [2]string{"alice", testGitHubToken}
+		src.def["u1"] = "personal"
+	})
+	if err := os.WriteFile(m.SharedEnvPath(), []byte("GH_TOKEN=github_pat_bot\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	argv, _ := m.Exec("p1", "u1", "/work", "id1", false, nil, []string{"true"})
+	var env []string
+	for i, a := range argv {
+		if a == "-e" {
+			env = append(env, argv[i+1])
+		}
+	}
+	last := func(want string) int {
+		for i := len(argv) - 1; i >= 0; i-- {
+			if argv[i] == want {
+				return i
+			}
+		}
+		return -1
+	}
+	for _, want := range []string{"GH_TOKEN=", "GITHUB_TOKEN=", "GH_ENTERPRISE_TOKEN=", "ENABLE_CLAUDEAI_MCP_SERVERS=false"} {
+		i := last(want)
+		if i < 0 || i < slices.Index(argv, m.SharedEnvPath()) {
+			t.Errorf("%s missing, or before the env files: %v", want, argv)
+		}
+	}
+	if slices.ContainsFunc(argv, func(a string) bool { return strings.Contains(a, testGitHubToken) }) {
+		t.Error("the token is on the command line")
+	}
+	if b, _ := os.ReadFile(filepath.Join(m.GitHubDir("p1", "u1"), "hosts.yml")); strings.Contains(string(b), testGitHubToken) {
+		t.Error("the connection's token is in the walled container's GitHub folder")
+	}
+	// Another project of the same user still gets it.
+	if got := m.syncGitHub("p2", "u1"); got != testGitHubToken {
+		t.Errorf("p2's token: %q", got)
+	}
+}
+
+// Every Claude Code and Codex in a walled-off container obeys the policy
+// that turns their web tools and connectors off: it is mounted read-only,
+// whole directories, and only there.
+func TestWalledContainerGetsAgentPolicy(t *testing.T) {
+	m := newTestManager(t)
+	m.SetWalled(func(pid string) bool { return pid == "p1" })
+	walled := Spec{Project: model.Project{ID: "p1", Path: t.TempDir()}, UserID: "u1"}
+	other := Spec{Project: model.Project{ID: "p2", Path: t.TempDir()}, UserID: "u1"}
+	for _, sp := range []Spec{walled, other} {
+		if err := m.prepare(sp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := m.runArgs(walled, nil)
+	for _, want := range []string{
+		m.walledPolicyDir("claude-code") + ":/etc/claude-code:ro",
+		m.walledPolicyDir("codex") + ":/etc/codex:ro",
+	} {
+		if i := slices.Index(args, want); i < 1 || args[i-1] != "-v" {
+			t.Errorf("no mount %s: %v", want, args)
+		}
+	}
+	read := func(dir, name string) string {
+		b, err := os.ReadFile(filepath.Join(m.walledPolicyDir(dir), name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	var claude struct {
+		Permissions struct{ Deny []string }
+		Env         map[string]string
+	}
+	if err := json.Unmarshal([]byte(read("claude-code", "managed-settings.json")), &claude); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(claude.Permissions.Deny, "WebSearch") || !slices.Contains(claude.Permissions.Deny, "WebFetch") ||
+		claude.Env["ENABLE_CLAUDEAI_MCP_SERVERS"] != "false" {
+		t.Errorf("Claude Code's managed settings: %+v", claude)
+	}
+	codex := read("codex", "requirements.toml")
+	for _, want := range []string{`allowed_web_search_modes = ["disabled"]`, "[feature_requirements]\napps = false"} {
+		if !strings.Contains(codex, want) {
+			t.Errorf("Codex's requirements lack %q:\n%s", want, codex)
+		}
+	}
+	// Written again over an older one, and over a leftover.
+	os.WriteFile(filepath.Join(m.walledPolicyDir("codex"), "requirements.toml.new"), nil, 0o444)
+	os.Chmod(filepath.Join(m.walledPolicyDir("codex"), "requirements.toml"), 0o644)
+	os.WriteFile(filepath.Join(m.walledPolicyDir("codex"), "requirements.toml"), []byte("old\n"), 0o644)
+	if err := m.prepare(walled); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("codex", "requirements.toml"); got != codex {
+		t.Errorf("not rewritten: %q", got)
+	}
+	for dst := range mounts(m.runArgs(other, nil)) {
+		if dst == "/etc/claude-code" || dst == "/etc/codex" {
+			t.Errorf("another project's container has %s", dst)
+		}
 	}
 }

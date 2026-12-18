@@ -46,6 +46,31 @@ func (m *Manager) SetGitHub(src GitHubTokens) {
 	m.gh = src
 }
 
+// SetWalled tells the manager which projects' containers are walled off:
+// the Homes of paddocks other than the default one (session/paddocks.go).
+// They get no GitHub connection, the env files' GitHub tokens are blanked
+// in every process there, and so are Claude Code's claude.ai connectors
+// (which would reach out through Anthropic's servers): a Home there must
+// not carry what it reads to whatever the user's GitHub accounts reach.
+// Every Claude Code and Codex there also obeys a policy that turns their
+// own web tools and connectors off (walled.go).
+func (m *Manager) SetWalled(f func(projectID string) bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.walled = f
+}
+
+func (m *Manager) isWalled(projectID string) bool {
+	m.mu.Lock()
+	f := m.walled
+	m.mu.Unlock()
+	return f != nil && f(projectID)
+}
+
+// walledEnv is what every process in a walled-off container gets, over
+// the env files.
+var walledEnv = []string{"GH_TOKEN=", "GITHUB_TOKEN=", "GH_ENTERPRISE_TOKEN=", "GITHUB_ENTERPRISE_TOKEN=", "ENABLE_CLAUDEAI_MCP_SERVERS=false"}
+
 // GitHubTokens is where GitHub tokens come from (nil until set).
 func (m *Manager) GitHubTokens() GitHubTokens { return m.gitHubSource() }
 
@@ -86,7 +111,7 @@ func (m *Manager) syncGitHub(projectID, userID string) string {
 	// Read with the lock held, so that the last of two syncs writes what
 	// was chosen last.
 	login, token := "", ""
-	if src := m.gitHubSource(); src != nil {
+	if src := m.gitHubSource(); src != nil && !m.isWalled(projectID) {
 		login, token = src.ForProject(userID, projectID)
 	}
 	if err := writeGitHub(m.GitHubDir(projectID, userID), login, token); err != nil {

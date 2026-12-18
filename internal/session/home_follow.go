@@ -273,7 +273,7 @@ func (m *Manager) flushNotes(home string) {
 			notes = append(notes, n) // counted where it was made
 			continue
 		}
-		if n, ok := m.noteFor(h.Owner, sid, events[sid]); ok {
+		if n, ok := m.noteFor(m.homeActor(h), sid, events[sid]); ok {
 			notes = append(notes, n)
 		}
 	}
@@ -316,17 +316,17 @@ func (m *Manager) flushNotes(home string) {
 // reports false when there is nothing to tell (yet): the session moved on
 // (its next change will be told), its turn end is held back for its
 // background work, or the user can no longer see it.
-func (m *Manager) noteFor(uid, sid, ev string) (model.Note, bool) {
+func (m *Manager) noteFor(a Actor, sid, ev string) (model.Note, bool) {
 	ev, issue := splitNoteEvent(ev)
-	n, ok := m.sessionNote(uid, sid, ev)
+	n, ok := m.sessionNote(a, sid, ev)
 	if issue == "" {
 		return n, ok
 	}
-	s, err := m.visibleSession(uid, sid)
-	if err != nil {
+	s, err := m.visibleSession(a.ID, sid)
+	if err != nil || !m.reachesSession(a, s) {
 		return model.Note{}, false
 	}
-	t := m.issueNote(uid, issue)
+	t := m.issueNote(a, issue)
 	if t == "" {
 		return n, ok
 	}
@@ -357,9 +357,10 @@ func mergeNoteEvent(old, ev string) string {
 	return strings.TrimSpace(base + " issue:" + issue)
 }
 
-func (m *Manager) sessionNote(uid, sid, ev string) (model.Note, bool) {
+func (m *Manager) sessionNote(a Actor, sid, ev string) (model.Note, bool) {
+	uid := a.ID
 	s, err := m.visibleSession(uid, sid)
-	if err != nil {
+	if err != nil || !m.reachesSession(a, s) {
 		return model.Note{}, false
 	}
 	p, _ := m.st.Project(s.ProjectID)
@@ -495,14 +496,19 @@ func (m *Manager) wakeable(h model.Session) error {
 // not archived (see flushNotes), and whose agent a notification can wake.
 // Other members' Homes watching it don't count: they don't tell the owner.
 func (m *Manager) homeFollows(s model.Session) bool {
-	if m.followsFar(s) {
+	pd, ok := m.SessionPaddock(s)
+	if !ok {
+		return false
+	}
+	if pd == "" && m.followsFar(s) {
 		return true
 	}
 	for _, h := range m.st.Sessions() {
 		if h.Owner != s.Owner || h.Archived || !slices.Contains(h.Watching, s.ID) {
 			continue
 		}
-		if p, ok := m.st.Project(h.ProjectID); ok && p.Home && m.wakeable(h) == nil {
+		// Only the Home of the session's paddock is told (see flushNotes).
+		if p, ok := m.st.Project(h.ProjectID); ok && p.Home && p.Paddock == pd && m.wakeable(h) == nil {
 			return true
 		}
 	}
@@ -709,7 +715,7 @@ func (l *stringList) UnmarshalJSON(b []byte) error {
 }
 
 func (m *Manager) callFollowTool(tc *toolConn, name string, raw json.RawMessage) (string, error) {
-	a := m.toolActor(tc.scope.uid)
+	a := m.scopeActor(tc.scope)
 	var p struct {
 		Session   string     `json:"session"`
 		Sessions  stringList `json:"sessions"`
@@ -754,7 +760,7 @@ func usersOwn(a Actor, s model.Session) error {
 }
 
 func (m *Manager) toolStopSession(a Actor, sid string) (string, error) {
-	s, p, err := m.workSession(a.ID, sid)
+	s, p, err := m.workSession(a, sid)
 	if err != nil {
 		return "", err
 	}
@@ -795,7 +801,7 @@ func (m *Manager) toolArchiveSessions(a Actor, home string, ids []string, archiv
 	var done, failed []string
 	working := 0
 	for _, id := range ids {
-		s, p, err := m.viewSession(a.ID, id)
+		s, p, err := m.viewSession(a, id)
 		if err == nil {
 			_, err = m.toolArchiveSession(a, home, id, archived)
 		}
@@ -844,7 +850,7 @@ func (m *Manager) toolArchiveSessions(a Actor, home string, ids []string, archiv
 // toolArchiveSession archives a session, or one of the user's Home
 // conversations other than home, the one calling.
 func (m *Manager) toolArchiveSession(a Actor, home, sid string, archived bool) (string, error) {
-	s, p, err := m.viewSession(a.ID, sid)
+	s, p, err := m.viewSession(a, sid)
 	if err != nil {
 		return "", err
 	}
@@ -910,10 +916,11 @@ func (m *Manager) toolWatch(a Actor, home, sid string) (string, error) {
 	if strings.TrimSpace(sid) == "" {
 		return m.watchList(a, home), nil
 	}
-	s, p, err := m.workSession(a.ID, sid)
+	s, p, err := m.workSession(a, sid)
 	if _, here := m.st.Session(sid); err != nil && !here {
-		// Perhaps on another server.
-		if rw := m.remoteWatch(); rw != nil {
+		// Perhaps on another server (whose projects are in the default
+		// paddock: only that paddock's Home looks there).
+		if rw := m.remoteWatch(); rw != nil && m.reachesFar(a) {
 			found, ferr := m.watchRemote(a, home, strings.TrimSpace(sid), rw)
 			switch {
 			case found && ferr != nil:
@@ -1008,7 +1015,7 @@ func (r diffReq) opts() (gitutil.DiffOpts, error) {
 }
 
 func (m *Manager) toolReadDiff(a Actor, sid string, req diffReq) (string, error) {
-	s, p, err := m.workSession(a.ID, sid)
+	s, p, err := m.workSession(a, sid)
 	if err != nil {
 		return "", err
 	}

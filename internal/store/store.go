@@ -39,6 +39,11 @@ type state struct {
 	Seen map[string]map[string]int64 `json:"seen,omitempty"`
 	// CommentSeen is each session's CommentSeenBy, kept apart likewise.
 	CommentSeen map[string]map[string]int64 `json:"commentSeen,omitempty"`
+	Paddocks    []*model.Paddock            `json:"paddocks,omitempty"`
+	// Walled are the folders of projects deleted while in a paddock other
+	// than the default one: their files stay, and no Home of another
+	// paddock may read them (see session/paddocks.go).
+	Walled []string `json:"walled,omitempty"`
 }
 
 type Store struct {
@@ -52,6 +57,8 @@ type Store struct {
 	projects  map[string]*model.Project
 	sessions  map[string]*model.Session
 	schedules map[string]*model.Schedule
+	paddocks  map[string]*model.Paddock
+	walled    []string
 	settings  model.Settings
 	timer     *time.Timer
 	dirty     bool
@@ -81,7 +88,8 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 	}
-	s := &Store{dir: dir, projects: map[string]*model.Project{}, sessions: map[string]*model.Session{}, schedules: map[string]*model.Schedule{}}
+	s := &Store{dir: dir, projects: map[string]*model.Project{}, sessions: map[string]*model.Session{}, schedules: map[string]*model.Schedule{},
+		paddocks: map[string]*model.Paddock{}}
 	st, err := loadState(dir)
 	if err != nil {
 		return nil, err
@@ -105,6 +113,10 @@ func Open(dir string) (*Store, error) {
 	for _, x := range st.Schedules {
 		s.schedules[x.ID] = x
 	}
+	for _, x := range st.Paddocks {
+		s.paddocks[x.ID] = x
+	}
+	s.walled = st.Walled
 	if st.Settings != nil {
 		s.settings = *st.Settings
 	}
@@ -308,7 +320,13 @@ func (s *Store) flush() error {
 		c := cloneSchedule(x)
 		st.Schedules = append(st.Schedules, &c)
 	}
+	for _, x := range s.paddocks {
+		c := clonePaddock(x)
+		st.Paddocks = append(st.Paddocks, &c)
+	}
+	st.Walled = slices.Clone(s.walled)
 	s.mu.Unlock()
+	sort.Slice(st.Paddocks, func(i, j int) bool { return st.Paddocks[i].CreatedAt < st.Paddocks[j].CreatedAt })
 	sort.Slice(st.Projects, func(i, j int) bool { return st.Projects[i].CreatedAt < st.Projects[j].CreatedAt })
 	sort.Slice(st.Sessions, func(i, j int) bool { return st.Sessions[i].CreatedAt < st.Sessions[j].CreatedAt })
 	sort.Slice(st.Schedules, func(i, j int) bool { return st.Schedules[i].CreatedAt < st.Schedules[j].CreatedAt })
@@ -566,6 +584,83 @@ func (s *Store) DeleteSchedule(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.schedules, id)
+	s.scheduleSave()
+}
+
+// ---- paddocks ----
+
+func clonePaddock(x *model.Paddock) model.Paddock {
+	c := *x
+	c.NetAllow = slices.Clone(x.NetAllow)
+	return c
+}
+
+func (s *Store) Paddocks() []model.Paddock {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]model.Paddock, 0, len(s.paddocks))
+	for _, x := range s.paddocks {
+		out = append(out, clonePaddock(x))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].CreatedAt < out[j].CreatedAt || out[i].CreatedAt == out[j].CreatedAt && out[i].ID < out[j].ID
+	})
+	return out
+}
+
+func (s *Store) Paddock(id string) (model.Paddock, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	x, ok := s.paddocks[id]
+	if !ok {
+		return model.Paddock{}, false
+	}
+	return clonePaddock(x), true
+}
+
+func (s *Store) PutPaddock(x model.Paddock) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := clonePaddock(&x)
+	s.paddocks[x.ID] = &c
+	s.scheduleSave()
+}
+
+func (s *Store) UpdatePaddock(id string, fn func(*model.Paddock)) (model.Paddock, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	x, ok := s.paddocks[id]
+	if !ok {
+		return model.Paddock{}, false
+	}
+	fn(x)
+	s.scheduleSave()
+	return clonePaddock(x), true
+}
+
+func (s *Store) DeletePaddock(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.paddocks, id)
+	s.scheduleSave()
+}
+
+// Walled lists the folders of projects deleted while in a paddock other
+// than the default one (see state.Walled).
+func (s *Store) Walled() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.walled)
+}
+
+// SetWalled replaces that list.
+func (s *Store) SetWalled(paths []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if slices.Equal(paths, s.walled) {
+		return
+	}
+	s.walled = slices.Clone(paths)
 	s.scheduleSave()
 }
 

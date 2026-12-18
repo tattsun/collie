@@ -154,7 +154,7 @@ func TestHomeMountsLeaveCollieDataOut(t *testing.T) {
 	m.st.PutProject(model.Project{ID: "p1", Path: work, OwnerUser: "root"})
 	m.st.PutProject(model.Project{ID: "p2", Path: filepath.Dir(m.st.Dir()), OwnerUser: "root"}) // contains the data dir
 	m.st.PutProject(model.Project{ID: "p3", Path: filepath.Join(work, "missing"), OwnerUser: "root"})
-	got := m.homeMounts("root", false)
+	got := m.homeMounts("root", "", false)
 	if !slices.Equal(got, []string{work}) {
 		t.Errorf("homeMounts = %v, want [%s]", got, work)
 	}
@@ -181,11 +181,11 @@ func TestCollieToolArgs(t *testing.T) {
 
 func TestHomeSocketServesMCP(t *testing.T) {
 	m := newHomeTestManager(t)
-	dir, err := m.homeSocket("alice")
+	dir, err := m.homeSocket("alice", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, _ := m.homeSocket("alice"); again != dir {
+	if again, _ := m.homeSocket("alice", ""); again != dir {
 		t.Fatal("a second socket for the same user")
 	}
 	c, err := net.Dial("unix", filepath.Join(dir, toolSockName))

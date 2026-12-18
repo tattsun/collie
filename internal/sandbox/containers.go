@@ -454,6 +454,9 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 	ro(filepath.Join(eff, "codex", "AGENTS.md"), Home+"/.codex/AGENTS.md")
 	ro(filepath.Join(eff, "codex", "skills"), Home+"/.codex/skills")
 	ro(filepath.Join(eff, "gitconfig"), Home+"/.gitconfig")
+	if m.isWalled(p.ID) {
+		args = append(args, m.walledMounts()...) // walled.go
+	}
 	// Claude Code's memory stays in the home, each member's own, in group
 	// projects too (see oldmemory.go).
 	if mem != "" && mem != "0" {
@@ -673,6 +676,11 @@ func (m *Manager) prepare(sp Spec) error {
 	if err := m.BuildEffective(uid); err != nil {
 		return fmt.Errorf("build profile: %w", err)
 	}
+	if m.isWalled(p.ID) {
+		if err := m.writeWalledPolicy(); err != nil {
+			return fmt.Errorf("write the agents' policy: %w", err)
+		}
+	}
 	if err := os.MkdirAll(m.GitHubDir(p.ID, uid), 0o700); err != nil {
 		return err
 	}
@@ -826,6 +834,11 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 	}
 	for _, e := range env {
 		argv = append(argv, "-e", e)
+	}
+	if m.isWalled(projectID) {
+		for _, e := range walledEnv {
+			argv = append(argv, "-e", e)
+		}
 	}
 	name := Name(projectID, userID)
 	argv = append(argv, name, "collie-exec", id)

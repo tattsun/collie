@@ -690,13 +690,15 @@ func (s *Server) getHomeAnswers(w http.ResponseWriter, r *http.Request) {
 // narrowing one doesn't.
 func (s *Server) putHomeAnswers(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Rules []session.AnswerRuleIn `json:"rules"`
+		// Paddock: the rules of that paddock's Home ("" the default one).
+		Paddock string                 `json:"paddock"`
+		Rules   []session.AnswerRuleIn `json:"rules"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
-	saved, err := s.m.SetAnswerRules(current(r).ID, req.Rules, s.opt.NoAuth || Verified(r))
+	saved, err := s.m.SetAnswerRules(current(r).ID, req.Paddock, req.Rules, s.opt.NoAuth || Verified(r))
 	if errors.Is(err, session.ErrRulesNeedCheck) {
 		s.verified(w, r) // answers 403 with "reauth"
 		return
@@ -706,8 +708,12 @@ func (s *Server) putHomeAnswers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if saved.Added+saved.Changed+saved.Removed > 0 {
-		s.record(r, audit.Entry{Action: audit.HomeRules, Scope: audit.ScopePersonal,
-			Detail: map[string]any{"added": saved.Added, "changed": saved.Changed, "removed": saved.Removed, "widened": saved.Widened}})
+		e := audit.Entry{Action: audit.HomeRules, Scope: audit.ScopePersonal,
+			Detail: map[string]any{"added": saved.Added, "changed": saved.Changed, "removed": saved.Removed, "widened": saved.Widened}}
+		if req.Paddock != "" {
+			e.Detail["paddock"] = req.Paddock
+		}
+		s.record(r, e)
 	}
 	writeJSON(w, saved)
 }

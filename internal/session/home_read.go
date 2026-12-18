@@ -43,7 +43,7 @@ func readBudget(n, def int) int {
 }
 
 func (m *Manager) toolReadSession(a Actor, here string, req readReq) (string, error) {
-	s, p, err := m.viewSession(a.ID, req.Session)
+	s, p, err := m.viewSession(a, req.Session)
 	if err != nil {
 		return "", err
 	}

@@ -91,7 +91,10 @@ func (m *Manager) SessionAttachmentHere(uid, sid, id string) (path, name string,
 	if m.UserActive != nil && !m.UserActive(uid) {
 		return "", "", ErrNotFound
 	}
-	s, _, err := m.viewSession(uid, sid)
+	// Another server's Home is a default paddock's (one in any other
+	// paddock reaches no other server).
+	a := m.toolActor(uid, "")
+	s, _, err := m.viewSession(a, sid)
 	if err != nil {
 		return "", "", ErrNotFound
 	}
@@ -182,7 +185,7 @@ func (m *Manager) callHomeFileTool(tc *toolConn, name string, raw json.RawMessag
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
-		return m.toolGetAttachment(m.toolActor(tc.scope.uid), p.Session, p.Attachment)
+		return m.toolGetAttachment(m.scopeActor(tc.scope), p.Session, p.Attachment)
 	}
 	return "", fmt.Errorf("unknown tool %q", name)
 }
@@ -269,7 +272,7 @@ func (m *Manager) homeFile(h model.Project, s model.Session, given string) (mode
 // as its agent sees them (one of its own if Collie doesn't know which).
 func (m *Manager) homeReader(tc *toolConn) (model.Project, model.Session, error) {
 	uid := tc.scope.uid
-	h, ok := m.homeOf(uid)
+	h, ok := m.homeOf(uid, tc.scope.paddock)
 	if !ok {
 		return model.Project{}, model.Session{}, errors.New("the user has no Home")
 	}
@@ -533,17 +536,17 @@ func (m *Manager) findAttachment(a Actor, s model.Session, id string) (attachmen
 // workspace.
 func (m *Manager) toolGetAttachment(a Actor, sid, id string) (string, error) {
 	sid, id = strings.TrimSpace(sid), strings.TrimSpace(id)
-	h, ok := m.homeOf(a.ID)
+	h, ok := m.homeOf(a.ID, a.Paddock)
 	if !ok {
 		return "", errors.New("the user has no Home")
 	}
 	if err := m.diskFull(); err != nil {
 		return "", err
 	}
-	if m.remoteID(sid) {
+	if m.remoteID(sid) && m.reachesFar(a) {
 		return m.getAttachmentElsewhere(a, h, sid, id)
 	}
-	s, _, err := m.viewSession(a.ID, sid)
+	s, _, err := m.viewSession(a, sid)
 	if err != nil {
 		return "", err
 	}
@@ -654,7 +657,7 @@ func (m *Manager) attachmentBytes(a Actor, sid, id string, limit int64) ([]byte,
 		return nil, "", errors.New("an attachment needs its session")
 	}
 	var buf bytes.Buffer
-	if m.remoteID(sid) {
+	if m.remoteID(sid) && m.reachesFar(a) {
 		ra, ok := m.remote.(RemoteAttachments)
 		if !ok {
 			return nil, "", errFetchElsewhere
@@ -668,7 +671,7 @@ func (m *Manager) attachmentBytes(a Actor, sid, id string, limit int64) ([]byte,
 		}
 		return buf.Bytes(), cmp.Or(name, id), nil
 	}
-	s, _, err := m.viewSession(a.ID, sid)
+	s, _, err := m.viewSession(a, sid)
 	if err != nil {
 		return nil, "", err
 	}

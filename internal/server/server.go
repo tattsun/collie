@@ -925,6 +925,7 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"schedules": s.m.ClientSchedules(u.ID),
 		"issues":    s.m.ClientIssues(u.ID),
 		"epics":     s.m.ClientEpics(u.ID),
+		"paddocks":  s.m.ClientPaddocks(u.ID),
 		"groups":    s.groupsFor(u),
 		"users":     s.directory(),
 		"agentCaps": s.m.AgentCapsFor(u.ID),
@@ -1182,6 +1183,7 @@ func (s *Server) routes() {
 	s.workFilesRoutes()
 	s.scheduleRoutes()
 	s.issueRoutes()
+	s.paddockRoutes()
 	s.pluginRoutes()
 	s.pushRoutes()
 	s.gitHubRoutes()

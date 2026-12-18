@@ -69,7 +69,7 @@ func (m *Manager) IssueAttachmentElsewhere(uid string, s model.Session, ref stri
 	if !ok || !isIssue {
 		return "", "", "", ErrNotFound
 	}
-	x, err := m.visibleIssue(m.toolActor(uid).ID, id)
+	x, err := m.visibleIssue(m.toolActor(uid, ""), id)
 	if err != nil || x.ID != id {
 		return "", "", "", ErrNotFound
 	}

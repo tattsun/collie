@@ -1,7 +1,7 @@
 import { signal, computed, batch, effect } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
-import type { Agent, AgentUsage, AnswerRule, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Project, ProjectRuntime, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
+import type { Agent, AgentUsage, AnswerRule, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Paddock, Project, ProjectRuntime, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
 import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
 import { moduleMessage, moduleState, screens } from './modules'
 import { appNotify, inApp } from './desktopapp'
@@ -18,7 +18,13 @@ export const stateLoaded = signal(false)
 export const conn = signal<'connecting' | 'online' | 'offline'>('connecting')
 // Work projects; the user's Home (a project too, server-side) is kept apart.
 export const projects = signal<Project[]>([])
+/** My Home in the default paddock (Home, as it always was). */
 export const homeProject = signal<Project | null>(null)
+/** My Homes in the other paddocks I see, each made when first opened. */
+export const paddockHomes = signal<Project[]>([])
+/** The paddocks I see: mine and my groups'. */
+export const paddocks = signal<Paddock[]>([])
+export const paddockById = computed(() => new Map(paddocks.value.map((p) => [p.id, p])))
 export const sessions = signal<Session[]>([])
 /** My schedules (nobody else's are ever sent). */
 export const schedules = signal<Schedule[]>([])
@@ -41,9 +47,13 @@ export const answerRules = signal<AnswerRule[] | null>(null)
 /** Which agents can run, by where a project's agents run: in containers
  *  (the image has its own) or on the server (its PATH). */
 export const agentsAvail = signal<Partial<Record<'container' | 'host', Partial<Record<Agent, boolean>>>>>({})
-/** Whether the agent can run in the project's runtime; only a known "no" says no. */
+/** Whether the agent can run in the project's runtime; only a known "no" says no.
+ *  (Antigravity never runs in a paddock's Home: its web search works from
+ *  Google's servers, past the wall.) */
 export const agentAvail = (p: Project | null | undefined, agent: Agent) =>
-  !p || ((p.elsewhere && farRuntime.value[p.id]?.agents) || agentsAvail.value)[p.runtime === 'container' ? 'container' : 'host']?.[agent] !== false
+  !p ||
+  (!(p.home && p.paddock && agent === 'antigravity') &&
+    ((p.elsewhere && farRuntime.value[p.id]?.agents) || agentsAvail.value)[p.runtime === 'container' ? 'container' : 'host']?.[agent] !== false)
 export const terms = signal<TermInfo[]>([])
 export const sandbox = signal<SandboxStatus>({ available: false })
 /** How containers and agents stand on the servers running projects shown
@@ -197,10 +207,12 @@ export function mine(s: Session): boolean {
 export const projectById = computed(() => {
   const m = new Map(projects.value.map((p) => [p.id, p]))
   if (homeProject.value) m.set(homeProject.value.id, homeProject.value)
+  for (const h of paddockHomes.value) m.set(h.id, h)
   return m
 })
-/** A conversation in my Home (no one else's Home is ever sent). */
-export const homeChat = (s: Session) => !!homeProject.value && s.projectId === homeProject.value.id
+/** A conversation in one of my Homes (no one else's Home is ever sent). */
+export const homeChat = (s: Session) =>
+  (!!homeProject.value && s.projectId === homeProject.value.id) || paddockHomes.value.some((h) => h.id === s.projectId)
 export const sessionById = computed(() => new Map(sessions.value.map((s) => [s.id, s])))
 export const scheduleById = computed(() => new Map(schedules.value.map((s) => [s.id, s])))
 export const issueById = computed(() => new Map(issues.value.map((x) => [x.id, x])))
@@ -283,11 +295,15 @@ export function parentOf(r: Route): string {
     case 'more':
       return tabs ? '' : '#/'
     case 'project':
-      return tabs && r.id === homeProject.value?.id ? '' : '#/'
+      if (tabs && r.id === homeProject.value?.id) return ''
+      // A paddock's Home is reached from the default one's page.
+      if (homeProject.value && paddockHomes.value.some((h) => h.id === r.id)) return `#/p/${homeProject.value.id}`
+      return '#/'
     case 'session': {
-      // A Home conversation sits in Home.
-      const h = homeProject.value
-      return h && sessionById.value.get(r.id || '')?.projectId === h.id ? `#/p/${h.id}` : '#/'
+      // A Home conversation sits in its Home.
+      const pid = sessionById.value.get(r.id || '')?.projectId
+      const h = pid ? projectById.value.get(pid) : undefined
+      return h?.home ? `#/p/${h.id}` : '#/'
     }
     case 'new': {
       const p = r.query.get('project')
@@ -685,7 +701,9 @@ export function applyState(d: any) {
   }
   batch(() => {
     const all: Project[] = d.projects || []
-    homeProject.value = all.find((p) => p.home) || null
+    homeProject.value = all.find((p) => p.home && !p.paddock) || null
+    paddockHomes.value = all.filter((p) => p.home && p.paddock)
+    paddocks.value = d.paddocks || []
     projects.value = all.filter((p) => !p.home)
     sessions.value = d.sessions || []
     schedules.value = d.schedules || []
@@ -781,6 +799,10 @@ function onMessage(m: any) {
       epics.value = epics.value.filter((x) => x.id !== m.id)
       break
     case 'project': {
+      if (m.project.home && m.project.paddock) {
+        paddockHomes.value = upsert(paddockHomes.value, m.project)
+        break
+      }
       if (m.project.home) {
         homeProject.value = m.project
         break
@@ -792,8 +814,15 @@ function onMessage(m: any) {
       projects.value = list
       break
     }
+    case 'paddock':
+      paddocks.value = upsert(paddocks.value, m.paddock)
+      break
+    case 'paddock_del':
+      paddocks.value = paddocks.value.filter((x) => x.id !== m.id)
+      break
     case 'project_del':
       if (homeProject.value?.id === m.id) homeProject.value = null
+      paddockHomes.value = paddockHomes.value.filter((p) => p.id !== m.id)
       projects.value = projects.value.filter((p) => p.id !== m.id)
       issues.value = issues.value.filter((x) => x.projectId !== m.id)
       break

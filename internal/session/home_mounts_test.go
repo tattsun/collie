@@ -31,7 +31,7 @@ func TestHomeMountsOwnersFolders(t *testing.T) {
 	m.st.PutProject(model.Project{ID: "pe", Path: elsewhere, OwnerUser: "alice"})
 
 	// Folders that aren't there yet are made, and marked as the owner's.
-	got := m.homeMounts("alice", true)
+	got := m.homeMounts("alice", "", true)
 	want := []string{elsewhere, filepath.Join(groups, "team"), filepath.Join(users, "alice")}
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
@@ -44,12 +44,12 @@ func TestHomeMountsOwnersFolders(t *testing.T) {
 		t.Errorf("the team's folder is marked %q", owner)
 	}
 	// Bob is in the team too, but alice's folder is not his.
-	if got := m.homeMounts("bob", true); !slices.Equal(got, []string{filepath.Join(groups, "team"), filepath.Join(users, "bob")}) {
+	if got := m.homeMounts("bob", "", true); !slices.Equal(got, []string{filepath.Join(groups, "team"), filepath.Join(users, "bob")}) {
 		t.Errorf("bob's Home mounts %v", got)
 	}
 	// A project made in alice's folder later needs no mount of its own.
 	m.st.PutProject(model.Project{ID: "pn", Path: mkdir(t, users, "alice", "new"), OwnerUser: "alice"})
-	if got2 := m.homeMounts("alice", true); !slices.Equal(got2, want) {
+	if got2 := m.homeMounts("alice", "", true); !slices.Equal(got2, want) {
 		t.Errorf("after a new project: %v", got2)
 	}
 
@@ -58,7 +58,7 @@ func TestHomeMountsOwnersFolders(t *testing.T) {
 	mkdir(t, users, "carol", "left-behind")
 	carols := mkdir(t, users, "carol", "mine")
 	m.st.PutProject(model.Project{ID: "pc", Path: carols, OwnerUser: "carol"})
-	if got := m.homeMounts("carol", true); !slices.Equal(got, []string{carols}) {
+	if got := m.homeMounts("carol", "", true); !slices.Equal(got, []string{carols}) {
 		t.Errorf("carol's Home mounts %v", got)
 	}
 	if _, marked := readOwner(filepath.Join(users, "carol")); marked {
@@ -68,7 +68,7 @@ func TestHomeMountsOwnersFolders(t *testing.T) {
 	if err := markOwner(ownerFolder{filepath.Join(users, "dave"), "user:old-dave-id"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.homeMounts("dave", true); len(got) != 0 {
+	if got := m.homeMounts("dave", "", true); len(got) != 0 {
 		t.Errorf("dave's Home mounts the old dave's folder: %v", got)
 	}
 
@@ -76,13 +76,13 @@ func TestHomeMountsOwnersFolders(t *testing.T) {
 	// is taken as theirs (and marked, when claimed).
 	erins := mkdir(t, users, "erin", "proj")
 	m.st.PutProject(model.Project{ID: "pr", Path: erins, OwnerUser: "erin"})
-	if got := m.homeMounts("erin", false); !slices.Equal(got, []string{filepath.Join(users, "erin")}) {
+	if got := m.homeMounts("erin", "", false); !slices.Equal(got, []string{filepath.Join(users, "erin")}) {
 		t.Errorf("erin's Home mounts %v", got)
 	}
 	if _, marked := readOwner(filepath.Join(users, "erin")); marked {
 		t.Error("marked without claiming")
 	}
-	m.homeMounts("erin", true)
+	m.homeMounts("erin", "", true)
 	if owner, _ := readOwner(filepath.Join(users, "erin")); owner != "user:erin" {
 		t.Errorf("erin's folder is marked %q", owner)
 	}
@@ -90,17 +90,17 @@ func TestHomeMountsOwnersFolders(t *testing.T) {
 	// A group's folder holding what is left of a deleted project: only
 	// its projects are mounted, so whoever joins later doesn't read it.
 	m.st.PutProject(model.Project{ID: "pt", Path: mkdir(t, groups, "team", "live"), OwnerGroup: "team"})
-	if got := m.homeMounts("bob", false); !slices.Contains(got, filepath.Join(groups, "team")) {
+	if got := m.homeMounts("bob", "", false); !slices.Contains(got, filepath.Join(groups, "team")) {
 		t.Errorf("bob's Home mounts %v", got)
 	}
 	mkdir(t, groups, "team", "deleted-project")
-	if got := m.homeMounts("bob", false); slices.Contains(got, filepath.Join(groups, "team")) || !slices.Contains(got, filepath.Join(groups, "team", "live")) {
+	if got := m.homeMounts("bob", "", false); slices.Contains(got, filepath.Join(groups, "team")) || !slices.Contains(got, filepath.Join(groups, "team", "live")) {
 		t.Errorf("bob's Home mounts %v with a leftover in the team's folder", got)
 	}
 	// In the user's own folder, what is left of their deleted projects
 	// is theirs.
 	mkdir(t, users, "bob", "deleted-project")
-	if got := m.homeMounts("bob", false); !slices.Contains(got, filepath.Join(users, "bob")) {
+	if got := m.homeMounts("bob", "", false); !slices.Contains(got, filepath.Join(users, "bob")) {
 		t.Errorf("bob's Home mounts %v without his own folder", got)
 	}
 
@@ -108,7 +108,7 @@ func TestHomeMountsOwnersFolders(t *testing.T) {
 	if err := os.Symlink(elsewhere, filepath.Join(users, "frank")); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.homeMounts("frank", true); len(got) != 0 {
+	if got := m.homeMounts("frank", "", true); len(got) != 0 {
 		t.Errorf("frank's Home mounts %v", got)
 	}
 
@@ -116,7 +116,7 @@ func TestHomeMountsOwnersFolders(t *testing.T) {
 	// folder is no longer hers alone, so only her projects are mounted.
 	adminStuff := mkdir(t, users, "alice", "admin-stuff")
 	m.st.PutProject(model.Project{ID: "px", Path: adminStuff, OwnerUser: "root"})
-	got = m.homeMounts("alice", true)
+	got = m.homeMounts("alice", "", true)
 	if slices.Contains(got, filepath.Join(users, "alice")) || slices.Contains(got, adminStuff) || !slices.Contains(got, filepath.Join(users, "alice", "new")) {
 		t.Errorf("alice's Home mounts %v with someone else's project in her folder", got)
 	}
@@ -140,7 +140,7 @@ func TestHomeReadsLostOwnersFolders(t *testing.T) {
 	if m.homeReadsLost("alice", home) {
 		t.Error("a project mount covered by her folder counts as lost")
 	}
-	have = m.homeMounts("alice", true)
+	have = m.homeMounts("alice", "", true)
 	if m.homeReadsLost("alice", home) {
 		t.Errorf("lost with what it should mount: %v", have)
 	}
@@ -217,7 +217,7 @@ func TestNewOwnerFolderIsMarked(t *testing.T) {
 	if _, err := os.Stat(p.Path); err != nil {
 		t.Fatal("the deleted project's folder is gone; this test wants it left behind")
 	}
-	if got := m.homeMounts("root", false); !slices.Equal(got, []string{dir}) {
+	if got := m.homeMounts("root", "", false); !slices.Equal(got, []string{dir}) {
 		t.Errorf("root's Home mounts %v, want its folder", got)
 	}
 }

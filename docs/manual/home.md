@@ -13,6 +13,8 @@ A session's agent works inside one project. Home sits one level above: it reads 
 > [!NOTE]
 > **How it works:** Home is an agent (Claude Code, Codex, Antigravity or OpenCode, on your own account) in a container of its own. Your projects are in that container as read-only folders, and Collie gives it tools to list your projects and sessions, read what was said in them and what they changed, start and instruct sessions, and manage your schedules. It can't change your projects' files itself: every change goes through a session, with its own branch and its own approvals, exactly as if you had started it. Home sees only what you can see.
 
+If you work on several customers' projects, a [paddock](paddocks.md) gives a customer's projects a Home of their own that sees only them, and keeps them out of your other Homes' sight.
+
 ## Talk to Home
 
 1. Tap **Home**: the tab at the bottom on a phone, or the row at the top of the sidebar on a computer. Your conversations with Home are listed there.

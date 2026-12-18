@@ -67,6 +67,11 @@ func (m *Manager) PurgeUser(uid string) {
 	for _, p := range m.personalProjects(uid) {
 		m.deleteProject(p.ID)
 	}
+	for _, pd := range m.st.Paddocks() {
+		if pd.OwnerUser == uid {
+			m.removePaddock(pd)
+		}
+	}
 	del, keep := m.leavingSessions(uid)
 	for _, s := range del {
 		_ = m.deleteSession(s.ID, true)
@@ -266,6 +271,7 @@ type TransferSkip struct {
 // TransferResult is what TransferUser moved.
 type TransferResult struct {
 	Projects  []string       `json:"projects"`
+	Paddocks  []string       `json:"paddocks,omitempty"`
 	Schedules int            `json:"schedules"`
 	Shared    int            `json:"shared"` // sessions shared with the group
 	Skipped   []TransferSkip `json:"skipped"`
@@ -364,6 +370,37 @@ func (m *Manager) TransferUser(from string, req TransferReq) (TransferResult, er
 				m.pushSession(s) // who sees it changed with the project
 			}
 		}
+	}
+
+	// Their paddocks go along, as a project is only ever in one of its
+	// owner's. Their own Homes in them are left outside (deleted with
+	// them); a project left behind keeps its paddock, which no Home of
+	// theirs reaches any more.
+	for _, pd := range m.st.Paddocks() {
+		if pd.OwnerUser != from {
+			continue
+		}
+		npd, ok := m.st.UpdatePaddock(pd.ID, func(x *model.Paddock) {
+			x.OwnerUser, x.OwnerGroup = "", ""
+			if kind == "group" {
+				x.OwnerGroup = to
+			} else {
+				x.OwnerUser = to
+			}
+			x.UpdatedAt = model.NowMs()
+		})
+		if !ok {
+			continue
+		}
+		del := mustJSON(map[string]any{"t": "paddock_del", "id": pd.ID})
+		m.hub.each(func(c *Client) {
+			if c.UserID == from {
+				c.forget("d:" + pd.ID)
+				c.enqueue(del)
+			}
+		})
+		m.pushPaddock(npd)
+		res.Paddocks = append(res.Paddocks, npd.Name)
 	}
 
 	now := m.now().UnixMilli()

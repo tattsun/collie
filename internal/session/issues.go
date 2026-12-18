@@ -106,14 +106,32 @@ func (m *Manager) EpicVisible(uid string, e model.Epic) bool {
 	return m.role(e.OwnerGroup, uid) != ""
 }
 
-// visibleIssue finds an issue the user sees by its id or its key (API-41).
-func (m *Manager) visibleIssue(uid, ref string) (model.Issue, error) {
+// homeIssue is visibleIssue, for Home's tools.
+func (m *Manager) homeIssue(a Actor, ref string) (model.Issue, error) {
+	return m.visibleIssue(a, ref)
+}
+
+// issueReaches: a sees the issue: a Home agent in a paddock only the
+// issues of that paddock's projects.
+func (m *Manager) issueReaches(a Actor, x model.Issue) bool {
+	p, ok := m.issueProject(x.ProjectID)
+	return ok && !p.Home && m.reaches(a, p)
+}
+
+// epicReaches: a sees the epic: a Home agent in a paddock only the epics
+// of that paddock.
+func (m *Manager) epicReaches(a Actor, e model.Epic) bool {
+	return m.EpicVisible(a.ID, e) && (!a.walled() || e.Paddock == a.Paddock)
+}
+
+// visibleIssue finds an issue a sees by its id or its key (API-41).
+func (m *Manager) visibleIssue(a Actor, ref string) (model.Issue, error) {
 	ref = strings.TrimSpace(ref)
 	x, ok := m.st.Issue(ref)
 	if !ok {
 		x, ok = m.issueByKey(ref)
 	}
-	if !ok || !m.IssueVisible(uid, x) {
+	if !ok || !m.issueReaches(a, x) {
 		return model.Issue{}, ErrNotFound
 	}
 	return m.withKey(x), nil
@@ -133,16 +151,16 @@ func (m *Manager) issueByKey(key string) (model.Issue, bool) {
 	return model.Issue{}, false
 }
 
-func (m *Manager) visibleEpic(uid, ref string) (model.Epic, error) {
+func (m *Manager) visibleEpic(a Actor, ref string) (model.Epic, error) {
 	ref = strings.TrimSpace(ref)
 	e, ok := m.st.Epic(ref)
-	if ok && m.EpicVisible(uid, e) {
+	if ok && m.epicReaches(a, e) {
 		return e, nil
 	}
 	// By name, for Home and agents.
 	var named []model.Epic
 	for _, e := range m.st.Epics() {
-		if m.EpicVisible(uid, e) && strings.EqualFold(e.Name, ref) {
+		if m.epicReaches(a, e) && strings.EqualFold(e.Name, ref) {
 			named = append(named, e)
 		}
 	}
@@ -154,9 +172,14 @@ func (m *Manager) visibleEpic(uid, ref string) (model.Epic, error) {
 
 // ClientIssues are the issues the user sees, with their keys.
 func (m *Manager) ClientIssues(uid string) []model.Issue {
+	return m.actorIssues(Actor{ID: uid})
+}
+
+// actorIssues are the issues a sees (issueReaches), with their keys.
+func (m *Manager) actorIssues(a Actor) []model.Issue {
 	out := []model.Issue{}
 	for _, x := range m.st.Issues() {
-		if m.IssueVisible(uid, x) {
+		if m.issueReaches(a, x) {
 			out = append(out, m.withKey(x))
 		}
 	}
@@ -165,9 +188,14 @@ func (m *Manager) ClientIssues(uid string) []model.Issue {
 
 // ClientEpics are the epics the user sees.
 func (m *Manager) ClientEpics(uid string) []model.Epic {
+	return m.actorEpics(Actor{ID: uid})
+}
+
+// actorEpics are the epics a sees (epicReaches).
+func (m *Manager) actorEpics(a Actor) []model.Epic {
 	out := []model.Epic{}
 	for _, e := range m.st.Epics() {
-		if m.EpicVisible(uid, e) {
+		if m.epicReaches(a, e) {
 			out = append(out, e)
 		}
 	}
@@ -238,7 +266,7 @@ func (m *Manager) issueKey(p model.Project) string {
 // IssueKeyOf is the key of the project's issues: the one it has, or the
 // one its first issue would give it.
 func (m *Manager) IssueKeyOf(uid, pid string) (string, error) {
-	p, err := m.visibleIssueProject(uid, pid)
+	p, err := m.visibleIssueProject(Actor{ID: uid}, pid)
 	if err != nil || p.Home {
 		return "", ErrNotFound
 	}
@@ -264,7 +292,7 @@ var issueKeyRe = regexp.MustCompile(`^[A-Z][A-Z0-9]*$`)
 // Every issue of the project takes the new key at once. Their numbers stay;
 // what names the old keys (text, branch names) stays as it was.
 func (m *Manager) SetIssueKey(a Actor, pid, key string) (string, error) {
-	p, err := m.visibleIssueProject(a.ID, pid)
+	p, err := m.visibleIssueProject(a, pid)
 	if err != nil || p.Home {
 		return "", ErrNotFound
 	}
@@ -404,7 +432,7 @@ func (m *Manager) createOrFind(a issueActor, req IssueReq) (x model.Issue, exist
 	if req.ProjectID == nil || req.Title == nil {
 		return model.Issue{}, false, errors.New("an issue needs a project and a title")
 	}
-	p, err := m.visibleIssueProject(a.ID, *req.ProjectID)
+	p, err := m.visibleIssueProject(a.Actor, *req.ProjectID)
 	if err != nil {
 		return model.Issue{}, false, err
 	}
@@ -413,6 +441,9 @@ func (m *Manager) createOrFind(a issueActor, req IssueReq) (x model.Issue, exist
 	}
 	m.issueMu.Lock()
 	defer m.issueMu.Unlock()
+	if p, err = m.projectNow(a.Actor, p); err != nil {
+		return model.Issue{}, false, err
+	}
 	if req.ExternalKey != nil {
 		if o, ok := m.externalIssue(p.ID, *req.ExternalKey, ""); ok {
 			return m.withKey(o), true, nil
@@ -451,6 +482,7 @@ func (m *Manager) createOrFind(a issueActor, req IssueReq) (x model.Issue, exist
 	}
 	m.issueKey(p)
 	x = m.st.AddIssue(x)
+	m.epicFollows(x, p)
 	m.pushIssue(x)
 	return m.withKey(x), false, nil
 }
@@ -482,13 +514,27 @@ func (m *Manager) waitingProposals(sid string) int {
 	return n
 }
 
+// projectNow is the issue's project as it is now, under m.issueMu (read
+// before it, a move to another paddock may have come in between: the
+// paddock checks of applyIssue need the one it is in now).
+func (m *Manager) projectNow(a Actor, p model.Project) (model.Project, error) {
+	cur, ok := m.issueProject(p.ID)
+	if !ok {
+		cur = p // (as before: applyIssue says what is missing)
+	}
+	if a.walled() && !m.reaches(a, cur) {
+		return p, ErrNotFound
+	}
+	return cur, nil
+}
+
 // PatchIssue changes an issue the user sees.
 func (m *Manager) PatchIssue(a Actor, id string, req IssueReq) (model.Issue, error) {
 	return m.patchIssue(issueActor{Actor: a}, id, req)
 }
 
 func (m *Manager) patchIssue(a issueActor, id string, req IssueReq) (model.Issue, error) {
-	x, err := m.visibleIssue(a.ID, id)
+	x, err := m.visibleIssue(a.Actor, id)
 	if err != nil {
 		return model.Issue{}, err
 	}
@@ -500,6 +546,9 @@ func (m *Manager) patchIssue(a issueActor, id string, req IssueReq) (model.Issue
 	// store): m.issueMu keeps other changes out meanwhile.
 	m.issueMu.Lock()
 	defer m.issueMu.Unlock()
+	if p, err = m.projectNow(a.Actor, p); err != nil {
+		return model.Issue{}, err
+	}
 	before, ok := m.st.Issue(x.ID)
 	if !ok {
 		return model.Issue{}, ErrNotFound
@@ -520,10 +569,26 @@ func (m *Manager) patchIssue(a issueActor, id string, req IssueReq) (model.Issue
 		return true
 	})
 	if changed {
+		m.epicFollows(nx, p)
 		m.pushIssue(nx)
 		m.issueChanged(before, nx)
 	}
 	return m.withKey(nx), nil
+}
+
+// epicFollows moves the issue's epic to the paddock of the issue's
+// project p, if it is in another: it held nothing until then (applyIssue
+// checked, epicTakes). m.issueMu must be held.
+func (m *Manager) epicFollows(x model.Issue, p model.Project) {
+	if x.Epic == "" {
+		return
+	}
+	pd := m.PaddockOf(p)
+	if e, ok := m.st.Epic(x.Epic); ok && e.Paddock != pd {
+		if ne, ok := m.st.UpdateEpic(e.ID, func(c *model.Epic) bool { c.Paddock = pd; return true }); ok {
+			m.pushEpic(ne)
+		}
+	}
 }
 
 func cloneIssueForCompare(x model.Issue) model.Issue {
@@ -634,12 +699,15 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 	if req.Epic != nil {
 		eid := strings.TrimSpace(*req.Epic)
 		if eid != "" {
-			e, err := m.visibleEpic(a.ID, eid)
+			e, err := m.visibleEpic(a.Actor, eid)
 			if err != nil {
 				return fmt.Errorf("no epic %q", eid)
 			}
 			if !sameOwner(e, p) {
 				return errors.New("an epic holds issues of its owner's projects only: this project belongs to someone else")
+			}
+			if e.ID != x.Epic && !m.epicTakes(e, m.PaddockOf(p), x.ID) {
+				return fmt.Errorf("the epic %q is in another paddock than this project: an epic stays within one paddock", e.Name)
 			}
 			eid = e.ID
 		}
@@ -654,9 +722,12 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 			if strings.TrimSpace(ref) == "" {
 				continue
 			}
-			b, err := m.visibleIssue(a.ID, ref)
+			b, err := m.visibleIssue(a.Actor, ref)
 			if err != nil {
 				return fmt.Errorf("no issue %q", ref)
+			}
+			if bp, ok := m.issueProject(b.ProjectID); !ok || m.PaddockOf(bp) != m.PaddockOf(p) {
+				return fmt.Errorf("the issue %s is in another paddock: an issue waits only for issues of its own paddock", m.withKey(b).Key)
 			}
 			if b.ID == x.ID {
 				return errors.New("an issue can't wait for itself")
@@ -852,7 +923,7 @@ func (m *Manager) waitsFor(ids []string, target string) bool {
 
 // DeleteIssue removes an issue: for its creator and the project's managers.
 func (m *Manager) DeleteIssue(a Actor, id string) error {
-	x, err := m.visibleIssue(a.ID, id)
+	x, err := m.visibleIssue(a, id)
 	if err != nil {
 		return err
 	}
@@ -874,7 +945,7 @@ func (m *Manager) DeleteIssue(a Actor, id string) error {
 // withdrawProposal deletes an issue the agent's session proposed, while
 // it still waits in Triage.
 func (m *Manager) withdrawProposal(a issueActor, ref string) (model.Issue, error) {
-	x, err := m.visibleIssue(a.ID, ref)
+	x, err := m.visibleIssue(a.Actor, ref)
 	if err != nil {
 		return model.Issue{}, err
 	}
@@ -975,9 +1046,9 @@ func (m *Manager) noteIssueDone(x model.Issue) {
 	}
 }
 
-// issueNote describes, for a Home agent, an issue that is done.
-func (m *Manager) issueNote(uid, id string) string {
-	x, err := m.visibleIssue(uid, id)
+// issueNote describes, for the Home agent a, an issue that is done.
+func (m *Manager) issueNote(a Actor, id string) string {
+	x, err := m.visibleIssue(a, id)
 	if err != nil {
 		return ""
 	}
@@ -985,7 +1056,7 @@ func (m *Manager) issueNote(uid, id string) string {
 	fmt.Fprintf(&b, "its issue %s (%q) is done", x.Key, x.Title)
 	var freed []string
 	for _, o := range m.st.Issues() {
-		if slices.Contains(o.BlockedBy, x.ID) && o.Status != model.IssueDone && o.Status != model.IssueCanceled && !m.blocked(o) && m.IssueVisible(uid, o) {
+		if slices.Contains(o.BlockedBy, x.ID) && o.Status != model.IssueDone && o.Status != model.IssueCanceled && !m.blocked(o) && m.issueReaches(a, o) {
 			p, _ := m.issueProject(o.ProjectID)
 			freed = append(freed, fmt.Sprintf("%s (%s, %s)", m.withKey(o).Key, p.Name, m.assigneeName(o.Assignee)))
 		}
@@ -1020,11 +1091,16 @@ func (m *Manager) issueForSession(uid string, p model.Project, ref string) (mode
 }
 
 func (m *Manager) issueForSessionHere(uid string, p model.Project, ref string) (model.Issue, error) {
-	x, err := m.visibleIssue(uid, ref)
+	// The issue is p's: whoever may start a session in p reaches it.
+	x, err := m.visibleIssue(Actor{ID: uid}, ref)
 	if err != nil {
 		return model.Issue{}, fmt.Errorf("no issue %q", ref)
 	}
 	if x.ProjectID != p.ID {
+		if ip, ok := m.issueProject(x.ProjectID); !ok || m.PaddockOf(ip) != m.PaddockOf(p) {
+			// (Not a hint that it exists, to a Home behind a wall.)
+			return model.Issue{}, fmt.Errorf("no issue %q", ref)
+		}
 		return model.Issue{}, errors.New("the session must be in the issue's project")
 	}
 	if x.Status == model.IssueTriage {
@@ -1287,6 +1363,9 @@ func (m *Manager) createEpic(a issueActor, req EpicReq) (model.Epic, error) {
 		}
 		e.OwnerUser, e.OwnerGroup = "", g
 	}
+	// A Home agent's epic is of its paddock; a person's, of the projects
+	// linked to it (epicLinks), or the default one.
+	e.Paddock = a.Paddock
 	if err := m.applyEpic(a, &e, req); err != nil {
 		return model.Epic{}, err
 	}
@@ -1305,7 +1384,7 @@ func (m *Manager) PatchEpic(a Actor, id string, req EpicReq) (model.Epic, error)
 }
 
 func (m *Manager) patchEpic(a issueActor, id string, req EpicReq) (model.Epic, error) {
-	e, err := m.visibleEpic(a.ID, id)
+	e, err := m.visibleEpic(a.Actor, id)
 	if err != nil {
 		return model.Epic{}, err
 	}
@@ -1356,11 +1435,11 @@ func (m *Manager) applyEpic(a issueActor, e *model.Epic, req EpicReq) error {
 		e.Description = d
 	}
 	if req.Projects != nil {
-		ids, err := m.epicLinks(a.ID, *e, *req.Projects)
+		ids, pd, err := m.epicLinks(a.Actor, *e, *req.Projects)
 		if err != nil {
 			return err
 		}
-		e.Projects = ids
+		e.Projects, e.Paddock = ids, pd
 	}
 	if req.Lead != nil {
 		who := strings.TrimSpace(*req.Lead)
@@ -1407,32 +1486,68 @@ func (m *Manager) applyEpic(a issueActor, e *model.Epic, req EpicReq) error {
 }
 
 // epicLinks checks the projects to link to the epic e by hand (ids): each
-// one whose issues are kept here, that uid sees and that has e's owner,
-// as an issue of the project may join e only then. Returns them without
-// repeats, in the order given (nil for none).
-func (m *Manager) epicLinks(uid string, e model.Epic, refs []string) ([]string, error) {
+// one whose issues are kept here, that a sees and that has e's owner,
+// as an issue of the project may join e only then, and all of one
+// paddock. Returns them without repeats, in the order given (nil for
+// none), and the paddock e is in with them: theirs, which may differ
+// from e's only while no issue is in e (epicTakes).
+func (m *Manager) epicLinks(a Actor, e model.Epic, refs []string) ([]string, string, error) {
 	var ids []string
+	pd := e.Paddock
 	for _, ref := range refs {
 		ref = strings.TrimSpace(ref)
 		if ref == "" || slices.Contains(ids, ref) {
 			continue
 		}
-		p, err := m.visibleIssueProject(uid, ref)
+		p, err := m.visibleIssueProject(a, ref)
 		if err != nil || p.Home {
-			return nil, fmt.Errorf("no project %q", ref)
+			return nil, "", fmt.Errorf("no project %q", ref)
 		}
 		if !sameOwner(e, p) {
 			if e.OwnerGroup != "" {
-				return nil, fmt.Errorf("the project %s isn't the group's: a group's epic is linked to that group's projects only", p.Name)
+				return nil, "", fmt.Errorf("the project %s isn't the group's: a group's epic is linked to that group's projects only", p.Name)
 			}
-			return nil, fmt.Errorf("the project %s isn't your own: a personal epic is linked to its owner's own projects only (a group's projects go in an epic of that group)", p.Name)
+			return nil, "", fmt.Errorf("the project %s isn't your own: a personal epic is linked to its owner's own projects only (a group's projects go in an epic of that group)", p.Name)
+		}
+		switch {
+		case len(ids) > 0 && m.PaddockOf(p) != pd:
+			return nil, "", errors.New("an epic's projects are all in one paddock")
+		case len(ids) == 0 && m.PaddockOf(p) != pd:
+			if !m.epicTakes(e, m.PaddockOf(p), "") {
+				return nil, "", fmt.Errorf("the project %s is in another paddock than the epic's issues: an epic stays within one paddock", p.Name)
+			}
+			pd = m.PaddockOf(p)
 		}
 		ids = append(ids, p.ID)
 	}
 	if len(ids) > maxEpicProjects {
-		return nil, fmt.Errorf("an epic is linked to at most %d projects", maxEpicProjects)
+		return nil, "", fmt.Errorf("an epic is linked to at most %d projects", maxEpicProjects)
 	}
-	return ids, nil
+	if a.walled() && pd != a.Paddock {
+		return nil, "", ErrNotFound
+	}
+	return ids, pd, nil
+}
+
+// epicTakes: an issue (or a link) of a project in paddock pd may join e:
+// e is in pd, or holds no issue (but except) and no project linked by
+// hand, and so moves to pd with it. A person's empty epic goes where its
+// first issue or project is; a Home agent never sees one of another
+// paddock. One with notes from its work stays where that work was: they
+// would go across with it.
+func (m *Manager) epicTakes(e model.Epic, pd, except string) bool {
+	if e.Paddock == pd {
+		return true
+	}
+	if len(e.Projects) > 0 || len(e.Notes) > 0 {
+		return false
+	}
+	for _, x := range m.st.Issues() {
+		if x.Epic == e.ID && x.ID != except {
+			return false
+		}
+	}
+	return true
 }
 
 // sameOwner: the project has the epic's owner, so its issues may join it
@@ -1441,12 +1556,12 @@ func sameOwner(e model.Epic, p model.Project) bool {
 	return e.OwnerUser == p.OwnerUser && e.OwnerGroup == p.OwnerGroup
 }
 
-// epicProjects are the projects of the epic e that uid sees: those linked
+// epicProjects are the projects of the epic e that a sees: those linked
 // to it by hand (linked), then those of its issues (through), each once.
-// issues are those uid sees (ClientIssues).
-func (m *Manager) epicProjects(uid string, e model.Epic, issues []model.Issue) (linked, through []string) {
+// issues are those a sees (actorIssues).
+func (m *Manager) epicProjects(a Actor, e model.Epic, issues []model.Issue) (linked, through []string) {
 	for _, pid := range e.Projects {
-		if _, err := m.visibleIssueProject(uid, pid); err == nil && !slices.Contains(linked, pid) {
+		if _, err := m.visibleIssueProject(a, pid); err == nil && !slices.Contains(linked, pid) {
 			linked = append(linked, pid)
 		}
 	}
@@ -1464,7 +1579,7 @@ func (m *Manager) EpicsOfProject(uid, pid string) []model.Epic {
 	issues := m.ClientIssues(uid)
 	out := []model.Epic{}
 	for _, e := range m.ClientEpics(uid) {
-		linked, through := m.epicProjects(uid, e, issues)
+		linked, through := m.epicProjects(Actor{ID: uid}, e, issues)
 		if slices.Contains(linked, pid) || slices.Contains(through, pid) {
 			out = append(out, e)
 		}
@@ -1475,7 +1590,7 @@ func (m *Manager) EpicsOfProject(uid, pid string) []model.Epic {
 // DeleteEpic removes an epic (its issues stay, without it): for its
 // creator and, for a group's, the group's owners.
 func (m *Manager) DeleteEpic(a Actor, id string) error {
-	e, err := m.visibleEpic(a.ID, id)
+	e, err := m.visibleEpic(a, id)
 	if err != nil {
 		return err
 	}

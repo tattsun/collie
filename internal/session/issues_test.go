@@ -53,7 +53,7 @@ func TestIssueKeysAndNumbers(t *testing.T) {
 		t.Fatalf("new issue: %+v", a1)
 	}
 	// Found by its key, any case.
-	x, err := m.visibleIssue("bob", "api-2")
+	x, err := m.visibleIssue(Actor{ID: "bob"}, "api-2")
 	if err != nil || x.ID != a2.ID {
 		t.Fatalf("by key: %v %v", x.ID, err)
 	}
@@ -314,10 +314,10 @@ func TestSetIssueKey(t *testing.T) {
 	if err != nil || k != "BLZ" {
 		t.Fatalf("set: %q %v", k, err)
 	}
-	if got, _ := m.visibleIssue("bob", "BLZ-1"); got.ID != x.ID || got.Key != "BLZ-1" {
+	if got, _ := m.visibleIssue(Actor{ID: "bob"}, "BLZ-1"); got.ID != x.ID || got.Key != "BLZ-1" {
 		t.Fatalf("by its new key: %+v", got)
 	}
-	if _, err := m.visibleIssue("bob", "API-1"); err == nil {
+	if _, err := m.visibleIssue(Actor{ID: "bob"}, "API-1"); err == nil {
 		t.Fatal("found by its old key")
 	}
 	if y := mustIssue(t, m, alice, "api", "next"); y.Key != "BLZ-2" {
@@ -414,7 +414,7 @@ func TestEpics(t *testing.T) {
 		t.Fatalf("contract version %d by %s", ne.Version, ne.ContractBy)
 	}
 	// The issue's agent reads the contract and the note.
-	text := m.issueText("alice", m.withKey(mustGet(t, m, x.ID)), false)
+	text := m.issueText(Actor{ID: "alice"}, m.withKey(mustGet(t, m, x.ID)), false)
 	for _, want := range []string{"Contract (version 2", "POST /register", "register returns credentialId"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("issue text lacks %q:\n%s", want, text)
@@ -683,7 +683,7 @@ func TestEpicProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur, _ := m.st.Epic(e.ID)
-	linked, through := m.epicProjects("alice", cur, m.ClientIssues("alice"))
+	linked, through := m.epicProjects(Actor{ID: "alice"}, cur, m.ClientIssues("alice"))
 	if !slices.Equal(linked, []string{"api", "web"}) || !slices.Equal(through, []string{"ios"}) {
 		t.Fatalf("projects: linked %v, through %v", linked, through)
 	}
@@ -788,7 +788,7 @@ func TestEpicProjectsHomeTools(t *testing.T) {
 	if !strings.Contains(text, "Projects: api-server (through its issues).") {
 		t.Fatalf("read_epic Billing after unlinking:\n%s", text)
 	}
-	if e, _ := m.visibleEpic("alice", "Billing"); e.Projects != nil {
+	if e, _ := m.visibleEpic(Actor{ID: "alice"}, "Billing"); e.Projects != nil {
 		t.Fatalf("still linked: %v", e.Projects)
 	}
 	if text := call("read_epic", `{"epic":"Mine"}`); !strings.Contains(text, "Projects: my-app (linked to it).") {

@@ -82,6 +82,14 @@ const (
 	// (detail: changed).
 	ProjectSettings = "project.settings"
 
+	// Paddocks (walls around projects for Home agents): made, renamed or
+	// given another allowlist (detail: what changed, hosts), deleted, and
+	// a project moved from one to another (detail: from, to, archived).
+	PaddockCreate = "paddock.create"
+	PaddockChange = "paddock.change"
+	PaddockDelete = "paddock.delete"
+	PaddockMove   = "paddock.move"
+
 	SessionDelete  = "session.delete"
 	SessionArchive = "session.archive" // detail: archived
 	SessionMode    = "session.mode"    // detail: mode
@@ -134,5 +142,5 @@ var SecurityActions = []string{
 	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
 	EnvPersonal, SettingsPersonal, InstructionsPersonal, PluginsPersonal,
 	ClaudeAccount, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect,
-	"schedule.", HomeRules,
+	"schedule.", HomeRules, "paddock.",
 }

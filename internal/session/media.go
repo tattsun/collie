@@ -162,20 +162,30 @@ const maxToolConns = 64
 type toolScope struct {
 	uid     string
 	project string // "" for the user's Home
+	// paddock: of the user's Home, the paddock it is in ("" the default
+	// one). Each has a socket of its own, which only that Home mounts.
+	paddock string
 }
 
 func (sc toolScope) key() string {
-	if sc.project == "" {
-		return sc.uid
+	switch {
+	case sc.project != "":
+		return sc.project + "/" + sc.uid
+	case sc.paddock != "":
+		return "paddock:" + sc.paddock + "/" + sc.uid
 	}
-	return sc.project + "/" + sc.uid
+	return sc.uid
 }
 
 func (m *Manager) toolDir(sc toolScope) string {
-	if sc.project == "" {
-		return filepath.Join(m.st.Dir(), "run", sc.uid)
+	switch {
+	case sc.project != "":
+		return filepath.Join(m.st.Dir(), "toolsock", sc.project, sc.uid)
+	case sc.paddock != "":
+		// Not inside run/<uid>: the default Home's container mounts that.
+		return filepath.Join(m.st.Dir(), "run", "paddock-"+sc.paddock, sc.uid)
 	}
-	return filepath.Join(m.st.Dir(), "toolsock", sc.project, sc.uid)
+	return filepath.Join(m.st.Dir(), "run", sc.uid)
 }
 
 // toolConn is one agent's connection to its tools socket.
@@ -261,7 +271,7 @@ func (m *Manager) toolSessionOK(sc toolScope, sid string) bool {
 		return false
 	}
 	if sc.project == "" {
-		return p.Home && p.OwnerUser == sc.uid
+		return p.Home && p.OwnerUser == sc.uid && p.Paddock == sc.paddock
 	}
 	return p.ID == sc.project && !p.Home
 }
@@ -285,9 +295,9 @@ func (m *Manager) toolsSpec(sp *sandbox.Spec, sc toolScope) error {
 // collieTools is how a session's agent starts Collie's MCP server: the
 // bridge to its tools socket, told which session it serves.
 func (m *Manager) collieTools(p model.Project, s model.Session) (string, []string, error) {
-	sc := toolScope{uid: s.Owner}
+	sc := toolScope{uid: s.Owner, paddock: p.Paddock}
 	if !p.Home {
-		sc.project = p.ID
+		sc = toolScope{uid: s.Owner, project: p.ID}
 	}
 	dir, err := m.toolSocket(sc)
 	if err != nil {
@@ -485,7 +495,8 @@ func (m *Manager) showAttachment(s model.Session, f mediaFile) (string, string, 
 		return "", "", "", err
 	}
 	defer release()
-	data, shown, err := m.attachmentBytes(m.toolActor(s.Owner), f.Session, f.Attachment, maxVideo)
+	paddock, _ := m.SessionPaddock(s)
+	data, shown, err := m.attachmentBytes(m.toolActor(s.Owner, paddock), f.Session, f.Attachment, maxVideo)
 	if err != nil {
 		return "", "", "", err
 	}

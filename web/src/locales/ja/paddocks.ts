@@ -1,0 +1,123 @@
+// Paddocks (Paddocks.tsx, and where projects, sessions and Homes show
+// their paddock), plus the server's paddock messages. Paddock is パドック.
+const ja: Record<string, string> = {
+  Paddock: 'パドック',
+  Paddocks: 'パドック',
+  'the default paddock': 'デフォルトのパドック',
+  'The default paddock': 'デフォルトのパドック',
+  'a paddock': 'パドック',
+  'a paddock you no longer see': '見えなくなったパドック',
+  'Open the Home of {name}': '{name} の Home を開く',
+  'In the paddock {name}: only its Home sees it': 'パドック「{name}」に入っています。見えるのはそのパドックの Home だけです',
+  'Home · {name}': 'Home · {name}',
+  'Open Home · {name}': 'Home · {name} を開く',
+  'Sees only the projects in {name}': '{name} のプロジェクトだけを見ます',
+  'Your Homes in paddocks:': 'パドックの Home:',
+  'This Home is behind the wall of {name}.': 'この Home は {name} の壁の内側にあります。',
+  'It sees only the {n} project(s) in {name}, their sessions, issues, epics and schedules. Your other Homes can’t see in here, nor this one out.':
+    '見えるのは {name} の {n} 件のプロジェクトと、そのセッション、Issue、Epic、スケジュールだけです。あなたのほかの Home からはここが見えず、この Home からも外は見えません。',
+  'It has no internet of its own: only your agents’ services and the hosts allowed for {name} ({n}).': '自分のインターネット接続はありません。出られるのは、エージェントのサービスと、{name} で許可したホスト（{n} 件）だけです。',
+  'It has no GitHub connection, and web search and fetch are off.': 'GitHub にはつながっていません。Web 検索と Web の取得もオフです。',
+  'Your Home in the default paddock': 'デフォルトのパドックの Home',
+  'Which of your Homes sees this project. The Home of a paddock sees only its projects, has no internet of its own (only your agents’ services and the hosts allowed for it) and no GitHub; the default paddock’s Home sees all the rest. People see everything as before.':
+    'このプロジェクトをどの Home が見るかを決めます。パドックの Home は、そのパドックのプロジェクトだけを見ます。自分のインターネット接続も GitHub もなく、出られるのはエージェントのサービスと、そのパドックで許可したホストだけです。デフォルトのパドックの Home は、それ以外をすべて見ます。人の画面は今までどおり、全部見えます。',
+  'Manage paddocks': 'パドックを管理',
+  'The group’s owners choose it.': 'グループのオーナーが決めます。',
+  'Its owner chooses it.': '持ち主が決めます。',
+  'Sessions in this project can still reach the whole internet: the paddock walls off Home, not them. For a customer’s work, put the project on an allowlist (Network, below).':
+    'このプロジェクトのセッションは、今もインターネット全体に出られます。パドックが囲うのは Home で、セッションではありません。顧客の作業なら、下の「ネットワーク」でプロジェクトを許可リストにしてください。',
+  'Moved to {name}; {n} Home conversation(s) archived': '{name} へ移しました。Home の会話を {n} 件アーカイブしました',
+  'Moved to {name}; {n} Home conversation(s) deleted': '{name} へ移しました。Home の会話を {n} 件削除しました',
+  'Moved to {name}': '{name} へ移しました',
+  'Move {project} to {name}': '{project} を {name} へ移す',
+  'It can’t move yet:': 'まだ移せません:',
+  'From now on only the Home of {name} sees it. The Home of {from} can’t any more, but what it already read stays with it.':
+    'これからは {name} の Home だけが見ます。{from} の Home からは見えなくなりますが、すでに読んだ内容はその Home に残ります。',
+  'Home conversations in {from} that may have read it': '{from} で、このプロジェクトを読んだかもしれない Home の会話',
+  'None of yours.': 'あなたの会話にはありません。',
+  'They still hold what they read. Archiving alone keeps them readable to that Home: delete the ones it must not keep.':
+    'これらの会話には、読んだ内容が残っています。アーカイブするだけでは、その Home からはまだ読めます。残してはいけない会話は削除してください。',
+  'What becomes of the ones you tick': 'チェックした会話をどうするか',
+  'Delete them': '削除する',
+  'Archive them': 'アーカイブする',
+  'Deleted, they are gone for good, for that Home too.': '削除すると、その Home からも完全に消えます。',
+  'Archived, they leave your list, but that Home can still read them and what they read.':
+    'アーカイブすると一覧からは消えますが、その Home からは会話も、そこで読んだ内容もまだ読めます。',
+  'Move it and delete {n}': '移して {n} 件を削除',
+  'Move it and archive {n}': '移して {n} 件をアーカイブ',
+  '(untitled)': '（無題）',
+  'That Home’s workspace and memory may hold notes about it too: look through them in its Terminal (CLAUDE.md and AGENTS.md are Collie’s; NOTES.md and the agents’ memory are its own).':
+    'その Home の作業フォルダとメモリにも、このプロジェクトのことが残っているかもしれません。その Home のターミナルで見直してください（CLAUDE.md と AGENTS.md は Collie のもの、NOTES.md とエージェントのメモリは Home 自身のものです）。',
+  '{n} other member(s) have a Home in {from} that may have read it: tell them.': 'ほかのメンバー {n} 人の {from} の Home も、このプロジェクトを読んだかもしれません。知らせてください。',
+  'These schedules your Home made in it pause, as their instructions were written in {from}: {list}': '次のスケジュールは Home が {from} で作ったものなので、一時停止します: {list}',
+  '{n} of your answer rules for it are deleted: they were for the Home of {from}.': 'このプロジェクトの答えのルールを {n} 件削除します。{from} の Home のためのルールだったからです。',
+  'These epics move along with it: {list}': '次の Epic も一緒に移ります: {list}',
+  'Moving asks for your passkey, and is recorded in the activity log.': '移すときはパスキーの確認があり、アクティビティに記録されます。',
+  'Move it': '移す',
+  'Paddock {name} made': 'パドック「{name}」を作りました',
+  'A paddock keeps a customer’s projects apart from the rest. You get a Home of its own there, which sees only its projects, has no internet of its own (only your agents’ services and the hosts you allow) and no GitHub. Your other Homes don’t see its projects. You still see everything in Collie.':
+    'パドックは、顧客のプロジェクトをほかから分けておくものです。パドックごとに専用の Home があり、そのパドックのプロジェクトだけを見ます。自分のインターネット接続も GitHub もなく、出られるのはエージェントのサービスと、許可したホストだけです。ほかの Home からは、そのプロジェクトは見えません。Collie の画面では、今までどおり全部見えます。',
+  'Put a project in a paddock in its Settings. A group’s projects go in the group’s paddocks, which its owners make.':
+    'プロジェクトをパドックに入れるのは、そのプロジェクトの「設定」からです。グループのプロジェクトは、グループのオーナーが作ったグループのパドックに入れます。',
+  'Paddocks need containers (Podman) on the server.': 'パドックを使うには、サーバーにコンテナ（Podman）が必要です。',
+  'New paddock': '新しいパドック',
+  'e.g. Acme': '例: A社',
+  'Group {name}': 'グループ {name}',
+  'Hosts its Home may reach, besides your agents’ services (one per line, *.example.com for subdomains)': 'エージェントのサービスのほかに、Home が出られるホスト（1 行に 1 つ。サブドメインは *.example.com）',
+  'Make the paddock': 'パドックを作る',
+  'Delete the paddock {name}?\n\nIts Homes are deleted with it: every member’s conversations there, its workspace and its memory. Its epics stay, for people.':
+    'パドック「{name}」を削除しますか？\n\nそのパドックの Home も一緒に削除されます。メンバー全員のそこでの会話、作業フォルダ、メモリが消えます。Epic は人のために残ります。',
+  'Paddock {name} deleted': 'パドック「{name}」を削除しました',
+  '{n} project(s)': 'プロジェクト {n} 件',
+  'Open its Home': 'Home を開く',
+  'Changing the hosts asks for your passkey. It applies at once, to every member’s Home there.': 'ホストを変えるときはパスキーの確認があります。変更はすぐに、メンバー全員のそこでの Home に効きます。',
+  'Move its projects out first': '先にプロジェクトをほかへ移してください',
+  'Its Home may reach: {hosts}': 'Home が出られる先: {hosts}',
+  'only your agents’ services': 'エージェントのサービスだけ',
+  'The group’s owners manage it.': 'グループのオーナーが管理します。',
+  'All projects in this paddock': 'このパドックのすべてのプロジェクト',
+
+  // ---- Activity
+  '{who} made the paddock {name}': '{who} がパドック「{name}」を作りました',
+  '(its Home may reach {hosts})': '（Home が出られる先: {hosts}）',
+  '{who} changed which hosts the Home of {name} may reach ({hosts})': '{who} が {name} の Home が出られるホストを変えました（{hosts}）',
+  '{who} renamed a paddock to {name}': '{who} がパドックの名前を「{name}」に変えました',
+  '{who} deleted the paddock {name} and its Homes': '{who} がパドック「{name}」とその Home を削除しました',
+  '{who} moved {project} from {from} to {to}': '{who} が {project} を {from} から {to} へ移しました',
+  '({n} Home conversation(s) archived)': '（Home の会話を {n} 件アーカイブ）',
+  '({n} Home conversation(s) deleted)': '（Home の会話を {n} 件削除）',
+
+  // ---- the server's messages
+  'a paddock needs a name': 'パドックには名前が必要です',
+  "a project goes only into its owner's paddocks: a group's project into one of that group's, your own into one of yours":
+    'プロジェクトを入れられるのは、持ち主のパドックだけです。グループのプロジェクトはそのグループのパドックに、自分のプロジェクトは自分のパドックに入れます',
+  "only the group's owners make, change and delete its paddocks": 'グループのパドックを作り、変え、削除できるのは、グループのオーナーだけです',
+  "you are not allowed to do that: only the group's owners make, change and delete its paddocks": 'グループのパドックを作り、変え、削除できるのは、グループのオーナーだけです',
+  "paddocks need containers (Podman on the server): a paddock's Home runs in one, without a network of its own":
+    'パドックを使うには、サーバーにコンテナ（Podman）が必要です。パドックの Home は、自分のネットワークを持たないコンテナで動きます',
+  'projects that run on another server stay in the default paddock': 'ほかのサーバーで動くプロジェクトは、デフォルトのパドックのままです',
+  "Antigravity doesn't run in a paddock's Home: its web search works from Google's servers, past the paddock's wall. Use Claude Code, Codex or OpenCode there":
+    'パドックの Home では Antigravity は使えません。Antigravity の Web 検索は Google のサーバーで動き、パドックの壁の外に出てしまうためです。Claude Code、Codex、OpenCode を使ってください',
+  "a paddock's name is one line": 'パドックの名前は 1 行です',
+  'a paddock stays with its owner': 'パドックの持ち主は変えられません',
+  "move the paddock's projects out first": '先にパドックのプロジェクトをほかへ移してください',
+  "you are not allowed to do that: only the project's owner (a group's owners, for a group's project) moves it to another paddock":
+    'プロジェクトをほかのパドックへ移せるのは、持ち主（グループのプロジェクトはグループのオーナー）だけです',
+  "an epic's projects are all in one paddock": 'Epic のプロジェクトは、すべて 1 つのパドックに入っている必要があります',
+  'a Home of someone who sees the project runs directly on the server, not in a container, and reads every folder there':
+    'このプロジェクトが見える人の Home が、コンテナではなくサーバー上で直接動いていて、サーバーのすべてのフォルダを読めます',
+  'confirm it’s you with your passkey to move the project': 'プロジェクトを移すには、パスキーで本人確認をしてください',
+  "confirm it's you with your passkey to move the project": 'プロジェクトを移すには、パスキーで本人確認をしてください',
+}
+export default ja
+
+export const patterns: [RegExp, string][] = [
+  [/^a paddock's name has at most (\d+) characters$/, 'パドックの名前は $1 文字までです'],
+  [/^at most (\d+) paddocks each$/, 'パドックは 1 人（1 グループ）あたり $1 個までです'],
+  [/^no paddock "(.*)"$/, 'パドック「$1」はありません'],
+  [/^it is in the epic "(.*)" with other projects: take it out of the epic first \(an epic stays within one paddock\)$/, 'ほかのプロジェクトと一緒に Epic「$1」に入っています。先に Epic から外してください（Epic は 1 つのパドックの中に収まります）'],
+  [/^its issues wait for, or hold up, issues of other projects \((.*)\): remove those links first$/, 'このプロジェクトの Issue が、ほかのプロジェクトの Issue（$1）を待っているか、待たせています。先にそのつながりを外してください'],
+  [/^the epic "(.*)" is in another paddock than this project: an epic stays within one paddock$/, 'Epic「$1」はこのプロジェクトとは別のパドックにあります。Epic は 1 つのパドックの中に収まります'],
+  [/^the issue (.*) is in another paddock: an issue waits only for issues of its own paddock$/, 'Issue $1 は別のパドックにあります。Issue が待てるのは、同じパドックの Issue だけです'],
+  [/^the project (.*) is in another paddock than the epic's issues: an epic stays within one paddock$/, 'プロジェクト $1 は、この Epic の Issue とは別のパドックにあります。Epic は 1 つのパドックの中に収まります'],
+]

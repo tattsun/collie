@@ -150,4 +150,4 @@ Home は整理もできます。「blizzard の Issue の重複を Canceled に�
 
 ---
 
-**次へ:** [チームで使う](teams.ja.md)
+**次へ:** [パドック](paddocks.ja.md)

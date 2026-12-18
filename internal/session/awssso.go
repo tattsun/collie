@@ -186,7 +186,7 @@ func (m *Manager) awsCredentials(sc toolScope) (map[string]any, error) {
 	}
 	pid := sc.project
 	if pid == "" {
-		h, ok := m.homeOf(sc.uid)
+		h, ok := m.homeOf(sc.uid, sc.paddock)
 		if !ok {
 			return nil, errors.New("no Home")
 		}

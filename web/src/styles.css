@@ -4944,6 +4944,27 @@ a.cn-title:hover {
 .mp-grid .u-pace {
   grid-column: 1 / -1;
 }
+/* How old an account's figures are, when they are old: quiet, under its
+   bars; a tap adds when they came in. */
+.u-age {
+  grid-column: 2 / -1;
+  justify-self: start;
+  margin: -4px 0 0;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.u-age-at {
+  white-space: nowrap;
+}
 .u-pct.mid,
 .mp-pct.mid,
 .m-ctx.mid,

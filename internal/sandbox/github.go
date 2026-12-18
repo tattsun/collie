@@ -52,6 +52,8 @@ func (m *Manager) SetGitHub(src GitHubTokens) {
 // in every process there, and so are Claude Code's claude.ai connectors
 // (which would reach out through Anthropic's servers): a Home there must
 // not carry what it reads to whatever the user's GitHub accounts reach.
+// Every Claude Code and Codex there also obeys a policy that turns their
+// own web tools and connectors off (walled.go).
 func (m *Manager) SetWalled(f func(projectID string) bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

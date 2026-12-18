@@ -922,6 +922,9 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	if m.homeWalled(p) && !paddockAgent(req.Agent) {
 		return model.Session{}, errPaddockAgent
 	}
+	if m.PaddockHostRun(p) {
+		return model.Session{}, errPaddockHostRun
+	}
 	if req.FromRev != "" && !req.Worktree {
 		return model.Session{}, errors.New("a session starts from a given revision only in a worktree of its own")
 	}
@@ -1176,6 +1179,9 @@ func (m *Manager) hostCheck(a Actor, s model.Session) error {
 	p, ok := m.st.Project(s.ProjectID)
 	if ok && !p.Isolated() && !a.Admin {
 		return errHostOnly
+	}
+	if ok && m.PaddockHostRun(p) {
+		return errPaddockHostRun
 	}
 	return nil
 }

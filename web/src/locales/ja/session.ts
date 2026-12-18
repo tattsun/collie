@@ -527,6 +527,8 @@ const ja: Record<string, string> = {
     'プロジェクトのコンテナの再起動（理由: ネットワーク設定の変更）で停止しました。メッセージを送ると再開します。',
   'Stopped because the project moved between a container and the server. Send a message to resume there.':
     'エージェントの実行場所（コンテナかサーバーか）が変わったため停止しました。メッセージを送ると、新しい場所で再開します。',
+  'Stopped because the project moved to another paddock. Send a message to resume there, with what that paddock lets in.':
+    'プロジェクトを別のパドックに移したため停止しました。メッセージを送ると、そのパドックに入れるものだけで再開します。',
   "Stopped when the project's containers were stopped (Stop everything). Send a message to resume.":
     'プロジェクトのコンテナが止められたため（「すべて停止」）停止しました。メッセージを送ると再開します。',
   "Stopped when the project's containers were killed (Kill now). Send a message to resume.":

@@ -35,24 +35,29 @@ func (m *Manager) writeWalledPolicy() error {
 	walledPolicyMu.Lock()
 	defer walledPolicyMu.Unlock()
 	for _, f := range walledPolicy {
-		dir := m.walledPolicyDir(f.dir)
-		path := filepath.Join(dir, f.name)
-		if b, err := os.ReadFile(path); err == nil && string(b) == f.content {
-			continue
-		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-		tmp := path + ".new"
-		os.Remove(tmp)
-		if err := os.WriteFile(tmp, []byte(f.content), 0o444); err != nil {
-			return err
-		}
-		if err := os.Rename(tmp, path); err != nil {
+		if err := writePolicyFile(m.walledPolicyDir(f.dir), f.name, f.content); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// writePolicyFile writes a policy's file, read-only, unless it is so
+// already (the agents read it at any time: it is replaced at once).
+func writePolicyFile(dir, name, content string) error {
+	path := filepath.Join(dir, name)
+	if b, err := os.ReadFile(path); err == nil && string(b) == content {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".new"
+	os.Remove(tmp)
+	if err := os.WriteFile(tmp, []byte(content), 0o444); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func (m *Manager) walledMounts() []string {

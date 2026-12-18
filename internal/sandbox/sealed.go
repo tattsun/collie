@@ -102,7 +102,8 @@ func (m *Manager) SealPrefix(p model.Project, userID string, a SealArgs) ([]stri
 	name := ""
 	switch a.Agent {
 	case "codex":
-		prepare, name = m.prepareCodexIn, "Codex"
+		prepare = func(r *os.Root, uid string) error { return m.prepareCodexIn(r, p.ID, uid) }
+		name = "Codex"
 	case "antigravity":
 		prepare, name = m.prepareAntigravityIn, "Antigravity"
 	}

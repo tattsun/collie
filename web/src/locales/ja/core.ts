@@ -412,6 +412,7 @@ export const patterns: [RegExp, string][] = [
   // a turn's background work that Collie stopped with the agent (session/pending.go)
   [/^Background work stopped with a restart of the project's container: ([\s\S]*)$/, 'プロジェクトのコンテナの再起動で、バックグラウンドの作業が止まりました: $1'],
   [/^Background work stopped because the project moved between a container and the server: ([\s\S]*)$/, 'エージェントの実行場所（コンテナかサーバーか）が変わったため、バックグラウンドの作業が止まりました: $1'],
+  [/^Background work stopped because the project moved to another paddock: ([\s\S]*)$/, 'プロジェクトを別のパドックに移したため、バックグラウンドの作業が止まりました: $1'],
   [/^Background work stopped when the project's containers were stopped \(Stop everything\): ([\s\S]*)$/, 'プロジェクトのコンテナが止められたため（「すべて停止」）、バックグラウンドの作業が止まりました: $1'],
   [/^Background work stopped when the project's containers were killed \(Kill now\): ([\s\S]*)$/, 'プロジェクトのコンテナが強制停止されたため（「今すぐ強制停止」）、バックグラウンドの作業が止まりました: $1'],
   [/^Background work stopped when an admin killed the project's container: ([\s\S]*)$/, '管理者がプロジェクトのコンテナを強制停止したため、バックグラウンドの作業が止まりました: $1'],

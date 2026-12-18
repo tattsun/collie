@@ -49,6 +49,7 @@ func withPodman(t *testing.T, m *Manager) podmanFake {
 		t.Skip("isolation is not supported here")
 	}
 	m.sb.SetWalled(m.walledHome)
+	m.sb.SetPaddockOf(m.ProjectPaddock)
 	m.ctrActive = map[string]time.Time{}
 	return f
 }

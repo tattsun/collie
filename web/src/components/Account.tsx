@@ -304,6 +304,7 @@ function AccountTabs() {
             <p class="dim small">
               {rich(t('KEY=VALUE lines exported to all of your agents and shells, in containers and host-run projects (e.g. {var} for pushing, which also lets you clone private GitHub repositories). Applies to agents and shells started from now on.'), { var: <code>GH_TOKEN</code> })}
             </p>
+            {paddocks.value.length > 0 && <p class="dim small">{t('Inside paddocks, only your agents’ own sign-in and model settings from it come in: set the rest on each paddock’s page.')}</p>}
             <EnvEditor url="/api/me/env" placeholder={'GH_TOKEN=github_pat_…'} />
           </section>
         </div>
@@ -318,6 +319,7 @@ function AccountTabs() {
           {sandbox.value.available ? (
             <>
               <p class="dim small">{t('Claude Code plugins for your agents in all of your isolated projects, added to the global ones (and a group project’s). Turning one off here keeps a global or group plugin out of your containers.')}</p>
+              {paddocks.value.length > 0 && <p class="dim small">{t('They don’t reach inside paddocks.')}</p>}
               <PluginsEditor url="/api/me/plugins" />
             </>
           ) : (
@@ -327,7 +329,12 @@ function AccountTabs() {
       )}
 
       {tab === 'profile' && (
-        <section class="card">{sandbox.value.available ? <ProfileEditor scope="me" /> : <p class="dim">{t('Isolation is not available on this server.')}</p>}</section>
+        <section class="card col gap">
+          {sandbox.value.available && paddocks.value.length > 0 && (
+            <p class="dim small">{t('Inside paddocks, your agents get your instructions and skills. Of your settings, Codex config and gitconfig only a few come in, such as the model, permissions, and your name and email: no MCP servers, hooks, commands or credentials.')}</p>
+          )}
+          {sandbox.value.available ? <ProfileEditor scope="me" /> : <p class="dim">{t('Isolation is not available on this server.')}</p>}
+        </section>
       )}
     </div>
   )

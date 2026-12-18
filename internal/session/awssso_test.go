@@ -170,7 +170,7 @@ func TestAWSClaudeSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = m.sb.BuildEffective("alice")
-	cli := m.sb.ClaudeArgsWith("alice", map[string]any{"awsCredentialExport": "x"})
+	cli := m.sb.ClaudeArgsWith("pa", "alice", map[string]any{"awsCredentialExport": "x"})
 	i := len(cli) - 2
 	if i < 0 || cli[i] != "--settings" || cli[i+1] != sandbox.ProfileDir+"/claude/settings-collie.json" || strings.Contains(strings.Join(cli, " "), "s3cret") {
 		t.Fatalf("args: %v", cli)
@@ -180,7 +180,7 @@ func TestAWSClaudeSettings(t *testing.T) {
 	if json.Unmarshal(b, &merged) != nil || merged["awsCredentialExport"] != "x" || merged["env"] == nil {
 		t.Fatalf("merged settings: %s", b)
 	}
-	if got := m.sb.ClaudeArgs("alice"); slices.Contains(got, sandbox.ProfileDir+"/claude/settings-collie.json") {
+	if got := m.sb.ClaudeArgs("pa", "alice"); slices.Contains(got, sandbox.ProfileDir+"/claude/settings-collie.json") {
 		t.Fatalf("other accounts keep the plain settings: %v", got)
 	}
 }

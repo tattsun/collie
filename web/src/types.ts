@@ -108,6 +108,13 @@ export interface PaddockGitHub {
   error?: string
 }
 
+/** My own variables for a paddock (session/paddock_env.go). */
+export interface PaddockEnv {
+  env: string
+  /** The agents' keys of My environment, which reach inside all the same. */
+  fromMine: string[]
+}
+
 /** What moving a project to another paddock takes along or leaves behind. */
 export interface PaddockMove {
   from: string
@@ -122,6 +129,8 @@ export interface PaddockMove {
   /** How many people chose a GitHub connection for the project itself:
    *  the move drops those choices. */
   githubChoices?: number
+  /** How many people's containers for it run: the move stops them. */
+  running?: number
   blocked?: string[]
   archived?: number
   deleted?: number

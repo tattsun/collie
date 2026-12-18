@@ -418,6 +418,10 @@ func (m *Manager) removePaddock(pd model.Paddock) {
 			_ = os.RemoveAll(filepath.Dir(dir))
 		}
 	}
+	// What its members set for it (their variables, its profile).
+	if m.sb != nil {
+		m.sb.RemovePaddock(pd.ID)
+	}
 	m.homeMu.Lock()
 	for k, ln := range m.toolLn {
 		if strings.HasPrefix(k, "paddock:"+pd.ID+"/") {
@@ -531,6 +535,9 @@ type PaddockMove struct {
 	// goes to, it uses the one each chose for that paddock (in the
 	// default one, their default).
 	GitHubChoices int `json:"githubChoices,omitempty"`
+	// Running: how many people's containers for it run now. The move
+	// stops them, and what was at work in them.
+	Running int `json:"running,omitempty"`
 	// Blocked says why it can't move, if it can't.
 	Blocked []string `json:"blocked,omitempty"`
 	// Archived and Deleted: how many conversations were archived or
@@ -687,6 +694,20 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 			}
 		}
 	}
+	// A project that runs on the server itself gets what the server has:
+	// no paddock holds it.
+	if to != "" && !p.Isolated() {
+		mv.Blocked = append(mv.Blocked, errPaddockHost)
+	}
+	// Its agents and terminals at work stop, to start again with what
+	// the paddock it goes to lets in.
+	if m.sb != nil && p.Isolated() {
+		for _, c := range m.sb.List() {
+			if c.ProjectID == p.ID && c.Running {
+				mv.Running++
+			}
+		}
+	}
 	// A Home that runs on the server itself reads every folder there.
 	if to != "" {
 		for _, h := range m.st.Projects() {
@@ -700,6 +721,10 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 }
 
 const errHostHome = "a Home of someone who sees the project runs directly on the server, not in a container, and reads every folder there"
+
+// errPaddockHost: a host-run project gets the server's own environment and
+// credentials, which no paddock can hold.
+const errPaddockHost = "it runs directly on the server, not in a container, and gets everything the server has: make it run in a container first"
 
 // hostHome: a Home that runs on the server itself (and reads every folder
 // there) is of someone who would see a new project of group gid ("" one
@@ -764,6 +789,18 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 		m.pushEpic(e)
 	}
 	m.wallMoved(np, from)
+	// What runs in its containers has what reached in where it was (My
+	// environment, the profile, connectors): it stops, and starts again in
+	// a container made for the paddock it went to (sandbox: Ensure).
+	if np.Isolated() && m.sb != nil {
+		if err := m.stopProject(np.ID, "", false, whyPaddock, a.ID); err != nil {
+			// Not left running with it, whatever held it up.
+			log.Printf("paddock move %s: stop its containers: %v; killing them", np.ID, err)
+			if err := m.sb.Stop(np.ID, "", true); err != nil {
+				log.Printf("paddock move %s: kill its containers: %v", np.ID, err)
+			}
+		}
+	}
 	// Its agents' GitHub token now: the connection chosen for the paddock
 	// it went to, not one chosen for it in the paddock it left (everyone's
 	// own choices for it are dropped).
@@ -899,6 +936,16 @@ func (m *Manager) defaultHomeWall() (bool, []string) {
 		return false, nil
 	}
 	return m.DefaultHomeWall()
+}
+
+// errPaddockHostRun: a project in a paddock runs only in a container (one
+// that ran on the server from before is refused until it does again).
+var errPaddockHostRun = errors.New("this project is in a paddock, and a project there runs only in a container: on the server it would get everything the server has. Make it run in a container (Settings), or move it to the default paddock")
+
+// PaddockHostRun reports whether p is in a paddock but runs on the server,
+// where nothing of the paddock holds: nothing of it starts there.
+func (m *Manager) PaddockHostRun(p model.Project) bool {
+	return !p.Isolated() && m.PaddockOf(p) != ""
 }
 
 // errWalledHost: a walled Home can't run on the server itself.

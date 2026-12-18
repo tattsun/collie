@@ -1,0 +1,90 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/tattsun/collie/internal/model"
+)
+
+// My variables for a paddock reach inside it: saving them takes a passkey
+// check from the last moveCheck, and nobody else reads or sets them.
+func TestPaddockEnvAPI(t *testing.T) {
+	s := newPaddockServer(t)
+	bob, _ := s.users.CreateUser("bob", "", false)
+	carol, _ := s.users.CreateUser("carol", "", false)
+	me, other := s.signIn(t, bob.ID), s.signIn(t, carol.ID)
+	w := s.do("POST", "/api/paddocks", `{"name":"Acme"}`, me)
+	var pd model.Paddock
+	_ = json.Unmarshal(w.Body.Bytes(), &pd)
+	if w.Code != http.StatusOK || pd.ID == "" {
+		t.Fatalf("paddock: %d %s", w.Code, w.Body.String())
+	}
+	path := s.m.Sandbox().PaddockEnvPath(bob.ID, pd.ID)
+
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	if w := s.do("PUT", "/api/paddocks/"+pd.ID+"/env", `{"env":"ACME_TOKEN=a"}`, me); !reauthAsked(w) {
+		t.Errorf("saved without a fresh check: %d %s", w.Code, w.Body.String())
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("written without the check: %v", err)
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("PUT", "/api/paddocks/"+pd.ID+"/env", `{"env":"ACME_TOKEN=a"}`, me); w.Code != http.StatusOK {
+		t.Fatalf("with a fresh check: %d %s", w.Code, w.Body.String())
+	}
+	w = s.do("GET", "/api/paddocks/"+pd.ID+"/env", "", me)
+	if w.Code != http.StatusOK || !json.Valid(w.Body.Bytes()) {
+		t.Fatalf("GET: %d %s", w.Code, w.Body.String())
+	}
+	var v struct{ Env string }
+	_ = json.Unmarshal(w.Body.Bytes(), &v)
+	if v.Env != "ACME_TOKEN=a" {
+		t.Errorf("GET: %s", w.Body.String())
+	}
+	for _, c := range []struct{ method, body string }{{"GET", ""}, {"PUT", `{"env":"X=1"}`}} {
+		if w := s.do(c.method, "/api/paddocks/"+pd.ID+"/env", c.body, other); w.Code == http.StatusOK {
+			t.Errorf("carol: %s: %s", c.method, w.Body.String())
+		}
+	}
+	if b, _ := os.ReadFile(path); string(b) != "ACME_TOKEN=a" {
+		t.Errorf("after carol: %q", b)
+	}
+}
+
+// A project in a paddock that runs on the server (from before that was
+// refused) opens no shell there: it would have everything the server has.
+func TestPaddockHostRunTerminal(t *testing.T) {
+	s := newPaddockServer(t)
+	bob, _ := s.users.CreateUser("bob", "", true)
+	me := s.signIn(t, bob.ID)
+	w := s.do("POST", "/api/paddocks", `{"name":"Acme"}`, me)
+	var pd model.Paddock
+	_ = json.Unmarshal(w.Body.Bytes(), &pd)
+	if w.Code != http.StatusOK || pd.ID == "" {
+		t.Fatalf("paddock: %d %s", w.Code, w.Body.String())
+	}
+	w = s.do("POST", "/api/projects", `{"name":"hostp","runtime":"host","git":false}`, me)
+	var p model.Project
+	_ = json.Unmarshal(w.Body.Bytes(), &p)
+	if w.Code != http.StatusOK || p.ID == "" {
+		t.Fatalf("project: %d %s", w.Code, w.Body.String())
+	}
+	p, _ = s.m.Store().Project(p.ID)
+	p.Paddock = pd.ID
+	s.m.Store().PutProject(p)
+	w = s.do("POST", "/api/terms", `{"projectId":"`+p.ID+`","cols":80,"rows":24}`, me)
+	if w.Code == http.StatusOK {
+		var ti struct{ ID string }
+		_ = json.Unmarshal(w.Body.Bytes(), &ti)
+		if tt, ok := s.terms.Get(ti.ID); ok {
+			tt.Close()
+		}
+	}
+	if w.Code != http.StatusConflict {
+		t.Errorf("a shell on the server for a project in Acme: %d %s", w.Code, w.Body.String())
+	}
+}

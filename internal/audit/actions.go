@@ -99,6 +99,9 @@ const (
 	// repositories noted again (detail: owners).
 	PaddockGitHub = "paddock.github"
 	PaddockOwners = "paddock.owners"
+	// PaddockEnv: a user changed their own variables for a paddock
+	// (detail: keys).
+	PaddockEnv = "paddock.env"
 
 	SessionDelete  = "session.delete"
 	SessionArchive = "session.archive" // detail: archived

@@ -79,7 +79,7 @@ func ReservedProjectKeys(content string) []string {
 // Claude through AWS Bedrock (their account for it, or their own
 // variables, says so).
 func (m *Manager) usesBedrock(projectID, userID string) bool {
-	for _, f := range []string{m.UserEnvPath(userID), m.accountFile(projectID, userID)} {
+	for _, f := range append(m.ownEnvFiles(projectID, userID), m.accountFile(projectID, userID)) {
 		if f == "" {
 			continue
 		}

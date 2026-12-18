@@ -86,7 +86,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Amazon Bedrock**: Amazon's service that runs Claude in your company's AWS account. ([Connecting your accounts](accounts.md#with-amazon-bedrock))
 - **GitHub connection**: your GitHub account linked to Collie, through the server's GitHub App or with GitHub CLI's sign-in or a token, so that agents can clone, push and open pull requests as you. ([Connecting your accounts](accounts.md#connect-github))
 - **GitHub App**: the app an admin creates once for the server, through which everyone can connect their GitHub account to only the repositories they choose. ([Connect GitHub](../github.md))
-- **My environment**: `KEY=VALUE` variables given to all of your agents and terminals, in every project. ([Connecting your accounts](accounts.md#my-environment))
+- **My environment**: `KEY=VALUE` variables given to all of your agents and terminals, in every project. Inside a paddock, only the agents' own sign-in and model settings from them. ([Connecting your accounts](accounts.md#my-environment))
 - **Plan usage**: how much of your plan's allowance for each period (such as 5 hours or a week) you have used. At the limit, turns end with an error until it resets. ([Connecting your accounts](accounts.md#keep-an-eye-on-usage-and-cost))
 - **Cost**: an estimate of a session's cost at API prices: Claude Code's own, or for Codex, Collie's at OpenAI's list prices. On a subscription, you aren't billed that amount. ([Connecting your accounts](accounts.md#keep-an-eye-on-usage-and-cost))
 

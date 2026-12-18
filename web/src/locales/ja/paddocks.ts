@@ -77,6 +77,14 @@ const ja: Record<string, string> = {
   '{who} moved {project} from {from} to {to}': '{who} が {project} を {from} から {to} へ移しました',
   '({n} Home conversation(s) archived)': '（Home の会話を {n} 件アーカイブ）',
   '({n} Home conversation(s) deleted)': '（Home の会話を {n} 件削除）',
+  '({n} GitHub choice(s) for it dropped)': '（個別に選んでいた GitHub の接続 {n} 人分を外しました）',
+  '{who} chose a GitHub connection for {name} (@{login})': '{who} が {name} 用の GitHub の接続を選びました（@{login}）',
+  '{who} chose no GitHub connection for {name}': '{who} が {name} 用の GitHub の接続を「なし」にしました',
+  '{who} chose no GitHub for {project}': '{who} が {project} を「GitHub を使わない」にしました',
+  '{who} chose a GitHub connection for {project} (@{login})': '{who} が {project} 用の GitHub の接続を選びました（@{login}）',
+  '{who} let {project} use the paddock’s GitHub connection': '{who} が {project} の GitHub の接続を「パドックの接続」にしました',
+  '{who} had Collie note the repository owners of {name} again ({owners})': '{who} が {name} のリポジトリの持ち主を書き留め直しました（{owners}）',
+  '{who} changed their variables for {name} ({keys})': '{who} が {name} 用の環境変数を変えました（{keys}）',
 
   // ---- the server's messages
   'a paddock needs a name': 'パドックには名前が必要です',
@@ -174,7 +182,28 @@ const ja: Record<string, string> = {
   'This connection reaches more than {n} repositories. Those Collie counted are all {owners}’s, but it can’t tell whether the rest are other customers’.':
     'この接続は {n} 件より多くのリポジトリに届きます。Collie が数えた分はすべて {owners} のものでしたが、残りがほかの顧客のものかどうかは分かりません。',
   'this connection is used in a paddock: renewing it takes a fresh passkey check': 'この接続はパドックで使われています。新しくするには、パスキーの確認が必要です',
+  'Environment variables (this paddock)': '環境変数（このパドック用）',
+  'My environment doesn’t reach this paddock’s Home and sessions. Set what they need here, as KEY=VALUE lines.':
+    '自分の環境変数は、このパドックの Home とセッションには渡りません。ここで必要なものを KEY=VALUE の形で 1 行に 1 つずつ設定します。',
+  'From My environment, only your agents’ own sign-in and model settings come in: {keys}.':
+    '自分の環境変数のうち、ここに渡るのはエージェント自身のサインインとモデルの設定だけです: {keys}',
+  'MCP servers and plugins': 'MCP サーバーとプラグイン',
+  'Your own MCP servers and plugins, and your groups’ plugins, don’t come into this paddock. Those an admin set for everyone, and a project’s own, do.':
+    'あなたの MCP サーバーとプラグイン、グループのプラグインは、このパドックには入りません。管理者が全員向けに設定したものと、プロジェクト自身のものは入ります。',
+  'claude.ai connectors': 'claude.ai のコネクタ',
+  'Off in this paddock, in its Home and in its projects’ sessions: they reach your accounts through Anthropic’s servers.':
+    'このパドックでは、Home でもプロジェクトのセッションでもオフです。コネクタは Anthropic のサーバーを通って、あなたのアカウントに届くためです。',
+  'Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.':
+    '動いているエージェントとターミナルは、移すときに止まります（コンテナ {n} 個）。次に始めるときは、{name} に入れるものだけで動きます。',
+  'Inside {name}, its agents get your variables for {name} instead of My environment, and none of your own MCP servers, plugins or claude.ai connectors.':
+    '{name} の中では、エージェントには自分の環境変数の代わりに {name} 用の環境変数が渡り、自分の MCP サーバー、プラグイン、claude.ai のコネクタは入りません。',
   // The server's messages.
+  'it runs directly on the server, not in a container, and gets everything the server has: make it run in a container first':
+    'このプロジェクトはコンテナではなくサーバー上で直接動いていて、サーバーにあるものすべてに届きます。先にコンテナで動くようにしてください',
+  'this project is in a paddock, and a project there runs only in a container: on the server it would get everything the server has. Make it run in a container (Settings), or move it to the default paddock':
+    'このプロジェクトはパドックに入っています。パドックのプロジェクトはコンテナの中でしか動きません。サーバー上で動くと、サーバーにあるものすべてに届いてしまうためです。設定でコンテナで動くようにするか、デフォルトのパドックへ移してください',
+  'this project is in a paddock, and a project there runs only in a container: make it run in a container (Settings), or move it to the default paddock':
+    'このプロジェクトはパドックに入っています。パドックのプロジェクトはコンテナの中でしか動きません。設定でコンテナで動くようにするか、デフォルトのパドックへ移してください',
   "confirm it's you with your passkey: this lets more out of the paddock": 'パドックの出口が広がるので、パスキーで本人確認をしてください',
   "a Home uses the GitHub connection of its paddock (the default paddock's: your default)": 'Home は、そのパドックの GitHub の接続を使います（デフォルトのパドックでは、あなたのデフォルト）',
   'this token is for another GitHub account than the connection it was to renew': 'このトークンは、新しくしようとした接続とは別の GitHub アカウントのものです',

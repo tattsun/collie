@@ -1020,6 +1020,9 @@ func (s *Server) createTerm(w http.ResponseWriter, r *http.Request) {
 	} else if !a.Admin {
 		httpError(w, 403, "only admins can open shells on the server itself")
 		return
+	} else if s.m.PaddockHostRun(p) {
+		httpError(w, 409, "this project is in a paddock, and a project there runs only in a container: make it run in a container (Settings), or move it to the default paddock")
+		return
 	} else {
 		sp.Env = s.m.HostEnv(p, a.ID)
 	}

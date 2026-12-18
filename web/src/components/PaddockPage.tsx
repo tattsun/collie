@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Paddock, PaddockGitHub, Project } from '../types'
+import type { Paddock, PaddockEnv, PaddockGitHub, Project } from '../types'
 import { api } from '../api'
 import { back, go, groupById, me, paddockById, paddocks, projects, toast, toastError } from '../store'
 import { ago, cls } from '../util'
@@ -88,11 +88,24 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
   }
   useEffect(() => checkFit(conn), [conn, (pd.githubOwners || []).join(',')])
 
+  // My variables here, instead of My environment.
+  const [envSaved, setEnvSaved] = useState<PaddockEnv | null>(null)
+  const [env, setEnv] = useState('')
+  useEffect(() => {
+    api<PaddockEnv>('GET', `/api/paddocks/${pd.id}/env`)
+      .then((v) => {
+        setEnvSaved(v)
+        setEnv(v.env)
+      })
+      .catch(() => setEnvSaved(null))
+  }, [pd.id])
+
   const [busy, setBusy] = useState('')
   const nameChanged = mine && name.trim() !== pd.name
   const hostsChanged = mine && lines(hosts).join('\n') !== hostsOf(pd)
   const ghChanged = !!gh && conn !== saved
-  const changed = nameChanged || hostsChanged || ghChanged
+  const envChanged = !!envSaved && env !== envSaved.env
+  const changed = nameChanged || hostsChanged || ghChanged || envChanged
   const save = async () => {
     setBusy('save')
     try {
@@ -107,7 +120,11 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
         setFit(f.conn ? f : null)
         await loadGh()
       }
-      toast(t('Saved'))
+      if (envChanged && envSaved) {
+        await api('PUT', `/api/paddocks/${pd.id}/env`, { env })
+        setEnvSaved({ ...envSaved, env })
+      }
+      toast(envChanged ? t('Saved — applies to agents and shells started from now on') : t('Saved'))
     } catch (e) {
       toastError(e)
     } finally {
@@ -244,6 +261,31 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
             </div>
           </>
         )}
+      </section>
+
+      <section class="card col gap">
+        <h3>{t('Environment variables (this paddock)')}</h3>
+        <p class="dim small">{t('My environment doesn’t reach this paddock’s Home and sessions. Set what they need here, as KEY=VALUE lines.')}</p>
+        {!envSaved ? (
+          <Spinner />
+        ) : (
+          <>
+            <textarea class="input mono env-edit" rows={4} spellcheck={false} aria-label={t('Environment variables (this paddock)')} value={env} placeholder={'ACME_API_KEY=…'} onInput={(e) => setEnv((e.target as HTMLTextAreaElement).value)} />
+            {envSaved.fromMine.length > 0 && (
+              <p class="dim small">{t('From My environment, only your agents’ own sign-in and model settings come in: {keys}.', { keys: envSaved.fromMine.join(', ') })}</p>
+            )}
+          </>
+        )}
+      </section>
+
+      <section class="card col gap">
+        <h3>{t('MCP servers and plugins')}</h3>
+        <p class="dim small">{t('Your own MCP servers and plugins, and your groups’ plugins, don’t come into this paddock. Those an admin set for everyone, and a project’s own, do.')}</p>
+      </section>
+
+      <section class="card col gap">
+        <h3>{t('claude.ai connectors')}</h3>
+        <p class="dim small">{t('Off in this paddock, in its Home and in its projects’ sessions: they reach your accounts through Anthropic’s servers.')}</p>
       </section>
 
       <button type="button" class="btn primary pd-save" disabled={!!busy || !changed || (mine && !name.trim())} onClick={save}>

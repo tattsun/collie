@@ -1102,9 +1102,13 @@ func (s *Service) RefreshDue(ctx context.Context) {
 	a, ok := s.App()
 	users := s.connectedUsers()
 	defer func() {
+		// Within a budget, so that a slow GitHub doesn't hold up the next
+		// round of renewals: what's left is asked about then.
+		rctx, cancel := context.WithTimeout(ctx, reachBudget)
+		defer cancel()
 		for _, uid := range users {
-			if s.active(uid) {
-				s.refreshReach(ctx, uid)
+			if s.active(uid) && rctx.Err() == nil {
+				s.refreshReach(rctx, uid)
 			}
 		}
 	}()

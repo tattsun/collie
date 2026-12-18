@@ -165,6 +165,8 @@ const ja: Record<string, string> = {
     'この接続は {n} リポジトリ（{outside}）に届きますが、このパドックには比べられる GitHub のリモートを持つプロジェクトがありません。ほかの顧客のリポジトリを clone・push できてしまいます。',
   'Collie couldn’t ask GitHub where it reaches: {error}': '届く範囲を GitHub に確かめられませんでした: {error}',
   'Collie hasn’t asked GitHub where it reaches yet.': '届く範囲は、まだ GitHub に確かめていません。',
+  'Its GitHub remotes are repositories of {list}. {name} notes them as its own: GitHub connections there should reach those, and no more.':
+    'このプロジェクトの GitHub のリモートは、{list} のリポジトリです。{name} は、これを自分のリポジトリの持ち主として書き留めます。そこでの GitHub の接続が届いてよいのは、その範囲だけです。',
   'This connection reaches more than {n} repositories. Those Collie counted are all {owners}’s, but it can’t tell whether the rest are other customers’.':
     'この接続は {n} 件より多くのリポジトリに届きます。Collie が数えた分はすべて {owners} のものでしたが、残りがほかの顧客のものかどうかは分かりません。',
   'this connection is used in a paddock: renewing it takes a fresh passkey check': 'この接続はパドックで使われています。新しくするには、パスキーの確認が必要です',

@@ -42,6 +42,8 @@ const (
 	// reachEvery is how often the reach of the connections used in
 	// paddocks is checked again.
 	reachEvery = time.Hour
+	// reachBudget is how long one round of RefreshDue spends on it.
+	reachBudget = 3 * time.Minute
 	// reachPages is how many pages (of 100) of a token's repositories are
 	// read, maxReachRepos how many names are kept.
 	reachPages    = 10

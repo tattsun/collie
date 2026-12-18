@@ -351,6 +351,11 @@ func TestPaddockGitHubNoWayRound(t *testing.T) {
 	if pd, _ := m.st.Paddock("pdA"); len(pd.GitHubOwners) != 0 {
 		t.Errorf("Acme's owners after its only remote left: %v", pd.GitHubOwners)
 	}
+	// Moving it back in notes its remotes as they are: the move says so
+	// beforehand (and takes its owner's passkey).
+	if mv, err := m.PaddockMovePreview(alice, "pb", "pdA"); err != nil || !slices.Equal(mv.GitHubOwners, []string{"acme", "beta-corp"}) {
+		t.Errorf("the move's preview: %v %v", mv.GitHubOwners, err)
+	}
 
 	// Only part counted, and all of it inside: not ✓.
 	if f := fit("c", github.Reach{Owners: map[string]int{"acme": 1000}, More: true}, true, []string{"acme"}); f.State != FitUnknown {

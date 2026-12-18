@@ -48,7 +48,7 @@ Inside a paddock, agents get no GitHub token until you choose a connection for i
 For a connection that reaches only one customer's repositories, make a fine-grained token on GitHub limited to their organization, then tap **Add a token connection** under the list and paste it. Give it a name, such as the customer's: a token with a name of its own is a connection of its own, next to your other tokens for the same GitHub account.
 
 > [!NOTE]
-> **How it works:** the paddock's Home and those of its projects whose **GitHub** setting says **The paddock's** use this connection. A project that chose a connection of its own keeps it, and its **Settings** show the same ✓ or ⚠. Collie asks GitHub where the connection reaches when you choose it, when you save and every hour. It learns who owns the paddock's repositories from its projects' remotes, but only when Collie itself changes the paddock (a project moved in or out, made, cloned or deleted), so that a remote an agent adds can't make a wider connection look right. After you change a remote yourself, tap **Look at their remotes again**. In a group's paddock, each member chooses their own connection. The exact rules are in [GitHub](../github.md#in-a-paddock).
+> **How it works:** the paddock's Home and those of its projects whose **GitHub** setting says **The paddock's** use this connection. A project that chose a connection of its own keeps it, and its **Settings** show the same ✓ or ⚠. Collie asks GitHub where the connection reaches when you choose it, when you save and every hour. It learns who owns the paddock's repositories from its projects' remotes, but only when a project is made, cloned or moved in (the move shows them first), so that a remote an agent adds later can't make a wider connection look right. After you change a remote yourself, tap **Look at their remotes again**. In a group's paddock, each member chooses their own connection. The exact rules are in [GitHub](../github.md#in-a-paddock).
 
 ## Make a project in a paddock
 
@@ -70,6 +70,7 @@ A new project can go straight into a paddock:
    - whether that Home's workspace and memory may hold notes about it, and how many other members have a Home there that may have read it (tell them)
    - the schedules Home made for it there, which pause, and your answer rules for it there, which are deleted
    - epics that move along with it
+   - whose repositories its GitHub remotes are: the paddock notes them as its own, for the [GitHub check](#choose-a-github-connection-for-a-paddock)
 4. Untick the conversations you want to keep. For the ticked ones, choose **Delete them** or **Archive them**.
 5. Tap **Move it and delete** (or **Move it and archive**, or **Move it** when none is ticked). Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 

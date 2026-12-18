@@ -522,6 +522,10 @@ type PaddockMove struct {
 	Rules int `json:"rules,omitempty"`
 	// Epics move along: they hold no other project.
 	Epics []string `json:"epics,omitempty"`
+	// GitHubOwners: whose repositories its remotes are now, which the
+	// paddock it goes into notes as its own with the move (what GitHub
+	// connections there should reach).
+	GitHubOwners []string `json:"githubOwners,omitempty"`
 	// Blocked says why it can't move, if it can't.
 	Blocked []string `json:"blocked,omitempty"`
 	// Archived and Deleted: how many conversations were archived or
@@ -580,6 +584,9 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 	mv := PaddockMove{From: from, To: to, Conversations: []MoveConversation{}}
 	if from == to {
 		return mv
+	}
+	if g, ok := m.ghPaddocks(); ok && to != "" {
+		mv.GitHubOwners = projectOwnersNow(g, p)
 	}
 	since := p.PaddockAt
 	if since == 0 {

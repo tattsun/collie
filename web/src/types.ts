@@ -118,6 +118,7 @@ export interface PaddockMove {
   schedules?: string[]
   rules?: number
   epics?: string[]
+  githubOwners?: string[]
   blocked?: string[]
   archived?: number
   deleted?: number

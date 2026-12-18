@@ -5,7 +5,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // RemoteURLs reads only what was written into the repository's own
@@ -65,6 +67,18 @@ func TestRemoteURLs(t *testing.T) {
 	}
 	if got := RemoteURLs(gf); len(got) != 0 {
 		t.Errorf("a .git file's repository was read: %q", got)
+	}
+
+	// A FIFO for .git/config: nothing, at once.
+	ff := filepath.Join(root, "fifo")
+	git(root, "init", "-q", ff)
+	_ = os.Remove(filepath.Join(ff, ".git", "config"))
+	if err := syscall.Mkfifo(filepath.Join(ff, ".git", "config"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if got := RemoteURLs(ff); len(got) != 0 || time.Since(start) > 2*time.Second {
+		t.Errorf("a FIFO: %q after %s", got, time.Since(start))
 	}
 
 	// No .git at all: not the folders above's.

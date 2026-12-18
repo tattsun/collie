@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -671,6 +672,7 @@ func TestPaddockHomeRuns(t *testing.T) {
 func TestPaddockNoWayRound(t *testing.T) {
 	m := paddockFixture(t)
 	acme := acmeConn()
+	def := func() *toolConn { return homeConn("alice", "h1") }
 	alice := Actor{ID: "alice"}
 
 	// Another server's sessions are in the default paddock: the Acme Home
@@ -680,11 +682,18 @@ func TestPaddockNoWayRound(t *testing.T) {
 	far.st.PutProject(model.Project{ID: "fp", Name: "far", Path: t.TempDir(), OwnerUser: "alice", Runtime: "container"})
 	far.st.PutSession(model.Session{ID: "f1", ProjectID: "fp", Owner: "alice", Title: "far work", Status: model.StatusIdle})
 	m.SetRemote(&watchRemote{toolsRemote{other: far}})
-	if text, isErr := callOn(t, m, acme, "watch_session", map[string]any{"session": "f1"}); !isErr || strings.Contains(text, "far work") {
+	var up atomic.Bool
+	up.Store(true)
+	far.SetNotesElsewhere(farNotes{to: m, up: &up})
+	if text, isErr := callOn(t, m, acme, "watch_session", map[string]any{"session": "f1"}); !isErr || strings.Contains(text, "another server") {
 		t.Errorf("the Acme Home watches a session on another server: %s", text)
 	}
 	if s, _ := far.st.Session("f1"); len(s.WatchedElsewhere) > 0 {
 		t.Errorf("watched there for %v", s.WatchedElsewhere)
+	}
+	// (While the default Home can.)
+	if text, isErr := callOn(t, m, def(), "watch_session", map[string]any{"session": "f1"}); isErr || !strings.Contains(text, "another server") {
+		t.Fatalf("the default Home can't watch f1: %s", text)
 	}
 	m.updateSession("home-acme", func(s *model.Session) { s.Watching = []string{"f1"} })
 	m.NotesFromElsewhere("alice", []model.Note{{Session: "f1", Event: "done", Title: "far work"}})

@@ -51,7 +51,7 @@ To take a project out of a paddock, choose **The default paddock** the same way.
 Only the project's owner moves it: you for your own project, the group's owners for a group project. Members see which paddock it is in, under **Paddock**.
 
 > [!NOTE]
-> **How it works:** after the move, the Home it left can't read the project any more, but what it read before stays in its conversations and memory. Collie can't take that back, so it offers to archive those conversations, so that nobody goes on with them. Look through that Home's memory yourself, in its **Terminal**. The schedules Home made there pause because their instructions were written on the other side of the wall. Each move is in your **Activity**.
+> **How it works:** after the move, the Home it left can't read the project any more, but what it read before stays in its conversations and memory. Collie can't take that back, so it offers to archive those conversations, so that nobody goes on with them. Archived, they are out of your list, but that Home can still read them: delete the ones that must be gone. Look through that Home's memory yourself, in its **Terminal**. The Home it goes to can read the project's sessions, including what other Homes wrote in them. The schedules Home made there pause because their instructions were written on the other side of the wall. Each move is in your **Activity**.
 
 When Collie says the project can't move yet:
 
@@ -94,7 +94,7 @@ Deleting a paddock deletes its Homes with it: every member's conversations there
 - **Wall off the sessions.** A paddock keeps Homes apart. Sessions in its projects keep the project's own network setting. Use an allowlist for them.
 - **Hide anything from people.** You, and the members of a group, see the paddock's projects as before.
 - **Close the agents' services.** Home can always reach your agents' own services, which accept uploads from any account. See [What is not protected](../security.md#what-is-not-protected).
-- **Make a Home forget.** What a Home read before you moved a project away stays with it until you archive or delete it.
+- **Make a Home forget.** What a Home read before you moved a project away stays in its memory and in its conversations, archived ones included, until you delete them.
 
 ---
 

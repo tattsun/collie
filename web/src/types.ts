@@ -259,6 +259,8 @@ export interface Session {
   spend?: ModelSpend[]
   ctxUsed?: number
   ctxMax?: number
+  /** whose plan usage its agent reports (a key of usage): for Claude, my account it started with (mine only) */
+  usageKey?: string
   archived?: boolean
   createdAt: number
   updatedAt: number
@@ -706,8 +708,15 @@ export interface UsageWindow {
   at?: number
 }
 
-/** An agent account's plan usage, as last reported by one of my sessions. */
+/** An agent account's plan usage, as last reported by one of my sessions:
+ * by agent, and for Claude by account ("claude:<account id>"; "claude" for
+ * Claude Code signed in without one of my accounts). */
 export interface AgentUsage {
+  agent?: Agent
+  /** my Claude account's id */
+  account?: string
+  /** its name, when I have more than one Claude account with a plan */
+  name?: string
   windows: UsageWindow[]
   /** Claude: allowed | allowed_warning | rejected */
   status?: string

@@ -128,7 +128,8 @@ func (s *Server) setClaudeProject(w http.ResponseWriter, r *http.Request) {
 
 // saveClaudeToken stores a pasted `claude setup-token` token (into the
 // given subscription account; else, with new, a new one; else the first
-// one, else a new one).
+// one, else a new one). Without a token, a given account only takes the
+// new name and keeps its token.
 func (s *Server) saveClaudeToken(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Token string `json:"token"`
@@ -142,6 +143,19 @@ func (s *Server) saveClaudeToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.verified(w, r) {
+		return
+	}
+	if req.ID != "" && strings.TrimSpace(req.Token) == "" {
+		from, err := sb.RenameAccount(current(r).ID, req.ID, sandbox.KindSubscription, req.Name)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		s.m.PushUsage(current(r).ID) // the plan usage is shown under the name
+		name := strings.TrimSpace(req.Name)
+		s.record(r, audit.Entry{Action: audit.ClaudeAccountRename, Scope: audit.ScopePersonal, Target: "account:" + req.ID,
+			TargetName: name, Detail: map[string]any{"kind": sandbox.KindSubscription, "from": from}})
+		writeJSON(w, map[string]any{"ok": true, "id": req.ID})
 		return
 	}
 	id, err := sb.SaveSubscriptionToken(current(r).ID, req.ID, req.Name, req.Token, req.New && req.ID == "")

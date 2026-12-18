@@ -515,6 +515,9 @@ function AccountForm({ account, names, onSaved, onClose }: { account?: ClaudeAcc
   )
   const baseName = kind === 'bedrock' ? 'Bedrock' : kind === 'apikey' ? 'API key' : kind === 'custom' ? 'Custom' : 'Claude subscription'
   const defaultName = editing ? baseName : freeName(baseName, names)
+  const token = (vals.CLAUDE_CODE_OAUTH_TOKEN || '').trim()
+  // An existing subscription account saves a new name on its own, keeping its token.
+  const renamed = editing && (name.trim() || defaultName) !== account?.name
   // Where Claude Code calls Bedrock, and the inference profile prefix it then uses.
   const bedrockRegion = (vals.AWS_REGION || '').trim() || (auth === 'login' ? lg.signInRegion.trim() : '') || 'us-east-1'
   const profilePrefix = vals.ANTHROPIC_BEDROCK_REGION_PREFIX || regionPrefix(bedrockRegion)
@@ -550,6 +553,11 @@ function AccountForm({ account, names, onSaved, onClose }: { account?: ClaudeAcc
       const nm = name.trim() || defaultName
       if (kind === 'subscription') {
         await api('POST', '/api/me/claude/token', { token: extra?.token || '', id: account?.id || '', name: nm, new: !account })
+        if (!extra?.token) {
+          toast(t('Saved — applies right away'))
+          onSaved()
+          return
+        }
       } else {
         const values: Record<string, string> = { ...vals }
         const clear: string[] = []
@@ -616,7 +624,7 @@ function AccountForm({ account, names, onSaved, onClose }: { account?: ClaudeAcc
           <>
             <p class="dim small">{t('Uses a paid Claude plan: Pro, Max, Ultra, Team or Enterprise (on older Enterprise plans, a seat that includes Claude Code). The free plan can’t be used; without a paid plan, use an API key or Bedrock from your company. Collie runs the sign-in for you — no terminal needed.')}</p>
             <div class="row gap wrap">
-              <button class="btn primary" disabled={busy} onClick={() => setSignIn(true)}>
+              <button class={cls('btn', !editing && 'primary')} disabled={busy} onClick={() => setSignIn(true)}>
                 {editing ? t('Sign in again') : t('Sign in with Claude')}
               </button>
               <button class="btn" onClick={() => setManual(!manual)}>
@@ -628,9 +636,12 @@ function AccountForm({ account, names, onSaved, onClose }: { account?: ClaudeAcc
                 <p class="dim small">{rich(t('Run {cmd} anywhere you are signed in to Claude and paste the token.'), { cmd: <code>claude setup-token</code> })}</p>
                 <div class="row gap">
                   <input class="input mono grow" type="password" placeholder="sk-ant-oat01-…" value={vals.CLAUDE_CODE_OAUTH_TOKEN || ''} onInput={(e) => set('CLAUDE_CODE_OAUTH_TOKEN', (e.target as HTMLInputElement).value)} />
-                  <button class="btn" disabled={busy || !(vals.CLAUDE_CODE_OAUTH_TOKEN || '').trim()} onClick={() => save({ token: vals.CLAUDE_CODE_OAUTH_TOKEN })}>
-                    {t('Save')}
-                  </button>
+                  {/* Editing: the form's Save takes the token with the name. */}
+                  {!editing && (
+                    <button class="btn" disabled={busy || !token} onClick={() => save({ token })}>
+                      {t('Save')}
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -858,12 +869,16 @@ function AccountForm({ account, names, onSaved, onClose }: { account?: ClaudeAcc
               {busy && <Spinner size={12} />} {account?.sso?.status === 'signed-in' ? t('Sign in again') : t('Sign in with AWS')}
             </button>
           </>
-        ) : (
-          kind !== 'subscription' && (
-            <button class="btn primary" disabled={busy} onClick={() => save()}>
+        ) : kind === 'subscription' ? (
+          editing && (
+            <button class="btn primary" disabled={busy || !(renamed || (manual && token))} onClick={() => save({ token: manual ? token : '' })}>
               {busy && <Spinner size={12} />} {t('Save')}
             </button>
           )
+        ) : (
+          <button class="btn primary" disabled={busy} onClick={() => save()}>
+            {busy && <Spinner size={12} />} {t('Save')}
+          </button>
         )}
       </div>
     </Modal>

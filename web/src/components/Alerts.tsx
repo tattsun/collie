@@ -5,6 +5,7 @@ import { go, me, route, security, toastError } from '../store'
 import { ago, until } from '../util'
 import type { Notice } from '../types'
 import { IAlert, IRefresh, IShield, Spinner } from './icons'
+import { WhatsNewCard } from './ReleaseNotes'
 
 /** Where the firewall check is explained. */
 export function firewallDocs() {
@@ -123,7 +124,8 @@ function FirewallBanner({ full }: { full: boolean }) {
   )
 }
 
-/** Banners about the user's account (and, for admins, the server) above every page. */
+/** Banners about the user's account (and, for admins, the server) above
+ *  every page, and what's new in Collie after an update. */
 export function AlertBanners() {
   const a = security.value
   const waiting = (a.recoveries || []).filter((x) => x.requestedBy !== me.value?.id && x.user !== me.value?.id)
@@ -144,6 +146,7 @@ export function AlertBanners() {
         </div>
       )}
       <FirewallBanner full={route.value.name === 'admin'} />
+      <WhatsNewCard />
     </>
   )
 }

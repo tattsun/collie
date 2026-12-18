@@ -100,3 +100,31 @@ func TestHandler(t *testing.T) {
 		}
 	}
 }
+
+// Collie's own folders made at start (the release notes) are its docs, not
+// the build's: Extra doesn't name them, and the build can't take their name.
+func TestOwnPages(t *testing.T) {
+	notes := Pages{Dir: "releases", FS: fstest.MapFS{"README.md": {Data: []byte("# Release notes\n")}}}
+	l := New(testBase(), Pages{Dir: "releases", FS: fstest.MapFS{"README.md": {Data: []byte("# theirs")}}}, notes,
+		Pages{Dir: "manual", FS: fstest.MapFS{"README.md": {Data: []byte("# not Collie's manual")}}})
+	if l.Extra() != "" {
+		t.Errorf("Extra() = %q, want none (the name is Collie's)", l.Extra())
+	}
+	if b, err := l.ReadFile("releases/README.md"); err != nil || string(b) != "# Release notes\n" {
+		t.Errorf("ReadFile(releases/README.md) = %q, %v", b, err)
+	}
+	if b, _ := l.ReadFile("manual/README.md"); strings.Contains(string(b), "not Collie's") {
+		t.Error("an own folder replaced Collie's manual")
+	}
+	l = New(testBase(), Pages{Dir: "extra", FS: fstest.MapFS{"README.md": {Data: []byte("# x")}}}, notes)
+	if l.Extra() != "extra" {
+		t.Errorf("Extra() = %q, want extra", l.Extra())
+	}
+	found := false
+	for _, p := range l.Index().Pages {
+		found = found || p.Path == "releases/README"
+	}
+	if !found {
+		t.Error("releases/README not in the index")
+	}
+}

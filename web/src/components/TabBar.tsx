@@ -6,6 +6,7 @@ import { t } from '../i18n'
 import { cls, isTouch } from '../util'
 import { IClock, IHome, IIssues, IList, IMore } from './icons'
 import { issuesForMe } from './Issues'
+import { hasUnreadNotes } from '../relnotes'
 
 // The phone's tab bar (narrow screens only; wide ones have the sidebar). It
 // stays on every screen, under a session's message box too, and steps aside
@@ -172,7 +173,7 @@ export function TabBar() {
       {h && <TabButton tab="home" label={t('Home')} icon={<IHome size={22} />} badge={homeWaiting} on={tab === 'home'} />}
       <TabButton tab="issues" label={t('Issues')} icon={<IIssues size={22} />} badge={issuesForMe()} on={tab === 'issues'} />
       <TabButton tab="schedules" label={t('Schedules')} icon={<IClock size={22} />} on={tab === 'schedules'} />
-      <TabButton tab="more" label={t('More')} icon={<IMore size={22} />} dot={!!u && (u.available || !!u.phase)} on={tab === 'more'} />
+      <TabButton tab="more" label={t('More')} icon={<IMore size={22} />} dot={(!!u && (u.available || !!u.phase)) || hasUnreadNotes.value} on={tab === 'more'} />
     </nav>
   )
 }

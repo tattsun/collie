@@ -4,6 +4,7 @@
 - Details live in `docs/<topic>.md` + `docs/<topic>.ja.md`. Change both languages together.
 - Write only what the code, `collie --help`, `mise tasks` or the UI can't tell you: steps to run, gotchas, and guarantees (security, sharing, billing). No flag tables, file layouts or implementation details.
 - A change to user-visible behavior updates the matching doc in the same commit.
+- A change users notice also adds its release notes in the same pull request: `docs/releases/next/<change>.md` + `.ja.md`, a short list of what they can now do (how: “Release notes” in docs/releasing.md). Never edit `docs/releases/v*.md` for it: those are collected when tagging.
 
 # User manual
 

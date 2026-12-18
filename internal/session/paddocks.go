@@ -156,6 +156,21 @@ func (m *Manager) reaches(a Actor, p model.Project) bool {
 	return !a.walled() || m.PaddockOf(p) == a.Paddock
 }
 
+// The agents' own tools that work from their makers' servers, past
+// Collie's proxy, are off in Homes behind a paddock's wall: Claude Code's
+// web search and fetch (and the claude.ai connectors: sandbox walledEnv),
+// Codex's web search and apps. Antigravity's search can't be turned off:
+// it doesn't run there. OpenCode's web tools fetch from the container,
+// through the proxy.
+var (
+	walledClaudeArgs = []string{"--disallowedTools", "WebFetch", "WebSearch"}
+	walledCodexArgs  = []string{"-c", `web_search="disabled"`, "-c", "features.apps=false"}
+	errPaddockAgent  = errors.New("Antigravity doesn't run in a paddock's Home: its web search works from Google's servers, past the paddock's wall. Use Claude Code, Codex or OpenCode there")
+)
+
+// paddockAgent: the agent may run in a Home behind a paddock's wall.
+func paddockAgent(name string) bool { return name != "antigravity" }
+
 // noPaddock is the paddock of a Home conversation whose Home is gone: no
 // project is in it.
 const noPaddock = "\x00gone"
@@ -401,7 +416,9 @@ func (m *Manager) removePaddock(pd model.Paddock) {
 	m.st.DeletePaddock(pd.ID)
 	for _, h := range m.paddockHomes(pd.ID) {
 		m.deleteProject(h.ID)
-		_ = os.RemoveAll(filepath.Dir(h.Path)) // (paddockHomeDir)
+		if dir := m.paddockHomeDir(h.OwnerUser, pd.ID); dir != "" && h.Path == dir {
+			_ = os.RemoveAll(filepath.Dir(dir))
+		}
 	}
 	m.homeMu.Lock()
 	for k, ln := range m.toolLn {

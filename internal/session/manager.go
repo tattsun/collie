@@ -883,6 +883,12 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	if err != nil {
 		return model.Session{}, err
 	}
+	if !m.reaches(a, p) {
+		return model.Session{}, ErrNotFound // a Home agent, behind its paddock's wall
+	}
+	if p.Home && p.Paddock != "" && !paddockAgent(req.Agent) {
+		return model.Session{}, errPaddockAgent
+	}
 	if req.FromRev != "" && !req.Worktree {
 		return model.Session{}, errors.New("a session starts from a given revision only in a worktree of its own")
 	}
@@ -1063,6 +1069,9 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 	sess, err := m.ownSession(a.ID, sid)
 	if err != nil {
 		return err
+	}
+	if !m.reachesSession(a, sess) {
+		return ErrNotFound // a Home agent, behind its paddock's wall
 	}
 	if !m.sessionDrivable(sess) {
 		return errOwnerGone

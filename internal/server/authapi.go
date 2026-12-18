@@ -897,6 +897,7 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.record(r, e)
+	s.m.GroupGone(gid)
 	if sb := s.m.Sandbox(); sb != nil {
 		sb.RemoveGroup(gid)
 	}

@@ -229,20 +229,33 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 - Answer in the user's language. Keep replies short and conversational; they are often read on a phone.
 `
 
+// paddockInstructions are added for the Home of a paddock (%q: its name).
+const paddockInstructions = `
+## This Home is in a paddock
+- This is the user's Home in the paddock %q, one of the walls they keep between customers' work. You see only the projects in this paddock, with their sessions, issues, epics, schedules and answer rules; Collie refuses anything outside it, and the user's other Homes can't see in here. Projects outside it are not missing: they are on the other side of the wall. Don't ask the user to paste work from them.
+- You have no internet of your own: only your agent's own service and the hosts the user allowed for this paddock, through Collie. Web search and web fetch are off here. GitHub is not connected in this Home.
+`
+
 // writeHomeInstructions (re)writes the Home agent's instructions into its
 // workspace, where Claude Code (CLAUDE.md) and Codex (AGENTS.md) read them.
 // The workspace is the Home container's to change: whatever is there
 // under these names (a symlink to anywhere, say) is replaced, never
 // followed.
-func writeHomeInstructions(dir string) {
+// A Home in a paddock other than the default one (paddock: its name) is
+// told so.
+func writeHomeInstructions(dir, paddock string) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		log.Printf("home: instructions: %v", err)
 		return
 	}
 	defer root.Close()
+	text := homeInstructions
+	if paddock != "" {
+		text += fmt.Sprintf(paddockInstructions, paddock)
+	}
 	for _, n := range []string{"CLAUDE.md", "AGENTS.md"} {
-		if err := writeNew(root, n, []byte(homeInstructions)); err != nil {
+		if err := writeNew(root, n, []byte(text)); err != nil {
 			log.Printf("home: write %s: %v", n, err)
 		}
 	}

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -395,7 +396,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	var toolArgs []string
 	allowed := append(slices.Concat(mediaTools, []string{"attach_files"}), agentIssueToolNames()...)
 	if proj.Home {
-		writeHomeInstructions(proj.Path)
+		writeHomeInstructions(proj.Path, cmp.Or(r.m.paddockName(proj.Paddock), proj.Paddock))
 		r.m.writeHomeHelp(proj.Path)
 		allowed = append(slices.Clone(homeReadTools), mediaTools...)
 	}
@@ -443,6 +444,13 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 			return nil, setupError{fmt.Errorf("seal the agent off: %w", err)}
 		}
 		sealed = p
+	}
+
+	// A Home behind a paddock's wall: none of the agent's own tools that
+	// reach out from its maker's servers, past Collie's proxy.
+	walled := proj.Home && proj.Paddock != ""
+	if walled && !paddockAgent(sess.Agent) {
+		return nil, setupError{errPaddockAgent}
 	}
 
 	// What it writes is masked with its starter's secrets as they are now
@@ -507,6 +515,9 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		if toolCmd != "" {
 			cfg.ExtraArgs = collieCodexArgs(cfg.ExtraArgs, toolCmd, toolArgs)
 		}
+		if walled {
+			cfg.ExtraArgs = append(cfg.ExtraArgs, walledCodexArgs...)
+		}
 		d = agent.NewCodex(cfg, s)
 	} else {
 		cfg.Bin = r.m.cfg.ClaudeBin
@@ -532,6 +543,9 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 			cfg.ExtraArgs = collieClaudeArgs(cfg.ExtraArgs, toolCmd, toolArgs, allowed)
 		}
 		cfg.ExtraArgs = append(cfg.ExtraArgs, r.m.claudeStageArgs(proj, sess)...)
+		if walled {
+			cfg.ExtraArgs = append(cfg.ExtraArgs, walledClaudeArgs...)
+		}
 		d = agent.NewClaude(cfg, s)
 	}
 	r.drv = d

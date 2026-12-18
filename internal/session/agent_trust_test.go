@@ -256,7 +256,7 @@ func TestHomeInstructionsDoNotFollowSymlinks(t *testing.T) {
 	if err := os.Symlink(victim, filepath.Join(ws, "CLAUDE.md.collie-tmp")); err != nil {
 		t.Fatal(err)
 	}
-	writeHomeInstructions(ws)
+	writeHomeInstructions(ws, "")
 	if b, _ := os.ReadFile(victim); string(b) != `{"users":[]}` {
 		t.Errorf("the link's target was written: %s", b)
 	}

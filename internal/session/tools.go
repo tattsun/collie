@@ -25,6 +25,12 @@ type Tool struct {
 	// if none). The text goes back to the agent; an error goes back as a
 	// failed call.
 	Call func(s model.Session, args json.RawMessage) (string, error)
+	// Paddocks: the tool keeps to the paddock of the Home calling it
+	// (SessionPaddock(s)): what it reads, changes or sends stays within
+	// that paddock's projects and its Home. Without it, the tool is
+	// offered to no Home in a paddock other than the default one, nor to
+	// the agents of their sessions.
+	Paddocks bool
 }
 
 // AddTool offers t to agents from now on. Running agents see it when they
@@ -70,8 +76,15 @@ func (m *Manager) addedTools(tc *toolConn) (model.Session, []Tool) {
 	m.toolsMu.Lock()
 	all := slices.Clone(m.tools)
 	m.toolsMu.Unlock()
+	pd, _ := m.SessionPaddock(s)
+	if tc.scope.paddock != "" {
+		pd = tc.scope.paddock
+	}
 	var out []Tool
 	for _, t := range all {
+		if pd != "" && !t.Paddocks {
+			continue // behind a paddock's wall: only tools that keep to it
+		}
 		if t.For == nil || t.For(s) {
 			out = append(out, t)
 		}

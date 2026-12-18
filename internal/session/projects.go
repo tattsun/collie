@@ -325,6 +325,9 @@ func (m *Manager) DeleteProject(a Actor, id string) error {
 }
 
 func (m *Manager) deleteProject(id string) {
+	if p, ok := m.st.Project(id); ok {
+		m.noteWalled(p) // its files stay: keep them from the default Home
+	}
 	_ = m.stopProject(id, "", true, "", "")
 	for _, s := range m.st.Sessions() {
 		if s.ProjectID == id {

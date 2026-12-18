@@ -708,8 +708,12 @@ func (s *Server) putHomeAnswers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if saved.Added+saved.Changed+saved.Removed > 0 {
-		s.record(r, audit.Entry{Action: audit.HomeRules, Scope: audit.ScopePersonal,
-			Detail: map[string]any{"added": saved.Added, "changed": saved.Changed, "removed": saved.Removed, "widened": saved.Widened}})
+		e := audit.Entry{Action: audit.HomeRules, Scope: audit.ScopePersonal,
+			Detail: map[string]any{"added": saved.Added, "changed": saved.Changed, "removed": saved.Removed, "widened": saved.Widened}}
+		if req.Paddock != "" {
+			e.Detail["paddock"] = req.Paddock
+		}
+		s.record(r, e)
 	}
 	writeJSON(w, saved)
 }

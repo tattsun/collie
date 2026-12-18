@@ -55,7 +55,7 @@ type Project struct {
 	// there).
 	Paddock   string `json:"paddock,omitempty"`
 	PaddockAt int64  `json:"paddockAt,omitempty"`
-	Git  bool `json:"git"` // checked again at every start
+	Git       bool   `json:"git"` // checked again at every start
 	// A project made from a repository: Status is "cloning" while the
 	// clone runs and "error" once it failed, with the reason (secrets
 	// taken out) in Error. CloneURL, without credentials, is where it is

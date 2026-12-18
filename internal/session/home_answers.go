@@ -443,7 +443,9 @@ var homeAnswerToolDefs = []map[string]any{
 	},
 }
 
-func homeAnswerTool(name string) bool { return name == "list_answer_rules" || name == "answer_question" }
+func homeAnswerTool(name string) bool {
+	return name == "list_answer_rules" || name == "answer_question"
+}
 
 func (m *Manager) callAnswerTool(tc *toolConn, name string, raw json.RawMessage) (string, error) {
 	a := m.scopeActor(tc.scope)

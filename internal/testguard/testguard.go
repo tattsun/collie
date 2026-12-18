@@ -11,11 +11,14 @@
 package testguard
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"testing"
 )
 
@@ -48,9 +51,7 @@ func Under(homes ...string) []string {
 func Run(m *testing.M, watched ...string) int {
 	realHome, _ := os.UserHomeDir()
 	watched = append(watched, Under(realHome)...)
-	// Short: tests listen on Unix sockets in their temporary folders,
-	// whose paths have at most 108 bytes.
-	tmp, err := os.MkdirTemp("", "ct")
+	tmp, err := shortTemp()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "testguard:", err)
 		return 1
@@ -134,4 +135,19 @@ func Changed(before, after map[string]entry) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// shortTemp makes a new folder in the temporary one with a short name:
+// tests listen on Unix sockets in their temporary folders, whose paths
+// have at most 104 bytes on macOS (108 on Linux), and os.MkdirTemp's
+// names took one test past that.
+func shortTemp() (string, error) {
+	for range 10000 {
+		dir := filepath.Join(os.TempDir(), "g"+strconv.FormatUint(rand.Uint64N(1<<20), 36))
+		err := os.Mkdir(dir, 0o700)
+		if !errors.Is(err, fs.ErrExist) {
+			return dir, err
+		}
+	}
+	return "", errors.New("no free name for a temporary folder")
 }

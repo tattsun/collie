@@ -45,3 +45,24 @@ func TestChanged(t *testing.T) {
 		t.Errorf("changes = %v", d)
 	}
 }
+
+// Its folder's name is short enough for the tests' Unix sockets on macOS
+// (a socket path of TestAWSCredentialsOverTheToolsSocket took 105 bytes
+// with os.MkdirTemp's name, 104 at most).
+func TestShortTemp(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	seen := map[string]bool{}
+	for range 50 {
+		dir, err := shortTemp()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+			t.Fatalf("%s: %v %v", dir, fi, err)
+		}
+		if n := len(filepath.Base(dir)); n > 5 || seen[dir] || filepath.Dir(dir) != os.TempDir() {
+			t.Fatalf("%s (%d bytes, again %v)", dir, n, seen[dir])
+		}
+		seen[dir] = true
+	}
+}

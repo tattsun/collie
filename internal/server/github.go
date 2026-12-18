@@ -7,6 +7,7 @@ import (
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/github"
+	"github.com/tattsun/collie/internal/session"
 )
 
 // GitHub: an admin creates this Collie's GitHub App once; then each user
@@ -334,7 +335,12 @@ func (s *Server) gitHubProject(w http.ResponseWriter, r *http.Request) {
 	if req.ID != github.None && s.m.PaddockProject(current(r).ID, pid) && !s.freshlyVerified(w, r) {
 		return
 	}
-	f, err := s.m.ChooseGitHubProject(actor(r), pid, req.ID)
+	f, err := s.m.ChooseGitHubProject(actor(r), pid, req.ID, s.opt.NoAuth || verifiedWithin(r, moveCheck))
+	if errors.Is(err, session.ErrFreshPaddock) {
+		// It moved into a paddock since the check above.
+		s.reauthFor(w, "confirm it's you with your passkey: this lets more out of the paddock")
+		return
+	}
 	if err != nil {
 		gitHubError(w, err)
 		return

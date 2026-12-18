@@ -256,6 +256,13 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
           {!!mv.githubOwners?.length && (
             <p class="small">{t('Its GitHub remotes are repositories of {list}. {name} notes them as its own: GitHub connections there should reach those, and no more.', { list: mv.githubOwners.join(', '), name: target })}</p>
           )}
+          {!!mv.githubChoices && (
+            <p class="small">
+              {to
+                ? t('The GitHub connections chosen for this project alone ({n} person(s)) are dropped. In {name} it uses the one each person chose for {name}, or none.', { n: mv.githubChoices, name: target })
+                : t('The GitHub connections chosen for this project alone ({n} person(s)) are dropped. It uses each person’s default connection.', { n: mv.githubChoices })}
+            </p>
+          )}
           <p class="dim small">{t('Moving asks for your passkey, and is recorded in the activity log.')}</p>
           <div class="modal-actions">
             <button type="button" class="btn" onClick={onClose}>

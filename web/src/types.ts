@@ -119,6 +119,9 @@ export interface PaddockMove {
   rules?: number
   epics?: string[]
   githubOwners?: string[]
+  /** How many people chose a GitHub connection for the project itself:
+   *  the move drops those choices. */
+  githubChoices?: number
   blocked?: string[]
   archived?: number
   deleted?: number

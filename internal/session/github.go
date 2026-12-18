@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/tattsun/collie/internal/audit"
+	"github.com/tattsun/collie/internal/github"
 )
 
 var errNoGitHub = errors.New("GitHub isn't available on this server")
@@ -52,25 +53,35 @@ func (m *Manager) chooseGitHub(uid, projectID, id string) error {
 // paddock, the paddock's). A Home has none of its own: it uses its
 // paddock's.
 func (m *Manager) SetGitHubProject(uid, projectID, id string) error {
-	_, err := m.ChooseGitHubProject(Actor{ID: uid}, projectID, id)
+	_, err := m.ChooseGitHubProject(Actor{ID: uid}, projectID, id, false)
 	return err
 }
 
+// ErrFreshPaddock: a GitHub connection for a project in a paddock widens
+// what leaves it, so it takes a fresh passkey check.
+var ErrFreshPaddock = errors.New("the project is in a paddock: choosing a GitHub connection there takes a fresh passkey check")
+
 // ChooseGitHubProject is SetGitHubProject, recorded in the audit log for a
-// project in a paddock (where the server checks a fresh passkey for
-// anything but none: it widens what leaves the paddock); it says how the
-// connection now used there fits the paddock (zero for one not in a
-// paddock).
-func (m *Manager) ChooseGitHubProject(a Actor, projectID, id string) (PaddockGitHub, error) {
+// project in a paddock; it says how the connection now used there fits the
+// paddock (zero for one not in a paddock). fresh: the server checked a
+// fresh passkey, which a connection (anything but none) for a project in a
+// paddock takes. Checked with the project's paddock held still: a choice
+// made as it moves in doesn't come after the move dropped the others.
+func (m *Manager) ChooseGitHubProject(a Actor, projectID, id string, fresh bool) (PaddockGitHub, error) {
 	if m.gh == nil {
 		return PaddockGitHub{}, errNoGitHub
 	}
+	m.paddockMu.Lock()
+	defer m.paddockMu.Unlock()
 	p, ok := m.st.Project(projectID)
 	if !ok || !m.ProjectVisible(a.ID, p) {
 		return PaddockGitHub{}, ErrNotFound
 	}
 	if p.Home {
 		return PaddockGitHub{}, errHomeGitHub
+	}
+	if id != github.None && m.PaddockOf(p) != "" && !fresh {
+		return PaddockGitHub{}, ErrFreshPaddock
 	}
 	if err := m.gh.SetProject(a.ID, projectID, id); err != nil {
 		return PaddockGitHub{}, err

@@ -776,6 +776,46 @@ func (s *Service) SetProject(uid, projectID, id string) error {
 	})
 }
 
+// ProjectChoices counts the users who chose a connection (or none) for
+// the project itself.
+func (s *Service) ProjectChoices(projectID string) int {
+	n := 0
+	for _, uid := range s.connectedUsers() {
+		if _, ok := s.current(uid).Projects[projectID]; ok {
+			n++
+		}
+	}
+	return n
+}
+
+// DropProject forgets every user's own choice for the project, and says
+// how many there were. Collie does when the project moves to another
+// paddock: a connection chosen for it there (where that took no passkey
+// check, say) doesn't follow it; it uses the one chosen for the paddock
+// it went to.
+func (s *Service) DropProject(projectID string) int {
+	n := 0
+	for _, uid := range s.connectedUsers() {
+		if _, ok := s.current(uid).Projects[projectID]; !ok {
+			continue
+		}
+		dropped := false
+		if err := s.edit(uid, func(acct *account) error {
+			if _, ok := acct.Projects[projectID]; ok {
+				delete(acct.Projects, projectID)
+				dropped = true
+			}
+			return nil
+		}); err != nil {
+			log.Printf("github: %s's choice for %s: %v", uid, projectID, err)
+		}
+		if dropped {
+			n++
+		}
+	}
+	return n
+}
+
 // SetDefault chooses the connection of projects without a choice: id, or
 // None (or "").
 func (s *Service) SetDefault(uid, id string) error {

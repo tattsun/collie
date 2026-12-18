@@ -124,8 +124,8 @@ const ja: Record<string, string> = {
   'Yours only': 'あなただけ',
   'Each member’s own': 'メンバーそれぞれ',
   'GitHub connection': 'GitHub の接続',
-  'This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project that chose a connection of its own keeps it.':
-    'このパドックの Home と、接続を「パドックの接続」にしているプロジェクトのセッションが使います。プロジェクトで個別に選んだ接続は、そのまま使われます。',
+  'This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project here can have one of its own instead; one chosen for it before it moved in was dropped with the move.':
+    'このパドックの Home と、接続を「パドックの接続」にしているプロジェクトのセッションが使います。プロジェクトで個別に選ぶこともできます。移し入れる前にプロジェクト用に選んでいた接続は、移したときに外れています。',
   'Agents here get no GitHub token from Collie: they can’t clone or push private repositories.':
     'ここのエージェントは、Collie から GitHub のトークンを受け取りません。非公開のリポジトリの clone や push はできません。',
   'The repositories of this paddock’s projects belong to: {owners}.': 'このパドックのプロジェクトのリポジトリの持ち主: {owners}。',
@@ -167,6 +167,10 @@ const ja: Record<string, string> = {
   'Collie hasn’t asked GitHub where it reaches yet.': '届く範囲は、まだ GitHub に確かめていません。',
   'Its GitHub remotes are repositories of {list}. {name} notes them as its own: GitHub connections there should reach those, and no more.':
     'このプロジェクトの GitHub のリモートは、{list} のリポジトリです。{name} は、これを自分のリポジトリの持ち主として書き留めます。そこでの GitHub の接続が届いてよいのは、その範囲だけです。',
+  'The GitHub connections chosen for this project alone ({n} person(s)) are dropped. In {name} it uses the one each person chose for {name}, or none.':
+    'このプロジェクト用に個別に選んでいた GitHub の接続（{n} 人分）は外れます。{name} では、それぞれが {name} 用に選んだ接続を使い、選んでいなければ GitHub なしになります。',
+  'The GitHub connections chosen for this project alone ({n} person(s)) are dropped. It uses each person’s default connection.':
+    'このプロジェクト用に個別に選んでいた GitHub の接続（{n} 人分）は外れます。それぞれのデフォルトの接続を使います。',
   'This connection reaches more than {n} repositories. Those Collie counted are all {owners}’s, but it can’t tell whether the rest are other customers’.':
     'この接続は {n} 件より多くのリポジトリに届きます。Collie が数えた分はすべて {owners} のものでしたが、残りがほかの顧客のものかどうかは分かりません。',
   'this connection is used in a paddock: renewing it takes a fresh passkey check': 'この接続はパドックで使われています。新しくするには、パスキーの確認が必要です',

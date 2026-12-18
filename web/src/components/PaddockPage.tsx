@@ -213,7 +213,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
 
       <section class="card col gap">
         <h3>{t('GitHub connection')}</h3>
-        <p class="dim small">{t('This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project that chose a connection of its own keeps it.')}</p>
+        <p class="dim small">{t('This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project here can have one of its own instead; one chosen for it before it moved in was dropped with the move.')}</p>
         {!gh ? (
           <Spinner />
         ) : (

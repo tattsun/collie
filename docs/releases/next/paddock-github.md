@@ -1,4 +1,4 @@
-- **GitHub in a paddock**: agents in a paddock now use only the GitHub connection you choose for it, none until you do. On your account page, under **Paddocks**, tap the paddock and choose one under **GitHub connection**. The paddock's Home and its projects use it; a project that chose a connection of its own keeps it.
+- **GitHub in a paddock**: agents in a paddock now use only the GitHub connection you choose for it, none until you do. On your account page, under **Paddocks**, tap the paddock and choose one under **GitHub connection**. The paddock's Home and its projects use it. A connection chosen for a project alone no longer follows it when it moves to another paddock.
   - Collie shows whether the connection reaches only the repositories of the paddock's customer (✓), or other repositories too (⚠, with how many).
   - Choosing a connection inside a paddock asks for your passkey.
   - Your default connection no longer reaches inside a paddock. Projects already in one that used it have no GitHub until you choose a connection for the paddock.

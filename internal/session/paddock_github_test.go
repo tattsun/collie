@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/model"
 )
@@ -171,20 +172,32 @@ func TestPaddockGitHub(t *testing.T) {
 		t.Errorf("fit of a connection alice hasn't: %v", err)
 	}
 	// A Home has no choice of its own, which would get round its paddock's.
-	if _, err := m.ChooseGitHubProject(alice, "hA", pc.ID); !errors.Is(err, errHomeGitHub) {
+	if _, err := m.ChooseGitHubProject(alice, "hA", pc.ID, true); !errors.Is(err, errHomeGitHub) {
 		t.Errorf("chose for the Acme Home itself: %v", err)
 	}
 	if tokenIn(t, m, "hA", "alice") != acmeTok {
 		t.Errorf("the Acme Home's token: %q", tokenIn(t, m, "hA", "alice"))
 	}
-	// A project's own choice stays (with the fit to warn about).
-	if f, err := m.ChooseGitHubProject(alice, "pb", pc.ID); err != nil || f.State != FitWarn {
+	// Without a fresh passkey check (as the server says), a project in a
+	// paddock gets no connection of its own; none needs no check.
+	if _, err := m.ChooseGitHubProject(alice, "pb", pc.ID, false); !errors.Is(err, ErrFreshPaddock) {
+		t.Errorf("beta's own choice without a fresh check: %v", err)
+	}
+	if tokenIn(t, m, "pb", "alice") != acmeTok {
+		t.Errorf("beta's token after a refused choice: %q", tokenIn(t, m, "pb", "alice"))
+	}
+	if _, err := m.ChooseGitHubProject(alice, "pb", github.None, false); err != nil || tokenIn(t, m, "pb", "alice") != "" {
+		t.Errorf("none for beta: %v %q", err, tokenIn(t, m, "pb", "alice"))
+	}
+	// A project's own choice is used while it stays (with the fit to warn
+	// about).
+	if f, err := m.ChooseGitHubProject(alice, "pb", pc.ID, true); err != nil || f.State != FitWarn {
 		t.Errorf("beta's own choice: %+v %v", f, err)
 	}
 	if tokenIn(t, m, "pb", "alice") != personal {
 		t.Errorf("beta's own choice isn't used: %q", tokenIn(t, m, "pb", "alice"))
 	}
-	if _, err := m.ChooseGitHubProject(alice, "pb", ""); err != nil || tokenIn(t, m, "pb", "alice") != acmeTok {
+	if _, err := m.ChooseGitHubProject(alice, "pb", "", true); err != nil || tokenIn(t, m, "pb", "alice") != acmeTok {
 		t.Errorf("back to the paddock's: %v %q", err, tokenIn(t, m, "pb", "alice"))
 	}
 
@@ -363,5 +376,115 @@ func TestPaddockGitHubNoWayRound(t *testing.T) {
 	}
 	if f := fit("c", github.Reach{Owners: map[string]int{"acme": 3}}, true, []string{"acme"}); f.State != FitOK {
 		t.Errorf("all inside: %+v", f)
+	}
+}
+
+// A project's own GitHub choices don't follow it into another paddock:
+// one made for it in the default paddock took no passkey check, and may
+// reach every customer's repositories. Everyone's are dropped with the
+// move (which says so first); it then uses the connection each chose for
+// the paddock it went to, or none.
+func TestPaddockMoveDropsProjectGitHub(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	withAudit(t, m)
+	personal, acmeTok, bobTok := "ghp_"+strings.Repeat("p", 36), "github_pat_"+strings.Repeat("a", 40), "ghp_"+strings.Repeat("b", 36)
+	srv := standInGitHub(t, map[string][]string{
+		personal: {"acme/api", "beta-corp/app"},
+		acmeTok:  {"acme/api"},
+		bobTok:   {"acme/api", "bob/dots"},
+	})
+	g := withGitHub(t, m, srv)
+	alice, bob := Actor{ID: "alice", Name: "alice"}, Actor{ID: "bob", Name: "bob"}
+	ctx := t.Context()
+	pc, _, err := g.AddToken(ctx, "alice", personal, github.KindToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ac, _, err := g.AddTokenAs(ctx, "alice", acmeTok, github.KindToken, github.TokenOpts{Label: "Acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bc, _, err := g.AddToken(ctx, "bob", bobTok, github.KindToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range [][2]string{{"pa", "alice"}, {"pt", "alice"}, {"pt", "bob"}} {
+		_ = os.MkdirAll(m.sb.GitHubDir(d[0], d[1]), 0o700)
+	}
+	if _, err := m.SetPaddockGitHub(alice, "pdA", ac.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SetPaddockGitHub(alice, "pdT", ac.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// In the default paddock a project's own choice takes no fresh check.
+	if _, err := m.ChooseGitHubProject(alice, "pa", pc.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ChooseGitHubProject(alice, "pt", pc.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ChooseGitHubProject(bob, "pt", bc.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if tokenIn(t, m, "pa", "alice") != personal || tokenIn(t, m, "pt", "bob") != bobTok {
+		t.Fatalf("before the moves: pa %q, pt bob %q", tokenIn(t, m, "pa", "alice"), tokenIn(t, m, "pt", "bob"))
+	}
+
+	// Alice's project into Acme: Acme's connection, not her broad one.
+	if mv, err := m.PaddockMovePreview(alice, "pa", "pdA"); err != nil || mv.GitHubChoices != 1 {
+		t.Errorf("the preview of pa's move: %d %v", mv.GitHubChoices, err)
+	}
+	if mv, err := m.MoveToPaddock(alice, "pa", "pdA", nil, nil); err != nil || mv.GitHubChoices != 1 {
+		t.Fatalf("pa's move: %d %v", mv.GitHubChoices, err)
+	}
+	if got := tokenIn(t, m, "pa", "alice"); got != acmeTok {
+		t.Errorf("pa in Acme has %q, not Acme's connection", got)
+	}
+	if got := g.UsedIn("alice", "pa"); got != ac.ID {
+		t.Errorf("pa in Acme uses %q", got)
+	}
+
+	// The group's project into its paddock: every member's choice goes,
+	// not only the mover's. Bob chose none for the paddock: none.
+	if mv, err := m.PaddockMovePreview(alice, "pt", "pdT"); err != nil || mv.GitHubChoices != 2 {
+		t.Errorf("the preview of pt's move: %d %v", mv.GitHubChoices, err)
+	}
+	if _, err := m.MoveToPaddock(alice, "pt", "pdT", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := tokenIn(t, m, "pt", "bob"); got != "" {
+		t.Errorf("bob's own choice went along into the group's paddock: %q", got)
+	}
+	if got := tokenIn(t, m, "pt", "alice"); got != acmeTok {
+		t.Errorf("pt in the group's paddock has alice's %q", got)
+	}
+	if got := g.UsedIn("bob", "pt"); got != "" {
+		t.Errorf("bob's connection for pt: %q", got)
+	}
+
+	// Back to the default paddock, a choice made inside (with a fresh
+	// check) goes too: each one's default.
+	if _, err := m.ChooseGitHubProject(alice, "pa", github.None, false); err != nil {
+		t.Fatal(err)
+	}
+	if mv, err := m.MoveToPaddock(alice, "pa", "", nil, nil); err != nil || mv.GitHubChoices != 1 {
+		t.Fatalf("pa's move back: %d %v", mv.GitHubChoices, err)
+	}
+	if got := tokenIn(t, m, "pa", "alice"); got != personal {
+		t.Errorf("pa back in the default paddock: %q", got)
+	}
+
+	// The move's entry says how many it dropped.
+	got, _ := m.Audit.Query(audit.Filter{Actions: []string{audit.PaddockMove}})
+	var dropped []string
+	for _, e := range got {
+		dropped = append(dropped, fmt.Sprint(e.Detail["githubChoicesDropped"]))
+	}
+	slices.Sort(dropped)
+	if !slices.Equal(dropped, []string{"1", "1", "2"}) {
+		t.Errorf("the moves' entries: %v", dropped)
 	}
 }

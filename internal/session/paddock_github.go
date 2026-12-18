@@ -34,6 +34,10 @@ type GitHubPaddocks interface {
 	ReachOf(uid, id string) (github.Reach, bool)
 	OwnerOf(remote string) string
 	Connections(uid string) github.View
+	// ProjectChoices counts, and DropProject forgets, every user's own
+	// choice for a project (a move to another paddock drops them).
+	ProjectChoices(projectID string) int
+	DropProject(projectID string) int
 }
 
 func (m *Manager) ghPaddocks() (GitHubPaddocks, bool) {

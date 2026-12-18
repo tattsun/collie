@@ -32,7 +32,7 @@ export const schedules = signal<Schedule[]>([])
 export const issues = signal<Issue[]>([])
 export const epics = signal<Epic[]>([])
 export const agentCaps = signal<Record<string, Caps>>({})
-/** My agent accounts' plan usage, by agent. */
+/** My agent accounts' plan usage: by agent, and Claude's by account (see AgentUsage). */
 export const usage = signal<Record<string, AgentUsage>>({})
 /** Ticks every 30s, for "resets in…" texts and windows that have reset. */
 export const clock = signal(Date.now())
@@ -833,7 +833,10 @@ function onMessage(m: any) {
       agentCaps.value = { ...agentCaps.value, [m.agent]: m.caps }
       break
     case 'usage':
-      usage.value = { ...usage.value, [m.agent]: m.usage }
+      usage.value = { ...usage.value, [m.key || m.agent]: m.usage }
+      break
+    case 'usages':
+      usage.value = m.usage || {}
       break
     case 'claudeMissing':
       claudeMissing.value = m.projects || []

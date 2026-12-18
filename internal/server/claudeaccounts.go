@@ -151,6 +151,7 @@ func (s *Server) saveClaudeToken(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		s.m.PushUsage(current(r).ID) // the plan usage is shown under the name
 		name := strings.TrimSpace(req.Name)
 		s.record(r, audit.Entry{Action: audit.ClaudeAccountRename, Scope: audit.ScopePersonal, Target: "account:" + req.ID,
 			TargetName: name, Detail: map[string]any{"kind": sandbox.KindSubscription, "from": from}})

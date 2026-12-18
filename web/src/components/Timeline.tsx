@@ -2,7 +2,7 @@ import { memo } from 'preact/compat'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Item, Session, Ask, PlanStep, Note, Question } from '../types'
-import { antigravityStatus, clock, codexStatus, go, me, projectById, sessionById, timeline, toast, toastError, usage, userName } from '../store'
+import { antigravityStatus, clock, codexStatus, go, me, projectById, sessionById, timeline, toast, toastError, userName } from '../store'
 import { api } from '../api'
 import { mathReady, renderMarkdown } from '../markdown'
 import { diagramsDrawn } from '../diagram'
@@ -22,6 +22,7 @@ import { ReactButton, ReactionRow } from './Reactions'
 import { AntigravitySignInButton } from './AgentSignIns'
 import { CodexSignInButton } from './Codex'
 import { DoneAskCard } from './DoneAsk'
+import { sessionUsage } from './Usage'
 
 // ---------------------------------------------------------------- shared bits
 
@@ -748,7 +749,7 @@ function limitResets(r: { resetsAt?: number }, text: string | undefined, sid: st
   if (m) return Number(m[1]) * 1000
   const s = sessionById.value.get(sid)
   if (!s || (s.owner && s.owner !== me.value?.id)) return undefined
-  const full = (usage.value[s.agent]?.windows || []).filter((w) => w.pct >= 100 && w.resetsAt)
+  const full = (sessionUsage(s)?.windows || []).filter((w) => w.pct >= 100 && w.resetsAt)
   return full.length ? Math.max(...full.map((w) => w.resetsAt!)) : undefined
 }
 

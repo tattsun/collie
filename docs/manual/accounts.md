@@ -242,6 +242,8 @@ Claude and Codex plans allow so much use per period, such as five hours and a we
 - **At the bottom of the sidebar** (under **More** on a phone): a bar for each period (**5h**, **Week**, and some for single models), with the share used and the time until it resets. The bars appear once your agents have run.
 - **In a session, next to Send**: a meter with how full the conversation is (**Context**) and your plan's fullest period. Tap it for the details: each period with its reset time, and the session's cost, by model, with the tokens behind it.
 
+With more than one Claude plan, such as one for your own projects and one for work, each plan has its own bars and its own warning, under its account's name. A session's meter shows the plan of the account its agent started with: the one chosen for its project at the time ([Choose the Claude account for a project](#choose-the-claude-account-for-a-project)).
+
 A bar's line marks how much of the period has passed: a bar past its line is being used faster than the period goes by. When a period would run out before it resets at the pace it has been used so far, a red line under its bar says when: "At this pace, the limit is reached Sat, 12/19 11:00 PM (2d before it resets)".
 
 > [!NOTE]

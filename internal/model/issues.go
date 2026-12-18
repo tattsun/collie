@@ -84,11 +84,63 @@ type IssueEvent struct {
 	// description, labels, blocked, check, session (one started from it),
 	// unblocked (Text: the key of the issue that was done), external (To:
 	// the external key, Text: its address).
+	//
+	// A status event's Text says why, when Collie knows: "merged" (Via
+	// collie: its sessions' branches were merged), "commit" (Via collie: a
+	// commit on the default branch says it closes the issue, see Commit),
+	// "home" (a person, By, confirmed their Home agent's proposal to mark
+	// it done; Session is that Home conversation).
 	Kind string `json:"kind"`
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
 	Text string `json:"text,omitempty"`
+	// Commit is the commit that closed it (Text "commit").
+	Commit *IssueCommit `json:"commit,omitempty"`
 }
+
+// IssueCommit is a commit on a project's default branch that says it
+// closes an issue (Closes API-41), as git reported it.
+type IssueCommit struct {
+	Hash    string `json:"hash"`
+	Author  string `json:"author,omitempty"`
+	Subject string `json:"subject,omitempty"`
+}
+
+// DoneAsk is a Home agent's request to mark issues Done (session
+// done_asks.go). Collie shows it to the user as a card in that Home
+// conversation (an item of KindDoneAsk), and changes nothing until they
+// confirm it there: Home can't.
+type DoneAsk struct {
+	// Issues are those Home asked about, as they were then.
+	Issues []DoneAskIssue `json:"issues"`
+	// Reason is why Home asks, in its words.
+	Reason string `json:"reason,omitempty"`
+	// State: pending, confirmed or declined.
+	State string `json:"state"`
+	// Done (confirmed) are the issues Collie marked Done, by id; Skipped
+	// those it didn't, as they were done, canceled or out of reach by
+	// then. The others the user unticked.
+	Done    []string `json:"done,omitempty"`
+	Skipped []string `json:"skipped,omitempty"`
+	// At is when the user answered.
+	At int64 `json:"at,omitempty"`
+}
+
+// DoneAskIssue is one issue of a DoneAsk.
+type DoneAskIssue struct {
+	ID      string `json:"id"`
+	Key     string `json:"key"`
+	Title   string `json:"title"`
+	Project string `json:"project,omitempty"` // its name
+	Status  string `json:"status"`
+}
+
+// DoneAsk states.
+const (
+	DoneAskPending   = "pending"
+	DoneAskConfirmed = "confirmed"
+	DoneAskDeclined  = "declined"
+)
 
 // Epic groups issues, in one project or across several, with what their
 // work shares: a contract (an API's shape, say) every issue's agent

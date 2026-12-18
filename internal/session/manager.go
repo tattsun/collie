@@ -188,10 +188,17 @@ type Manager struct {
 
 	// Issues (see issues.go): issueMu serializes changes to issues and
 	// epics; mergeKick asks watchMerges to look for merged branches now;
-	// mergedFor, if set, stands in for git there (tests).
+	// mergedFor and landedFor, if set, stand in for git there (tests).
 	issueMu   sync.Mutex
 	mergeKick chan struct{}
 	mergedFor func(p model.Project, owner string, ss []model.Session) map[string]bool
+	landedFor func(p model.Project, o gitutil.LandedOpts) (gitutil.Landed, error)
+	// landedFetched: when checkLanded last fetched each project's remote.
+	landedMu      sync.Mutex
+	landedFetched map[string]time.Time
+	// doneAskMu serializes answers to Home's requests to mark issues Done
+	// (done_asks.go).
+	doneAskMu sync.Mutex
 	// issueProjects are projects run elsewhere whose issues are kept
 	// here; issuesElsewhere keeps the issues of this server's projects
 	// (issues_elsewhere.go).

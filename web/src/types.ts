@@ -232,6 +232,8 @@ export interface Session {
   homeTells?: boolean
   /** waiting on a question my Home agent may answer under my rules: my notification of it waits until then (ms); mine only */
   homeMayAnswer?: number
+  /** a Home conversation of mine: how many issues its agent asks me to mark Done, in requests I haven't answered */
+  doneAsk?: number
   /** the code that started it runs it unattended and tells me what matters: no notification of its turns ending, only of waiting for me */
   quiet?: boolean
   preview?: string
@@ -473,7 +475,7 @@ export interface Result {
   resetsAt?: number
 }
 
-export type Kind = 'user' | 'text' | 'thinking' | 'tool' | 'approval' | 'question' | 'plan' | 'notice' | 'error' | 'result' | 'media'
+export type Kind = 'user' | 'text' | 'thinking' | 'tool' | 'approval' | 'question' | 'plan' | 'notice' | 'error' | 'result' | 'media' | 'done_ask'
 
 /** A file the agent showed the user (show_media), stored as an upload. */
 export interface Media {
@@ -512,6 +514,31 @@ export interface Item {
   homeAnswer?: HomeAnswer
   /** on a message of the owner's: the question whose Home answer it takes back */
   corrects?: string
+  /** done_ask: the Home agent asks me to mark these issues Done (only I confirm it) */
+  doneAsk?: DoneAsk
+}
+
+/** A Home agent's request to mark issues Done, which only its user answers. */
+export interface DoneAsk {
+  /** the issues, as they were when Home asked */
+  issues: DoneAskIssue[]
+  /** why Home asks, in its words */
+  reason?: string
+  state: 'pending' | 'confirmed' | 'declined'
+  /** confirmed: the ones marked Done, and those left as they were (done, canceled or out of reach by then) */
+  done?: string[]
+  skipped?: string[]
+  /** when it was answered */
+  at?: number
+}
+
+export interface DoneAskIssue {
+  id: string
+  key: string
+  title: string
+  /** its project's name */
+  project?: string
+  status: IssueStatus
 }
 
 /** How the owner's Home agent answered a question for them. */
@@ -614,7 +641,10 @@ export interface IssueEvent {
   kind: string
   from?: string
   to?: string
+  /** a status change's reason: merged (its branch), commit (see commit), home (a person confirmed their Home's proposal; session: that conversation) */
   text?: string
+  /** the commit on the default branch that says it closes the issue */
+  commit?: { hash: string; author?: string; subject?: string }
 }
 
 /** Issues grouped across projects, with what their work shares. */

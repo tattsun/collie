@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -662,5 +663,69 @@ func TestPaddockHomeRuns(t *testing.T) {
 	// then lists neither tool), so nothing after it is read as a tool name.
 	if !slices.Equal(walledClaudeArgs, []string{"--disallowedTools", "WebFetch,WebSearch"}) {
 		t.Errorf("Claude Code's web tools stay on: %v", walledClaudeArgs)
+	}
+}
+
+// Ways across the wall found in review: sessions on another server,
+// hints in errors, an epic carrying its notes over, and links printed.
+func TestPaddockNoWayRound(t *testing.T) {
+	m := paddockFixture(t)
+	acme := acmeConn()
+	alice := Actor{ID: "alice"}
+
+	// Another server's sessions are in the default paddock: the Acme Home
+	// doesn't watch them, nor is it told about them.
+	far, _ := newTestManager(t)
+	far.toolLn = map[string]net.Listener{}
+	far.st.PutProject(model.Project{ID: "fp", Name: "far", Path: t.TempDir(), OwnerUser: "alice", Runtime: "container"})
+	far.st.PutSession(model.Session{ID: "f1", ProjectID: "fp", Owner: "alice", Title: "far work", Status: model.StatusIdle})
+	m.SetRemote(&watchRemote{toolsRemote{other: far}})
+	if text, isErr := callOn(t, m, acme, "watch_session", map[string]any{"session": "f1"}); !isErr || strings.Contains(text, "far work") {
+		t.Errorf("the Acme Home watches a session on another server: %s", text)
+	}
+	if s, _ := far.st.Session("f1"); len(s.WatchedElsewhere) > 0 {
+		t.Errorf("watched there for %v", s.WatchedElsewhere)
+	}
+	m.updateSession("home-acme", func(s *model.Session) { s.Watching = []string{"f1"} })
+	m.NotesFromElsewhere("alice", []model.Note{{Session: "f1", Event: "done", Title: "far work"}})
+	m.noteMu.Lock()
+	b := m.notes["home-acme"]
+	m.noteMu.Unlock()
+	if b != nil && len(b.far) > 0 {
+		t.Errorf("the Acme Home is told about f1: %+v", b.far)
+	}
+
+	pa, pb := "pa", "pb"
+	xa, err := m.CreateIssue(alice, IssueReq{ProjectID: &pa, Title: ptr("alpha secret plan")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Starting beta's session from alpha's issue: no hint that it exists.
+	text, isErr := callOn(t, m, acme, "start_session", map[string]any{"project": "beta", "prompt": "x", "issue": m.withKey(xa).Key})
+	if !isErr || strings.Contains(text, "issue's project") {
+		t.Errorf("start_session with alpha's issue: %s", text)
+	}
+
+	// A link made before the wall (by hand here) shows no title across.
+	xb, err := m.CreateIssue(alice, IssueReq{ProjectID: &pb, Title: ptr("beta issue")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.st.UpdateIssue(xb.ID, func(x *model.Issue) bool { x.BlockedBy = []string{xa.ID}; return true })
+	if text, _ := callOn(t, m, acme, "read_issue", map[string]any{"issue": xb.ID}); strings.Contains(text, "secret plan") || !strings.Contains(text, "out of your reach") {
+		t.Errorf("the Acme Home reads alpha's issue through the link: %s", text)
+	}
+
+	// An empty epic with notes from its work stays where that work was.
+	ea, err := m.CreateEpic(alice, EpicReq{Name: ptr("Alpha launch")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.st.UpdateEpic(ea.ID, func(e *model.Epic) bool {
+		e.Notes = append(e.Notes, model.EpicNote{Text: "alpha's endpoint is /v2/secret"})
+		return true
+	})
+	if _, err := m.PatchIssue(alice, xb.ID, IssueReq{Epic: &ea.ID}); err == nil {
+		t.Error("beta's issue took alpha's epic, notes and all, into Acme")
 	}
 }

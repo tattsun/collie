@@ -67,7 +67,7 @@ func (m *Manager) isWalled(projectID string) bool {
 
 // walledEnv is what every process in a walled-off container gets, over
 // the env files.
-var walledEnv = []string{"GH_TOKEN=", "GITHUB_TOKEN=", "ENABLE_CLAUDEAI_MCP_SERVERS=false"}
+var walledEnv = []string{"GH_TOKEN=", "GITHUB_TOKEN=", "GH_ENTERPRISE_TOKEN=", "GITHUB_ENTERPRISE_TOKEN=", "ENABLE_CLAUDEAI_MCP_SERVERS=false"}
 
 // GitHubTokens is where GitHub tokens come from (nil until set).
 func (m *Manager) GitHubTokens() GitHubTokens { return m.gitHubSource() }

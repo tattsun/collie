@@ -29,7 +29,9 @@ type Tool struct {
 	// (SessionPaddock(s)): what it reads, changes or sends stays within
 	// that paddock's projects and its Home. Without it, the tool is
 	// offered to no Home in a paddock other than the default one, nor to
-	// the agents of their sessions.
+	// the agents of their sessions. Either way, in the default paddock's
+	// Home a tool must leave out the projects of other paddocks
+	// (PaddockOf(p) != ""), as Collie's own tools do.
 	Paddocks bool
 }
 

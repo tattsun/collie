@@ -912,6 +912,10 @@ func (m *Manager) issueText(a Actor, x model.Issue, full bool) string {
 			if !ok {
 				continue
 			}
+			if a.walled() && !m.issueReaches(a, o) {
+				w = append(w, "an issue out of your reach")
+				continue
+			}
 			o = m.withKey(o)
 			op, _ := m.issueProject(o.ProjectID)
 			w = append(w, fmt.Sprintf("%s %q (%s, %s)", o.Key, o.Title, op.Name, statusName(o.Status)))
@@ -965,7 +969,7 @@ func (m *Manager) issueText(a Actor, x model.Issue, full bool) string {
 		b.WriteString("\n")
 	}
 	if x.Epic != "" {
-		if e, ok := m.st.Epic(x.Epic); ok {
+		if e, ok := m.st.Epic(x.Epic); ok && (!a.walled() || e.Paddock == a.Paddock) {
 			fmt.Fprintf(&b, "\n## Epic: %s\n", e.Name)
 			if e.Contract != "" {
 				fmt.Fprintf(&b, "### Contract (version %d, %s)\n%s\n", e.Version, ago(e.ContractAt), e.Contract)

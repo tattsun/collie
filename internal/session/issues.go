@@ -441,6 +441,9 @@ func (m *Manager) createOrFind(a issueActor, req IssueReq) (x model.Issue, exist
 	}
 	m.issueMu.Lock()
 	defer m.issueMu.Unlock()
+	if p, err = m.projectNow(a.Actor, p); err != nil {
+		return model.Issue{}, false, err
+	}
 	if req.ExternalKey != nil {
 		if o, ok := m.externalIssue(p.ID, *req.ExternalKey, ""); ok {
 			return m.withKey(o), true, nil
@@ -511,6 +514,20 @@ func (m *Manager) waitingProposals(sid string) int {
 	return n
 }
 
+// projectNow is the issue's project as it is now, under m.issueMu (read
+// before it, a move to another paddock may have come in between: the
+// paddock checks of applyIssue need the one it is in now).
+func (m *Manager) projectNow(a Actor, p model.Project) (model.Project, error) {
+	cur, ok := m.issueProject(p.ID)
+	if !ok {
+		cur = p // (as before: applyIssue says what is missing)
+	}
+	if a.walled() && !m.reaches(a, cur) {
+		return p, ErrNotFound
+	}
+	return cur, nil
+}
+
 // PatchIssue changes an issue the user sees.
 func (m *Manager) PatchIssue(a Actor, id string, req IssueReq) (model.Issue, error) {
 	return m.patchIssue(issueActor{Actor: a}, id, req)
@@ -529,6 +546,9 @@ func (m *Manager) patchIssue(a issueActor, id string, req IssueReq) (model.Issue
 	// store): m.issueMu keeps other changes out meanwhile.
 	m.issueMu.Lock()
 	defer m.issueMu.Unlock()
+	if p, err = m.projectNow(a.Actor, p); err != nil {
+		return model.Issue{}, err
+	}
 	before, ok := m.st.Issue(x.ID)
 	if !ok {
 		return model.Issue{}, ErrNotFound
@@ -1077,6 +1097,10 @@ func (m *Manager) issueForSessionHere(uid string, p model.Project, ref string) (
 		return model.Issue{}, fmt.Errorf("no issue %q", ref)
 	}
 	if x.ProjectID != p.ID {
+		if ip, ok := m.issueProject(x.ProjectID); !ok || m.PaddockOf(ip) != m.PaddockOf(p) {
+			// (Not a hint that it exists, to a Home behind a wall.)
+			return model.Issue{}, fmt.Errorf("no issue %q", ref)
+		}
 		return model.Issue{}, errors.New("the session must be in the issue's project")
 	}
 	if x.Status == model.IssueTriage {
@@ -1509,12 +1533,13 @@ func (m *Manager) epicLinks(a Actor, e model.Epic, refs []string) ([]string, str
 // e is in pd, or holds no issue (but except) and no project linked by
 // hand, and so moves to pd with it. A person's empty epic goes where its
 // first issue or project is; a Home agent never sees one of another
-// paddock.
+// paddock. One with notes from its work stays where that work was: they
+// would go across with it.
 func (m *Manager) epicTakes(e model.Epic, pd, except string) bool {
 	if e.Paddock == pd {
 		return true
 	}
-	if len(e.Projects) > 0 {
+	if len(e.Projects) > 0 || len(e.Notes) > 0 {
 		return false
 	}
 	for _, x := range m.st.Issues() {

@@ -167,7 +167,9 @@ func (m *Manager) remoteWatch() RemoteWatch {
 
 // NotesFromElsewhere hands notifications about sessions on another server
 // to uid's Home conversations here that watch them, as for this server's
-// sessions (paced the same way). Others are dropped.
+// sessions (paced the same way). Others are dropped, and so are Homes in a
+// paddock other than the default one: another server's projects are in the
+// default paddock.
 func (m *Manager) NotesFromElsewhere(uid string, notes []model.Note) {
 	m.noteMu.Lock()
 	defer m.noteMu.Unlock()
@@ -179,7 +181,7 @@ func (m *Manager) NotesFromElsewhere(uid string, notes []model.Note) {
 			if h.Owner != uid || !slices.Contains(h.Watching, n.Session) {
 				continue
 			}
-			if p, ok := m.st.Project(h.ProjectID); !ok || !p.Home {
+			if p, ok := m.st.Project(h.ProjectID); !ok || !p.Home || p.Paddock != "" {
 				continue
 			}
 			b := m.box(h.ID)

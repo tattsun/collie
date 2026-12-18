@@ -377,7 +377,7 @@ func TestWalledContainerGetsNoGitHub(t *testing.T) {
 		}
 		return -1
 	}
-	for _, want := range []string{"GH_TOKEN=", "GITHUB_TOKEN=", "ENABLE_CLAUDEAI_MCP_SERVERS=false"} {
+	for _, want := range []string{"GH_TOKEN=", "GITHUB_TOKEN=", "GH_ENTERPRISE_TOKEN=", "ENABLE_CLAUDEAI_MCP_SERVERS=false"} {
 		i := last(want)
 		if i < 0 || i < slices.Index(argv, m.SharedEnvPath()) {
 			t.Errorf("%s missing, or before the env files: %v", want, argv)

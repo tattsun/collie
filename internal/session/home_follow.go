@@ -918,8 +918,9 @@ func (m *Manager) toolWatch(a Actor, home, sid string) (string, error) {
 	}
 	s, p, err := m.workSession(a, sid)
 	if _, here := m.st.Session(sid); err != nil && !here {
-		// Perhaps on another server.
-		if rw := m.remoteWatch(); rw != nil {
+		// Perhaps on another server (whose projects are in the default
+		// paddock: only that paddock's Home looks there).
+		if rw := m.remoteWatch(); rw != nil && m.reachesFar(a) {
 			found, ferr := m.watchRemote(a, home, strings.TrimSpace(sid), rw)
 			switch {
 			case found && ferr != nil:

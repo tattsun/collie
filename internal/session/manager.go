@@ -441,15 +441,27 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 	if err != nil {
 		return err
 	}
-	sp, err := m.specFor(p, uid, image)
-	if err != nil {
-		return err
-	}
-	if notify != nil {
-		sp.OnSlowStart = func() { notify(noticeSlowStart) }
-	}
-	if err := m.sb.Ensure(sp, !m.projectBusy(p.ID, uid)); err != nil {
-		return fmt.Errorf("start project container: %w", err)
+	for try := 0; ; try++ {
+		sp, err := m.specFor(p, uid, image)
+		if err != nil {
+			return err
+		}
+		if notify != nil {
+			sp.OnSlowStart = func() { notify(noticeSlowStart) }
+		}
+		if err := m.sb.Ensure(sp, !m.projectBusy(p.ID, uid)); err != nil {
+			return fmt.Errorf("start project container: %w", err)
+		}
+		// A project moved to another paddock while a Home's container
+		// started: it may have come up with a folder its Home may no
+		// longer read (enforceHomes saw no running container then).
+		if !p.Home || !m.homeReadsLost(uid, p) {
+			break
+		}
+		_ = m.sb.Stop(p.ID, uid, true)
+		if try > 0 {
+			return errors.New("what this Home may read changed while its container started: try again")
+		}
 	}
 	now := time.Now()
 	m.ctrMu.Lock()

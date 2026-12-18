@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import type { JSX } from 'preact'
-import { attention, epicById, homeChat, homeProject, issueById, parentOf, parseHash, projectById, route, sessionById, sessions, switchTo, updateStatus, type Route } from '../store'
+import { attention, epicById, homeChat, homeProject, issueById, paddockHomes, parentOf, parseHash, projectById, route, sessionById, sessions, switchTo, updateStatus, type Route } from '../store'
 import { t } from '../i18n'
 import { cls, isTouch } from '../util'
 import { IClock, IHome, IIssues, IList, IMore } from './icons'
@@ -18,13 +18,15 @@ export function tabOf(r: Route): Tab {
   const h = homeProject.value
   switch (r.name) {
     case 'project':
-      return h && r.id === h.id ? 'home' : 'sessions'
+      return (h && r.id === h.id) || paddockHomes.value.some((x) => x.id === r.id) ? 'home' : 'sessions'
     case 'session': {
       const s = sessionById.value.get(r.id || '')
       return s && homeChat(s) ? 'home' : 'sessions'
     }
-    case 'new':
-      return h && r.query.get('project') === h.id ? 'home' : 'sessions'
+    case 'new': {
+      const pid = r.query.get('project')
+      return (h && pid === h.id) || paddockHomes.value.some((x) => x.id === pid) ? 'home' : 'sessions'
+    }
     case 'issues':
     case 'issue':
     case 'epic':

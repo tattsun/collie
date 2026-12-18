@@ -295,7 +295,10 @@ export function parentOf(r: Route): string {
     case 'more':
       return tabs ? '' : '#/'
     case 'project':
-      return tabs && r.id === homeProject.value?.id ? '' : '#/'
+      if (tabs && r.id === homeProject.value?.id) return ''
+      // A paddock's Home is reached from the default one's page.
+      if (homeProject.value && paddockHomes.value.some((h) => h.id === r.id)) return `#/p/${homeProject.value.id}`
+      return '#/'
     case 'session': {
       // A Home conversation sits in its Home.
       const pid = sessionById.value.get(r.id || '')?.projectId

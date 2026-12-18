@@ -10,6 +10,7 @@ const ja: Record<string, string> = {
   'Open the Home of {name}': '{name} の Home を開く',
   'In the paddock {name}: only its Home sees it': 'パドック「{name}」に入っています。見えるのはそのパドックの Home だけです',
   'Home · {name}': 'Home · {name}',
+  'Open Home · {name}': 'Home · {name} を開く',
   'Sees only the projects in {name}': '{name} のプロジェクトだけを見ます',
   'Your Homes in paddocks:': 'パドックの Home:',
   'This Home is behind the wall of {name}.': 'この Home は {name} の壁の内側にあります。',

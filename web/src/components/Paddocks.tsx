@@ -199,7 +199,13 @@ export function PaddockCard({ p }: { p: Project }) {
           {cur ? <PaddockMark project={p} /> : t('The default paddock')} <span class="dim">· {p.ownerGroup ? t('The group’s owners choose it.') : t('Its owner chooses it.')}</span>
         </p>
       )}
-      {cur && <PaddockMark project={p} link />}
+      {cur && (
+        <div>
+          <button type="button" class="btn small" onClick={() => openPaddockHome(cur)}>
+            <ILock size={12} /> {t('Open Home · {name}', { name: paddockName(cur) })}
+          </button>
+        </div>
+      )}
       {cur && p.runtime === 'container' && p.network !== 'allowlist' && (
         <div class="warn small">{t('Sessions in this project can still reach the whole internet: the paddock walls off Home, not them. For a customer’s work, put the project on an allowlist (Network, below).')}</div>
       )}

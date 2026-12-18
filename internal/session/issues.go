@@ -479,6 +479,7 @@ func (m *Manager) createOrFind(a issueActor, req IssueReq) (x model.Issue, exist
 	}
 	m.issueKey(p)
 	x = m.st.AddIssue(x)
+	m.epicFollows(x, p)
 	m.pushIssue(x)
 	return m.withKey(x), false, nil
 }
@@ -548,10 +549,26 @@ func (m *Manager) patchIssue(a issueActor, id string, req IssueReq) (model.Issue
 		return true
 	})
 	if changed {
+		m.epicFollows(nx, p)
 		m.pushIssue(nx)
 		m.issueChanged(before, nx)
 	}
 	return m.withKey(nx), nil
+}
+
+// epicFollows moves the issue's epic to the paddock of the issue's
+// project p, if it is in another: it held nothing until then (applyIssue
+// checked, epicTakes). m.issueMu must be held.
+func (m *Manager) epicFollows(x model.Issue, p model.Project) {
+	if x.Epic == "" {
+		return
+	}
+	pd := m.PaddockOf(p)
+	if e, ok := m.st.Epic(x.Epic); ok && e.Paddock != pd {
+		if ne, ok := m.st.UpdateEpic(e.ID, func(c *model.Epic) bool { c.Paddock = pd; return true }); ok {
+			m.pushEpic(ne)
+		}
+	}
 }
 
 func cloneIssueForCompare(x model.Issue) model.Issue {

@@ -1,0 +1,168 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tattsun/collie/internal/audit"
+	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/sandbox"
+	"github.com/tattsun/collie/internal/session"
+	"github.com/tattsun/collie/internal/store"
+	"github.com/tattsun/collie/internal/term"
+)
+
+// newPaddockServer is newAuditedServer with a podman that answers (it does
+// nothing): paddocks need containers.
+func newPaddockServer(t *testing.T) *testServer {
+	t.Helper()
+	data := t.TempDir()
+	st, err := store.Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users, err := auth.Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := users.EnsureBootstrapAdmin("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	podman := filepath.Join(t.TempDir(), "podman")
+	if err := os.WriteFile(podman, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sb := sandbox.New(sandbox.Config{Podman: podman, DataDir: data})
+	if !sb.Available() {
+		t.Skip("isolation needs Linux")
+	}
+	mgr := session.NewManager(session.Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex",
+		ProjectRoot: t.TempDir(), HostOwner: owner}, st, session.NewHub(), sb)
+	t.Cleanup(mgr.Close)
+	mgr.SetAccess(users)
+	opt := Options{Owner: owner, Token: "the-setup-token"}
+	if opt.Audit, err = audit.Open(data); err != nil {
+		t.Fatal(err)
+	}
+	return &testServer{Server: New(mgr, term.NewManager(), users, opt), users: users, data: data, owner: owner}
+}
+
+// Paddocks over the API: each user's own; allowlists, deleting and moving
+// take a passkey check (moving, one made just for it); all of it audited.
+func TestPaddockAPI(t *testing.T) {
+	s := newPaddockServer(t)
+	bob, _ := s.users.CreateUser("bob", "", false)
+	carol, _ := s.users.CreateUser("carol", "", false)
+	me, other := s.signIn(t, bob.ID), s.signIn(t, carol.ID)
+	pdir := t.TempDir()
+	s.m.Store().PutProject(model.Project{ID: "pb", Name: "beta", Path: pdir, OwnerUser: bob.ID, Runtime: "container"})
+
+	w := s.do("POST", "/api/paddocks", `{"name":"Acme","netAllow":["api.acme.example"]}`, me)
+	if w.Code != http.StatusOK {
+		t.Fatalf("create: %d %s", w.Code, w.Body.String())
+	}
+	var pd model.Paddock
+	_ = json.Unmarshal(w.Body.Bytes(), &pd)
+	if pd.Name != "Acme" || pd.OwnerUser != bob.ID {
+		t.Fatalf("created %+v", pd)
+	}
+	// Carol sees nothing of it.
+	if w := s.do("GET", "/api/paddocks", "", other); strings.Contains(w.Body.String(), pd.ID) {
+		t.Errorf("carol lists bob's paddock: %s", w.Body.String())
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{"PATCH", "/api/paddocks/" + pd.ID, `{"name":"mine"}`},
+		{"DELETE", "/api/paddocks/" + pd.ID, ""},
+		{"POST", "/api/paddocks/" + pd.ID + "/home", ""},
+		{"GET", "/api/projects/pb/paddock?to=" + pd.ID, ""},
+		{"POST", "/api/projects/pb/paddock", `{"to":"` + pd.ID + `"}`},
+	} {
+		if w := s.do(c.method, c.path, c.body, other); w.Code == http.StatusOK {
+			t.Errorf("carol: %s %s: %s", c.method, c.path, w.Body.String())
+		}
+	}
+
+	// Preview, then the move: a check older than moveCheck asks again.
+	if w := s.do("GET", "/api/projects/pb/paddock?to="+pd.ID, "", me); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"to":"`+pd.ID+`"`) {
+		t.Fatalf("preview: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	if w := s.do("POST", "/api/projects/pb/paddock", `{"to":"`+pd.ID+`"}`, me); !reauthAsked(w) {
+		t.Fatalf("a move with a check %s old: %d %s", moveCheck, w.Code, w.Body.String())
+	}
+	if p, _ := s.m.Store().Project("pb"); p.Paddock != "" {
+		t.Fatal("moved without the check")
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("POST", "/api/projects/pb/paddock", `{"to":"`+pd.ID+`"}`, me); w.Code != http.StatusOK {
+		t.Fatalf("move: %d %s", w.Code, w.Body.String())
+	}
+	if p, _ := s.m.Store().Project("pb"); p.Paddock != pd.ID {
+		t.Fatalf("not moved: %+v", p)
+	}
+	// Its Home, made on first use.
+	w = s.do("POST", "/api/paddocks/"+pd.ID+"/home", "", me)
+	var h model.Project
+	_ = json.Unmarshal(w.Body.Bytes(), &h)
+	if w.Code != http.StatusOK || !h.Home || h.Paddock != pd.ID || h.Network != model.NetAllowlist {
+		t.Fatalf("its Home: %d %s", w.Code, w.Body.String())
+	}
+
+	// Widening the allowlist, and deleting, take a check within VerifyTTL.
+	s.stalePasskeyCheck(t)
+	if w := s.do("PATCH", "/api/paddocks/"+pd.ID, `{"netAllow":["evil.example"]}`, me); !reauthAsked(w) {
+		t.Errorf("stale allowlist change: %d %s", w.Code, w.Body.String())
+	}
+	if w := s.do("DELETE", "/api/paddocks/"+pd.ID, "", me); !reauthAsked(w) {
+		t.Errorf("stale delete: %d %s", w.Code, w.Body.String())
+	}
+	if w := s.do("PATCH", "/api/paddocks/"+pd.ID, `{"name":"Acme Corp"}`, me); w.Code != http.StatusOK {
+		t.Errorf("rename: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("DELETE", "/api/paddocks/"+pd.ID, "", me); w.Code == http.StatusOK {
+		t.Error("deleted a paddock with a project in it")
+	}
+
+	got := s.entries(t, audit.Filter{About: bob.ID})
+	seen := map[string]bool{}
+	for _, e := range got {
+		seen[e.Action] = true
+	}
+	for _, a := range []string{audit.PaddockCreate, audit.PaddockMove, audit.PaddockChange} {
+		if !seen[a] {
+			t.Errorf("%s not in the audit log: %+v", a, got)
+		}
+	}
+}
+
+// setVerifiedAt sets when every signed-in device last checked its passkey.
+func setVerifiedAt(t *testing.T, s *testServer, at time.Time) {
+	t.Helper()
+	s.users.Flush()
+	p := filepath.Join(s.data, "auth.json")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d map[string]any
+	if err := json.Unmarshal(b, &d); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range d["sessions"].([]any) {
+		x.(map[string]any)["verifiedAt"] = at.UnixMilli()
+	}
+	b, _ = json.Marshal(d)
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Second)
+	_ = os.Chtimes(p, later, later)
+}

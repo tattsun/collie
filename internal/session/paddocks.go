@@ -219,10 +219,6 @@ func (m *Manager) homeSessions(a Actor) []model.Session {
 // build's Remote): not a Home in a paddock other than the default one.
 func (m *Manager) reachesFar(a Actor) bool { return !a.walled() || a.Paddock == "" }
 
-// sameWall: a project, a Home or an epic in paddock to may be linked with
-// one in from.
-func sameWall(from, to string) bool { return from == to }
-
 // ---- paddocks themselves ----
 
 // PaddockReq makes a paddock (Name required) or changes one (nil fields
@@ -528,6 +524,8 @@ type PaddockMove struct {
 	Blocked []string `json:"blocked,omitempty"`
 	// Archived: how many conversations were archived (after the move).
 	Archived int `json:"archived,omitempty"`
+
+	epics []string // the ids of Epics
 }
 
 // movable checks that a may move p into paddock to (zero for the
@@ -589,8 +587,16 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 				mv.Conversations = append(mv.Conversations, MoveConversation{ID: s.ID, Title: s.Title, UpdatedAt: s.UpdatedAt})
 			}
 		}
-		if entries, err := os.ReadDir(h.Path); err == nil && len(entries) > 0 {
-			mv.Memory = true
+		// Its workspace, and the agents' own memory in its container's
+		// home folder.
+		dirs := []string{h.Path}
+		if m.sb != nil {
+			dirs = append(dirs, m.sb.HomeDir(h.ID, a.ID))
+		}
+		for _, d := range dirs {
+			if entries, err := os.ReadDir(d); err == nil && len(entries) > 0 {
+				mv.Memory = true
+			}
 		}
 	}
 	sort.Slice(mv.Conversations, func(i, j int) bool { return mv.Conversations[i].UpdatedAt > mv.Conversations[j].UpdatedAt })
@@ -636,6 +642,7 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 			mv.Blocked = append(mv.Blocked, fmt.Sprintf("it is in the epic %q with other projects: take it out of the epic first (an epic stays within one paddock)", e.Name))
 		default:
 			mv.Epics = append(mv.Epics, e.Name)
+			mv.epics = append(mv.epics, e.ID)
 		}
 	}
 	// Issues waiting for each other across projects would be links
@@ -692,28 +699,33 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive []string) (Padd
 	if err := m.policy(a, PaddockChange{Op: "move", Paddock: pd, Project: p, From: from, To: to}); err != nil {
 		return mv, err
 	}
+	// Planned again with the issues held still, the project and its
+	// epics with no other project move together.
+	m.issueMu.Lock()
+	mv = m.movePlan(a, p, to)
+	if len(mv.Blocked) > 0 {
+		m.issueMu.Unlock()
+		return mv, errors.New(strings.Join(mv.Blocked, "; "))
+	}
 	np, ok := m.st.UpdateProject(p.ID, func(x *model.Project) {
 		x.Paddock, x.PaddockAt = to, model.NowMs()
 	})
 	if !ok {
+		m.issueMu.Unlock()
 		return mv, ErrNotFound
 	}
-	m.pushProject(np)
-	m.wallMoved(np, from)
-	// Its epics with no other project move along.
-	m.issueMu.Lock()
 	var epics []model.Epic
-	for _, e := range m.st.Epics() {
-		if slices.Contains(mv.Epics, e.Name) && e.Paddock == from {
-			if ne, ok := m.st.UpdateEpic(e.ID, func(c *model.Epic) bool { c.Paddock = to; return true }); ok {
-				epics = append(epics, ne)
-			}
+	for _, id := range mv.epics {
+		if ne, ok := m.st.UpdateEpic(id, func(c *model.Epic) bool { c.Paddock = to; return true }); ok {
+			epics = append(epics, ne)
 		}
 	}
 	m.issueMu.Unlock()
+	m.pushProject(np)
 	for _, e := range epics {
 		m.pushEpic(e)
 	}
+	m.wallMoved(np, from)
 	// Home's schedules there pause: their instructions were written in
 	// the paddock it left.
 	for _, sc := range m.st.Schedules() {
@@ -765,6 +777,13 @@ func (m *Manager) paddockName(id string) string {
 // next start mounts what they may see); the Homes of its new paddock
 // mount it once nothing is at work in them.
 func (m *Manager) wallMoved(p model.Project, from string) {
+	// (unwatch's drop runs under the store's lock: no lookups in it.)
+	its := map[string]bool{}
+	for _, s := range m.st.Sessions() {
+		if s.ProjectID == p.ID {
+			its[s.ID] = true
+		}
+	}
 	for _, h := range m.st.Sessions() {
 		if len(h.Watching) == 0 {
 			continue
@@ -773,10 +792,7 @@ func (m *Manager) wallMoved(p model.Project, from string) {
 		if !ok || !hp.Home || hp.Paddock == p.Paddock {
 			continue
 		}
-		m.unwatch(h.ID, func(id string) bool {
-			s, ok := m.st.Session(id)
-			return ok && s.ProjectID == p.ID
-		})
+		m.unwatch(h.ID, func(id string) bool { return its[id] })
 	}
 	m.enforceHomes()
 	m.homeMountsChanged(p)

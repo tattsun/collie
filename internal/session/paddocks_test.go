@@ -1,0 +1,664 @@
+package session
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/sandbox"
+)
+
+// paddockFixture is homeFixture with a paddock of alice's, Acme, holding
+// her project beta (session sess-beta) and her Home there (conversation
+// home-acme), and an empty paddock of the team's.
+func paddockFixture(t *testing.T) *Manager {
+	t.Helper()
+	m := homeFixture(t)
+	m.st.PutPaddock(model.Paddock{ID: "pdA", Name: "Acme", OwnerUser: "alice"})
+	m.st.PutPaddock(model.Paddock{ID: "pdT", Name: "Team client", OwnerGroup: "team"})
+	m.st.PutProject(model.Project{ID: "pb", Name: "beta", Path: t.TempDir(), OwnerUser: "alice", Runtime: "container", Paddock: "pdA"})
+	m.st.PutProject(model.Project{ID: "hA", Name: "Home", Path: t.TempDir(), OwnerUser: "alice", Home: true, Runtime: "container", Paddock: "pdA", Network: model.NetAllowlist})
+	m.st.PutSession(model.Session{ID: "sess-beta", ProjectID: "pb", Owner: "alice", Title: "beta work", Status: model.StatusIdle})
+	m.st.PutSession(model.Session{ID: "home-acme", ProjectID: "hA", Owner: "alice", Title: "acme chat", Status: model.StatusIdle})
+	return m
+}
+
+func acmeConn() *toolConn {
+	return &toolConn{scope: toolScope{uid: "alice", paddock: "pdA"}, session: "home-acme"}
+}
+
+func hasID(text, id string) bool {
+	return strings.Contains(text, `"id":"`+id+`"`) || strings.Contains(text, `"id": "`+id+`"`)
+}
+
+// withPodman gives m a sandbox whose podman is faked, as paddocks need
+// containers.
+func withPodman(t *testing.T, m *Manager) podmanFake {
+	t.Helper()
+	f := newPodmanFake(t)
+	m.sb = sandbox.New(sandbox.Config{Podman: filepath.Join(f.dir, "podman"), DataDir: m.st.Dir()})
+	if !m.sb.Available() {
+		t.Skip("isolation is not supported here")
+	}
+	m.sb.SetWalled(m.walledHome)
+	m.ctrActive = map[string]time.Time{}
+	return f
+}
+
+// What existed before paddocks is in the default paddock, and its Home
+// sees it as before; a Home in a paddock sees only that paddock's.
+func TestPaddockListsOnlyItsOwn(t *testing.T) {
+	m := paddockFixture(t)
+	def, acme := homeConn("alice", "h1"), acmeConn()
+
+	text, _ := callOn(t, m, def, "list_projects", map[string]any{})
+	if !strings.Contains(text, "alpha") || !strings.Contains(text, "teamproj") || strings.Contains(text, "beta") {
+		t.Errorf("default Home's projects: %s", text)
+	}
+	text, _ = callOn(t, m, acme, "list_projects", map[string]any{})
+	if !strings.Contains(text, "beta") || strings.Contains(text, "alpha") || strings.Contains(text, "teamproj") {
+		t.Errorf("Acme Home's projects: %s", text)
+	}
+
+	text, _ = callOn(t, m, def, "list_sessions", map[string]any{})
+	for id, want := range map[string]bool{"a1": true, "t-alice": true, "h1": true, "h2": true, "sess-beta": false, "home-acme": false} {
+		if hasID(text, id) != want {
+			t.Errorf("default Home lists %s: %v, want %v\n%s", id, !want, want, text)
+		}
+	}
+	text, _ = callOn(t, m, acme, "list_sessions", map[string]any{})
+	for id, want := range map[string]bool{"sess-beta": true, "home-acme": true, "a1": false, "t-alice": false, "h1": false, "h2": false} {
+		if hasID(text, id) != want {
+			t.Errorf("Acme Home lists %s: %v, want %v\n%s", id, !want, want, text)
+		}
+	}
+	// Naming a project of the other side finds nothing either.
+	if text, isErr := callOn(t, m, acme, "list_sessions", map[string]any{"project": "alpha"}); !isErr {
+		t.Errorf("Acme Home lists alpha's sessions: %s", text)
+	}
+	if text, isErr := callOn(t, m, def, "list_sessions", map[string]any{"project": "pb"}); !isErr {
+		t.Errorf("default Home lists beta's sessions: %s", text)
+	}
+}
+
+// Every tool that names a session or a project refuses those across the
+// wall, both ways, Home conversations included.
+func TestPaddockToolsRefuseTheOtherSide(t *testing.T) {
+	m := paddockFixture(t)
+	def, acme := homeConn("alice", "h1"), acmeConn()
+	cases := []struct {
+		tc   *toolConn
+		tool string
+		args map[string]any
+	}{
+		{acme, "read_session", map[string]any{"session": "a1"}},
+		{acme, "read_session", map[string]any{"session": "h1"}},
+		{acme, "read_session", map[string]any{"session": "t-alice"}},
+		{def, "read_session", map[string]any{"session": "sess-beta"}},
+		{def, "read_session", map[string]any{"session": "home-acme"}},
+		{acme, "read_diff", map[string]any{"session": "a1"}},
+		{def, "read_diff", map[string]any{"session": "sess-beta"}},
+		{acme, "start_session", map[string]any{"project": "alpha", "prompt": "hi"}},
+		{acme, "start_session", map[string]any{"project": "pa", "prompt": "hi"}},
+		{def, "start_session", map[string]any{"project": "beta", "prompt": "hi"}},
+		{def, "start_session", map[string]any{"project": "pb", "prompt": "hi"}},
+		{acme, "send_message", map[string]any{"session": "a1", "text": "hi"}},
+		{def, "send_message", map[string]any{"session": "sess-beta", "text": "hi"}},
+		{acme, "watch_session", map[string]any{"session": "a1"}},
+		{def, "watch_session", map[string]any{"session": "sess-beta"}},
+		{acme, "stop_session", map[string]any{"session": "a1"}},
+		{def, "stop_session", map[string]any{"session": "sess-beta"}},
+		{acme, "archive_session", map[string]any{"session": "a1"}},
+		{acme, "archive_session", map[string]any{"session": "h2"}},
+		{def, "archive_session", map[string]any{"session": "home-acme"}},
+		{def, "archive_session", map[string]any{"session": "sess-beta"}},
+		{acme, "get_attachment", map[string]any{"session": "a1", "attachment": "x"}},
+		{def, "get_attachment", map[string]any{"session": "sess-beta", "attachment": "x"}},
+		{acme, "list_answer_rules", map[string]any{"project": "alpha"}},
+		{def, "list_answer_rules", map[string]any{"project": "beta"}},
+		{acme, "answer_question", map[string]any{"session": "a1", "rule": "r", "answers": map[string]any{"q": "a"}}},
+		{def, "answer_question", map[string]any{"session": "sess-beta", "rule": "r", "answers": map[string]any{"q": "a"}}},
+		{acme, "create_schedule", map[string]any{"project": "alpha", "prompt": "hi", "cron": "0 9 * * *"}},
+		{def, "create_schedule", map[string]any{"project": "beta", "prompt": "hi", "cron": "0 9 * * *"}},
+	}
+	for _, c := range cases {
+		who := "default Home"
+		if c.tc == acme {
+			who = "Acme Home"
+		}
+		if text, isErr := callOn(t, m, c.tc, c.tool, c.args); !isErr {
+			t.Errorf("%s: %s %v went through: %s", who, c.tool, c.args, text)
+		}
+	}
+	// Nothing changed on either side.
+	for _, id := range []string{"a1", "h2", "sess-beta", "home-acme"} {
+		if s, _ := m.st.Session(id); s.Archived || s.Status != model.StatusIdle {
+			t.Errorf("%s changed: %+v", id, s)
+		}
+	}
+	if h, _ := m.st.Session("h1"); len(h.Watching) > 0 {
+		t.Errorf("the default Home watches %v", h.Watching)
+	}
+	if h, _ := m.st.Session("home-acme"); len(h.Watching) > 0 {
+		t.Errorf("the Acme Home watches %v", h.Watching)
+	}
+	if n := len(m.Schedules("alice")); n != 0 {
+		t.Errorf("%d schedules made", n)
+	}
+	// Its own side works.
+	if text, isErr := callOn(t, m, acme, "read_session", map[string]any{"session": "sess-beta"}); isErr {
+		t.Errorf("Acme Home can't read beta's session: %s", text)
+	}
+	if text, isErr := callOn(t, m, acme, "watch_session", map[string]any{"session": "sess-beta"}); isErr {
+		t.Errorf("Acme Home can't watch beta's session: %s", text)
+	}
+}
+
+// Schedules: Home lists only those of its paddock, and those it makes run
+// in it.
+func TestPaddockSchedules(t *testing.T) {
+	m := paddockFixture(t)
+	def, acme := homeConn("alice", "h1"), acmeConn()
+	alice := Actor{ID: "alice"}
+	pa, pb := "pa", "pb"
+	if _, err := m.CreateSchedule(alice, ScheduleReq{ProjectID: &pa, Prompt: ptr("alpha job"), Cron: ptr("0 9 * * *"), Title: ptr("alpha job")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateSchedule(alice, ScheduleReq{ProjectID: &pb, Prompt: ptr("beta job"), Cron: ptr("0 9 * * *"), Title: ptr("beta job")}); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := callOn(t, m, acme, "list_schedules", map[string]any{})
+	if !strings.Contains(text, "beta job") || strings.Contains(text, "alpha job") {
+		t.Errorf("Acme Home's schedules: %s", text)
+	}
+	text, _ = callOn(t, m, def, "list_schedules", map[string]any{})
+	if strings.Contains(text, "beta job") || !strings.Contains(text, "alpha job") {
+		t.Errorf("default Home's schedules: %s", text)
+	}
+	var alphaID string
+	for _, sc := range m.Schedules("alice") {
+		if sc.ProjectID == "pa" {
+			alphaID = sc.ID
+		}
+	}
+	if text, isErr := callOn(t, m, acme, "delete_schedule", map[string]any{"schedule": alphaID}); !isErr {
+		t.Errorf("Acme Home deleted alpha's schedule: %s", text)
+	}
+	if text, isErr := callOn(t, m, acme, "create_schedule", map[string]any{"project": "beta", "prompt": "nightly", "cron": "0 2 * * *"}); isErr {
+		t.Fatalf("Acme Home can't schedule in beta: %s", text)
+	}
+	if text, isErr := callOn(t, m, acme, "create_schedule", map[string]any{"project": "home", "prompt": "morning", "cron": "0 7 * * *"}); isErr {
+		t.Fatalf("Acme Home can't schedule in Home: %s", text)
+	}
+	for _, sc := range m.Schedules("alice") {
+		if !sc.FromHome {
+			continue
+		}
+		if sc.Paddock != "pdA" {
+			t.Errorf("schedule %q made by the Acme Home is in paddock %q", sc.Title, sc.Paddock)
+		}
+		if strings.Contains(sc.Prompt, "morning") && sc.ProjectID != "hA" {
+			t.Errorf("its Home schedule runs in %s, not the Acme Home", sc.ProjectID)
+		}
+	}
+	// Such a schedule's runs act as that Home: not in the default paddock.
+	who := m.toolActor("alice", "pdA")
+	if _, err := m.createSession(who, CreateSessionReq{ProjectID: "pa", Agent: "claude"}, "schedule"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a run of the Acme Home's schedule started in alpha: %v", err)
+	}
+}
+
+// Issues and epics: a Home sees and changes only its paddock's; an epic
+// stays within one paddock, and issues wait only for their paddock's.
+func TestPaddockIssuesAndEpics(t *testing.T) {
+	m := paddockFixture(t)
+	def, acme := homeConn("alice", "h1"), acmeConn()
+	alice := Actor{ID: "alice"}
+	pa, pb := "pa", "pb"
+	xa, err := m.CreateIssue(alice, IssueReq{ProjectID: &pa, Title: ptr("alpha issue")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	xb, err := m.CreateIssue(alice, IssueReq{ProjectID: &pb, Title: ptr("beta issue")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ea, err := m.CreateEpic(alice, EpicReq{Name: ptr("Alpha epic"), Projects: &[]string{"pa"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eb, err := m.CreateEpic(alice, EpicReq{Name: ptr("Beta epic"), Projects: &[]string{"pb"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ea.Paddock != "" || eb.Paddock != "pdA" {
+		t.Fatalf("epics in %q and %q", ea.Paddock, eb.Paddock)
+	}
+
+	text, _ := callOn(t, m, acme, "list_issues", map[string]any{})
+	if !strings.Contains(text, "beta issue") || strings.Contains(text, "alpha issue") {
+		t.Errorf("Acme Home's issues: %s", text)
+	}
+	text, _ = callOn(t, m, def, "list_issues", map[string]any{})
+	if strings.Contains(text, "beta issue") || !strings.Contains(text, "alpha issue") {
+		t.Errorf("default Home's issues: %s", text)
+	}
+	text, _ = callOn(t, m, acme, "list_epics", map[string]any{})
+	if !strings.Contains(text, "Beta epic") || strings.Contains(text, "Alpha epic") {
+		t.Errorf("Acme Home's epics: %s", text)
+	}
+	text, _ = callOn(t, m, def, "list_epics", map[string]any{})
+	if strings.Contains(text, "Beta epic") || !strings.Contains(text, "Alpha epic") {
+		t.Errorf("default Home's epics: %s", text)
+	}
+	for _, c := range []struct {
+		tc   *toolConn
+		tool string
+		args map[string]any
+	}{
+		{acme, "read_issue", map[string]any{"issue": xa.ID}},
+		{def, "read_issue", map[string]any{"issue": xb.ID}},
+		{acme, "update_issue", map[string]any{"issue": xa.ID, "title": "x"}},
+		{def, "update_issue", map[string]any{"issue": xb.ID, "title": "x"}},
+		{acme, "create_issue", map[string]any{"project": "alpha", "title": "x"}},
+		{def, "create_issue", map[string]any{"project": "beta", "title": "x"}},
+		{acme, "read_epic", map[string]any{"epic": ea.ID}},
+		{def, "read_epic", map[string]any{"epic": eb.ID}},
+		{acme, "update_epic", map[string]any{"epic": ea.ID, "name": "x"}},
+		{acme, "update_epic", map[string]any{"epic": eb.ID, "projects": []string{"pb", "pa"}}},
+		{acme, "update_issue", map[string]any{"issue": xb.ID, "blocked_by": []string{xa.ID}}},
+		{acme, "start_session", map[string]any{"project": "alpha", "prompt": "x", "issue": xa.ID}},
+	} {
+		if text, isErr := callOn(t, m, c.tc, c.tool, c.args); !isErr {
+			t.Errorf("%s %v went through: %s", c.tool, c.args, text)
+		}
+	}
+	if x, _ := m.st.Issue(xa.ID); x.Title != "alpha issue" {
+		t.Errorf("alpha's issue changed: %+v", x)
+	}
+
+	// People: one epic doesn't span paddocks, nor do waits.
+	if _, err := m.PatchEpic(alice, ea.ID, EpicReq{Projects: &[]string{"pa", "pb"}}); err == nil {
+		t.Error("an epic linked projects of two paddocks")
+	}
+	if _, err := m.PatchIssue(alice, xb.ID, IssueReq{Epic: &ea.ID}); err == nil {
+		t.Error("beta's issue joined the default paddock's epic")
+	}
+	if _, err := m.PatchIssue(alice, xb.ID, IssueReq{BlockedBy: &[]string{xa.ID}}); err == nil {
+		t.Error("beta's issue waits for alpha's")
+	}
+	// An empty epic goes where its first issue is.
+	ee, err := m.CreateEpic(alice, EpicReq{Name: ptr("Empty")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.PatchIssue(alice, xb.ID, IssueReq{Epic: &ee.ID}); err != nil {
+		t.Fatalf("beta's issue can't join an empty epic: %v", err)
+	}
+	if e, _ := m.st.Epic(ee.ID); e.Paddock != "pdA" {
+		t.Errorf("the epic stayed in %q", e.Paddock)
+	}
+	if _, err := m.PatchIssue(alice, xa.ID, IssueReq{Epic: &ee.ID}); err == nil {
+		t.Error("alpha's issue joined an epic of Acme's")
+	}
+
+	// What the Acme Home makes is Acme's.
+	if text, isErr := callOn(t, m, acme, "create_epic", map[string]any{"name": "Acme launch"}); isErr {
+		t.Fatalf("create_epic: %s", text)
+	}
+	for _, e := range m.st.Epics() {
+		if e.Name == "Acme launch" && e.Paddock != "pdA" {
+			t.Errorf("the Acme Home's epic is in %q", e.Paddock)
+		}
+	}
+	if text, _ := callOn(t, m, def, "list_epics", map[string]any{}); strings.Contains(text, "Acme launch") {
+		t.Errorf("the default Home sees the Acme Home's epic: %s", text)
+	}
+}
+
+// "[Collie]" notifications: only the Home of the session's paddock is told,
+// and is said to follow it.
+func TestPaddockNotesStayInside(t *testing.T) {
+	m := paddockFixture(t)
+	// As if watched from before the wall: the default Home's notes about
+	// beta say nothing.
+	m.updateSession("h1", func(s *model.Session) { s.Watching = []string{"sess-beta"} })
+	h1, _ := m.st.Session("h1")
+	if n, ok := m.noteFor(m.homeActor(h1), "sess-beta", "done"); ok {
+		t.Errorf("the default Home is told about beta: %+v", n)
+	}
+	if n, ok := m.noteFor(m.homeActor(h1), "sess-beta", "done issue:x"); ok {
+		t.Errorf("the default Home is told about beta's issue: %+v", n)
+	}
+	s, _ := m.st.Session("sess-beta")
+	if m.homeFollows(s) {
+		t.Error("the default Home counts as following beta's session")
+	}
+	// A Home conversation whose Home is gone reaches nothing.
+	if a := m.homeActor(model.Session{ID: "x", ProjectID: "gone", Owner: "alice"}); m.reaches(a, mustProject(t, m, "pa")) {
+		t.Error("an orphan Home conversation reaches alpha")
+	}
+}
+
+func mustProject(t *testing.T, m *Manager, id string) model.Project {
+	t.Helper()
+	p, ok := m.st.Project(id)
+	if !ok {
+		t.Fatalf("no project %s", id)
+	}
+	return p
+}
+
+// The tools socket of a paddock's Home serves only its conversations.
+func TestPaddockToolsSocketScope(t *testing.T) {
+	m := paddockFixture(t)
+	acme, def := toolScope{uid: "alice", paddock: "pdA"}, toolScope{uid: "alice"}
+	for _, c := range []struct {
+		sc   toolScope
+		sid  string
+		want bool
+	}{
+		{acme, "home-acme", true}, {acme, "h1", false}, {acme, "sess-beta", false},
+		{def, "h1", true}, {def, "home-acme", false},
+	} {
+		if got := m.toolSessionOK(c.sc, c.sid); got != c.want {
+			t.Errorf("scope %+v, session %s: %v", c.sc, c.sid, got)
+		}
+	}
+	if acme.key() == def.key() || m.toolDir(acme) == m.toolDir(def) || strings.HasPrefix(m.toolDir(acme), m.toolDir(def)) {
+		t.Errorf("the Acme Home's socket isn't its own: %s vs %s", m.toolDir(acme), m.toolDir(def))
+	}
+}
+
+// Tools added by AddTool reach a paddock's Home only when they keep to it.
+func TestPaddockAddedTools(t *testing.T) {
+	m := paddockFixture(t)
+	call := func(s model.Session, _ json.RawMessage) (string, error) { return "ok", nil }
+	if err := m.AddTool(Tool{Def: map[string]any{"name": "far_reach"}, Call: call}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AddTool(Tool{Def: map[string]any{"name": "kept_in"}, Call: call, Paddocks: true}); err != nil {
+		t.Fatal(err)
+	}
+	names := func(tc *toolConn) []string {
+		_, tools := m.addedTools(tc)
+		var out []string
+		for _, t := range tools {
+			out = append(out, t.Def["name"].(string))
+		}
+		return out
+	}
+	if got := names(acmeConn()); !slices.Equal(got, []string{"kept_in"}) {
+		t.Errorf("Acme Home gets %v", got)
+	}
+	if got := names(&toolConn{scope: toolScope{uid: "alice", project: "pb"}, session: "sess-beta"}); !slices.Equal(got, []string{"kept_in"}) {
+		t.Errorf("beta's agent gets %v", got)
+	}
+	if got := names(homeConn("alice", "h1")); !slices.Equal(got, []string{"far_reach", "kept_in"}) {
+		t.Errorf("the default Home gets %v", got)
+	}
+	if text, isErr := callOn(t, m, acmeConn(), "far_reach", map[string]any{}); !isErr {
+		t.Errorf("Acme Home called far_reach: %s", text)
+	}
+}
+
+// Read-only mounts: a Home mounts only its paddock's projects, and the
+// default one no owner folder holding a project of a paddock (nor what a
+// deleted one left).
+func TestPaddockMounts(t *testing.T) {
+	m, _ := newTestManager(t)
+	root := m.cfg.ProjectRoot
+	users := filepath.Join(root, "users")
+	alpha := mkdir(t, users, "alice", "alpha")
+	beta := mkdir(t, users, "alice", "beta")
+	m.st.PutPaddock(model.Paddock{ID: "pdA", Name: "Acme", OwnerUser: "alice"})
+	m.st.PutProject(model.Project{ID: "pa", Path: alpha, OwnerUser: "alice"})
+	m.st.PutProject(model.Project{ID: "pb", Path: beta, OwnerUser: "alice", Paddock: "pdA"})
+
+	got := m.homeMounts("alice", "", true)
+	if slices.Contains(got, filepath.Join(users, "alice")) || slices.Contains(got, beta) || !slices.Contains(got, alpha) {
+		t.Errorf("default Home mounts %v", got)
+	}
+	got = m.homeMounts("alice", "pdA", true)
+	if !slices.Equal(got, []string{beta}) {
+		t.Errorf("Acme Home mounts %v", got)
+	}
+	// A paddock nobody sees (a dangling reference) is seen by no Home.
+	m.st.PutProject(model.Project{ID: "pz", Path: mkdir(t, users, "alice", "zeta"), OwnerUser: "alice", Paddock: "gone"})
+	for _, pd := range []string{"", "pdA"} {
+		if got := m.homeMounts("alice", pd, false); slices.Contains(got, filepath.Join(users, "alice", "zeta")) {
+			t.Errorf("Home %q mounts a project of a deleted paddock", pd)
+		}
+	}
+
+	// Once beta is deleted, its folder stays: the owner folder still
+	// isn't mounted whole.
+	m.deleteProject("pb")
+	m.deleteProject("pz")
+	if got := m.homeMounts("alice", "", false); slices.Contains(got, filepath.Join(users, "alice")) || slices.Contains(got, beta) {
+		t.Errorf("after deleting beta, the default Home mounts %v", got)
+	}
+	// Removed for good: the owner folder can be mounted again.
+	_ = os.RemoveAll(beta)
+	_ = os.RemoveAll(filepath.Join(users, "alice", "zeta"))
+	if got := m.homeMounts("alice", "", false); !slices.Contains(got, filepath.Join(users, "alice")) {
+		t.Errorf("with beta's folder gone: %v", got)
+	}
+}
+
+// Paddocks belong to a user or a group; the group's owners manage its.
+// Projects go only into their owner's paddocks, moved by whoever manages
+// them, and a paddock with projects isn't deleted.
+func TestPaddockOwnersAndMoves(t *testing.T) {
+	m := paddockFixture(t)
+	alice, bob := Actor{ID: "alice"}, Actor{ID: "bob"}
+	if _, err := m.CreatePaddock(alice, PaddockReq{Name: ptr("X")}); !errors.Is(err, errPaddockHomes) {
+		t.Errorf("without containers: %v", err)
+	}
+	withPodman(t, m)
+	if _, err := m.CreatePaddock(bob, PaddockReq{Name: ptr("Bob's"), Group: ptr("team")}); !errors.Is(err, ErrForbidden) {
+		t.Errorf("a member made a group paddock: %v", err)
+	}
+	if _, err := m.CreatePaddock(bob, PaddockReq{Name: ptr("x"), Group: ptr("other")}); err == nil {
+		t.Error("a paddock for a group bob isn't in")
+	}
+	pd, err := m.CreatePaddock(alice, PaddockReq{Name: ptr("  Globex  "), NetAllow: &[]string{"api.globex.example"}})
+	if err != nil || pd.Name != "Globex" || pd.OwnerUser != "alice" || !slices.Equal(pd.NetAllow, []string{"api.globex.example"}) {
+		t.Fatalf("CreatePaddock: %+v, %v", pd, err)
+	}
+	if _, err := m.PatchPaddock(bob, pd.ID, PaddockReq{Name: ptr("mine")}); err == nil {
+		t.Error("bob renamed alice's paddock")
+	}
+	if _, err := m.PatchPaddock(bob, "pdT", PaddockReq{Name: ptr("mine")}); !errors.Is(err, ErrForbidden) {
+		t.Errorf("a member renamed the group's paddock: %v", err)
+	}
+
+	// Personal projects into personal paddocks, group ones into the group's.
+	if _, err := m.MoveToPaddock(alice, "pt", "pdA", nil); err == nil {
+		t.Error("a group project went into alice's paddock")
+	}
+	if _, err := m.MoveToPaddock(alice, "pa", "pdT", nil); err == nil {
+		t.Error("alice's project went into the group's paddock")
+	}
+	if _, err := m.MoveToPaddock(bob, "pt", "pdT", nil); err == nil {
+		t.Error("a member moved the group's project")
+	}
+	if err := m.DeletePaddock(alice, "pdA"); !errors.Is(err, errPaddockInUse) {
+		t.Errorf("deleting a paddock with a project: %v", err)
+	}
+
+	// A policy (a build's) can refuse.
+	m.PaddockPolicy = func(a Actor, c PaddockChange) error {
+		if c.Op == "move" && c.To == pd.ID {
+			return errors.New("not by policy")
+		}
+		return nil
+	}
+	if _, err := m.MoveToPaddock(alice, "pa", pd.ID, nil); err == nil || !strings.Contains(err.Error(), "policy") {
+		t.Errorf("policy: %v", err)
+	}
+	m.PaddockPolicy = nil
+}
+
+// Moving a project: the preview names the Home conversations of the
+// paddock it leaves that may have read it, and its memory; the move
+// archives those chosen, stops watches across the wall, and pauses
+// schedules Home made there. An epic with other projects keeps it from
+// moving.
+func TestPaddockMoveProject(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	alice := Actor{ID: "alice"}
+	ws := mustProject(t, m, "ha").Path
+	if err := os.WriteFile(filepath.Join(ws, "NOTES.md"), []byte("alpha notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// h1 watched a1, and was active since alpha came into the default paddock.
+	m.updateSession("h1", func(s *model.Session) { s.Watching = []string{"a1"}; s.UpdatedAt = model.NowMs() })
+	pa := "pa"
+	sc, err := m.CreateSchedule(alice, ScheduleReq{ProjectID: &pa, Prompt: ptr("job"), Cron: ptr("0 9 * * *"), fromHome: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// In an epic with another project: not until it leaves the epic.
+	e, err := m.CreateEpic(alice, EpicReq{Name: ptr("Both"), Projects: &[]string{"pa", "ha"}})
+	if err == nil {
+		t.Fatalf("an epic linked a Home: %+v", e)
+	}
+	m.st.PutProject(model.Project{ID: "pc", Name: "gamma", Path: t.TempDir(), OwnerUser: "alice", Runtime: "container"})
+	e, err = m.CreateEpic(alice, EpicReq{Name: ptr("Both"), Projects: &[]string{"pa", "pc"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mv, err := m.PaddockMovePreview(alice, "pa", "pdA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mv.Blocked) == 0 {
+		t.Fatalf("not blocked by the epic: %+v", mv)
+	}
+	if _, err := m.MoveToPaddock(alice, "pa", "pdA", nil); err == nil {
+		t.Fatal("moved while in an epic with gamma")
+	}
+	if _, err := m.PatchEpic(alice, e.ID, EpicReq{Projects: &[]string{"pc"}}); err != nil {
+		t.Fatal(err)
+	}
+	solo, err := m.CreateEpic(alice, EpicReq{Name: ptr("Solo"), Projects: &[]string{"pa"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mv, err = m.PaddockMovePreview(alice, "pa", "pdA")
+	if err != nil || len(mv.Blocked) > 0 {
+		t.Fatalf("preview: %+v, %v", mv, err)
+	}
+	var convs []string
+	for _, c := range mv.Conversations {
+		convs = append(convs, c.ID)
+	}
+	if !slices.Contains(convs, "h1") || slices.Contains(convs, "home-acme") || !mv.Memory || len(mv.Schedules) != 1 {
+		t.Errorf("preview: %+v", mv)
+	}
+	done, err := m.MoveToPaddock(alice, "pa", "pdA", []string{"h1", "home-acme", "a1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := mustProject(t, m, "pa"); p.Paddock != "pdA" || p.PaddockAt == 0 {
+		t.Errorf("after the move: %+v", p)
+	}
+	if e, _ := m.st.Epic(solo.ID); e.Paddock != "pdA" {
+		t.Errorf("its epic stayed in %q", e.Paddock)
+	}
+	if h, _ := m.st.Session("h1"); done.Archived != 1 || !h.Archived {
+		t.Errorf("archived %d (only the mover's conversations of the old paddock may be)", done.Archived)
+	}
+	if h, _ := m.st.Session("home-acme"); h.Archived {
+		t.Error("a conversation of the new paddock was archived")
+	}
+	if s, _ := m.st.Session("a1"); s.Archived {
+		t.Error("a session of the project was archived")
+	}
+	if h, _ := m.st.Session("h1"); slices.Contains(h.Watching, "a1") {
+		t.Error("the default Home still watches a1")
+	}
+	if got, _ := m.st.Schedule(sc.ID); !got.Paused {
+		t.Error("the default Home's schedule in alpha still runs")
+	}
+	// And now the walls are where they should be.
+	if text, _ := callOn(t, m, homeConn("alice", "h2"), "list_projects", map[string]any{}); strings.Contains(text, "alpha") {
+		t.Errorf("the default Home still lists alpha: %s", text)
+	}
+	if text, _ := callOn(t, m, acmeConn(), "list_projects", map[string]any{}); !strings.Contains(text, "alpha") {
+		t.Errorf("the Acme Home doesn't list alpha: %s", text)
+	}
+	// Back to the default paddock.
+	if _, err := m.MoveToPaddock(alice, "pa", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if p := mustProject(t, m, "pa"); p.Paddock != "" {
+		t.Errorf("back: %+v", p)
+	}
+}
+
+// A paddock's Home runs in a container with no network of its own, its
+// proxy allowing only the agents' hosts and the paddock's list; it has no
+// GitHub, and no agent whose own tools reach out past the proxy.
+func TestPaddockHomeRuns(t *testing.T) {
+	m := paddockFixture(t)
+	f := withPodman(t, m)
+	m.st.UpdatePaddock("pdA", func(x *model.Paddock) { x.NetAllow = []string{"api.acme.example"} })
+	alice := Actor{ID: "alice"}
+	h, err := m.EnsureHomeIn(alice, "pdA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.ID != "hA" {
+		t.Errorf("a second Home in Acme: %+v", h)
+	}
+	if _, err := m.EnsureHomeIn(Actor{ID: "bob"}, "pdA"); err == nil {
+		t.Error("bob got a Home in alice's paddock")
+	}
+	bobs, err := m.EnsureHomeIn(Actor{ID: "bob"}, "pdT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bobs.Paddock != "pdT" || bobs.Network != model.NetAllowlist || bobs.Runtime != "container" || bobs.OwnerUser != "bob" {
+		t.Errorf("bob's Home in the team's paddock: %+v", bobs)
+	}
+	net := m.homeNet(h)
+	if net.Network != model.NetAllowlist || !slices.Contains(net.NetAllow, "api.acme.example") {
+		t.Errorf("the Acme Home's network: %+v", net)
+	}
+	if !m.walledHome("hA") || m.walledHome("ha") || m.walledHome("pb") {
+		t.Error("walledHome")
+	}
+	// Its container: no network of its own, only beta mounted (read-only).
+	t.Cleanup(func() { m.closeToolSockets("hA") })
+	if err := m.ensureContainer(mustProject(t, m, "hA"), "alice", nil); err != nil {
+		t.Fatal(err)
+	}
+	var run string
+	for _, l := range strings.Split(f.get("log"), "\n") {
+		if strings.HasPrefix(l, "run ") {
+			run = l
+		}
+	}
+	pa, pb := mustProject(t, m, "pa"), mustProject(t, m, "pb")
+	if !strings.Contains(run, "--network none") || !strings.Contains(run, "HTTPS_PROXY=") ||
+		!strings.Contains(run, pb.Path+":") || strings.Contains(run, pa.Path) {
+		t.Errorf("the Acme Home's container: %s", run)
+	}
+	if _, err := m.createSession(alice, CreateSessionReq{ProjectID: "hA", Agent: "antigravity"}, ""); !errors.Is(err, errPaddockAgent) {
+		t.Errorf("Antigravity in the Acme Home: %v", err)
+	}
+	if !slices.Contains(walledClaudeArgs, "WebSearch") || !slices.Contains(walledClaudeArgs, "WebFetch") {
+		t.Errorf("Claude Code's web tools stay on: %v", walledClaudeArgs)
+	}
+}

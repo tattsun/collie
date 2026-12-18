@@ -3,10 +3,10 @@ import { Brand } from '@collie/brand'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, waitsForAnswer, whereLabel } from '../store'
+import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessions, shownStatus, turnFailed, userName, users, version, waitsForAnswer, whereLabel } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
-import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IHome, IIssues, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
+import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IIssues, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
 import { issuesForMe } from './Issues'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
@@ -23,7 +23,8 @@ import { PasskeyBanner } from './Auth'
 import { OpsBanner } from './Ops'
 import { HomeChip, HomeMark, sharedByMe, WhoMark } from './Marks'
 import { screens } from '../modules'
-import { PaddockHomeRows, PaddockMark } from './Paddocks'
+import { PaddockMark } from './Paddocks'
+import { HomeBox } from './HomeRows'
 import type { Project } from '../types'
 
 export const listTab = signal<'sessions' | 'projects'>((localStorage.getItem('collie.tab') as any) || 'sessions')
@@ -304,29 +305,6 @@ function ProjectList() {
   )
 }
 
-// Home: chats outside any project, whose agent coordinates the projects.
-function HomeRow() {
-  const h = homeProject.value
-  const r = route.value
-  if (!h) return null
-  const mine = sessions.value.filter((s) => s.projectId === h.id && !s.archived)
-  const waiting = mine.some((s) => s.status === 'waiting')
-  const working = mine.some(busy)
-  const active = (r.name === 'project' && r.id === h.id) || (r.name === 'session' && sessionById.value.get(r.id || '')?.projectId === h.id)
-  return (
-    <a href={`#/p/${h.id}`} class={cls('prow home-row', active && 'active')}>
-      <IHome size={16} />
-      <div class="srow-main">
-        <div class="srow-top">
-          <span class="srow-title">{t('Home')}</span>
-          {waiting ? <StatusDot status="waiting" /> : working ? <Spinner size={12} /> : null}
-        </div>
-        <div class="srow-preview">{t('Talk about anything · coordinate your projects')}</div>
-      </div>
-    </a>
-  )
-}
-
 // Schedules: runs at set times (one line; a page of their own).
 function SchedulesRow() {
   const r = route.value
@@ -433,8 +411,7 @@ export function Sidebar() {
         <Checklist />
         {/* On a phone these are tabs of the tab bar, or under its More. */}
         <div class="side-nav">
-          <HomeRow />
-          <PaddockHomeRows />
+          <HomeBox />
           <IssuesRow />
           <SchedulesRow />
           <RoomRow />

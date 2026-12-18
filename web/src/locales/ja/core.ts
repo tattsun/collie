@@ -269,6 +269,7 @@ const ja: Record<string, string> = {
   // ---- Home
   Home: 'Home',
   'Talk about anything · coordinate your projects': '何でも相談・プロジェクトの取りまとめ',
+  'Paddocks ({n})': 'パドック（{n}）',
   'Talk to your Home agent': 'Home エージェントと話す',
   'New chat': '新しい会話',
   'Your Home agent is for anything that is not tied to one project:': 'Home エージェントには、特定のプロジェクトに限らないことを何でも頼めます:',

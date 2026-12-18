@@ -114,8 +114,8 @@ type Paddock struct {
 	// never on its own from what agents may have written since.
 	GitHubOwners []string `json:"githubOwners,omitempty"`
 	CreatedBy    string   `json:"createdBy,omitempty"`
-	CreatedAt int64    `json:"createdAt"`
-	UpdatedAt int64    `json:"updatedAt"`
+	CreatedAt    int64    `json:"createdAt"`
+	UpdatedAt    int64    `json:"updatedAt"`
 }
 
 // Project.Status values.

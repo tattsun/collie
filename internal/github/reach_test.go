@@ -196,6 +196,8 @@ func TestOwnerOf(t *testing.T) {
 		"https://x-access-token@github.com/a/b": "a",
 		"git@github.com:acme/api.git":           "acme",
 		"ssh://git@github.com/Acme-Co/api.git":  "Acme-Co",
+		"ssh://git@github.com:22/acme/api.git":  "acme",
+		"https://github.com:8443/acme/api.git":  "acme",
 		"https://gitlab.com/acme/api.git":       "",
 		"https://github.com.evil.example/a/b":   "",
 		"https://github.com/acme":               "",

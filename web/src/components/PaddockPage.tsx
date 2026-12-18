@@ -246,12 +246,13 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
         )}
       </section>
 
-      <HomeAnswersCard paddock={pd.id} />
-
       <button type="button" class="btn primary pd-save" disabled={!!busy || !changed || (mine && !name.trim())} onClick={save}>
         {busy === 'save' && <Spinner size={12} />} {t('Save')}
       </button>
       <p class="dim small pd-note">{t('Changes that let more out of the paddock ask for your passkey, and apply at once.')}</p>
+
+      <HomeAnswersCard paddock={pd.id} />
+
       {mine && (
         <button type="button" class="btn ghost danger pd-delete" disabled={!!busy || inIt.length > 0} title={inIt.length ? t('Move its projects out first') : undefined} onClick={remove}>
           {busy === 'delete' && <Spinner size={12} />} {t('Delete the paddock (only when empty)')}

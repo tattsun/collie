@@ -6480,16 +6480,19 @@ button.pd-mark:hover {
 .pd-intro .icon {
   vertical-align: -2px;
 }
-.pd-head {
-  font: inherit;
-  text-align: left;
-  background: none;
-  border: 0;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
+.pd-row {
   align-items: center;
-  width: 100%;
+  color: var(--text);
+  text-decoration: none;
+}
+.pd-row:hover {
+  border-color: var(--accent);
+}
+.pd-row > .icon:first-child {
+  color: var(--accent);
+}
+.pd-row > .icon:last-child {
+  color: var(--faint);
 }
 .pd-move h4 {
   margin: 4px 0 0;
@@ -6614,6 +6617,8 @@ button.pd-mark:hover {
   align-items: center;
   gap: 4px;
   text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
 }
 .pd-save {
   align-self: stretch;

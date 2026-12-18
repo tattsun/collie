@@ -236,9 +236,10 @@ var (
 // https://github.com/acme/api.git or git@github.com:acme/api.git; "" for
 // anything else.
 func (s *Service) OwnerOf(remote string) string {
+	// Host names only: an ssh:// remote may name a port of its own.
 	host := "github.com"
-	if u, err := url.Parse(s.cfg.Web); err == nil && u.Host != "" {
-		host = u.Host
+	if u, err := url.Parse(s.cfg.Web); err == nil && u.Hostname() != "" {
+		host = u.Hostname()
 	}
 	remote = strings.TrimSpace(remote)
 	if m := scpRemoteRe.FindStringSubmatch(remote); m != nil {
@@ -248,7 +249,7 @@ func (s *Service) OwnerOf(remote string) string {
 		return ""
 	}
 	u, err := url.Parse(remote)
-	if err != nil || !strings.EqualFold(u.Host, host) {
+	if err != nil || !strings.EqualFold(u.Hostname(), host) {
 		return ""
 	}
 	switch u.Scheme {

@@ -16,10 +16,7 @@ const ja: Record<string, string> = {
   'It sees only the {n} project(s) in {name}, their sessions, issues, epics and schedules. Your other Homes can’t see in here, nor this one out.':
     '見えるのは {name} の {n} 件のプロジェクトと、そのセッション、Issue、Epic、スケジュールだけです。あなたのほかの Home からはここが見えず、この Home からも外は見えません。',
   'It has no internet of its own: only your agents’ services and the hosts allowed for {name} ({n}).': '自分のインターネット接続はありません。出られるのは、エージェントのサービスと、{name} で許可したホスト（{n} 件）だけです。',
-  'It has no GitHub connection, and web search and fetch are off.': 'GitHub にはつながっていません。Web 検索と Web の取得もオフです。',
   'Your Home in the default paddock': 'デフォルトのパドックの Home',
-  'Which of your Homes sees this project. The Home of a paddock sees only its projects, has no internet of its own (only your agents’ services and the hosts allowed for it) and no GitHub; the default paddock’s Home sees all the rest. People see everything as before.':
-    'このプロジェクトをどの Home が見るかを決めます。パドックの Home は、そのパドックのプロジェクトだけを見ます。自分のインターネット接続も GitHub もなく、出られるのはエージェントのサービスと、そのパドックで許可したホストだけです。デフォルトのパドックの Home は、それ以外をすべて見ます。人の画面は今までどおり、全部見えます。',
   'Manage paddocks': 'パドックを管理',
   'The group’s owners choose it.': 'グループのオーナーが決めます。',
   'Its owner chooses it.': '持ち主が決めます。',
@@ -54,8 +51,6 @@ const ja: Record<string, string> = {
   'Moving asks for your passkey, and is recorded in the activity log.': '移すときはパスキーの確認があり、アクティビティに記録されます。',
   'Move it': '移す',
   'Paddock {name} made': 'パドック「{name}」を作りました',
-  'A paddock keeps a customer’s projects apart from the rest. You get a Home of its own there, which sees only its projects, has no internet of its own (only your agents’ services and the hosts you allow) and no GitHub. Your other Homes don’t see its projects. You still see everything in Collie.':
-    'パドックは、顧客のプロジェクトをほかから分けておくものです。パドックごとに専用の Home があり、そのパドックのプロジェクトだけを見ます。自分のインターネット接続も GitHub もなく、出られるのはエージェントのサービスと、許可したホストだけです。ほかの Home からは、そのプロジェクトは見えません。Collie の画面では、今までどおり全部見えます。',
   'Put a project in a paddock in its Settings. A group’s projects go in the group’s paddocks, which its owners make.':
     'プロジェクトをパドックに入れるのは、そのプロジェクトの「設定」からです。グループのプロジェクトは、グループのオーナーが作ったグループのパドックに入れます。',
   'Paddocks need containers (Podman) on the server.': 'パドックを使うには、サーバーにコンテナ（Podman）が必要です。',
@@ -68,12 +63,9 @@ const ja: Record<string, string> = {
     'パドック「{name}」を削除しますか？\n\nそのパドックの Home も一緒に削除されます。メンバー全員のそこでの会話、作業フォルダ、メモリが消えます。Epic は人のために残ります。',
   'Paddock {name} deleted': 'パドック「{name}」を削除しました',
   '{n} project(s)': 'プロジェクト {n} 件',
-  'Open its Home': 'Home を開く',
-  'Changing the hosts asks for your passkey. It applies at once, to every member’s Home there.': 'ホストを変えるときはパスキーの確認があります。変更はすぐに、メンバー全員のそこでの Home に効きます。',
   'Move its projects out first': '先にプロジェクトをほかへ移してください',
   'Its Home may reach: {hosts}': 'Home が出られる先: {hosts}',
   'only your agents’ services': 'エージェントのサービスだけ',
-  'The group’s owners manage it.': 'グループのオーナーが管理します。',
   'All projects in this paddock': 'このパドックのすべてのプロジェクト',
 
   // ---- Activity

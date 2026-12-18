@@ -4,7 +4,7 @@ import { api } from '../api'
 import { go, groupById, groups, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, sandbox, toast, toastError } from '../store'
 import { ago, cls } from '../util'
 import { t } from '../i18n'
-import { IHome, ILock, Spinner } from './icons'
+import { IChevron, IHome, ILock, Spinner } from './icons'
 import { Modal } from './ui'
 
 // Paddocks (session/paddocks.go): walls between my Homes. A project is in
@@ -351,12 +351,13 @@ export function PaddocksTab() {
 function PaddockRow({ pd }: { pd: Paddock }) {
   const n = projects.value.filter((p) => p.paddock === pd.id && !p.home).length
   return (
-    <a class="card row gap pd-head" href={`#/account/paddocks/${pd.id}`}>
+    <a class="card row gap pd-row" href={`#/account/paddocks/${pd.id}`}>
       <ILock size={15} />
       <b class="grow ellipsis">{pd.name}</b>
       <span class="dim small">
         {pd.ownerGroup ? t('Group {name}', { name: groupById.value.get(pd.ownerGroup)?.name || '' }) : t('Mine')} · {t('{n} project(s)', { n })}
       </span>
+      <IChevron size={14} />
     </a>
   )
 }

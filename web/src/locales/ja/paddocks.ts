@@ -16,10 +16,7 @@ const ja: Record<string, string> = {
   'It sees only the {n} project(s) in {name}, their sessions, issues, epics and schedules. Your other Homes can’t see in here, nor this one out.':
     '見えるのは {name} の {n} 件のプロジェクトと、そのセッション、Issue、Epic、スケジュールだけです。あなたのほかの Home からはここが見えず、この Home からも外は見えません。',
   'It has no internet of its own: only your agents’ services and the hosts allowed for {name} ({n}).': '自分のインターネット接続はありません。出られるのは、エージェントのサービスと、{name} で許可したホスト（{n} 件）だけです。',
-  'It has no GitHub connection, and web search and fetch are off.': 'GitHub にはつながっていません。Web 検索と Web の取得もオフです。',
   'Your Home in the default paddock': 'デフォルトのパドックの Home',
-  'Which of your Homes sees this project. The Home of a paddock sees only its projects, has no internet of its own (only your agents’ services and the hosts allowed for it) and no GitHub; the default paddock’s Home sees all the rest. People see everything as before.':
-    'このプロジェクトをどの Home が見るかを決めます。パドックの Home は、そのパドックのプロジェクトだけを見ます。自分のインターネット接続も GitHub もなく、出られるのはエージェントのサービスと、そのパドックで許可したホストだけです。デフォルトのパドックの Home は、それ以外をすべて見ます。人の画面は今までどおり、全部見えます。',
   'Manage paddocks': 'パドックを管理',
   'The group’s owners choose it.': 'グループのオーナーが決めます。',
   'Its owner chooses it.': '持ち主が決めます。',
@@ -54,8 +51,6 @@ const ja: Record<string, string> = {
   'Moving asks for your passkey, and is recorded in the activity log.': '移すときはパスキーの確認があり、アクティビティに記録されます。',
   'Move it': '移す',
   'Paddock {name} made': 'パドック「{name}」を作りました',
-  'A paddock keeps a customer’s projects apart from the rest. You get a Home of its own there, which sees only its projects, has no internet of its own (only your agents’ services and the hosts you allow) and no GitHub. Your other Homes don’t see its projects. You still see everything in Collie.':
-    'パドックは、顧客のプロジェクトをほかから分けておくものです。パドックごとに専用の Home があり、そのパドックのプロジェクトだけを見ます。自分のインターネット接続も GitHub もなく、出られるのはエージェントのサービスと、許可したホストだけです。ほかの Home からは、そのプロジェクトは見えません。Collie の画面では、今までどおり全部見えます。',
   'Put a project in a paddock in its Settings. A group’s projects go in the group’s paddocks, which its owners make.':
     'プロジェクトをパドックに入れるのは、そのプロジェクトの「設定」からです。グループのプロジェクトは、グループのオーナーが作ったグループのパドックに入れます。',
   'Paddocks need containers (Podman) on the server.': 'パドックを使うには、サーバーにコンテナ（Podman）が必要です。',
@@ -68,12 +63,9 @@ const ja: Record<string, string> = {
     'パドック「{name}」を削除しますか？\n\nそのパドックの Home も一緒に削除されます。メンバー全員のそこでの会話、作業フォルダ、メモリが消えます。Epic は人のために残ります。',
   'Paddock {name} deleted': 'パドック「{name}」を削除しました',
   '{n} project(s)': 'プロジェクト {n} 件',
-  'Open its Home': 'Home を開く',
-  'Changing the hosts asks for your passkey. It applies at once, to every member’s Home there.': 'ホストを変えるときはパスキーの確認があります。変更はすぐに、メンバー全員のそこでの Home に効きます。',
   'Move its projects out first': '先にプロジェクトをほかへ移してください',
   'Its Home may reach: {hosts}': 'Home が出られる先: {hosts}',
   'only your agents’ services': 'エージェントのサービスだけ',
-  'The group’s owners manage it.': 'グループのオーナーが管理します。',
   'All projects in this paddock': 'このパドックのすべてのプロジェクト',
 
   // ---- Activity
@@ -111,10 +103,86 @@ const ja: Record<string, string> = {
     'この Home はサーバー上で直接動いています。インターネットから切り離された Home は、コンテナの中でしか動きません。管理者に相談してください',
   'confirm it’s you with your passkey to move the project': 'プロジェクトを移すには、パスキーで本人確認をしてください',
   "confirm it's you with your passkey to move the project": 'プロジェクトを移すには、パスキーで本人確認をしてください',
+  // A paddock's own page (PaddockPage.tsx) and GitHub in paddocks (COL-24).
+  'Runs on the server': 'サーバー上で直接動く',
+  Allowlist: '許可リスト',
+  'Whole internet': 'インターネット全体',
+  'No such paddock (any more).': 'このパドックはありません（もうありません）。',
+  'Noted again': '確かめ直しました',
+  'The paddock of the group {name}': 'グループ「{name}」のパドック',
+  'Your paddock': 'あなたのパドック',
+  'The group’s owners manage it': 'グループのオーナーが管理しています',
+  'Move one in or out from its Settings → Paddock.': '移すのは、プロジェクトの 設定 → パドック から。',
+  'None yet.': 'まだありません。',
+  'The whole paddock': 'パドック全体',
+  'The group’s owners decide': 'グループのオーナーが決める',
+  'Its owner decides': '持ち主が決める',
+  'View only': '見るだけ',
+  'Home’s network': 'Home のネットワーク',
+  'Web search and fetch are off there.': 'Web 検索と Web の取得はオフです。',
+  'Your settings': 'あなたの設定',
+  'Yours only': 'あなただけ',
+  'Each member’s own': 'メンバーそれぞれ',
+  'GitHub connection': 'GitHub の接続',
+  'This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project here can have one of its own instead; one chosen for it before it moved in was dropped with the move.':
+    'このパドックの Home と、接続を「パドックの接続」にしているプロジェクトのセッションが使います。プロジェクトで個別に選ぶこともできます。移し入れる前にプロジェクト用に選んでいた接続は、移したときに外れています。',
+  'Agents here get no GitHub token from Collie: they can’t clone or push private repositories.':
+    'ここのエージェントは、Collie から GitHub のトークンを受け取りません。非公開のリポジトリの clone や push はできません。',
+  'The repositories of this paddock’s projects belong to: {owners}.': 'このパドックのプロジェクトのリポジトリの持ち主: {owners}。',
+  'No project here has a GitHub remote yet.': 'このパドックには、GitHub のリモートを持つプロジェクトがまだありません。',
+  'Look at their remotes again': 'リモートを確かめ直す',
+  'Add a token connection (fine-grained: it can be limited to one organization)': 'トークンの接続を足す（fine-grained。1 つの Org に絞れます）',
+  'Changes that let more out of the paddock ask for your passkey, and apply at once.': '出口を広げる変更には、パスキーの確認があります。変更はすぐに効きます。',
+  'Delete the paddock (only when empty)': 'パドックを削除（空のときだけ）',
+  'Web search and fetch are off.': 'Web 検索と Web の取得はオフです。',
+  'It uses the GitHub connection you chose for {name}, none until you do.': 'GitHub は、{name} 用に選んだ接続を使います。選ぶまでは GitHub なしです。',
+  'Paddock settings': 'パドックの設定',
+  'Which of your Homes sees this project. The Home of a paddock sees only its projects and has no internet of its own (only your agents’ services and the hosts allowed for it); the default paddock’s Home sees all the rest. In a paddock, agents get the GitHub connection each member chose for it, none until they do. People see everything as before.':
+    'このプロジェクトをどの Home が見るかを決めます。パドックの Home は、そのパドックのプロジェクトだけを見ます。自分のインターネット接続はなく、出られるのはエージェントのサービスと、そのパドックで許可したホストだけです。デフォルトのパドックの Home は、それ以外をすべて見ます。パドックの中のエージェントが使う GitHub の接続は、メンバーそれぞれがそのパドック用に選んだものです。選ぶまでは GitHub なしです。人の画面は今までどおり、全部見えます。',
+  'A paddock keeps a customer’s projects apart from the rest. You get a Home of its own there, which sees only its projects and has no internet of its own (only your agents’ services and the hosts you allow). Your other Homes don’t see its projects. In it, your agents get only the GitHub connection you choose for that paddock. You still see everything in Collie.':
+    'パドックは、顧客のプロジェクトをほかから切り離します。パドックには専用の Home ができます。その Home が見るのはパドックのプロジェクトだけで、自分のインターネット接続はなく、出られるのはエージェントのサービスと、許可したホストだけです。あなたのほかの Home からは、そのプロジェクトが見えません。パドックの中のエージェントが使う GitHub の接続は、そのパドック用に選んだものだけです。Collie の画面では、今までどおり全部見えます。',
+  'Clones with this account, which your agents then use in the project. In a paddock, the default is the connection you chose for the paddock (none until you do); another one asks for your passkey.':
+    'この接続で clone し、そのあともエージェントはこのプロジェクトでこの接続を使います。パドックでは、パドック用に選んだ接続が既定です（選ぶまではなし）。ほかの接続を選ぶと、パスキーの確認があります。',
+  'Paste a new token': '新しいトークンを貼り付ける',
+  'A new token for {name}': '{name} の新しいトークン',
+  'A token with a name of its own is a connection of its own, next to your other tokens for the same account: say, one fine-grained token per customer’s organization.':
+    '名前を付けたトークンは、同じアカウントのほかのトークンとは別の接続になります。たとえば、顧客の Org ごとに fine-grained トークンを 1 つずつ持てます。',
+  'Without a name, a token for an account you connected with a token before renews that connection.':
+    '名前を付けないと、前にトークンでつないだアカウントのトークンは、その接続を新しくします。',
+  'The paddock’s: {name}': 'パドックの接続: {name}',
+  'In a paddock, the default is the connection you chose for the paddock. Choosing another one here asks for your passkey.':
+    'パドックでは、パドック用に選んだ接続が既定です。ここでほかの接続を選ぶと、パスキーの確認があります。',
+  'The paddock’s GitHub connection': 'パドックの GitHub の接続',
+  '{n}+': '{n} 以上',
+  'Reaches no repository on GitHub yet.': 'GitHub のリポジトリにはまだ届きません。',
+  'Reaches only {n} repositories of {owners} ({repos}). That matches the remotes of this paddock’s projects.':
+    '{owners} の {n} リポジトリにだけ届きます（{repos}）。このパドックのプロジェクトのリモートと合っています。',
+  'Reaches only {n} repositories of {owners}. That matches the remotes of this paddock’s projects.':
+    '{owners} の {n} リポジトリにだけ届きます。このパドックのプロジェクトのリモートと合っています。',
+  'This connection also reaches beyond {owners} ({outside}: {n} repositories). Agents here could clone and push other customers’ repositories.':
+    'この接続は {owners} 以外（{outside}: {n} リポジトリ）にも届きます。ほかの顧客のリポジトリを clone・push できてしまいます。',
+  'This connection reaches {n} repositories ({outside}), and no project here has a GitHub remote to compare them with. Agents here could clone and push other customers’ repositories.':
+    'この接続は {n} リポジトリ（{outside}）に届きますが、このパドックには比べられる GitHub のリモートを持つプロジェクトがありません。ほかの顧客のリポジトリを clone・push できてしまいます。',
+  'Collie couldn’t ask GitHub where it reaches: {error}': '届く範囲を GitHub に確かめられませんでした: {error}',
+  'Collie hasn’t asked GitHub where it reaches yet.': '届く範囲は、まだ GitHub に確かめていません。',
+  'Its GitHub remotes are repositories of {list}. {name} notes them as its own: GitHub connections there should reach those, and no more.':
+    'このプロジェクトの GitHub のリモートは、{list} のリポジトリです。{name} は、これを自分のリポジトリの持ち主として書き留めます。そこでの GitHub の接続が届いてよいのは、その範囲だけです。',
+  'The GitHub connections chosen for this project alone are dropped: {n} in all. In {name} it uses the one each person chose for {name}, or none.':
+    'このプロジェクト用に個別に選んでいた GitHub の接続（{n} 人分）は外れます。{name} では、それぞれが {name} 用に選んだ接続を使い、選んでいなければ GitHub なしになります。',
+  'The GitHub connections chosen for this project alone are dropped: {n} in all. It uses each person’s default connection.':
+    'このプロジェクト用に個別に選んでいた GitHub の接続（{n} 人分）は外れます。それぞれのデフォルトの接続を使います。',
+  'This connection reaches more than {n} repositories. Those Collie counted are all {owners}’s, but it can’t tell whether the rest are other customers’.':
+    'この接続は {n} 件より多くのリポジトリに届きます。Collie が数えた分はすべて {owners} のものでしたが、残りがほかの顧客のものかどうかは分かりません。',
+  'this connection is used in a paddock: renewing it takes a fresh passkey check': 'この接続はパドックで使われています。新しくするには、パスキーの確認が必要です',
+  // The server's messages.
+  "confirm it's you with your passkey: this lets more out of the paddock": 'パドックの出口が広がるので、パスキーで本人確認をしてください',
+  "a Home uses the GitHub connection of its paddock (the default paddock's: your default)": 'Home は、そのパドックの GitHub の接続を使います（デフォルトのパドックでは、あなたのデフォルト）',
+  'this token is for another GitHub account than the connection it was to renew': 'このトークンは、新しくしようとした接続とは別の GitHub アカウントのものです',
 }
 export default ja
 
 export const patterns: [RegExp, string][] = [
+  [/^at most (\d+) token connections each$/, 'トークンの接続は 1 人 $1 個までです'],
   [/^a paddock's name has at most (\d+) characters$/, 'パドックの名前は $1 文字までです'],
   [/^at most (\d+) paddocks each$/, 'パドックは 1 人（1 グループ）あたり $1 個までです'],
   [/^no paddock "(.*)"$/, 'パドック「$1」はありません'],

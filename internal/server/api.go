@@ -16,6 +16,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/tattsun/collie/internal/agent"
 	"github.com/tattsun/collie/internal/audit"
+	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/term"
 )
@@ -143,6 +144,11 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	// beyond any container (on a server without podman, that is where a
 	// project without a runtime runs).
 	if a := actor(r); a.Admin && (req.Kind == "existing" || s.m.RuntimeFor(a, req) == "host") && !s.verified(w, r) {
+		return
+	}
+	// A GitHub connection chosen for a project made in a paddock widens
+	// what leaves it, as choosing one there later does.
+	if req.Paddock != "" && req.GitHub != "" && req.GitHub != github.None && !s.freshlyVerified(w, r) {
 		return
 	}
 	p, err := s.m.CreateProject(actor(r), req)

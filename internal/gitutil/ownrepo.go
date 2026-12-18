@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -310,4 +312,71 @@ func (Local) FetchBranch(own, src, branch, ref string) error {
 		return fmt.Errorf("%w: %s", ErrUnknownCommit, branch)
 	}
 	return err
+}
+
+// RemoteURLs lists the URLs of the remotes (fetch and push) that dir's
+// own repository sets: only its .git/config, in dir (not through a link
+// out of it, nor a .git file pointing elsewhere), without the files it
+// includes, the user's or the system's settings, and running nothing. So
+// what is in it is what was written into dir. The file is read once,
+// as it is then, and git reads that copy: swapping it for a link while
+// Collie reads gets nothing else.
+func RemoteURLs(dir string) []string {
+	b, err := readOwnConfig(dir)
+	if err != nil {
+		return nil
+	}
+	tmp, err := os.CreateTemp("", "collie-gitconfig-")
+	if err != nil {
+		return nil
+	}
+	defer os.Remove(tmp.Name())
+	_, werr := tmp.Write(b)
+	if cerr := tmp.Close(); werr != nil || cerr != nil {
+		return nil
+	}
+	c, cancel := ctx(5 * time.Second)
+	defer cancel()
+	out, err := runEnv(c, os.TempDir(), []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"},
+		"config", "--file", tmp.Name(), "--no-includes", "-z", "--get-regexp", `^remote\..+\.(url|pushurl)$`)
+	if err != nil {
+		return nil
+	}
+	var urls []string
+	for _, e := range strings.Split(out, "\x00") {
+		if k, v, ok := strings.Cut(e, "\n"); ok && remoteName(k) != "" {
+			urls = append(urls, v)
+		}
+	}
+	return urls
+}
+
+// maxOwnConfig is the most of a repository's configuration RemoteURLs
+// reads.
+const maxOwnConfig = 1 << 20
+
+// readOwnConfig reads dir's .git/config: .git a folder of dir's and config
+// a file in it, opened through dir (so no link leads out of it) and
+// without waiting (a FIFO there is no file).
+func readOwnConfig(dir string) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if fi, err := root.Lstat(".git"); err != nil || !fi.IsDir() {
+		return nil, errors.New("no repository folder")
+	}
+	if fi, err := root.Lstat(filepath.Join(".git", "config")); err != nil || !fi.Mode().IsRegular() {
+		return nil, errors.New("no configuration file")
+	}
+	f, err := root.OpenFile(filepath.Join(".git", "config"), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, errors.New("not a file")
+	}
+	return io.ReadAll(io.LimitReader(f, maxOwnConfig))
 }

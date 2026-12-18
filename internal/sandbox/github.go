@@ -39,6 +39,14 @@ type GitHubTokens interface {
 	Tokens(uid string) []string
 }
 
+// PaddockHomeTokens is a source of GitHub tokens that knows paddocks: the
+// Home of a paddock gets the connection the user chose for that paddock
+// (a Home chooses none of its own). From a source without it, a paddock's
+// Home gets none.
+type PaddockHomeTokens interface {
+	ForPaddockHome(uid, paddock string) (login, token string)
+}
+
 // SetGitHub tells the manager where GitHub tokens come from.
 func (m *Manager) SetGitHub(src GitHubTokens) {
 	m.mu.Lock()
@@ -47,13 +55,16 @@ func (m *Manager) SetGitHub(src GitHubTokens) {
 }
 
 // SetWalled tells the manager which projects' containers are walled off:
-// the Homes of paddocks other than the default one (session/paddocks.go).
-// They get no GitHub connection, the env files' GitHub tokens are blanked
-// in every process there, and so are Claude Code's claude.ai connectors
-// (which would reach out through Anthropic's servers): a Home there must
-// not carry what it reads to whatever the user's GitHub accounts reach.
-// Every Claude Code and Codex there also obeys a policy that turns their
-// own web tools and connectors off (walled.go).
+// the Homes of paddocks other than the default one (session/paddocks.go),
+// and the default one's when the build walls it off too. The env files'
+// GitHub tokens are blanked in every process there, and so are Claude
+// Code's claude.ai connectors (which would reach out through Anthropic's
+// servers): a Home there must not carry what it reads to whatever the
+// user's GitHub accounts reach. A paddock's Home gets the GitHub
+// connection the user chose for that paddock (none unless they did); the
+// default paddock's gets none. Every Claude Code and Codex there also
+// obeys a policy that turns their own web tools and connectors off
+// (walled.go).
 func (m *Manager) SetWalled(f func(projectID string) bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -66,6 +77,51 @@ func (m *Manager) isWalled(projectID string) bool {
 	m.mu.Unlock()
 	return f != nil && f(projectID)
 }
+
+// SetPaddockOf tells the manager which paddock each project is in ("" the
+// default one; for a Home, the paddock it is a Home in).
+func (m *Manager) SetPaddockOf(f func(projectID string) string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.paddockOf = f
+}
+
+func (m *Manager) paddock(projectID string) string {
+	m.mu.Lock()
+	f := m.paddockOf
+	m.mu.Unlock()
+	if f == nil {
+		return ""
+	}
+	return f(projectID)
+}
+
+// gitHubFor is the login and token of the connection the user's
+// processes in the project get: the one chosen there, unless the project
+// is walled off (a Home in a paddock), which gets the one chosen for its
+// paddock, from a source that knows paddocks; none for a walled Home of
+// the default paddock.
+func (m *Manager) gitHubFor(src GitHubTokens, projectID, userID string) (login, token string) {
+	if !m.isWalled(projectID) {
+		return src.ForProject(userID, projectID)
+	}
+	pd := m.paddock(projectID)
+	if ph, ok := src.(PaddockHomeTokens); ok && pd != "" {
+		return ph.ForPaddockHome(userID, pd)
+	}
+	return "", ""
+}
+
+// withoutGitHubTokens drops the GitHub tokens of env (KEY=VALUE lines).
+func withoutGitHubTokens(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(gitHubTokenVars, k)
+	})
+}
+
+// gitHubTokenVars are the variables gh and agents take GitHub tokens from.
+var gitHubTokenVars = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
 
 // walledEnv is what every process in a walled-off container gets, over
 // the env files.
@@ -111,8 +167,8 @@ func (m *Manager) syncGitHub(projectID, userID string) string {
 	// Read with the lock held, so that the last of two syncs writes what
 	// was chosen last.
 	login, token := "", ""
-	if src := m.gitHubSource(); src != nil && !m.isWalled(projectID) {
-		login, token = src.ForProject(userID, projectID)
+	if src := m.gitHubSource(); src != nil {
+		login, token = m.gitHubFor(src, projectID, userID)
 	}
 	if err := writeGitHub(m.GitHubDir(projectID, userID), login, token); err != nil {
 		log.Printf("github token for %s in %s: %v", userID, projectID, err)
@@ -132,6 +188,24 @@ func (m *Manager) SyncGitHub(userID string) {
 	for _, e := range entries {
 		if e.IsDir() {
 			m.syncGitHub(e.Name(), userID)
+		}
+	}
+}
+
+// SyncGitHubProject has every user's folder for the project get the token
+// chosen there again (Collie calls it when the project moved to another
+// paddock, whose connections it now uses).
+func (m *Manager) SyncGitHubProject(projectID string) {
+	if !projectIDRe.MatchString(projectID) {
+		return
+	}
+	users, _ := os.ReadDir(filepath.Join(m.cfg.DataDir, "users"))
+	for _, u := range users {
+		if !u.IsDir() {
+			continue
+		}
+		if _, err := os.Stat(m.GitHubDir(projectID, u.Name())); err == nil {
+			m.syncGitHub(projectID, u.Name())
 		}
 	}
 }
@@ -213,13 +287,25 @@ func (m *Manager) gitHubToken(projectID, userID string) string {
 // there wins over the connection, as it always has. One that only all
 // has (the global environment, or the server's own) doesn't, and is
 // blanked, since gh would take it over its configuration.
+//
+// In a paddock, a GitHub token that only all has is blanked even without
+// a connection: agents there get the one chosen for the paddock, or none.
 func (m *Manager) gitHubEnv(projectID, userID string, own, all []string, dir, count string) []string {
-	if m.gitHubToken(projectID, userID) == "" || hasGitHubToken(own) {
-		return nil
+	var out []string
+	inPaddock := m.paddock(projectID) != ""
+	if inPaddock {
+		for _, k := range gitHubTokenVars {
+			if hasVar(all, k) && !hasVar(own, k) {
+				out = append(out, k+"=")
+			}
+		}
 	}
-	out := []string{"GH_CONFIG_DIR=" + dir}
+	if m.gitHubToken(projectID, userID) == "" || hasGitHubToken(own) {
+		return out
+	}
+	out = append(out, "GH_CONFIG_DIR="+dir)
 	for _, k := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
-		if hasVar(all, k) {
+		if hasVar(all, k) && !inPaddock {
 			out = append(out, k+"=")
 		}
 	}

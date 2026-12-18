@@ -6564,16 +6564,19 @@ button.pd-mark:hover {
 .pd-intro .icon {
   vertical-align: -2px;
 }
-.pd-head {
-  font: inherit;
-  text-align: left;
-  background: none;
-  border: 0;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
+.pd-row {
   align-items: center;
-  width: 100%;
+  color: var(--text);
+  text-decoration: none;
+}
+.pd-row:hover {
+  border-color: var(--accent);
+}
+.pd-row > .icon:first-child {
+  color: var(--accent);
+}
+.pd-row > .icon:last-child {
+  color: var(--faint);
 }
 .pd-move h4 {
   margin: 4px 0 0;
@@ -6582,6 +6585,134 @@ button.pd-mark:hover {
 .pd-move ul {
   margin: 4px 0 0;
   padding-left: 1.2em;
+}
+/* PaddockPage.tsx: one paddock's page, in two parts: what holds for the
+   whole paddock (its owner's) and each member's own settings there. */
+.pd-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pd-page .page-head {
+  padding-bottom: 2px;
+}
+.pd-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pd-title .icon {
+  color: var(--accent);
+}
+.pd-open-home {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pd-projects {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pd-proj {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 13.5px;
+}
+.pd-proj + .pd-proj {
+  border-top: 1px solid var(--border);
+}
+.pd-proj:hover {
+  background: var(--hover);
+}
+.pd-badge {
+  flex: none;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.pd-badge.ok-badge {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
+}
+.pd-badge.warn-badge {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+}
+.pd-sec {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 10px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.pd-sec h2 {
+  font-size: 15px;
+}
+.pd-ro {
+  background: var(--bg);
+}
+.pd-fit {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pd-fit > .icon,
+.pd-fit > [aria-hidden] {
+  margin-top: 2px;
+}
+.pd-fit.ok-fit > .icon {
+  color: var(--green);
+}
+.pd-fit.warn-fit > [aria-hidden] {
+  color: var(--amber);
+  margin-top: 0;
+}
+.pd-fit.ok-fit {
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
+}
+.pd-fit.warn-fit {
+  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+}
+.pd-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pd-save {
+  align-self: stretch;
+  justify-content: center;
+}
+.pd-note {
+  margin: 0;
+}
+.pd-delete {
+  align-self: flex-start;
 }
 .gap-s {
   gap: 4px;

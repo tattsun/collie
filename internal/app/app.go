@@ -149,6 +149,14 @@ type Parts struct {
 // errStarting is what Parts' calls into the server say before it serves.
 var errStarting = errors.New("the server is starting")
 
+// Collie's own GitHub connections know paddocks: a paddock's Home and its
+// projects get the connection chosen there. (A build's own source that
+// doesn't leaves paddocks without GitHub.)
+var (
+	_ sandbox.PaddockHomeTokens = (*github.Service)(nil)
+	_ session.GitHubPaddocks    = (*github.Service)(nil)
+)
+
 // Extension is what Options.Extend adds to the server.
 type Extension struct {
 	Routes []server.Route                   // see server.Route
@@ -495,7 +503,7 @@ func Main(o Options) {
 	// COLLIE_GITHUB_URL / COLLIE_GITHUB_API_URL: a stand-in GitHub, for testing.
 	// The server hands it to the sandbox, which asks it for each project's
 	// token and is told when they change.
-	gh := github.New(github.Config{DataDir: *dataDir, UserDir: sb.UserDir, Changed: sb.SyncGitHub,
+	gh := github.New(github.Config{DataDir: *dataDir, UserDir: sb.UserDir, Changed: sb.SyncGitHub, PaddockOf: mgr.ProjectPaddock,
 		Active: func(uid string) bool { u, ok := users.User(uid); return ok && !u.Disabled },
 		Web:    os.Getenv("COLLIE_GITHUB_URL"), API: os.Getenv("COLLIE_GITHUB_API_URL")})
 	// Free disk space: admins are warned at 85%; at 95% nothing new starts.

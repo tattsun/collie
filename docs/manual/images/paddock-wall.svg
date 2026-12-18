@@ -51,4 +51,4 @@
 <path d="M90 344L85.4 336.5L94.6 336.5Z" class="dg-head"/>
 <path d="M270 320L270 337.5" class="dg-line dg-accent"/>
 <path d="M270 344L265.4 336.5L274.6 336.5Z" class="dg-head dg-accent"/>
-<text x="180" y="440.4" text-anchor="middle" class="dg-s dg-dim">The wall is around Home: no GitHub, no web search</text><text x="180" y="455.5" text-anchor="middle" class="dg-s dg-dim">in Acme’s Home. Sessions keep their network.</text></svg>
+<text x="180" y="440.4" text-anchor="middle" class="dg-s dg-dim">The wall is around Home: no web search, and only the</text><text x="180" y="455.5" text-anchor="middle" class="dg-s dg-dim">GitHub you choose for Acme. Sessions keep their network.</text></svg>

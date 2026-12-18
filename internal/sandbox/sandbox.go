@@ -92,6 +92,8 @@ type Manager struct {
 	// walled, if set, says whether a project's containers are walled off
 	// (a Home in a paddock other than the default one; see SetWalled).
 	walled func(projectID string) bool
+	// paddockOf, if set, is the paddock a project is in (SetPaddockOf).
+	paddockOf func(projectID string) string
 	// signInCopies: the users' sign-ins here are copies of another
 	// server's (SignInsAreCopies).
 	signInCopies bool

@@ -402,7 +402,7 @@ export function ProjectSettings({ p }: { p: Project }) {
 
       <ProjectClaudeAccount projectId={p.id} />
 
-      <ProjectGitHub projectId={p.id} isolated={isolated} />
+      <ProjectGitHub projectId={p.id} isolated={isolated} paddock={p.elsewhere ? '' : p.paddock || ''} />
 
       {!manager && <SecretNames p={p} />}
 

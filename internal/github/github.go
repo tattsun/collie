@@ -11,8 +11,10 @@
 //
 // A user may connect several GitHub accounts (their own and their
 // company's, say), and choose which one each project uses, or none; the
-// default applies to the rest. A project's containers get only the token
-// of the connection chosen there (ForProject).
+// default applies to the rest. In a paddock (a customer's projects, kept
+// apart: session/paddocks.go) the default is the connection chosen for
+// that paddock, none until one is. A project's containers get only the
+// token of the connection chosen there (ForProject).
 //
 // Collie keeps neither the app's private key nor its webhook secret: it
 // never acts as the app itself, only as the users who connected.
@@ -169,6 +171,9 @@ type Conn struct {
 	// Broken says why the connection stopped working (GitHub refused to
 	// renew it, or no longer takes a token): the user connects again.
 	Broken string `json:"broken,omitempty"`
+	// Reach is where it reached when Collie last asked GitHub (CheckReach);
+	// nil until then, and again once its token is replaced.
+	Reach *Reach `json:"reach,omitempty"`
 }
 
 // IsToken reports whether the connection is a token of the user's rather
@@ -186,6 +191,10 @@ type account struct {
 	Default string `json:"default,omitempty"`
 	// Projects maps a project's id to the connection chosen there, or None.
 	Projects map[string]string `json:"projects,omitempty"`
+	// Paddocks maps a paddock's id to the connection its projects without
+	// a choice (and the user's Home there) use. A paddock that isn't here
+	// has none.
+	Paddocks map[string]string `json:"paddocks,omitempty"`
 }
 
 func (a account) find(id string) int {
@@ -208,6 +217,10 @@ type Config struct {
 	// Active reports whether a user may still use Collie (not disabled or
 	// deleted); nil: everyone.
 	Active func(uid string) bool
+	// PaddockOf is the paddock a project is in ("" the default one, and
+	// for a project it doesn't know); nil: every project is in the
+	// default one.
+	PaddockOf func(projectID string) string
 	// Web and API are GitHub's addresses (tests point them elsewhere).
 	Web, API string
 	Client   *http.Client
@@ -461,7 +474,7 @@ func (s *Service) RemoveApp() error {
 }
 
 // forget makes the projects that chose connection id use none, and takes
-// it away as the default.
+// it away as the default and as a paddock's.
 func forget(acct *account, id string) {
 	if acct.Default == id {
 		acct.Default = ""
@@ -469,6 +482,11 @@ func forget(acct *account, id string) {
 	for p, x := range acct.Projects {
 		if x == id {
 			acct.Projects[p] = None
+		}
+	}
+	for pd, x := range acct.Paddocks {
+		if x == id {
+			delete(acct.Paddocks, pd)
 		}
 	}
 }
@@ -589,11 +607,13 @@ type ConnStatus struct {
 	TokenType string   `json:"tokenType,omitempty"`
 	Scopes    []string `json:"scopes,omitempty"`
 	Expires   int64    `json:"expires,omitempty"`
+	// Reach is where it reached when last checked (nil: not yet).
+	Reach *Reach `json:"reach,omitempty"`
 }
 
 // Status is the connection without its tokens.
 func (c Conn) Status() ConnStatus {
-	st := ConnStatus{ID: c.ID, Kind: c.Kind, Label: cmp.Or(c.Label, c.Login), Login: c.Login, Name: c.Name, ConnectedAt: c.ConnectedAt, Broken: c.Broken}
+	st := ConnStatus{ID: c.ID, Kind: c.Kind, Label: cmp.Or(c.Label, c.Login), Login: c.Login, Name: c.Name, ConnectedAt: c.ConnectedAt, Broken: c.Broken, Reach: c.Reach}
 	if c.IsToken() {
 		st.TokenType, st.Scopes, st.Expires = TokenType(c.AccessToken), splitScopes(c.Scopes), c.Expires
 	}
@@ -607,12 +627,14 @@ type View struct {
 	Default string `json:"default"`
 	// Projects maps a project's id to the connection chosen there, or None.
 	Projects map[string]string `json:"projects"`
+	// Paddocks maps a paddock's id to its connection (none if not there).
+	Paddocks map[string]string `json:"paddocks"`
 }
 
 // Connections reports a user's connections to this Collie's app.
 func (s *Service) Connections(uid string) View {
 	acct := s.current(uid)
-	v := View{Conns: []ConnStatus{}, Projects: map[string]string{}}
+	v := View{Conns: []ConnStatus{}, Projects: map[string]string{}, Paddocks: map[string]string{}}
 	for _, c := range acct.Conns {
 		v.Conns = append(v.Conns, c.Status())
 	}
@@ -624,6 +646,11 @@ func (s *Service) Connections(uid string) View {
 			id = None
 		}
 		v.Projects[p] = id
+	}
+	for pd, id := range acct.Paddocks {
+		if acct.find(id) >= 0 {
+			v.Paddocks[pd] = id
+		}
 	}
 	return v
 }
@@ -641,8 +668,9 @@ func (s *Service) current(uid string) account {
 func usable(c Conn, a App, ok bool) bool { return c.IsToken() || ok && c.ClientID == a.ClientID }
 
 // ForProject is the login and current token of the connection the user's
-// agents use in a project: the one chosen there, else the default. Both
-// are empty when that is none, when the connection is broken or gone, and
+// agents use in a project: the one chosen there, else the default (for a
+// project in a paddock: the paddock's, none unless chosen). Both are
+// empty when that is none, when the connection is broken or gone, and
 // when the user may no longer use Collie. It reads without the user's
 // lock (the file is replaced whole), so Changed may call it.
 func (s *Service) ForProject(uid, projectID string) (login, token string) {
@@ -650,16 +678,58 @@ func (s *Service) ForProject(uid, projectID string) (login, token string) {
 		return "", ""
 	}
 	acct := s.current(uid)
-	id, chosen := acct.Projects[projectID]
-	if !chosen {
-		id = acct.Default
-	}
+	id := s.choiceIn(acct, projectID)
 	if i := acct.find(id); i >= 0 {
 		if c := acct.Conns[i]; c.Broken == "" && c.AccessToken != "" {
 			return c.Login, c.AccessToken
 		}
 	}
 	return "", ""
+}
+
+// ForPaddockHome is the login and current token of the connection the
+// user chose for a paddock, which their Home there uses: a Home has no
+// choice of its own. Empty as in ForProject.
+func (s *Service) ForPaddockHome(uid, paddock string) (login, token string) {
+	if paddock == "" || !s.active(uid) {
+		return "", ""
+	}
+	acct := s.current(uid)
+	if i := acct.find(acct.Paddocks[paddock]); i >= 0 {
+		if c := acct.Conns[i]; c.Broken == "" && c.AccessToken != "" {
+			return c.Login, c.AccessToken
+		}
+	}
+	return "", ""
+}
+
+// choiceIn is the connection (or None, or "") acct uses in the project.
+func (s *Service) choiceIn(acct account, projectID string) string {
+	if id, chosen := acct.Projects[projectID]; chosen {
+		return id
+	}
+	if pd := s.paddockOf(projectID); pd != "" {
+		return acct.Paddocks[pd]
+	}
+	return acct.Default
+}
+
+func (s *Service) paddockOf(projectID string) string {
+	if s.cfg.PaddockOf == nil {
+		return ""
+	}
+	return s.cfg.PaddockOf(projectID)
+}
+
+// UsedIn is the connection the user's agents use in the project ("" for
+// none): as ForProject, whether or not it works now.
+func (s *Service) UsedIn(uid, projectID string) string {
+	acct := s.current(uid)
+	id := s.choiceIn(acct, projectID)
+	if acct.find(id) < 0 {
+		return ""
+	}
+	return id
 }
 
 // Tokens lists all of the user's current tokens (to keep them out of
@@ -706,6 +776,46 @@ func (s *Service) SetProject(uid, projectID, id string) error {
 	})
 }
 
+// ProjectChoices counts the users who chose a connection (or none) for
+// the project itself.
+func (s *Service) ProjectChoices(projectID string) int {
+	n := 0
+	for _, uid := range s.connectedUsers() {
+		if _, ok := s.current(uid).Projects[projectID]; ok {
+			n++
+		}
+	}
+	return n
+}
+
+// DropProject forgets every user's own choice for the project, and says
+// how many there were. Collie does when the project moves to another
+// paddock: a connection chosen for it there (where that took no passkey
+// check, say) doesn't follow it; it uses the one chosen for the paddock
+// it went to.
+func (s *Service) DropProject(projectID string) int {
+	n := 0
+	for _, uid := range s.connectedUsers() {
+		if _, ok := s.current(uid).Projects[projectID]; !ok {
+			continue
+		}
+		dropped := false
+		if err := s.edit(uid, func(acct *account) error {
+			if _, ok := acct.Projects[projectID]; ok {
+				delete(acct.Projects, projectID)
+				dropped = true
+			}
+			return nil
+		}); err != nil {
+			log.Printf("github: %s's choice for %s: %v", uid, projectID, err)
+		}
+		if dropped {
+			n++
+		}
+	}
+	return n
+}
+
 // SetDefault chooses the connection of projects without a choice: id, or
 // None (or "").
 func (s *Service) SetDefault(uid, id string) error {
@@ -719,6 +829,37 @@ func (s *Service) SetDefault(uid, id string) error {
 		acct.Default = id
 		return nil
 	})
+}
+
+// SetPaddock chooses the connection of the user's projects without a
+// choice in a paddock, and of their Home there: id, or None (or "").
+func (s *Service) SetPaddock(uid, paddock, id string) error {
+	if paddock == "" {
+		return errors.New("no paddock")
+	}
+	return s.edit(uid, func(acct *account) error {
+		if err := s.checkIn(*acct, id); err != nil {
+			return err
+		}
+		if id == "" || id == None {
+			delete(acct.Paddocks, paddock)
+			return nil
+		}
+		if acct.Paddocks == nil {
+			acct.Paddocks = map[string]string{}
+		}
+		acct.Paddocks[paddock] = id
+		return nil
+	})
+}
+
+// PaddockChoice is the connection the user chose for a paddock ("" none).
+func (s *Service) PaddockChoice(uid, paddock string) string {
+	acct := s.current(uid)
+	if id := acct.Paddocks[paddock]; acct.find(id) >= 0 {
+		return id
+	}
+	return ""
 }
 
 // checkIn is CheckChoice on an account just loaded.
@@ -735,9 +876,9 @@ func (s *Service) checkIn(acct account, id string) error {
 
 // Rename names a connection ("" goes back to its login).
 func (s *Service) Rename(uid, id, label string) error {
-	label = strings.TrimSpace(label)
-	if utf8.RuneCountInString(label) > 60 || strings.ContainsFunc(label, unicode.IsControl) {
-		return errors.New("a connection's name is one line of up to 60 characters")
+	label, err := cleanLabel(label)
+	if err != nil {
+		return err
 	}
 	return s.edit(uid, func(acct *account) error {
 		i := acct.find(id)
@@ -992,12 +1133,26 @@ func (s *Service) Token(ctx context.Context, uid, id string) (string, error) {
 
 // RefreshDue renews the tokens that expire within the hour, asks GitHub
 // whether it still takes the tokens of the users' own that it hasn't been
-// asked about for an hour, and has every user's projects get the token
-// chosen there again (Changed). A connection kept before there could be
-// several is stored in the current form on the way.
+// asked about for an hour, has every user's projects get the token
+// chosen there again (Changed), and then asks where the connections used
+// in paddocks reach (refreshReach), which can take a while. A connection
+// kept before there could be several is stored in the current form on
+// the way.
 func (s *Service) RefreshDue(ctx context.Context) {
 	a, ok := s.App()
-	for _, uid := range s.connectedUsers() {
+	users := s.connectedUsers()
+	defer func() {
+		// Within a budget, so that a slow GitHub doesn't hold up the next
+		// round of renewals: what's left is asked about then.
+		rctx, cancel := context.WithTimeout(ctx, reachBudget)
+		defer cancel()
+		for _, uid := range users {
+			if s.active(uid) && rctx.Err() == nil {
+				s.refreshReach(rctx, uid)
+			}
+		}
+	}()
+	for _, uid := range users {
 		if !s.active(uid) {
 			s.Revoke(uid)
 			continue
@@ -1054,9 +1209,9 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 
 // ---- tokens of the user's own ----
 
-// tokenConnID is the id of the connection to a GitHub account with a
-// token: one, however the token came (KindGH or KindToken), next to the
-// app's.
+// tokenConnID is the id of the first connection to a GitHub account with
+// a token, however it came (KindGH or KindToken), next to the app's.
+// Others, with names of their own (TokenOpts.Label), add a suffix.
 func tokenConnID(githubID int64) string { return "token-" + strconv.FormatInt(githubID, 10) }
 
 // TokenType tells what sort of token GitHub issued, by its prefix:
@@ -1140,12 +1295,49 @@ func splitScopes(v string) []string {
 
 // AddToken makes a token of the user's one of their connections (kind
 // KindGH or KindToken), once GitHub says whose it is. A token for an
-// account they connected with a token before renews that connection
-// (updated): its name and the projects that chose it stay. Their first
+// account they connected with a token before, without a name of its own,
+// renews that connection (updated): its name and the projects that chose
+// it stay; unless a paddock uses that one (UsedInPaddock), as a new token
+// can reach more: it is a connection of its own then. Their first
 // connection becomes their default.
 func (s *Service) AddToken(ctx context.Context, uid, token, kind string) (c Conn, updated bool, err error) {
+	return s.AddTokenAs(ctx, uid, token, kind, TokenOpts{})
+}
+
+// TokenOpts say which connection a token makes (AddTokenAs).
+type TokenOpts struct {
+	// Label names a connection of its own: several tokens for the same
+	// GitHub account sit side by side (one per customer's organization,
+	// say), each with its name. A token for the account whose connection
+	// has that name already renews it.
+	Label string
+	// Replace is a token connection the token renews: the same account's.
+	Replace string
+	// Fresh: the person confirmed it's them just now (the server's check
+	// for what lets more out of a paddock). Renewing, by Replace or by
+	// name, a connection a paddock uses takes it (ErrFreshCheck).
+	Fresh bool
+}
+
+// ErrFreshCheck: renewing a connection that a paddock uses takes a fresh
+// passkey check, since the new token can reach more.
+var ErrFreshCheck = errors.New("this connection is used in a paddock: renewing it takes a fresh passkey check")
+
+// ErrOtherAccount: a token meant to renew a connection is another
+// account's.
+var ErrOtherAccount = errors.New("this token is for another GitHub account than the connection it was to renew")
+
+// maxTokenConns is how many token connections a user keeps.
+const maxTokenConns = 30
+
+// AddTokenAs is AddToken, with a name or the connection it renews.
+func (s *Service) AddTokenAs(ctx context.Context, uid, token, kind string, opt TokenOpts) (c Conn, updated bool, err error) {
 	if kind != KindGH && kind != KindToken {
 		return Conn{}, false, fmt.Errorf("unknown kind of connection %q", kind)
+	}
+	label, err := cleanLabel(opt.Label)
+	if err != nil {
+		return Conn{}, false, err
 	}
 	token = strings.TrimSpace(token)
 	for _, p := range []string{"ghu_", "ghs_", "ghr_"} {
@@ -1167,12 +1359,57 @@ func (s *Service) AddToken(ctx context.Context, uid, token, kind string) (c Conn
 	c = Conn{ID: tokenConnID(o.ID), Kind: kind, Login: o.Login, GitHubID: o.ID, Name: o.Name, AccessToken: token,
 		Expires: o.Expires, Scopes: o.Scopes, ConnectedAt: now.Unix()}
 	err = s.edit(uid, func(acct *account) error {
-		if i := acct.find(c.ID); i >= 0 {
-			c.Label = acct.Conns[i].Label
+		used := s.paddockUsed(*acct)
+		i := -1
+		switch {
+		case opt.Replace != "":
+			if i = acct.find(opt.Replace); i < 0 || !acct.Conns[i].IsToken() {
+				return ErrUnknownConn
+			}
+			if acct.Conns[i].GitHubID != o.ID {
+				return ErrOtherAccount
+			}
+			if used[acct.Conns[i].ID] && acct.Conns[i].AccessToken != token && !opt.Fresh {
+				return ErrFreshCheck
+			}
+		default:
+			// The same token, or the account's token connection with that
+			// name (none: the one without a name of its own, if no
+			// paddock uses it).
+			i = slices.IndexFunc(acct.Conns, func(x Conn) bool { return x.IsToken() && x.AccessToken == token })
+			if i < 0 {
+				i = slices.IndexFunc(acct.Conns, func(x Conn) bool {
+					return x.IsToken() && x.GitHubID == o.ID && strings.EqualFold(x.Label, label) && (label != "" || !used[x.ID])
+				})
+				if i >= 0 && used[acct.Conns[i].ID] && !opt.Fresh {
+					return ErrFreshCheck
+				}
+			}
+		}
+		if i >= 0 {
+			c.ID, c.Label = acct.Conns[i].ID, acct.Conns[i].Label
+			if label != "" && !strings.EqualFold(label, c.Label) {
+				c.Label = label
+			}
 			acct.Conns[i] = c
 			updated = true
 			return nil
 		}
+		n := 0
+		for _, x := range acct.Conns {
+			if x.IsToken() {
+				n++
+			}
+		}
+		if n >= maxTokenConns {
+			return fmt.Errorf("at most %d token connections each", maxTokenConns)
+		}
+		// The account's first token connection has its old id; others one
+		// of their own.
+		for acct.find(c.ID) >= 0 {
+			c.ID = tokenConnID(o.ID) + "-" + randomString(3)
+		}
+		c.Label = label
 		acct.Conns = append(acct.Conns, c)
 		if acct.Default == "" && len(s.usableIn(*acct)) == 1 {
 			acct.Default = c.ID
@@ -1184,6 +1421,15 @@ func (s *Service) AddToken(ctx context.Context, uid, token, kind string) (c Conn
 	}
 	s.setChecked(uid, c.ID, now)
 	return c, updated, nil
+}
+
+// cleanLabel checks a connection's name.
+func cleanLabel(label string) (string, error) {
+	label = strings.TrimSpace(label)
+	if utf8.RuneCountInString(label) > 60 || strings.ContainsFunc(label, unicode.IsControl) {
+		return "", errors.New("a connection's name is one line of up to 60 characters")
+	}
+	return label, nil
 }
 
 // usableIn lists the connections of acct that can work.
@@ -1338,7 +1584,7 @@ func (s *Service) load(uid string) (acct account, legacy bool) {
 
 // save keeps the account (and drops the file once there is nothing in it).
 func (s *Service) save(uid string, acct account) error {
-	if len(acct.Conns) == 0 && acct.Default == "" && len(acct.Projects) == 0 {
+	if len(acct.Conns) == 0 && acct.Default == "" && len(acct.Projects) == 0 && len(acct.Paddocks) == 0 {
 		if err := os.Remove(s.connPath(uid)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/github"
+	"github.com/tattsun/collie/internal/session"
 )
 
 // GitHub: an admin creates this Collie's GitHub App once; then each user
@@ -170,7 +171,7 @@ func (s *Server) myGitHub(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := g.Connections(current(r).ID)
-	out := map[string]any{"conns": v.Conns, "default": v.Default, "projects": v.Projects, "cli": s.gitHubCLI() != nil}
+	out := map[string]any{"conns": v.Conns, "default": v.Default, "projects": v.Projects, "paddocks": v.Paddocks, "cli": s.gitHubCLI() != nil}
 	if a, ok := g.App(); ok {
 		out["app"] = map[string]string{"name": a.Name, "url": a.HTMLURL, "installUrl": a.InstallURL()}
 	}
@@ -317,7 +318,8 @@ func (s *Server) gitHubDefault(w http.ResponseWriter, r *http.Request) {
 }
 
 // gitHubProject chooses the connection of the user's agents in a project
-// (id "none", or "" for the default).
+// (id "none", or "" for the default). In a paddock, anything but none
+// takes a fresh passkey check, and the answer says how it fits there.
 func (s *Server) gitHubProject(w http.ResponseWriter, r *http.Request) {
 	if _, found := s.gitHub(w); !found {
 		return
@@ -329,9 +331,19 @@ func (s *Server) gitHubProject(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.m.SetGitHubProject(current(r).ID, r.PathValue("pid"), req.ID); err != nil {
+	pid := r.PathValue("pid")
+	if req.ID != github.None && s.m.PaddockProject(current(r).ID, pid) && !s.freshlyVerified(w, r) {
+		return
+	}
+	f, err := s.m.ChooseGitHubProject(actor(r), pid, req.ID, s.opt.NoAuth || verifiedWithin(r, moveCheck))
+	if errors.Is(err, session.ErrFreshPaddock) {
+		// It moved into a paddock since the check above.
+		s.reauthFor(w, "confirm it's you with your passkey: this lets more out of the paddock")
+		return
+	}
+	if err != nil {
 		gitHubError(w, err)
 		return
 	}
-	ok(w)
+	writeJSON(w, map[string]any{"ok": true, "fit": f})
 }

@@ -39,6 +39,7 @@ Or press **Paste a token** and paste what `gh auth token` prints on a computer w
 - An organization that restricts OAuth apps has to approve GitHub CLI before its sign-in reaches the organization's repositories.
 - It is a connection like the app's: name it, make it the default, choose it per project ([below](#personal-and-work-accounts)). With the app, both kinds can be connected side by side, even for the same account.
 - Collie keeps the token as it is: it can't renew or revoke it. Every hour it asks GitHub whether the token still works; once it doesn't (it expired, it was revoked, or GitHub dropped it after ten newer GitHub CLI sign-ins of the account), the connection says **needs connecting again**. Sign in again, or paste a new token: the connection keeps its name and projects.
+- A pasted token can have a name of its own (**Name**). Then it is a connection of its own, next to your other tokens for the same GitHub account: one fine-grained token per customer's organization, say. Without a name, a token for an account you connected with a token before renews that connection, unless a paddock uses it: then it becomes a connection of its own, as the new token may reach more. Signing in with GitHub CLI again works the same way. To renew one particular token connection, tap **Paste a new token** on it; for one a paddock uses, Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 - **Disconnect** only removes it from Collie. To revoke it on GitHub, go to Settings → Applications → **Authorized OAuth Apps** → **GitHub CLI** (that signs GitHub CLI out of the account on your other computers too), or delete the personal access token under Settings → Developer settings.
 - Collie runs `gh auth login` in a throwaway container of the agent image, or, on a server without Podman (a Mac), with the server's own `gh`, which then has to be installed for the user Collie runs as. Neither touches gh's own sign-in there.
 
@@ -58,9 +59,21 @@ Each project's agents use one of your connections, or none. Only that connection
 - In a group project, each member chooses their own connection.
 - A new choice applies without restarting the container. gh and git there use the new connection's token from their next call. Agents and terminals that started while the project had no connection get it when they next start.
 - **Disconnect** revokes that connection on GitHub (a token's only leaves Collie: see above). Projects that used it get none until you choose another; no other account takes its place. If it was the default, there is no default until you choose one.
-- Connecting an account that is already connected renews it, and keeps its name and the projects that use it.
+- Connecting an account that is already connected renews it, and keeps its name and the projects that use it. A pasted token with a new name is the exception: it becomes another connection.
+- In a [paddock](manual/paddocks.md), the default doesn't apply ([below](#in-a-paddock)).
 - When you upgrade from a Collie with one connection per person, that connection becomes the first one and the default, so nothing changes for projects.
 
+
+## In a paddock
+
+Inside a [paddock](manual/paddocks.md), agents use only the connection each person chose for that paddock: none until they choose one. Choose it on the paddock's page ([how](manual/paddocks.md#choose-a-github-connection-for-a-paddock)).
+
+- The paddock's Home and the paddock's projects whose **GitHub** setting says **The paddock's** use it. A project in the paddock can have a connection of its own instead, with ✓ or ⚠ beside it as on the paddock's page. In a group's paddock, each member chooses their own.
+- When a project moves to another paddock (back to the default one too), Collie drops everyone's own choice for it: a connection chosen for it outside took no passkey check, and may reach every customer's repositories. It then uses the connection each person chose for the paddock it went to, or none (in the default paddock, their default). The move says beforehand how many people's choices it drops, and its `paddock.move` entry in the audit log records it.
+- Choosing a connection in a paddock, for the paddock or for one of its projects, or when making a project in one, asks for your passkey unless you confirmed it in the last 2 minutes. Choosing **None** or **Don't use GitHub** doesn't.
+- ✓ means the connection reached only repositories of the users and organizations that own the paddock's projects' GitHub remotes when Collie last asked GitHub; ⚠ means it reached others too. For an app connection, that is the repositories chosen for its installations; for a token, what the account or the token reaches. Collie counts up to 1,000 repositories: when there are more, it doesn't show ✓, as it can't tell whose the rest are. Collie asks when you choose a connection there, when you save, and every hour for connections that a paddock uses. It only warns: a ⚠ connection still works.
+- Collie notes who owns a project's repositories from its remotes when the project is made or cloned in the paddock, or moved in (the move shows them first). A remote that an agent adds later isn't noted until the paddock's owner taps **Look at their remotes again**, which asks for their passkey.
+- The paddock's Home gets no `GH_TOKEN` from your environment: Collie empties it there. In the paddock's projects, a `GH_TOKEN` in My environment or in the project's secrets is still used instead of the connection, as everywhere else. One in the global environment never reaches inside a paddock, with a connection or without.
 ## The app later on
 
 - The app sends people back to the address you created it from, or to Collie's public address if it has one. After [moving to another address](setup.md#moving-to-another-address), change its **Callback URL** and **Setup URL** in the app's settings on GitHub to the new address, keeping their paths.

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api'
 import { t, ts } from '../i18n'
 import { authed, go, me, toast, toastError } from '../store'
+import type { PaddockGitHub } from '../types'
 import { copyText } from '../util'
 import { ICheck, IExternal, IPlus, ITrash, Spinner } from './icons'
 import { Modal, rich } from './ui'
@@ -59,6 +60,9 @@ export interface MyGitHub {
   default?: string
   /** Project id → connection id, or "none". */
   projects?: Record<string, string>
+  /** Paddock id → the connection its projects without a choice (and my
+   *  Home there) use; a paddock not here has none. */
+  paddocks?: Record<string, string>
 }
 
 export const loadMyGitHub = () => api<MyGitHub>('GET', '/api/me/github')
@@ -392,6 +396,7 @@ const revokeHint = (c: Conn) =>
  *  it reaches. */
 function ConnRow({ c, isDefault, installUrl, onChanged, onNote }: { c: Conn; isDefault: boolean; installUrl?: string; onChanged: () => void; onNote: (text: string) => void }) {
   const [editing, setEditing] = useState(false)
+  const [renew, setRenew] = useState(false)
   const [label, setLabel] = useState(c.label)
   const rename = async (e: Event) => {
     e.preventDefault()
@@ -453,6 +458,14 @@ function ConnRow({ c, isDefault, installUrl, onChanged, onNote }: { c: Conn; isD
         </div>
       )}
       {c.kind ? <TokenReach c={c} onChanged={onChanged} /> : installUrl && <ConnRepos c={c} installUrl={installUrl} />}
+      {c.kind === 'token' && (
+        <div>
+          <button class="btn small" type="button" onClick={() => setRenew(true)}>
+            {t('Paste a new token')}
+          </button>
+        </div>
+      )}
+      {renew && <GitHubTokenModal replace={c} onClose={() => setRenew(false)} onDone={(text) => (onNote(text), onChanged())} />}
     </div>
   )
 }
@@ -593,16 +606,19 @@ function GitHubCLIModal({ another, onClose, onDone }: { another: boolean; onClos
   )
 }
 
-/** Makes a pasted token one of my connections. */
-function GitHubTokenModal({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
+/** Makes a pasted token one of my connections: with a name, one of its
+ *  own (another token for the same account sits beside it); with
+ *  replace, a new token for that connection. */
+export function GitHubTokenModal({ onClose, onDone, label: initial = '', replace, named }: { onClose: () => void; onDone: (text: string, conn: Conn) => void; label?: string; replace?: Conn; named?: boolean }) {
   const [token, setToken] = useState('')
+  const [label, setLabel] = useState(initial)
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
     try {
-      const r = await api<{ login: string; updated: boolean }>('POST', '/api/me/github/token', { token })
+      const r = await api<{ login: string; updated: boolean; conn: Conn }>('POST', '/api/me/github/token', { token, label: replace ? '' : label.trim(), replace: replace?.id || '' })
       announce()
-      onDone(connectedText(r.login, r.updated))
+      onDone(connectedText(r.login, r.updated), r.conn)
       onClose()
     } catch (e) {
       toastError(e)
@@ -611,8 +627,19 @@ function GitHubTokenModal({ onClose, onDone }: { onClose: () => void; onDone: (t
     }
   }
   return (
-    <Modal title={t('Paste a GitHub token')} onClose={onClose}>
+    <Modal title={replace ? t('A new token for {name}', { name: connName(replace) }) : t('Paste a GitHub token')} onClose={onClose}>
       <div class="col gap">
+        {!replace && (
+          <label class="field">
+            <span class="field-l">{t('Name')}</span>
+            <input class="input" maxLength={60} value={label} placeholder={t('e.g. Acme')} onInput={(e) => setLabel((e.target as HTMLInputElement).value)} />
+            <span class="field-h">
+              {named || label.trim()
+                ? t('A token with a name of its own is a connection of its own, next to your other tokens for the same account: say, one fine-grained token per customer’s organization.')
+                : t('Without a name, a token for an account you connected with a token before renews that connection.')}
+            </span>
+          </label>
+        )}
         <p class="dim small">{rich(t('What {cmd} prints on a computer where GitHub CLI is signed in, or a personal access token.'), { cmd: <code>gh auth token</code> })}</p>
         <p class="dim small">{t('A personal access token needs, if classic, the repo and read:org scopes; if fine-grained, the repositories your agents may use, with Contents, Pull requests and Issues: Read and write.')}</p>
         <input
@@ -813,15 +840,21 @@ export function GitHubCard() {
   )
 }
 
-/** The choice of a GitHub connection for a project: "" = the default. */
-export function ConnSelect({ d, value, onChange, id }: { d: MyGitHub; value: string; onChange: (v: string) => void; id?: string }) {
+/** The connection projects without a choice use: in a paddock, the one
+ *  chosen for it (none until one is), else the default. */
+export const defaultConn = (d: MyGitHub, paddock?: string): string => (paddock ? d.paddocks?.[paddock] || '' : d.default || '')
+
+/** The choice of a GitHub connection for a project: "" = the default (in
+ *  a paddock, the paddock's). */
+export function ConnSelect({ d, value, onChange, id, paddock }: { d: MyGitHub; value: string; onChange: (v: string) => void; id?: string; paddock?: string }) {
   const conns = d.conns || []
-  const def = conns.find((c) => c.id === d.default)
+  const def = conns.find((c) => c.id === defaultConn(d, paddock))
+  const name = def ? connName(def) : t('none')
   // A connection the project chose that is gone: shown as none, as it is.
   const v = value && value !== 'none' && !conns.some((c) => c.id === value) ? 'none' : value
   return (
     <select class="select" id={id} value={v} onChange={(e) => onChange((e.target as HTMLSelectElement).value)}>
-      <option value="">{t('Default: {name}', { name: def ? connName(def) : t('none') })}</option>
+      <option value="">{paddock ? t('The paddock’s: {name}', { name }) : t('Default: {name}', { name })}</option>
       {conns.map((c) => (
         <option key={c.id} value={c.id}>
           {connName(c)}
@@ -832,15 +865,28 @@ export function ConnSelect({ d, value, onChange, id }: { d: MyGitHub; value: str
   )
 }
 
-/** Per-project connection choice (Project → Settings). */
-export function ProjectGitHub({ projectId, isolated }: { projectId: string; isolated: boolean }) {
+/** Per-project connection choice (Project → Settings). In a paddock, the
+ *  default is the paddock's connection, and Collie says whether the one
+ *  used reaches beyond the paddock's repositories. */
+export function ProjectGitHub({ projectId, isolated, paddock }: { projectId: string; isolated: boolean; paddock?: string }) {
   const [d, setD] = useState<MyGitHub | null>(null)
+  const [f, setF] = useState<PaddockGitHub | null>(null)
+  // Again when it moves to another paddock: the move drops the choices
+  // made for it.
   useEffect(() => {
     loadMyGitHub().then(setD).catch(() => {})
-  }, [projectId])
+  }, [projectId, paddock || ''])
+  const chosen = d?.projects?.[projectId] || ''
+  const effective = !d ? '' : chosen === '' ? defaultConn(d, paddock) || 'none' : chosen
+  useEffect(() => {
+    setF(null)
+    if (!paddock || !d || effective === 'none' || !d.conns?.some((c) => c.id === effective)) return
+    api<PaddockGitHub>('GET', `/api/paddocks/${paddock}/github?conn=${encodeURIComponent(effective)}`)
+      .then(setF)
+      .catch(() => {})
+  }, [paddock, effective, !!d])
   if (!d || (!d.app && !d.cli && !d.conns?.length)) return null
   const conns = d.conns || []
-  const chosen = d.projects?.[projectId] || ''
   const pick = async (id: string) => {
     try {
       await api('PUT', `/api/me/github/projects/${projectId}`, { id })
@@ -850,13 +896,13 @@ export function ProjectGitHub({ projectId, isolated }: { projectId: string; isol
       toastError(e)
     }
   }
-  const effective = chosen === '' ? d.default || 'none' : chosen
   return (
     <section class="card col gap">
       <h3>GitHub</h3>
       <p class="dim small">
         {t('Which of your GitHub connections agents use in this project. Other members of a group project choose their own.')}
         {isolated && ' ' + t('Your container here has only this connection’s token.')}
+        {paddock && ' ' + t('In a paddock, the default is the connection you chose for the paddock. Choosing another one here asks for your passkey.')}
       </p>
       {conns.length === 0 ? (
         <p class="warn small">
@@ -864,8 +910,14 @@ export function ProjectGitHub({ projectId, isolated }: { projectId: string; isol
         </p>
       ) : (
         <>
-          <ConnSelect d={d} value={chosen} onChange={pick} />
+          <ConnSelect d={d} value={chosen} onChange={pick} paddock={paddock} />
           {(effective === 'none' || !conns.some((c) => c.id === effective)) && <p class="dim small">{t('Agents here get no GitHub token from Collie.')}</p>}
+          {f && <GitHubFit f={f} />}
+          {paddock && (
+            <p class="dim small">
+              <a href={`#/account/paddocks/${paddock}`}>{t('The paddock’s GitHub connection')}</a>
+            </p>
+          )}
         </>
       )}
       <p class="dim small">
@@ -873,6 +925,65 @@ export function ProjectGitHub({ projectId, isolated }: { projectId: string; isol
       </p>
     </section>
   )
+}
+
+/** How a connection fits a paddock: whether it reaches only the
+ *  repositories of the paddock's owners. */
+export function GitHubFit({ f, onCheck }: { f: PaddockGitHub; onCheck?: () => void }) {
+  const owners = f.owners.join(', ')
+  const repos = (f.insideRepos || []).join(', ')
+  const outside = (f.outside || []).join(', ')
+  const n = (x: number) => (f.more ? t('{n}+', { n: x }) : String(x))
+  const again = onCheck && (
+    <>
+      {' '}
+      <button type="button" class="link-btn" onClick={onCheck}>
+        {t('Check again')}
+      </button>
+    </>
+  )
+  switch (f.state) {
+    case 'ok':
+      return (
+        <div class="pd-fit ok-fit small">
+          <ICheck size={13} />
+          <span>
+            {f.inside === 0
+              ? t('Reaches no repository on GitHub yet.')
+              : repos
+                ? t('Reaches only {n} repositories of {owners} ({repos}). That matches the remotes of this paddock’s projects.', { n: n(f.inside), owners, repos })
+                : t('Reaches only {n} repositories of {owners}. That matches the remotes of this paddock’s projects.', { n: n(f.inside), owners })}
+            {again}
+          </span>
+        </div>
+      )
+    case 'warn':
+      return (
+        <div class="pd-fit warn-fit small">
+          <span aria-hidden="true">⚠</span>
+          <span>
+            {f.owners.length
+              ? t('This connection also reaches beyond {owners} ({outside}: {n} repositories). Agents here could clone and push other customers’ repositories.', { owners, outside, n: n(f.outsideRepos || 0) })
+              : t('This connection reaches {n} repositories ({outside}), and no project here has a GitHub remote to compare them with. Agents here could clone and push other customers’ repositories.', { outside, n: n(f.outsideRepos || 0) })}
+            {again}
+          </span>
+        </div>
+      )
+    case 'unknown':
+      return (
+        <div class="pd-fit small">
+          <span>
+            {f.error
+              ? t('Collie couldn’t ask GitHub where it reaches: {error}', { error: ts(f.error) })
+              : f.more
+                ? t('This connection reaches more than {n} repositories. Those Collie counted are all {owners}’s, but it can’t tell whether the rest are other customers’.', { n: f.inside, owners })
+                : t('Collie hasn’t asked GitHub where it reaches yet.')}
+            {again}
+          </span>
+        </div>
+      )
+  }
+  return null
 }
 
 // ---- Admin → GitHub ----

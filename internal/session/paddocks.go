@@ -522,6 +522,15 @@ type PaddockMove struct {
 	Rules int `json:"rules,omitempty"`
 	// Epics move along: they hold no other project.
 	Epics []string `json:"epics,omitempty"`
+	// GitHubOwners: whose repositories its remotes are now, which the
+	// paddock it goes into notes as its own with the move (what GitHub
+	// connections there should reach).
+	GitHubOwners []string `json:"githubOwners,omitempty"`
+	// GitHubChoices: how many people chose a GitHub connection for the
+	// project itself. The move drops those choices: in the paddock it
+	// goes to, it uses the one each chose for that paddock (in the
+	// default one, their default).
+	GitHubChoices int `json:"githubChoices,omitempty"`
 	// Blocked says why it can't move, if it can't.
 	Blocked []string `json:"blocked,omitempty"`
 	// Archived and Deleted: how many conversations were archived or
@@ -580,6 +589,12 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 	mv := PaddockMove{From: from, To: to, Conversations: []MoveConversation{}}
 	if from == to {
 		return mv
+	}
+	if g, ok := m.ghPaddocks(); ok {
+		if to != "" {
+			mv.GitHubOwners = projectOwnersNow(g, p)
+		}
+		mv.GitHubChoices = g.ProjectChoices(p.ID)
 	}
 	since := p.PaddockAt
 	if since == 0 {
@@ -749,6 +764,17 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 		m.pushEpic(e)
 	}
 	m.wallMoved(np, from)
+	// Its agents' GitHub token now: the connection chosen for the paddock
+	// it went to, not one chosen for it in the paddock it left (everyone's
+	// own choices for it are dropped).
+	if g, ok := m.ghPaddocks(); ok {
+		mv.GitHubChoices = g.DropProject(np.ID)
+	}
+	if m.sb != nil {
+		m.sb.SyncGitHubProject(np.ID)
+	}
+	m.noteOwners(from)
+	m.noteProjectOwners(np.ID)
 	// Home's schedules there pause: their instructions were written in
 	// the paddock it left.
 	for _, sc := range m.st.Schedules() {
@@ -786,7 +812,8 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 	}
 	fromName, toName := m.paddockName(from), m.paddockName(to)
 	m.record(a, m.projectEntry(np, audit.Entry{Action: audit.PaddockMove, Detail: map[string]any{
-		"from": from, "to": to, "fromName": fromName, "toName": toName, "archived": mv.Archived, "deleted": mv.Deleted, "conversations": len(mv.Conversations)}}))
+		"from": from, "to": to, "fromName": fromName, "toName": toName, "archived": mv.Archived, "deleted": mv.Deleted, "conversations": len(mv.Conversations),
+		"githubChoicesDropped": mv.GitHubChoices}}))
 	return mv, nil
 }
 

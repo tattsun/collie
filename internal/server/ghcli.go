@@ -386,7 +386,8 @@ func (s *Server) cancelGitHubCLI(w http.ResponseWriter, r *http.Request) {
 }
 
 // gitHubAddToken makes a pasted token one of the user's connections. It
-// takes a recent passkey check, like the sign-in.
+// takes a recent passkey check, like the sign-in; renewing a connection a
+// paddock uses, a fresh one (the new token can reach more).
 func (s *Server) gitHubAddToken(w http.ResponseWriter, r *http.Request) {
 	g, found := s.gitHub(w)
 	if !found || !s.verified(w, r) {
@@ -394,6 +395,10 @@ func (s *Server) gitHubAddToken(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Token string `json:"token"`
+		// Label names a connection of its own (another token for the same
+		// account sits beside it); Replace is a connection it renews.
+		Label   string `json:"label"`
+		Replace string `json:"replace"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
@@ -403,9 +408,16 @@ func (s *Server) gitHubAddToken(w http.ResponseWriter, r *http.Request) {
 	for _, p := range []string{"GH_TOKEN=", "GITHUB_TOKEN="} {
 		token = strings.Trim(strings.TrimPrefix(token, p), `"'`)
 	}
-	c, updated, err := g.AddToken(r.Context(), current(r).ID, token, github.KindToken)
+	fresh := s.opt.NoAuth || verifiedWithin(r, moveCheck)
+	c, updated, err := g.AddTokenAs(r.Context(), current(r).ID, token, github.KindToken, github.TokenOpts{Label: req.Label, Replace: req.Replace, Fresh: fresh})
 	switch {
-	case errors.Is(err, github.ErrBadToken), errors.Is(err, github.ErrNotToken), errors.Is(err, github.ErrShortToken):
+	case errors.Is(err, github.ErrFreshCheck):
+		s.reauthFor(w, "confirm it's you with your passkey: this lets more out of the paddock")
+		return
+	case errors.Is(err, github.ErrUnknownConn):
+		httpError(w, http.StatusNotFound, err.Error())
+		return
+	case errors.Is(err, github.ErrBadToken), errors.Is(err, github.ErrNotToken), errors.Is(err, github.ErrShortToken), errors.Is(err, github.ErrOtherAccount):
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	case errors.Is(err, github.ErrNotLinked):

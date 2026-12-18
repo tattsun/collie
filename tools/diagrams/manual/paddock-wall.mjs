@@ -42,6 +42,6 @@ export default {
     d.arrow([[left.cx, left.y + left.h], [left.cx, net.y]])
     d.arrow([[right.cx, right.y + right.h], [right.cx, proxy.y]], { tone: 'accent' })
 
-    d.text(180, 430, L('The wall is around Home: no GitHub, no web search\nin Acme’s Home. Sessions keep their network.', '壁が囲むのは Home。A社の Home には GitHub も\nWeb 検索もない。セッションのネットワークはそのまま'), { size: 11.5, dim: true, anchor: 'middle', maxWidth: 340 })
+    d.text(180, 430, L('The wall is around Home: no web search, and only the\nGitHub you choose for Acme. Sessions keep their network.', '壁が囲むのは Home。Web 検索はなく、GitHub は A社用に\n選んだ接続だけ。セッションのネットワークはそのまま'), { size: 11.5, dim: true, anchor: 'middle', maxWidth: 340 })
   },
 }

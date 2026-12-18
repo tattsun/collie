@@ -8,13 +8,13 @@ When you work on several customers' projects side by side, your Home reads all o
 
 Every project is in exactly one paddock. Until you put it in another one, a project is in the **default paddock**, whose Home is the Home you already have.
 
-![Diagram: a paddock and its Home. You see every project, as before. The default paddock holds billing and blog, read by your Home as you have it now, which reaches the internet as before. The Acme paddock holds acme-api and acme-web, read only by Home · Acme, which has its own memory. A wall stands between the two paddocks. Home · Acme goes out only through Collie's proxy, to the agents' services and Acme's hosts. The wall is around Home: Acme's Home has no GitHub and no web search, and sessions keep their network.](images/paddock-wall.svg)
+![Diagram: a paddock and its Home. You see every project, as before. The default paddock holds billing and blog, read by your Home as you have it now, which reaches the internet as before. The Acme paddock holds acme-api and acme-web, read only by Home · Acme, which has its own memory. A wall stands between the two paddocks. Home · Acme goes out only through Collie's proxy, to the agents' services and Acme's hosts. The wall is around Home: Acme's Home has no web search and only the GitHub connection you choose for Acme, and sessions keep their network.](images/paddock-wall.svg)
 
 The Home of a paddock:
 
 - sees only the projects in that paddock, with their sessions, issues, epics and schedules
 - has no internet of its own: it reaches only the agents' own services (Anthropic's, OpenAI's and Google's, and Amazon Bedrock when your Claude account uses it) and the hosts you allow for the paddock
-- has no GitHub connection, and its agent's web search and web fetch are off
+- uses only the GitHub connection you choose for the paddock, none until you do, and its agent's web search and web fetch are off
 - has its own conversations, workspace, memory, schedules and answer rules
 
 Your other Homes, the default one included, don't see the paddock's projects. You still see everything in Collie: lists show a project in a paddock, and its sessions, with a lock and the paddock's name.
@@ -31,9 +31,24 @@ Paddocks need containers on the server (Podman). Without them, there is no **Pad
 3. Under **New paddock**, write a name, such as the customer's.
 4. If you own a group, choose whose paddock it is: **Mine**, or the group's. A group's projects go only into that group's paddocks.
 5. In the box under it, list the hosts its Home may reach besides your agents' services, one per line, such as the customer's documentation site. `*.example.com` covers the subdomains. Leave it empty for none. If you use OpenCode in Home, add its model provider, such as `openrouter.ai`: OpenCode's providers aren't among the agents' services.
-6. Tap **Make the paddock**. When you listed hosts and your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
+6. Tap **Make the paddock**. When you listed hosts and your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)). Collie then opens the paddock's page, where you [choose its GitHub connection](#choose-a-github-connection-for-a-paddock).
 
 A group's paddock is made by the group's owners. Each member who works in it gets a Home of their own there, with the same hosts.
+
+## Choose a GitHub connection for a paddock
+
+Inside a paddock, agents get no GitHub token until you choose a connection for it. Your default connection doesn't reach in.
+
+1. In **Paddocks**, tap the paddock.
+2. Under **GitHub connection**, choose one of your connections. Collie asks GitHub which repositories it reaches and shows:
+   - ✓ when it reaches only repositories of the owners of the paddock's projects (such as `acme`)
+   - ⚠ when it reaches others too, with how many: agents in the paddock could then clone and push other customers' repositories
+3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
+
+For a connection that reaches only one customer's repositories, make a fine-grained token on GitHub limited to their organization, then tap **Add a token connection** under the list and paste it. Give it a name, such as the customer's: a token with a name of its own is a connection of its own, next to your other tokens for the same GitHub account.
+
+> [!NOTE]
+> **How it works:** the paddock's Home and those of its projects whose **GitHub** setting says **The paddock's** use this connection. A project in the paddock can have one of its own instead, and its **Settings** show the same ✓ or ⚠. A connection chosen for a project before it moved in doesn't come along: the move drops it. Collie asks GitHub where the connection reaches when you choose it, when you save and every hour. It learns who owns the paddock's repositories from its projects' remotes, but only when a project is made, cloned or moved in (the move shows them first), so that a remote an agent adds later can't make a wider connection look right. After you change a remote yourself, tap **Look at their remotes again**. In a group's paddock, each member chooses their own connection. The exact rules are in [GitHub](../github.md#in-a-paddock).
 
 ## Make a project in a paddock
 
@@ -44,7 +59,7 @@ A new project can go straight into a paddock:
 3. Tap **Create project** (or **Clone**, **Add project**).
 
 > [!NOTE]
-> **How it works:** the project is in the paddock from the start, before anything is cloned or written into it, so no other Home ever reads it. Nothing has read it yet, so Collie doesn't ask for your passkey as it does for a move. In a group, any member who makes a project may put it in one of the group's paddocks; only the group's owners move it later.
+> **How it works:** the project is in the paddock from the start, before anything is cloned or written into it, so no other Home ever reads it. Nothing has read it yet, so Collie doesn't ask for your passkey as it does for a move, unless you choose a GitHub connection for it other than the paddock's. In a group, any member who makes a project may put it in one of the group's paddocks; only the group's owners move it later.
 
 ## Put a project in a paddock
 
@@ -55,6 +70,8 @@ A new project can go straight into a paddock:
    - whether that Home's workspace and memory may hold notes about it, and how many other members have a Home there that may have read it (tell them)
    - the schedules Home made for it there, which pause, and your answer rules for it there, which are deleted
    - epics that move along with it
+   - whose repositories its GitHub remotes are: the paddock notes them as its own, for the [GitHub check](#choose-a-github-connection-for-a-paddock)
+   - how many people chose a GitHub connection for the project alone: the move drops those choices, and the project then uses the connection each chose for the paddock it goes to, or none (in the default paddock, their default)
 4. Untick the conversations you want to keep. For the ticked ones, choose **Delete them** or **Archive them**.
 5. Tap **Move it and delete** (or **Move it and archive**, or **Move it** when none is ticked). Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 
@@ -92,14 +109,14 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 - **Sessions.** A paddock's Home reads, starts, instructs, watches, stops and archives only sessions of the paddock's projects. Your other Homes can't reach them.
 - **Issues and epics.** An epic holds the projects of one paddock only, and an issue waits only for issues of its own paddock. Collie refuses links across the wall.
 - **Files.** Home passes files only to sessions in its paddock, and gets attachments only from them.
-- **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules in **Paddocks**, under the paddock, or in the **Settings** of one of its projects. The rules in **Agent accounts** are for your Home in the default paddock.
+- **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules on its page in **Paddocks**, or in the **Settings** of one of its projects. The rules in **Agent accounts** are for your Home in the default paddock.
 - **Notification from Collie.** A session in a paddock wakes only that paddock's Home.
 
 ## Change or delete a paddock
 
 1. In **Paddocks**, tap the paddock.
 2. Change its name, or the hosts its Home may reach, and tap **Save**. Changing the hosts asks for your passkey. It applies at once, to every member's Home there.
-3. To delete it, first move its projects out. Then tap **Delete** and confirm.
+3. To delete it, first move its projects out. Then tap **Delete the paddock (only when empty)** and confirm.
 
 Deleting a paddock deletes its Homes with it: every member's conversations there, their workspaces and their memory. Its epics stay, for people to read. A group's paddocks are changed and deleted by the group's owners, and go when the group is deleted.
 

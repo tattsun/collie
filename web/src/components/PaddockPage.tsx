@@ -1,0 +1,276 @@
+import { useEffect, useState } from 'preact/hooks'
+import type { Paddock, PaddockGitHub, Project } from '../types'
+import { api } from '../api'
+import { back, go, groupById, me, paddockById, paddocks, projects, toast, toastError } from '../store'
+import { ago, cls } from '../util'
+import { t } from '../i18n'
+import { IBack, IHome, ILock, IPlus, Spinner } from './icons'
+import { connName, GitHubFit, GitHubTokenModal, loadMyGitHub, type MyGitHub } from './GitHub'
+import { HomeAnswersCard } from './HomeAnswers'
+import { openPaddockHome } from './Paddocks'
+
+// One paddock's page (Account → Paddocks → a paddock): what holds for
+// the whole paddock, which its owner decides (a group's owners), and
+// what each member chooses for themselves there. Changes that let more
+// out of the paddock ask for a passkey on the server (the page sends the
+// request again once it is given).
+
+const lines = (s: string) =>
+  s
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+
+/** The paddock is mine to manage: my own, or a group's I own. */
+export const paddockMine = (pd: Paddock) => (pd.ownerGroup ? groupById.value.get(pd.ownerGroup)?.myRole === 'owner' : pd.ownerUser === me.value?.id)
+
+/** A project's network, as a badge: its sessions' way out. */
+function NetBadge({ p }: { p: Project }) {
+  if (p.runtime !== 'container') return <span class="pd-badge warn-badge">⚠ {t('Runs on the server')}</span>
+  if (p.network === 'allowlist') return <span class="pd-badge ok-badge">{t('Allowlist')}</span>
+  return <span class="pd-badge warn-badge">⚠ {t('Whole internet')}</span>
+}
+
+export function PaddockPage({ id }: { id: string }) {
+  const pd = paddockById.value.get(id)
+  if (!pd)
+    return (
+      <div class="page page-pad narrow">
+        <div class="page-head">
+          <button class="icon-btn back" onClick={() => back()} aria-label={t('Back')}>
+            <IBack size={20} />
+          </button>
+          <h1>{t('Paddock')}</h1>
+        </div>
+        {paddocks.value.length ? <p class="dim">{t('No such paddock (any more).')}</p> : <Spinner />}
+      </div>
+    )
+  return <PaddockPageOf key={pd.id} pd={pd} />
+}
+
+function PaddockPageOf({ pd }: { pd: Paddock }) {
+  const mine = paddockMine(pd)
+  const group = pd.ownerGroup ? groupById.value.get(pd.ownerGroup) : undefined
+  const inIt = projects.value.filter((p) => p.paddock === pd.id && !p.home)
+  const hostsOf = (x: Paddock) => (x.netAllow || []).join('\n')
+
+  // What the page edits, until Save.
+  const [name, setName] = useState(pd.name)
+  const [hosts, setHosts] = useState(hostsOf(pd))
+  useEffect(() => setName(pd.name), [pd.name])
+  useEffect(() => setHosts(hostsOf(pd)), [hostsOf(pd)])
+
+  // My GitHub connection here, and how the one picked fits.
+  const [gh, setGh] = useState<MyGitHub | null>(null)
+  const [conn, setConn] = useState('')
+  const [fit, setFit] = useState<PaddockGitHub | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const saved = gh?.paddocks?.[pd.id] || ''
+  const loadGh = () =>
+    loadMyGitHub()
+      .then((g) => {
+        setGh(g)
+        return g
+      })
+      .catch(() => null)
+  useEffect(() => {
+    loadGh().then((g) => g && setConn(g.paddocks?.[pd.id] || ''))
+  }, [pd.id])
+  const checkFit = (c: string, again = false) => {
+    setFit(null)
+    if (!c) return
+    setChecking(true)
+    api<PaddockGitHub>('GET', `/api/paddocks/${pd.id}/github?conn=${encodeURIComponent(c)}${again ? '&check=1' : ''}`)
+      .then(setFit)
+      .catch(toastError)
+      .finally(() => setChecking(false))
+  }
+  useEffect(() => checkFit(conn), [conn, (pd.githubOwners || []).join(',')])
+
+  const [busy, setBusy] = useState('')
+  const nameChanged = mine && name.trim() !== pd.name
+  const hostsChanged = mine && lines(hosts).join('\n') !== hostsOf(pd)
+  const ghChanged = !!gh && conn !== saved
+  const changed = nameChanged || hostsChanged || ghChanged
+  const save = async () => {
+    setBusy('save')
+    try {
+      if (nameChanged || hostsChanged) {
+        const body: Record<string, unknown> = {}
+        if (nameChanged) body.name = name
+        if (hostsChanged) body.netAllow = lines(hosts)
+        await api('PATCH', `/api/paddocks/${pd.id}`, body)
+      }
+      if (ghChanged) {
+        const f = await api<PaddockGitHub>('PUT', `/api/paddocks/${pd.id}/github`, { id: conn || 'none' })
+        setFit(f.conn ? f : null)
+        await loadGh()
+      }
+      toast(t('Saved'))
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  const noteOwners = async () => {
+    setBusy('owners')
+    try {
+      await api('POST', `/api/paddocks/${pd.id}/owners`)
+      toast(t('Noted again'))
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  const remove = async () => {
+    if (!confirm(t('Delete the paddock {name}?\n\nIts Homes are deleted with it: every member’s conversations there, its workspace and its memory. Its epics stay, for people.', { name: pd.name }))) return
+    setBusy('delete')
+    try {
+      await api('DELETE', `/api/paddocks/${pd.id}`)
+      toast(t('Paddock {name} deleted', { name: pd.name }))
+      go('#/account/paddocks', { replace: true })
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const conns = gh?.conns || []
+  const owners = pd.githubOwners || []
+  const members = group ? Object.keys(group.members || {}).length : 0
+  return (
+    <div class="page page-pad narrow pd-page">
+      <div class="page-head">
+        <button class="icon-btn back" onClick={() => back()} aria-label={t('Back')}>
+          <IBack size={20} />
+        </button>
+        <div class="grow">
+          <h1 class="pd-title">
+            <ILock size={18} /> {pd.name}
+          </h1>
+          <div class="dim small">
+            {group ? t('The paddock of the group {name}', { name: group.name }) : t('Your paddock')} · {t('{n} project(s)', { n: inIt.length })}
+            {members > 0 && ' · ' + t('{n} member(s)', { n: members })}
+            {group && !mine && ' · ' + t('The group’s owners manage it')}
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="btn pd-open-home" onClick={() => openPaddockHome(pd.id)}>
+        <IHome size={15} /> {t('Open Home · {name}', { name: pd.name })}
+      </button>
+
+      {mine && (
+        <section class="card col gap">
+          <h3>{t('Name')}</h3>
+          <input class="input" maxLength={60} aria-label={t('Name')} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        </section>
+      )}
+
+      <section class="card col gap">
+        <h3>{t('Projects')}</h3>
+        <p class="dim small">{t('Move one in or out from its Settings → Paddock.')}</p>
+        {inIt.length === 0 ? (
+          <p class="dim small">{t('None yet.')}</p>
+        ) : (
+          <div class="pd-projects">
+            {inIt.map((p) => (
+              <a key={p.id} class="pd-proj" href={`#/p/${p.id}/settings`}>
+                <span class="grow ellipsis">{p.name}</span>
+                <NetBadge p={p} />
+              </a>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div class="pd-sec">
+        <h2>{t('The whole paddock')}</h2>
+        <span class="dim small">{mine ? (group ? t('The group’s owners decide') : t('Its owner decides')) : t('View only')}</span>
+      </div>
+
+      <section class={cls('card col gap', !mine && 'pd-ro')}>
+        <h3>{t('Home’s network')}</h3>
+        {mine ? (
+          <label class="col gap-s">
+            <span class="small">{t('Hosts its Home may reach, besides your agents’ services (one per line, *.example.com for subdomains)')}</span>
+            <textarea class="input mono" rows={3} value={hosts} placeholder={'api.acme.example'} onInput={(e) => setHosts((e.target as HTMLTextAreaElement).value)} />
+          </label>
+        ) : (
+          <p class="small">{t('Its Home may reach: {hosts}', { hosts: (pd.netAllow || []).join(', ') || t('only your agents’ services') })}</p>
+        )}
+        <p class="dim small">{t('Web search and fetch are off there.')}</p>
+      </section>
+
+      <div class="pd-sec">
+        <h2>{t('Your settings')}</h2>
+        <span class="dim small">{group ? t('Yours only') : t('Each member’s own')}</span>
+      </div>
+
+      <section class="card col gap">
+        <h3>{t('GitHub connection')}</h3>
+        <p class="dim small">{t('This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project here can have one of its own instead; one chosen for it before it moved in was dropped with the move.')}</p>
+        {!gh ? (
+          <Spinner />
+        ) : (
+          <>
+            <select class="select" value={conn} aria-label={t('GitHub connection')} onChange={(e) => setConn((e.target as HTMLSelectElement).value)}>
+              <option value="">{t('None')}</option>
+              {conns.map((c) => (
+                <option key={c.id} value={c.id} disabled={!!c.broken}>
+                  {connName(c)}
+                </option>
+              ))}
+            </select>
+            {checking && <Spinner size={13} />}
+            {!conn && <p class="dim small">{t('Agents here get no GitHub token from Collie: they can’t clone or push private repositories.')}</p>}
+            {fit && <GitHubFit f={fit} onCheck={() => checkFit(conn, true)} />}
+            <p class="dim small">
+              {owners.length ? t('The repositories of this paddock’s projects belong to: {owners}.', { owners: owners.join(', ') }) : t('No project here has a GitHub remote yet.')}{' '}
+              {mine && (
+                <button type="button" class="link-btn" disabled={!!busy} onClick={noteOwners}>
+                  {t('Look at their remotes again')}
+                </button>
+              )}
+            </p>
+            <div>
+              <button type="button" class="link-btn pd-add" onClick={() => setAdding(true)}>
+                <IPlus size={12} /> {t('Add a token connection (fine-grained: it can be limited to one organization)')}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+
+      <button type="button" class="btn primary pd-save" disabled={!!busy || !changed || (mine && !name.trim())} onClick={save}>
+        {busy === 'save' && <Spinner size={12} />} {t('Save')}
+      </button>
+      <p class="dim small pd-note">{t('Changes that let more out of the paddock ask for your passkey, and apply at once.')}</p>
+
+      <HomeAnswersCard paddock={pd.id} />
+
+      {mine && (
+        <button type="button" class="btn ghost danger pd-delete" disabled={!!busy || inIt.length > 0} title={inIt.length ? t('Move its projects out first') : undefined} onClick={remove}>
+          {busy === 'delete' && <Spinner size={12} />} {t('Delete the paddock (only when empty)')}
+        </button>
+      )}
+      {pd.updatedAt > 0 && <p class="dim small pd-note">{t('updated {ago}', { ago: ago(pd.updatedAt) })}</p>}
+
+      {adding && (
+        <GitHubTokenModal
+          named
+          label={pd.name}
+          onClose={() => setAdding(false)}
+          onDone={(text, c) => {
+            toast(text)
+            loadGh().then(() => setConn(c.id))
+          }}
+        />
+      )}
+    </div>
+  )
+}

@@ -85,9 +85,27 @@ export interface Paddock {
   ownerUser?: string
   ownerGroup?: string
   netAllow?: string[]
+  /** The GitHub accounts owning its projects' repositories, as Collie
+   *  last noted them: what a GitHub connection used there should reach. */
+  githubOwners?: string[]
   createdBy?: string
   createdAt: number
   updatedAt: number
+}
+
+/** How one of my GitHub connections fits a paddock (session/paddock_github.go). */
+export interface PaddockGitHub {
+  conn: string
+  /** ok: it reaches only the paddock's owners' repositories; warn: others too. */
+  state: 'ok' | 'warn' | 'none' | 'unknown'
+  owners: string[]
+  inside: number
+  insideRepos?: string[]
+  outside?: string[]
+  outsideRepos?: number
+  more?: boolean
+  checkedAt?: number
+  error?: string
 }
 
 /** What moving a project to another paddock takes along or leaves behind. */
@@ -100,6 +118,10 @@ export interface PaddockMove {
   schedules?: string[]
   rules?: number
   epics?: string[]
+  githubOwners?: string[]
+  /** How many people chose a GitHub connection for the project itself:
+   *  the move drops those choices. */
+  githubChoices?: number
   blocked?: string[]
   archived?: number
   deleted?: number

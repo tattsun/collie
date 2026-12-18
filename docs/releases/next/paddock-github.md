@@ -1,0 +1,6 @@
+- **GitHub in a paddock**: agents in a paddock now use only the GitHub connection you choose for it, none until you do. On your account page, under **Paddocks**, tap the paddock and choose one under **GitHub connection**. The paddock's Home and its projects use it. A connection chosen for a project alone no longer follows it when it moves to another paddock.
+  - Collie shows whether the connection reaches only the repositories of the paddock's customer (✓), or other repositories too (⚠, with how many).
+  - Choosing a connection inside a paddock asks for your passkey.
+  - Your default connection no longer reaches inside a paddock. Projects already in one that used it have no GitHub until you choose a connection for the paddock.
+- **Each paddock has its own page**: tap a paddock under **Paddocks** to see its projects with their network, open its Home, change its name and hosts, and delete it.
+- **Named token connections**: when you paste a GitHub token, you can give it a name. Then it is a connection of its own next to your other tokens for the same account, such as one fine-grained token per customer's organization. **Paste a new token** on a token connection renews that one.

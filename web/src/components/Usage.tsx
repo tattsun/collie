@@ -1,10 +1,12 @@
 // Plan usage (rate-limit windows of my agent accounts) and context fill,
 // shown in the sidebar and next to the composer so they are always in view.
 import { Fragment } from 'preact'
+import { useState } from 'preact/hooks'
 import type { Agent, AgentUsage, ModelSpend, Session, UsageWindow } from '../types'
 import { clock, me, usage, userName } from '../store'
 import { agentName, cls, money, spanOf, tokens, until } from '../util'
 import { lang, t } from '../i18n'
+import { accountTakenAt, isStale, pace, takenAt } from '../usagePace'
 import { AgentBadge, Popover } from './ui'
 
 const ORDER = ['five_hour', 'primary', 'seven_day', 'secondary', 'seven_day_opus', 'seven_day_sonnet', 'seven_day_overage_included']
@@ -61,38 +63,25 @@ function describe(w: UsageWindow): string {
   return w.resetsAt ? t('{label}: {pct}% used · resets {when}', { ...vars, when: at(w.resetsAt) }) : t('{label}: {pct}% used', vars)
 }
 
-/** A window's length in ms: as the agent said, or as its name says (Claude
- * doesn't send it); 0 when unknown. */
-function windowMs(w: UsageWindow): number {
-  if (w.mins) return w.mins * 60_000
-  if (w.id === 'five_hour') return 5 * 3600_000
-  if (w.id.startsWith('seven_day')) return 7 * 86400_000
-  return 0
+/** "As of 3h ago", or of a date from a week up. */
+function ageText(ms: number, now: number): string {
+  const span = spanOf(now - ms)
+  return span ? t('As of {span} ago', { span }) : t('As of {time}', { time: at(ms) })
 }
 
-interface Pace {
-  /** how much of the window has passed, 0-100: where the bar would be
-   * used evenly over it */
-  mark: number
-  /** when it would be used up at the pace so far, if before it resets */
-  full?: number
-}
-
-/** Where a window stands against time: the share of it gone, and when it
- * would be used up if it goes on as it has since the window began (Collie
- * keeps only the latest figures, so the pace is the average so far).
- * Too early in a window, a guess says little: then there is none. */
-function pace(w: UsageWindow, now: number): Pace | null {
-  const len = windowMs(w)
-  if (!len || !w.resetsAt || w.resetsAt <= now) return null
-  const gone = len - (w.resetsAt - now)
-  if (gone <= 0) return null
-  const p: Pace = { mark: (gone / len) * 100 }
-  if (w.pct > 0 && w.pct < 100 && gone >= len / 20) {
-    const full = now + ((100 - w.pct) * gone) / w.pct
-    if (full < w.resetsAt) p.full = full
-  }
-  return p
+/** Under an account's bars when its figures are old (Collie hears of usage
+ * only when an agent replies): how old, and on a tap or under the pointer
+ * when they came in. */
+function Age({ ms, now }: { ms: number; now: number }) {
+  const [open, setOpen] = useState(false)
+  if (!isStale(ms, now)) return null
+  const when = t('Updated {time}', { time: at(ms) })
+  return (
+    <button type="button" class="u-age" title={when} aria-expanded={open} onClick={() => setOpen(!open)}>
+      {ageText(ms, now)}
+      {open && <span class="u-age-at"> · {when}</span>}
+    </button>
+  )
 }
 
 /** "15:00", or "Sun 12/20 15:00" when not today: short enough for a line
@@ -188,11 +177,13 @@ export function UsagePanel() {
           )}
           {sortWindows(u.windows).map((raw, i) => {
             const w = live(raw, now)
-            const p = pace(w, now)
+            const taken = takenAt(w, u)
+            const p = pace(w, taken, now)
+            const passed = { pct: Math.round(p?.mark || 0) }
             const tip = [
               describe(w),
-              p && t('{pct}% of the period has passed (the line on the bar)', { pct: Math.round(p.mark) }),
-              t('Updated {time}', { time: at(u.updatedAt) }),
+              p && (isStale(taken, now) ? t('{pct}% of the period had passed then (the line on the bar)', passed) : t('{pct}% of the period has passed (the line on the bar)', passed)),
+              t('Updated {time}', { time: at(taken) }),
             ]
               .filter(Boolean)
               .join('\n')
@@ -213,6 +204,7 @@ export function UsagePanel() {
               </Fragment>
             )
           })}
+          <Age ms={accountTakenAt(u)} now={now} />
         </Fragment>
       ))}
     </div>
@@ -265,6 +257,9 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
   const u = mine ? sessionUsage(s) : undefined
   const ws = u ? sortWindows(u.windows || []).map((w) => live(w, now)) : []
   const top = ws.reduce<UsageWindow | null>((m, w) => (!m || w.pct > m.pct ? w : m), null)
+  const paces = u ? ws.map((w) => pace(w, takenAt(w, u), now)) : []
+  const taken = u ? accountTakenAt(u) : 0
+  const old = isStale(taken, now)
   const ctx = s.ctxMax ? Math.min(100, ((s.ctxUsed || 0) / s.ctxMax) * 100) : null
   const spent = mine && (!!s.costUsd || !!s.spend?.length)
   if (ctx === null && !top && !spent) return null
@@ -310,8 +305,8 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
               </>
             )}
             {ws.length > 0 && <div class="mp-h">{t('{agent} plan usage', { agent: u?.name ? `${agentName(s.agent, true)} · ${u.name}` : agentName(s.agent, true) })}</div>}
-            {ws.map((w) => {
-              const p = pace(w, now)
+            {ws.map((w, i) => {
+              const p = paces[i]
               return (
                 <Fragment key={w.id}>
                   <span class="mp-l">{windowLabel(w)}</span>
@@ -324,10 +319,21 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
                 </Fragment>
               )
             })}
-            {ws.some((w) => pace(w, now)) && <span class="mp-help">{t('The line on a bar is how much of the period has passed: a bar past it is being used faster than the period goes by.')}</span>}
+            {paces.some(Boolean) && (
+              <span class="mp-help">
+                {old
+                  ? t('The line on a bar is how much of the period had passed when these figures came in: a bar past it was being used faster than the period went by.')
+                  : t('The line on a bar is how much of the period has passed: a bar past it is being used faster than the period goes by.')}
+              </span>
+            )}
           </div>
         )}
-        {u && ws.length > 0 && <div class="mp-note">{t('Updated {time}', { time: at(u.updatedAt) })}</div>}
+        {u && ws.length > 0 && (
+          <div class="mp-note">
+            {old && ageText(taken, now) + ' · '}
+            {t('Updated {time}', { time: at(taken) })}
+          </div>
+        )}
         {!mine && <div class="mp-note">{t('Runs on {name}’s account', { name: userName(s.owner) })}</div>}
         {spent && (
           <div class="mp-cost">

@@ -255,6 +255,17 @@ The cost is an estimate at API prices. Claude Code says what its calls cost; Cod
 
 In someone else's session, the meter doesn't show their plan: it says the agent runs on their account.
 
+### When the usage figures update
+
+Collie knows your plan's usage only from what your agents tell it: Claude Code with its replies, Codex when it starts and while it works. Collie can't ask for the usage on its own, so the figures of an account you haven't chatted with for a while stay as they were. Use of the same plan outside Collie, such as Claude Code on your computer or claude.ai, shows up only the next time an agent on that account replies.
+
+When an account's figures are more than 10 minutes old, a quiet line under its bars says how old they are: "As of 3h ago". Tap it (or point at it on a computer) to see when they came in. In a session's meter, it's at the bottom, next to that time.
+
+A period whose reset time has passed shows 0% until new figures come in. With old figures, a bar's line and the "At this pace" warning are as of when the figures came in, and figures more than an hour old show neither: how much was used since is unknown.
+
+> [!NOTE]
+> **How it works:** Collie doesn't send messages of its own to keep the figures fresh: they would use up your plan, and could start a five-hour period at a time you aren't working.
+
 ### When you reach the usage limit
 
 When your plan's limit is reached in the middle of a task, the agent's turn ends with an error. You get a notification, as for any error, and the session list says **Usage limit reached**, with about when it resumes. Antigravity running out of its quota for the model counts as this too; the time shows only when Antigravity says it. Collie doesn't continue by itself: after that time, send a message, such as "continue", and the agent picks up where it stopped.

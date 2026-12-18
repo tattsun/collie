@@ -417,20 +417,18 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 		"--name", Name(p.ID, uid),
 		"--label", "collie.project=" + p.ID,
 		"--label", "collie.user=" + uid,
-	}
-	if pd := paddockLabel(m.paddock(p.ID)); pd != "" {
-		// Ensure makes a container anew when the project moved to another
-		// paddock: what reaches in differs (the profile, the policy).
-		args = append(args, "--label", "collie.paddock="+pd)
-	}
-	args = append(args,
 		"--hostname", hostname(p.Name),
 		"--init",
 		// Run as the server user (files stay owned by it) with its own home.
 		"--userns=keep-id",
 		"--passwd-entry", fmt.Sprintf("%s:*:$UID:$GID::%s:/bin/bash", currentUser(), Home),
 		"--cap-drop", "all",
-	)
+	}
+	if pd := paddockLabel(m.paddock(p.ID)); pd != "" {
+		// Ensure makes a container anew when the project moved to another
+		// paddock: what reaches in differs (the profile, the policy).
+		args = append(args, "--label", "collie.paddock="+pd)
+	}
 	if m.selinux {
 		// The container shares the project's files with the host by design,
 		// and SELinux would keep it from them (or relabel them for

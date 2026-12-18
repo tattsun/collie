@@ -79,7 +79,19 @@ func TestHomeHelpSkill(t *testing.T) {
 	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 		t.Fatalf("the skill's folder: %v %v", fi, err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "SKILL.md")); strings.Contains(string(b), "docs/more") {
-		t.Error("SKILL.md still names the build's pages")
+	if b, _ := os.ReadFile(filepath.Join(dir, "SKILL.md")); strings.Contains(string(b), "docs/more") || strings.Contains(string(b), "release notes") {
+		t.Error("SKILL.md still names the build's pages, or names release notes there are none of")
+	}
+
+	// The release notes, as Collie adds them: named, so that Home finds
+	// them when asked what's new.
+	m.SetHelp(help.New(fstest.MapFS{"manual/README.md": {Data: []byte("# Collie user manual\n")}}, help.Pages{},
+		help.Pages{Dir: "releases", FS: fstest.MapFS{"README.md": {Data: []byte("# Release notes\n\n## v1.0.0\n\n- one\n")}}}))
+	m.writeHomeHelp(ws)
+	if b, _ := os.ReadFile(filepath.Join(dir, "SKILL.md")); !strings.Contains(string(b), "`docs/releases/README.md`: the release notes") {
+		t.Errorf("SKILL.md doesn't name the release notes:\n%s", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "docs/releases/README.md")); !strings.Contains(string(b), "## v1.0.0") {
+		t.Errorf("docs/releases/README.md holds %q", b)
 	}
 }

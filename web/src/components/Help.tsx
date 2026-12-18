@@ -13,6 +13,8 @@ import { lang, t, type Lang } from '../i18n'
 import { back, go, homeProject } from '../store'
 import { copyText } from '../util'
 import { IBack, IChevron, IHome, IList, Spinner } from './icons'
+import { NOTES_PAGE } from '../relnotes'
+import { NotesRow, ReleaseNotes } from './ReleaseNotes'
 
 interface HelpPageInfo {
   path: string
@@ -81,7 +83,7 @@ export function askHomeHash(homeId: string, page: string, section?: { id: string
 const isURL = (s: string) => /^[a-z][a-z0-9+.-]*:/i.test(s)
 
 /** How links and images of file are shown. */
-function options(file: string): DocOptions {
+export function docOptions(file: string): DocOptions {
   const dir = dirOf(file)
   return {
     html: false,
@@ -206,9 +208,13 @@ export function HelpPage({ page, section }: { page: string; section: string | nu
   useEffect(loadIndex, [])
   const idx = index.value
   const l = lang.value
-  const path = page.replace(/\/+$/, '') || CONTENTS
+  const asked = page.replace(/\/+$/, '') || CONTENTS
+  // The release notes: a page of their own (ReleaseNotes.tsx), at
+  // #/help/releases too.
+  const notes = asked === 'releases' || asked === NOTES_PAGE
+  const path = notes ? NOTES_PAGE : asked
   const info = idx?.pages.find((p) => p.path === path)
-  const file = info ? fileOf(info, l) : null
+  const file = info && !notes ? fileOf(info, l) : null
   const [doc, setDoc] = useState<{ file: string; text: string } | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => {
@@ -223,7 +229,7 @@ export function HelpPage({ page, section }: { page: string; section: string | nu
     }
   }, [file])
   const shown = doc && doc.file === file ? doc : null
-  const html = useMemo(() => (shown ? renderDoc(shown.text.replace(languageLine, ''), options(shown.file)) : ''), [shown, l])
+  const html = useMemo(() => (shown ? renderDoc(shown.text.replace(languageLine, ''), docOptions(shown.file)) : ''), [shown, l])
 
   // To the section asked for, or to the top of a page just opened; and to
   // the section again once the diagrams above it are in place.
@@ -279,7 +285,10 @@ export function HelpPage({ page, section }: { page: string; section: string | nu
           <IChevron size={16} />
         </a>
       )}
-      {indexError.value && !idx ? (
+      {path === CONTENTS && idx?.pages.some((p) => p.path === NOTES_PAGE) && <NotesRow class="help-extra help-notes" />}
+      {notes ? (
+        <ReleaseNotes section={section} />
+      ) : indexError.value && !idx ? (
         <p class="error">{indexError.value}</p>
       ) : missing ? (
         <p class="dim">

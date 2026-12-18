@@ -124,6 +124,8 @@ When a new release is out, admins see `vX → vY` at the bottom of the sidebar. 
 1. Open **Admin** → **Updates** and press **Update to vY**.
 2. Choose when Collie restarts into it: **In 5 minutes, telling everyone**, **When nothing is in use**, or **Now**.
 
+Under the button are the release's notes from GitHub, in English. After the restart, everyone sees what's new the first time they open Collie ([Release notes](../how-it-works.md#release-notes)).
+
 Running agents stop at the restart and pick up again on the next message. If the new version doesn't come up, Collie goes back to the previous one by itself. **Install updates automatically** installs each new release once nothing has been in use for 10 minutes. In [the desktop app](../desktop.md#how-it-differs-from-collie-on-a-server), it decides how the app updates itself as well. More in [Update](../setup.md#update).
 
 ## Name the server

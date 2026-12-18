@@ -8,6 +8,8 @@ How to read it: read chapters 1 to 4 in order to get going. They take you from w
 
 You can also read this manual inside Collie, under **Help**: on a phone, **More** → **Help**; on a computer, the **?** at the bottom of the sidebar, or **Account** → **Help**. Each page lists its sections at the top. And when you're stuck, ask Home, your assistant in Collie: "How do I share a session with my team?" Home can read this manual, and look at your sessions, to help you. On any page of Help, **Ask Home** starts a conversation with Home about the part of the page you're reading.
 
+What changed in each version of Collie is under **Help** → **Release notes** (on a phone, also **More** → **Release notes**). After Collie has been updated, a card tells you what's new the first time you open it. Tap it to read the notes, or close it with its ×; either way, Collie counts them as read, on all your devices ([details](../how-it-works.md#release-notes)).
+
 ## Getting started
 
 1. [What Collie is](what-is-collie.md): the big picture. The server, projects, sessions, containers, worktrees, approvals and Home, and why each exists.

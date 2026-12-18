@@ -130,6 +130,18 @@ You also hear about comments: a comment in a session of yours, a reply in a thre
 - The server needs to reach the browsers' push services over HTTPS: `fcm.googleapis.com` (Chrome, Android), `push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari, iPhone) and `notify.windows.com` (Edge).
 - Behind Tailscale, notifications arrive even when the phone is off the tailnet, but opening one needs Tailscale connected.
 
+## Release notes
+
+What changed in each version is under **Help** → **Release notes**, newest first. The notes are built into the server's version of Collie: nothing is fetched from GitHub to show them.
+
+- After the server has been updated, the first time you open Collie a card above the page (on a phone, above your sessions) says what's new. Until you read the notes, the version at the bottom of the sidebar has a dot, and on a phone so does **More**, where **Release notes** says **Unread**. Opening the notes, or closing the card with its ×, marks every version up to the newest as read.
+- What you have read is kept on the server for your account, so it's the same on all your devices. A device that still shows the card drops it the next time it loads Collie, or comes back to it after a minute or more.
+- If the server skipped several versions, you see all the ones you haven't read, newest first.
+- People who join after the server first had release notes start with everything read. Everyone who was there before sees the last three versions as new, once.
+- Some items are for admins only: Collie shows them only to admins. The page under Help and Home have them for everyone.
+- At bedtime, the question whether to go on comes first: the card waits beneath it.
+- Home reads the same notes, so you can ask it what's new, or since which version something works.
+
 ## Dev servers
 
 Ask the agent to start the app (`npm run dev` and the like), or press **Start the app** in the session's **Preview** tab, which asks it for you. The tab lists what is listening in the project's container (or on the server, for a host-run project), by page title when there is one, and a tap opens it in a new tab through Collie, with hot reload. Several can be open at once. Only you can open your sessions' servers, even in a shared session. Where previews open is set up on the server ([Previews](setup.md#previews)).

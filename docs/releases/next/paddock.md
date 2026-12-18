@@ -1,0 +1,5 @@
+- **Paddocks**: keep a customer's projects apart from the rest. On your account page, under **Paddocks**, make a paddock and list the hosts its Home may reach, then choose it in a project's **Settings**, under **Paddock**. The projects in a paddock get a Home of their own, **Home ·** and the paddock's name, which sees only them. It has no internet of its own beyond your agents' services and those hosts, no GitHub connection, and its web search is off. Your other Homes don't see these projects. You still see everything, with a lock and the paddock's name in the lists.
+  - Moving a project to another paddock asks for your passkey, offers to archive the Home conversations that may have read it, and is in your **Activity**.
+  - A group's owners make the group's paddocks, for the group's projects.
+  - A paddock walls off Home, not the sessions: for a customer's project, also choose **Allowlist only** under **Network**.
+  - Antigravity doesn't run in a paddock's Home. Paddocks need containers (Podman) on the server.

@@ -51,4 +51,4 @@
 <path d="M90 344L85.4 336.5L94.6 336.5Z" class="dg-head"/>
 <path d="M270 320L270 337.5" class="dg-line dg-accent"/>
 <path d="M270 344L265.4 336.5L274.6 336.5Z" class="dg-head dg-accent"/>
-<text x="180" y="440.4" text-anchor="middle" class="dg-s dg-dim">壁が囲むのは Home。A社の Home には GitHub も</text><text x="180" y="455.5" text-anchor="middle" class="dg-s dg-dim">Web 検索もない。セッションのネットワークはそのまま</text></svg>
+<text x="180" y="440.4" text-anchor="middle" class="dg-s dg-dim">壁が囲むのは Home。Web 検索はなく、GitHub は A社用に</text><text x="180" y="455.5" text-anchor="middle" class="dg-s dg-dim">選んだ接続だけ。セッションのネットワークはそのまま</text></svg>

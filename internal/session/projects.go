@@ -35,6 +35,9 @@ type CreateProjectReq struct {
 	// GitHub is the creator's GitHub connection for the project (and its
 	// clone): a connection's id, "none", or "" for their default.
 	GitHub string `json:"github"`
+	// Paddock is the paddock it goes into: one of its owner's (a group's,
+	// for a group's project), "" the default one.
+	Paddock string `json:"paddock"`
 }
 
 // errNotInOwnerRoot: new folders are only ever created inside the owner's.
@@ -154,6 +157,10 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 		return model.Project{}, errors.New("group projects always run isolated")
 	}
 	name := strings.TrimSpace(req.Name)
+	pd, err := m.newProjectPaddock(a, req)
+	if err != nil {
+		return model.Project{}, err
+	}
 	var path string
 	switch req.Kind {
 	case "existing":
@@ -211,6 +218,14 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	if within(m.cfg.ProjectRoot, path) || path == filepath.Join(m.cfg.ProjectRoot, "groups") || path == filepath.Join(m.cfg.ProjectRoot, "users") {
 		return model.Project{}, errors.New("that folder holds other people's projects")
 	}
+	// As it will be, for the build's policy: before anything is made.
+	want := model.Project{Name: name, Path: path, OwnerUser: a.ID, Runtime: req.Runtime, Paddock: pd.ID}
+	if req.Group != "" {
+		want.OwnerUser, want.OwnerGroup = "", req.Group
+	}
+	if err := m.policy(a, PaddockChange{Op: "new", Paddock: pd, Project: want, To: pd.ID}); err != nil {
+		return model.Project{}, err
+	}
 	_, err = os.Lstat(root)
 	fresh := errors.Is(err, fs.ErrNotExist)
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -229,6 +244,9 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 		p.OwnerGroup = req.Group
 	} else {
 		p.OwnerUser = a.ID
+	}
+	if pd.ID != "" {
+		p.Paddock, p.PaddockAt = pd.ID, p.CreatedAt
 	}
 	switch req.Runtime {
 	case "host":
@@ -274,6 +292,12 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	}
 	m.st.PutProject(p)
 	m.pushProject(p)
+	if p.Paddock != "" {
+		// Its folder may lie in one a Home of another paddock mounts
+		// whole (its owner's): that Home stops before anything is cloned
+		// or written into it.
+		m.enforceHomes()
+	}
 	if req.Kind == "existing" {
 		// It may lie in a folder some Home mounts whole, for people who
 		// don't see it (see homeFolderOK).
@@ -288,8 +312,37 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	if kind == "" {
 		kind = "empty"
 	}
-	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectCreate, Detail: map[string]any{"kind": kind, "runtime": p.Runtime}}))
+	d := map[string]any{"kind": kind, "runtime": p.Runtime}
+	if p.Paddock != "" {
+		d["paddock"], d["paddockName"] = p.Paddock, pd.Name
+	}
+	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectCreate, Detail: d}))
 	return p, nil
+}
+
+// newProjectPaddock is the paddock a new project goes into (zero for the
+// default one): one of its owner's, where paddocks hold. Whoever may make
+// the project may put it behind a wall; moving it later is for those who
+// manage it.
+func (m *Manager) newProjectPaddock(a Actor, req CreateProjectReq) (model.Paddock, error) {
+	id := strings.TrimSpace(req.Paddock)
+	if id == "" {
+		return model.Paddock{}, nil
+	}
+	pd, err := m.visiblePaddock(a.ID, id)
+	if err != nil {
+		return pd, fmt.Errorf("no paddock %q", id)
+	}
+	if pd.OwnerUser != "" && (req.Group != "" || pd.OwnerUser != a.ID) || pd.OwnerGroup != "" && pd.OwnerGroup != req.Group {
+		return pd, errPaddockOwner
+	}
+	if err := m.paddocksReady(); err != nil {
+		return pd, err
+	}
+	if m.hostHome(req.Group, a.ID) {
+		return pd, errors.New(errHostHome)
+	}
+	return pd, nil
 }
 
 // checkFree refuses a new project's folder that exists. One no project

@@ -87,7 +87,7 @@ func (m *Manager) ensureHome(a Actor, paddock string) (model.Project, error) {
 	}
 	runtime := "container"
 	if m.sb == nil || !m.sb.Available() {
-		if !a.Admin || paddock != "" {
+		if walled, _ := m.defaultHomeWall(); !a.Admin || paddock != "" || walled {
 			return model.Project{}, errHomeUnavailable
 		}
 		runtime = "host"
@@ -113,20 +113,21 @@ func (m *Manager) ensureHome(a Actor, paddock string) (model.Project, error) {
 func (m *Manager) homeSpec(sp *sandbox.Spec, uid string) error {
 	paddock := sp.Project.Paddock
 	sp.ReadOnly = m.homeMounts(uid, paddock, true)
-	if paddock != "" {
-		sp.Project = m.homeNet(sp.Project)
-	}
+	sp.Project = m.homeNet(sp.Project)
 	return m.toolsSpec(sp, toolScope{uid: uid, paddock: paddock})
 }
 
-// homeNet is a Home as its container is to be: in a paddock other than
-// the default one, on that paddock's allowlist, whatever it says.
+// homeNet is a Home as its container is to be: behind a wall (homeWalled),
+// on its allowlist (its paddock's, or the build's for the default one),
+// whatever it says.
 func (m *Manager) homeNet(h model.Project) model.Project {
-	if !h.Home || h.Paddock == "" {
+	if !m.homeWalled(h) {
 		return h
 	}
 	h.Runtime, h.Network, h.NetAllow = "container", model.NetAllowlist, nil
-	if pd, ok := m.st.Paddock(h.Paddock); ok {
+	if h.Paddock == "" {
+		_, h.NetAllow = m.defaultHomeWall()
+	} else if pd, ok := m.st.Paddock(h.Paddock); ok {
 		h.NetAllow = pd.NetAllow
 	}
 	return h

@@ -35,6 +35,17 @@ Paddocks need containers on the server (Podman). Without them, there is no **Pad
 
 A group's paddock is made by the group's owners. Each member who works in it gets a Home of their own there, with the same hosts.
 
+## Make a project in a paddock
+
+A new project can go straight into a paddock:
+
+1. Tap **New project**.
+2. Under **Paddock**, choose the paddock. For a group's project, first choose the group under **Owner**: its paddocks are listed then.
+3. Tap **Create project** (or **Clone**, **Add project**).
+
+> [!NOTE]
+> **How it works:** the project is in the paddock from the start, before anything is cloned or written into it, so no other Home ever reads it. Nothing has read it yet, so Collie doesn't ask for your passkey as it does for a move. In a group, any member who makes a project may put it in one of the group's paddocks; only the group's owners move it later.
+
 ## Put a project in a paddock
 
 1. Open the project and tap **Settings**.

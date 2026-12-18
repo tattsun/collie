@@ -74,7 +74,7 @@ const (
 	ImageDefault = "image.default"
 	ImageBuild   = "image.build"
 
-	ProjectCreate  = "project.create" // detail: runtime, kind
+	ProjectCreate  = "project.create" // detail: runtime, kind, paddock and paddockName (made in one)
 	ProjectDelete  = "project.delete"
 	ProjectRuntime = "project.runtime" // host or container
 	ProjectNetwork = "project.network" // detail: mode, hosts

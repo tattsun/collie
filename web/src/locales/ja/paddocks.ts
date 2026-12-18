@@ -106,6 +106,10 @@ const ja: Record<string, string> = {
   "an epic's projects are all in one paddock": 'Epic のプロジェクトは、すべて 1 つのパドックに入っている必要があります',
   'a Home of someone who sees the project runs directly on the server, not in a container, and reads every folder there':
     'このプロジェクトが見える人の Home が、コンテナではなくサーバー上で直接動いていて、サーバーのすべてのフォルダを読めます',
+  'The Home of the default paddock sees it.': 'デフォルトのパドックの Home から見えます。',
+  'Only this paddock’s Home sees it, from the start.': 'このパドックの Home からだけ見えます。作ったときから、ほかの Home には見えません。',
+  'this Home runs directly on the server, and a Home walled off from the internet runs only in a container: ask an admin':
+    'この Home はサーバー上で直接動いています。インターネットから切り離された Home は、コンテナの中でしか動きません。管理者に相談してください',
   'confirm it’s you with your passkey to move the project': 'プロジェクトを移すには、パスキーで本人確認をしてください',
   "confirm it's you with your passkey to move the project": 'プロジェクトを移すには、パスキーで本人確認をしてください',
 }

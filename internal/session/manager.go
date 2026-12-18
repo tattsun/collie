@@ -254,6 +254,16 @@ type Manager struct {
 	// makes it (a build's policy, say an admin's): its error goes back to
 	// whoever asked. See paddocks.go.
 	PaddockPolicy func(a Actor, c PaddockChange) error
+	// DefaultHomeWall, if set, may wall the default paddock's Homes off
+	// too (a build's policy, say an admin's): then they reach out as a
+	// paddock's Homes do (no network of their own, only the agents'
+	// services and the hosts in allow; no GitHub connection, none of the
+	// agents' own web tools, no Antigravity), still seeing the default
+	// paddock's projects. Call DefaultHomeWallChanged when it changes.
+	DefaultHomeWall func() (walled bool, allow []string)
+	// wallUp: the default paddock's Homes were walled off when
+	// DefaultHomeWallChanged last looked (under homeMu).
+	wallUp bool
 	// paddockMu: one project moves between paddocks at a time.
 	paddockMu sync.Mutex
 }
@@ -442,6 +452,7 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 		return err
 	}
 	for try := 0; ; try++ {
+		walled := m.homeWalled(p)
 		sp, err := m.specFor(p, uid, image)
 		if err != nil {
 			return err
@@ -454,8 +465,10 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 		}
 		// A project moved to another paddock while a Home's container
 		// started: it may have come up with a folder its Home may no
-		// longer read (enforceHomes saw no running container then).
-		if !p.Home || !m.homeReadsLost(uid, p) {
+		// longer read (enforceHomes saw no running container then). Or
+		// the wall around the default paddock's Homes went up or came
+		// down (DefaultHomeWallChanged saw none either).
+		if !p.Home || !m.homeReadsLost(uid, p) && m.homeWalled(p) == walled {
 			break
 		}
 		_ = m.sb.Stop(p.ID, uid, true)
@@ -898,7 +911,7 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	if !m.reaches(a, p) {
 		return model.Session{}, ErrNotFound // a Home agent, behind its paddock's wall
 	}
-	if p.Home && p.Paddock != "" && !paddockAgent(req.Agent) {
+	if m.homeWalled(p) && !paddockAgent(req.Agent) {
 		return model.Session{}, errPaddockAgent
 	}
 	if req.FromRev != "" && !req.Worktree {

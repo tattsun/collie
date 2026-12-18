@@ -22,7 +22,8 @@ var agentIssueToolDefs = []map[string]any{
 	{
 		"name": "issue_get",
 		"description": "Read an issue of this project: its description, checklist, what it waits for, its latest comments and, if it belongs to an epic, the epic's contract and the notes handed on by work in other projects. " +
-			"Without `issue`, the issue this session works on.",
+			"Without `issue`, the issue this session works on. " +
+			"When your work fixes issues of this project, write `Closes KEY` for each in the commit that fixes it and in the pull request's description: Collie marks them Done once such a commit reaches the default branch.",
 		"inputSchema": obj(map[string]any{
 			"issue": prop("string", "An issue key (API-41), from this project or this session's epic; omit for this session's issue"),
 		}),
@@ -36,7 +37,7 @@ var agentIssueToolDefs = []map[string]any{
 	},
 	{
 		"name": "issue_update",
-		"description": "Report progress on the issue this session works on. `status`: in_progress, or in_review once the work is ready for a person to review (only people mark an issue done; Collie does when its branch is merged). " +
+		"description": "Report progress on the issue this session works on. `status`: in_progress, or in_review once the work is ready for a person to review (only people mark an issue done; Collie does when its branch is merged, or a commit on the default branch says `Closes KEY`). " +
 			"`check`: tick a line of its checklist (its number in issue_get). `comment`: a short note on what you did or found, for the people following the issue.",
 		"inputSchema": obj(map[string]any{
 			"status":  map[string]any{"type": "string", "enum": []string{model.IssueInProgress, model.IssueInReview}, "description": "The issue's new status"},
@@ -137,7 +138,7 @@ var homeIssueToolDefs = []map[string]any{
 		"name": "update_issue",
 		"description": "Change an issue: any field given, or add a comment. Statuses you may set: backlog, todo, in_progress, in_review (accepting a triage issue moves it to backlog or todo), canceled. " +
 			"Cancel only what the user asked you to (a duplicate, work no longer wanted, a proposal they decline), and say which you canceled. " +
-			"Only the user marks an issue done, in Collie; Collie marks it done itself when its branch is merged.",
+			"You can't mark an issue done: Collie does when its branch is merged or a commit on the default branch says `Closes KEY`; for others, ask the user with propose_done, and they confirm it in Collie.",
 		"inputSchema": obj(map[string]any{
 			"issue":        prop("string", "Issue key (API-41) or id"),
 			"title":        prop("string", "New title"),
@@ -154,6 +155,7 @@ var homeIssueToolDefs = []map[string]any{
 			"external_url": prop("string", "Its address in that tracker; empty to remove"),
 		}, "issue"),
 	},
+	homeDoneAskDef,
 	{
 		"name": "list_epics",
 		"description": "List the user's epics (features that group issues, often across projects): name, owner, projects, target date, and how many of their issues are done. " +
@@ -572,6 +574,8 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 			return "", err
 		}
 		return fmt.Sprintf("%s: %s (%s).", x.Key, x.Title, statusName(x.Status)), nil
+	case "propose_done":
+		return m.toolProposeDone(tc, a, raw)
 	case "list_epics":
 		var p struct {
 			Project string `json:"project"`
@@ -1019,8 +1023,13 @@ func (m *Manager) eventLine(ev model.IssueEvent) string {
 		what = "accepted it into " + statusName(ev.To)
 	case "status":
 		what = fmt.Sprintf("moved it from %s to %s", statusName(ev.From), statusName(ev.To))
-		if ev.Text == "merged" {
+		switch {
+		case ev.Text == "merged":
 			what += " (its branch was merged)"
+		case ev.Text == "commit" && ev.Commit != nil:
+			what += fmt.Sprintf(" (commit %.10s by %s on the default branch says it closes it: %q)", ev.Commit.Hash, cmp.Or(ev.Commit.Author, "someone"), ev.Commit.Subject)
+		case ev.Text == "home":
+			what += ", confirming their Home's proposal"
 		}
 	case "comment", "summary":
 		what = "wrote: " + ev.Text
@@ -1134,7 +1143,9 @@ func (m *Manager) issueInstructions(s model.Session) string {
 	t := fmt.Sprintf("This session works on the issue %s %q of this project, tracked in Collie. "+
 		"Read it with the issue_get tool (Collie's MCP server) before you start, and again when told it changed. "+
 		"Report with issue_update: tick checklist lines as you finish them, and set the status to in_review when the work is ready for a person to review "+
-		"(people mark it done; Collie does when its branch is merged). Add a short comment there when you finish a turn with something the people following it should know.", x.Key, x.Title)
+		"(people mark it done; Collie does when its branch is merged). Add a short comment there when you finish a turn with something the people following it should know. "+
+		"Write `Closes %s` in the commit that finishes it and in the pull request's description, and `Closes KEY` likewise for every other issue of this project your work fixes: "+
+		"Collie marks each Done once a commit saying so reaches the default branch. A squash merge makes one new commit, whose message GitHub takes from the pull request's description or from its commits' messages, as the repository is set up: so write it in both.", x.Key, x.Title, x.Key)
 	if x.Epic != "" {
 		t += " The issue is part of an epic with work in other projects: follow its contract, and hand on with epic_note what that work relies on from yours."
 	}

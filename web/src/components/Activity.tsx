@@ -247,6 +247,10 @@ export function describe(e: AuditEntry): string {
       return t('{who} deleted a schedule', { who })
     case 'issue.delete':
       return t('{who} deleted the issue {key} “{title}”', { who, key: d.key || '-', title: d.title || '' })
+    case 'issue.done':
+      return d.why === 'commit'
+        ? t('Collie marked {key} Done: commit {hash} by {author} on the default branch closes it', { key: d.key || '-', hash: String(d.commit || '').slice(0, 7), author: d.author || '?' })
+        : t('{who} marked {key} Done, confirming their Home’s proposal', { who, key: d.key || '-' })
     case 'epic.delete':
       return t('{who} deleted the epic “{name}”', { who, name: d.name || '' })
     case 'update.started':

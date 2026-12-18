@@ -875,3 +875,53 @@ func TestDefaultHomeWall(t *testing.T) {
 		t.Error("still walled off")
 	}
 }
+
+// A paddock's Home asks only about its paddock's issues, and what the user
+// confirms is marked Done only while it is still in the asking Home's
+// paddock.
+func TestPaddockDoneAsks(t *testing.T) {
+	m := paddockFixture(t)
+	def, acme := homeConn("alice", "h1"), acmeConn()
+	alice := Actor{ID: "alice"}
+	pa, pb := "pa", "pb"
+	xa, err := m.CreateIssue(alice, IssueReq{ProjectID: &pa, Title: ptr("alpha secret plan")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	xb, err := m.CreateIssue(alice, IssueReq{ProjectID: &pb, Title: ptr("beta issue")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{xa.Key, xa.ID} {
+		if text, isErr := callOn(t, m, acme, "propose_done", map[string]any{"issues": []string{ref, xb.Key}}); !isErr || strings.Contains(text, "secret") {
+			t.Errorf("the Acme Home asks about alpha's issue (%s): %s", ref, text)
+		}
+	}
+	if text, isErr := callOn(t, m, def, "propose_done", map[string]any{"issues": []string{xb.Key}}); !isErr || strings.Contains(text, "beta") {
+		t.Errorf("the default Home asks about beta's issue: %s", text)
+	}
+	if text, isErr := callOn(t, m, acme, "propose_done", map[string]any{"issues": []string{xb.Key}}); isErr {
+		t.Fatalf("the Acme Home asks about its own: %s", text)
+	}
+	if text, isErr := callOn(t, m, def, "propose_done", map[string]any{"issues": []string{xa.Key}}); isErr {
+		t.Fatalf("the default Home asks about its own: %s", text)
+	}
+	acmeAsk, defAsk := doneAskItems(t, m, "home-acme")[0], doneAskItems(t, m, "h1")[0]
+
+	// The walls move before she confirms: alpha into Acme, beta out of it.
+	a, b := mustProject(t, m, "pa"), mustProject(t, m, "pb")
+	a.Paddock, b.Paddock = "pdA", ""
+	m.st.PutProject(a)
+	m.st.PutProject(b)
+	for _, c := range []struct {
+		sid, item, issue string
+	}{{"home-acme", acmeAsk.ID, xb.ID}, {"h1", defAsk.ID, xa.ID}} {
+		da, err := m.AnswerDoneAsk(alice, c.sid, c.item, DoneAskReply{Confirm: []string{c.issue}})
+		if err != nil || len(da.Done) != 0 || !slices.Equal(da.Skipped, []string{c.issue}) {
+			t.Errorf("%s: %+v %v", c.sid, da, err)
+		}
+		if mustGet(t, m, c.issue).Status == model.IssueDone {
+			t.Errorf("%s: marked done across the wall", c.sid)
+		}
+	}
+}

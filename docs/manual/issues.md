@@ -16,7 +16,7 @@ The statuses have the names Linear gives them:
 - **In Review**: the work is ready for a person to look at.
 - **Done** and **Canceled**.
 
-![Diagram: how an issue moves to Done. An agent's proposals wait in Triage until you accept them into Todo (or Backlog). When you tap Start session, the issue moves to In Progress, and its session works on a branch of its own, collie/api-41-…. When the agent thinks the work is ready, it moves the issue to In Review, and you look at the work. Once the branch is merged, Collie moves the issue to Done. Agents can't mark an issue Done or Canceled; after a squash or rebase merge, you mark it Done yourself.](images/issue-flow.svg)
+![Diagram: how an issue moves to Done. An agent's proposals wait in Triage until you accept them into Todo (or Backlog). When you tap Start session, the issue moves to In Progress, and its session works on a branch of its own, collie/api-41-…. When the agent thinks the work is ready, it moves the issue to In Review, and you look at the work. Once the branch is merged, or a commit on the default branch says “Closes API-41”, Collie moves the issue to Done. Agents can't mark an issue Done or Canceled; after a squash merge without “Closes API-41”, you mark it Done yourself.](images/issue-flow.svg)
 
 > [!NOTE]
 > **How it works:** An issue always belongs to one project, because its work happens there: a session started from it runs in that project, on a branch of its own, and its result is that branch. Work that spans projects is several issues, one in each project, grouped by an epic. The assignee is always a person: agents work for the people who start them.
@@ -67,7 +67,7 @@ With **Worktree** on under **Advanced settings** (the default), the session work
 Keep **Worktree** on for issues. Without it, the session works in the project's folder, and Collie can't tell when its work is merged: you mark the issue **Done** yourself.
 
 > [!NOTE]
-> **How it works:** The agent doesn't get the issue pasted into its message. Collie tells it which issue it works on and gives it tools to read the issue (the description, the checklist, the comments, and its epic's contract and notes) and to report on it. It reads the issue when it starts, and again when you tell it the issue changed: Collie doesn't tell it. It can tick checklist lines, write a comment, and move the issue to **In Progress** or **In Review**. It can't mark it **Done** or **Canceled**, or change anything else.
+> **How it works:** The agent doesn't get the issue pasted into its message. Collie tells it which issue it works on and gives it tools to read the issue (the description, the checklist, the comments, and its epic's contract and notes) and to report on it. It reads the issue when it starts, and again when you tell it the issue changed: Collie doesn't tell it. It can tick checklist lines, write a comment, and move the issue to **In Progress** or **In Review**. It can't mark it **Done** or **Canceled**, or change anything else. Collie also tells it to write `Closes API-41` in the commit that finishes the work and in its pull request's description (see the next section).
 
 On an issue in **Triage**, **Start session** is greyed out: accept it first.
 
@@ -76,11 +76,12 @@ On an issue in **Triage**, **Start session** is greyed out: accept it first.
 When the agent thinks the work is ready, it moves the issue to **In Review** and usually writes a comment on what it did. Then you look at the work as for any session ([Reviewing and landing the work](changes.md)).
 
 - Once the issue is in **In Review** and its session's branch is merged into the default branch, Collie moves the issue to **Done** by itself, within a few minutes. The history says it was merged.
-- Merged by squash or rebase, or done another way? Move it to **Done** yourself: Collie can't tell those merges apart from other commits.
+- A commit on the default branch whose message says `Closes API-41` also marks API-41 **Done**, in **In Review** or not, within about ten minutes. `Fixes` and `Resolves` work too, upper or lower case, and one line can name several issues: `Closes API-41, API-42`. Only the project's own keys count. The history names the commit and its author.
+- Merged by squash or rebase without such a line, or done another way? Move it to **Done** yourself, or let Home find what is finished and ask you (see [Ask Home](#ask-home)).
 - Not right yet? Tell the session what to fix, or move the issue back.
 
 > [!NOTE]
-> **How it works:** Only people, and Collie when it sees the merge, mark issues done. An agent saying "done" is a claim about its own work, so it stops at In Review, where a person looks. Collie checks the merge as **Archive sessions…** does: at least one of the issue's branches has commits of its own, all of them are in the default branch, and nothing is left uncommitted. In an isolated project, it checks only while the container of the session's owner is running.
+> **How it works:** Only people, and Collie when it sees the merge or the commit, mark issues done. An agent saying "done" is a claim about its own work, so it stops at In Review, where a person looks. Collie checks the merge as **Archive sessions…** does: at least one of the issue's branches has commits of its own, all of them are in the default branch, and nothing is left uncommitted. A squash or rebase merge makes new commits, so Collie can't tell them from others; a squash merge makes one, whose message GitHub takes from the pull request's description or from its commits' messages, as the repository is set up. That is why the agents write `Closes API-41` in both. For commits, Collie reads the default branch as the project's remote has it. In an isolated project, it checks only while a container of the project runs.
 
 ## Issues that agents propose
 
@@ -137,7 +138,19 @@ Home can list, read, create and change your issues and epics, and start sessions
 - "Plan the passkey sign-in across api-server and web-client: make an epic with the API contract, an issue in each project, the client waiting for the server."
 - "Start a session for API-41 and tell me when it's in review."
 
-Home can also tidy up: "Cancel the duplicates among the blizzard issues and tell me which." It cancels only what you ask it to, and like the agents, it can't mark issues **Done**: that is for you ([Home](home.md)).
+Home can also tidy up: "Cancel the duplicates among the blizzard issues and tell me which." It cancels only what you ask it to.
+
+Like the agents, Home can't mark issues **Done**. It can ask you to, for work that is finished but not marked: "Which blizzard issues in review are already merged? Ask me to close them."
+
+1. Home shows a card in its conversation, **Home asks to mark these 3 issues Done**, with its reason and the issues, all ticked. The conversation also shows under **Needs you**.
+2. Untick the issues that aren't finished. Tap an issue's key to open it first.
+3. Tap **Mark Done** (or **Mark 2 Done**, with some unticked). **Keep them open** declines, and nothing changes.
+
+The issues' history says you marked them Done, confirming your Home's proposal.
+
+> [!NOTE]
+> **How it works:** Home has no tool to answer the card, as with approvals: only you can, in Collie. So nothing Home reads, a web page or an issue someone else wrote, can make it mark issues Done. When you confirm, Collie checks again that each issue is still open and yours to change; a paddock's Home can ask only about its paddock's issues ([Paddocks](paddocks.md)).
+
 
 ## Good to know
 

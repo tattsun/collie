@@ -63,6 +63,7 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("DELETE /api/sessions/{id}/watching/{sid}", s.unwatch)
 	mx.HandleFunc("POST /api/sessions/{id}/asks/{ask}", s.reply)
 	mx.HandleFunc("POST /api/sessions/{id}/asks/{ask}/revoke", s.revokeHomeAnswer)
+	mx.HandleFunc("POST /api/sessions/{id}/done-asks/{item}", s.answerDoneAsk)
 	mx.HandleFunc("GET /api/sessions/{id}/items", s.items)
 	mx.HandleFunc("GET /api/sessions/{id}/changes", s.sessionChanges)
 	mx.HandleFunc("POST /api/sessions/{id}/checks", s.startCheck)
@@ -676,6 +677,22 @@ func (s *Server) revokeHomeAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w)
+}
+
+// answerDoneAsk answers the user's Home agent's request to mark issues
+// Done (see session.AnswerDoneAsk): only the user, from Collie.
+func (s *Server) answerDoneAsk(w http.ResponseWriter, r *http.Request) {
+	var req session.DoneAskReply
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	da, err := s.m.AnswerDoneAsk(actor(r), r.PathValue("id"), r.PathValue("item"), req)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, da)
 }
 
 // ---- which questions the user's Home agent may answer for them ----

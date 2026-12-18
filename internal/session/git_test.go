@@ -81,6 +81,10 @@ func (f fakeContainerGit) WorktreeStates(_ string, o gitutil.StatesOpts) (gituti
 	f.note(fmt.Sprintf("states of %d (fetch %v)", len(o.Worktrees), o.Fetch))
 	return gitutil.States{Worktrees: []gitutil.WorktreeState{}}, nil
 }
+func (f fakeContainerGit) Landed(string, gitutil.LandedOpts) (gitutil.Landed, error) {
+	f.note("landed")
+	return gitutil.Landed{Commits: []gitutil.LandedCommit{}}, nil
+}
 func (f fakeContainerGit) Diff(string, gitutil.DiffOpts) (*gitutil.Changes, error) {
 	f.note("diff")
 	return &gitutil.Changes{Repo: true, Files: []gitutil.FileChange{}}, nil

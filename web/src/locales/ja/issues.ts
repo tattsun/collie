@@ -81,8 +81,8 @@ const ja: Record<string, string> = {
   'Accept the issue to start sessions from it.': '受け入れると、この Issue からセッションを始められます。',
   'Start a session from the issue: it works on a branch named after it, the issue moves to In Progress, and its agent can read the issue and report on it.':
     'Issue からセッションを始めると、Issue 名のブランチで作業し、Issue は In Progress に移ります。エージェントは Issue を読み、進み具合をここに書き込めます。',
-  'Collie marks it Done once the branches of its sessions are merged into the default branch. Merged another way (squash, rebase)? Mark it Done yourself.':
-    'セッションのブランチがデフォルトブランチにマージされると、Collie が Done にします。squash や rebase でマージした場合は手で Done にしてください。',
+  'Collie marks it Done once the branches of its sessions are merged into the default branch, or a commit there says “Closes {key}”. Merged another way (squash, rebase) without it? Mark it Done yourself.':
+    'セッションのブランチがデフォルトブランチにマージされるか、「Closes {key}」と書いたコミットがデフォルトブランチに入ると、Collie が Done にします。それなしに squash や rebase でマージした場合は、手で Done にしてください。',
   Contract: '契約',
   'agents of its issues get this': 'Epic の Issue のエージェントが受け取ります',
   Labels: 'ラベル',
@@ -104,6 +104,8 @@ const ja: Record<string, string> = {
   'accepted it into {status}': 'が {status} に受け入れ',
   'moved it to {status}: its branch was merged': 'が {status} に移動（ブランチがマージされたため）',
   'moved it from {from} to {to}': 'が {from} から {to} に移動',
+  'moved it to {status}: commit {hash} by {author} on the default branch closes it': 'が {status} に移動（デフォルトブランチに入った {author} のコミット {hash} に、この Issue を閉じるとあったため）',
+  'moved it from {from} to {to}, confirming their Home’s proposal': 'が Home の提案を確定し、{from} から {to} に移動',
   'assigned it to {name}': 'が担当を {name} に',
   'unassigned it': 'が担当を外した',
   'set the priority to {p}': 'が優先度を {p} に',
@@ -185,6 +187,22 @@ const ja: Record<string, string> = {
   // ---- the audit log
   '{who} deleted the issue {key} “{title}”': '{who}が Issue {key}「{title}」を削除しました',
   '{who} deleted the epic “{name}”': '{who}が Epic「{name}」を削除しました',
+  'Collie marked {key} Done: commit {hash} by {author} on the default branch closes it': 'デフォルトブランチに入った {author} のコミット {hash} に {key} を閉じるとあったため、Collie が {key} を Done にしました',
+  '{who} marked {key} Done, confirming their Home’s proposal': '{who}が Home の提案を確定し、{key} を Done にしました',
+
+  // ---- Home's requests to mark issues Done (DoneAsk.tsx, the list's row)
+  'Home asks to mark {n} issues Done': 'Home が {n} 件の Issue を Done にしてよいか尋ねています',
+  'Home asks to mark this issue Done': 'Home がこの Issue を Done にしてよいか尋ねています',
+  'Home asks to mark these {n} issues Done': 'Home がこの {n} 件の Issue を Done にしてよいか尋ねています',
+  'Mark Done': 'Done にする',
+  'Mark {n} Done': '{n} 件を Done にする',
+  'Keep it open': 'やめる',
+  'Keep them open': 'やめる',
+  'Nothing changes until you confirm. Home can’t confirm it for you.': 'あなたが確定するまで何も変わりません。Home が代わりに確定することはできません。',
+  'Kept them open: {n} issues': '{n} 件の Issue を Done にするのをやめました',
+  'Marked 1 issue Done': '1 件の Issue を Done にしました',
+  'Marked {n} issues Done': '{n} 件の Issue を Done にしました',
+  '{n} left as they were: done, canceled or out of reach by then': '{n} 件はそのまま（その時点で Done か Canceled だったか、見られなくなっていたため）',
 
   // ---- the server's messages
   'an issue needs a title': 'Issue にはタイトルが必要です',
@@ -198,6 +216,9 @@ const ja: Record<string, string> = {
   'you can make epics only for your own groups': 'Epic を作れるのは自分のグループだけです',
   'the target is a date, YYYY-MM-DD': '目標は YYYY-MM-DD の日付で指定してください',
   'the session must be in the issue\'s project': 'セッションは Issue と同じプロジェクトで始めてください',
+  'this request was answered already': 'この確認にはもう答えています',
+  'tick an issue to mark Done, or keep them open': 'Done にする Issue にチェックを入れるか、やめるを選んでください',
+  "an issue that isn't in this request": 'この確認に含まれていない Issue です',
 }
 
 export default ja

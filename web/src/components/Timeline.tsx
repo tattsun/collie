@@ -21,6 +21,7 @@ import { IComment, IHelp } from './icons'
 import { ReactButton, ReactionRow } from './Reactions'
 import { AntigravitySignInButton } from './AgentSignIns'
 import { CodexSignInButton } from './Codex'
+import { DoneAskCard } from './DoneAsk'
 import { sessionUsage } from './Usage'
 
 // ---------------------------------------------------------------- shared bits
@@ -831,6 +832,7 @@ const rawLimit = (text: string) => /^Claude AI usage limit reached\|\d+$/.test(t
 
 const SHOW_MEDIA = 'mcp__collie__show_media'
 const ATTACH_FILES = 'mcp__collie__attach_files'
+const PROPOSE_DONE = 'mcp__collie__propose_done'
 /** A media item with files to show as tiles (attach_files' have only files to download). */
 const tiles = (it: Item) => it.kind === 'media' && !!it.media?.length
 
@@ -857,7 +859,8 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
       // These are shown as question / plan cards instead.
       if (!item.tool || item.tool.name === 'AskUserQuestion' || item.tool.name === 'ExitPlanMode') return null
       // What show_media showed (or attach_files attached) follows as a media item.
-      if ((item.tool.name === SHOW_MEDIA || item.tool.name === ATTACH_FILES) && item.tool.status === 'ok') return null
+      // … and what propose_done asked, as its card.
+      if ((item.tool.name === SHOW_MEDIA || item.tool.name === ATTACH_FILES || item.tool.name === PROPOSE_DONE) && item.tool.status === 'ok') return null
       return <ToolCall item={item} kids={kids} cwd={cwd} />
     case 'media':
       return <MediaCard item={item} action={action} />
@@ -865,6 +868,8 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
       return item.ask ? <Approval item={item} sid={sid} cwd={cwd} owner={owner} /> : null
     case 'question':
       return item.ask ? <QuestionCard item={item} sid={sid} owner={owner} /> : null
+    case 'done_ask':
+      return item.doneAsk ? <DoneAskCard item={item} sid={sid} owner={owner} /> : null
     case 'plan':
       return <Plan steps={item.plan || []} text={item.text} />
     case 'notice':

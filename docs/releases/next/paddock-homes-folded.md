@@ -1,2 +1,0 @@
-- **Paddocks folded under Home**: in the sidebar, your Homes in paddocks are now one line each under **Paddocks**, below **Home**. The list starts folded, so the rest of the sidebar stays in place however many customers you have. Folded, it still shows the paddocks whose Home waits for you and the one you are in. Each device remembers whether you left it open.
-  - On a phone, tap **Home**: the same list is at the top of the page, with a dot on a paddock whose Home waits for you.

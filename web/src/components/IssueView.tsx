@@ -256,7 +256,11 @@ function Sessions({ x }: { x: Issue }) {
           ))}
         </div>
       )}
-      {x.status === 'in_review' && list.length > 0 && <p class="dim small">{t('Collie marks it Done once the branches of its sessions are merged into the default branch. Merged another way (squash, rebase)? Mark it Done yourself.')}</p>}
+      {x.status === 'in_review' && list.length > 0 && (
+        <p class="dim small">
+          {t('Collie marks it Done once the branches of its sessions are merged into the default branch, or a commit there says “Closes {key}”. Merged another way (squash, rebase) without it? Mark it Done yourself.', { key: x.key || '' })}
+        </p>
+      )}
     </section>
   )
 }
@@ -500,9 +504,15 @@ function eventText(ev: IssueEvent): string {
     case 'accepted':
       return t('accepted it into {status}', { status: statusLabel(ev.to as IssueStatus) })
     case 'status':
-      return ev.text === 'merged'
-        ? t('moved it to {status}: its branch was merged', { status: statusLabel(ev.to as IssueStatus) })
-        : t('moved it from {from} to {to}', { from: statusLabel(ev.from as IssueStatus), to: statusLabel(ev.to as IssueStatus) })
+      if (ev.text === 'merged') return t('moved it to {status}: its branch was merged', { status: statusLabel(ev.to as IssueStatus) })
+      if (ev.text === 'commit' && ev.commit)
+        return t('moved it to {status}: commit {hash} by {author} on the default branch closes it', {
+          status: statusLabel(ev.to as IssueStatus),
+          hash: ev.commit.hash.slice(0, 7),
+          author: ev.commit.author || '?',
+        })
+      if (ev.text === 'home') return t('moved it from {from} to {to}, confirming their Home’s proposal', { from: statusLabel(ev.from as IssueStatus), to: statusLabel(ev.to as IssueStatus) })
+      return t('moved it from {from} to {to}', { from: statusLabel(ev.from as IssueStatus), to: statusLabel(ev.to as IssueStatus) })
     case 'assignee':
       return ev.to ? t('assigned it to {name}', { name: userName(ev.to) }) : t('unassigned it')
     case 'priority':
@@ -572,6 +582,7 @@ function Activity({ x }: { x: Issue }) {
               <span class="iev-dot" />
               <span>
                 <Who by={ev.by} via={ev.via} /> {eventText(ev)}
+                {ev.kind === 'status' && ev.text === 'commit' && ev.commit?.subject && <span class="dim"> · {ev.commit.subject}</span>}
                 {ev.kind === 'session' && ev.session && sessionById.value.has(ev.session) && (
                   <>
                     {' '}

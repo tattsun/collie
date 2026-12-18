@@ -295,6 +295,10 @@ type Session struct {
 	// Home agent may answer it under their rules (see
 	// session/home_answers.go). Sent only to the owner.
 	HomeMayAnswer int64 `json:"homeMayAnswer,omitempty"`
+	// DoneAsk (Home conversations): how many issues its agent asks the
+	// owner to mark Done, in requests they haven't answered yet (items of
+	// KindDoneAsk; see session/done_asks.go). Sent only to the owner.
+	DoneAsk int `json:"doneAsk,omitempty"`
 }
 
 // Check is a run of the project's check command on a session's
@@ -343,6 +347,7 @@ func (s Session) ForUser(uid string) Session {
 		s.HomeTells = false
 		s.StartedByHome = ""
 		s.HomeMayAnswer = 0
+		s.DoneAsk = 0
 		s.UsageKey = ""
 	}
 	return s
@@ -483,6 +488,8 @@ const (
 	KindError    = "error"
 	KindResult   = "result"
 	KindMedia    = "media" // files the agent showed the user (show_media)
+	// KindDoneAsk: a Home agent asks the user to mark issues Done (DoneAsk).
+	KindDoneAsk = "done_ask"
 )
 
 // Item is one entry of the normalized conversation timeline.
@@ -528,6 +535,9 @@ type Item struct {
 	// it for them (By is the owner, Via "home"), under one of their rules
 	// (see session/home_answers.go). Only Collie sets it.
 	HomeAnswer *HomeAnswer `json:"homeAnswer,omitempty"`
+	// DoneAsk is a Home agent's request to mark issues Done (KindDoneAsk).
+	// Only Collie makes and changes it.
+	DoneAsk *DoneAsk `json:"doneAsk,omitempty"`
 	// Corrects, on a message of the owner's, is the question whose Home
 	// answer it takes back (HomeAnswer.Message names this message).
 	Corrects string `json:"corrects,omitempty"`
@@ -982,6 +992,13 @@ func (it *Item) Clone() *Item {
 	if it.HomeAnswer != nil {
 		h := *it.HomeAnswer
 		c.HomeAnswer = &h
+	}
+	if it.DoneAsk != nil {
+		d := *it.DoneAsk
+		d.Issues = append([]DoneAskIssue(nil), it.DoneAsk.Issues...)
+		d.Done = append([]string(nil), it.DoneAsk.Done...)
+		d.Skipped = append([]string(nil), it.DoneAsk.Skipped...)
+		c.DoneAsk = &d
 	}
 	return &c
 }

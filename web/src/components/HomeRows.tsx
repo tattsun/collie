@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals'
 import type { Paddock, Session } from '../types'
-import { homeProject, paddockHomes, paddocks, projects, route, sessionById, sessions, type Route } from '../store'
+import { homeProject, paddockHomes, paddocks, projects, route, sessionById, sessions, waitsForAnswer, type Route } from '../store'
 import { cls } from '../util'
 import { t } from '../i18n'
 import { IChevron, IHome, ILock, Spinner } from './icons'
@@ -49,7 +49,7 @@ function HomeRow() {
   const h = homeProject.value
   if (!h) return null
   const mine = sessions.value.filter((s) => s.projectId === h.id && !s.archived)
-  const waiting = mine.some((s) => s.status === 'waiting')
+  const waiting = mine.some(waitsForAnswer)
   const working = mine.some(busy)
   return (
     <a href={`#/p/${h.id}`} class={cls('prow home-row', inHome(route.value, h.id) && 'active')}>
@@ -75,7 +75,7 @@ export function PaddockHomes({ page }: { page?: boolean }) {
   const rows = shown.map((pd) => {
     const h = paddockHomes.value.find((x) => x.paddock === pd.id)
     const convs = h ? sessions.value.filter((s) => s.projectId === h.id && !s.archived) : []
-    return { pd, h, waiting: convs.some((s) => s.status === 'waiting'), working: convs.some(busy), here: !!h && inHome(r, h.id) }
+    return { pd, h, waiting: convs.some(waitsForAnswer), working: convs.some(busy), here: !!h && inHome(r, h.id) }
   })
   const list = open ? rows : rows.filter((x) => x.waiting || x.here)
   const id = page ? 'pd-homes-page' : 'pd-homes-side'

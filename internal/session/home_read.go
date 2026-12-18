@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -329,6 +330,8 @@ func formatItem(it *model.Item, n int) string {
 			return fmt.Sprintf("- #%d WAITING FOR THE USER: %s", n, clip(what, 300))
 		}
 		return fmt.Sprintf("- #%d asked the user: %s (%s %s)%s", n, clip(what, 200), it.Ask.State, clip(it.Ask.Answer, 100), homeAnswerNote(it))
+	case model.KindDoneAsk:
+		return fmt.Sprintf("- #%d %s", n, doneAskLine(it))
 	case model.KindPlan:
 		var b strings.Builder
 		fmt.Fprintf(&b, "- #%d plan:", n)
@@ -472,4 +475,39 @@ func homeAnswerNote(it *model.Item) string {
 		s += fmt.Sprintf("; the user revoked that answer and answered %s", clip(h.Answer, 100))
 	}
 	return s
+}
+
+// doneAskLine says what came of a Home agent's request to mark issues Done.
+func doneAskLine(it *model.Item) string {
+	d := it.DoneAsk
+	if d == nil {
+		return "asked the user to mark issues Done"
+	}
+	keys := func(ids []string) string {
+		var out []string
+		for _, x := range d.Issues {
+			if ids == nil || slices.Contains(ids, x.ID) {
+				out = append(out, x.Key)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	what := "asked the user to mark issues Done: " + keys(nil)
+	switch d.State {
+	case model.DoneAskPending:
+		return what + " (WAITING FOR THE USER to confirm it in Collie)"
+	case model.DoneAskDeclined:
+		return what + " (the user declined)"
+	}
+	what += " (the user confirmed"
+	if len(d.Done) > 0 {
+		what += "; marked Done: " + keys(d.Done)
+	}
+	if len(d.Skipped) > 0 {
+		what += "; left as they were, being done, canceled or out of reach by then: " + keys(d.Skipped)
+	}
+	if n := len(d.Issues) - len(d.Done) - len(d.Skipped); n > 0 {
+		what += fmt.Sprintf("; %d unticked", n)
+	}
+	return what + ")"
 }

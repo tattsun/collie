@@ -80,6 +80,7 @@ In **Plan mode**, Claude Code reads the code and writes a plan without changing 
 At the top of the session list, **Needs you** collects your sessions that are waiting for you:
 
 - Sessions waiting for an approval, an answer or a plan. Their row says **Needs your input**.
+- Home conversations where Home asks you to mark issues Done. Their row says how many, as in **Home asks to mark 3 issues Done** ([Issues and epics](issues.md#ask-home)).
 - Sessions whose last turn ended with an error you haven't opened yet: a failure, your plan's usage limit, or Collie stopping the agent (a container restart, an update of Collie). They leave the list once you open them.
 
 ![The session list on a phone, with Needs you at the top](images/sidebar.webp)

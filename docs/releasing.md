@@ -55,9 +55,30 @@ Releases carry the [Mac app](desktop.md) as `Collie.dmg`, signed with your Devel
 
 Only the signing job reads these secrets. The app is built in a job of its own, without any secret, around the release's Collie for the Mac; the signing job checks it carries exactly that before it signs.
 
+## Release notes
+
+Each version comes with notes for the people who use Collie: what they can do now, in plain words. Collie has them built in. It shows them under **Help** → **Release notes**, tells each user what's new the first time they open Collie after an update, and gives them to Home, which can then answer "what's new?". The release on GitHub starts with them, and so does what admins read under **Admin** → **Updates** before they update.
+
+Whoever makes a change that users notice writes its notes, in the same pull request; agents too. They go in `docs/releases/next/`, two files for each change, named after it: `<change>.md` in English and `<change>.ja.md` in Japanese. Each change has files of its own, so sessions working side by side don't edit the same file. Changes users don't notice, such as tests, CI or refactoring, need none.
+
+How to write them:
+
+- A Markdown list, an item for each thing users notice. Start with what it is, in bold, then say what they can do now, with the screens and buttons named as Collie names them: `- **Bedtime mode**: on your account page, …`. Details go in sub-items, indented by two spaces.
+- No links, images or HTML. The notes are read in Collie, on GitHub and by Home, and a link that works in one of them leads nowhere in another. Name the place in Collie instead.
+- What only admins need goes last, under the heading `## For admins` (in the Japanese file, `## 管理者向け`). Collie shows it only to admins; the page under Help and Home have it for everyone.
+- Both files say the same things. `mise run test` checks their form.
+
+Before tagging, whoever tags collects them into the version's notes:
+
+```bash
+mise run release-notes v0.4.0
+```
+
+This writes `docs/releases/v0.4.0.md` and `v0.4.0.ja.md` from `next/` and removes the files it took. Read them through as one version's notes, edit them, and merge them into main. If more changes come in before the tag, run it again: their notes are added below. A version without notes is never announced in Collie.
+
 ## Each release
 
-1. Tag a commit on main and push the tag. An agent can do this for you. Pick a commit whose **Test** run passed (Actions → Test): it runs the same tests as the release.
+1. Collect the [release notes](#release-notes) and merge them into main. Then tag a commit on main and push the tag. An agent can do this for you. Pick a commit whose **Test** run passed (Actions → Test): it runs the same tests as the release.
 
    ```bash
    git tag v0.4.0 origin/main && git push origin v0.4.0
@@ -66,7 +87,7 @@ Only the signing job reads these secrets. The app is built in a job of its own, 
 2. Start the workflow from main, with the tag `v0.4.0`: Actions → **Release** → **Run workflow**, or `gh workflow run release.yml -f tag=v0.4.0`. An agent can do this too.
 3. When the build has passed, the run waits for a reviewer, and GitHub notifies the reviewers. Check what you are releasing (below), then open the run → **Review deployments** → tick `release` → **Approve and deploy**. This works from a phone browser too.
 
-The workflow checks that the tag is on main, builds for amd64 and arm64, runs the tests, signs and publishes the release. Servers can update to it from then on. The Mac and Windows apps are built meanwhile, and once they are, jobs approved with the release add them: the Mac app signed, the Windows app as it is. Each also adds the update the installed apps take (`latest-darwin.json`, `latest-windows.json`), signed with the release key; pre-releases get none. The run ends then. It also publishes the agent image's base to GHCR (`ghcr.io/<owner>/collie-agent-base`) when `internal/sandbox/image/base/Containerfile` has changed, and pins it in the release. To pick up Ubuntu updates without changing that file, tick **Rebuild the agent base image** when you run it. A tag with a suffix such as `v0.4.0-rc.1` becomes a pre-release, which servers don't update to.
+The workflow checks that the tag is on main, builds for amd64 and arm64, runs the tests, signs and publishes the release, with `docs/releases/<tag>.md` above GitHub's list of what changed (it warns when there is none). Servers can update to it from then on. The Mac and Windows apps are built meanwhile, and once they are, jobs approved with the release add them: the Mac app signed, the Windows app as it is. Each also adds the update the installed apps take (`latest-darwin.json`, `latest-windows.json`), signed with the release key; pre-releases get none. The run ends then. It also publishes the agent image's base to GHCR (`ghcr.io/<owner>/collie-agent-base`) when `internal/sandbox/image/base/Containerfile` has changed, and pins it in the release. To pick up Ubuntu updates without changing that file, tick **Rebuild the agent base image** when you run it. A tag with a suffix such as `v0.4.0-rc.1` becomes a pre-release, which servers don't update to.
 
 Before you approve, look at what changed since the last release (`https://github.com/<owner>/<repo>/compare/<last tag>...<tag>`), above all `.github/workflows/`, `tools/release/`, `tools/desktop-sign/` and `mise.toml`: the signing jobs run them with the keys. Anyone who can push to main, agents included, could have put a change there. See [Security](security.md#updates) for the token permissions this relies on.
 

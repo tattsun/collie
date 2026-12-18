@@ -7,6 +7,7 @@ import { go, toastError, updateStatus } from '../store'
 import type { UpdateStatus } from '../types'
 import { ago, cls } from '../util'
 import { IRefresh, Spinner } from './icons'
+import { hasUnreadNotes, NOTES_HASH } from '../relnotes'
 import { Toggle } from './ui'
 
 /** A release's page on GitHub, built here: only ever a github.com link, whatever the server passes on. */
@@ -213,7 +214,14 @@ export function UpdatesPanel() {
 /** Sidebar footer: the version, or for admins a link when a release is out. */
 export function VersionBadge({ version }: { version: string }) {
   const u = updateStatus.value
-  if (!u || (!u.available && !u.phase)) return <span class="dim small">v{version}</span>
+  if (!u || (!u.available && !u.phase))
+    // To the release notes, with a dot while some are new to me.
+    return (
+      <a class="foot-btn ver-btn" href={NOTES_HASH} title={t('Release notes')}>
+        v{version}
+        {hasUnreadNotes.value && <span class="ver-dot" aria-label={t('Unread')} />}
+      </a>
+    )
   return (
     <button class="foot-btn on" onClick={() => go('#/admin/updates')} title={t('A new version is available')}>
       {u.phase && <Spinner size={12} />}

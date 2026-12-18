@@ -10,6 +10,7 @@ import { hasUsage, UsagePanel } from './Usage'
 import { showChecklist } from './Checklist'
 import { VersionBadge } from './Updates'
 import { ImageIndicator } from './Images'
+import { NotesRow } from './ReleaseNotes'
 
 // More: the phone tab bar's last tab. What the sidebar has besides the
 // lists (the room, other screens, usage, the account menu, notifications,
@@ -83,6 +84,7 @@ export function MorePage() {
           <span class="srow-title">{t('Help')}</span>
           <IChevron size={15} />
         </a>
+        <NotesRow class="prow more-row" />
         <button type="button" class="prow more-row" onClick={showChecklist}>
           <ISpark size={16} />
           <span class="srow-title">{t('Getting started')}</span>

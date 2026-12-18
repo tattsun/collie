@@ -9016,3 +9016,141 @@ a.ichip:hover {
 .m-more {
   align-self: flex-start;
 }
+
+/* ---------------------------------------------------------------- release notes */
+/* What's new: a card above the page (on a phone, above the list) until read. */
+.whatsnew {
+  display: flex;
+  align-items: flex-start;
+  margin: 10px 12px 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+  overflow: hidden;
+}
+.whatsnew-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 2px 11px 12px;
+  color: inherit;
+  text-decoration: none;
+  align-self: stretch;
+}
+.whatsnew-main:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.whatsnew-main > .icon:last-child {
+  flex: none;
+  color: var(--faint);
+}
+.whatsnew-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.whatsnew-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.whatsnew-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  font-size: 14px;
+}
+.whatsnew-ver {
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.whatsnew-items {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--dim);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.whatsnew-x {
+  margin: 5px 5px 0 0;
+  color: var(--faint);
+}
+@media (max-width: 860px) {
+  .whatsnew-x {
+    width: 40px;
+    height: 40px;
+    margin: 2px 2px 0 0;
+  }
+}
+.pill.notes-new {
+  padding: 1px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.help-notes {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.help-notes .srow-title {
+  flex: 1;
+}
+.help-notes > .icon:last-child {
+  color: var(--faint);
+}
+/* The version at the bottom of the sidebar (and of More) leads to them. */
+.ver-btn {
+  position: relative;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+/* On the version's corner: the sidebar's foot has no room beside it. */
+.ver-dot {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.notes-page h1 {
+  margin-bottom: 0.3em;
+}
+.notes-version h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+/* Versions that were new when the page opened. */
+.notes-version.new {
+  margin: 1.4em -14px 0;
+  padding: 2px 14px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.notes-version.new h2 {
+  margin-top: 0.8em;
+}
+.doc h3.notes-admin {
+  font-size: 0.95em;
+  color: var(--dim);
+}

@@ -127,6 +127,11 @@ cp "$tmp"/icon.icns "$tmp"/icon.ico "$tmp"/icon.png "$tmp"/32x32.png "$tmp"/128x
 rm -rf "$tmp"
 '''
 
+[tasks.release-notes]
+description = "Collect the release notes of the version to come (docs/releases/next/) into docs/releases/<tag>.md and <tag>.ja.md, before tagging"
+usage = 'arg "<tag>" help="the version to tag, e.g. v0.7.68"'
+run = "go run ./tools/relnotes ${usage_tag}"
+
 [tasks.release-key]
 description = "Create the release signing key: public half into internal/update/release.pub, private half into the secret COLLIE_RELEASE_KEY of the release environment (create the environment first; gh needs permission to write its secrets)"
 usage = 'arg "[file]" help="where to also keep the private key" default="collie-release.key"'

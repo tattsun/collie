@@ -23,6 +23,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -50,6 +51,7 @@ import (
 	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
+	"github.com/tattsun/collie/internal/relnotes"
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/seal"
 	"github.com/tattsun/collie/internal/server"
@@ -85,6 +87,10 @@ type Options struct {
 	// features: Help shows them next to the manual, and Home agents get
 	// them with it (see help.Pages).
 	Docs help.Pages
+	// Notes are the release notes users are shown, in place of Collie's
+	// own (docs/releases) when Notes.FS is set. Who read what is kept by
+	// their versions' names (see relnotes.Source).
+	Notes relnotes.Source
 }
 
 // Parts are the pieces of a starting server that Options.Extend gets.
@@ -159,6 +165,19 @@ type Extension struct {
 	Metrics func(ctx context.Context, u auth.User, q server.MetricsQuery) []server.ServerMetrics
 	// Close runs at shutdown, before the sessions stop.
 	Close func()
+}
+
+// notes are the release notes the server shows.
+func (o Options) notes() *relnotes.Notes {
+	src := o.Notes
+	if src.FS == nil {
+		src = relnotes.Source{FS: docs.Releases()}
+	}
+	n, err := relnotes.Load(src)
+	if err != nil {
+		log.Printf("release notes: %v", err)
+	}
+	return n
 }
 
 func (o Options) web() fs.FS {
@@ -444,7 +463,8 @@ func Main(o Options) {
 		ProjectRoot: absRoot, IdleTimeout: *idle, HostOwner: owner,
 	}, st, hub, sb)
 	mgr.SetAccess(users)
-	helpDocs := help.New(docs.FS(), o.Docs)
+	notes := o.notes()
+	helpDocs := help.New(docs.FS(), o.Docs, help.Pages{Dir: relnotes.PagesDir, FS: notes.Pages()})
 	mgr.SetHelp(helpDocs)
 	terms := term.NewManager()
 	podman := ""
@@ -637,10 +657,18 @@ func Main(o Options) {
 			log.Fatalf("extend: %v", err)
 		}
 	}
+	readNotes, err := relnotes.Open(*dataDir, notes, time.Now())
+	if err != nil {
+		log.Printf("release notes: %v", err)
+	}
+	notesAPI := readNotes.Handler(server.Current)
+	routes := append(slices.Clip(ext.Routes),
+		server.Route{Pattern: "GET /api/release-notes", Handler: notesAPI},
+		server.Route{Pattern: "POST /api/release-notes/read", Handler: notesAPI})
 	srv := server.New(mgr, terms, users, server.Options{Token: *token, NoAuth: *noAuth, Desktop: *desktop, Web: o.web(),
 		PublicURL: *publicURL, Owner: owner, Updater: upd, Push: pushSvc, GitHub: gh,
 		PreviewURL: pv.url, PreviewPorts: previewPorts, PreviewPublic: pv.public, OwnPorts: ownPorts, Access: access, Disk: disk, Audit: auditLog,
-		Routes: ext.Routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, TermsElsewhere: ext.Terms, ClaudeMissingElsewhere: ext.ClaudeMissing, Help: helpDocs,
+		Routes: routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, TermsElsewhere: ext.Terms, ClaudeMissingElsewhere: ext.ClaudeMissing, Help: helpDocs,
 		Metrics: sampler, MetricsElsewhere: ext.Metrics})
 	notify.Store(srv)
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox

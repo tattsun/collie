@@ -7,9 +7,11 @@ import (
 	"log"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/tattsun/collie/internal/help"
+	"github.com/tattsun/collie/internal/relnotes"
 	"github.com/tattsun/collie/internal/version"
 )
 
@@ -25,7 +27,7 @@ const homeHelpDir = ".claude/skills/collie-help"
 func (m *Manager) SetHelp(l *help.Library) { m.help = l }
 
 // homeHelpSkill is the skill's SKILL.md.
-func homeHelpSkill(extra string) string {
+func homeHelpSkill(extra string, notes bool) string {
 	var b strings.Builder
 	b.WriteString(`---
 name: collie-help
@@ -40,6 +42,9 @@ description: The user manual and docs of the Collie this server runs. Use it whe
 	b.WriteString("- `docs/manual/README.md`: the user manual's contents. Its chapters go step by step and say why things work the way they do. Start there.\n")
 	b.WriteString("- `docs/manual/troubleshooting.md`: common problems, from what the user sees to what to do.\n")
 	b.WriteString("- `docs/*.md`: the topic docs (setup, how it works, security, operations, GitHub, Cloudflare, Bedrock): exact behavior and edge cases, mostly for admins.\n")
+	if notes {
+		fmt.Fprintf(&b, "- `docs/%s.md`: the release notes, what changed in each version, newest first. Read it when the user asks what's new, or since when something works. Its Help page is `#/help/%s`.\n", relnotes.PagePath, relnotes.PagesDir)
+	}
 	if extra != "" {
 		fmt.Fprintf(&b, "- `docs/%s/`: pages for features this server adds to Collie (start with its README). Their links to `../` lead to Collie's own docs.\n", extra)
 	}
@@ -63,7 +68,8 @@ func (m *Manager) writeHomeHelp(dir string) {
 	if m.help == nil {
 		return
 	}
-	files := map[string][]byte{"SKILL.md": []byte(homeHelpSkill(m.help.Extra()))}
+	notes := slices.ContainsFunc(m.help.Index().Pages, func(p help.Page) bool { return p.Path == relnotes.PagePath })
+	files := map[string][]byte{"SKILL.md": []byte(homeHelpSkill(m.help.Extra(), notes))}
 	sum := sha256.New()
 	sum.Write(files["SKILL.md"])
 	err := m.help.Markdown(func(name string, b []byte) error {

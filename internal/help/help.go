@@ -50,6 +50,9 @@ type Index struct {
 type Library struct {
 	base  fs.FS
 	extra Pages
+	// own are folders of Collie's own docs made as it starts (the release
+	// notes, see relnotes), next to base's.
+	own []Pages
 
 	once  sync.Once
 	index Index
@@ -58,19 +61,36 @@ type Library struct {
 }
 
 // New makes the library of base (Collie's docs folder) and the pages a
-// build adds (none if extra.FS is nil). Pages whose Dir is not a single
-// folder name, or is taken by Collie's docs, are left out.
-func New(base fs.FS, extra Pages) *Library {
-	l := &Library{base: base, extra: extra}
-	if extra.FS != nil {
-		if !fs.ValidPath(extra.Dir) || extra.Dir == "." || strings.Contains(extra.Dir, "/") {
-			log.Printf("help: pages under %q left out: not a folder name", extra.Dir)
-			l.extra = Pages{}
-		} else if base != nil {
-			if _, err := fs.Stat(base, extra.Dir); err == nil {
-				log.Printf("help: pages under %q left out: Collie's docs have that name", extra.Dir)
-				l.extra = Pages{}
+// build adds (none if extra.FS is nil). own are more folders of Collie's
+// docs, made as it starts rather than kept in base: they are Collie's own
+// pages, not the build's (Extra doesn't name them). Pages whose Dir is not
+// a single folder name, or is taken by Collie's docs, are left out; the
+// build's pages also when one of own has their name.
+func New(base fs.FS, extra Pages, own ...Pages) *Library {
+	l := &Library{base: base}
+	taken := func(p Pages) bool {
+		if !fs.ValidPath(p.Dir) || p.Dir == "." || strings.Contains(p.Dir, "/") {
+			log.Printf("help: pages under %q left out: not a folder name", p.Dir)
+			return true
+		}
+		if base != nil {
+			if _, err := fs.Stat(base, p.Dir); err == nil {
+				log.Printf("help: pages under %q left out: Collie's docs have that name", p.Dir)
+				return true
 			}
+		}
+		return false
+	}
+	for _, p := range own {
+		if p.FS != nil && !taken(p) && !slices.ContainsFunc(l.own, func(q Pages) bool { return q.Dir == p.Dir }) {
+			l.own = append(l.own, p)
+		}
+	}
+	if extra.FS != nil && !taken(extra) {
+		if slices.ContainsFunc(l.own, func(q Pages) bool { return q.Dir == extra.Dir }) {
+			log.Printf("help: pages under %q left out: Collie's docs have that name", extra.Dir)
+		} else {
+			l.extra = extra
 		}
 	}
 	return l
@@ -117,6 +137,9 @@ func (l *Library) load() {
 			})
 		}
 		add(l.base, "")
+		for _, p := range l.own {
+			add(p.FS, p.Dir)
+		}
 		if l.extra.FS != nil {
 			add(l.extra.FS, l.extra.Dir)
 			l.index.Extra = l.extra.Dir

@@ -63,13 +63,15 @@ const (
 // PaddockChange is a change to paddocks about to be made, for
 // PaddockPolicy.
 type PaddockChange struct {
-	// Op: "create", "change" (name or allowlist), "delete", or "move" (a
-	// project from one paddock to another).
+	// Op: "create", "change" (name or allowlist), "delete", "move" (a
+	// project from one paddock to another), or "new" (a project about to
+	// be made, into paddock To: "" the default one).
 	Op string
 	// Paddock: as it will be (create, change), as it is (delete), or the
 	// one the project moves into (move; zero for the default paddock).
 	Paddock model.Paddock
 	// Project (move): the project, as it is; From and To its paddocks.
+	// (new): the project as it will be, without its id.
 	Project  model.Project
 	From, To string
 }
@@ -674,12 +676,26 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 	if to != "" {
 		for _, h := range m.st.Projects() {
 			if h.Home && !h.Isolated() && m.ProjectVisible(h.OwnerUser, p) {
-				mv.Blocked = append(mv.Blocked, "a Home of someone who sees the project runs directly on the server, not in a container, and reads every folder there")
+				mv.Blocked = append(mv.Blocked, errHostHome)
 				break
 			}
 		}
 	}
 	return mv
+}
+
+const errHostHome = "a Home of someone who sees the project runs directly on the server, not in a container, and reads every folder there"
+
+// hostHome: a Home that runs on the server itself (and reads every folder
+// there) is of someone who would see a new project of group gid ("" one
+// of uid's own).
+func (m *Manager) hostHome(gid, uid string) bool {
+	for _, h := range m.st.Projects() {
+		if h.Home && !h.Isolated() && (gid == "" && h.OwnerUser == uid || gid != "" && m.role(gid, h.OwnerUser) != "") {
+			return true
+		}
+	}
+	return false
 }
 
 // MoveToPaddock moves a project into paddock to ("" the default one). The
@@ -829,11 +845,68 @@ func (m *Manager) enforceHomes() {
 	}
 }
 
-// walledHome: the project is a Home in a paddock other than the default
-// one, whose container is walled off (sandbox.SetWalled).
+// walledHome: the project is a Home behind a wall (homeWalled), whose
+// container is walled off (sandbox.SetWalled).
 func (m *Manager) walledHome(projectID string) bool {
 	p, ok := m.st.Project(projectID)
-	return ok && p.Home && p.Paddock != ""
+	return ok && m.homeWalled(p)
+}
+
+// homeWalled: h is a Home walled off from the internet, its GitHub
+// connection and its agents' own web tools: in a paddock other than the
+// default one, or in the default one when the build says so
+// (DefaultHomeWall).
+func (m *Manager) homeWalled(h model.Project) bool {
+	if !h.Home {
+		return false
+	}
+	if h.Paddock != "" {
+		return true
+	}
+	walled, _ := m.defaultHomeWall()
+	return walled
+}
+
+func (m *Manager) defaultHomeWall() (bool, []string) {
+	if m.DefaultHomeWall == nil {
+		return false, nil
+	}
+	return m.DefaultHomeWall()
+}
+
+// errWalledHost: a walled Home can't run on the server itself.
+var errWalledHost = errors.New("this Home runs directly on the server, and a Home walled off from the internet runs only in a container: ask an admin")
+
+// DefaultHomeWallChanged applies what DefaultHomeWall says now. When the
+// wall went up or came down, the default paddock's Home containers that
+// run stop (with their agents): the next start makes them anew, on the
+// network they now get. When only its hosts changed, the proxy ends the
+// connections they no longer allow.
+func (m *Manager) DefaultHomeWallChanged() {
+	walled, _ := m.defaultHomeWall()
+	m.homeMu.Lock()
+	moved := walled != m.wallUp
+	m.wallUp = walled
+	m.homeMu.Unlock()
+	if m.sb == nil || !m.sb.Available() {
+		return
+	}
+	for _, c := range m.sb.List() {
+		if !c.Running || c.UserID == "" {
+			continue
+		}
+		h, ok := m.st.Project(c.ProjectID)
+		if !ok || !h.Home || h.Paddock != "" {
+			continue
+		}
+		if !moved {
+			m.sb.Egress().Recheck(h.ID)
+			continue
+		}
+		m.stopAgents(h.ID, c.UserID, whyNetwork, "")
+		_ = m.sb.Stop(h.ID, c.UserID, true)
+		m.forgetContainer(h.ID, c.UserID)
+	}
 }
 
 // ---- folders left by projects of a paddock ----

@@ -742,3 +742,136 @@ func TestPaddockNoWayRound(t *testing.T) {
 		t.Error("beta's issue took alpha's epic, notes and all, into Acme")
 	}
 }
+
+// A project can be made straight into one of its owner's paddocks, by
+// whoever may make it; a build's policy hears of every new project (and
+// may refuse one) before anything is made.
+func TestPaddockAtCreate(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	alice, bob := Actor{ID: "alice", Name: "alice"}, Actor{ID: "bob", Name: "bob"}
+	var heard []PaddockChange
+	m.PaddockPolicy = func(a Actor, c PaddockChange) error {
+		heard = append(heard, c)
+		if c.Op == "new" && c.Project.Name == "refused" {
+			return errors.New("not by policy")
+		}
+		return nil
+	}
+	p, err := m.CreateProject(alice, CreateProjectReq{Kind: "empty", Name: "acme-app", Paddock: "pdA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Paddock != "pdA" || p.PaddockAt == 0 || mustProject(t, m, p.ID).Paddock != "pdA" {
+		t.Errorf("made into Acme: %+v", p)
+	}
+	if len(heard) != 1 || heard[0].Op != "new" || heard[0].To != "pdA" || heard[0].Paddock.ID != "pdA" || heard[0].Project.OwnerUser != "alice" || heard[0].Project.Path != p.Path {
+		t.Errorf("the policy heard %+v", heard)
+	}
+	// Only Acme's Home mounts it; the default one doesn't, nor alice's
+	// folder whole.
+	if got := m.homeMounts("alice", "", false); slices.ContainsFunc(got, func(d string) bool { return within(p.Path, d) }) {
+		t.Errorf("the default Home mounts %v", got)
+	}
+	if got := m.homeMounts("alice", "pdA", false); !slices.Contains(got, p.Path) {
+		t.Errorf("the Acme Home mounts %v", got)
+	}
+	if text, _ := callOn(t, m, homeConn("alice", "h1"), "list_projects", map[string]any{}); hasID(text, p.ID) {
+		t.Errorf("the default Home lists it: %s", text)
+	}
+	heard = nil
+	d, err := m.CreateProject(alice, CreateProjectReq{Kind: "empty", Name: "plain"})
+	if err != nil || d.Paddock != "" || len(heard) != 1 || heard[0].Op != "new" || heard[0].To != "" {
+		t.Errorf("made into the default paddock: %+v, %v; heard %+v", d, err, heard)
+	}
+
+	// Refused by the policy: nothing is made.
+	if _, err := m.CreateProject(alice, CreateProjectReq{Kind: "empty", Name: "refused", Paddock: "pdA"}); err == nil || !strings.Contains(err.Error(), "policy") {
+		t.Errorf("policy: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(p.Path), "refused")); err == nil {
+		t.Error("a refused project's folder was made")
+	}
+
+	// Only into its owner's paddocks.
+	for _, c := range []struct {
+		a   Actor
+		req CreateProjectReq
+	}{
+		{alice, CreateProjectReq{Kind: "empty", Name: "x1", Paddock: "pdT"}},                // a group's, for her own
+		{alice, CreateProjectReq{Kind: "empty", Name: "x2", Paddock: "pdA", Group: "team"}}, // hers, for the group's
+		{bob, CreateProjectReq{Kind: "empty", Name: "x3", Paddock: "pdA"}},                  // alice's
+		{alice, CreateProjectReq{Kind: "empty", Name: "x4", Paddock: "nope"}},
+	} {
+		if p, err := m.CreateProject(c.a, c.req); err == nil {
+			t.Errorf("%s made %+v", c.a.ID, p)
+		}
+	}
+	// A member makes the group's project in the group's paddock.
+	g, err := m.CreateProject(bob, CreateProjectReq{Kind: "empty", Name: "team-client", Group: "team", Paddock: "pdT"})
+	if err != nil || g.Paddock != "pdT" || g.OwnerGroup != "team" {
+		t.Errorf("bob's group project: %+v, %v", g, err)
+	}
+
+	// Not while a Home of someone who would see it runs on the server.
+	m.st.UpdateProject("ha", func(x *model.Project) { x.Runtime = "host" })
+	if _, err := m.CreateProject(alice, CreateProjectReq{Kind: "empty", Name: "x5", Paddock: "pdA"}); err == nil || !strings.Contains(err.Error(), "directly on the server") {
+		t.Errorf("with a Home on the server: %v", err)
+	}
+	if _, err := m.CreateProject(bob, CreateProjectReq{Kind: "empty", Name: "x6", Group: "team", Paddock: "pdT"}); err == nil {
+		t.Error("a group project into a paddock, while a member's Home runs on the server")
+	}
+}
+
+// A build may wall the default paddock's Homes off too: then they reach
+// out as a paddock's Homes do, and still see the default paddock's
+// projects.
+func TestDefaultHomeWall(t *testing.T) {
+	m := paddockFixture(t)
+	f := withPodman(t, m)
+	ha := mustProject(t, m, "ha")
+	allowlisted := func(p model.Project) bool { return p.Allowlisted() }
+	if m.homeWalled(ha) || m.walledHome("ha") || allowlisted(m.homeNet(ha)) {
+		t.Fatal("the default Home is walled off without the build asking")
+	}
+	walled := true
+	m.DefaultHomeWall = func() (bool, []string) { return walled, []string{"api.corp.example"} }
+	m.DefaultHomeWallChanged()
+	if !m.homeWalled(ha) || !m.walledHome("ha") || m.walledHome("pa") {
+		t.Error("homeWalled")
+	}
+	if net := m.homeNet(ha); !allowlisted(net) || !slices.Equal(net.NetAllow, []string{"api.corp.example"}) {
+		t.Errorf("its network: %+v", net)
+	}
+	t.Cleanup(func() { m.closeToolSockets("ha") })
+	if err := m.ensureContainer(ha, "alice", nil); err != nil {
+		t.Fatal(err)
+	}
+	var run string
+	for _, l := range strings.Split(f.get("log"), "\n") {
+		if strings.HasPrefix(l, "run ") {
+			run = l
+		}
+	}
+	if !strings.Contains(run, "--network none") || !strings.Contains(run, "HTTPS_PROXY=") || !strings.Contains(run, "/etc/claude-code:ro") {
+		t.Errorf("its container: %s", run)
+	}
+	if _, err := m.createSession(Actor{ID: "alice"}, CreateSessionReq{ProjectID: "ha", Agent: "antigravity"}, ""); !errors.Is(err, errPaddockAgent) {
+		t.Errorf("Antigravity in the walled default Home: %v", err)
+	}
+	// What it sees doesn't change.
+	if text, _ := callOn(t, m, homeConn("alice", "h1"), "list_projects", map[string]any{}); !hasID(text, "pa") || hasID(text, "pb") {
+		t.Errorf("the walled default Home lists %s", text)
+	}
+	// No Home on the server itself then.
+	n := newHomeTestManager(t)
+	n.DefaultHomeWall = m.DefaultHomeWall
+	if _, err := n.EnsureHome(Actor{ID: "root", Name: "root", Admin: true}); !errors.Is(err, errHomeUnavailable) {
+		t.Errorf("an admin's Home on the server: %v", err)
+	}
+	walled = false
+	m.DefaultHomeWallChanged()
+	if m.homeWalled(ha) || allowlisted(m.homeNet(ha)) {
+		t.Error("still walled off")
+	}
+}

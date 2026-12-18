@@ -1,0 +1,1 @@
+- **New projects in a paddock**: when you make a project, choose its paddock under **Paddock**. It is in that paddock from the start, so no other Home ever reads it, and no passkey is needed. For a group's project, choose the group under **Owner** first: its paddocks are listed then.

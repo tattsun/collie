@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Project } from '../types'
 import { api } from '../api'
-import { back, backTo, go, groupById, groups, issues, me, ownerLabel, whereLabel, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
+import { back, backTo, go, groupById, groups, issues, me, ownerLabel, whereLabel, paddocks, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
 import { ago, cls, home } from '../util'
 import { ChangesView } from './Changes'
 import { FilesView } from './Files'
@@ -38,6 +38,10 @@ export function NewProjectForm({ onDone }: { onDone?: (p: Project) => void }) {
   const [ghConn, setGhConn] = useState('')
   // Where a clone runs: in the user's container unless the project runs on the host.
   const inContainer = isolated || !admin
+  // The paddock it goes into: one of its owner's ("" the default one).
+  const [paddock, setPaddock] = useState(() => route.value.query.get('paddock') || '')
+  const paddockChoices = sandbox.value.available ? paddocks.value.filter((pd) => (group ? pd.ownerGroup === group : !pd.ownerGroup && pd.ownerUser === me.value?.id)) : []
+  const inPaddock = paddockChoices.some((pd) => pd.id === paddock) ? paddock : ''
 
   useEffect(() => {
     if (kind === 'existing') api<{ dirs: string[] }>('GET', '/api/dirs').then((d) => setDirs(d.dirs)).catch(() => {})
@@ -57,6 +61,7 @@ export function NewProjectForm({ onDone }: { onDone?: (p: Project) => void }) {
         group,
         runtime: isolated || !admin ? 'container' : 'host',
         github: kind === 'clone' ? ghConn : '',
+        paddock: inPaddock,
       })
       setName('')
       setUrl('')
@@ -135,6 +140,20 @@ export function NewProjectForm({ onDone }: { onDone?: (p: Project) => void }) {
             ))}
           </select>
           {group && <span class="field-h">{t('Shared with every member of the group.')}</span>}
+        </label>
+      )}
+      {paddockChoices.length > 0 && (
+        <label class="field">
+          <span class="field-l">{t('Paddock')}</span>
+          <select class="select" value={inPaddock} onChange={(e) => setPaddock((e.target as HTMLSelectElement).value)}>
+            <option value="">{t('The default paddock')}</option>
+            {paddockChoices.map((pd) => (
+              <option key={pd.id} value={pd.id}>
+                🔒 {pd.name}
+              </option>
+            ))}
+          </select>
+          <span class="field-h">{inPaddock ? t('Only this paddock’s Home sees it, from the start.') : t('The Home of the default paddock sees it.')}</span>
         </label>
       )}
       {admin && <Toggle

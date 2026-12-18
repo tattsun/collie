@@ -448,9 +448,12 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 
 	// A Home behind a paddock's wall: none of the agent's own tools that
 	// reach out from its maker's servers, past Collie's proxy.
-	walled := proj.Home && proj.Paddock != ""
+	walled := r.m.homeWalled(proj)
 	if walled && !paddockAgent(sess.Agent) {
 		return nil, setupError{errPaddockAgent}
+	}
+	if walled && !isolated {
+		return nil, setupError{errWalledHost}
 	}
 
 	// What it writes is masked with its starter's secrets as they are now

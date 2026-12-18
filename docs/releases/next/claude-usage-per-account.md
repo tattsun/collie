@@ -1,2 +1,0 @@
-- **Usage for each Claude plan**: with more than one Claude subscription, such as one for your own projects and one for work, the usage bars at the bottom of the sidebar (under **More** on a phone) now show each plan under its account's name, with its own warning when it would run out before it resets. A session's meter shows the plan of the account it runs on. Before, all of them were mixed into one set of bars.
-  - The Claude bars start empty after the update and fill in as your sessions reply, as the old figures may have mixed your accounts.

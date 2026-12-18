@@ -163,6 +163,56 @@ func TestSecondSubscriptionAccount(t *testing.T) {
 	}
 }
 
+// A rename changes the name and nothing else: the token file stays as it
+// was, and only an account of the kind asked for, under a free name, is
+// renamed.
+func TestRenameAccountKeepsToken(t *testing.T) {
+	m := newTestManager(t)
+	sub, err := m.SaveSubscriptionToken("u1", "", "Personal", "sk-ant-oat01-keep", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bed, err := m.SaveAccount("u1", AccountInput{Name: "Work Bedrock", Kind: KindBedrock, Values: map[string]string{"AWS_REGION": "us-east-1", "AWS_BEARER_TOKEN_BEDROCK": "tok"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(m.AccountEnvPath("u1", sub))
+	from, err := m.RenameAccount("u1", sub, KindSubscription, "  Home plan ")
+	if err != nil || from != "Personal" {
+		t.Fatalf("rename: from %q, %v", from, err)
+	}
+	if after, _ := os.ReadFile(m.AccountEnvPath("u1", sub)); string(after) != string(before) {
+		t.Fatalf("env file changed: %q, was %q", after, before)
+	}
+	v, _ := m.Accounts("u1")
+	if v.Accounts[0].ID != sub || v.Accounts[0].Name != "Home plan" || !v.Accounts[0].Secrets[EnvOAuthToken] || v.Default != sub {
+		t.Fatalf("after rename: %+v (default %s)", v.Accounts[0], v.Default)
+	}
+	// Its own name in another case is fine.
+	if _, err := m.RenameAccount("u1", sub, KindSubscription, "HOME PLAN"); err != nil {
+		t.Fatalf("case-only rename: %v", err)
+	}
+	for _, c := range []struct{ id, kind, name, want string }{
+		{sub, KindSubscription, "work bedrock", "already exists"},
+		{sub, KindSubscription, "  ", "give the account a name"},
+		{sub, KindSubscription, strings.Repeat("x", 61), "give the account a name"},
+		{bed, KindSubscription, "Renamed", "not found"},
+		{"nope", KindSubscription, "Renamed", "not found"},
+		{"", KindSubscription, "Renamed", "not found"},
+	} {
+		if _, err := m.RenameAccount("u1", c.id, c.kind, c.name); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("rename %s (%s) to %q: %v, want %q", c.id, c.kind, c.name, err, c.want)
+		}
+	}
+	v, _ = m.Accounts("u1")
+	if v.Accounts[0].Name != "HOME PLAN" || v.Accounts[1].Name != "Work Bedrock" {
+		t.Fatalf("a refused rename changed a name: %+v", v.Accounts)
+	}
+	if env := readEnv(m.AccountEnvPath("u1", bed)); env["AWS_BEARER_TOKEN_BEDROCK"] != "tok" {
+		t.Fatalf("bedrock env: %v", env)
+	}
+}
+
 func TestCustomAccountRaw(t *testing.T) {
 	m := newTestManager(t)
 	if _, err := m.SaveAccount("u1", AccountInput{Name: "gw", Kind: KindCustom, Raw: "not env"}); err == nil {

@@ -2,10 +2,12 @@ package server
 
 import (
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/term"
 )
 
@@ -140,5 +142,78 @@ func TestAddSecondSubscriptionAccount(t *testing.T) {
 	}
 	if v, _ := s.m.Sandbox().Accounts(bob.ID); len(v.Accounts) != 3 {
 		t.Fatalf("a plain token added an account: %+v", v.Accounts)
+	}
+}
+
+// Saving a subscription account with a new name and no token renames it:
+// the token stays, the audit log says it was a rename, and the passkey
+// check still applies.
+func TestRenameSubscriptionAccount(t *testing.T) {
+	s := newAuditedServer(t, Options{})
+	bob, _ := s.users.CreateUser("bob", "", false)
+	me := s.signIn(t, bob.ID)
+	for _, body := range []string{
+		`{"token":"sk-ant-oat01-personal","name":"Personal","new":true}`,
+		`{"token":"sk-ant-oat01-work","name":"Work","new":true}`,
+	} {
+		if w := s.do("POST", "/api/me/claude/token", body, me); w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	sb := s.m.Sandbox()
+	v, _ := sb.Accounts(bob.ID)
+	personal := v.Accounts[0].ID
+	envPath := sb.AccountEnvPath(bob.ID, personal)
+	before, _ := os.ReadFile(envPath)
+
+	if w := s.do("POST", "/api/me/claude/token", `{"token":"","id":"`+personal+`","name":" Home plan "}`, me); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), personal) {
+		t.Fatalf("rename: %d %s", w.Code, w.Body.String())
+	}
+	v, _ = sb.Accounts(bob.ID)
+	if len(v.Accounts) != 2 || v.Accounts[0].Name != "Home plan" || v.Accounts[1].Name != "Work" {
+		t.Fatalf("accounts after rename: %+v", v.Accounts)
+	}
+	if after, _ := os.ReadFile(envPath); string(after) != string(before) || !strings.Contains(string(after), "sk-ant-oat01-personal") {
+		t.Fatalf("token changed by a rename: %q, was %q", after, before)
+	}
+	got := s.entries(t, audit.Filter{About: bob.ID, Actions: []string{audit.ClaudeAccountRename}})
+	if len(got) != 1 || got[0].Target != "account:"+personal || got[0].TargetName != "Home plan" ||
+		got[0].Detail["from"] != "Personal" || got[0].Detail["kind"] != "subscription" {
+		t.Fatalf("rename entries: %+v", got)
+	}
+	if n := len(s.entries(t, audit.Filter{About: bob.ID, Actions: audit.SecurityActions})); n != 3 {
+		t.Fatalf("security entries: %d, want 2 added + 1 renamed", n)
+	}
+
+	for _, c := range []struct {
+		body string
+		want string
+	}{
+		{`{"id":"` + personal + `","name":"work"}`, "already exists"},
+		{`{"id":"` + personal + `","name":""}`, "give the account a name"},
+		{`{"id":"nope","name":"Other"}`, "not found"},
+		{`{"name":"Other"}`, "the token is empty"},
+	} {
+		if w := s.do("POST", "/api/me/claude/token", c.body, me); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), c.want) {
+			t.Errorf("%s: %d %s, want %q", c.body, w.Code, w.Body.String(), c.want)
+		}
+	}
+	// Another kind of account is not renamed through the token endpoint.
+	if w := s.do("POST", "/api/me/claude/accounts", `{"name":"Key","kind":"apikey","values":{"ANTHROPIC_API_KEY":"sk"}}`, me); w.Code != http.StatusOK {
+		t.Fatalf("api key account: %d %s", w.Code, w.Body.String())
+	}
+	v, _ = sb.Accounts(bob.ID)
+	key := v.Accounts[2].ID
+	if w := s.do("POST", "/api/me/claude/token", `{"id":"`+key+`","name":"Renamed"}`, me); w.Code != http.StatusBadRequest {
+		t.Fatalf("renaming an API key account here: %d %s", w.Code, w.Body.String())
+	}
+
+	s.stalePasskeyCheck(t)
+	if w := s.do("POST", "/api/me/claude/token", `{"id":"`+personal+`","name":"Stale"}`, me); !reauthAsked(w) {
+		t.Fatalf("stale rename: %d %s", w.Code, w.Body.String())
+	}
+	if v, _ := sb.Accounts(bob.ID); v.Accounts[0].Name != "Home plan" {
+		t.Fatalf("renamed without a passkey check: %+v", v.Accounts[0])
 	}
 }

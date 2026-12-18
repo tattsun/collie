@@ -198,7 +198,7 @@ func (m *Manager) startClone(id, uid, rawURL string) {
 			m.pushProject(np)
 			if err == nil && np.Paddock != "" {
 				// Its remotes, as the clone made them.
-				m.noteOwners(np.Paddock)
+				m.noteProjectOwners(np.ID)
 			}
 		}
 	})

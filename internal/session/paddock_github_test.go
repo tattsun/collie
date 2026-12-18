@@ -102,7 +102,7 @@ func TestPaddockGitHub(t *testing.T) {
 	g := withGitHub(t, m, srv)
 	pb := mustProject(t, m, "pb")
 	gitRemote(t, pb.Path, "origin", srv.URL+"/acme/api.git")
-	m.noteOwners("pdA")
+	m.noteProjectOwners(pb.ID)
 	if pd, _ := m.st.Paddock("pdA"); !slices.Equal(pd.GitHubOwners, []string{"acme"}) {
 		t.Fatalf("Acme's owners: %v", pd.GitHubOwners)
 	}
@@ -225,4 +225,138 @@ func TestPaddockGitHub(t *testing.T) {
 		t.Error("an unknown project falls to the default connection")
 	}
 	_ = fmt.Sprint
+}
+
+// Ways round the paddock's GitHub connection that a review found: each
+// fails without its fix.
+func TestPaddockGitHubNoWayRound(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	personal, acmeTok, wide := "ghp_"+strings.Repeat("p", 36), "github_pat_"+strings.Repeat("a", 40), "gho_"+strings.Repeat("w", 36)
+	srv := standInGitHub(t, map[string][]string{
+		personal: {"alice/dots", "beta-corp/app"},
+		acmeTok:  {"acme/api"},
+		wide:     {"acme/api", "beta-corp/app"},
+	})
+	g := withGitHub(t, m, srv)
+	m.st.PutPaddock(model.Paddock{ID: "pdB", Name: "Beta", OwnerUser: "alice"})
+	alice := Actor{ID: "alice", Name: "alice"}
+	ctx := t.Context()
+	pc, _, err := g.AddToken(ctx, "alice", personal, github.KindToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ac, _, err := g.AddTokenAs(ctx, "alice", acmeTok, github.KindToken, github.TokenOpts{Label: "Acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range []string{"pa", "pb", "hA"} {
+		_ = os.MkdirAll(m.sb.GitHubDir(pid, "alice"), 0o700)
+	}
+
+	// A Home's own choice, kept from before Homes were refused one, is
+	// not what the paddock's Home gets.
+	if err := g.SetProject("alice", "hA", pc.ID); err != nil {
+		t.Fatal(err)
+	}
+	m.sb.SyncGitHub("alice")
+	if got := tokenIn(t, m, "hA", "alice"); got != "" {
+		t.Errorf("an old choice of the Home's own reached it: %q", got)
+	}
+	if _, err := m.SetPaddockGitHub(alice, "pdA", ac.ID); err != nil {
+		t.Fatal(err)
+	}
+	if tokenIn(t, m, "hA", "alice") != acmeTok || tokenIn(t, m, "pb", "alice") != acmeTok {
+		t.Fatalf("Acme's connection: hA %q pb %q", tokenIn(t, m, "hA", "alice"), tokenIn(t, m, "pb", "alice"))
+	}
+
+	// A project moved to another paddock has that one's connection at
+	// once (its folder is mounted live): Beta has none, the default
+	// paddock the default.
+	if _, err := m.MoveToPaddock(alice, "pb", "pdB", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := tokenIn(t, m, "pb", "alice"); got != "" {
+		t.Errorf("Acme's token went along to Beta: %q", got)
+	}
+	if _, err := m.MoveToPaddock(alice, "pb", "", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := tokenIn(t, m, "pb", "alice"); got != personal {
+		t.Errorf("back in the default paddock: %q", got)
+	}
+	if _, err := m.MoveToPaddock(alice, "pb", "pdA", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := tokenIn(t, m, "pb", "alice"); got != acmeTok {
+		t.Errorf("back in Acme: %q", got)
+	}
+
+	// The global environment's GH_TOKEN reaches no project in a paddock,
+	// with or without a connection there; outside, as before, only when
+	// there is none.
+	_ = os.MkdirAll(m.sb.SharedPath(), 0o700)
+	if err := os.WriteFile(m.sb.SharedEnvPath(), []byte("GH_TOKEN=ghp_"+strings.Repeat("g", 36)+"\nGITHUB_ENTERPRISE_TOKEN=x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	blanked := func(pid string) (gh, ent bool) {
+		argv, _ := m.sb.Exec(pid, "alice", "/", "x", false, nil, []string{"true"})
+		return slices.Contains(argv, "GH_TOKEN="), slices.Contains(argv, "GITHUB_ENTERPRISE_TOKEN=")
+	}
+	if gh, ent := blanked("pb"); !gh || !ent {
+		t.Errorf("the global GitHub tokens in Acme's project: GH_TOKEN blanked %v, GITHUB_ENTERPRISE_TOKEN %v", gh, ent)
+	}
+	if _, err := m.SetPaddockGitHub(alice, "pdA", github.None); err != nil {
+		t.Fatal(err)
+	}
+	if gh, ent := blanked("pb"); !gh || !ent {
+		t.Errorf("the global GitHub tokens in Acme's project without a connection: %v %v", gh, ent)
+	}
+	if gh, _ := blanked("pa"); !gh {
+		t.Errorf("outside a paddock, with a connection: GH_TOKEN not blanked")
+	}
+
+	// GitHub CLI's sign-in (or an unnamed token) for the same account
+	// doesn't renew a connection that a paddock uses: the new token can
+	// reach more. It becomes a connection of its own.
+	_, _ = m.SetPaddockGitHub(alice, "pdA", pc.ID)
+	c2, updated, err := g.AddToken(ctx, "alice", wide, github.KindGH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated || c2.ID == pc.ID || tokenIn(t, m, "hA", "alice") != personal || g.PaddockChoice("alice", "pdA") != pc.ID {
+		t.Errorf("the paddock's connection was renewed with a wider token: %+v %v, hA %q", c2, updated, tokenIn(t, m, "hA", "alice"))
+	}
+	if _, _, err := g.AddTokenAs(ctx, "alice", wide, github.KindToken, github.TokenOpts{Replace: pc.ID}); !errors.Is(err, github.ErrFreshCheck) {
+		t.Errorf("renewed in place without a fresh check: %v", err)
+	}
+
+	// Collie notes owners only from the project it is acting on: a
+	// remote planted in another project of the paddock isn't, when a
+	// project is made there.
+	pb, _ := m.st.Project("pb")
+	gitRemote(t, pb.Path, "origin", srv.URL+"/acme/api.git")
+	m.noteProjectOwners("pb")
+	gitRemote(t, pb.Path, "planted", srv.URL+"/beta-corp/app.git")
+	if _, err := m.CreateProject(alice, CreateProjectReq{Kind: "empty", Name: "other", Paddock: "pdA"}); err != nil {
+		t.Fatal(err)
+	}
+	if pd, _ := m.st.Paddock("pdA"); !slices.Equal(pd.GitHubOwners, []string{"acme"}) {
+		t.Errorf("a planted remote was noted when another project was made: %v", pd.GitHubOwners)
+	}
+	// Nor when a project leaves: the others are as noted.
+	if _, err := m.MoveToPaddock(alice, "pb", "pdB", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if pd, _ := m.st.Paddock("pdA"); len(pd.GitHubOwners) != 0 {
+		t.Errorf("Acme's owners after its only remote left: %v", pd.GitHubOwners)
+	}
+
+	// Only part counted, and all of it inside: not ✓.
+	if f := fit("c", github.Reach{Owners: map[string]int{"acme": 1000}, More: true}, true, []string{"acme"}); f.State != FitUnknown {
+		t.Errorf("a count cut short fits: %+v", f)
+	}
+	if f := fit("c", github.Reach{Owners: map[string]int{"acme": 3}}, true, []string{"acme"}); f.State != FitOK {
+		t.Errorf("all inside: %+v", f)
+	}
 }

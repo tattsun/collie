@@ -573,7 +573,10 @@ func (m *Manager) HostEnv(projectID, userID string) []string {
 	count := os.Getenv("GIT_CONFIG_COUNT")
 	m.syncGitHub(projectID, userID)
 	if !hasGitHubToken(own) {
-		server := append(slices.Clone(all), "GH_TOKEN="+os.Getenv("GH_TOKEN"), "GITHUB_TOKEN="+os.Getenv("GITHUB_TOKEN"))
+		server := slices.Clone(all)
+		for _, k := range gitHubTokenVars {
+			server = append(server, k+"="+os.Getenv(k))
+		}
 		if gh := m.gitHubEnv(projectID, userID, own, server, m.GitHubDir(projectID, userID), count); gh != nil {
 			return append(out, gh...)
 		}

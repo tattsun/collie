@@ -687,6 +687,22 @@ func (s *Service) ForProject(uid, projectID string) (login, token string) {
 	return "", ""
 }
 
+// ForPaddockHome is the login and current token of the connection the
+// user chose for a paddock, which their Home there uses: a Home has no
+// choice of its own. Empty as in ForProject.
+func (s *Service) ForPaddockHome(uid, paddock string) (login, token string) {
+	if paddock == "" || !s.active(uid) {
+		return "", ""
+	}
+	acct := s.current(uid)
+	if i := acct.find(acct.Paddocks[paddock]); i >= 0 {
+		if c := acct.Conns[i]; c.Broken == "" && c.AccessToken != "" {
+			return c.Login, c.AccessToken
+		}
+	}
+	return "", ""
+}
+
 // choiceIn is the connection (or None, or "") acct uses in the project.
 func (s *Service) choiceIn(acct account, projectID string) string {
 	if id, chosen := acct.Projects[projectID]; chosen {
@@ -1077,13 +1093,22 @@ func (s *Service) Token(ctx context.Context, uid, id string) (string, error) {
 
 // RefreshDue renews the tokens that expire within the hour, asks GitHub
 // whether it still takes the tokens of the users' own that it hasn't been
-// asked about for an hour (and where the connections used in paddocks
-// reach: refreshReach), and has every user's projects get the token
-// chosen there again (Changed). A connection kept before there could be
-// several is stored in the current form on the way.
+// asked about for an hour, has every user's projects get the token
+// chosen there again (Changed), and then asks where the connections used
+// in paddocks reach (refreshReach), which can take a while. A connection
+// kept before there could be several is stored in the current form on
+// the way.
 func (s *Service) RefreshDue(ctx context.Context) {
 	a, ok := s.App()
-	for _, uid := range s.connectedUsers() {
+	users := s.connectedUsers()
+	defer func() {
+		for _, uid := range users {
+			if s.active(uid) {
+				s.refreshReach(ctx, uid)
+			}
+		}
+	}()
+	for _, uid := range users {
 		if !s.active(uid) {
 			s.Revoke(uid)
 			continue
@@ -1119,7 +1144,6 @@ func (s *Service) RefreshDue(ctx context.Context) {
 				}
 			}
 		}()
-		s.refreshReach(ctx, uid)
 		s.cfg.Changed(uid)
 	}
 }
@@ -1229,7 +1253,9 @@ func splitScopes(v string) []string {
 // KindGH or KindToken), once GitHub says whose it is. A token for an
 // account they connected with a token before, without a name of its own,
 // renews that connection (updated): its name and the projects that chose
-// it stay. Their first connection becomes their default.
+// it stay; unless a paddock uses that one (UsedInPaddock), as a new token
+// can reach more: it is a connection of its own then. Their first
+// connection becomes their default.
 func (s *Service) AddToken(ctx context.Context, uid, token, kind string) (c Conn, updated bool, err error) {
 	return s.AddTokenAs(ctx, uid, token, kind, TokenOpts{})
 }
@@ -1243,7 +1269,15 @@ type TokenOpts struct {
 	Label string
 	// Replace is a token connection the token renews: the same account's.
 	Replace string
+	// Fresh: the person confirmed it's them just now (the server's check
+	// for what lets more out of a paddock). Renewing, by Replace or by
+	// name, a connection a paddock uses takes it (ErrFreshCheck).
+	Fresh bool
 }
+
+// ErrFreshCheck: renewing a connection that a paddock uses takes a fresh
+// passkey check, since the new token can reach more.
+var ErrFreshCheck = errors.New("this connection is used in a paddock: renewing it takes a fresh passkey check")
 
 // ErrOtherAccount: a token meant to renew a connection is another
 // account's.
@@ -1281,6 +1315,7 @@ func (s *Service) AddTokenAs(ctx context.Context, uid, token, kind string, opt T
 	c = Conn{ID: tokenConnID(o.ID), Kind: kind, Login: o.Login, GitHubID: o.ID, Name: o.Name, AccessToken: token,
 		Expires: o.Expires, Scopes: o.Scopes, ConnectedAt: now.Unix()}
 	err = s.edit(uid, func(acct *account) error {
+		used := s.paddockUsed(*acct)
 		i := -1
 		switch {
 		case opt.Replace != "":
@@ -1290,14 +1325,21 @@ func (s *Service) AddTokenAs(ctx context.Context, uid, token, kind string, opt T
 			if acct.Conns[i].GitHubID != o.ID {
 				return ErrOtherAccount
 			}
+			if used[acct.Conns[i].ID] && acct.Conns[i].AccessToken != token && !opt.Fresh {
+				return ErrFreshCheck
+			}
 		default:
 			// The same token, or the account's token connection with that
-			// name (none: the one without a name of its own).
+			// name (none: the one without a name of its own, if no
+			// paddock uses it).
 			i = slices.IndexFunc(acct.Conns, func(x Conn) bool { return x.IsToken() && x.AccessToken == token })
 			if i < 0 {
 				i = slices.IndexFunc(acct.Conns, func(x Conn) bool {
-					return x.IsToken() && x.GitHubID == o.ID && strings.EqualFold(x.Label, label)
+					return x.IsToken() && x.GitHubID == o.ID && strings.EqualFold(x.Label, label) && (label != "" || !used[x.ID])
 				})
+				if i >= 0 && used[acct.Conns[i].ID] && !opt.Fresh {
+					return ErrFreshCheck
+				}
 			}
 		}
 		if i >= 0 {

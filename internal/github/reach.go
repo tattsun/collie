@@ -91,7 +91,10 @@ func (s *Service) CheckReach(ctx context.Context, uid, id string) (Reach, error)
 	// replaced meanwhile is checked anew.
 	err = s.edit(uid, func(acct *account) error {
 		i := acct.find(id)
-		if i < 0 || acct.Conns[i].GitHubID != c.GitHubID || acct.Conns[i].ConnectedAt != c.ConnectedAt {
+		if i < 0 {
+			return ErrUnknownConn
+		}
+		if x := acct.Conns[i]; x.GitHubID != c.GitHubID || x.ConnectedAt != c.ConnectedAt || c.IsToken() && x.AccessToken != c.AccessToken {
 			return ErrUnknownConn
 		}
 		acct.Conns[i].Reach = &r
@@ -198,10 +201,9 @@ func keepNames(names []string) []string {
 	return names
 }
 
-// refreshReach checks again where the user's connections used in
-// paddocks reach, if not for reachEvery.
-func (s *Service) refreshReach(ctx context.Context, uid string) {
-	acct := s.current(uid)
+// paddockUsed are the connections of acct that a paddock uses: chosen for
+// a paddock, or for a project in one.
+func (s *Service) paddockUsed(acct account) map[string]bool {
 	used := map[string]bool{}
 	for _, id := range acct.Paddocks {
 		used[id] = true
@@ -211,6 +213,19 @@ func (s *Service) refreshReach(ctx context.Context, uid string) {
 			used[id] = true
 		}
 	}
+	return used
+}
+
+// UsedInPaddock reports whether a paddock uses the user's connection.
+func (s *Service) UsedInPaddock(uid, id string) bool {
+	return s.paddockUsed(s.current(uid))[id]
+}
+
+// refreshReach checks again where the user's connections used in
+// paddocks reach, if not for reachEvery.
+func (s *Service) refreshReach(ctx context.Context, uid string) {
+	acct := s.current(uid)
+	used := s.paddockUsed(acct)
 	for _, c := range acct.Conns {
 		if !used[c.ID] || c.Broken != "" {
 			continue

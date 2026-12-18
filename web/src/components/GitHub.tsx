@@ -971,7 +971,11 @@ export function GitHubFit({ f, onCheck }: { f: PaddockGitHub; onCheck?: () => vo
       return (
         <div class="pd-fit small">
           <span>
-            {f.error ? t('Collie couldn’t ask GitHub where it reaches: {error}', { error: ts(f.error) }) : t('Collie hasn’t asked GitHub where it reaches yet.')}
+            {f.error
+              ? t('Collie couldn’t ask GitHub where it reaches: {error}', { error: ts(f.error) })
+              : f.more
+                ? t('This connection reaches more than {n} repositories. Those Collie counted are all {owners}’s, but it can’t tell whether the rest are other customers’.', { n: f.inside, owners })
+                : t('Collie hasn’t asked GitHub where it reaches yet.')}
             {again}
           </span>
         </div>

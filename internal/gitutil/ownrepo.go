@@ -312,16 +312,32 @@ func (Local) FetchBranch(own, src, branch, ref string) error {
 	return err
 }
 
-// RemoteURLs lists the URLs of dir's remotes (fetch and push), as its
-// configuration says: read without running anything the repository sets.
+// RemoteURLs lists the URLs of the remotes (fetch and push) that dir's
+// own repository sets: only its .git/config, a file in a folder of dir's
+// (not a link, nor a .git file pointing elsewhere), without the files it
+// includes, the user's or the system's settings, and running nothing. So
+// what is in it is what was written into dir, not what it points at.
 func RemoteURLs(dir string) []string {
+	gd := filepath.Join(dir, ".git")
+	if fi, err := os.Lstat(gd); err != nil || !fi.IsDir() {
+		return nil
+	}
+	cfg := filepath.Join(gd, "config")
+	if fi, err := os.Lstat(cfg); err != nil || !fi.Mode().IsRegular() {
+		return nil
+	}
 	c, cancel := ctx(5 * time.Second)
 	defer cancel()
-	var out []string
-	for _, kv := range configEntries(c, guard(c, dir), dir) {
-		if strings.HasSuffix(kv[0], ".url") || strings.HasSuffix(kv[0], ".pushurl") {
-			out = append(out, kv[1])
+	out, err := runEnv(c, os.TempDir(), []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"},
+		"config", "--file", cfg, "--no-includes", "-z", "--get-regexp", `^remote\..+\.(url|pushurl)$`)
+	if err != nil {
+		return nil
+	}
+	var urls []string
+	for _, e := range strings.Split(out, "\x00") {
+		if k, v, ok := strings.Cut(e, "\n"); ok && remoteName(k) != "" {
+			urls = append(urls, v)
 		}
 	}
-	return out
+	return urls
 }

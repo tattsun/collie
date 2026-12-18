@@ -149,6 +149,14 @@ type Parts struct {
 // errStarting is what Parts' calls into the server say before it serves.
 var errStarting = errors.New("the server is starting")
 
+// Collie's own GitHub connections know paddocks: a paddock's Home and its
+// projects get the connection chosen there. (A build's own source that
+// doesn't leaves paddocks without GitHub.)
+var (
+	_ sandbox.PaddockHomeTokens = (*github.Service)(nil)
+	_ session.GitHubPaddocks    = (*github.Service)(nil)
+)
+
 // Extension is what Options.Extend adds to the server.
 type Extension struct {
 	Routes []server.Route                   // see server.Route

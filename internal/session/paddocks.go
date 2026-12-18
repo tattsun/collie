@@ -749,8 +749,13 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 		m.pushEpic(e)
 	}
 	m.wallMoved(np, from)
+	// Its agents' GitHub token now: the connection chosen in the paddock
+	// it went to, not the one it left.
+	if m.sb != nil {
+		m.sb.SyncGitHubProject(np.ID)
+	}
 	m.noteOwners(from)
-	m.noteOwners(to)
+	m.noteProjectOwners(np.ID)
 	// Home's schedules there pause: their instructions were written in
 	// the paddock it left.
 	for _, sc := range m.st.Schedules() {

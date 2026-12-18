@@ -55,7 +55,14 @@ type Project struct {
 	// there).
 	Paddock   string `json:"paddock,omitempty"`
 	PaddockAt int64  `json:"paddockAt,omitempty"`
-	Git       bool   `json:"git"` // checked again at every start
+	// GitHubOwners are the GitHub accounts that owned its repository's
+	// remotes when Collie last noted them: when it was made in, cloned
+	// into or moved into a paddock, or the paddock's owner asked. Its
+	// paddock's GitHubOwners are those of its projects. (Replaced whole,
+	// never changed in place.)
+	GitHubOwners []string `json:"githubOwners,omitempty"`
+
+	Git bool `json:"git"` // checked again at every start
 	// A project made from a repository: Status is "cloning" while the
 	// clone runs and "error" once it failed, with the reason (secrets
 	// taken out) in Error. CloneURL, without credentials, is where it is
@@ -109,9 +116,10 @@ type Paddock struct {
 	NetAllow []string `json:"netAllow,omitempty"`
 	// GitHubOwners are the GitHub accounts that own its projects'
 	// repositories (their remotes): what a GitHub connection used in it
-	// should reach, and no more. Collie notes them when a project goes in
-	// or out, is made in it or finishes cloning, and when its owner asks;
-	// never on its own from what agents may have written since.
+	// should reach, and no more. They are what its projects' GitHubOwners
+	// say: each noted when that project is made in it, finishes cloning
+	// or moves in, and all of them when its owner asks; never on Collie's
+	// own from what agents may have written since.
 	GitHubOwners []string `json:"githubOwners,omitempty"`
 	CreatedBy    string   `json:"createdBy,omitempty"`
 	CreatedAt    int64    `json:"createdAt"`

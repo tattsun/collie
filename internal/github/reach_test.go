@@ -65,26 +65,50 @@ func TestPaddockConnection(t *testing.T) {
 	if err := s.SetPaddock("bob", "pd-a", acme.ID); !errors.Is(err, ErrUnknownConn) {
 		t.Errorf("bob chose alice's connection: %v", err)
 	}
-	// Pasting the same account's token again, unnamed, renews the unnamed
-	// connection, not the named one.
+	// Pasting the same account's token again, unnamed, doesn't renew a
+	// connection a paddock uses (p3 chose the unnamed one): the new token
+	// may reach more. It is a connection of its own.
 	cli2 := "gho_" + strings.Repeat("d", 36)
 	f.mu.Lock()
 	f.owners[cli2] = alice
 	f.mu.Unlock()
 	c, updated, err := s.AddTokenAs(ctx, "alice", cli2, KindGH, TokenOpts{})
-	if err != nil || !updated || c.ID != personal.ID || pub.in("alice", "p1") != cli2 || pub.in("alice", "p2") != pat {
+	if err != nil || updated || c.ID == personal.ID || c.ID == acme.ID || pub.in("alice", "p1") != cli || pub.in("alice", "p3") != cli {
+		t.Errorf("a connection a paddock uses renewed unasked: %+v %v %v; p1 %q p3 %q", c, updated, err, pub.in("alice", "p1"), pub.in("alice", "p3"))
+	}
+	if _, err := s.Disconnect(ctx, "alice", c.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Once no paddock uses it, it renews the unnamed connection, not the
+	// named one.
+	if err := s.SetProject("alice", "p3", ""); err != nil {
+		t.Fatal(err)
+	}
+	c, updated, err = s.AddTokenAs(ctx, "alice", cli2, KindGH, TokenOpts{})
+	if err != nil || !updated || c.ID != personal.ID || pub.in("alice", "p1") != cli2 || pub.in("alice", "p2") != pat || pub.in("alice", "p3") != pat {
 		t.Errorf("renewed: %+v %v %v; p1 %q p2 %q", c, updated, err, pub.in("alice", "p1"), pub.in("alice", "p2"))
 	}
-	// Renewing a named one by its name, or by its id.
+	// Renewing the paddock's one by its name, or by its id, takes a fresh
+	// passkey check.
 	pat2 := "github_pat_" + strings.Repeat("q", 40)
 	f.mu.Lock()
 	f.owners[pat2] = alice
 	f.mu.Unlock()
-	if c, updated, err := s.AddTokenAs(ctx, "alice", pat2, KindToken, TokenOpts{Label: "acme"}); err != nil || !updated || c.ID != acme.ID || pub.in("alice", "p2") != pat2 {
+	if _, _, err := s.AddTokenAs(ctx, "alice", pat2, KindToken, TokenOpts{Label: "acme"}); !errors.Is(err, ErrFreshCheck) || pub.in("alice", "p2") != pat {
+		t.Errorf("renewed by name without a fresh check: %v %q", err, pub.in("alice", "p2"))
+	}
+	if _, _, err := s.AddTokenAs(ctx, "alice", pat2, KindToken, TokenOpts{Replace: acme.ID}); !errors.Is(err, ErrFreshCheck) || pub.in("alice", "p2") != pat {
+		t.Errorf("renewed by id without a fresh check: %v %q", err, pub.in("alice", "p2"))
+	}
+	if c, updated, err := s.AddTokenAs(ctx, "alice", pat2, KindToken, TokenOpts{Label: "acme", Fresh: true}); err != nil || !updated || c.ID != acme.ID || pub.in("alice", "p2") != pat2 {
 		t.Errorf("renewed by name: %+v %v %v", c, updated, err)
 	}
-	if c, updated, err := s.AddTokenAs(ctx, "alice", pat, KindToken, TokenOpts{Replace: acme.ID}); err != nil || !updated || c.ID != acme.ID || c.Label != "Acme" || pub.in("alice", "p2") != pat {
+	if c, updated, err := s.AddTokenAs(ctx, "alice", pat, KindToken, TokenOpts{Replace: acme.ID, Fresh: true}); err != nil || !updated || c.ID != acme.ID || c.Label != "Acme" || pub.in("alice", "p2") != pat {
 		t.Errorf("renewed by id: %+v %v %v", c, updated, err)
+	}
+	// The same token again changes nothing: no check.
+	if _, _, err := s.AddTokenAs(ctx, "alice", pat, KindToken, TokenOpts{Replace: acme.ID}); err != nil {
+		t.Errorf("the same token again: %v", err)
 	}
 	// Not with another account's token.
 	corp := "ghp_" + strings.Repeat("k", 36)
@@ -102,7 +126,7 @@ func TestPaddockConnection(t *testing.T) {
 	if _, err := s.Disconnect(ctx, "alice", acme.ID); err != nil {
 		t.Fatal(err)
 	}
-	if pub.in("alice", "p2") != "" || s.PaddockChoice("alice", "pd-a") != "" || pub.in("alice", "p3") != cli2 {
+	if pub.in("alice", "p2") != "" || s.PaddockChoice("alice", "pd-a") != "" || pub.in("alice", "p3") != "" {
 		t.Errorf("after disconnecting: p2 %q p3 %q", pub.in("alice", "p2"), pub.in("alice", "p3"))
 	}
 	// None, set explicitly.

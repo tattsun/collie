@@ -128,9 +128,15 @@ func fit(conn string, r github.Reach, known bool, owners []string) PaddockGitHub
 		}
 	}
 	out.More, out.CheckedAt = r.More, r.CheckedAt
-	out.State = FitOK
-	if out.OutsideRepos > 0 {
+	switch {
+	case out.OutsideRepos > 0:
 		out.State = FitWarn
+	case r.More:
+		// Only part of what it reaches was counted: what wasn't may be
+		// anyone's.
+		out.State = FitUnknown
+	default:
+		out.State = FitOK
 	}
 	return out
 }
@@ -225,44 +231,67 @@ var errHomeGitHub = errors.New("a Home uses the GitHub connection of its paddock
 
 // ---- the owners of a paddock's repositories ----
 
-// paddockOwnersNow are the GitHub owners of the remotes of the paddock's
-// projects, as their repositories say now (and, while they clone, the
-// address Collie clones them from).
-func (m *Manager) paddockOwnersNow(id string) []string {
-	g, ok := m.ghPaddocks()
-	if !ok || id == "" {
-		return nil
-	}
-	seen := map[string]bool{}
+// projectOwnersNow are the GitHub owners of the project's remotes, as its
+// repository says now, and of the address Collie clones it from.
+func projectOwnersNow(g GitHubPaddocks, p model.Project) []string {
 	var out []string
 	add := func(url string) {
-		if o := g.OwnerOf(url); o != "" && !seen[strings.ToLower(o)] {
-			seen[strings.ToLower(o)] = true
+		if o := g.OwnerOf(url); o != "" && !slices.ContainsFunc(out, func(x string) bool { return strings.EqualFold(x, o) }) {
 			out = append(out, o)
 		}
 	}
-	for _, p := range m.st.Projects() {
-		if p.Home || p.Elsewhere != nil || p.Paddock != id {
-			continue
-		}
-		add(p.CloneURL)
-		if p.Path != "" && p.Status != model.ProjectCloning {
-			for _, u := range gitutil.RemoteURLs(p.Path) {
-				add(u)
-			}
+	add(p.CloneURL)
+	if p.Path != "" && p.Status != model.ProjectCloning {
+		for _, u := range gitutil.RemoteURLs(p.Path) {
+			add(u)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i]) < strings.ToLower(out[j]) })
+	sortOwners(out)
 	return out
 }
 
-// noteOwners notes the paddock's repositories' owners again (Collie does
-// when its projects change, and its owner asks), and returns them.
+func sortOwners(o []string) {
+	sort.Slice(o, func(i, j int) bool { return strings.ToLower(o[i]) < strings.ToLower(o[j]) })
+}
+
+// noteProjectOwners notes the owners of the project's remotes now (Collie
+// does when it is made in, cloned into or moved into a paddock: its own
+// doing, not an agent's), then its paddock's.
+func (m *Manager) noteProjectOwners(pid string) {
+	g, ok := m.ghPaddocks()
+	if !ok {
+		return
+	}
+	p, ok := m.st.Project(pid)
+	if !ok || p.Home || p.Elsewhere != nil || p.Paddock == "" {
+		return
+	}
+	owners := projectOwnersNow(g, p)
+	if !slices.Equal(owners, p.GitHubOwners) {
+		m.st.UpdateProject(pid, func(x *model.Project) { x.GitHubOwners = owners })
+	}
+	m.noteOwners(p.Paddock)
+}
+
+// noteOwners has the paddock's owners be what its projects' say, as
+// noted (after one of them was noted again, left or was deleted), and
+// returns them. Nothing is read from the projects' folders here.
 func (m *Manager) noteOwners(id string) []string {
 	if id == "" || id == noPaddock {
 		return nil
 	}
-	owners := m.paddockOwnersNow(id)
+	var owners []string
+	for _, p := range m.st.Projects() {
+		if p.Home || p.Elsewhere != nil || p.Paddock != id {
+			continue
+		}
+		for _, o := range p.GitHubOwners {
+			if !slices.ContainsFunc(owners, func(x string) bool { return strings.EqualFold(x, o) }) {
+				owners = append(owners, o)
+			}
+		}
+	}
+	sortOwners(owners)
 	pd, ok := m.st.Paddock(id)
 	if !ok {
 		return nil
@@ -270,11 +299,11 @@ func (m *Manager) noteOwners(id string) []string {
 	if slices.Equal(owners, pd.GitHubOwners) {
 		return owners
 	}
-	if np, ok := m.st.UpdatePaddock(id, func(x *model.Paddock) { x.GitHubOwners = slices.Clone(owners) }); ok {
+	// What fits it changes: each connection reaches as before, but what
+	// that is compared with doesn't.
+	if np, ok := m.st.UpdatePaddock(id, func(x *model.Paddock) { x.GitHubOwners = owners }); ok {
 		m.pushPaddock(np)
 	}
-	// What fits it has changed: the reach of each connection is the same,
-	// the comparison isn't.
 	return owners
 }
 
@@ -289,6 +318,16 @@ func (m *Manager) NotePaddockOwners(a Actor, id string) (model.Paddock, error) {
 	}
 	if !m.PaddockManageable(a.ID, pd) {
 		return pd, fmt.Errorf("%w: %v", ErrForbidden, errPaddockMakers)
+	}
+	if g, ok := m.ghPaddocks(); ok {
+		for _, p := range m.st.Projects() {
+			if p.Home || p.Elsewhere != nil || p.Paddock != pd.ID {
+				continue
+			}
+			if o := projectOwnersNow(g, p); !slices.Equal(o, p.GitHubOwners) {
+				m.st.UpdateProject(p.ID, func(x *model.Project) { x.GitHubOwners = o })
+			}
+		}
 	}
 	owners := m.noteOwners(pd.ID)
 	np, _ := m.st.Paddock(pd.ID)

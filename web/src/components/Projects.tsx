@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Project } from '../types'
 import { api } from '../api'
-import { back, backTo, go, groupById, groups, issues, me, ownerLabel, whereLabel, paddocks, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
+import { back, backTo, go, groupById, groups, issues, me, narrow, ownerLabel, whereLabel, paddocks, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
 import { ago, cls, home } from '../util'
 import { ChangesView } from './Changes'
 import { FilesView } from './Files'
@@ -14,7 +14,8 @@ import { IssueBoard, NewIssueModal, hasIssues } from './Issues'
 import { ProjectSettings } from './ProjectSettings'
 import { ConnSelect, loadMyGitHub, type MyGitHub } from './GitHub'
 import { t, ts } from '../i18n'
-import { OtherHomes, PaddockHomeIntro, PaddockMark, paddockName } from './Paddocks'
+import { PaddockHomeIntro, PaddockMark, paddockName } from './Paddocks'
+import { PaddockHomes } from './HomeRows'
 
 const TerminalView = lazy(() => import('./Terminal').then((m) => ({ default: m.TerminalView })))
 
@@ -355,7 +356,8 @@ export function ProjectPage({ id }: { id: string }) {
       {tab === 'sessions' && (
         <div class="tab-body page-pad">
           {p.status === 'error' && <CloneFailed key={p.id} p={p} />}
-          {p.home && !p.paddock && <OtherHomes />}
+          {/* On a phone, the way to my other Homes (the sidebar has them on a computer). */}
+          {p.home && !p.paddock && narrow.value && <PaddockHomes page />}
           {p.home && p.paddock && <PaddockHomeIntro p={p} />}
           {p.home && !p.paddock && list.length === 0 && (
             <div class="card home-intro">

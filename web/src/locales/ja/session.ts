@@ -281,6 +281,11 @@ const ja: Record<string, string> = {
   '{pct}% of the period has passed (the line on the bar)': '期間の {pct}% が経過（バーの縦線）',
   'The line on a bar is how much of the period has passed: a bar past it is being used faster than the period goes by.':
     'バーの縦線は、期間がどれだけ過ぎたかです。バーが線を越えていれば、期間が過ぎるより速いペースで使っています。',
+  '{pct}% of the period had passed then (the line on the bar)': '値が届いた時点で期間の {pct}% が経過（バーの縦線）',
+  'The line on a bar is how much of the period had passed when these figures came in: a bar past it was being used faster than the period went by.':
+    'バーの縦線は、値が届いた時点で期間がどれだけ過ぎていたかです。バーが線を越えていれば、期間が過ぎるより速いペースで使っていました。',
+  'As of {span} ago': '{span}前の値',
+  'As of {time}': '{time} の値',
   '{agent} plan usage': '{agent} のプラン使用量',
   'Runs on {name}’s account': '{name} のアカウントで実行',
   'Cost of this session': 'このセッションのコスト',

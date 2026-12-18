@@ -261,7 +261,7 @@ Collie knows your plan's usage only from what your agents tell it: Claude Code w
 
 When an account's figures are more than 10 minutes old, a quiet line under its bars says how old they are: "As of 3h ago". Tap it (or point at it on a computer) to see when they came in. In a session's meter, it's at the bottom, next to that time.
 
-A period whose reset time has passed shows 0% until new figures come in. With old figures, a bar's line and the "At this pace" warning are as of when the figures came in, and figures more than an hour old show neither: how much was used since is unknown.
+A period whose reset time has passed shows 0% until new figures come in. With old figures, a bar's line and the "At this pace" warning are as of when the figures came in, and figures too old for their period show neither, as how much was used since is unknown: more than an hour old for a five-hour period, more than a day for a week (for Codex's periods, more than a fifth of the period). The pace is the average since the period began, so the longer the period, the longer older figures still tell you something.
 
 > [!NOTE]
 > **How it works:** Collie doesn't send messages of its own to keep the figures fresh: they would use up your plan, and could start a five-hour period at a time you aren't working.

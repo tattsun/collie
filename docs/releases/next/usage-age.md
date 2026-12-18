@@ -1,2 +1,2 @@
 - **How old the plan usage is**: when an account's usage figures are more than 10 minutes old, the usage at the bottom of the sidebar (under **More** on a phone) says so under its bars, such as "As of 3h ago", and so does the meter next to Send. Tap it to see when they came in. Collie hears of your usage only when your agents reply, so use outside Collie shows up after your next chat.
-  - The "At this pace" warning is worked out as of when the figures came in, and isn't shown for figures more than an hour old.
+  - The "At this pace" warning is worked out as of when the figures came in, and isn't shown once they are too old: more than an hour for the five-hour period, more than a day for the week.

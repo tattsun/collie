@@ -163,6 +163,13 @@ func (m *Manager) GitIdentity(userID string) (name, email string) {
 // in place and directories keep their identity, because running containers
 // have them bind-mounted.
 func (m *Manager) BuildEffective(userID string) error {
+	return m.buildEffective(userID, m.EffectiveDir(userID), false)
+}
+
+// buildEffective writes the user's merged profile into e; for a paddock,
+// with only the personal profile's part that reaches inside one
+// (paddockProfile).
+func (m *Manager) buildEffective(userID, e string, paddock bool) error {
 	l := m.lock("profile/" + userID)
 	l.Lock()
 	defer l.Unlock()
@@ -172,7 +179,7 @@ func (m *Manager) BuildEffective(userID string) error {
 	if err := os.MkdirAll(m.PersonalDir(userID), 0o700); err != nil {
 		return err
 	}
-	g, u, e := m.SharedPath(), m.PersonalDir(userID), m.EffectiveDir(userID)
+	g, u := m.SharedPath(), m.PersonalDir(userID)
 	// Where the GitHub token was before each project got its own (github.go).
 	_ = os.RemoveAll(filepath.Join(e, "github"))
 	for _, d := range []string{"claude/skills", "claude/agents", "claude/commands", "codex/skills"} {
@@ -185,6 +192,9 @@ func (m *Manager) BuildEffective(userID string) error {
 	}
 	read := func(root, rel string) string {
 		b, _ := os.ReadFile(filepath.Join(root, rel))
+		if paddock && root == u {
+			return paddockProfile(rel, string(b))
+		}
 		return string(b)
 	}
 	write := func(rel, content string) error {
@@ -219,11 +229,11 @@ func (m *Manager) BuildEffective(userID string) error {
 // writeEffective replaces a file of the user's effective profile at once
 // (agents starting meanwhile read the old or the new one). The directory
 // is what containers mount, so renaming in it reaches them.
-func (m *Manager) writeEffective(userID, rel string, b []byte) error {
+func (m *Manager) writeEffective(userID, dir, rel string, b []byte) error {
 	l := m.lock("profile/" + userID)
 	l.Lock()
 	defer l.Unlock()
-	path := filepath.Join(m.EffectiveDir(userID), rel)
+	path := filepath.Join(dir, rel)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -438,8 +448,11 @@ func mergeTOML(a, b string) string {
 }
 
 // ClaudeArgs are extra command-line flags that load the user's effective
-// MCP servers and settings into Claude Code inside the container.
-func (m *Manager) ClaudeArgs(userID string) []string { return m.ClaudeArgsWith(userID, nil) }
+// MCP servers and settings into Claude Code inside their container for the
+// project.
+func (m *Manager) ClaudeArgs(projectID, userID string) []string {
+	return m.ClaudeArgsWith(projectID, userID, nil)
+}
 
 // collieSettings holds the user's effective settings with Collie's own
 // over them (Claude Code takes one --settings). A file rather than JSON on
@@ -447,10 +460,11 @@ func (m *Manager) ClaudeArgs(userID string) []string { return m.ClaudeArgsWith(u
 const collieSettings = "claude/settings-collie.json"
 
 // ClaudeArgsWith is ClaudeArgs with settings of Collie's own over the
-// user's.
-func (m *Manager) ClaudeArgsWith(userID string, extra map[string]any) []string {
+// user's. (The project tells which profile its containers mount: a
+// paddock's has less of the personal one.)
+func (m *Manager) ClaudeArgsWith(projectID, userID string, extra map[string]any) []string {
 	var args []string
-	e := m.EffectiveDir(userID)
+	e := m.effectiveFor(projectID, userID)
 	if b, err := os.ReadFile(filepath.Join(e, "claude", "mcp.json")); err == nil {
 		var v struct {
 			Servers map[string]any `json:"mcpServers"`
@@ -474,7 +488,7 @@ func (m *Manager) ClaudeArgsWith(userID string, extra map[string]any) []string {
 			v[k] = x
 		}
 		b, _ := json.Marshal(v)
-		if err := m.writeEffective(userID, collieSettings, b); err != nil {
+		if err := m.writeEffective(userID, e, collieSettings, b); err != nil {
 			// Collie's settings alone, then, rather than the user's on
 			// the command line.
 			log.Printf("profile %s: %v", userID, err)
@@ -502,16 +516,16 @@ func (m *Manager) PrepareCodex(projectID, userID string) error {
 		return err
 	}
 	defer root.Close()
-	return m.prepareCodexIn(root, userID)
+	return m.prepareCodexIn(root, projectID, userID)
 }
 
 // prepareCodexIn readies ~/.codex in the home root (a container home, or
 // a sealed session's own one).
-func (m *Manager) prepareCodexIn(root *os.Root, userID string) error {
+func (m *Manager) prepareCodexIn(root *os.Root, projectID, userID string) error {
 	if err := m.linkCodexAuth(root, userID); err != nil {
 		return fmt.Errorf("link the Codex login: %w", err)
 	}
-	src := filepath.Join(m.EffectiveDir(userID), "codex", "config.toml")
+	src := filepath.Join(m.effectiveFor(projectID, userID), "codex", "config.toml")
 	if _, err := os.Stat(src); err != nil {
 		return nil
 	}

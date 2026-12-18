@@ -3,7 +3,7 @@ import type { Paddock, PaddockMove, Project } from '../types'
 import { api } from '../api'
 import { go, groupById, groups, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, sandbox, toast, toastError } from '../store'
 import { ago, cls } from '../util'
-import { t } from '../i18n'
+import { t, ts } from '../i18n'
 import { IChevron, IHome, ILock, Spinner } from './icons'
 import { Modal } from './ui'
 
@@ -201,7 +201,7 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
               <p>{t('It can’t move yet:')}</p>
               <ul>
                 {mv.blocked.map((b) => (
-                  <li key={b}>{b}</li>
+                  <li key={b}>{ts(b)}</li>
                 ))}
               </ul>
             </div>
@@ -256,6 +256,12 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
           {!!mv.githubOwners?.length && (
             <p class="small">{t('Its GitHub remotes are repositories of {list}. {name} notes them as its own: GitHub connections there should reach those, and no more.', { list: mv.githubOwners.join(', '), name: target })}</p>
           )}
+          {!!mv.running && (
+            <p class="small">{t('Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.', { n: mv.running, name: target })}</p>
+          )}
+          {to ? (
+            <p class="small">{t('Inside {name}, its agents get your variables for {name} instead of My environment, and none of your own MCP servers, plugins or claude.ai connectors.', { name: target })}</p>
+          ) : null}
           {!!mv.githubChoices && (
             <p class="small">
               {to

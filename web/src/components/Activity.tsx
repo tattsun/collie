@@ -214,7 +214,22 @@ export function describe(e: AuditEntry): string {
         to: d.to ? d.toName || t('a paddock') : t('the default paddock'),
       }) +
         (d.deleted ? ' ' + t('({n} Home conversation(s) deleted)', { n: d.deleted }) : '') +
-        (d.archived ? ' ' + t('({n} Home conversation(s) archived)', { n: d.archived }) : '')
+        (d.archived ? ' ' + t('({n} Home conversation(s) archived)', { n: d.archived }) : '') +
+        (d.githubChoicesDropped ? ' ' + t('({n} GitHub choice(s) for it dropped)', { n: d.githubChoicesDropped }) : '')
+    case 'paddock.github':
+      return d.conn
+        ? t('{who} chose a GitHub connection for {name} (@{login})', { who, name: e.targetName || t('a paddock'), login: d.login || '?' }) + fitMark(d.state)
+        : t('{who} chose no GitHub connection for {name}', { who, name: e.targetName || t('a paddock') })
+    case 'project.github':
+      return d.conn === 'none'
+        ? t('{who} chose no GitHub for {project}', { who, project: projectName(e) })
+        : d.conn
+          ? t('{who} chose a GitHub connection for {project} (@{login})', { who, project: projectName(e), login: d.login || '?' }) + fitMark(d.state)
+          : t('{who} let {project} use the paddock’s GitHub connection', { who, project: projectName(e) })
+    case 'paddock.owners':
+      return t('{who} had Collie note the repository owners of {name} again ({owners})', { who, name: e.targetName || t('a paddock'), owners: list(d.owners) })
+    case 'paddock.env':
+      return t('{who} changed their variables for {name} ({keys})', { who, name: e.targetName || t('a paddock'), keys: list(d.keys) })
     case 'session.delete':
       return t('{who} deleted {session}', { who, session: sessionName(e) })
     case 'session.archive':
@@ -285,6 +300,9 @@ export function describe(e: AuditEntry): string {
   if (d.text) return e.actor ? `${who}: ${d.text}` : d.text
   return `${who}: ${e.action}`
 }
+
+/** ✓ or ⚠ after a GitHub connection chosen in a paddock: how it fit. */
+const fitMark = (state: unknown) => (state === 'ok' ? ' ✓' : state === 'warn' ? ' ⚠' : '')
 
 /** Where it came from: the device and address, or Home. */
 export function whereFrom(e: AuditEntry) {

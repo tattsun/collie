@@ -39,6 +39,11 @@ const ja: Record<string, string> = {
     '隔離実行のプロジェクトで、全ユーザーのエージェントに入れる Claude Code のプラグインです。グループ・ユーザー・プロジェクトの単位で追加したり、その範囲だけオフにしたりできます。',
   'Claude Code plugins for your agents in all of your isolated projects, added to the global ones (and a group project’s). Turning one off here keeps a global or group plugin out of your containers.':
     '隔離実行の自分の全プロジェクトで、エージェントに入れる Claude Code のプラグインです。全体の設定（グループのプロジェクトではグループの設定も）に追加されます。ここでオフにすると、全体やグループで入れているプラグインを自分のコンテナには入れません。',
+  'They don’t reach inside paddocks.': 'パドックの中には入りません。',
+  'Inside paddocks, only your agents’ own sign-in and model settings from it come in: set the rest on each paddock’s page.':
+    'パドックの中に渡るのは、このうちエージェント自身のサインインとモデルの設定だけです。ほかは、それぞれのパドックのページで設定してください。',
+  'Inside paddocks, your agents get your instructions and skills. Of your settings, Codex config and gitconfig only a few come in, such as the model, permissions, and your name and email: no MCP servers, hooks, commands or credentials.':
+    'パドックの中のエージェントには、指示と skill は渡ります。設定、Codex の設定、gitconfig からは、モデル、権限、名前とメールアドレスのような一部だけが渡り、MCP サーバー、フック、コマンド、認証情報は渡りません。',
   'Claude Code plugins installed for every member’s agents in this group’s projects.': 'このグループのプロジェクトで、メンバー全員のエージェントに入れる Claude Code のプラグインです。',
   'Group owners can change these.': '変更できるのはグループのオーナーです。',
   'Search the plugin directory, or type name@marketplace': 'プラグインディレクトリを検索するか、name@marketplace を入力',

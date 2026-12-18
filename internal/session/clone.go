@@ -277,6 +277,9 @@ func (m *Manager) RetryClone(a Actor, id, rawURL string) (model.Project, error) 
 	if !p.Isolated() && !a.Admin {
 		return p, errHostOnly
 	}
+	if !p.Isolated() && m.PaddockOf(p) != "" {
+		return p, errPaddockHostRun
+	}
 	if p.Status != model.ProjectCloneFailed {
 		return p, errNoFailedClone
 	}

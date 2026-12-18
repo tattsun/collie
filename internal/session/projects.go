@@ -161,6 +161,9 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	if err != nil {
 		return model.Project{}, err
 	}
+	if pd.ID != "" && req.Runtime != "container" {
+		return model.Project{}, errPaddockHostRun
+	}
 	var path string
 	switch req.Kind {
 	case "existing":
@@ -486,6 +489,12 @@ var limitRe = regexp.MustCompile(`^(|[0-9]+(\.[0-9]+)?[kmgKMG]?)$`)
 // next message); its limits, image and containers inside apply to each
 // container once nothing is at work in it.
 func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.Project, error) {
+	if req.Runtime != nil && *req.Runtime != "container" {
+		// Not while it moves into a paddock, where it mustn't run on the
+		// server (MoveToPaddock holds paddockMu).
+		m.paddockMu.Lock()
+		defer m.paddockMu.Unlock()
+	}
 	p, err := m.visibleProject(a.ID, id)
 	if err != nil {
 		return p, err
@@ -506,6 +515,9 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	runtime, nested := p.Runtime, p.Nested
 	if req.Runtime != nil {
 		runtime = *req.Runtime
+	}
+	if runtime != "container" && runtime != p.Runtime && m.PaddockOf(p) != "" {
+		return p, errPaddockHostRun
 	}
 	if req.Nested != nil {
 		nested = *req.Nested

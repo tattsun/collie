@@ -41,13 +41,17 @@ image) echo sha256:fake ;;
 container)
   [ "$state" = missing ] && { echo "Error: no such container" >&2; exit 125; }
   [ "$state" = running ] && r=true || r=false
-  echo "$r|$(cat "$d/config" 2>/dev/null)|<no value>" ;;
+  echo "$r|$(cat "$d/config" 2>/dev/null)|<no value>|$(cat "$d/paddock" 2>/dev/null || echo '<no value>')" ;;
 start) echo running > "$d/state" ;;
+ps) cat "$d/ps" 2>/dev/null || echo '[]' ;;
 run)
-  for a; do case "$a" in collie.config=*) echo "${a#collie.config=}" > "$d/config" ;; esac; done
+  rm -f "$d/paddock"
+  for a; do case "$a" in collie.config=*) echo "${a#collie.config=}" > "$d/config" ;; collie.paddock=*) echo "${a#collie.paddock=}" > "$d/paddock" ;; esac; done
   echo running > "$d/state" ;;
 rm) echo missing > "$d/state" ;;
-stop|kill) [ "$state" = running ] && echo exited > "$d/state" ;;
+stop|kill)
+  [ "$1" = stop ] && [ -e "$d/stop-fails" ] && { echo "Error: it hung" >&2; exit 125; }
+  [ "$state" = running ] && echo exited > "$d/state" ;;
 exec)
   if [ -e "$d/refuse-once" ]; then rm "$d/refuse-once"; state=exited; fi
   case "$state" in

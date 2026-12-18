@@ -187,7 +187,7 @@ Every issue of the project takes the new key at once, with the same number. Text
 
 Under **Where agents run**, admins can switch a project from **Isolated container** to **Directly on the server**. Its agents then run as the server's Collie user, with no container: they can read every file that user can, Collie's own data and everyone's tokens included, and reach whatever that user can on the network.
 
-- Only admins can start, instruct or schedule agents in such a project, and group projects can't be moved there.
+- Only admins can start, instruct or schedule agents in such a project, and group projects can't be moved there, nor can projects in a [paddock](paddocks.md).
 - Saving asks for the passkey again. Agents at work stop, and resume on the server with your next message.
 - The project's schedules are paused; turn them back on in **Schedules** once you've checked them.
 - Plugins and the global and personal skills & MCP don't apply there: the agents use the server user's own setup ([Host-run projects](../setup.md#host-run-projects-optional)).

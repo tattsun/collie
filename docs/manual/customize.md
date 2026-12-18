@@ -19,6 +19,8 @@ Every agent starts with settings gathered from several places: your defaults for
 
 ![Diagram: where an agent's settings come from. Each time an agent starts, Collie puts its settings together from five layers, in this order; when two set the same thing, the later one wins. 1. Global, set by admins: skills and MCP, plugins, environment. 2. Group, set by the group's owners: plugins. 3. You: defaults, instructions for all sessions, skills and MCP, plugins, My environment. 4. Project, set by the project's owners: plugins, project secrets. 5. Repository, set by whoever commits: CLAUDE.md, AGENTS.md, .claude/, .mcp.json. The result goes to your agent in its container.](images/agent-settings.svg)
 
+Inside a [paddock](paddocks.md), what you and your groups set for all of your projects stays out: your MCP servers, your plugins and your groups' plugins don't come in, and your [variables for the paddock](paddocks.md#set-variables-for-a-paddock) take the place of My environment.
+
 ## Set your defaults for new sessions
 
 1. Open **Agent accounts**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Agent accounts**.
@@ -150,6 +152,8 @@ They apply to agents and shells started afterwards, in all of your projects. Whe
 2. **My environment** (you)
 3. **Project secrets** (the project's owners, [Project settings](project-settings.md#keep-tokens-in-project-secrets))
 4. The Claude account you chose for the project
+
+Inside a paddock, your variables for that paddock take the place of My environment, of which only your agents' own sign-in and model settings come in ([Paddocks](paddocks.md#set-variables-for-a-paddock)).
 
 For GitHub, a [GitHub connection](accounts.md) is usually better than a `GH_TOKEN`: Collie renews its token by itself. If an agent prints one of your values into the conversation, Collie masks it before keeping or showing it, except short or plain-looking values. In a host-run project, agents don't read the server user's `~/.bashrc`: put variables here.
 

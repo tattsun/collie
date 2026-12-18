@@ -455,6 +455,9 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	if walled && !isolated {
 		return nil, setupError{errWalledHost}
 	}
+	if !isolated && r.m.PaddockOf(proj) != "" {
+		return nil, setupError{errPaddockHostRun}
+	}
 
 	// What it writes is masked with its starter's secrets as they are now
 	// (read before r.mu: files).
@@ -533,7 +536,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		cfg.Bin = r.m.cfg.ClaudeBin
 		if isolated {
 			cfg.Bin = "claude"
-			cfg.ExtraArgs = r.m.sb.ClaudeArgsWith(sess.Owner, awsSettings)
+			cfg.ExtraArgs = r.m.sb.ClaudeArgsWith(proj.ID, sess.Owner, awsSettings)
 		} else if awsSettings != nil {
 			cfg.ExtraArgs = []string{"--settings", string(mustJSON(awsSettings))}
 		}

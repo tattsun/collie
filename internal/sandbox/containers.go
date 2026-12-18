@@ -88,11 +88,12 @@ type containerState struct {
 	running bool
 	config  string
 	network string // collie.network label ("" for the internet)
+	paddock string // collie.paddock label ("" for the default paddock)
 }
 
 func (m *Manager) inspect(ctx context.Context, name string) containerState {
 	out, err := m.podman(ctx, "container", "inspect", "--format",
-		`{{.State.Running}}|{{index .Config.Labels "collie.config"}}|{{index .Config.Labels "collie.network"}}`, name)
+		`{{.State.Running}}|{{index .Config.Labels "collie.config"}}|{{index .Config.Labels "collie.network"}}|{{index .Config.Labels "collie.paddock"}}`, name)
 	if err != nil {
 		return containerState{}
 	}
@@ -103,6 +104,9 @@ func (m *Manager) inspect(ctx context.Context, name string) containerState {
 	}
 	if len(f) > 2 && f[2] != "<no value>" {
 		st.network = f[2]
+	}
+	if len(f) > 3 && f[3] != "<no value>" {
+		st.paddock = f[3]
 	}
 	return st
 }
@@ -182,6 +186,25 @@ func (m *Manager) ReleaseStarts() {
 // Ensure starts the container, creating (or re-creating, when its
 // configuration changed and recreate is allowed) it as needed.
 func (m *Manager) Ensure(sp Spec, recreate bool) error {
+	for try := 0; ; try++ {
+		pd := m.paddock(sp.Project.ID)
+		if err := m.ensure(sp, recreate); err != nil {
+			return err
+		}
+		// The project moved to another paddock while its container was
+		// made (the move's stop may have come before it ran): what reached
+		// in is the old paddock's, so it is made again.
+		if m.paddock(sp.Project.ID) == pd {
+			return nil
+		}
+		if try == 2 {
+			return errors.New("the project keeps moving between paddocks: try again")
+		}
+		recreate = true
+	}
+}
+
+func (m *Manager) ensure(sp Spec, recreate bool) error {
 	m.mu.Lock()
 	held, blocked := m.held, m.blocked
 	m.mu.Unlock()
@@ -211,9 +234,9 @@ func (m *Manager) Ensure(sp Spec, recreate bool) error {
 	args, want, _ := m.wantConfig(ctx, sp)
 	name := Name(p.ID, sp.UserID)
 	st := m.inspect(ctx, name)
-	if st.exists && st.network != networkMode(p) {
-		// What the container can reach changed: that can't wait until
-		// nothing uses it.
+	if st.exists && (st.network != networkMode(p) || st.paddock != paddockLabel(m.paddock(p.ID))) {
+		// What the container can reach changed, or the paddock it is in
+		// (and so what reaches in): that can't wait until nothing uses it.
 		recreate = true
 	}
 	if st.exists && (st.config == want || !recreate) {
@@ -379,7 +402,7 @@ func within(p, dir string) bool {
 func (m *Manager) runArgs(sp Spec, extra []string) []string {
 	p, uid := sp.Project, sp.UserID
 	home := m.HomeDir(p.ID, uid)
-	eff := m.EffectiveDir(uid)
+	eff := m.effectiveFor(p.ID, uid)
 	mem, cpus, pids := m.cfg.Memory, m.cfg.CPUs, m.cfg.Pids
 	if p.Memory != "" {
 		mem = p.Memory
@@ -400,6 +423,11 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 		"--userns=keep-id",
 		"--passwd-entry", fmt.Sprintf("%s:*:$UID:$GID::%s:/bin/bash", currentUser(), Home),
 		"--cap-drop", "all",
+	}
+	if pd := paddockLabel(m.paddock(p.ID)); pd != "" {
+		// Ensure makes a container anew when the project moved to another
+		// paddock: what reaches in differs (the profile, the policy).
+		args = append(args, "--label", "collie.paddock="+pd)
 	}
 	if m.selinux {
 		// The container shares the project's files with the host by design,
@@ -456,6 +484,8 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 	ro(filepath.Join(eff, "gitconfig"), Home+"/.gitconfig")
 	if m.isWalled(p.ID) {
 		args = append(args, m.walledMounts()...) // walled.go
+	} else if m.paddock(p.ID) != "" {
+		args = append(args, m.paddockMounts()...) // paddock.go
 	}
 	// Claude Code's memory stays in the home, each member's own, in group
 	// projects too (see oldmemory.go).
@@ -488,15 +518,34 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 // envFiles lists the env files for the user's container for the project.
 // Later files override earlier ones: global < user < project < the user's
 // Claude account for the project, which the project's secrets can't
-// override (see projectenv.go).
+// override (see projectenv.go). In a paddock, the user's are the agents'
+// keys from My environment and what they set for the paddock (paddock.go).
 func (m *Manager) envFiles(projectID, userID string) []string {
+	files := []string{m.SharedEnvPath()}
+	files = append(files, m.ownEnvFiles(projectID, userID)...)
+	files = append(files, m.projectEnvFile(projectID, userID), m.accountFile(projectID, userID))
 	var out []string
-	for _, f := range []string{m.SharedEnvPath(), m.UserEnvPath(userID), m.projectEnvFile(projectID, userID), m.accountFile(projectID, userID)} {
+	for _, f := range files {
 		if f != "" && fileNonEmpty(f) {
 			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// maskedFiles are the env files whose values are kept out of what others
+// see of the user's work in the project: those its processes get, all of
+// the project's secrets, My environment and the user's variables for every
+// paddock (which don't reach everywhere, but may be pasted anywhere).
+func (m *Manager) maskedFiles(projectID, userID string) []string {
+	files := m.envFiles(projectID, userID)
+	others, _ := filepath.Glob(filepath.Join(m.UserDir(userID), "paddocks", "*", "env"))
+	for _, p := range append([]string{m.ProjectEnvPath(projectID), m.UserEnvPath(userID)}, others...) {
+		if fileNonEmpty(p) && !slices.Contains(files, p) {
+			files = append(files, p)
+		}
+	}
+	return files
 }
 
 // EnvValues lists the values the env files give the user's container for
@@ -506,11 +555,7 @@ func (m *Manager) envFiles(projectID, userID string) []string {
 // without the quotes it may be written in.
 func (m *Manager) EnvValues(projectID, userID string) []string {
 	var out []string
-	files := m.envFiles(projectID, userID)
-	if p := m.ProjectEnvPath(projectID); fileNonEmpty(p) && !slices.Contains(files, p) {
-		files = append(files, p)
-	}
-	for _, f := range files {
+	for _, f := range m.maskedFiles(projectID, userID) {
 		for _, v := range readEnv(f) {
 			out = append(out, v)
 			if t := strings.Trim(strings.TrimSpace(v), `"'`); t != v {
@@ -532,11 +577,7 @@ func (m *Manager) EnvValues(projectID, userID string) []string {
 // session.redactor).
 func (m *Manager) EnvPairs(projectID, userID string) [][2]string {
 	var out [][2]string
-	files := m.envFiles(projectID, userID)
-	if p := m.ProjectEnvPath(projectID); fileNonEmpty(p) && !slices.Contains(files, p) {
-		files = append(files, p)
-	}
-	for _, f := range files {
+	for _, f := range m.maskedFiles(projectID, userID) {
 		for k, v := range readEnv(f) {
 			out = append(out, [2]string{k, v})
 		}
@@ -679,8 +720,22 @@ func (m *Manager) prepare(sp Spec) error {
 	if err := m.BuildEffective(uid); err != nil {
 		return fmt.Errorf("build profile: %w", err)
 	}
+	if pd := m.paddock(p.ID); pd != "" {
+		if err := m.buildEffective(uid, m.effectiveFor(p.ID, uid), true); err != nil {
+			return fmt.Errorf("build the profile for the paddock: %w", err)
+		}
+		// The Codex config Collie copied into the home may be the one of
+		// where the project was before (prepareCodexIn): copy it anew.
+		if err := m.PrepareCodex(p.ID, uid); err != nil {
+			return fmt.Errorf("prepare Codex: %w", err)
+		}
+	}
 	if m.isWalled(p.ID) {
 		if err := m.writeWalledPolicy(); err != nil {
+			return fmt.Errorf("write the agents' policy: %w", err)
+		}
+	} else if m.paddock(p.ID) != "" {
+		if err := m.writePaddockPolicy(); err != nil {
 			return fmt.Errorf("write the agents' policy: %w", err)
 		}
 	}
@@ -845,6 +900,10 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 	}
 	if m.isWalled(projectID) {
 		for _, e := range walledEnv {
+			argv = append(argv, "-e", e)
+		}
+	} else if m.paddock(projectID) != "" {
+		for _, e := range paddockEnv {
 			argv = append(argv, "-e", e)
 		}
 	}

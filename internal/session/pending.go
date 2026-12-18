@@ -38,6 +38,7 @@ const (
 	whyApply   = "apply"   // restarted to apply new settings or a new image
 	whyNetwork = "network" // restarted for another network setting
 	whyRuntime = "runtime" // the project moved between a container and the server
+	whyPaddock = "paddock" // the project moved to another paddock
 	whyStop    = "stop"    // someone stopped the project (Stop everything)
 	whyKill    = "kill"    // someone killed the project's containers (Kill now)
 	whyAdmin   = "admin"   // an admin killed the container (Admin → Containers)
@@ -56,6 +57,8 @@ func interruptedText(why string) string {
 		return "Stopped by a restart of the project's container (reason: a change of its network setting). Send a message to resume."
 	case whyRuntime:
 		return "Stopped because the project moved between a container and the server. Send a message to resume there."
+	case whyPaddock:
+		return "Stopped because the project moved to another paddock. Send a message to resume there, with what that paddock lets in."
 	case whyStop:
 		return "Stopped when the project's containers were stopped (Stop everything). Send a message to resume."
 	case whyKill:
@@ -87,6 +90,8 @@ func bgStoppedText(why string, tasks []model.Task) string {
 		return "Background work stopped with a restart of the project's container: " + list
 	case whyRuntime:
 		return "Background work stopped because the project moved between a container and the server: " + list
+	case whyPaddock:
+		return "Background work stopped because the project moved to another paddock: " + list
 	case whyStop:
 		return "Background work stopped when the project's containers were stopped (Stop everything): " + list
 	case whyKill:

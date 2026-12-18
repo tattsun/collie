@@ -32,6 +32,8 @@ import (
 //	project   homes/<project>.plugins.json             the project's managers
 //	repo      .claude/settings.json and settings.local.json in the session's directory
 //
+// In a paddock other than the default one, the group and personal levels
+// don't apply: they reach every project of the group's, or the user's.
 // The files use Claude Code's own keys (enabledPlugins, extraKnownMarketplaces).
 // Enabling a plugin does not make Claude Code install it, so before a Claude
 // agent starts Collie installs what is missing — and removes what it installed
@@ -349,10 +351,13 @@ func (m *Manager) PluginLevels(p model.Project, userID, cwd string) ([]Level, []
 		levels = append(levels, Level{Name: name, Set: s})
 	}
 	add(LevelGlobal, m.GlobalPluginsPath())
-	if p.OwnerGroup != "" {
+	inPaddock := m.paddock(p.ID) != ""
+	if p.OwnerGroup != "" && !inPaddock {
 		add(LevelGroup, m.GroupPluginsPath(p.OwnerGroup))
 	}
-	add(LevelPersonal, m.PersonalPluginsPath(userID))
+	if !inPaddock {
+		add(LevelPersonal, m.PersonalPluginsPath(userID))
+	}
 	add(LevelProject, m.ProjectPluginsPath(p.ID))
 	if cwd != "" {
 		s, rerrs := readRepoPlugins(cwd)

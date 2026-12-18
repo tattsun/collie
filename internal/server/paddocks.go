@@ -29,6 +29,8 @@ func (s *Server) paddockRoutes() {
 	mx.HandleFunc("GET /api/paddocks/{id}/github", s.paddockGitHub)
 	mx.HandleFunc("PUT /api/paddocks/{id}/github", s.setPaddockGitHub)
 	mx.HandleFunc("POST /api/paddocks/{id}/owners", s.notePaddockOwners)
+	mx.HandleFunc("GET /api/paddocks/{id}/env", s.paddockEnv)
+	mx.HandleFunc("PUT /api/paddocks/{id}/env", s.setPaddockEnv)
 }
 
 // freshlyVerified checks that the request comes with a passkey check made
@@ -87,6 +89,38 @@ func (s *Server) notePaddockOwners(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, pd)
+}
+
+// paddockEnv is my own variables for the paddock (instead of My
+// environment there), and the keys of My environment that reach in.
+func (s *Server) paddockEnv(w http.ResponseWriter, r *http.Request) {
+	v, err := s.m.PaddockEnv(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+// setPaddockEnv saves my variables for the paddock. They reach inside it,
+// so saving takes a fresh passkey check, and would keep working for
+// whoever set them after their device is signed out (as My environment).
+func (s *Server) setPaddockEnv(w http.ResponseWriter, r *http.Request) {
+	if !s.freshlyVerified(w, r) {
+		return
+	}
+	var req struct {
+		Env string `json:"env"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	if err := s.m.SetPaddockEnv(actor(r), r.PathValue("id"), req.Env); err != nil {
+		fail(w, err)
+		return
+	}
+	ok(w)
 }
 
 func (s *Server) listPaddocks(w http.ResponseWriter, r *http.Request) {

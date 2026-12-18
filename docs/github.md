@@ -23,7 +23,7 @@ In an iPhone Home Screen app, GitHub opens in Safari, which isn't signed in to C
 - Agents and terminals that were already running when you connect get the connection when they next start.
 - While a project uses a connection, `gh auth login` and `gh config set` don't work in its containers, because Collie owns gh's configuration there. Sign in with GitHub CLI from Account instead ([below](#without-the-app-github-cli-or-a-token)).
 - No SSH keys are needed, and containers have none: gh and git over `https://` use the connection. Switch a repository cloned from a `git@github.com:` address with `git remote set-url origin https://github.com/OWNER/REPO.git`.
-- A `GH_TOKEN` in My environment or in a project's secrets still works, and is used instead (in a group project, one in its secrets for every member). One in the global environment isn't, for people who connected.
+- A `GH_TOKEN` in My environment or in a project's secrets still works, and is used instead (in a group project, one in its secrets for every member; inside a paddock, one in your variables for the paddock, not My environment). One in the global environment isn't, for people who connected.
 
 ## Without the app: GitHub CLI or a token
 
@@ -73,7 +73,7 @@ Inside a [paddock](manual/paddocks.md), agents use only the connection each pers
 - Choosing a connection in a paddock, for the paddock or for one of its projects, or when making a project in one, asks for your passkey unless you confirmed it in the last 2 minutes. Choosing **None** or **Don't use GitHub** doesn't.
 - ✓ means the connection reached only repositories of the users and organizations that own the paddock's projects' GitHub remotes when Collie last asked GitHub; ⚠ means it reached others too. For an app connection, that is the repositories chosen for its installations; for a token, what the account or the token reaches. Collie counts up to 1,000 repositories: when there are more, it doesn't show ✓, as it can't tell whose the rest are. Collie asks when you choose a connection there, when you save, and every hour for connections that a paddock uses. It only warns: a ⚠ connection still works.
 - Collie notes who owns a project's repositories from its remotes when the project is made or cloned in the paddock, or moved in (the move shows them first). A remote that an agent adds later isn't noted until the paddock's owner taps **Look at their remotes again**, which asks for their passkey.
-- The paddock's Home gets no `GH_TOKEN` from your environment: Collie empties it there. In the paddock's projects, a `GH_TOKEN` in My environment or in the project's secrets is still used instead of the connection, as everywhere else. One in the global environment never reaches inside a paddock, with a connection or without.
+- The paddock's Home gets no `GH_TOKEN`: Collie empties it there. In the paddock's projects, a `GH_TOKEN` in your [variables for the paddock](manual/paddocks.md#set-variables-for-a-paddock) or in the project's secrets is used instead of the connection, as one in My environment is elsewhere. One in My environment doesn't reach inside a paddock. One in the global environment never reaches inside a paddock, with a connection or without.
 ## The app later on
 
 - The app sends people back to the address you created it from, or to Collie's public address if it has one. After [moving to another address](setup.md#moving-to-another-address), change its **Callback URL** and **Setup URL** in the app's settings on GitHub to the new address, keeping their paths.

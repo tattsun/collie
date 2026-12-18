@@ -230,7 +230,7 @@ You can connect more than one GitHub account and choose one per project:
 2. Write one `KEY=VALUE` per line.
 3. Tap **Save**. Collie may ask for your passkey.
 
-They reach agents and terminals started from then on. When the same name is set in several places, the later one wins in this order: the global environment (set by admins), My environment, the project's secrets, then the Claude account chosen for the project ([Making the agents yours](customize.md)).
+They reach agents and terminals started from then on. When the same name is set in several places, the later one wins in this order: the global environment (set by admins), My environment, the project's secrets, then the Claude account chosen for the project ([Making the agents yours](customize.md)). Inside a [paddock](paddocks.md#set-variables-for-a-paddock), only your agents' own sign-in and model settings from it come in: set the rest on each paddock's page.
 
 > [!NOTE]
 > **How it works:** Collie hides these values, except short or plain ones, when they show up in a session's conversation. But your agents can read them, and so can whatever they run. Put only what your agents need here, and prefer tokens limited to what they are for.

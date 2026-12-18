@@ -459,6 +459,12 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	// What it writes is masked with its starter's secrets as they are now
 	// (read before r.mu: files).
 	red := r.m.redactorFor(sess)
+	// The plan usage it reports is that of the account it starts with,
+	// also once the project's choice changes (it reaches the next start).
+	usageKey := r.m.usageKeyFor(proj, sess.Owner, sess.Agent)
+	if usageKey != sess.UsageKey {
+		r.m.updateSession(r.id, func(s *model.Session) { s.UsageKey = usageKey })
+	}
 	r.mu.Lock()
 	r.gen++
 	gen := r.gen
@@ -469,6 +475,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 	r.signInFP, r.signInOwn = signIn.fp, isolated && agent.IsACP(sess.Agent)
 	s := newSink(r, gen)
 	s.red = red
+	s.usageKey = usageKey
 	r.cur = s
 	if isolated {
 		sb := r.m.sb
@@ -661,6 +668,8 @@ type sink struct {
 	// red masks secrets in what the agent writes (see redact.go); nil
 	// masks tokens only.
 	red *redactor
+	// usageKey is whose plan usage the agent reports (see usageKeyFor).
+	usageKey string
 	// With r.mu held:
 	ids     map[string]string  // driver's id → timeline id, where they differ
 	agentID map[string]string  // the other way round
@@ -1013,7 +1022,7 @@ func (s *sink) Usage(u model.Usage) {
 		return
 	}
 	if sess, found := s.r.m.st.Session(s.r.id); found {
-		s.r.m.reportUsage(sess.Owner, sess.Agent, u)
+		s.r.m.reportUsage(sess.Owner, cmp.Or(s.usageKey, sess.Agent), u)
 	}
 }
 

@@ -4794,6 +4794,25 @@ a.cn-title:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* With more than one Claude plan: each under its account's name. */
+.u-acct {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.u-acct:not(:first-child) {
+  margin-top: 4px;
+}
+.u-acct-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 600;
+}
 .u-pct,
 .mp-pct {
   min-width: 3.2ch;

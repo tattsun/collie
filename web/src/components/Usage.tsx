@@ -1,7 +1,7 @@
 // Plan usage (rate-limit windows of my agent accounts) and context fill,
 // shown in the sidebar and next to the composer so they are always in view.
 import { Fragment } from 'preact'
-import type { Agent, ModelSpend, Session, UsageWindow } from '../types'
+import type { Agent, AgentUsage, ModelSpend, Session, UsageWindow } from '../types'
 import { clock, me, usage, userName } from '../store'
 import { agentName, cls, money, spanOf, tokens, until } from '../util'
 import { lang, t } from '../i18n'
@@ -139,46 +139,82 @@ function Ring({ pct }: { pct: number }) {
 
 const agents: Agent[] = ['claude', 'codex']
 
-/** Sidebar: my accounts' plan usage, one row per window. */
-/** Whether there is any plan usage to show. */
-export const hasUsage = () => agents.some((a) => usage.value[a]?.windows?.length)
+interface Plan {
+  key: string
+  agent: Agent
+  u: AgentUsage
+}
 
-export function UsagePanel() {
+/** My plans with usage to show: Claude's (one for each of my accounts that
+ * reported), then Codex's. */
+function plans(): Plan[] {
+  return Object.entries(usage.value)
+    .map(([key, u]) => ({ key, u, agent: (u.agent || key.split(':')[0]) as Agent }))
+    .filter((p) => agents.includes(p.agent) && p.u.windows?.length)
+    .sort((a, b) => agents.indexOf(a.agent) - agents.indexOf(b.agent) || (a.u.name || '').localeCompare(b.u.name || '') || a.key.localeCompare(b.key))
+}
+
+/** The plan usage of the account a session of mine runs on. A session that
+ * hasn't started since Collie kept Claude's by account names only its
+ * agent: then Claude's, if there is just one. */
+export function sessionUsage(s: Session): AgentUsage | undefined {
   const all = usage.value
+  if (s.usageKey) return all[s.usageKey]
+  if (all[s.agent]) return all[s.agent]
+  const same = Object.values(all).filter((u) => u.agent === s.agent)
+  return same.length === 1 ? same[0] : undefined
+}
+
+/** Whether there is any plan usage to show. */
+export const hasUsage = () => plans().length > 0
+
+/** Sidebar: my accounts' plan usage, one row per window; under the
+ * account's name when I have more than one Claude plan. */
+export function UsagePanel() {
   const now = clock.value
-  const shown = agents.filter((a) => all[a]?.windows?.length)
+  const shown = plans()
   if (!shown.length) return null
   return (
     <div class="usage-panel" aria-label={t('Usage')}>
-      {shown.map((a) =>
-        sortWindows(all[a].windows).map((raw, i) => {
-          const w = live(raw, now)
-          const p = pace(w, now)
-          const tip = [
-            describe(w),
-            p && t('{pct}% of the period has passed (the line on the bar)', { pct: Math.round(p.mark) }),
-            t('Updated {time}', { time: at(all[a].updatedAt) }),
-          ]
-            .filter(Boolean)
-            .join('\n')
-          return (
-            <Fragment key={a + w.id}>
-              <span class="u-agent">{i === 0 && <AgentBadge agent={a} small />}</span>
-              <span class="u-label" title={tip}>
-                {windowLabel(w)}
+      {shown.map(({ key, agent, u }) => (
+        <Fragment key={key}>
+          {u.name && (
+            <span class="u-acct">
+              <AgentBadge agent={agent} small />
+              <span class="u-acct-name" title={u.name}>
+                {u.name}
               </span>
-              <span class="u-bar" title={tip}>
-                <Bar pct={w.pct} mark={p?.mark} />
-              </span>
-              <span class={cls('u-pct', level(w.pct))}>{pctText(w.pct)}</span>
-              <span class="u-reset" title={w.resetsAt ? at(w.resetsAt) : undefined}>
-                {w.resetsAt ? t('in {time}', { time: until(w.resetsAt) }) : ''}
-              </span>
-              {p?.full && <PaceLine w={w} full={p.full} />}
-            </Fragment>
-          )
-        }),
-      )}
+            </span>
+          )}
+          {sortWindows(u.windows).map((raw, i) => {
+            const w = live(raw, now)
+            const p = pace(w, now)
+            const tip = [
+              describe(w),
+              p && t('{pct}% of the period has passed (the line on the bar)', { pct: Math.round(p.mark) }),
+              t('Updated {time}', { time: at(u.updatedAt) }),
+            ]
+              .filter(Boolean)
+              .join('\n')
+            return (
+              <Fragment key={w.id}>
+                <span class="u-agent">{i === 0 && !u.name && <AgentBadge agent={agent} small />}</span>
+                <span class="u-label" title={tip}>
+                  {windowLabel(w)}
+                </span>
+                <span class="u-bar" title={tip}>
+                  <Bar pct={w.pct} mark={p?.mark} />
+                </span>
+                <span class={cls('u-pct', level(w.pct))}>{pctText(w.pct)}</span>
+                <span class="u-reset" title={w.resetsAt ? at(w.resetsAt) : undefined}>
+                  {w.resetsAt ? t('in {time}', { time: until(w.resetsAt) }) : ''}
+                </span>
+                {p?.full && <PaceLine w={w} full={p.full} />}
+              </Fragment>
+            )
+          })}
+        </Fragment>
+      ))}
     </div>
   )
 }
@@ -226,7 +262,7 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
   const now = clock.value
   // The agent runs on its owner's account: only they see that plan.
   const mine = !s.owner || s.owner === me.value?.id
-  const u = mine ? usage.value[s.agent] : undefined
+  const u = mine ? sessionUsage(s) : undefined
   const ws = u ? sortWindows(u.windows || []).map((w) => live(w, now)) : []
   const top = ws.reduce<UsageWindow | null>((m, w) => (!m || w.pct > m.pct ? w : m), null)
   const ctx = s.ctxMax ? Math.min(100, ((s.ctxUsed || 0) / s.ctxMax) * 100) : null
@@ -273,7 +309,7 @@ export function SessionMeter({ s, up, align = 'right', compact }: { s: Session; 
                 </span>
               </>
             )}
-            {ws.length > 0 && <div class="mp-h">{t('{agent} plan usage', { agent: agentName(s.agent, true) })}</div>}
+            {ws.length > 0 && <div class="mp-h">{t('{agent} plan usage', { agent: u?.name ? `${agentName(s.agent, true)} · ${u.name}` : agentName(s.agent, true) })}</div>}
             {ws.map((w) => {
               const p = pace(w, now)
               return (

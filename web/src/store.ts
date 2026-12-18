@@ -229,9 +229,12 @@ export const failed = (s: Session) => (s.status === 'error' && !!s.unread) || !!
 /** The status to show: an agent's error I've seen shows as stopped. */
 export const shownStatus = (s: Session): Status => (s.status === 'error' && !s.unread ? 'stopped' : s.status)
 
+/** Waits for an answer: an approval or a question, or, in a Home conversation, its agent's request to mark issues Done. */
+export const waitsForAnswer = (s: Session) => s.status === 'waiting' || (s.doneAsk || 0) > 0
+
 /** My sessions that need me (other people's are theirs to answer). */
 export const attention = computed(() =>
-  sessions.value.filter((s) => mine(s) && !s.archived && (s.status === 'waiting' || failed(s) || s.unread)),
+  sessions.value.filter((s) => mine(s) && !s.archived && (waitsForAnswer(s) || failed(s) || s.unread)),
 )
 
 // ---------------------------------------------------------------- routing

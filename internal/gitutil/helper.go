@@ -35,6 +35,7 @@ type helperReq struct {
 	// the op, and so never removes work it can't check.
 	Retire RetireOpts  `json:"retire"`
 	States *StatesOpts `json:"states,omitempty"`
+	Landed *LandedOpts `json:"landed,omitempty"`
 	Park   *ParkOpts   `json:"park,omitempty"`
 	Keep   string      `json:"keep,omitempty"`
 	Paths  []string    `json:"paths,omitempty"`
@@ -50,6 +51,7 @@ type helperResp struct {
 	Changes  *Changes  `json:"changes,omitempty"`
 	Retired  *Retired  `json:"retired,omitempty"`
 	States   *States   `json:"states,omitempty"`
+	Landed   *Landed   `json:"landed,omitempty"`
 	Parked   *Parked   `json:"parked,omitempty"`
 	Restored *Restored `json:"restored,omitempty"`
 }
@@ -74,7 +76,8 @@ func (h Helper) call(timeout time.Duration, req helperReq) (helperResp, error) {
 	// Only a new worktree fetches, and a look at worktrees' states that
 	// asks to.
 	fetch := req.Op == "new-worktree" || req.Op == "own-worktree" && req.OwnOpts != nil && req.OwnOpts.From == "" ||
-		req.Op == "worktree-states" && req.States != nil && req.States.Fetch
+		req.Op == "worktree-states" && req.States != nil && req.States.Fetch ||
+		req.Op == "landed" && req.Landed != nil && req.Landed.Fetch
 	out, err := h.Run(timeout, fetch, b)
 	if err != nil {
 		return helperResp{}, err
@@ -201,6 +204,30 @@ func (h Helper) WorktreeStates(repo string, o StatesOpts) (States, error) {
 	return *resp.States, nil
 }
 
+// Landed: what comes back was made in the container, which its agents
+// can rig (a fake origin/main, say): the caller only ever matches it
+// against what it keeps itself.
+func (h Helper) Landed(repo string, o LandedOpts) (Landed, error) {
+	resp, err := h.call(3*time.Minute, helperReq{Op: "landed", Repo: repo, Landed: &o})
+	if err != nil && strings.Contains(err.Error(), `unknown operation "landed"`) {
+		return Landed{}, errOldHelper
+	}
+	if err != nil {
+		return Landed{}, err
+	}
+	if resp.Landed == nil {
+		return Landed{}, errors.New("git in the project's container reported nothing about the default branch")
+	}
+	l := *resp.Landed
+	if l.Tip != "" && !isCommitID(l.Tip) {
+		return Landed{}, fmt.Errorf("git in the project's container reported %q as the default branch's commit", l.Tip)
+	}
+	if l.Commits == nil {
+		l.Commits = []LandedCommit{}
+	}
+	return l, nil
+}
+
 // ParkWorktree: an older helper doesn't know the operation, so it never
 // removes a worktree it can't check.
 func (h Helper) ParkWorktree(repo, path string, o ParkOpts) (Parked, error) {
@@ -324,6 +351,14 @@ func ServeHelper(r io.Reader, w io.Writer) int {
 		var res Restored
 		res, err = l.RestoreWorktree(req.Repo, req.Path, req.Branch, req.Base, req.Keep)
 		resp.Restored = &res
+	case "landed":
+		var o LandedOpts
+		if req.Landed != nil {
+			o = *req.Landed
+		}
+		var res Landed
+		res, err = l.Landed(req.Repo, o)
+		resp.Landed = &res
 	case "worktree-states":
 		var o StatesOpts
 		if req.States != nil {

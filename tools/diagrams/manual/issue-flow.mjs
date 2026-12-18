@@ -18,7 +18,7 @@ export default {
       { icon: 'user', who: L('You:', 'あなた:'), what: L('Accept into Todo', 'Todo に受け入れる') },
       { icon: 'user', who: L('You:', 'あなた:'), what: L('Start session', 'セッションを開始') },
       { icon: 'spark', who: L('The agent:', 'エージェント:'), what: L('work is ready', '作業ができた') },
-      { icon: 'merge', who: 'Collie:', what: L('branch merged', 'ブランチがマージされた') },
+      { icon: 'merge', who: 'Collie:', what: L('merged, or “Closes API-41”', 'マージか「Closes API-41」') },
     ]
     rows.forEach((row, i) => {
       const y = 16 + i * STEP
@@ -43,11 +43,11 @@ export default {
       mono: true,
     })
 
-    // Only people, and Collie on a merge, mark it Done.
+    // Only people, and Collie on a merge or a closing commit, mark it Done.
     const fy = 16 + 4 * STEP + H + 18
     d.raw(`<path d="M18 ${fy}H342" class="dg-line" style="stroke:var(--dg-line);stroke-width:1"/>`)
     d.icon('lock', 18, fy + 12, { tone: 'red', size: 18 })
-    d.text(44, fy + 21, L('Agents can’t mark an issue Done or Canceled.\nSquash or rebase merge: mark it Done yourself.', 'エージェントは Done や Canceled にできない\nsquash や rebase のマージなら自分で Done に'), {
+    d.text(44, fy + 21, L('Agents can’t mark an issue Done or Canceled.\nSquashed without “Closes API-41”? Mark it Done.', 'エージェントは Done や Canceled にできない\n「Closes API-41」なしの squash なら自分で Done に'), {
       size: 11.5,
       dim: true,
       baseline: 'middle',

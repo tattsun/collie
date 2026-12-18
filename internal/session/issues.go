@@ -28,7 +28,8 @@ import (
 //     it) and those of its issues. Whoever sees it may change it;
 //     deleting it is for its creator and the group's owners.
 //   - Agents and Home act for their user, with less: they never mark an
-//     issue done (people do, or Collie when the issue's branch is merged),
+//     issue done (people do, or Collie when the issue's branch is merged
+//     or a commit closes it; Home only asks its user to),
 //     agents never cancel one (Home may, to tidy the board up for its
 //     user), and what an agent creates waits in Triage until a person
 //     accepts it. An agent changes only the issue its session was started
@@ -37,7 +38,10 @@ import (
 //     wait in Triage (it may change them or withdraw them).
 //   - Starting a session from an issue moves it to In Progress; Collie
 //     moves an issue in review to Done once the branches of its sessions
-//     are merged into the default branch (watchMerges).
+//     are merged into the default branch (watchMerges), and an open issue
+//     once a commit there says it closes it (issue_commits.go). Home may
+//     ask its user to mark issues Done: Collie marks them once the user
+//     confirms (done_asks.go).
 
 const (
 	maxIssueTitle   = 200
@@ -63,7 +67,7 @@ const (
 
 var (
 	errIssueTitle       = errors.New("an issue needs a title")
-	errDoneByPeople     = errors.New("only people mark an issue done (Collie does too, when its branch is merged): agents and Home move it to In Review at most")
+	errDoneByPeople     = errors.New("only people mark an issue done (Collie does too, when its branch is merged or a commit on the default branch says `Closes KEY`): agents and Home move it to In Review at most, and Home can ask its user to confirm it with propose_done")
 	errAgentCancel      = errors.New("an agent doesn't cancel issues: a person or their Home agent does")
 	errAgentStatus      = errors.New("an agent moves its issue to in_progress or in_review only")
 	errAgentIssue       = errors.New("this session wasn't started from an issue")
@@ -1169,8 +1173,9 @@ func (m *Manager) kickMerges() {
 }
 
 // watchMerges moves issues in review to Done once their sessions'
-// branches are merged into the default branch: every mergeEvery, and
-// soon after a session of one ends its turn.
+// branches are merged into the default branch, and open issues once a
+// commit there says it closes them (issue_commits.go): every mergeEvery,
+// and soon after a session of one ends its turn.
 func (m *Manager) watchMerges() {
 	stop := m.bg.stopped()
 	for {
@@ -1186,6 +1191,7 @@ func (m *Manager) watchMerges() {
 			return
 		}
 		m.checkMerges()
+		m.checkLanded()
 	}
 }
 

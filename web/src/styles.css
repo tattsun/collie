@@ -2694,6 +2694,71 @@ pre.out.error-box {
   white-space: nowrap;
   min-width: 0;
 }
+/* A Home agent's request to mark issues Done (DoneAsk.tsx). */
+.done-ask .ask-purpose {
+  font-size: 14px;
+  font-weight: 500;
+}
+.done-ask-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow: auto;
+}
+.done-ask-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 40px;
+  min-width: 0;
+  padding: 6px 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.done-ask-row input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.done-ask-row .st-ic {
+  flex: none;
+  display: block;
+  margin-top: 2px;
+}
+.done-ask-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.done-ask-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.done-ask-key {
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.done-ask-proj {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.done-ask-row.off .done-ask-title {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.ask-done .detail + .detail {
+  flex: 0 1 auto;
+}
 /* A question the owner's Home agent answered (HomeAnswered). */
 .home-answer {
   display: flex;

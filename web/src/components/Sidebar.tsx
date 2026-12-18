@@ -3,7 +3,7 @@ import { Brand } from '@collie/brand'
 import { memo } from 'preact/compat'
 import { useMemo, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, whereLabel } from '../store'
+import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, waitsForAnswer, whereLabel } from '../store'
 import { setNotify } from '../notify'
 import { ago, cls, home, clockTime } from '../util'
 import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IHome, IIssues, IPlus, IBranch, IRoom, ITrash, IUsers, Spinner } from './icons'
@@ -40,8 +40,10 @@ const showArchived = signal(false)
 // Busy: its agent is working, in a turn or in the background.
 const busy = (s: Session) => s.status === 'running' || s.status === 'starting' || !!s.tasks?.length
 /** Needs me: my session waits for me or failed (other people's are theirs). */
-const needsMe = (s: Session) => mine(s) && (s.status === 'waiting' || failed(s))
-const rank = (s: Session) => (needsMe(s) ? (s.status === 'waiting' ? 0 : 1) : busy(s) ? 2 : 3)
+const needsMe = (s: Session) => mine(s) && (waitsForAnswer(s) || failed(s))
+/** My Home conversation, between turns, with a request to mark issues Done for me to answer. */
+const asksMe = (s: Session) => mine(s) && (s.doneAsk || 0) > 0 && (s.status === 'idle' || s.status === 'stopped')
+const rank = (s: Session) => (needsMe(s) ? (waitsForAnswer(s) ? 0 : 1) : busy(s) ? 2 : 3)
 
 const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj }: { s: Session; active: boolean; project?: string; home?: boolean; keep: boolean; pj?: Project }) {
   // Unread for me: each person has their own read state.
@@ -49,7 +51,7 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj
   return (
     <Archivable s={s} keep={keep}>
       <a href={`#/s/${s.id}`} class={cls('srow', active && 'active', unread && 'unread', s.archived && 'archived')}>
-        <StatusDot status={shownStatus(s)} unread={unread} bg={!!s.tasks?.length} failed={turnFailed(s)} />
+        <StatusDot status={asksMe(s) ? 'waiting' : shownStatus(s)} unread={unread} bg={!!s.tasks?.length} failed={turnFailed(s)} />
         <div class="srow-main">
           <div class="srow-top">
             <span class="srow-title">{s.title}</span>
@@ -87,6 +89,8 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj
           </div>
           {s.status === 'waiting' && mine(s) ? (
             <div class="srow-preview warn">{(s.homeMayAnswer || 0) > clock.value ? t('Needs your input · Home may answer') : t('Needs your input')}</div>
+          ) : (s.doneAsk || 0) > 0 && mine(s) ? (
+            <div class="srow-preview warn">{t('Home asks to mark {n} issues Done', { n: s.doneAsk || 0 })}</div>
           ) : s.status === 'waiting' ? (
             <div class="srow-preview">{t('Waiting for {name}', { name: userName(s.owner) })}</div>
           ) : turnFailed(s) ? (
@@ -396,7 +400,7 @@ export function Sidebar() {
     listTab.value = t
     localStorage.setItem('collie.tab', t)
   }
-  const n = attention.value.filter((s) => s.status === 'waiting').length
+  const n = attention.value.filter(waitsForAnswer).length
   return (
     <aside class="sidebar">
       <header class="side-head">

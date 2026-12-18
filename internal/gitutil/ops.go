@@ -58,6 +58,9 @@ type Ops interface {
 	// the default branch has all its commits and whether anything is
 	// uncommitted; see StatesOpts (it may fetch first).
 	WorktreeStates(repo string, o StatesOpts) (States, error)
+	// Landed lists the commits that came onto the default branch and say
+	// they close issues; see LandedOpts (it may fetch first).
+	Landed(repo string, o LandedOpts) (Landed, error)
 	// ParkWorktree removes a session's worktree to free disk, keeping its
 	// branch, unless that would lose something (see ParkWorktree).
 	ParkWorktree(repo, path string, o ParkOpts) (Parked, error)
@@ -265,6 +268,9 @@ func (Local) LockWorktrees(repo string, paths []string) error { return LockWorkt
 func (Local) Diff(dir string, o DiffOpts) (*Changes, error)   { return Diff(dir, o) }
 func (l Local) WorktreeStates(repo string, o StatesOpts) (States, error) {
 	return WorktreeStates(repo, l.Env, o)
+}
+func (l Local) Landed(repo string, o LandedOpts) (Landed, error) {
+	return LandedCommits(repo, l.Env, o)
 }
 func (Local) ParkWorktree(repo, path string, o ParkOpts) (Parked, error) {
 	return ParkWorktree(repo, path, o)

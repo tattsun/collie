@@ -31,6 +31,10 @@ type issueState struct {
 	// Next the number each project's next issue gets.
 	Keys map[string]string `json:"keys,omitempty"`
 	Next map[string]int    `json:"next,omitempty"`
+	// Landed is, by project id, the tip of the project's default branch
+	// when Collie last looked at what came onto it (session
+	// issue_commits.go).
+	Landed map[string]string `json:"landed,omitempty"`
 }
 
 // issueStore is the part of the store that holds issues and epics, with
@@ -42,6 +46,7 @@ type issueStore struct {
 	epics   map[string]*model.Epic
 	keys    map[string]string
 	next    map[string]int
+	landed  map[string]string
 	dirty   bool
 	timer   *time.Timer
 	fails   int
@@ -52,7 +57,7 @@ type issueStore struct {
 
 func (s *Store) loadIssues() error {
 	is := &s.is
-	is.issues, is.epics, is.keys, is.next = map[string]*model.Issue{}, map[string]*model.Epic{}, map[string]string{}, map[string]int{}
+	is.issues, is.epics, is.keys, is.next, is.landed = map[string]*model.Issue{}, map[string]*model.Epic{}, map[string]string{}, map[string]int{}, map[string]string{}
 	path := filepath.Join(s.dir, IssuesFile)
 	st, err := readIssues(path)
 	if err != nil {
@@ -82,6 +87,9 @@ func (s *Store) loadIssues() error {
 	}
 	for k, v := range st.Next {
 		is.next[k] = v
+	}
+	for k, v := range st.Landed {
+		is.landed[k] = v
 	}
 	return nil
 }
@@ -127,7 +135,7 @@ func (s *Store) flushIssues() error {
 		return nil
 	}
 	is.dirty = false
-	st := issueState{Issues: []*model.Issue{}, Epics: []*model.Epic{}, Keys: map[string]string{}, Next: map[string]int{}}
+	st := issueState{Issues: []*model.Issue{}, Epics: []*model.Epic{}, Keys: map[string]string{}, Next: map[string]int{}, Landed: map[string]string{}}
 	for _, x := range is.issues {
 		c := cloneIssue(x)
 		st.Issues = append(st.Issues, &c)
@@ -141,6 +149,9 @@ func (s *Store) flushIssues() error {
 	}
 	for k, v := range is.next {
 		st.Next[k] = v
+	}
+	for k, v := range is.landed {
+		st.Landed[k] = v
 	}
 	is.mu.Unlock()
 	sort.Slice(st.Issues, func(i, j int) bool { return st.Issues[i].CreatedAt < st.Issues[j].CreatedAt })
@@ -307,6 +318,24 @@ func (s *Store) EnsureIssueKey(projectID string, want func(i int) string) string
 	}
 }
 
+// LandedTip is the tip of the project's default branch when Collie last
+// looked at what came onto it ("" if it never did).
+func (s *Store) LandedTip(projectID string) string {
+	s.is.mu.Lock()
+	defer s.is.mu.Unlock()
+	return s.is.landed[projectID]
+}
+
+// SetLandedTip notes the tip of the project's default branch.
+func (s *Store) SetLandedTip(projectID, tip string) {
+	s.is.mu.Lock()
+	defer s.is.mu.Unlock()
+	if s.is.landed[projectID] != tip {
+		s.is.landed[projectID] = tip
+		s.saveIssues()
+	}
+}
+
 // ErrIssueKeyTaken: another project has that issue key.
 var ErrIssueKeyTaken = errors.New("another project has that issue key")
 
@@ -341,6 +370,7 @@ func (s *Store) ForgetProjectIssues(projectID string) []model.Issue {
 	_, hadKey := s.is.keys[projectID]
 	delete(s.is.keys, projectID)
 	delete(s.is.next, projectID)
+	delete(s.is.landed, projectID)
 	if len(out) > 0 || hadKey {
 		s.saveIssues()
 	}

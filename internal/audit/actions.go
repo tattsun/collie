@@ -121,7 +121,13 @@ const (
 	ScheduleDelete = "schedule.delete"
 
 	IssueDelete = "issue.delete" // detail: project, key, title
-	EpicDelete  = "epic.delete"  // detail: name, group
+	// IssueDone: Collie marked an issue Done for a commit on its project's
+	// default branch that says it closes it (no actor; detail: why
+	// "commit", commit, author), or the user did, confirming their Home
+	// agent's proposal (detail: why "home", home: that conversation).
+	// Detail also: project, key, from (the status before).
+	IssueDone  = "issue.done"
+	EpicDelete = "epic.delete" // detail: name, group
 
 	UpdateSettings = "update.settings"
 	// Updates themselves are package ops's events: update.started (by an

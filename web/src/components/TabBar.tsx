@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import type { JSX } from 'preact'
-import { attention, epicById, homeChat, homeProject, issueById, paddockHomes, parentOf, parseHash, projectById, route, sessionById, sessions, switchTo, updateStatus, type Route } from '../store'
+import { attention, epicById, homeChat, homeProject, issueById, paddockHomes, parentOf, parseHash, projectById, route, sessionById, sessions, switchTo, updateStatus, waitsForAnswer, type Route } from '../store'
 import { t } from '../i18n'
 import { cls, isTouch } from '../util'
 import { IClock, IHome, IIssues, IList, IMore } from './icons'
@@ -166,8 +166,8 @@ export function TabBar() {
     }
   }, [r, tab])
   const h = homeProject.value
-  const waiting = attention.value.filter((s) => s.status === 'waiting').length
-  const homeWaiting = h ? sessions.value.filter((s) => homeChat(s) && !s.archived && s.status === 'waiting').length : 0
+  const waiting = attention.value.filter(waitsForAnswer).length
+  const homeWaiting = h ? sessions.value.filter((s) => homeChat(s) && !s.archived && waitsForAnswer(s)).length : 0
   const u = updateStatus.value
   return (
     <nav class={cls('tabbar', !h && 'four')} aria-label={t('Sections')}>

@@ -982,13 +982,103 @@ button.chip {
   margin-top: 3px;
   color: var(--dim);
 }
-.home-row {
+/* HomeRows.tsx: the sidebar's Home, with my Homes in paddocks folded
+   under it in the same box. */
+.home-box {
   margin-bottom: 8px;
+  padding: 3px;
   border: 1px solid var(--border);
+  border-radius: 10px;
   background: var(--elev);
 }
-.home-row .icon {
+.home-box .home-row {
+  padding: 6px 8px;
+  border-radius: 7px;
+}
+.home-box .prow:hover,
+.home-box .prow.active {
+  background: var(--hover);
+}
+.home-row .icon,
+.pd-row .icon {
   color: var(--accent);
+}
+.home-box > .pd-fold {
+  margin: 3px -3px 0;
+  padding: 3px 3px 0;
+  border-top: 1px solid var(--border);
+}
+.pd-fold-head,
+.pd-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.pd-fold-head {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--dim);
+  text-align: left;
+}
+.pd-fold-head .chev {
+  flex: none;
+  margin: 0 2px;
+  color: var(--faint);
+  transition: transform 0.15s;
+}
+.pd-fold-head[aria-expanded='true'] .chev {
+  transform: rotate(90deg);
+}
+.pd-row .icon {
+  flex: none;
+  margin: 0 1.5px;
+}
+.pd-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd-fold-head:hover,
+.pd-row:hover,
+.pd-row.active {
+  background: var(--hover);
+}
+.pd-row.active {
+  font-weight: 600;
+}
+/* On a phone, on the default Home's page: a box of its own, with rows to tap. */
+.pd-fold.page {
+  margin-bottom: 12px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.pd-fold.page .pd-fold-head,
+.pd-fold.page .pd-row {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 14.5px;
+}
+.pd-fold.page .pd-fold-head {
+  font-size: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pd-fold-head .chev {
+    transition: none;
+  }
 }
 .home-intro {
   line-height: 1.6;
@@ -6386,16 +6476,6 @@ button.pd-mark {
 }
 button.pd-mark:hover {
   border-color: var(--accent);
-}
-.pd-home-row .icon {
-  color: var(--accent);
-}
-.pd-homes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
 }
 .pd-intro .icon {
   vertical-align: -2px;

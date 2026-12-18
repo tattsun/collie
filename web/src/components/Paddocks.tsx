@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Paddock, PaddockMove, Project } from '../types'
 import { api } from '../api'
-import { go, groupById, groups, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, route, sandbox, sessionById, sessions, toast, toastError } from '../store'
+import { go, groupById, groups, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, sandbox, toast, toastError } from '../store'
 import { ago, cls } from '../util'
 import { t } from '../i18n'
 import { IHome, ILock, Spinner } from './icons'
-import { Modal, StatusDot } from './ui'
+import { Modal } from './ui'
 
 // Paddocks (session/paddocks.go): walls between my Homes. A project is in
 // exactly one; the Home of a paddock sees only its projects, has no
@@ -60,74 +60,6 @@ export function PaddockMark({ project, link, size = 11 }: { project?: Project; l
       <ILock size={size} />
       {name}
     </span>
-  )
-}
-
-/** Paddocks that hold a project I see, or my Home already: their Homes. */
-function homesShown(): Paddock[] {
-  return paddocks.value
-    .filter((pd) => projects.value.some((p) => p.paddock === pd.id) || paddockHomes.value.some((h) => h.paddock === pd.id))
-    .sort((a, b) => a.name.localeCompare(b.name))
-}
-
-/** In the list, under Home: my Home in each paddock. */
-export function PaddockHomeRows() {
-  const r = route.value
-  const shown = homesShown()
-  if (!shown.length) return null
-  return (
-    <>
-      {shown.map((pd) => {
-        const h = paddockHomes.value.find((x) => x.paddock === pd.id)
-        const convs = h ? sessions.value.filter((s) => s.projectId === h.id && !s.archived) : []
-        const waiting = convs.some((s) => s.status === 'waiting')
-        const active = !!h && ((r.name === 'project' && r.id === h.id) || (r.name === 'session' && sessionById.value.get(r.id || '')?.projectId === h.id))
-        return (
-          <a
-            key={pd.id}
-            href={h ? `#/p/${h.id}` : undefined}
-            role="link"
-            tabIndex={0}
-            class={cls('prow home-row pd-home-row', active && 'active')}
-            onClick={(e) => {
-              if (h) return
-              e.preventDefault()
-              openPaddockHome(pd.id)
-            }}
-            onKeyDown={(e) => {
-              if (!h && e.key === 'Enter') openPaddockHome(pd.id)
-            }}
-          >
-            <ILock size={15} />
-            <div class="srow-main">
-              <div class="srow-top">
-                <span class="srow-title">{t('Home · {name}', { name: pd.name })}</span>
-                {waiting && <StatusDot status="waiting" />}
-              </div>
-              <div class="srow-preview">{t('Sees only the projects in {name}', { name: pd.name })}</div>
-            </div>
-          </a>
-        )
-      })}
-    </>
-  )
-}
-
-/** On the default Home's page: the way to my other Homes (on a phone the
- *  list's rows aren't at hand). */
-export function OtherHomes() {
-  const shown = homesShown()
-  if (!shown.length) return null
-  return (
-    <div class="pd-homes">
-      <span class="dim small">{t('Your Homes in paddocks:')}</span>
-      {shown.map((pd) => (
-        <button key={pd.id} type="button" class="pd-mark link" onClick={() => openPaddockHome(pd.id)}>
-          <ILock size={11} />
-          {pd.name}
-        </button>
-      ))}
-    </div>
   )
 }
 

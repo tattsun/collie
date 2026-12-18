@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/session"
 )
 
@@ -25,6 +26,67 @@ func (s *Server) paddockRoutes() {
 	mx.HandleFunc("POST /api/paddocks/{id}/home", s.paddockHome)
 	mx.HandleFunc("GET /api/projects/{id}/paddock", s.paddockMovePreview)
 	mx.HandleFunc("POST /api/projects/{id}/paddock", s.moveToPaddock)
+	mx.HandleFunc("GET /api/paddocks/{id}/github", s.paddockGitHub)
+	mx.HandleFunc("PUT /api/paddocks/{id}/github", s.setPaddockGitHub)
+	mx.HandleFunc("POST /api/paddocks/{id}/owners", s.notePaddockOwners)
+}
+
+// freshlyVerified checks that the request comes with a passkey check made
+// for it (moveCheck), for what widens what leaves a paddock: the page asks
+// for the passkey, then sends it again.
+func (s *Server) freshlyVerified(w http.ResponseWriter, r *http.Request) bool {
+	if s.opt.NoAuth || verifiedWithin(r, moveCheck) {
+		return true
+	}
+	s.reauthFor(w, "confirm it's you with your passkey: this lets more out of the paddock")
+	return false
+}
+
+// paddockGitHub says how one of my GitHub connections (?conn=, else the
+// one I chose for the paddock) fits it; ?check=1 asks GitHub again.
+func (s *Server) paddockGitHub(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f, err := s.m.PaddockGitHubFit(actor(r), r.PathValue("id"), q.Get("conn"), q.Get("check") == "1")
+	if err != nil {
+		gitHubError(w, err)
+		return
+	}
+	writeJSON(w, f)
+}
+
+// setPaddockGitHub chooses my GitHub connection for the paddock: one, not
+// none, takes a fresh passkey check.
+func (s *Server) setPaddockGitHub(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	if req.ID != "" && req.ID != github.None && !s.freshlyVerified(w, r) {
+		return
+	}
+	f, err := s.m.SetPaddockGitHub(actor(r), r.PathValue("id"), req.ID)
+	if err != nil {
+		gitHubError(w, err)
+		return
+	}
+	writeJSON(w, f)
+}
+
+// notePaddockOwners notes the owners of the paddock's repositories again
+// (its owner): more of them can make more connections fit.
+func (s *Server) notePaddockOwners(w http.ResponseWriter, r *http.Request) {
+	if !s.freshlyVerified(w, r) {
+		return
+	}
+	pd, err := s.m.NotePaddockOwners(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, pd)
 }
 
 func (s *Server) listPaddocks(w http.ResponseWriter, r *http.Request) {
@@ -114,7 +176,7 @@ func (s *Server) moveToPaddock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.opt.NoAuth && !verifiedWithin(r, moveCheck) {
-		s.reauth(w)
+		s.reauthFor(w, "confirm it's you with your passkey to move the project")
 		return
 	}
 	mv, err := s.m.MoveToPaddock(actor(r), r.PathValue("id"), req.To, req.Archive, req.Delete)
@@ -125,12 +187,12 @@ func (s *Server) moveToPaddock(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, mv)
 }
 
-// reauth answers as verified does without a recent check: the page asks
-// for the passkey, then sends the request again.
-func (s *Server) reauth(w http.ResponseWriter) {
+// reauthFor answers as verified does without a recent check: the page
+// asks for the passkey, then sends the request again.
+func (s *Server) reauthFor(w http.ResponseWriter, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusForbidden)
-	_ = json.NewEncoder(w).Encode(map[string]any{"error": "confirm it's you with your passkey to move the project", "reauth": true})
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": msg, "reauth": true})
 }
 
 // verifiedWithin is Verified, with a check at most d old.

@@ -311,3 +311,17 @@ func (Local) FetchBranch(own, src, branch, ref string) error {
 	}
 	return err
 }
+
+// RemoteURLs lists the URLs of dir's remotes (fetch and push), as its
+// configuration says: read without running anything the repository sets.
+func RemoteURLs(dir string) []string {
+	c, cancel := ctx(5 * time.Second)
+	defer cancel()
+	var out []string
+	for _, kv := range configEntries(c, guard(c, dir), dir) {
+		if strings.HasSuffix(kv[0], ".url") || strings.HasSuffix(kv[0], ".pushurl") {
+			out = append(out, kv[1])
+		}
+	}
+	return out
+}

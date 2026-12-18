@@ -68,6 +68,9 @@ const (
 	GitHubConnect       = "account.github"              // detail: login
 	GitHubDisconnect    = "account.github.disconnect"   //
 	GitHubApp           = "github.app"                  // Collie's GitHub App created or removed (detail: created)
+	// ProjectGitHub: the GitHub connection a user's agents use in a
+	// project in a paddock (detail: conn, login, paddock).
+	ProjectGitHub = "project.github"
 
 	ImagePut     = "image.put"
 	ImageDelete  = "image.delete"
@@ -89,6 +92,12 @@ const (
 	PaddockChange = "paddock.change"
 	PaddockDelete = "paddock.delete"
 	PaddockMove   = "paddock.move"
+	// PaddockGitHub: the GitHub connection a user chose for their Home
+	// and projects in a paddock (detail: conn, login, state: ok, warn,
+	// unknown or none); PaddockOwners: its owner had the owners of its
+	// repositories noted again (detail: owners).
+	PaddockGitHub = "paddock.github"
+	PaddockOwners = "paddock.owners"
 
 	SessionDelete  = "session.delete"
 	SessionArchive = "session.archive" // detail: archived
@@ -141,6 +150,6 @@ const (
 var SecurityActions = []string{
 	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
 	EnvPersonal, SettingsPersonal, InstructionsPersonal, PluginsPersonal,
-	ClaudeAccount, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect,
+	ClaudeAccount, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect, ProjectGitHub,
 	"schedule.", HomeRules, "paddock.",
 }

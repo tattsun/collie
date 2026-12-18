@@ -825,6 +825,11 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 		m.syncGitHub(projectID, userID)
 		own := append(m.envFileVars(projectID, userID, false), env...)
 		all := append(m.envFileVars(projectID, userID, true), env...)
+		if m.isWalled(projectID) {
+			// Their GitHub tokens are blanked below (walledEnv): the
+			// connection chosen for the paddock, if any, is the one.
+			own, all = withoutGitHubTokens(own), withoutGitHubTokens(all)
+		}
 		for _, e := range m.gitHubEnv(projectID, userID, own, all, gitHubMount, "") {
 			argv = append(argv, "-e", e)
 		}

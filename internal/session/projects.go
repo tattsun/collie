@@ -293,6 +293,7 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	m.st.PutProject(p)
 	m.pushProject(p)
 	if p.Paddock != "" {
+		m.noteOwners(p.Paddock)
 		// Its folder may lie in one a Home of another paddock mounts
 		// whole (its owner's): that Home stops before anything is cloned
 		// or written into it.
@@ -317,6 +318,10 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 		d["paddock"], d["paddockName"] = p.Paddock, pd.Name
 	}
 	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectCreate, Detail: d}))
+	if p.Paddock != "" && req.GitHub != "" {
+		m.record(a, audit.Entry{Action: audit.ProjectGitHub, Scope: audit.ScopePersonal, User: a.ID, Target: "project:" + p.ID,
+			Detail: map[string]any{"conn": req.GitHub, "paddock": p.Paddock}})
+	}
 	return p, nil
 }
 
@@ -378,9 +383,15 @@ func (m *Manager) DeleteProject(a Actor, id string) error {
 }
 
 func (m *Manager) deleteProject(id string) {
-	if p, ok := m.st.Project(id); ok {
+	p, had := m.st.Project(id)
+	if had {
 		m.noteWalled(p) // its files stay: keep them from the default Home
 	}
+	defer func() {
+		if had && !p.Home && p.Paddock != "" {
+			m.noteOwners(p.Paddock)
+		}
+	}()
 	_ = m.stopProject(id, "", true, "", "")
 	for _, s := range m.st.Sessions() {
 		if s.ProjectID == id {

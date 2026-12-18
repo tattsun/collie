@@ -1,6 +1,10 @@
 package session
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/tattsun/collie/internal/audit"
+)
 
 var errNoGitHub = errors.New("GitHub isn't available on this server")
 
@@ -44,14 +48,54 @@ func (m *Manager) chooseGitHub(uid, projectID, id string) error {
 }
 
 // SetGitHubProject picks the user's GitHub connection for a project they
-// can see: a connection's id, github.None, or "" (their default).
+// can see: a connection's id, github.None, or "" (their default; in a
+// paddock, the paddock's). A Home has none of its own: it uses its
+// paddock's.
 func (m *Manager) SetGitHubProject(uid, projectID, id string) error {
+	_, err := m.ChooseGitHubProject(Actor{ID: uid}, projectID, id)
+	return err
+}
+
+// ChooseGitHubProject is SetGitHubProject, recorded in the audit log for a
+// project in a paddock (where the server checks a fresh passkey for
+// anything but none: it widens what leaves the paddock); it says how the
+// connection now used there fits the paddock (zero for one not in a
+// paddock).
+func (m *Manager) ChooseGitHubProject(a Actor, projectID, id string) (PaddockGitHub, error) {
 	if m.gh == nil {
-		return errNoGitHub
+		return PaddockGitHub{}, errNoGitHub
 	}
 	p, ok := m.st.Project(projectID)
-	if !ok || !m.ProjectVisible(uid, p) {
-		return ErrNotFound
+	if !ok || !m.ProjectVisible(a.ID, p) {
+		return PaddockGitHub{}, ErrNotFound
 	}
-	return m.gh.SetProject(uid, projectID, id)
+	if p.Home {
+		return PaddockGitHub{}, errHomeGitHub
+	}
+	if err := m.gh.SetProject(a.ID, projectID, id); err != nil {
+		return PaddockGitHub{}, err
+	}
+	pd := m.PaddockOf(p)
+	g, ok := m.ghPaddocks()
+	if pd == "" || !ok {
+		return PaddockGitHub{}, nil
+	}
+	pad, _ := m.st.Paddock(pd)
+	used := g.UsedIn(a.ID, projectID)
+	f := m.fitNow(g, a.ID, pad, used, false)
+	d := map[string]any{"conn": id, "paddock": pd, "state": f.State}
+	if c, ok := connStatus(g, a.ID, used); ok {
+		d["login"] = c.Login
+	}
+	// The user's own: a group's owners see only whether members'
+	// connections fit its paddocks, never which they are.
+	m.record(a, audit.Entry{Action: audit.ProjectGitHub, Scope: audit.ScopePersonal, User: a.ID, Target: "project:" + p.ID, Detail: d})
+	return f, nil
+}
+
+// PaddockProject: the project is in a paddock other than the default one
+// (one the user can see), for the server's passkey checks.
+func (m *Manager) PaddockProject(uid, projectID string) bool {
+	p, ok := m.st.Project(projectID)
+	return ok && m.ProjectVisible(uid, p) && m.PaddockOf(p) != ""
 }

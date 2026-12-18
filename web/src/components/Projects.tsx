@@ -95,8 +95,12 @@ export function NewProjectForm({ onDone }: { onDone?: (p: Project) => void }) {
       {kind === 'clone' && gh && !!gh.conns?.length && (
         <label class="field">
           <span class="field-l">{t('GitHub account')}</span>
-          <ConnSelect d={gh} value={ghConn} onChange={setGhConn} />
-          <span class="field-h">{t('Clones with this account, which your agents then use in the project. Change it later in the project’s Settings.')}</span>
+          <ConnSelect d={gh} value={ghConn} onChange={setGhConn} paddock={inPaddock} />
+          <span class="field-h">
+            {inPaddock
+              ? t('Clones with this account, which your agents then use in the project. In a paddock, the default is the connection you chose for the paddock (none until you do); another one asks for your passkey.')
+              : t('Clones with this account, which your agents then use in the project. Change it later in the project’s Settings.')}
+          </span>
         </label>
       )}
       {kind === 'existing' ? (

@@ -18,6 +18,7 @@ import { PluginsEditor } from './Plugins'
 import { SessionPrefsCard } from './SessionPrefs'
 import { HomeAnswersCard } from './HomeAnswers'
 import { PaddocksTab } from './Paddocks'
+import { PaddockPage } from './PaddockPage'
 import { ActivityList, RecentChangesCard } from './Activity'
 import { IBack, IPlus, IShield, ITrash, IX, Spinner } from './icons'
 
@@ -49,6 +50,12 @@ export function LinkBox({ url, onClose }: { url: string; onClose: () => void }) 
 }
 
 export function AccountPage() {
+  // One paddock's own page (Account → Paddocks → a paddock).
+  if (route.value.tab === 'paddocks' && route.value.id) return <PaddockPage id={route.value.id} />
+  return <AccountTabs />
+}
+
+function AccountTabs() {
   // (Plugins, skills and MCP are for agents in containers, which the
   // desktop app on a Mac has none of.)
   const noProfile = desktop.value && !sandbox.value.available

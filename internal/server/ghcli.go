@@ -394,6 +394,10 @@ func (s *Server) gitHubAddToken(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Token string `json:"token"`
+		// Label names a connection of its own (another token for the same
+		// account sits beside it); Replace is a connection it renews.
+		Label   string `json:"label"`
+		Replace string `json:"replace"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
@@ -403,9 +407,12 @@ func (s *Server) gitHubAddToken(w http.ResponseWriter, r *http.Request) {
 	for _, p := range []string{"GH_TOKEN=", "GITHUB_TOKEN="} {
 		token = strings.Trim(strings.TrimPrefix(token, p), `"'`)
 	}
-	c, updated, err := g.AddToken(r.Context(), current(r).ID, token, github.KindToken)
+	c, updated, err := g.AddTokenAs(r.Context(), current(r).ID, token, github.KindToken, github.TokenOpts{Label: req.Label, Replace: req.Replace})
 	switch {
-	case errors.Is(err, github.ErrBadToken), errors.Is(err, github.ErrNotToken), errors.Is(err, github.ErrShortToken):
+	case errors.Is(err, github.ErrUnknownConn):
+		httpError(w, http.StatusNotFound, err.Error())
+		return
+	case errors.Is(err, github.ErrBadToken), errors.Is(err, github.ErrNotToken), errors.Is(err, github.ErrShortToken), errors.Is(err, github.ErrOtherAccount):
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	case errors.Is(err, github.ErrNotLinked):

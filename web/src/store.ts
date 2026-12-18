@@ -253,7 +253,7 @@ export function parseHash(hash = location.hash): Route {
   if (parts[0] === 's' && parts[1]) return { name: 'session', id: parts[1], tab: parts[2] || 'chat', query }
   if (parts[0] === 'p' && parts[1]) return { name: 'project', id: parts[1], tab: parts[2] || 'sessions', query }
   if (parts[0] === 'projects') return { name: 'projects', query }
-  if (parts[0] === 'account') return { name: 'account', tab: parts[1], query }
+  if (parts[0] === 'account') return { name: 'account', tab: parts[1], id: parts[2], query }
   if (parts[0] === 'groups') return { name: 'groups', id: parts[1], query }
   if (parts[0] === 'admin') return { name: 'admin', tab: parts[1] || 'users', query }
   if (parts[0] === 'schedules') return { name: 'schedules', id: parts[1], query }
@@ -326,6 +326,8 @@ export function parentOf(r: Route): string {
     case 'help':
       return r.tab ? '#/help' : more
     case 'account':
+      // One paddock's page sits in the list of paddocks.
+      return r.tab === 'paddocks' && r.id ? '#/account/paddocks' : more
     case 'admin':
     case 'room':
     case 'metrics':

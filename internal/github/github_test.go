@@ -33,6 +33,7 @@ type fakeGitHub struct {
 	prompts    []string            // the prompt parameter of each authorize URL
 	refreshErr bool                // answer refreshes with 502
 	scopes     map[string]string   // tokens of the users' own → their OAuth scopes
+	repos      map[string][]string // tokens of the users' own → the repositories they reach
 	issued     int
 	revoked    []string
 	conversion map[string]any
@@ -122,6 +123,26 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		}})
 	case r.Method == "GET" && r.URL.Path == "/user/installations/1/repositories":
 		js(map[string]any{"total_count": 3, "repositories": []any{map[string]any{"full_name": "alice/b"}, map[string]any{"full_name": "alice/a"}}})
+	case r.Method == "GET" && r.URL.Path == "/user/installations/2/repositories":
+		js(map[string]any{"total_count": 140, "repositories": []any{map[string]any{"full_name": "acme/api"}}})
+	case r.Method == "GET" && r.URL.Path == "/user/repos":
+		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if _, ok := f.owners[tok]; !ok {
+			http.Error(w, `{"message":"Bad credentials"}`, 401)
+			return
+		}
+		page := 1
+		fmt.Sscan(r.URL.Query().Get("page"), &page)
+		all := f.repos[tok]
+		var out []any
+		for i := (page - 1) * 100; i < len(all) && i < page*100; i++ {
+			owner, _, _ := strings.Cut(all[i], "/")
+			out = append(out, map[string]any{"full_name": all[i], "owner": map[string]any{"login": owner}})
+		}
+		if out == nil {
+			out = []any{}
+		}
+		js(out)
 	case r.Method == "DELETE" && r.URL.Path == "/applications/Iv1.client/token":
 		user, pass, _ := r.BasicAuth()
 		var body struct {

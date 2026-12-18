@@ -47,13 +47,16 @@ func (m *Manager) SetGitHub(src GitHubTokens) {
 }
 
 // SetWalled tells the manager which projects' containers are walled off:
-// the Homes of paddocks other than the default one (session/paddocks.go).
-// They get no GitHub connection, the env files' GitHub tokens are blanked
-// in every process there, and so are Claude Code's claude.ai connectors
-// (which would reach out through Anthropic's servers): a Home there must
-// not carry what it reads to whatever the user's GitHub accounts reach.
-// Every Claude Code and Codex there also obeys a policy that turns their
-// own web tools and connectors off (walled.go).
+// the Homes of paddocks other than the default one (session/paddocks.go),
+// and the default one's when the build walls it off too. The env files'
+// GitHub tokens are blanked in every process there, and so are Claude
+// Code's claude.ai connectors (which would reach out through Anthropic's
+// servers): a Home there must not carry what it reads to whatever the
+// user's GitHub accounts reach. A paddock's Home gets the GitHub
+// connection the user chose for that paddock (none unless they did); the
+// default paddock's gets none. Every Claude Code and Codex there also
+// obeys a policy that turns their own web tools and connectors off
+// (walled.go).
 func (m *Manager) SetWalled(f func(projectID string) bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -66,6 +69,42 @@ func (m *Manager) isWalled(projectID string) bool {
 	m.mu.Unlock()
 	return f != nil && f(projectID)
 }
+
+// SetPaddockOf tells the manager which paddock each project is in ("" the
+// default one; for a Home, the paddock it is a Home in).
+func (m *Manager) SetPaddockOf(f func(projectID string) string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.paddockOf = f
+}
+
+func (m *Manager) paddock(projectID string) string {
+	m.mu.Lock()
+	f := m.paddockOf
+	m.mu.Unlock()
+	if f == nil {
+		return ""
+	}
+	return f(projectID)
+}
+
+// noGitHub: the project's containers get no GitHub connection: a walled
+// Home of the default paddock (one of another paddock gets that
+// paddock's).
+func (m *Manager) noGitHub(projectID string) bool {
+	return m.isWalled(projectID) && m.paddock(projectID) == ""
+}
+
+// withoutGitHubTokens drops the GitHub tokens of env (KEY=VALUE lines).
+func withoutGitHubTokens(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(gitHubTokenVars, k)
+	})
+}
+
+// gitHubTokenVars are the variables gh and agents take GitHub tokens from.
+var gitHubTokenVars = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
 
 // walledEnv is what every process in a walled-off container gets, over
 // the env files.
@@ -111,7 +150,7 @@ func (m *Manager) syncGitHub(projectID, userID string) string {
 	// Read with the lock held, so that the last of two syncs writes what
 	// was chosen last.
 	login, token := "", ""
-	if src := m.gitHubSource(); src != nil && !m.isWalled(projectID) {
+	if src := m.gitHubSource(); src != nil && !m.noGitHub(projectID) {
 		login, token = src.ForProject(userID, projectID)
 	}
 	if err := writeGitHub(m.GitHubDir(projectID, userID), login, token); err != nil {

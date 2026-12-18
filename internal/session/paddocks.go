@@ -749,6 +749,8 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 		m.pushEpic(e)
 	}
 	m.wallMoved(np, from)
+	m.noteOwners(from)
+	m.noteOwners(to)
 	// Home's schedules there pause: their instructions were written in
 	// the paddock it left.
 	for _, sc := range m.st.Schedules() {

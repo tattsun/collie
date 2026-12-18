@@ -592,6 +592,7 @@ func (s *Store) DeleteSchedule(id string) {
 func clonePaddock(x *model.Paddock) model.Paddock {
 	c := *x
 	c.NetAllow = slices.Clone(x.NetAllow)
+	c.GitHubOwners = slices.Clone(x.GitHubOwners)
 	return c
 }
 

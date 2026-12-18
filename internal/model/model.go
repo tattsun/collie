@@ -106,8 +106,14 @@ type Paddock struct {
 	OwnerGroup string `json:"ownerGroup,omitempty"`
 	// NetAllow lists what its Homes may connect to besides the agents'
 	// own services (see package egress for the form of an entry).
-	NetAllow  []string `json:"netAllow,omitempty"`
-	CreatedBy string   `json:"createdBy,omitempty"`
+	NetAllow []string `json:"netAllow,omitempty"`
+	// GitHubOwners are the GitHub accounts that own its projects'
+	// repositories (their remotes): what a GitHub connection used in it
+	// should reach, and no more. Collie notes them when a project goes in
+	// or out, is made in it or finishes cloning, and when its owner asks;
+	// never on its own from what agents may have written since.
+	GitHubOwners []string `json:"githubOwners,omitempty"`
+	CreatedBy    string   `json:"createdBy,omitempty"`
 	CreatedAt int64    `json:"createdAt"`
 	UpdatedAt int64    `json:"updatedAt"`
 }

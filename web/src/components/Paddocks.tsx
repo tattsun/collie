@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Paddock, PaddockMove, Project } from '../types'
 import { api } from '../api'
-import { go, groupById, groups, homeProject, me, paddockById, paddockHomes, paddocks, projectManager, projects, route, sandbox, sessionById, sessions, toast, toastError } from '../store'
+import { go, groupById, groups, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, route, sandbox, sessionById, sessions, toast, toastError } from '../store'
 import { ago, cls } from '../util'
 import { t } from '../i18n'
 import { IHome, ILock, Spinner } from './icons'
 import { Modal, StatusDot } from './ui'
-import { HomeAnswersCard } from './HomeAnswers'
 
 // Paddocks (session/paddocks.go): walls between my Homes. A project is in
 // exactly one; the Home of a paddock sees only its projects, has no
@@ -145,7 +144,10 @@ export function PaddockHomeIntro({ p }: { p: Project }) {
       <ul>
         <li>{t('It sees only the {n} project(s) in {name}, their sessions, issues, epics and schedules. Your other Homes can’t see in here, nor this one out.', { n, name })}</li>
         <li>{t('It has no internet of its own: only your agents’ services and the hosts allowed for {name} ({n}).', { name, n: pd?.netAllow?.length || 0 })}</li>
-        <li>{t('It has no GitHub connection, and web search and fetch are off.')}</li>
+        <li>{t('Web search and fetch are off.')}</li>
+        <li>
+          {t('It uses the GitHub connection you chose for {name}, none until you do.', { name })} <a href={`#/account/paddocks/${p.paddock}`}>{t('Paddock settings')}</a>
+        </li>
       </ul>
       <p class="dim small">
         <a href="#/account/paddocks">{t('Paddocks')}</a> ·{' '}
@@ -178,7 +180,7 @@ export function PaddockCard({ p }: { p: Project }) {
       <h3>
         <ILock size={16} /> {t('Paddock')}
       </h3>
-      <p class="dim small">{t('Which of your Homes sees this project. The Home of a paddock sees only its projects, has no internet of its own (only your agents’ services and the hosts allowed for it) and no GitHub; the default paddock’s Home sees all the rest. People see everything as before.')}</p>
+      <p class="dim small">{t('Which of your Homes sees this project. The Home of a paddock sees only its projects and has no internet of its own (only your agents’ services and the hosts allowed for it); the default paddock’s Home sees all the rest. In a paddock, agents get the GitHub connection each member chose for it, none until they do. People see everything as before.')}</p>
       {manager ? (
         <div class="row gap wrap">
           <select class="select grow" value={cur} aria-label={t('Paddock')} onChange={(e) => setTo((e.target as HTMLSelectElement).value)} disabled={!sandbox.value.available && !cur}>
@@ -355,7 +357,6 @@ export function PaddocksTab() {
   const [owner, setOwner] = useState('')
   const [hosts, setHosts] = useState('')
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState('')
   const create = async () => {
     setBusy(true)
     try {
@@ -363,8 +364,8 @@ export function PaddocksTab() {
       if (!paddocks.value.some((x) => x.id === pd.id)) paddocks.value = [...paddocks.value, pd]
       setName('')
       setHosts('')
-      setOpen(pd.id)
       toast(t('Paddock {name} made', { name: pd.name }))
+      go(`#/account/paddocks/${pd.id}`)
     } catch (e) {
       toastError(e)
     } finally {
@@ -378,12 +379,12 @@ export function PaddocksTab() {
         <h3>
           <ILock size={16} /> {t('Paddocks')}
         </h3>
-        <p class="dim small">{t('A paddock keeps a customer’s projects apart from the rest. You get a Home of its own there, which sees only its projects, has no internet of its own (only your agents’ services and the hosts you allow) and no GitHub. Your other Homes don’t see its projects. You still see everything in Collie.')}</p>
+        <p class="dim small">{t('A paddock keeps a customer’s projects apart from the rest. You get a Home of its own there, which sees only its projects and has no internet of its own (only your agents’ services and the hosts you allow). Your other Homes don’t see its projects. In it, your agents get only the GitHub connection you choose for that paddock. You still see everything in Collie.')}</p>
         <p class="dim small">{t('Put a project in a paddock in its Settings. A group’s projects go in the group’s paddocks, which its owners make.')}</p>
         {!sandbox.value.available && <div class="warn small">{t('Paddocks need containers (Podman) on the server.')}</div>}
       </section>
       {sorted.map((pd) => (
-        <PaddockRow key={pd.id} pd={pd} open={open === pd.id} onToggle={() => setOpen(open === pd.id ? '' : pd.id)} />
+        <PaddockRow key={pd.id} pd={pd} />
       ))}
       {sandbox.value.available && (
         <section class="card col gap">
@@ -414,84 +415,16 @@ export function PaddocksTab() {
   )
 }
 
-function PaddockRow({ pd, open, onToggle }: { pd: Paddock; open: boolean; onToggle: () => void }) {
-  const mine = pd.ownerGroup ? groupById.value.get(pd.ownerGroup)?.myRole === 'owner' : pd.ownerUser === me.value?.id
-  const inIt = projects.value.filter((p) => p.paddock === pd.id)
-  const [name, setName] = useState(pd.name)
-  const [hosts, setHosts] = useState((pd.netAllow || []).join('\n'))
-  const [busy, setBusy] = useState('')
-  useEffect(() => setName(pd.name), [pd.name])
-  useEffect(() => setHosts((pd.netAllow || []).join('\n')), [(pd.netAllow || []).join('\n')])
-  const changed = name.trim() !== pd.name || lines(hosts).join('\n') !== (pd.netAllow || []).join('\n')
-  const save = async () => {
-    setBusy('save')
-    try {
-      const body: Record<string, unknown> = {}
-      if (name.trim() !== pd.name) body.name = name
-      if (lines(hosts).join('\n') !== (pd.netAllow || []).join('\n')) body.netAllow = lines(hosts)
-      await api('PATCH', `/api/paddocks/${pd.id}`, body)
-      toast(t('Saved'))
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy('')
-    }
-  }
-  const remove = async () => {
-    if (!confirm(t('Delete the paddock {name}?\n\nIts Homes are deleted with it: every member’s conversations there, its workspace and its memory. Its epics stay, for people.', { name: pd.name }))) return
-    setBusy('delete')
-    try {
-      await api('DELETE', `/api/paddocks/${pd.id}`)
-      toast(t('Paddock {name} deleted', { name: pd.name }))
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy('')
-    }
-  }
+/** A paddock in the list: its page has the rest. */
+function PaddockRow({ pd }: { pd: Paddock }) {
+  const n = projects.value.filter((p) => p.paddock === pd.id && !p.home).length
   return (
-    <section class="card col gap">
-      <button type="button" class="row gap pd-head" onClick={onToggle} aria-expanded={open}>
-        <ILock size={15} />
-        <b class="grow ellipsis">{pd.name}</b>
-        <span class="dim small">
-          {pd.ownerGroup ? t('Group {name}', { name: groupById.value.get(pd.ownerGroup)?.name || '' }) : t('Mine')} · {t('{n} project(s)', { n: inIt.length })}
-        </span>
-      </button>
-      {open && (
-        <div class="col gap">
-          {inIt.length > 0 && <p class="small">{inIt.map((p) => p.name).join(', ')}</p>}
-          <div class="row gap wrap">
-            <button type="button" class="btn small" onClick={() => openPaddockHome(pd.id)}>
-              <IHome size={13} /> {t('Open its Home')}
-            </button>
-          </div>
-          {mine ? (
-            <>
-              <input class="input" maxLength={60} aria-label={t('Name')} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-              <label class="col gap-s">
-                <span class="small">{t('Hosts its Home may reach, besides your agents’ services (one per line, *.example.com for subdomains)')}</span>
-                <textarea class="input mono" rows={3} value={hosts} placeholder={'api.acme.example'} onInput={(e) => setHosts((e.target as HTMLTextAreaElement).value)} />
-              </label>
-              <p class="dim small">{t('Changing the hosts asks for your passkey. It applies at once, to every member’s Home there.')}</p>
-              <div class="modal-actions">
-                <button type="button" class="btn ghost danger small" disabled={!!busy || inIt.length > 0} title={inIt.length ? t('Move its projects out first') : undefined} onClick={remove}>
-                  {t('Delete')}
-                </button>
-                <span class="grow" />
-                <button type="button" class="btn primary" disabled={!!busy || !changed || !name.trim()} onClick={save}>
-                  {busy === 'save' && <Spinner size={12} />} {t('Save')}
-                </button>
-              </div>
-            </>
-          ) : (
-            <p class="dim small">
-              {t('Its Home may reach: {hosts}', { hosts: (pd.netAllow || []).join(', ') || t('only your agents’ services') })} · {t('The group’s owners manage it.')}
-            </p>
-          )}
-          <HomeAnswersCard paddock={pd.id} />
-        </div>
-      )}
-    </section>
+    <a class="card row gap pd-head" href={`#/account/paddocks/${pd.id}`}>
+      <ILock size={15} />
+      <b class="grow ellipsis">{pd.name}</b>
+      <span class="dim small">
+        {pd.ownerGroup ? t('Group {name}', { name: groupById.value.get(pd.ownerGroup)?.name || '' }) : t('Mine')} · {t('{n} project(s)', { n })}
+      </span>
+    </a>
   )
 }

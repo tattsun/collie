@@ -1,0 +1,1 @@
+- **Renaming a Claude subscription account**: under Account → **Agent accounts** → **Claude Code**, tap ✎ on a subscription account, change its **Name** and tap **Save**. Before, the name was saved only with a new sign-in or a pasted token. The account keeps its sign-in.

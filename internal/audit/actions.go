@@ -57,6 +57,7 @@ const (
 	PluginsProject  = "plugins.project"
 
 	ClaudeAccount       = "account.claude"            // a Claude account added or changed (detail: kind, keys)
+	ClaudeAccountRename = "account.claude.rename"     // a Claude account given a new name, nothing else changed (detail: kind, from)
 	ClaudeAccountDelete = "account.claude.delete"     // detail: kind
 	ClaudeAWSSignIn     = "account.claude.aws_signin" // a Claude account signed in to AWS (detail: method, identity, role)
 	CodexSignIn         = "account.codex.signin"      // detail: kind (chatgpt, apiKey)
@@ -141,6 +142,6 @@ const (
 var SecurityActions = []string{
 	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
 	EnvPersonal, SettingsPersonal, InstructionsPersonal, PluginsPersonal,
-	ClaudeAccount, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect,
+	ClaudeAccount, ClaudeAccountRename, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect,
 	"schedule.", HomeRules, "paddock.",
 }

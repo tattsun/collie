@@ -167,9 +167,9 @@ const ja: Record<string, string> = {
   'Collie hasn’t asked GitHub where it reaches yet.': '届く範囲は、まだ GitHub に確かめていません。',
   'Its GitHub remotes are repositories of {list}. {name} notes them as its own: GitHub connections there should reach those, and no more.':
     'このプロジェクトの GitHub のリモートは、{list} のリポジトリです。{name} は、これを自分のリポジトリの持ち主として書き留めます。そこでの GitHub の接続が届いてよいのは、その範囲だけです。',
-  'The GitHub connections chosen for this project alone ({n} person(s)) are dropped. In {name} it uses the one each person chose for {name}, or none.':
+  'The GitHub connections chosen for this project alone are dropped: {n} in all. In {name} it uses the one each person chose for {name}, or none.':
     'このプロジェクト用に個別に選んでいた GitHub の接続（{n} 人分）は外れます。{name} では、それぞれが {name} 用に選んだ接続を使い、選んでいなければ GitHub なしになります。',
-  'The GitHub connections chosen for this project alone ({n} person(s)) are dropped. It uses each person’s default connection.':
+  'The GitHub connections chosen for this project alone are dropped: {n} in all. It uses each person’s default connection.':
     'このプロジェクト用に個別に選んでいた GitHub の接続（{n} 人分）は外れます。それぞれのデフォルトの接続を使います。',
   'This connection reaches more than {n} repositories. Those Collie counted are all {owners}’s, but it can’t tell whether the rest are other customers’.':
     'この接続は {n} 件より多くのリポジトリに届きます。Collie が数えた分はすべて {owners} のものでしたが、残りがほかの顧客のものかどうかは分かりません。',

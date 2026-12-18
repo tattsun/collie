@@ -871,9 +871,11 @@ export function ConnSelect({ d, value, onChange, id, paddock }: { d: MyGitHub; v
 export function ProjectGitHub({ projectId, isolated, paddock }: { projectId: string; isolated: boolean; paddock?: string }) {
   const [d, setD] = useState<MyGitHub | null>(null)
   const [f, setF] = useState<PaddockGitHub | null>(null)
+  // Again when it moves to another paddock: the move drops the choices
+  // made for it.
   useEffect(() => {
     loadMyGitHub().then(setD).catch(() => {})
-  }, [projectId])
+  }, [projectId, paddock || ''])
   const chosen = d?.projects?.[projectId] || ''
   const effective = !d ? '' : chosen === '' ? defaultConn(d, paddock) || 'none' : chosen
   useEffect(() => {

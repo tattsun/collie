@@ -163,7 +163,7 @@ func (m *Manager) reaches(a Actor, p model.Project) bool {
 // it doesn't run there. OpenCode's web tools fetch from the container,
 // through the proxy.
 var (
-	walledClaudeArgs = []string{"--disallowedTools", "WebFetch", "WebSearch"}
+	walledClaudeArgs = []string{"--disallowedTools", "WebFetch,WebSearch"}
 	walledCodexArgs  = []string{"-c", `web_search="disabled"`, "-c", "features.apps=false"}
 	errPaddockAgent  = errors.New("Antigravity doesn't run in a paddock's Home: its web search works from Google's servers, past the paddock's wall. Use Claude Code, Codex or OpenCode there")
 )

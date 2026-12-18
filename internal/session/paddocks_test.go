@@ -658,7 +658,9 @@ func TestPaddockHomeRuns(t *testing.T) {
 	if _, err := m.createSession(alice, CreateSessionReq{ProjectID: "hA", Agent: "antigravity"}, ""); !errors.Is(err, errPaddockAgent) {
 		t.Errorf("Antigravity in the Acme Home: %v", err)
 	}
-	if !slices.Contains(walledClaudeArgs, "WebSearch") || !slices.Contains(walledClaudeArgs, "WebFetch") {
+	// One value, in the form Claude Code takes (checked with 2.1: system/init
+	// then lists neither tool), so nothing after it is read as a tool name.
+	if !slices.Equal(walledClaudeArgs, []string{"--disallowedTools", "WebFetch,WebSearch"}) {
 		t.Errorf("Claude Code's web tools stay on: %v", walledClaudeArgs)
 	}
 }

@@ -23,13 +23,17 @@ import (
 // (sandbox/codex.go). With an OpenAI API key, Collie writes that login
 // itself. Either way no token reaches the browser.
 
+// The same routes under /api/paddocks/{paddock}/ are about the user's
+// sign-ins for a paddock (paddock_signins.go).
 func (s *Server) codexRoutes(mx *http.ServeMux) {
-	mx.HandleFunc("GET /api/me/codex", s.getCodex)
-	mx.HandleFunc("DELETE /api/me/codex", s.codexLogout)
-	mx.HandleFunc("PUT /api/me/codex/key", s.saveCodexKey)
-	mx.HandleFunc("POST /api/me/codex/login", s.startCodexLogin)
-	mx.HandleFunc("GET /api/me/codex/login/{id}", s.getCodexLogin)
-	mx.HandleFunc("DELETE /api/me/codex/login/{id}", s.cancelCodexLogin)
+	for _, base := range signInBases {
+		mx.HandleFunc("GET "+base+"/codex", s.getCodex)
+		mx.HandleFunc("DELETE "+base+"/codex", s.codexLogout)
+		mx.HandleFunc("PUT "+base+"/codex/key", s.saveCodexKey)
+		mx.HandleFunc("POST "+base+"/codex/login", s.startCodexLogin)
+		mx.HandleFunc("GET "+base+"/codex/login/{id}", s.getCodexLogin)
+		mx.HandleFunc("DELETE "+base+"/codex/login/{id}", s.cancelCodexLogin)
+	}
 }
 
 // How long a sign-in may wait for the person (OpenAI's device codes last
@@ -47,15 +51,20 @@ type codexStatus struct {
 }
 
 func (s *Server) codexStatus(uid string) *codexStatus {
+	return s.codexStatusFor(sandbox.SignIns{User: uid})
+}
+
+// codexStatusFor is codexStatus for the user's sign-ins in a paddock.
+func (s *Server) codexStatusFor(in sandbox.SignIns) *codexStatus {
 	sb := s.m.Sandbox()
 	if sb == nil || s.opt.Desktop {
 		return nil
 	}
 	st := &codexStatus{}
-	if l, ok := sb.CodexLoginOf(uid); ok {
+	if l, ok := sb.CodexLoginFor(in); ok {
 		st.Login = &l
 	} else {
-		st.Elsewise = sb.CodexElsewise(uid)
+		st.Elsewise = sb.CodexElsewiseFor(in)
 	}
 	return st
 }
@@ -89,19 +98,28 @@ func (s *Server) pushCodex(uids ...string) {
 }
 
 func (s *Server) getCodex(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.codexStatus(current(r).ID))
+	in, ok := s.signIns(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, s.codexStatusFor(in))
 }
 
-// codexLogout signs the user's Codex out of all of their projects.
+// codexLogout signs the user's Codex out of all of their projects (in the
+// paddock).
 func (s *Server) codexLogout(w http.ResponseWriter, r *http.Request) {
+	in, found := s.signIns(w, r)
+	if !found {
+		return
+	}
 	if sb := s.m.Sandbox(); sb != nil {
-		if err := sb.CodexLogout(current(r).ID); err != nil {
+		if err := sb.CodexLogoutFor(in); err != nil {
 			httpError(w, 500, err.Error())
 			return
 		}
 	}
-	s.record(r, audit.Entry{Action: audit.CodexSignOut, Scope: audit.ScopePersonal})
-	s.pushCodex(current(r).ID)
+	s.record(r, s.signInEntry(in, audit.Entry{Action: audit.CodexSignOut, Scope: audit.ScopePersonal}))
+	s.pushSignIns(in)
 	ok(w)
 }
 
@@ -114,6 +132,10 @@ func (s *Server) saveCodexKey(w http.ResponseWriter, r *http.Request) {
 	sb := s.m.Sandbox()
 	if sb == nil {
 		httpError(w, 400, "isolation is not available")
+		return
+	}
+	in, found := s.signIns(w, r)
+	if !found {
 		return
 	}
 	if !s.verified(w, r) {
@@ -134,22 +156,22 @@ func (s *Server) saveCodexKey(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "paste the API key as OpenAI shows it (sk-…)")
 		return
 	}
-	uid := current(r).ID
-	if err := sb.SaveCodexAPIKey(uid, key); err != nil {
+	if err := sb.SaveCodexAPIKeyFor(in, key); err != nil {
 		fail(w, err)
 		return
 	}
-	s.record(r, audit.Entry{Action: audit.CodexSignIn, Scope: audit.ScopePersonal, Detail: map[string]any{"kind": "apiKey"}})
-	s.pushCodex(uid)
-	writeJSON(w, s.codexStatus(uid))
+	s.record(r, s.signInEntry(in, audit.Entry{Action: audit.CodexSignIn, Scope: audit.ScopePersonal, Detail: map[string]any{"kind": "apiKey"}}))
+	s.pushSignIns(in)
+	writeJSON(w, s.codexStatusFor(in))
 }
 
 // ---- signing in with ChatGPT ----
 
 type codexLogin struct {
 	id, uid string
-	who     session.Actor // who started it, for the audit log
-	stop    chan struct{} // closed to cancel
+	in      sandbox.SignIns // the sign-ins it is for (uid's, in a paddock)
+	who     session.Actor   // who started it, for the audit log
+	stop    chan struct{}   // closed to cancel
 	once    sync.Once
 
 	mu       sync.Mutex
@@ -246,11 +268,15 @@ func (s *Server) startCodexLogin(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "isolation is not available")
 		return
 	}
+	in, found := s.signIns(w, r)
+	if !found {
+		return
+	}
 	if !s.verified(w, r) {
 		return
 	}
 	a := actor(r)
-	l := &codexLogin{id: newLoginID(), uid: a.ID, who: a, stop: make(chan struct{}), state: "starting"}
+	l := &codexLogin{id: newLoginID(), uid: a.ID, in: in, who: a, stop: make(chan struct{}), state: "starting"}
 	s.codexLogins.put(l)
 	go s.runCodexLogin(l)
 	writeJSON(w, l.snapshot())
@@ -258,13 +284,13 @@ func (s *Server) startCodexLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) runCodexLogin(l *codexLogin) {
 	defer func() { time.AfterFunc(2*time.Minute, func() { s.codexLogins.drop(l) }) }()
-	cfg, err := s.m.CodexLoginConfig(l.who, "codex-login-"+l.id)
+	cfg, err := s.m.CodexLoginConfig(l.who, l.in.Paddock, "codex-login-"+l.id)
 	if err != nil {
 		l.fail("setup", err.Error())
 		return
 	}
 	// What there was before: the sign-in is to write a login anew.
-	before, had := s.m.Sandbox().CodexLoginOf(l.uid)
+	before, had := s.m.Sandbox().CodexLoginFor(l.in)
 	acct, err := agent.StartCodexAccount(cfg)
 	if err != nil {
 		log.Printf("codex sign-in of %s: %v", l.uid, err)
@@ -344,12 +370,12 @@ func (s *Server) runCodexLogin(l *codexLogin) {
 // there instead, preparing it again takes that file in.
 func (s *Server) codexSignedIn(l *codexLogin, before int64, had bool) {
 	sb := s.m.Sandbox()
-	if home, err := s.m.EnsureHome(l.who); err == nil {
+	if home, err := s.m.EnsureHomeIn(l.who, l.in.Paddock); err == nil {
 		if err := sb.PrepareCodex(home.ID, l.uid); err != nil {
 			log.Printf("codex sign-in of %s: %v", l.uid, err)
 		}
 	}
-	if now, ok := sb.CodexLoginOf(l.uid); !ok || had && now.At == before {
+	if now, ok := sb.CodexLoginFor(l.in); !ok || had && now.At == before {
 		l.fail("failed", "Codex said it signed in, but Collie finds no new login")
 		return
 	}
@@ -358,27 +384,35 @@ func (s *Server) codexSignedIn(l *codexLogin, before int64, had bool) {
 	l.mu.Unlock()
 	if s.opt.Audit != nil {
 		a := l.who
-		s.opt.Audit.Record(audit.Entry{Action: audit.CodexSignIn, Scope: audit.ScopePersonal, Actor: a.ID, ActorName: a.Name,
-			IP: a.IP, Device: a.Device, Agent: a.Agent, Detail: map[string]any{"kind": "chatgpt"}})
+		s.opt.Audit.Record(s.signInEntry(l.in, audit.Entry{Action: audit.CodexSignIn, Scope: audit.ScopePersonal, Actor: a.ID, ActorName: a.Name,
+			IP: a.IP, Device: a.Device, Agent: a.Agent, Detail: map[string]any{"kind": "chatgpt"}}))
 	}
-	s.pushCodex(l.uid)
+	s.pushSignIns(l.in)
 }
 
 func (s *Server) getCodexLogin(w http.ResponseWriter, r *http.Request) {
+	in, seen := s.signIns(w, r)
+	if !seen {
+		return
+	}
 	l, found := s.codexLogins.get(r.PathValue("id"), current(r).ID)
-	if !found {
+	if !found || l.in != in {
 		httpError(w, 404, "not found")
 		return
 	}
 	v := l.snapshot()
 	if v["state"] == "done" {
-		v["codex"] = s.codexStatus(l.uid)
+		v["codex"] = s.codexStatusFor(l.in)
 	}
 	writeJSON(w, v)
 }
 
 func (s *Server) cancelCodexLogin(w http.ResponseWriter, r *http.Request) {
-	if l, found := s.codexLogins.get(r.PathValue("id"), current(r).ID); found {
+	in, seen := s.signIns(w, r)
+	if !seen {
+		return
+	}
+	if l, found := s.codexLogins.get(r.PathValue("id"), current(r).ID); found && l.in == in {
 		l.cancel()
 		s.codexLogins.drop(l)
 	}

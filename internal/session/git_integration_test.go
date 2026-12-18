@@ -13,6 +13,7 @@ import (
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/store"
+	"github.com/tattsun/collie/internal/testguard"
 )
 
 // Collie mounts its own executable into the containers, which in tests is
@@ -21,7 +22,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "git-helper" {
 		os.Exit(gitutil.ServeHelper(os.Stdin, os.Stdout))
 	}
-	os.Exit(m.Run())
+	// Nothing where a container mounts the sign-ins, nor in the
+	// credentials of the HOME the tests run with, may change (testguard).
+	os.Exit(testguard.Run(m, append(testguard.Under(sandbox.Home), "/opt/collie/github")...))
 }
 
 // Runs real containers: COLLIE_INTEGRATION=1 go test ./internal/session -run Integration

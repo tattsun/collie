@@ -90,33 +90,41 @@ func (m *Manager) SealPrefix(p model.Project, userID string, a SealArgs) ([]stri
 		return nil, err
 	}
 	defer root.Close()
+	// Nothing of another paddock's sign-ins is taken in (signins.go).
 	dir := sealedDir + "/" + a.Session
-	for _, d := range []string{dir + "/home", dir + "/tmp"} {
-		if err := root.MkdirAll(d, 0o700); err != nil {
-			return nil, err
+	if err := m.withSignIns(root, p.ID, userID, func(s SignIns) error {
+		for _, d := range []string{dir + "/home", dir + "/tmp"} {
+			if err := root.MkdirAll(d, 0o700); err != nil {
+				return err
+			}
 		}
-	}
-	// Its agent's sign-in and settings, where they aren't put back from
-	// the container's home (below).
-	var prepare func(*os.Root, string) error
-	name := ""
-	switch a.Agent {
-	case "codex":
-		prepare = func(r *os.Root, uid string) error { return m.prepareCodexIn(r, p.ID, uid) }
-		name = "Codex"
-	case "antigravity":
-		prepare, name = m.prepareAntigravityIn, "Antigravity"
-	}
-	if prepare != nil {
+		// Its agent's sign-in and settings, where they aren't put back
+		// from the container's home (below).
+		var prepare func(*os.Root) error
+		name := ""
+		switch a.Agent {
+		case "codex":
+			prepare = func(r *os.Root) error { return m.prepareCodexIn(r, p.ID, userID, s) }
+			name = "Codex"
+		case "antigravity":
+			prepare = func(r *os.Root) error { return m.prepareAntigravityIn(r, s) }
+			name = "Antigravity"
+		}
+		if prepare == nil {
+			return nil
+		}
 		own, err := root.OpenRoot(dir + "/home")
 		if err != nil {
-			return nil, err
+			return err
 		}
-		err = prepare(own, userID)
+		err = prepare(own)
 		own.Close()
 		if err != nil {
-			return nil, fmt.Errorf("prepare %s: %w", name, err)
+			return fmt.Errorf("prepare %s: %w", name, err)
 		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 
 	at := func(rel string) string { return path.Join(Home, rel) }

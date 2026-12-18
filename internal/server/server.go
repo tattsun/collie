@@ -193,8 +193,9 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 		m.ApplyPending() // a closed terminal may have been all that was at work
 	}
 	m.TermsInUse = terms.InUse
-	m.CodexChanged = func(uid string) { s.pushCodex(uid) }
-	m.AgentAccountsChanged = func(uid string) { s.pushAgentAccounts(uid) }
+	// (Their sign-ins for paddocks too: the change may be one of those.)
+	m.CodexChanged = func(uid string) { s.pushCodex(uid); s.pushPaddockSignIns(uid, "") }
+	m.AgentAccountsChanged = func(uid string) { s.pushAgentAccounts(uid); s.pushPaddockSignIns(uid, "") }
 	m.TermOpenIn = terms.OpenFor
 	m.CloseTerms = func(projectID, userID string) {
 		for _, t := range terms.List() {
@@ -949,8 +950,10 @@ func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
 		"codex":         s.codexStatus(u.ID), // how the user's Codex login stands (null without containers)
 		"antigravity":   s.antigravityStatus(u.ID),
 		"opencode":      s.openCodeStatus(u.ID),
-		"ops":           s.opsStatus(u.Admin),
-		"security":      s.securityFor(u),
+		// Their sign-ins for each paddock they see (paddock_signins.go).
+		"paddockSignIns": s.paddockSignInsOf(u.ID),
+		"ops":            s.opsStatus(u.Admin),
+		"security":       s.securityFor(u),
 		// What the user may do that the server's settings decide.
 		"canCreateGroups": s.canCreateGroups(u),
 		// Whether the room shows for those who haven't chosen (prefs.room).

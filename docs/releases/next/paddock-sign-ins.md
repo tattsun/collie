@@ -1,0 +1,5 @@
+- **Agent sign-ins for each paddock**: Codex, Antigravity and OpenCode now have sign-ins of their own in each paddock. Sign in on the paddock's page, under **Agent sign-ins**. A sign-in made in one paddock, also one an agent made or changed there, isn't used in any other paddock or outside paddocks.
+  - Agents in a paddock no longer use the sign-ins on **Agent accounts**. If you already have projects in a paddock, sign Codex, Antigravity and OpenCode in again on its page.
+  - Until now, agents in paddocks used the sign-ins on Agent accounts and could change them. If you had projects in a paddock, look at **OpenCode** on Agent accounts and remove any provider you didn't add yourself.
+  - Claude Code still runs on your Claude accounts everywhere.
+  - In a group's paddock, each member signs in for themselves.

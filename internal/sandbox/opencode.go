@@ -39,9 +39,15 @@ const (
 const maxOpenCodeAuth = 1 << 20
 
 // OpenCodeAuthDir holds the user's OpenCode credentials (auth.json),
-// mounted into all of their containers.
+// mounted into all of their containers in the default paddock.
 func (m *Manager) OpenCodeAuthDir(userID string) string {
-	return filepath.Join(m.UserDir(userID), "opencode-auth")
+	return m.openCodeAuthDir(SignIns{User: userID})
+}
+
+// openCodeAuthDir holds the OpenCode credentials of the sign-ins
+// (signins.go), mounted into the user's containers in that paddock.
+func (m *Manager) openCodeAuthDir(s SignIns) string {
+	return filepath.Join(m.signInDir(s), "opencode-auth")
 }
 
 // OpenCodeProvider is a model provider OpenCode has credentials for: its
@@ -63,7 +69,12 @@ type OpenCodeAuth struct {
 // OpenCodeAuthOf reads which providers the user's OpenCode has
 // credentials for.
 func (m *Manager) OpenCodeAuthOf(userID string) OpenCodeAuth {
-	all, at := m.readOpenCodeAuth(userID)
+	return m.OpenCodeAuthFor(SignIns{User: userID})
+}
+
+// OpenCodeAuthFor is OpenCodeAuthOf for the sign-ins of a paddock.
+func (m *Manager) OpenCodeAuthFor(s SignIns) OpenCodeAuth {
+	all, at := m.readOpenCodeAuth(s)
 	a := OpenCodeAuth{Providers: []OpenCodeProvider{}, At: at}
 	for id, raw := range all {
 		var v struct {
@@ -79,14 +90,14 @@ func (m *Manager) OpenCodeAuthOf(userID string) OpenCodeAuth {
 // OpenCodeAuthAt is when the user's OpenCode credentials were last
 // written (ms; 0: they have none).
 func (m *Manager) OpenCodeAuthAt(userID string) int64 {
-	_, at := m.readOpenCodeAuth(userID)
+	_, at := m.readOpenCodeAuth(SignIns{User: userID})
 	return at
 }
 
 // readOpenCodeAuth reads the user's credentials file: the agents write
 // it, so through os.Root, a regular file, bounded.
-func (m *Manager) readOpenCodeAuth(userID string) (map[string]json.RawMessage, int64) {
-	root, err := os.OpenRoot(m.OpenCodeAuthDir(userID))
+func (m *Manager) readOpenCodeAuth(s SignIns) (map[string]json.RawMessage, int64) {
+	root, err := os.OpenRoot(m.openCodeAuthDir(s))
 	if err != nil {
 		return map[string]json.RawMessage{}, 0
 	}
@@ -152,11 +163,17 @@ func ValidOpenCodeProvider(id string) bool { return openCodeProviderRe.MatchStri
 // SaveOpenCodeKey gives the user's OpenCode an API key for the provider,
 // as `opencode auth login` writes it, in all of their projects.
 func (m *Manager) SaveOpenCodeKey(userID, provider, key string) error {
+	return m.SaveOpenCodeKeyFor(SignIns{User: userID}, provider, key)
+}
+
+// SaveOpenCodeKeyFor is SaveOpenCodeKey for the sign-ins of a paddock: in
+// all of the user's projects there.
+func (m *Manager) SaveOpenCodeKeyFor(s SignIns, provider, key string) error {
 	if !ValidOpenCodeProvider(provider) {
 		return errors.New("not a provider ID")
 	}
 	b, _ := json.Marshal(map[string]string{"type": "api", "key": key})
-	return m.editOpenCodeAuth(userID, func(st *openCodeState, now int64) {
+	return m.editOpenCodeAuth(s, func(st *openCodeState, now int64) {
 		st.set(provider+"/", nil, now)
 		st.set(provider, b, now)
 	})
@@ -165,7 +182,13 @@ func (m *Manager) SaveOpenCodeKey(userID, provider, key string) error {
 // RemoveOpenCodeProvider removes the user's OpenCode credentials for the
 // provider, in all of their projects.
 func (m *Manager) RemoveOpenCodeProvider(userID, provider string) error {
-	return m.editOpenCodeAuth(userID, func(st *openCodeState, now int64) {
+	return m.RemoveOpenCodeProviderFor(SignIns{User: userID}, provider)
+}
+
+// RemoveOpenCodeProviderFor is RemoveOpenCodeProvider for the sign-ins of a
+// paddock.
+func (m *Manager) RemoveOpenCodeProviderFor(s SignIns, provider string) error {
+	return m.editOpenCodeAuth(s, func(st *openCodeState, now int64) {
 		id := strings.TrimRight(provider, "/")
 		for _, x := range []string{provider, id, id + "/"} {
 			st.set(x, nil, now)
@@ -174,16 +197,16 @@ func (m *Manager) RemoveOpenCodeProvider(userID, provider string) error {
 }
 
 // editOpenCodeAuth changes the user's credentials from Account.
-func (m *Manager) editOpenCodeAuth(userID string, edit func(st *openCodeState, now int64)) error {
-	l := m.openCodeLock(userID)
+func (m *Manager) editOpenCodeAuth(s SignIns, edit func(st *openCodeState, now int64)) error {
+	l := m.openCodeLock(s)
 	l.Lock()
 	defer l.Unlock()
-	return m.changeOpenCodeAuth(userID, func(st *openCodeState) { edit(st, time.Now().UnixMilli()) })
+	return m.changeOpenCodeAuth(s, func(st *openCodeState) { edit(st, time.Now().UnixMilli()) })
 }
 
-// openCodeLock is held while the user's credentials are read to be
-// written (Account, and merging a container's in).
-func (m *Manager) openCodeLock(userID string) *sync.Mutex { return m.lock("opencode-auth:" + userID) }
+// openCodeLock is held while the credentials are read to be written
+// (Account or a paddock's page, and merging a container's in).
+func (m *Manager) openCodeLock(s SignIns) *sync.Mutex { return m.lock(s.lockKey("opencode-auth")) }
 
 // openCodeEntry is when a provider's entry in the user's credentials was
 // written (or removed), as far as Collie can tell. They are kept outside
@@ -279,8 +302,8 @@ func (st *openCodeState) merge(theirs map[string]json.RawMessage, at int64) {
 
 // changeOpenCodeAuth reads the user's credentials, lets change change
 // them, and writes what changed. The caller holds openCodeLock.
-func (m *Manager) changeOpenCodeAuth(userID string, change func(st *openCodeState)) error {
-	dir := m.OpenCodeAuthDir(userID)
+func (m *Manager) changeOpenCodeAuth(s SignIns, change func(st *openCodeState)) error {
+	dir := m.openCodeAuthDir(s)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -295,7 +318,7 @@ func (m *Manager) changeOpenCodeAuth(userID string, change func(st *openCodeStat
 	if err != nil {
 		return err
 	}
-	st := newOpenCodeState(all, mod, m.readOpenCodeEntries(userID))
+	st := newOpenCodeState(all, mod, m.readOpenCodeEntries(s))
 	change(st)
 	if st.changed {
 		b, err := json.MarshalIndent(st.all, "", "  ")
@@ -307,14 +330,14 @@ func (m *Manager) changeOpenCodeAuth(userID string, change func(st *openCodeStat
 		}
 	}
 	if st.changed || st.entriesChanged {
-		return m.writeOpenCodeEntries(userID, st.entries)
+		return m.writeOpenCodeEntries(s, st.entries)
 	}
 	return nil
 }
 
-func (m *Manager) readOpenCodeEntries(userID string) map[string]openCodeEntry {
+func (m *Manager) readOpenCodeEntries(s SignIns) map[string]openCodeEntry {
 	out := map[string]openCodeEntry{}
-	root, err := os.OpenRoot(m.UserDir(userID))
+	root, err := os.OpenRoot(m.signInDir(s))
 	if err != nil {
 		return out
 	}
@@ -328,8 +351,8 @@ func (m *Manager) readOpenCodeEntries(userID string) map[string]openCodeEntry {
 	return out
 }
 
-func (m *Manager) writeOpenCodeEntries(userID string, entries map[string]openCodeEntry) error {
-	root, err := os.OpenRoot(m.UserDir(userID))
+func (m *Manager) writeOpenCodeEntries(s SignIns, entries map[string]openCodeEntry) error {
+	root, err := os.OpenRoot(m.signInDir(s))
 	if err != nil {
 		return err
 	}
@@ -360,8 +383,22 @@ var openCodeKeyVars = [][2]string{
 // OpenCodeEnvProviders are the providers that the environment files all
 // of the user's containers get (global or personal) give a key to.
 func (m *Manager) OpenCodeEnvProviders(userID string) []string {
+	return m.OpenCodeEnvProvidersFor(SignIns{User: userID})
+}
+
+// OpenCodeEnvProvidersFor is OpenCodeEnvProviders for the user's agents in a
+// paddock: the variables they set for it count too (those of My
+// environment that give keys are agents' keys, which reach in).
+func (m *Manager) OpenCodeEnvProvidersFor(s SignIns) []string {
 	var out []string
-	for _, f := range []string{m.SharedEnvPath(), m.UserEnvPath(userID)} {
+	envs := []string{m.SharedEnvPath(), m.UserEnvPath(s.User)}
+	if s.Paddock != "" {
+		envs = append(envs, m.PaddockEnvPath(s.User, s.Paddock))
+	}
+	for _, f := range envs {
+		if f == "" {
+			continue
+		}
 		vals := readEnv(f)
 		for _, kv := range openCodeKeyVars {
 			if strings.TrimSpace(strings.Trim(strings.TrimSpace(vals[kv[0]]), `"'`)) != "" && !slices.Contains(out, kv[1]) {
@@ -378,7 +415,13 @@ func (m *Manager) OpenCodeEnvProviders(userID string) []string {
 // providers, how, and their API keys (not the tokens of sign-ins, which
 // it reads as it goes, and renews).
 func (m *Manager) OpenCodeAuthFingerprint(userID string) string {
-	all, _ := m.readOpenCodeAuth(userID)
+	return m.OpenCodeAuthFingerprintFor(SignIns{User: userID})
+}
+
+// OpenCodeAuthFingerprintFor is OpenCodeAuthFingerprint for the sign-ins of
+// a paddock.
+func (m *Manager) OpenCodeAuthFingerprintFor(s SignIns) string {
+	all, _ := m.readOpenCodeAuth(s)
 	ids := make([]string, 0, len(all))
 	for id := range all {
 		ids = append(ids, id)
@@ -399,7 +442,12 @@ func (m *Manager) OpenCodeAuthFingerprint(userID string) string {
 // OpenCodeSecrets are the keys and tokens in the user's OpenCode
 // credentials, for masking what their agents write.
 func (m *Manager) OpenCodeSecrets(userID string) [][2]string {
-	all, _ := m.readOpenCodeAuth(userID)
+	return m.OpenCodeSecretsFor(SignIns{User: userID})
+}
+
+// OpenCodeSecretsFor is OpenCodeSecrets for the sign-ins of a paddock.
+func (m *Manager) OpenCodeSecretsFor(s SignIns) [][2]string {
+	all, _ := m.readOpenCodeAuth(s)
 	var out [][2]string
 	for _, raw := range all {
 		var v map[string]any
@@ -422,14 +470,14 @@ func (m *Manager) OpenCodeSecrets(userID string) [][2]string {
 const openCodeCopy = ".opencode-auth/auth.json"
 
 // linkOpenCodeAuth makes ~/.local/share/opencode/auth.json in a container
-// home (root) the link to the user's OpenCode credentials, taking in what
-// OpenCode wrote there itself (before Collie linked it, or after the link
-// went).
-func (m *Manager) linkOpenCodeAuth(home *os.Root, userID string) error {
+// home (root) the link to the OpenCode credentials of the sign-ins, taking
+// in what OpenCode wrote there itself (before Collie linked it, or after
+// the link went).
+func (m *Manager) linkOpenCodeAuth(home *os.Root, s SignIns) error {
 	if err := home.MkdirAll(filepath.Dir(openCodeAuthName), 0o700); err != nil {
 		return err
 	}
-	l := m.openCodeLock(userID)
+	l := m.openCodeLock(s)
 	l.Lock()
 	defer l.Unlock()
 	fi, err := home.Lstat(openCodeAuthName)
@@ -442,10 +490,10 @@ func (m *Manager) linkOpenCodeAuth(home *os.Root, userID string) error {
 		t, err := home.Readlink(openCodeAuthName)
 		linked = err == nil && t == openCodeAuthLink
 	case fi.Mode().IsRegular():
-		if err := m.adoptOpenCodeAuth(home, openCodeAuthName, userID); err != nil {
+		if err := m.adoptOpenCodeAuth(home, openCodeAuthName, s); err != nil {
 			// Kept aside, rather than lost.
 			aside := fmt.Sprintf("%s.collie-unmerged-%d", openCodeAuthName, time.Now().UnixMilli())
-			log.Printf("opencode credentials of %s: %v (kept as ~/%s)", userID, err, aside)
+			log.Printf("opencode credentials of %s: %v (kept as ~/%s)", s.User, err, aside)
 			if err := home.Rename(openCodeAuthName, aside); err != nil {
 				return err
 			}
@@ -453,7 +501,12 @@ func (m *Manager) linkOpenCodeAuth(home *os.Root, userID string) error {
 	}
 	// The copy only now: written before what OpenCode wrote at auth.json
 	// joined the user's, it would hold their older entries, as newer ones.
-	m.syncOpenCodeCopy(home, userID)
+	// None in a paddock: its containers are all made since they mount the
+	// credentials directory (paddockLayout), and a copy left in a home
+	// that moved would hold another paddock's.
+	if s.Paddock == "" {
+		m.syncOpenCodeCopy(home, s)
+	}
 	if linked {
 		return nil
 	}
@@ -467,23 +520,23 @@ func (m *Manager) linkOpenCodeAuth(home *os.Root, userID string) error {
 // the user's credentials (openCodeCopy), and brings the copy up to date.
 // What the copy holds is pinned to when it was written (openCodeEntry).
 // The caller holds openCodeLock.
-func (m *Manager) syncOpenCodeCopy(home *os.Root, userID string) {
+func (m *Manager) syncOpenCodeCopy(home *os.Root, s SignIns) {
 	var theirs map[string]json.RawMessage
 	var at int64
 	if fi, err := home.Lstat(openCodeCopy); err == nil && fi.Mode().IsRegular() {
 		t, mod, err := readOpenCodeFile(home, openCodeCopy)
 		if err != nil {
-			log.Printf("opencode credentials of %s: ~/%s: %v", userID, openCodeCopy, err)
+			log.Printf("opencode credentials of %s: ~/%s: %v", s.User, openCodeCopy, err)
 			return // (left as it is)
 		}
 		theirs, at = t, mod.UnixMilli()
 	}
 	var all map[string]json.RawMessage
-	if err := m.changeOpenCodeAuth(userID, func(st *openCodeState) {
+	if err := m.changeOpenCodeAuth(s, func(st *openCodeState) {
 		st.merge(theirs, at)
 		all = st.all
 	}); err != nil {
-		log.Printf("opencode credentials of %s: %v", userID, err)
+		log.Printf("opencode credentials of %s: %v", s.User, err)
 		return
 	}
 	if len(all) == 0 && theirs == nil {
@@ -497,23 +550,24 @@ func (m *Manager) syncOpenCodeCopy(home *os.Root, userID string) {
 		return
 	}
 	if err := writeBytesInto(home, openCodeCopy, b); err != nil {
-		log.Printf("opencode credentials of %s: %v", userID, err)
+		log.Printf("opencode credentials of %s: %v", s.User, err)
 	}
 }
 
 // adoptOpenCodeAuth merges the credentials file name in a container home
-// into the user's: an entry they don't have, or have an older one of,
-// comes in (openCodeEntry). The caller holds openCodeLock.
-func (m *Manager) adoptOpenCodeAuth(home *os.Root, name, userID string) error {
+// into those of the sign-ins: an entry they don't have, or have an older
+// one of, comes in (openCodeEntry). The caller holds openCodeLock.
+func (m *Manager) adoptOpenCodeAuth(home *os.Root, name string, s SignIns) error {
 	theirs, mod, err := readOpenCodeFile(home, name)
 	if err != nil {
 		return err
 	}
-	return m.changeOpenCodeAuth(userID, func(st *openCodeState) { st.merge(theirs, mod.UnixMilli()) })
+	return m.changeOpenCodeAuth(s, func(st *openCodeState) { st.merge(theirs, mod.UnixMilli()) })
 }
 
 // PrepareOpenCode readies the user's container home for the project for
-// the next OpenCode start: the link to their credentials.
+// the next OpenCode start: the link to their credentials for the
+// project's paddock.
 func (m *Manager) PrepareOpenCode(projectID, userID string) error {
 	home := m.HomeDir(projectID, userID)
 	if err := os.MkdirAll(home, 0o700); err != nil {
@@ -524,5 +578,5 @@ func (m *Manager) PrepareOpenCode(projectID, userID string) error {
 		return err
 	}
 	defer root.Close()
-	return m.linkOpenCodeAuth(root, userID)
+	return m.withSignIns(root, projectID, userID, func(s SignIns) error { return m.linkOpenCodeAuth(root, s) })
 }

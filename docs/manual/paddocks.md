@@ -64,6 +64,19 @@ They reach the paddock's Home, and the agents and terminals of its projects, sta
 > [!NOTE]
 > **How it works:** of My environment, only your agents' own sign-in and model settings come in, such as `ANTHROPIC_API_KEY` or `OPENAI_BASE_URL`, and the page lists the ones that do. Your own MCP servers and plugins, your groups' plugins and claude.ai's connectors stay out too, as the page says under **MCP servers and plugins** and **claude.ai connectors**. Of your profile, your instructions and skills come in, and only a few of your settings, such as the model and your name and email for git. The global environment and the project's secrets still reach the paddock's projects. In a group's paddock, each member sets their own, and nobody else sees them. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
 
+## Sign your agents in for a paddock
+
+Inside a paddock, Codex, Antigravity and OpenCode don't use the sign-ins on **Agent accounts**: each paddock has its own. Claude Code runs on your Claude accounts there, as everywhere.
+
+1. In **Paddocks**, tap the paddock.
+2. Under **Agent sign-ins**, sign in the agents you use there, as on Agent accounts: under **Codex**, tap **Sign in with ChatGPT** (or **Use an API key**); under **Antigravity**, **Sign in with Google**; under **OpenCode**, **Add an API key**.
+3. Start a session in one of the paddock's projects. Its agent uses the sign-in from its next message.
+
+Without a sign-in for the paddock, a Codex or Antigravity session there shows **Sign in to Codex first** or **Sign in to Antigravity first**, and its button signs you in for that paddock.
+
+> [!NOTE]
+> **How it works:** an agent can change its own sign-in. Codex rewrites its login, and OpenCode can add a sign-in to an organization whose server sends it MCP servers and plugins each time it starts. With one sign-in for every paddock, what an agent did in one customer's project would reach your agents in the others. So each paddock keeps its own, and Collie copies none from Agent accounts or from another paddock. You can sign the same ChatGPT or Google account in for several paddocks: each sign-in gets tokens of its own, so one doesn't sign the others out. The agents of each then act as that account, though, so where the account itself holds a customer's work, use one for each customer. In a group's paddock, each member signs in for themselves. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
+
 ## Make a project in a paddock
 
 A new project can go straight into a paddock:
@@ -91,6 +104,8 @@ A new project can go straight into a paddock:
 5. Tap **Move it and delete** (or **Move it and archive**, or **Move it** when none is ticked). Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 
 To take a project out of a paddock, choose **The default paddock** the same way.
+
+After the move, the project's Codex, Antigravity and OpenCode agents use your [sign-ins for the paddock](#sign-your-agents-in-for-a-paddock) it went to (outside paddocks, those on Agent accounts). Sign in there if you haven't yet.
 
 Only the project's owner moves it: you for your own project, the group's owners for a group project. Members see which paddock it is in, under **Paddock**.
 
@@ -127,6 +142,7 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 - **Files.** Home passes files only to sessions in its paddock, and gets attachments only from them.
 - **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules on its page in **Paddocks**, or in the **Settings** of one of its projects. The rules in **Agent accounts** are for your Home in the default paddock.
 - **Notification from Collie.** A session in a paddock wakes only that paddock's Home.
+- **Agents' sign-ins.** Codex, Antigravity and OpenCode use your [sign-ins for the paddock](#sign-your-agents-in-for-a-paddock), and one made in the paddock isn't used in any other.
 - **What you set for all of your projects stays out.** The paddock's Home and its projects' agents and terminals get your [variables for the paddock](#set-variables-for-a-paddock) instead of My environment, and none of your own MCP servers, your plugins, your groups' plugins or claude.ai's connectors.
 
 ## Change or delete a paddock

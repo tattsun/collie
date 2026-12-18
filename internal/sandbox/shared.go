@@ -516,13 +516,14 @@ func (m *Manager) PrepareCodex(projectID, userID string) error {
 		return err
 	}
 	defer root.Close()
-	return m.prepareCodexIn(root, projectID, userID)
+	return m.withSignIns(root, projectID, userID, func(s SignIns) error { return m.prepareCodexIn(root, projectID, userID, s) })
 }
 
 // prepareCodexIn readies ~/.codex in the home root (a container home, or
-// a sealed session's own one).
-func (m *Manager) prepareCodexIn(root *os.Root, projectID, userID string) error {
-	if err := m.linkCodexAuth(root, userID); err != nil {
+// a sealed session's own one), with the sign-ins of the project's paddock
+// (s, from withSignIns).
+func (m *Manager) prepareCodexIn(root *os.Root, projectID, userID string, s SignIns) error {
+	if err := m.linkCodexAuth(root, s); err != nil {
 		return fmt.Errorf("link the Codex login: %w", err)
 	}
 	src := filepath.Join(m.effectiveFor(projectID, userID), "codex", "config.toml")

@@ -10,24 +10,6 @@ import (
 	"time"
 )
 
-func readHome(t *testing.T, m *Manager, projectID, name string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(m.HomeDir(projectID, "u1"), name))
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
-func writeHome(t *testing.T, m *Manager, projectID, name, data string) {
-	t.Helper()
-	p := filepath.Join(m.HomeDir(projectID, "u1"), name)
-	os.MkdirAll(filepath.Dir(p), 0o700)
-	if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestAntigravityGoogleSignIn(t *testing.T) {
 	m := newTestManager(t)
 	if _, ok := m.AntigravityLoginOf("u1"); ok {
@@ -219,7 +201,7 @@ func TestAntigravityAPIKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.AuthMethod != AntigravityMethodKey || !slices.Equal(st.EnvFiles, []string{m.antigravityEnvFile("u1")}) {
+	if st.AuthMethod != AntigravityMethodKey || !slices.Equal(st.EnvFiles, []string{m.antigravityEnvFile(SignIns{User: "u1"})}) {
 		t.Fatalf("start = %+v", st)
 	}
 	if b, _ := os.ReadFile(st.EnvFiles[0]); string(b) != "GEMINI_API_KEY=AIza-saved\n" {
@@ -276,7 +258,7 @@ func TestSealedAntigravity(t *testing.T) {
 		return r
 	}
 	// Not signed in: nothing there.
-	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+	if err := m.prepareAntigravityIn(open(t), SignIns{User: "u1"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(filepath.Join(m.HomeDir("pa", "u1"), sealed, ".gemini")); err == nil {
@@ -287,7 +269,7 @@ func TestSealedAntigravity(t *testing.T) {
 	if err := m.AdoptAntigravitySignIn("home", "u1", time.Now().Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+	if err := m.prepareAntigravityIn(open(t), SignIns{User: "u1"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := readHome(t, m, "pa", sealed+antigravityToken); got != "TOKEN-1" {
@@ -301,7 +283,7 @@ func TestSealedAntigravity(t *testing.T) {
 		t.Fatalf("token in the container's home = %q", got)
 	}
 	writeHome(t, m, "pa", sealed+antigravityToken, "TOKEN-1-renewed")
-	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+	if err := m.prepareAntigravityIn(open(t), SignIns{User: "u1"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := readHome(t, m, "pa", sealed+antigravityToken); got != "TOKEN-1-renewed" {
@@ -335,7 +317,7 @@ func TestSealedAntigravity(t *testing.T) {
 	// Signed out, a token there (an Antigravity still running) goes at
 	// the next start, and doesn't sign the user in.
 	writeHome(t, m, "pa", sealed+antigravityToken, "LEFT")
-	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+	if err := m.prepareAntigravityIn(open(t), SignIns{User: "u1"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := readHome(t, m, "pa", sealed+antigravityToken); got != "" {
@@ -349,7 +331,7 @@ func TestSealedAntigravity(t *testing.T) {
 	if err := m.SaveAntigravityKey("u1", "AIza-1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.prepareAntigravityIn(open(t), "u1"); err != nil {
+	if err := m.prepareAntigravityIn(open(t), SignIns{User: "u1"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := readHome(t, m, "pa", sealed+antigravityState); !strings.Contains(got, AntigravityMethodKey) {

@@ -2,7 +2,7 @@ import { memo } from 'preact/compat'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Item, Session, Ask, PlanStep, Note, Question } from '../types'
-import { antigravityStatus, clock, codexStatus, go, me, projectById, sessionById, timeline, toast, toastError, userName } from '../store'
+import { antigravityStatusIn, clock, codexStatusIn, go, me, projectById, projectPaddock, sessionById, signInsPage, timeline, toast, toastError, userName } from '../store'
 import { api } from '../api'
 import { mathReady, renderMarkdown } from '../markdown'
 import { diagramsDrawn } from '../diagram'
@@ -879,10 +879,10 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
         <>
           <Pre class="error-box" text={(item.text ? ts(item.text) : t('Error')) + (item.code === 'interrupted' && item.by ? '\n' + stoppedBy(item.by) : '')} />
           {item.code === 'oom' && <MemoryLimitLink sid={sid} />}
-          {item.code === 'codex-login' && (!owner || owner === me.value?.id) && codexSignInDue() && (
+          {item.code === 'codex-login' && (!owner || owner === me.value?.id) && codexSignInDue(sid) && (
             <div class="row gap wrap">
-              <CodexSignInButton primary />
-              <a class="btn small" href="#/account/agents">
+              <CodexSignInButton primary paddock={sessionPaddock(sid)} />
+              <a class="btn small" href={signInsPage(sessionPaddock(sid))}>
                 {t('Other ways')}
               </a>
             </div>
@@ -896,10 +896,14 @@ export const ItemView = memo(function ItemView({ item, kids, sid = '', cwd, owne
   return null
 })
 
-/** Whether my Codex login is still missing, or refused: a failed turn's
- *  "sign in" button is moot once I have signed in again. */
-const codexSignInDue = () => {
-  const st = codexStatus.value
+/** The paddock whose sign-ins the session's agent gets. */
+const sessionPaddock = (sid: string) => projectPaddock(sessionById.value.get(sid)?.projectId)
+
+/** Whether my Codex login for the session's paddock is still missing, or
+ *  refused: a failed turn's "sign in" button is moot once I have signed in
+ *  again. */
+const codexSignInDue = (sid: string) => {
+  const st = codexStatusIn(sessionPaddock(sid))
   return !!st && (!st.login || !!st.login.refused)
 }
 
@@ -908,12 +912,13 @@ const codexSignInDue = () => {
 function SignInHere({ sid }: { sid: string }) {
   const s = sessionById.value.get(sid)
   if (!s || projectById.value.get(s.projectId)?.runtime !== 'container') return null
+  const pd = projectPaddock(s.projectId)
   if (s.agent === 'antigravity') {
-    if (antigravityStatus.value?.login) return null // (signed in since)
+    if (antigravityStatusIn(pd)?.login) return null // (signed in since)
     return (
       <div class="row gap wrap">
-        <AntigravitySignInButton primary label={t('Sign in with Google')} />
-        <a class="btn small" href="#/account/agents">
+        <AntigravitySignInButton primary paddock={pd} label={t('Sign in with Google')} />
+        <a class="btn small" href={signInsPage(pd)}>
           {t('Other ways')}
         </a>
       </div>
@@ -921,7 +926,7 @@ function SignInHere({ sid }: { sid: string }) {
   }
   return (
     <div class="row gap wrap">
-      <a class="btn small primary" href="#/account/agents">
+      <a class="btn small primary" href={signInsPage(pd)}>
         {t('Add a provider')}
       </a>
     </div>

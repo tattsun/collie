@@ -31,6 +31,9 @@ func (s *Server) paddockRoutes() {
 	mx.HandleFunc("POST /api/paddocks/{id}/owners", s.notePaddockOwners)
 	mx.HandleFunc("GET /api/paddocks/{id}/env", s.paddockEnv)
 	mx.HandleFunc("PUT /api/paddocks/{id}/env", s.setPaddockEnv)
+	// The user's agent sign-ins for it (paddock_signins.go; the rest of
+	// their routes are with Account's, in codexlogin.go and agentsignin.go).
+	mx.HandleFunc("GET /api/paddocks/{paddock}/sign-ins", s.getPaddockSignIns)
 }
 
 // freshlyVerified checks that the request comes with a passkey check made

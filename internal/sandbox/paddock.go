@@ -74,16 +74,22 @@ var paddockIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // paddockLabel is a container's collie.paddock label for a project in
 // paddock pd ("" for the default one; "unknown" for one Collie can't
-// place).
+// place), with the paddock layout it was made for.
 func paddockLabel(pd string) string {
 	switch {
 	case pd == "":
 		return ""
 	case paddockIDRe.MatchString(pd):
-		return pd
+		return pd + "/" + paddockLayout
 	}
-	return "unknown"
+	return "unknown/" + paddockLayout
 }
+
+// paddockLayout changes when what Collie mounts into the containers of a
+// paddock's projects changes in a way that can't wait until nothing is at
+// work in them: their next start makes them anew (Ensure). 2: their own
+// agent sign-ins (signins.go).
+const paddockLayout = "2"
 
 // paddockDir holds what the user has for the paddock ("" for an id that
 // can't be one).

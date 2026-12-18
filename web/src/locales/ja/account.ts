@@ -212,6 +212,40 @@ const ja: Record<string, string> = {
     '自分のすべてのエージェントとシェル（コンテナとホスト実行のプロジェクト）で export される KEY=VALUE 形式の行です（例: push 用の {var}。非公開の GitHub リポジトリの clone にも使えます）。これから起動するエージェントとシェルに反映されます。',
   'Isolation is not available on this server.': 'このサーバでは隔離実行を使えません。',
 
+  // ---- my agents' sign-ins for a paddock (Codex.tsx, AgentSignIns.tsx with a paddock)
+  'The sign-ins for Codex, Antigravity and OpenCode below are for your projects outside paddocks and your Home. Each paddock has its own, on its page under {where}.':
+    '下の Codex、Antigravity、OpenCode のサインインは、パドックの外のプロジェクトと Home で使われます。パドックにはそれぞれ専用のサインインがあり、{where} から各パドックのページで設定します。',
+  'Signed in as {email} ({plan}). Your Codex agents in this paddock use it from their next message.':
+    '{email}（{plan}）でサインインしました。このパドックの Codex のエージェントは、次のメッセージからこれを使います。',
+  'Signed in. Your Codex agents in this paddock use it from their next message.': 'サインインしました。このパドックの Codex のエージェントは、次のメッセージからこれを使います。',
+  'You pay OpenAI for what your agents use, instead of using a ChatGPT plan. The key replaces your Codex sign-in in this paddock only.':
+    'ChatGPT のプランの代わりに、エージェントが使った分を OpenAI に支払います。キーは、このパドックでだけ Codex のサインインの代わりになります。',
+  'Sign Codex out of this paddock?': 'このパドックで Codex からログアウトしますか？',
+  'For this paddock’s projects and its Home only: a ChatGPT plan (Plus, Pro, Business…) or an OpenAI API key.':
+    'このパドックのプロジェクトと Home だけで使われます。ChatGPT のプラン（Plus、Pro、Business など）か、OpenAI の API キーを使います。',
+  'Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. The login is kept for this paddock.':
+    'このパドックのプロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。サインインはこのパドックで使われます。',
+  'Codex runs on your own ChatGPT plan or OpenAI API key, signed in for each paddock. You haven’t signed in for this one yet, so a message would only fail.':
+    'Codex は、あなた自身の ChatGPT のプランか OpenAI の API キーで動きます。サインインはパドックごとです。このパドックではまだサインインしていないので、メッセージを送っても失敗します。',
+  'Signed in. Your Antigravity agents in this paddock use it from their next message.':
+    'サインインしました。このパドックの Antigravity のエージェントは、次のメッセージからこれを使います。',
+  'You pay Google for what your agents use, through the key’s project. The key replaces your Antigravity sign-in in this paddock only, and only Antigravity gets it.':
+    'エージェントが使った分は、キーのプロジェクトを通じて Google に支払います。キーは、このパドックでだけ Antigravity のサインインの代わりになり、Antigravity にだけ渡ります。',
+  'Sign Antigravity out of this paddock?': 'このパドックで Antigravity からサインアウトしますか？',
+  'For this paddock’s projects and its Home only: your Google account, or a Gemini API key.':
+    'このパドックのプロジェクトと Home だけで使われます。Google アカウントか、Gemini の API キーを使います。',
+  'Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. While you have no sign-in for this paddock, Collie takes that one for it.':
+    'このパドックのプロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。このパドックでまだサインインしていなければ、Collie はそのサインインをこのパドックで使います。',
+  'Antigravity runs on your own Google account or Gemini API key, signed in for each paddock. You haven’t signed in for this one yet, so a message would only fail.':
+    'Antigravity は、あなた自身の Google アカウントか Gemini の API キーで動きます。サインインはパドックごとです。このパドックではまだサインインしていないので、メッセージを送っても失敗します。',
+  'You pay the provider for what your agents use. The key is kept for this paddock only, and replaces one OpenCode had for this provider here.':
+    'エージェントが使った分はプロバイダに支払います。キーはこのパドックでだけ使われ、ここでこのプロバイダに設定済みのものがあれば置き換えます。',
+  'Remove {name} from OpenCode in this paddock?': 'このパドックで OpenCode から {name} を削除しますか？',
+  'OpenCode works with many model providers. Keys added here, and providers you sign in to from a terminal in this paddock, are kept for this paddock’s projects and its Home only.':
+    'OpenCode はさまざまなモデルのプロバイダで動きます。ここで追加したキーと、このパドックのターミナルからサインインしたプロバイダは、このパドックのプロジェクトと Home だけで使われます。',
+  'For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open one of this paddock’s projects → Terminal and run {cmd}.':
+    'キーではなくサインインで使うプロバイダ（GitHub Copilot、ChatGPT のプランなど）は、このパドックのプロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行してください。',
+
   // ---- sign-in & invitations (Auth.tsx)
   'That token did not work.': 'このトークンではログインできませんでした。',
   'Sign in with the passkey on this device (Face ID, fingerprint or security key).':

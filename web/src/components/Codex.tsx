@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
-import { type CodexLogin, type CodexStatus, codexStatus, toast, toastError } from '../store'
+import { type CodexLogin, type CodexStatus, codexStatusIn, setSignIn, signInBase, signInsPage, toast, toastError } from '../store'
 import { ago, cls, copyText } from '../util'
 import { IAlert, ICheck, Spinner } from './icons'
 import { Modal, rich } from './ui'
@@ -55,8 +55,12 @@ function signInError(l: SignIn): string {
   return t('The sign-in failed: {detail}', { detail: l.detail || t('unknown error') })
 }
 
+// Each card and modal here is about my Codex login outside paddocks (no
+// paddock), or about mine for a paddock: each paddock has its own.
+
 /** Signs Codex in with ChatGPT: OpenAI's page, and the one-time code to enter there. */
-export function CodexSignInModal({ onClose }: { onClose: () => void }) {
+export function CodexSignInModal({ onClose, paddock }: { onClose: () => void; paddock?: string }) {
+  const base = signInBase(paddock)
   const [login, setLogin] = useState<SignIn | null>(null)
   const [err, setErr] = useState('')
   const idRef = useRef('')
@@ -68,12 +72,12 @@ export function CodexSignInModal({ onClose }: { onClose: () => void }) {
     const poll = async () => {
       if (!alive || !idRef.current) return
       try {
-        const l = await api<SignIn>('GET', `/api/me/codex/login/${idRef.current}`)
+        const l = await api<SignIn>('GET', `${base}/codex/login/${idRef.current}`)
         if (!alive) return
         setLogin(l)
         if (l.state === 'done') {
           doneRef.current = true
-          if (l.codex) codexStatus.value = l.codex
+          if (l.codex) setSignIn(paddock, 'codex', l.codex)
           return
         }
         if (l.state === 'error') return
@@ -83,10 +87,10 @@ export function CodexSignInModal({ onClose }: { onClose: () => void }) {
       }
       timer = window.setTimeout(poll, 1500)
     }
-    api<SignIn>('POST', '/api/me/codex/login')
+    api<SignIn>('POST', `${base}/codex/login`)
       .then((l) => {
         if (!alive) {
-          api('DELETE', `/api/me/codex/login/${l.id}`).catch(() => {})
+          api('DELETE', `${base}/codex/login/${l.id}`).catch(() => {})
           return
         }
         idRef.current = l.id
@@ -97,7 +101,7 @@ export function CodexSignInModal({ onClose }: { onClose: () => void }) {
     return () => {
       alive = false
       clearTimeout(timer)
-      if (idRef.current && !doneRef.current) api('DELETE', `/api/me/codex/login/${idRef.current}`).catch(() => {})
+      if (idRef.current && !doneRef.current) api('DELETE', `${base}/codex/login/${idRef.current}`).catch(() => {})
     }
   }, [])
 
@@ -145,9 +149,13 @@ export function CodexSignInModal({ onClose }: { onClose: () => void }) {
       {!failed && done && (
         <p class="row gap">
           <ICheck size={16} />{' '}
-          {who?.email
-            ? t('Signed in as {email} ({plan}). Your Codex agents use it from their next message, in all of your projects.', { email: who.email, plan: codexLoginLabel(who) })
-            : t('Signed in. Your Codex agents use it from their next message, in all of your projects.')}
+          {paddock
+            ? who?.email
+              ? t('Signed in as {email} ({plan}). Your Codex agents in this paddock use it from their next message.', { email: who.email, plan: codexLoginLabel(who) })
+              : t('Signed in. Your Codex agents in this paddock use it from their next message.')
+            : who?.email
+              ? t('Signed in as {email} ({plan}). Your Codex agents use it from their next message, in all of your projects.', { email: who.email, plan: codexLoginLabel(who) })
+              : t('Signed in. Your Codex agents use it from their next message, in all of your projects.')}
         </p>
       )}
       <div class="modal-actions">
@@ -166,13 +174,13 @@ export function CodexSignInModal({ onClose }: { onClose: () => void }) {
 }
 
 /** Makes an OpenAI API key my Codex login. */
-export function CodexKeyModal({ onClose }: { onClose: () => void }) {
+export function CodexKeyModal({ onClose, paddock }: { onClose: () => void; paddock?: string }) {
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
     try {
-      codexStatus.value = await api<CodexStatus>('PUT', '/api/me/codex/key', { key })
+      setSignIn(paddock, 'codex', await api<CodexStatus>('PUT', `${signInBase(paddock)}/codex/key`, { key }))
       toast(t('Saved — your Codex agents use the key from their next message'))
       onClose()
     } catch (e) {
@@ -184,7 +192,11 @@ export function CodexKeyModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t('Use an OpenAI API key for Codex')} onClose={onClose}>
       <div class="col gap">
-        <p class="dim small">{t('You pay OpenAI for what your agents use, instead of using a ChatGPT plan. The key replaces your Codex sign-in in all of your projects.')}</p>
+        <p class="dim small">
+          {paddock
+            ? t('You pay OpenAI for what your agents use, instead of using a ChatGPT plan. The key replaces your Codex sign-in in this paddock only.')
+            : t('You pay OpenAI for what your agents use, instead of using a ChatGPT plan. The key replaces your Codex sign-in in all of your projects.')}
+        </p>
         <input
           class="input mono"
           type="password"
@@ -210,18 +222,18 @@ export function CodexKeyModal({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** My Codex login (Account → Agent accounts). */
-export function CodexCard() {
-  const st = codexStatus.value
+/** My Codex login (Account → Agent accounts), or mine for a paddock (its page). */
+export function CodexCard({ paddock }: { paddock?: string }) {
+  const st = codexStatusIn(paddock)
   const login = st?.login
   const [modal, setModal] = useState<'chatgpt' | 'key' | null>(null)
   const [busy, setBusy] = useState(false)
   const signOut = async () => {
-    if (!confirm(t('Sign Codex out of all of your projects?'))) return
+    if (!confirm(paddock ? t('Sign Codex out of this paddock?') : t('Sign Codex out of all of your projects?'))) return
     setBusy(true)
     try {
-      await api('DELETE', '/api/me/codex')
-      codexStatus.value = { login: null, elsewise: st?.elsewise }
+      await api('DELETE', `${signInBase(paddock)}/codex`)
+      setSignIn(paddock, 'codex', { login: null, elsewise: st?.elsewise })
     } catch (e) {
       toastError(e)
     } finally {
@@ -274,36 +286,43 @@ export function CodexCard() {
           {t('Use an API key')}
         </button>
       </div>
-      <p class="dim small">{t('One sign-in for all of your projects and Home: a ChatGPT plan (Plus, Pro, Business…) or an OpenAI API key.')}</p>
+      <p class="dim small">
+        {paddock
+          ? t('For this paddock’s projects and its Home only: a ChatGPT plan (Plus, Pro, Business…) or an OpenAI API key.')
+          : t('One sign-in for all of your projects and Home: a ChatGPT plan (Plus, Pro, Business…) or an OpenAI API key.')}
+      </p>
       <details class="small">
         <summary class="dim">{t('Sign in from a terminal instead')}</summary>
         <p class="dim">
-          {rich(t('Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.'), { cmd: <code>codex login --device-auth</code> })}
+          {paddock
+            ? rich(t('Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. The login is kept for this paddock.'), { cmd: <code>codex login --device-auth</code> })
+            : rich(t('Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.'), { cmd: <code>codex login --device-auth</code> })}
         </p>
       </details>
-      {modal === 'chatgpt' && <CodexSignInModal onClose={() => setModal(null)} />}
-      {modal === 'key' && <CodexKeyModal onClose={() => setModal(null)} />}
+      {modal === 'chatgpt' && <CodexSignInModal paddock={paddock} onClose={() => setModal(null)} />}
+      {modal === 'key' && <CodexKeyModal paddock={paddock} onClose={() => setModal(null)} />}
     </section>
   )
 }
 
 /** A button that signs Codex in with ChatGPT right here. */
-export function CodexSignInButton({ label, primary }: { label?: string; primary?: boolean }) {
+export function CodexSignInButton({ label, primary, paddock }: { label?: string; primary?: boolean; paddock?: string }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <button class={cls('btn small', primary && 'primary')} onClick={() => setOpen(true)}>
         {label || t('Sign in to Codex')}
       </button>
-      {open && <CodexSignInModal onClose={() => setOpen(false)} />}
+      {open && <CodexSignInModal paddock={paddock} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
 /** In place of sending, where my Codex agents would have no login (see
- *  needsCodexLogin). sendAnyway is for keys Collie can't see. */
-export function CodexLoginNeeded({ sendAnyway }: { sendAnyway?: () => void }) {
-  const refused = !!codexStatus.value?.login?.refused
+ *  needsCodexLogin): the project's paddock's. sendAnyway is for keys
+ *  Collie can't see. */
+export function CodexLoginNeeded({ sendAnyway, paddock }: { sendAnyway?: () => void; paddock?: string }) {
+  const refused = !!codexStatusIn(paddock)?.login?.refused
   return (
     <div class="need-account" role="alert">
       <IAlert size={16} />
@@ -312,11 +331,13 @@ export function CodexLoginNeeded({ sendAnyway }: { sendAnyway?: () => void }) {
         <span>
           {refused
             ? t('OpenAI refused your Codex sign-in to an agent: it may have ended or been signed out. A message would only fail.')
-            : t('Codex runs on your own ChatGPT plan or OpenAI API key. You haven’t signed in yet, so a message would only fail.')}
+            : paddock
+              ? t('Codex runs on your own ChatGPT plan or OpenAI API key, signed in for each paddock. You haven’t signed in for this one yet, so a message would only fail.')
+              : t('Codex runs on your own ChatGPT plan or OpenAI API key. You haven’t signed in yet, so a message would only fail.')}
         </span>
         <div class="row gap wrap">
-          <CodexSignInButton primary label={t('Sign in with ChatGPT')} />
-          <a class="btn small" href="#/account/agents">
+          <CodexSignInButton primary paddock={paddock} label={t('Sign in with ChatGPT')} />
+          <a class="btn small" href={signInsPage(paddock)}>
             {t('Other ways')}
           </a>
           {sendAnyway && (

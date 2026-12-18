@@ -47,8 +47,8 @@ const (
 
 // antigravityLock is held while the user's sign-in is written, removed,
 // or put into a home.
-func (m *Manager) antigravityLock(userID string) *sync.Mutex {
-	return m.lock("antigravity-auth:" + userID)
+func (m *Manager) antigravityLock(s SignIns) *sync.Mutex {
+	return m.lock(s.lockKey("antigravity-auth"))
 }
 
 var antigravityFiles = []string{antigravityToken, antigravityState, antigravityScope}
@@ -62,9 +62,16 @@ const (
 	AntigravityMethodKey    = "gemini-api-key"
 )
 
-// AntigravityAuthDir holds the user's Antigravity sign-in.
+// AntigravityAuthDir holds the user's Antigravity sign-in (in the default
+// paddock).
 func (m *Manager) AntigravityAuthDir(userID string) string {
-	return filepath.Join(m.UserDir(userID), "antigravity-auth")
+	return m.antigravityAuthDir(SignIns{User: userID})
+}
+
+// antigravityAuthDir holds the Antigravity sign-in of the sign-ins
+// (signins.go).
+func (m *Manager) antigravityAuthDir(s SignIns) string {
+	return filepath.Join(m.signInDir(s), "antigravity-auth")
 }
 
 // AntigravityLogin is what Collie tells the user of their Antigravity
@@ -82,37 +89,42 @@ func (l AntigravityLogin) version() string { return l.Kind + "-" + strconv.Forma
 // AntigravityLoginOf reads the user's Antigravity sign-in; ok is false if
 // they have none.
 func (m *Manager) AntigravityLoginOf(userID string) (l AntigravityLogin, ok bool) {
-	b, err := os.ReadFile(filepath.Join(m.AntigravityAuthDir(userID), "login.json"))
+	return m.AntigravityLoginFor(SignIns{User: userID})
+}
+
+// AntigravityLoginFor is AntigravityLoginOf for the sign-ins of a paddock.
+func (m *Manager) AntigravityLoginFor(s SignIns) (l AntigravityLogin, ok bool) {
+	b, err := os.ReadFile(filepath.Join(m.antigravityAuthDir(s), "login.json"))
 	if err != nil || json.Unmarshal(b, &l) != nil || l.At == 0 {
 		return AntigravityLogin{}, false
 	}
 	switch l.Kind {
 	case "google":
-		return l, fileNonEmpty(filepath.Join(m.AntigravityAuthDir(userID), "home", antigravityToken))
+		return l, fileNonEmpty(filepath.Join(m.antigravityAuthDir(s), "home", antigravityToken))
 	case "apiKey":
-		return l, m.antigravityKey(userID) != ""
+		return l, m.antigravityKey(s) != ""
 	}
 	return AntigravityLogin{}, false
 }
 
 // antigravityEnvFile gives Antigravity the user's Gemini API key.
-func (m *Manager) antigravityEnvFile(userID string) string {
-	return filepath.Join(m.AntigravityAuthDir(userID), "env")
+func (m *Manager) antigravityEnvFile(s SignIns) string {
+	return filepath.Join(m.antigravityAuthDir(s), "env")
 }
 
-func (m *Manager) antigravityKey(userID string) string {
-	return strings.TrimSpace(readEnv(m.antigravityEnvFile(userID))["GEMINI_API_KEY"])
+func (m *Manager) antigravityKey(s SignIns) string {
+	return strings.TrimSpace(readEnv(m.antigravityEnvFile(s))["GEMINI_API_KEY"])
 }
 
 // writeAntigravityLogin starts the user's antigravity-auth directory over
 // with a sign-in of the kind; fill writes what it holds. The caller holds
 // antigravityLock.
-func (m *Manager) writeAntigravityLogin(userID, kind string, fill func(*os.Root) error) error {
-	dir := m.AntigravityAuthDir(userID)
-	if err := os.MkdirAll(m.UserDir(userID), 0o700); err != nil {
+func (m *Manager) writeAntigravityLogin(s SignIns, kind string, fill func(*os.Root) error) error {
+	dir := m.antigravityAuthDir(s)
+	if err := os.MkdirAll(m.signInDir(s), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.MkdirTemp(m.UserDir(userID), "antigravity-auth.new-")
+	tmp, err := os.MkdirTemp(m.signInDir(s), "antigravity-auth.new-")
 	if err != nil {
 		return err
 	}
@@ -146,43 +158,51 @@ func (m *Manager) writeAntigravityLogin(userID, kind string, fill func(*os.Root)
 // SaveAntigravityKey makes a Gemini API key the user's Antigravity
 // sign-in, for all of their projects.
 func (m *Manager) SaveAntigravityKey(userID, key string) error {
+	return m.SaveAntigravityKeyFor(SignIns{User: userID}, key)
+}
+
+// SaveAntigravityKeyFor is SaveAntigravityKey for the sign-ins of a
+// paddock: for all of the user's projects there.
+func (m *Manager) SaveAntigravityKeyFor(s SignIns, key string) error {
 	if key == "" || strings.ContainsAny(key, "\r\n\"'\\ \t") {
 		return errors.New("not an API key")
 	}
-	l := m.antigravityLock(userID)
+	l := m.antigravityLock(s)
 	l.Lock()
 	defer l.Unlock()
-	return m.writeAntigravityLogin(userID, "apiKey", func(root *os.Root) error {
+	return m.writeAntigravityLogin(s, "apiKey", func(root *os.Root) error {
 		return writeBytesInto(root, "env", []byte("GEMINI_API_KEY="+key+"\n"))
 	})
 }
 
 // AdoptAntigravitySignIn makes the Google sign-in that Antigravity wrote
 // into the user's home for the project (`agy acp --login`, no earlier
-// than since) theirs, for all of their projects.
+// than since) theirs, for all of their projects in its paddock.
 func (m *Manager) AdoptAntigravitySignIn(projectID, userID string, since time.Time) error {
-	l := m.antigravityLock(userID)
-	l.Lock()
-	defer l.Unlock()
 	home, err := os.OpenRoot(m.HomeDir(projectID, userID))
 	if err != nil {
 		return err
 	}
 	defer home.Close()
-	f, fi, err := openRegular(home, antigravityToken)
-	if err != nil {
-		return errors.New("Antigravity wrote no sign-in")
-	}
-	f.Close()
-	if fi.Size() == 0 || fi.ModTime().Before(since.Add(-2*time.Second)) {
-		return errors.New("Antigravity wrote no new sign-in")
-	}
-	return m.adoptAntigravity(home, userID)
+	return m.withSignIns(home, projectID, userID, func(s SignIns) error {
+		l := m.antigravityLock(s)
+		l.Lock()
+		defer l.Unlock()
+		f, fi, err := openRegular(home, antigravityToken)
+		if err != nil {
+			return errors.New("Antigravity wrote no sign-in")
+		}
+		f.Close()
+		if fi.Size() == 0 || fi.ModTime().Before(since.Add(-2*time.Second)) {
+			return errors.New("Antigravity wrote no new sign-in")
+		}
+		return m.adoptAntigravity(home, s)
+	})
 }
 
 // adoptAntigravity copies the Google sign-in in a container home into the
-// user's antigravity-auth directory.
-func (m *Manager) adoptAntigravity(home *os.Root, userID string) error {
+// antigravity-auth directory of the sign-ins.
+func (m *Manager) adoptAntigravity(home *os.Root, s SignIns) error {
 	files := map[string][]byte{}
 	for _, name := range antigravityFiles {
 		b, err := readRegular(home, name, maxAntigravityFile)
@@ -197,7 +217,7 @@ func (m *Manager) adoptAntigravity(home *os.Root, userID string) error {
 		// Left from a key: placing it writes the method for Google.
 		delete(files, antigravityState)
 	}
-	return m.writeAntigravityLogin(userID, "google", func(root *os.Root) error {
+	return m.writeAntigravityLogin(s, "google", func(root *os.Root) error {
 		for name, b := range files {
 			if err := writeBytesInto(root, path.Join("home", name), b); err != nil {
 				return err
@@ -212,15 +232,25 @@ func (m *Manager) adoptAntigravity(home *os.Root, userID string) error {
 // sessions' own homes there, too): signed out of all of their projects at
 // once.
 func (m *Manager) AntigravityLogout(userID string) error {
-	l := m.antigravityLock(userID)
+	return m.AntigravityLogoutFor(SignIns{User: userID})
+}
+
+// AntigravityLogoutFor removes the Antigravity sign-in of the sign-ins, and
+// the ones in the user's container homes for the projects of that paddock
+// (another paddock's hold its own).
+func (m *Manager) AntigravityLogoutFor(s SignIns) error {
+	l := m.antigravityLock(s)
 	l.Lock()
 	defer l.Unlock()
-	if err := os.RemoveAll(m.AntigravityAuthDir(userID)); err != nil {
+	if err := os.RemoveAll(m.antigravityAuthDir(s)); err != nil {
 		return err
 	}
 	now := time.Now()
-	homes, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "homes", "*", userID))
+	homes, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "homes", "*", s.User))
 	for _, h := range homes {
+		if m.paddock(filepath.Base(filepath.Dir(h))) != s.Paddock {
+			continue
+		}
 		root, err := os.OpenRoot(h)
 		if err != nil {
 			continue
@@ -267,7 +297,21 @@ func signedOutAt(marker string) (time.Time, bool) {
 // AntigravityElsewise reports whether the environment files all of the
 // user's containers get (global or personal) give Gemini an API key.
 func (m *Manager) AntigravityElsewise(userID string) bool {
-	for _, f := range []string{m.SharedEnvPath(), m.UserEnvPath(userID)} {
+	return m.AntigravityElsewiseFor(SignIns{User: userID})
+}
+
+// AntigravityElsewiseFor is AntigravityElsewise for the user's agents in a
+// paddock: the variables they set for it count too (GEMINI_API_KEY of My
+// environment is an agent's key, which reaches in).
+func (m *Manager) AntigravityElsewiseFor(s SignIns) bool {
+	envs := []string{m.SharedEnvPath(), m.UserEnvPath(s.User)}
+	if s.Paddock != "" {
+		envs = append(envs, m.PaddockEnvPath(s.User, s.Paddock))
+	}
+	for _, f := range envs {
+		if f == "" {
+			continue
+		}
 		if strings.TrimSpace(strings.Trim(strings.TrimSpace(readEnv(f)["GEMINI_API_KEY"]), `"'`)) != "" {
 			return true
 		}
@@ -321,10 +365,26 @@ func (m *Manager) PrepareAntigravity(projectID, userID string) (AntigravityStart
 		return AntigravityStart{}, err
 	}
 	defer home.Close()
-	l := m.antigravityLock(userID)
+	// Before a sign-in found there may become the user's (signins.go).
+	var st AntigravityStart
+	if err := m.withSignIns(home, projectID, userID, func(s SignIns) error {
+		var err error
+		st, err = m.prepareAntigravity(home, s)
+		return err
+	}); err != nil {
+		return AntigravityStart{}, err
+	}
+	return st, nil
+}
+
+// prepareAntigravity is PrepareAntigravity in a container home settled
+// for the sign-ins s (withSignIns).
+func (m *Manager) prepareAntigravity(home *os.Root, s SignIns) (AntigravityStart, error) {
+	userID := s.User
+	l := m.antigravityLock(s)
 	l.Lock()
 	defer l.Unlock()
-	login, ok := m.AntigravityLoginOf(userID)
+	login, ok := m.AntigravityLoginFor(s)
 	marker, _ := readRegular(home, antigravityMarker, 200)
 	placed := strings.TrimSpace(string(marker))
 	outAt, out := signedOutAt(placed)
@@ -335,17 +395,17 @@ func (m *Manager) PrepareAntigravity(projectID, userID string) (AntigravityStart
 			case out && !fi.ModTime().After(outAt.Add(antigravityLeftover)):
 				clearAntigravity(home, outAt) // renewed by one running then
 			case m.adoptsSignIns():
-				if err := m.adoptAntigravity(home, userID); err != nil {
+				if err := m.adoptAntigravity(home, s); err != nil {
 					log.Printf("antigravity sign-in of %s: %v", userID, err)
 				}
-				login, ok = m.AntigravityLoginOf(userID)
+				login, ok = m.AntigravityLoginFor(s)
 				adopted = ok
 			}
 		}
 	}
 	switch {
 	case ok && placed != login.version():
-		if err := m.placeAntigravity(home, userID, login); err != nil {
+		if err := m.placeAntigravity(home, s, login); err != nil {
 			return AntigravityStart{}, fmt.Errorf("copy the Antigravity sign-in: %w", err)
 		}
 	case !ok && placed != "" && !out:
@@ -354,8 +414,8 @@ func (m *Manager) PrepareAntigravity(projectID, userID string) (AntigravityStart
 	var st AntigravityStart
 	switch {
 	case ok && login.Kind == "apiKey":
-		st = AntigravityStart{EnvFiles: []string{m.antigravityEnvFile(userID)}, AuthMethod: AntigravityMethodKey}
-	case !ok && m.AntigravityElsewise(userID):
+		st = AntigravityStart{EnvFiles: []string{m.antigravityEnvFile(s)}, AuthMethod: AntigravityMethodKey}
+	case !ok && m.AntigravityElsewiseFor(s):
 		st.AuthMethod = AntigravityMethodKey
 	}
 	if ok {
@@ -371,11 +431,11 @@ func (m *Manager) PrepareAntigravity(projectID, userID string) (AntigravityStart
 // there), or none once they signed out. A sign-in found there never
 // becomes the user's: no one signs in there, and its agent may have put
 // it there.
-func (m *Manager) prepareAntigravityIn(home *os.Root, userID string) error {
-	l := m.antigravityLock(userID)
+func (m *Manager) prepareAntigravityIn(home *os.Root, s SignIns) error {
+	l := m.antigravityLock(s)
 	l.Lock()
 	defer l.Unlock()
-	login, ok := m.AntigravityLoginOf(userID)
+	login, ok := m.AntigravityLoginFor(s)
 	if !ok {
 		clearAntigravity(home, time.Now())
 		return nil
@@ -384,7 +444,7 @@ func (m *Manager) prepareAntigravityIn(home *os.Root, userID string) error {
 	if strings.TrimSpace(string(marker)) == login.version() {
 		return nil
 	}
-	return m.placeAntigravity(home, userID, login)
+	return m.placeAntigravity(home, s, login)
 }
 
 // clearSealedAntigravity removes the sign-ins in the sealed sessions'
@@ -407,9 +467,9 @@ func clearSealedAntigravity(home *os.Root, out time.Time) {
 	}
 }
 
-// placeAntigravity puts the user's sign-in into a container home.
-func (m *Manager) placeAntigravity(home *os.Root, userID string, login AntigravityLogin) error {
-	src, err := os.OpenRoot(m.AntigravityAuthDir(userID))
+// placeAntigravity puts the sign-in into a container home.
+func (m *Manager) placeAntigravity(home *os.Root, s SignIns, login AntigravityLogin) error {
+	src, err := os.OpenRoot(m.antigravityAuthDir(s))
 	if err != nil {
 		return err
 	}
@@ -444,7 +504,13 @@ func (m *Manager) placeAntigravity(home *os.Root, userID string, login Antigravi
 // AntigravitySecrets is the Gemini API key Collie keeps for the user, for
 // masking what their agents write.
 func (m *Manager) AntigravitySecrets(userID string) [][2]string {
-	if k := m.antigravityKey(userID); k != "" {
+	return m.AntigravitySecretsFor(SignIns{User: userID})
+}
+
+// AntigravitySecretsFor is AntigravitySecrets for the sign-ins of a
+// paddock.
+func (m *Manager) AntigravitySecretsFor(s SignIns) [][2]string {
+	if k := m.antigravityKey(s); k != "" {
 		return [][2]string{{"GEMINI_API_KEY", k}}
 	}
 	return nil

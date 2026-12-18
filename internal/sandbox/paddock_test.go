@@ -186,7 +186,7 @@ func TestPaddockContainerProfile(t *testing.T) {
 	if ms[ProfileDir] != pe || ms["/etc/claude-code"] != m.walledPolicyDir("paddock-claude-code") || ms["/etc/codex"] != m.walledPolicyDir("paddock-codex") {
 		t.Errorf("pdA's container mounts: %v", ms)
 	}
-	if !slices.Contains(args, "collie.paddock=pdA") {
+	if !slices.Contains(args, "collie.paddock=pdA/"+paddockLayout) {
 		t.Errorf("pdA's container has no paddock label: %v", args)
 	}
 	ms = mounts(m.runArgs(out, nil))
@@ -270,9 +270,12 @@ exit 0
 		remade     bool
 	}{
 		{"pb", "<no value>", true}, // made in the default paddock, or before labels
-		{"pb", "pdB", true},
-		{"pb", "pdA", false},
-		{"pa", "pdA", true},
+		{"pb", "pdB/2", true},
+		{"pb", "pdA/2", false},
+		// Made for pdA before its sign-ins were its own: it mounts the
+		// user's (signins.go).
+		{"pb", "pdA", true},
+		{"pa", "pdA/2", true},
 		{"pa", "<no value>", false},
 	} {
 		os.WriteFile(filepath.Join(dir, "state"), []byte("false|old|<no value>|"+c.label+"\n"), 0o644)

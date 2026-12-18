@@ -24,17 +24,21 @@ import (
 // takes API keys for its model providers, which Collie writes as
 // `opencode auth login` does. No key or token reaches the browser.
 
+// The same routes under /api/paddocks/{paddock}/ are about the user's
+// sign-ins for a paddock (paddock_signins.go).
 func (s *Server) agentSignInRoutes(mx *http.ServeMux) {
-	mx.HandleFunc("GET /api/me/antigravity", s.getAntigravity)
-	mx.HandleFunc("DELETE /api/me/antigravity", s.antigravityLogout)
-	mx.HandleFunc("PUT /api/me/antigravity/key", s.saveAntigravityKey)
-	mx.HandleFunc("POST /api/me/antigravity/login", s.startAntigravityLogin)
-	mx.HandleFunc("GET /api/me/antigravity/login/{id}", s.getAntigravityLogin)
-	mx.HandleFunc("POST /api/me/antigravity/login/{id}/code", s.antigravityLoginCode)
-	mx.HandleFunc("DELETE /api/me/antigravity/login/{id}", s.cancelAntigravityLogin)
-	mx.HandleFunc("GET /api/me/opencode", s.getOpenCode)
-	mx.HandleFunc("PUT /api/me/opencode/key", s.saveOpenCodeKey)
-	mx.HandleFunc("DELETE /api/me/opencode/provider", s.removeOpenCodeProvider)
+	for _, base := range signInBases {
+		mx.HandleFunc("GET "+base+"/antigravity", s.getAntigravity)
+		mx.HandleFunc("DELETE "+base+"/antigravity", s.antigravityLogout)
+		mx.HandleFunc("PUT "+base+"/antigravity/key", s.saveAntigravityKey)
+		mx.HandleFunc("POST "+base+"/antigravity/login", s.startAntigravityLogin)
+		mx.HandleFunc("GET "+base+"/antigravity/login/{id}", s.getAntigravityLogin)
+		mx.HandleFunc("POST "+base+"/antigravity/login/{id}/code", s.antigravityLoginCode)
+		mx.HandleFunc("DELETE "+base+"/antigravity/login/{id}", s.cancelAntigravityLogin)
+		mx.HandleFunc("GET "+base+"/opencode", s.getOpenCode)
+		mx.HandleFunc("PUT "+base+"/opencode/key", s.saveOpenCodeKey)
+		mx.HandleFunc("DELETE "+base+"/opencode/provider", s.removeOpenCodeProvider)
+	}
 }
 
 // antigravityStatus is how the user's Antigravity sign-in stands, for
@@ -47,12 +51,18 @@ type antigravityStatus struct {
 }
 
 func (s *Server) antigravityStatus(uid string) *antigravityStatus {
+	return s.antigravityStatusFor(sandbox.SignIns{User: uid})
+}
+
+// antigravityStatusFor is antigravityStatus for the user's sign-ins in a
+// paddock.
+func (s *Server) antigravityStatusFor(in sandbox.SignIns) *antigravityStatus {
 	sb := s.m.Sandbox()
 	if sb == nil || s.opt.Desktop {
 		return nil
 	}
-	st := &antigravityStatus{Elsewise: sb.AntigravityElsewise(uid)}
-	if l, ok := sb.AntigravityLoginOf(uid); ok {
+	st := &antigravityStatus{Elsewise: sb.AntigravityElsewiseFor(in)}
+	if l, ok := sb.AntigravityLoginFor(in); ok {
 		st.Login = &l
 	}
 	return st
@@ -67,15 +77,20 @@ type openCodeStatus struct {
 }
 
 func (s *Server) openCodeStatus(uid string) *openCodeStatus {
+	return s.openCodeStatusFor(sandbox.SignIns{User: uid})
+}
+
+// openCodeStatusFor is openCodeStatus for the user's sign-ins in a paddock.
+func (s *Server) openCodeStatusFor(in sandbox.SignIns) *openCodeStatus {
 	sb := s.m.Sandbox()
 	if sb == nil || s.opt.Desktop {
 		return nil
 	}
-	env := sb.OpenCodeEnvProviders(uid)
+	env := sb.OpenCodeEnvProvidersFor(in)
 	if env == nil {
 		env = []string{}
 	}
-	return &openCodeStatus{OpenCodeAuth: sb.OpenCodeAuthOf(uid), Env: env}
+	return &openCodeStatus{OpenCodeAuth: sb.OpenCodeAuthFor(in), Env: env}
 }
 
 // PushAgentAccounts tells the users' pages (everyone's, without uids) how
@@ -106,24 +121,36 @@ func (s *Server) pushAgentAccounts(uids ...string) {
 }
 
 func (s *Server) getAntigravity(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.antigravityStatus(current(r).ID))
+	in, ok := s.signIns(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, s.antigravityStatusFor(in))
 }
 
 func (s *Server) getOpenCode(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.openCodeStatus(current(r).ID))
+	in, ok := s.signIns(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, s.openCodeStatusFor(in))
 }
 
 // antigravityLogout signs the user's Antigravity out of all of their
-// projects.
+// projects (in the paddock).
 func (s *Server) antigravityLogout(w http.ResponseWriter, r *http.Request) {
+	in, found := s.signIns(w, r)
+	if !found {
+		return
+	}
 	if sb := s.m.Sandbox(); sb != nil {
-		if err := sb.AntigravityLogout(current(r).ID); err != nil {
+		if err := sb.AntigravityLogoutFor(in); err != nil {
 			httpError(w, 500, err.Error())
 			return
 		}
 	}
-	s.record(r, audit.Entry{Action: audit.AntigravitySignOut, Scope: audit.ScopePersonal})
-	s.pushAgentAccounts(current(r).ID)
+	s.record(r, s.signInEntry(in, audit.Entry{Action: audit.AntigravitySignOut, Scope: audit.ScopePersonal}))
+	s.pushSignIns(in)
 	ok(w)
 }
 
@@ -154,6 +181,10 @@ func (s *Server) saveAntigravityKey(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "isolation is not available")
 		return
 	}
+	in, found := s.signIns(w, r)
+	if !found {
+		return
+	}
 	if !s.verified(w, r) {
 		return
 	}
@@ -169,14 +200,13 @@ func (s *Server) saveAntigravityKey(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "paste the API key as Google AI Studio shows it")
 		return
 	}
-	uid := current(r).ID
-	if err := sb.SaveAntigravityKey(uid, key); err != nil {
+	if err := sb.SaveAntigravityKeyFor(in, key); err != nil {
 		fail(w, err)
 		return
 	}
-	s.record(r, audit.Entry{Action: audit.AntigravitySignIn, Scope: audit.ScopePersonal, Detail: map[string]any{"kind": "apiKey"}})
-	s.pushAgentAccounts(uid)
-	writeJSON(w, s.antigravityStatus(uid))
+	s.record(r, s.signInEntry(in, audit.Entry{Action: audit.AntigravitySignIn, Scope: audit.ScopePersonal, Detail: map[string]any{"kind": "apiKey"}}))
+	s.pushSignIns(in)
+	writeJSON(w, s.antigravityStatusFor(in))
 }
 
 // saveOpenCodeKey gives the user's OpenCode an API key for a provider.
@@ -184,6 +214,10 @@ func (s *Server) saveOpenCodeKey(w http.ResponseWriter, r *http.Request) {
 	sb := s.m.Sandbox()
 	if sb == nil {
 		httpError(w, 400, "isolation is not available")
+		return
+	}
+	in, found := s.signIns(w, r)
+	if !found {
 		return
 	}
 	if !s.verified(w, r) {
@@ -207,14 +241,13 @@ func (s *Server) saveOpenCodeKey(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "paste the API key as the provider shows it")
 		return
 	}
-	uid := current(r).ID
-	if err := sb.SaveOpenCodeKey(uid, provider, key); err != nil {
+	if err := sb.SaveOpenCodeKeyFor(in, provider, key); err != nil {
 		fail(w, err)
 		return
 	}
-	s.record(r, audit.Entry{Action: audit.OpenCodeKey, Scope: audit.ScopePersonal, Detail: map[string]any{"provider": provider}})
-	s.pushAgentAccounts(uid)
-	writeJSON(w, s.openCodeStatus(uid))
+	s.record(r, s.signInEntry(in, audit.Entry{Action: audit.OpenCodeKey, Scope: audit.ScopePersonal, Detail: map[string]any{"provider": provider}}))
+	s.pushSignIns(in)
+	writeJSON(w, s.openCodeStatusFor(in))
 }
 
 // removeOpenCodeProvider removes what the user's OpenCode has for a
@@ -225,19 +258,22 @@ func (s *Server) removeOpenCodeProvider(w http.ResponseWriter, r *http.Request) 
 		httpError(w, 400, "isolation is not available")
 		return
 	}
+	in, found := s.signIns(w, r)
+	if !found {
+		return
+	}
 	id := r.URL.Query().Get("id")
 	if id == "" || len(id) > 300 {
 		httpError(w, 400, "which provider?")
 		return
 	}
-	uid := current(r).ID
-	if err := sb.RemoveOpenCodeProvider(uid, id); err != nil {
+	if err := sb.RemoveOpenCodeProviderFor(in, id); err != nil {
 		fail(w, err)
 		return
 	}
-	s.record(r, audit.Entry{Action: audit.OpenCodeRemove, Scope: audit.ScopePersonal, Detail: map[string]any{"provider": id}})
-	s.pushAgentAccounts(uid)
-	writeJSON(w, s.openCodeStatus(uid))
+	s.record(r, s.signInEntry(in, audit.Entry{Action: audit.OpenCodeRemove, Scope: audit.ScopePersonal, Detail: map[string]any{"provider": id}}))
+	s.pushSignIns(in)
+	writeJSON(w, s.openCodeStatusFor(in))
 }
 
 // ---- signing Antigravity in with Google ----
@@ -247,8 +283,9 @@ const agyLoginTTL = 15 * time.Minute
 
 type agyLogin struct {
 	id, uid string
-	who     session.Actor // who started it, for the audit log
-	stop    chan struct{} // closed to cancel
+	in      sandbox.SignIns // the sign-ins it is for (uid's, in a paddock)
+	who     session.Actor   // who started it, for the audit log
+	stop    chan struct{}   // closed to cancel
 	once    sync.Once
 	codes   chan string
 
@@ -349,11 +386,15 @@ func (s *Server) startAntigravityLogin(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "isolation is not available")
 		return
 	}
+	in, found := s.signIns(w, r)
+	if !found {
+		return
+	}
 	if !s.verified(w, r) {
 		return
 	}
 	a := actor(r)
-	l := &agyLogin{id: newLoginID(), uid: a.ID, who: a, stop: make(chan struct{}), codes: make(chan string, 1), state: "starting"}
+	l := &agyLogin{id: newLoginID(), uid: a.ID, in: in, who: a, stop: make(chan struct{}), codes: make(chan string, 1), state: "starting"}
 	s.agyLogins.put(l)
 	go s.runAntigravityLogin(l)
 	writeJSON(w, l.snapshot())
@@ -361,7 +402,7 @@ func (s *Server) startAntigravityLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) runAntigravityLogin(l *agyLogin) {
 	defer func() { time.AfterFunc(2*time.Minute, func() { s.agyLogins.drop(l) }) }()
-	cfg, homeID, err := s.m.AntigravityLoginConfig(l.who, "agy-login-"+l.id)
+	cfg, homeID, err := s.m.AntigravityLoginConfig(l.who, l.in.Paddock, "agy-login-"+l.id)
 	if err != nil {
 		l.fail("setup", err.Error())
 		return
@@ -421,7 +462,7 @@ func (s *Server) runAntigravityLogin(l *agyLogin) {
 }
 
 // antigravitySignedIn ends a sign-in that went through: what Antigravity
-// wrote in the Home container becomes the user's.
+// wrote in the Home container becomes the user's (in that Home's paddock).
 func (s *Server) antigravitySignedIn(l *agyLogin, homeID string, since time.Time) {
 	if err := s.m.Sandbox().AdoptAntigravitySignIn(homeID, l.uid, since); err != nil {
 		log.Printf("antigravity sign-in of %s: %v", l.uid, err)
@@ -433,21 +474,25 @@ func (s *Server) antigravitySignedIn(l *agyLogin, homeID string, since time.Time
 	l.mu.Unlock()
 	if s.opt.Audit != nil {
 		a := l.who
-		s.opt.Audit.Record(audit.Entry{Action: audit.AntigravitySignIn, Scope: audit.ScopePersonal, Actor: a.ID, ActorName: a.Name,
-			IP: a.IP, Device: a.Device, Agent: a.Agent, Detail: map[string]any{"kind": "google"}})
+		s.opt.Audit.Record(s.signInEntry(l.in, audit.Entry{Action: audit.AntigravitySignIn, Scope: audit.ScopePersonal, Actor: a.ID, ActorName: a.Name,
+			IP: a.IP, Device: a.Device, Agent: a.Agent, Detail: map[string]any{"kind": "google"}}))
 	}
-	s.pushAgentAccounts(l.uid)
+	s.pushSignIns(l.in)
 }
 
 func (s *Server) getAntigravityLogin(w http.ResponseWriter, r *http.Request) {
+	in, seen := s.signIns(w, r)
+	if !seen {
+		return
+	}
 	l, found := s.agyLogins.get(r.PathValue("id"), current(r).ID)
-	if !found {
+	if !found || l.in != in {
 		httpError(w, 404, "not found")
 		return
 	}
 	v := l.snapshot()
 	if v["state"] == "done" {
-		v["antigravity"] = s.antigravityStatus(l.uid)
+		v["antigravity"] = s.antigravityStatusFor(l.in)
 	}
 	writeJSON(w, v)
 }
@@ -458,8 +503,12 @@ const maxAgyCode = 4096
 // antigravityLoginCode gives the sign-in the code the person got from
 // Google.
 func (s *Server) antigravityLoginCode(w http.ResponseWriter, r *http.Request) {
+	in, seen := s.signIns(w, r)
+	if !seen {
+		return
+	}
 	l, found := s.agyLogins.get(r.PathValue("id"), current(r).ID)
-	if !found {
+	if !found || l.in != in {
 		httpError(w, 404, "not found")
 		return
 	}
@@ -492,7 +541,11 @@ func (s *Server) antigravityLoginCode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cancelAntigravityLogin(w http.ResponseWriter, r *http.Request) {
-	if l, found := s.agyLogins.get(r.PathValue("id"), current(r).ID); found {
+	in, seen := s.signIns(w, r)
+	if !seen {
+		return
+	}
+	if l, found := s.agyLogins.get(r.PathValue("id"), current(r).ID); found && l.in == in {
 		l.cancel()
 		s.agyLogins.drop(l)
 	}

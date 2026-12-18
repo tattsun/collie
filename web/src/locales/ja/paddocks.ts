@@ -131,6 +131,9 @@ const ja: Record<string, string> = {
   'Your settings': 'あなたの設定',
   'Yours only': 'あなただけ',
   'Each member’s own': 'メンバーそれぞれ',
+  'Agent sign-ins': 'エージェントのサインイン',
+  'Codex, Antigravity and OpenCode have sign-ins of their own in each paddock. Those on your Agent accounts page and those for your other paddocks don’t come in, and one made here isn’t used in any other paddock. Claude Code runs on your Claude accounts, as everywhere.':
+    'Codex、Antigravity、OpenCode には、パドックごとに専用のサインインがあります。「エージェントのアカウント」のサインインもほかのパドックのサインインも入ってこず、ここでしたサインインがほかのパドックで使われることもありません。Claude Code は、どこでも同じくあなたの Claude アカウントで動きます。',
   'GitHub connection': 'GitHub の接続',
   'This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project here can have one of its own instead; one chosen for it before it moved in was dropped with the move.':
     'このパドックの Home と、接続を「パドックの接続」にしているプロジェクトのセッションが使います。プロジェクトで個別に選ぶこともできます。移し入れる前にプロジェクト用に選んでいた接続は、移したときに外れています。',

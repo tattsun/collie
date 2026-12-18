@@ -37,10 +37,12 @@ const (
 const maxCodexAuth = 1 << 20
 
 // CodexAuthDir holds the user's Codex login (auth.json), mounted into all
-// of their containers.
-func (m *Manager) CodexAuthDir(userID string) string {
-	return filepath.Join(m.UserDir(userID), "codex-auth")
-}
+// of their containers in the default paddock.
+func (m *Manager) CodexAuthDir(userID string) string { return m.codexAuthDir(SignIns{User: userID}) }
+
+// codexAuthDir holds the Codex login of the sign-ins (signins.go), mounted
+// into the user's containers in that paddock.
+func (m *Manager) codexAuthDir(s SignIns) string { return filepath.Join(m.signInDir(s), "codex-auth") }
 
 // legacyCodexDir is the CODEX_HOME that all of a user's containers shared
 // before. MigrateCodex moves the login and threads out of it; it is not
@@ -49,7 +51,8 @@ func (m *Manager) legacyCodexDir(userID string) string {
 	return filepath.Join(m.UserDir(userID), "codex")
 }
 
-// CodexLoggedIn reports whether the user has a Codex login.
+// CodexLoggedIn reports whether the user has a Codex login (in the default
+// paddock).
 func (m *Manager) CodexLoggedIn(userID string) bool {
 	root, err := os.OpenRoot(m.CodexAuthDir(userID))
 	if err != nil {
@@ -60,12 +63,16 @@ func (m *Manager) CodexLoggedIn(userID string) bool {
 	return err == nil && len(strings.TrimSpace(string(b))) > 2
 }
 
-// CodexLogout removes the user's Codex login, for all of their projects at
-// once. (`codex logout` in a container only removes that container's link
-// to it, which Collie makes again.)
-func (m *Manager) CodexLogout(userID string) error {
-	_ = os.Remove(m.codexRefusedPath(userID))
-	root, err := os.OpenRoot(m.CodexAuthDir(userID))
+// CodexLogout removes the user's Codex login, for all of their projects in
+// the default paddock at once. (`codex logout` in a container only removes
+// that container's link to it, which Collie makes again.)
+func (m *Manager) CodexLogout(userID string) error { return m.CodexLogoutFor(SignIns{User: userID}) }
+
+// CodexLogoutFor removes the Codex login of the sign-ins: for all of the
+// user's projects in that paddock.
+func (m *Manager) CodexLogoutFor(s SignIns) error {
+	_ = os.Remove(m.codexRefusedPath(s))
+	root, err := os.OpenRoot(m.codexAuthDir(s))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -99,21 +106,26 @@ type CodexLogin struct {
 // false if they have none. The login is the agents' to write, so what it
 // says (the account's email, its plan) is only shown, never relied on.
 func (m *Manager) CodexLoginOf(userID string) (l CodexLogin, ok bool) {
-	b, at, ok := m.readCodexAuth(userID)
+	return m.CodexLoginFor(SignIns{User: userID})
+}
+
+// CodexLoginFor is CodexLoginOf for the sign-ins of a paddock.
+func (m *Manager) CodexLoginFor(s SignIns) (l CodexLogin, ok bool) {
+	b, at, ok := m.readCodexAuth(s)
 	if !ok {
 		return CodexLogin{}, false
 	}
 	l = parseCodexAuth(b)
 	l.At = at.UnixMilli()
-	if r, err := os.ReadFile(m.codexRefusedPath(userID)); err == nil {
+	if r, err := os.ReadFile(m.codexRefusedPath(s)); err == nil {
 		ms, _ := strconv.ParseInt(strings.TrimSpace(string(r)), 10, 64)
 		l.Refused = ms == l.At
 	}
 	return l, true
 }
 
-func (m *Manager) readCodexAuth(userID string) ([]byte, time.Time, bool) {
-	root, err := os.OpenRoot(m.CodexAuthDir(userID))
+func (m *Manager) readCodexAuth(s SignIns) ([]byte, time.Time, bool) {
+	root, err := os.OpenRoot(m.codexAuthDir(s))
 	if err != nil {
 		return nil, time.Time{}, false
 	}
@@ -196,7 +208,13 @@ func clipText(s string, n int) string {
 // SaveCodexAPIKey makes an OpenAI API key the user's Codex login, as
 // `codex login --with-api-key` writes it.
 func (m *Manager) SaveCodexAPIKey(userID, key string) error {
-	dir := m.CodexAuthDir(userID)
+	return m.SaveCodexAPIKeyFor(SignIns{User: userID}, key)
+}
+
+// SaveCodexAPIKeyFor makes an OpenAI API key the Codex login of the
+// sign-ins.
+func (m *Manager) SaveCodexAPIKeyFor(s SignIns, key string) error {
+	dir := m.codexAuthDir(s)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -212,15 +230,15 @@ func (m *Manager) SaveCodexAPIKey(userID, key string) error {
 	if err := writeBytesInto(root, "auth.json", b); err != nil {
 		return err
 	}
-	_ = os.Remove(m.codexRefusedPath(userID))
+	_ = os.Remove(m.codexRefusedPath(s))
 	return nil
 }
 
-// codexRefusedPath keeps when the user's Codex login was written, as of
-// the last time OpenAI refused it to one of their agents. Not in the
+// codexRefusedPath keeps when the Codex login was written, as of the last
+// time OpenAI refused it to one of the user's agents. Not in the
 // codex-auth directory: the containers mount that.
-func (m *Manager) codexRefusedPath(userID string) string {
-	return filepath.Join(m.UserDir(userID), "codex-refused")
+func (m *Manager) codexRefusedPath(s SignIns) string {
+	return filepath.Join(m.signInDir(s), "codex-refused")
 }
 
 // MarkCodexRefused notes that OpenAI refused the user's Codex login
@@ -228,12 +246,17 @@ func (m *Manager) codexRefusedPath(userID string) string {
 // again, or renewed by Codex). It reports whether that login is theirs
 // (a newer one isn't refused).
 func (m *Manager) MarkCodexRefused(userID string, at int64) bool {
-	_, mod, ok := m.readCodexAuth(userID)
+	return m.MarkCodexRefusedFor(SignIns{User: userID}, at)
+}
+
+// MarkCodexRefusedFor is MarkCodexRefused for the sign-ins of a paddock.
+func (m *Manager) MarkCodexRefusedFor(s SignIns, at int64) bool {
+	_, mod, ok := m.readCodexAuth(s)
 	if !ok || mod.UnixMilli() != at {
 		return false
 	}
-	if err := os.WriteFile(m.codexRefusedPath(userID), []byte(strconv.FormatInt(at, 10)), 0o600); err != nil {
-		log.Printf("codex login of %s: %v", userID, err)
+	if err := os.WriteFile(m.codexRefusedPath(s), []byte(strconv.FormatInt(at, 10)), 0o600); err != nil {
+		log.Printf("codex login of %s: %v", s.User, err)
 	}
 	return true
 }
@@ -247,8 +270,22 @@ var codexKeyVars = []string{"OPENAI_API_KEY", "CODEX_API_KEY"}
 // container of theirs gets (global or personal; a project's can't hold
 // one), or a model provider other than OpenAI in their Codex config. It
 // errs on the side of yes.
-func (m *Manager) CodexElsewise(userID string) bool {
-	for _, f := range []string{m.SharedEnvPath(), m.UserEnvPath(userID)} {
+func (m *Manager) CodexElsewise(userID string) bool { return m.CodexElsewiseFor(SignIns{User: userID}) }
+
+// CodexElsewiseFor is CodexElsewise for the user's agents in a paddock: the
+// agents' keys of My environment reach in (agentKey), and so do the
+// variables they set for it; of the Codex config, the paddock's profile.
+func (m *Manager) CodexElsewiseFor(s SignIns) bool {
+	envs := []string{m.SharedEnvPath(), m.UserEnvPath(s.User)}
+	dirs := []string{m.EffectiveDir(s.User), m.SharedPath(), m.PersonalDir(s.User)}
+	if s.Paddock != "" {
+		envs = append(envs, m.PaddockEnvPath(s.User, s.Paddock))
+		dirs = []string{m.PaddockEffectiveDir(s.User, s.Paddock), m.SharedPath()}
+	}
+	for _, f := range envs {
+		if f == "" {
+			continue
+		}
 		vals := readEnv(f)
 		for _, k := range codexKeyVars {
 			if strings.TrimSpace(strings.Trim(strings.TrimSpace(vals[k]), `"'`)) != "" {
@@ -256,7 +293,7 @@ func (m *Manager) CodexElsewise(userID string) bool {
 			}
 		}
 	}
-	for _, dir := range []string{m.EffectiveDir(userID), m.SharedPath(), m.PersonalDir(userID)} {
+	for _, dir := range dirs {
 		b, err := os.ReadFile(filepath.Join(dir, "codex", "config.toml"))
 		if err != nil {
 			continue
@@ -275,8 +312,8 @@ func (m *Manager) CodexElsewise(userID string) bool {
 }
 
 // linkCodexAuth makes ~/.codex/auth.json in a container home (root) the
-// link to the user's Codex login, whatever the agent left there.
-func (m *Manager) linkCodexAuth(home *os.Root, userID string) error {
+// link to the Codex login of the sign-ins, whatever the agent left there.
+func (m *Manager) linkCodexAuth(home *os.Root, s SignIns) error {
 	const name = ".codex/auth.json"
 	if err := home.MkdirAll(".codex", 0o700); err != nil {
 		return err
@@ -294,7 +331,7 @@ func (m *Manager) linkCodexAuth(home *os.Root, userID string) error {
 		// `codex logout` removes the link itself, so a later `codex login`
 		// in this container writes a file of its own: the newest login is
 		// the user's.
-		m.adoptCodexLogin(home, name, fi.ModTime(), userID)
+		m.adoptCodexLogin(home, name, fi.ModTime(), s)
 	}
 	if err == nil {
 		if err := home.RemoveAll(name); err != nil {
@@ -304,14 +341,14 @@ func (m *Manager) linkCodexAuth(home *os.Root, userID string) error {
 	return home.Symlink(codexAuthLink, name)
 }
 
-// adoptCodexLogin makes the login file name in a container home the user's
-// login if it is newer than theirs.
-func (m *Manager) adoptCodexLogin(home *os.Root, name string, mtime time.Time, userID string) {
+// adoptCodexLogin makes the login file name in a container home the login
+// of the sign-ins if it is newer than theirs.
+func (m *Manager) adoptCodexLogin(home *os.Root, name string, mtime time.Time, s SignIns) {
 	b, err := readRegular(home, name, maxCodexAuth)
 	if err != nil || !json.Valid(b) || len(strings.TrimSpace(string(b))) <= 2 {
 		return
 	}
-	dir := m.CodexAuthDir(userID)
+	dir := m.codexAuthDir(s)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
 	}
@@ -324,7 +361,7 @@ func (m *Manager) adoptCodexLogin(home *os.Root, name string, mtime time.Time, u
 		return
 	}
 	if err := writeBytesInto(root, "auth.json", b); err != nil {
-		log.Printf("codex login of %s: %v", userID, err)
+		log.Printf("codex login of %s: %v", s.User, err)
 	}
 }
 

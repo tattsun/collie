@@ -108,8 +108,14 @@ func (m *Manager) redactorFor(s model.Session) *redactor {
 		vars = append(vars, m.awsSecretPairs(s.Owner)...) // not in env files: see awssso.go
 		// Nor are Antigravity's Gemini API key and OpenCode's keys
 		// (agentsignin.go).
-		vars = append(vars, m.sb.AntigravitySecrets(s.Owner)...)
-		vars = append(vars, m.sb.OpenCodeSecrets(s.Owner)...)
+		// All of the user's, of every paddock (sandbox/signins.go): what
+		// its home kept from where the project was before may show them
+		// (a sealed session's /tmp, say), as may a container made before
+		// paddocks had sign-ins of their own.
+		for _, in := range m.sb.AllSignIns(s.Owner) {
+			vars = append(vars, m.sb.AntigravitySecretsFor(in)...)
+			vars = append(vars, m.sb.OpenCodeSecretsFor(in)...)
+		}
 	}
 	return newRedactor(vars)
 }

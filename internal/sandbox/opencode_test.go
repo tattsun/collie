@@ -47,7 +47,7 @@ func TestLinkOpenCodeAuth(t *testing.T) {
 	shared := filepath.Join(m.OpenCodeAuthDir("u1"), "auth.json")
 	check := func(step string) {
 		t.Helper()
-		if err := m.linkOpenCodeAuth(root, "u1"); err != nil {
+		if err := m.linkOpenCodeAuth(root, SignIns{User: "u1"}); err != nil {
 			t.Fatalf("%s: %v", step, err)
 		}
 		if got, _ := os.Readlink(link); got != openCodeAuthLink {

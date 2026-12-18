@@ -12,7 +12,6 @@ const ja: Record<string, string> = {
   'Home · {name}': 'Home · {name}',
   'Open Home · {name}': 'Home · {name} を開く',
   'Sees only the projects in {name}': '{name} のプロジェクトだけを見ます',
-  'Your Homes in paddocks:': 'パドックの Home:',
   'This Home is behind the wall of {name}.': 'この Home は {name} の壁の内側にあります。',
   'It sees only the {n} project(s) in {name}, their sessions, issues, epics and schedules. Your other Homes can’t see in here, nor this one out.':
     '見えるのは {name} の {n} 件のプロジェクトと、そのセッション、Issue、Epic、スケジュールだけです。あなたのほかの Home からはここが見えず、この Home からも外は見えません。',

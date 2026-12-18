@@ -93,7 +93,7 @@ Deleting a paddock deletes its Homes with it: every member's conversations there
 
 - **Wall off the sessions.** A paddock keeps Homes apart. Sessions in its projects keep the project's own network setting. Use an allowlist for them.
 - **Hide anything from people.** You, and the members of a group, see the paddock's projects as before.
-- **Close the agents' services.** Home can always reach your agents' own services, which accept uploads from any account. See [What is not protected](../security.md#what-is-not-protected).
+- **Close the agents' services.** Home can always reach your agents' own services, which accept uploads from any account and can fetch from other hosts. A paddock keeps Home from crossing to another customer's work by mistake, but doesn't stop an agent set on getting data out. See [What is not protected](../security.md#what-is-not-protected).
 - **Make a Home forget.** What a Home read before you moved a project away stays in its memory and in its conversations, archived ones included, until you delete them.
 
 ---

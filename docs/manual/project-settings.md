@@ -166,6 +166,10 @@ Setting up the accounts themselves is in [Connecting your accounts](accounts.md)
 - **Skills & MCP**: a reminder of where skills and MCP servers come from: the global ones, your own, and the repository's `.claude/`, `.mcp.json` and `AGENTS.md`.
 - **Old shared auto memory** appears for a group's owners when an earlier version of Collie left shared notes ([Making the agents yours](customize.md#claudes-auto-memory)).
 
+## Put the project in a paddock
+
+**Paddock** decides which of your Homes sees the project: the Home of the default paddock, or the Home of a paddock that keeps a customer's projects apart. Only the project's owner changes it (for a group project, the group's owners), and moving it asks for your passkey ([Paddocks](paddocks.md#put-a-project-in-a-paddock)).
+
 ## Questions Home may answer
 
 **Questions Home may answer for you** lists your rules that cover this project, and adds new ones for it. They are yours alone: each member sets their own, for their own sessions ([Home](home.md#let-home-answer-some-questions-for-you)).

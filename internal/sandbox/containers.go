@@ -234,7 +234,8 @@ func (m *Manager) ensure(sp Spec, recreate bool) error {
 	args, want, _ := m.wantConfig(ctx, sp)
 	name := Name(p.ID, sp.UserID)
 	st := m.inspect(ctx, name)
-	if st.exists && (st.network != networkMode(p) || st.paddock != paddockLabel(m.paddock(p.ID))) {
+	otherPaddock := st.exists && st.paddock != paddockLabel(m.paddock(p.ID))
+	if st.exists && (st.network != networkMode(p) || otherPaddock) {
 		// What the container can reach changed, or the paddock it is in
 		// (and so what reaches in): that can't wait until nothing uses it.
 		recreate = true
@@ -260,6 +261,13 @@ func (m *Manager) ensure(sp Spec, recreate bool) error {
 		if _, err := m.podman(ctx, "rm", "-f", "-t", "5", name); err != nil {
 			return err
 		}
+	}
+	if otherPaddock {
+		// Its agents may have written sign-ins into the home until it was
+		// gone, also after the move dropped them: dropped again, now that
+		// nothing of the other paddock runs. (The links stay; what the
+		// agents need is put in again before they start.)
+		m.dropHomeSignIns(p.ID, sp.UserID)
 	}
 	if p.GPU != "" && !HasGPU(p.GPU) {
 		return errGPUGone(p.GPU)
@@ -403,6 +411,7 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 	p, uid := sp.Project, sp.UserID
 	home := m.HomeDir(p.ID, uid)
 	eff := m.effectiveFor(p.ID, uid)
+	signIns := m.SignInsOf(p.ID, uid)
 	mem, cpus, pids := m.cfg.Memory, m.cfg.CPUs, m.cfg.Pids
 	if p.Memory != "" {
 		mem = p.Memory
@@ -445,10 +454,12 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 		"-e", "HOME="+Home,
 		"-e", "COLLIE_PROJECT="+p.Name,
 		"-v", home+":"+Home,
-		// The Codex login only: CODEX_HOME is ~/.codex, per project (codex.go).
-		"-v", m.CodexAuthDir(uid)+":"+codexAuthMount,
+		// The Codex login only: CODEX_HOME is ~/.codex, per project
+		// (codex.go); the login is the one for the project's paddock
+		// (signins.go).
+		"-v", m.codexAuthDir(signIns)+":"+codexAuthMount,
 		// OpenCode's credentials, shared the same way (opencode.go).
-		"-v", m.OpenCodeAuthDir(uid)+":"+openCodeAuthMount,
+		"-v", m.openCodeAuthDir(signIns)+":"+openCodeAuthMount,
 		"-v", p.Path+":"+p.Path,
 		// The user's own worktrees, at the paths they have (worktrees.go).
 		"-v", m.MemberWorktrees(p.ID, uid)+":"+m.WorktreeRoot(p.ID),
@@ -706,7 +717,11 @@ func currentUser() string {
 func (m *Manager) prepare(sp Spec) error {
 	p, uid := sp.Project, sp.UserID
 	home := m.HomeDir(p.ID, uid)
-	codexAuth, openCodeAuth := m.CodexAuthDir(uid), m.OpenCodeAuthDir(uid)
+	signIns := m.SignInsOf(p.ID, uid)
+	if err := m.checkSignIns(signIns); err != nil {
+		return err
+	}
+	codexAuth, openCodeAuth := m.codexAuthDir(signIns), m.openCodeAuthDir(signIns)
 	for _, d := range []string{home, codexAuth, openCodeAuth, m.MemberWorktrees(p.ID, uid)} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
@@ -785,13 +800,16 @@ func (m *Manager) prepare(sp Spec) error {
 			return err
 		}
 		defer root.Close()
-		if err := m.linkCodexAuth(root, uid); err != nil {
-			return fmt.Errorf("prepare the Codex login: %w", err)
-		}
-		if err := m.linkOpenCodeAuth(root, uid); err != nil {
-			return fmt.Errorf("prepare OpenCode's credentials: %w", err)
-		}
-		return nil
+		// Nothing of another paddock's sign-ins is taken in (signins.go).
+		return m.withSignIns(root, p.ID, uid, func(s SignIns) error {
+			if err := m.linkCodexAuth(root, s); err != nil {
+				return fmt.Errorf("prepare the Codex login: %w", err)
+			}
+			if err := m.linkOpenCodeAuth(root, s); err != nil {
+				return fmt.Errorf("prepare OpenCode's credentials: %w", err)
+			}
+			return nil
+		})
 	}(); err != nil {
 		return err
 	}
@@ -1160,6 +1178,10 @@ func (m *Manager) Remove(projectID string) {
 		cancel()
 	}
 	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "homes", projectID))
+	notes, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", "home-sign-ins", projectID))
+	for _, n := range notes {
+		_ = os.Remove(n) // (signins.go)
+	}
 	_ = os.RemoveAll(m.MemoryDir(projectID))
 	_ = os.Remove(projectEnvPath(m.cfg.DataDir, projectID))
 	_ = os.Remove(m.hostsPath(projectID))

@@ -520,10 +520,10 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 					log.Printf("session %s: prepare codex config: %v", r.id, err)
 				}
 			}
-			owner := sess.Owner
-			at := r.m.codexLoginAt(owner)
+			signIns := r.m.signInsOf(sess)
+			at := r.m.codexLoginAt(signIns)
 			r.codexAt, r.codexOwn = at, true
-			cfg.CodexRefused = func() string { return r.m.codexRefused(owner, at) }
+			cfg.CodexRefused = func() string { return r.m.codexRefused(signIns, at) }
 		}
 		if toolCmd != "" {
 			cfg.ExtraArgs = collieCodexArgs(cfg.ExtraArgs, toolCmd, toolArgs)

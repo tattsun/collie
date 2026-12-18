@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { RefObject } from 'preact'
 import type { Caps, Session } from '../types'
 import { api } from '../api'
-import { me, modes, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, projectById, toastError, userName } from '../store'
+import { me, modes, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, projectById, projectPaddock, toastError, userName } from '../store'
 import { agentName, cls, isTouch, riskyMode, shortMode } from '../util'
 import { t, ts } from '../i18n'
 import { IClip, IQuote, ISend, IStop, IShield, IX, Spinner } from './icons'
@@ -208,8 +208,8 @@ export function Composer({ session, caps }: { session: Session; caps: Caps }) {
         </div>
       )}
       {noAccount && <ClaudeAccountNeeded sendAnyway={() => setAnyway(true)} />}
-      {noCodex && <CodexLoginNeeded sendAnyway={() => setAnyway(true)} />}
-      {noAgy && <AntigravityLoginNeeded sendAnyway={() => setAnyway(true)} />}
+      {noCodex && <CodexLoginNeeded paddock={projectPaddock(session.projectId)} sendAnyway={() => setAnyway(true)} />}
+      {noAgy && <AntigravityLoginNeeded paddock={projectPaddock(session.projectId)} sendAnyway={() => setAnyway(true)} />}
       <div class="composer-box">
         {quotes.map(({ comment: c }) => (
           <div key={c.id} class="chip-to q">

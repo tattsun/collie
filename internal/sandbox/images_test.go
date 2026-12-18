@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/testguard"
 )
 
 // The test binary doubles as a fake podman (COLLIE_FAKE_PODMAN=<state dir>)
@@ -22,7 +23,10 @@ func TestMain(m *testing.M) {
 	if dir := os.Getenv("COLLIE_FAKE_PODMAN"); dir != "" {
 		os.Exit(fakeImagesPodman(dir, os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	// The links Collie makes in test homes point where a container mounts
+	// the sign-ins (Home): nothing there, nor in the credentials of the
+	// HOME the tests run with, may change (testguard).
+	os.Exit(testguard.Run(m, append(testguard.Under(Home), "/opt/collie/github")...))
 }
 
 // skipUnlessSupported skips a test of what only isolated projects use,

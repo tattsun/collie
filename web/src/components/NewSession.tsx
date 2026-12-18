@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Agent, Project, Session } from '../types'
 import { api } from '../api'
 import { useRuntime } from '../runtime'
-import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, paddockHomes, projectById, projects, route, sessionPrefs, toast, toastError } from '../store'
+import { agentAvail, back, go, groupById, homeProject, issueById, modes, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, paddockHomes, projectById, projectPaddock, projects, route, sessionPrefs, toast, toastError } from '../store'
 import { AGENTS, agentCommand, agentName, cls, home, isTouch, riskyMode, shortMode } from '../util'
 import { IBack, IBranch, IChevron, IClip, IFolder, IHelp, IHome, ILock, IPlus, ISend, IUsers, IX, Spinner } from './icons'
 import { paddockName } from './Paddocks'
@@ -273,8 +273,8 @@ export function NewSession() {
       <div class="new-inner">
         <h1 class="new-title">{t('What should we work on?')}</h1>
         {noAccount && <ClaudeAccountNeeded sendAnyway={() => setAnyway(true)} />}
-        {noCodex && <CodexLoginNeeded sendAnyway={() => setAnyway(true)} />}
-        {noAgy && <AntigravityLoginNeeded sendAnyway={() => setAnyway(true)} />}
+        {noCodex && <CodexLoginNeeded paddock={projectPaddock(projectId)} sendAnyway={() => setAnyway(true)} />}
+        {noAgy && <AntigravityLoginNeeded paddock={projectPaddock(projectId)} sendAnyway={() => setAnyway(true)} />}
         {/* Above the text box, so a phone's keyboard doesn't cover it. */}
         <div class="new-project">
           <label class="proj-chip" title={project && !project.home ? home(project.path) : undefined}>

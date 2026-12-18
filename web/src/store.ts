@@ -7,6 +7,7 @@ import { moduleMessage, moduleState, screens } from './modules'
 import { appNotify, inApp } from './desktopapp'
 import { appName, serverName } from './appname'
 import { bedtimeAt } from './bedtime'
+import { api } from './api'
 
 // ---------------------------------------------------------------- state
 
@@ -119,11 +120,12 @@ export interface CodexStatus {
 export const codexStatus = signal<CodexStatus | null>(null)
 
 /** Whether a Codex message in this project would fail for want of a login:
- *  my agents there run in a container, with my own login, and I have none
- *  (or OpenAI refused it). */
+ *  my agents there run in a container, with my login for the project's
+ *  paddock, and I have none there (or OpenAI refused it). */
 export const needsCodexLogin = (projectId: string | undefined, agent: string) => {
-  const st = codexStatus.value
-  if (agent !== 'codex' || !projectId || !st || projectById.value.get(projectId)?.runtime !== 'container') return false
+  const p = projectId ? projectById.value.get(projectId) : undefined
+  const st = p && codexStatusIn(p.paddock)
+  if (agent !== 'codex' || !p || !st || p.runtime !== 'container') return false
   return st.login ? !!st.login.refused : !st.elsewise
 }
 
@@ -145,8 +147,9 @@ export const antigravityStatus = signal<AntigravityStatus | null>(null)
 /** Whether an Antigravity message in this project would fail for want of a
  *  sign-in: my agents there run in a container, with my own, and I have none. */
 export const needsAntigravityLogin = (projectId: string | undefined, agent: string) => {
-  const st = antigravityStatus.value
-  if (agent !== 'antigravity' || !projectId || !st || projectById.value.get(projectId)?.runtime !== 'container') return false
+  const p = projectId ? projectById.value.get(projectId) : undefined
+  const st = p && antigravityStatusIn(p.paddock)
+  if (agent !== 'antigravity' || !p || !st || p.runtime !== 'container') return false
   return !st.login && !st.elsewise
 }
 
@@ -164,6 +167,53 @@ export interface OpenCodeStatus {
   at?: number
 }
 export const openCodeStatus = signal<OpenCodeStatus | null>(null)
+
+/** My agents' sign-ins for a paddock: each paddock has its own, none
+ *  copied from another or from mine outside paddocks (sandbox/signins.go).
+ *  Null each where the agent runs with the server's own (no containers). */
+export interface PaddockSignIns {
+  codex: CodexStatus | null
+  antigravity: AntigravityStatus | null
+  opencode: OpenCodeStatus | null
+}
+/** By paddock, for each paddock I see. */
+export const paddockSignIns = signal<Record<string, PaddockSignIns>>({})
+
+/** Where the routes for my sign-ins are: mine outside paddocks (no
+ *  paddock, or the default one's ''), or mine for a paddock. */
+/** The paddock whose sign-ins my agents in the project get ('': mine outside paddocks). */
+export const projectPaddock = (projectId?: string) => (projectId && projectById.value.get(projectId)?.paddock) || ''
+export const signInBase = (pd?: string) => (pd ? `/api/paddocks/${encodeURIComponent(pd)}` : '/api/me')
+/** The page to sign my agents in on, for a paddock or outside them. */
+export const signInsPage = (pd?: string) => (pd ? `#/account/paddocks/${pd}` : '#/account/agents')
+
+export const codexStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.codex || null : codexStatus.value)
+export const antigravityStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.antigravity || null : antigravityStatus.value)
+export const openCodeStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.opencode || null : openCodeStatus.value)
+
+/** Notes how one of my agents' sign-ins stands now, for a paddock or outside them. */
+export function setSignIn<K extends keyof PaddockSignIns>(pd: string | undefined, k: K, v: PaddockSignIns[K]) {
+  if (!pd) {
+    if (k === 'codex') codexStatus.value = v as CodexStatus | null
+    else if (k === 'antigravity') antigravityStatus.value = v as AntigravityStatus | null
+    else openCodeStatus.value = v as OpenCodeStatus | null
+    return
+  }
+  const was = paddockSignIns.value[pd] || { codex: null, antigravity: null, opencode: null }
+  paddockSignIns.value = { ...paddockSignIns.value, [pd]: { ...was, [k]: v } }
+}
+
+const signInsLoading = new Set<string>()
+/** Fetches how my sign-ins for a paddock stand (one shared with me since
+ *  the page loaded, say). */
+export function loadPaddockSignIns(pd: string) {
+  if (!pd || signInsLoading.has(pd)) return
+  signInsLoading.add(pd)
+  api<PaddockSignIns>('GET', `${signInBase(pd)}/sign-ins`)
+    .then((v) => (paddockSignIns.value = { ...paddockSignIns.value, [pd]: v }))
+    .catch(() => {})
+    .finally(() => signInsLoading.delete(pd))
+}
 
 export const userById = computed(() => new Map(users.value.map((u) => [u.id, u])))
 export const groupById = computed(() => new Map(groups.value.map((g) => [g.id, g])))
@@ -733,6 +783,7 @@ export function applyState(d: any) {
     codexStatus.value = d.codex || null
     antigravityStatus.value = d.antigravity || null
     openCodeStatus.value = d.opencode || null
+    paddockSignIns.value = d.paddockSignIns || {}
     root.value = d.root || ''
     rootBase.value = d.rootBase || ''
     version.value = d.version || ''
@@ -821,6 +872,7 @@ function onMessage(m: any) {
     }
     case 'paddock':
       paddocks.value = upsert(paddocks.value, m.paddock)
+      if (sandbox.value.available && !paddockSignIns.value[m.paddock.id]) loadPaddockSignIns(m.paddock.id)
       break
     case 'paddock_del':
       paddocks.value = paddocks.value.filter((x) => x.id !== m.id)
@@ -849,6 +901,9 @@ function onMessage(m: any) {
     case 'agentAccounts':
       antigravityStatus.value = m.antigravity || null
       openCodeStatus.value = m.opencode || null
+      break
+    case 'paddockSignIns':
+      paddockSignIns.value = { ...paddockSignIns.value, ...(m.signIns || {}) }
       break
     case 'roomDefault':
       roomDefault.value = m.on !== false

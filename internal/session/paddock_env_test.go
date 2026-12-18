@@ -171,7 +171,7 @@ func TestPaddockMoveRestarts(t *testing.T) {
 	if err := m.ensureContainer(mustProject(t, m, "pa"), "alice", nil); err != nil {
 		t.Fatal(err)
 	}
-	if f.count("rm") == 0 || f.count("run") == 0 || f.get("paddock") != "pdA" {
+	if f.count("rm") == 0 || f.count("run") == 0 || f.get("paddock") != "pdA/2" {
 		t.Errorf("the next start didn't make a container for Acme (label %q):\n%s", f.get("paddock"), f.get("log"))
 	}
 	// A container that doesn't stop is killed: it doesn't go on in the

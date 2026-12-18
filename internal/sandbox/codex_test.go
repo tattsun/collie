@@ -85,7 +85,7 @@ func TestLinkCodexAuth(t *testing.T) {
 	shared := filepath.Join(m.CodexAuthDir("u1"), "auth.json")
 	check := func(step string) {
 		t.Helper()
-		if err := m.linkCodexAuth(root, "u1"); err != nil {
+		if err := m.linkCodexAuth(root, SignIns{User: "u1"}); err != nil {
 			t.Fatalf("%s: %v", step, err)
 		}
 		if got, _ := os.Readlink(link); got != codexAuthLink {
@@ -367,7 +367,7 @@ func TestCodexAPIKeyAndRefusal(t *testing.T) {
 	if err := m.CodexLogout("u1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(m.codexRefusedPath("u1")); !os.IsNotExist(err) {
+	if _, err := os.Stat(m.codexRefusedPath(SignIns{User: "u1"})); !os.IsNotExist(err) {
 		t.Errorf("the refusal outlived the sign-out: %v", err)
 	}
 	if _, ok := m.CodexLoginOf("u1"); ok {

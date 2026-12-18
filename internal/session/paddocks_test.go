@@ -614,6 +614,58 @@ func TestPaddockMoveProject(t *testing.T) {
 	}
 }
 
+// Moving a project out of a paddock drops the agents' sign-ins from its
+// container homes: they were the old paddock's, and its next start puts
+// the new one's in (sandbox/signins.go). Other projects' homes keep theirs.
+func TestPaddockMoveDropsSignIns(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	plant := func(pid string) {
+		t.Helper()
+		r, err := os.OpenRoot(mkdirAll(t, m.sb.HomeDir(pid, "alice")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		if err := r.MkdirAll(".codex", 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.WriteFile(".codex/auth.json", []byte(`{"OPENAI_API_KEY":"sk-`+pid+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has := func(pid string) bool {
+		_, err := os.Lstat(filepath.Join(m.sb.HomeDir(pid, "alice"), ".codex", "auth.json"))
+		return err == nil
+	}
+	plant("pa")
+	plant("pb")
+	if _, err := m.MoveToPaddock(Actor{ID: "alice"}, "pa", "pdA", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if has("pa") {
+		t.Error("the moved project's home kept the default paddock's Codex login")
+	}
+	if !has("pb") {
+		t.Error("a project that stayed lost its login")
+	}
+	plant("pa")
+	if _, err := m.MoveToPaddock(Actor{ID: "alice"}, "pa", "", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if has("pa") {
+		t.Error("moved back: the home kept pdA's Codex login")
+	}
+}
+
+func mkdirAll(t *testing.T, dir string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // A paddock's Home runs in a container with no network of its own, its
 // proxy allowing only the agents' hosts and the paddock's list; it has no
 // GitHub, and no agent whose own tools reach out past the proxy.

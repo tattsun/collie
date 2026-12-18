@@ -108,6 +108,10 @@ func (m *Manager) paddockSeen(uid, id string) bool {
 	return ok && m.PaddockVisible(uid, pd)
 }
 
+// PaddockSeen reports whether the user sees the paddock with this id ("" the
+// default one, which everyone does).
+func (m *Manager) PaddockSeen(uid, id string) bool { return m.paddockSeen(uid, id) }
+
 // ClientPaddocks are the paddocks the user sees.
 func (m *Manager) ClientPaddocks(uid string) []model.Paddock {
 	out := []model.Paddock{}
@@ -800,6 +804,9 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 				log.Printf("paddock move %s: kill its containers: %v", np.ID, err)
 			}
 		}
+		// What its agents left in their homes, Collie would take for the
+		// sign-ins of the paddock it went to (sandbox/signins.go).
+		m.sb.DropSignIns(np.ID)
 	}
 	// Its agents' GitHub token now: the connection chosen for the paddock
 	// it went to, not one chosen for it in the paddock it left (everyone's
@@ -856,6 +863,10 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 
 // pausedMoved is why a schedule Home made paused (Schedule.PausedWhy).
 const pausedMoved = "Paused: its project moved to another paddock, and a Home made this schedule in the paddock it left. Check its instructions, then turn it on or make a new one."
+
+// PaddockName names a paddock for the audit log ("" the default one, and
+// one that is gone).
+func (m *Manager) PaddockName(id string) string { return m.paddockName(id) }
 
 // paddockName names a paddock for the audit log ("" the default one).
 func (m *Manager) paddockName(id string) string {

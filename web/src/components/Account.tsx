@@ -291,6 +291,9 @@ function AccountTabs() {
           ) : (
             <>
               <ClaudeAccountsCard />
+              {sandbox.value.available && paddocks.value.length > 0 && (
+                <p class="dim small">{rich(t('The sign-ins for Codex, Antigravity and OpenCode below are for your projects outside paddocks and your Home. Each paddock has its own, on its page under {where}.'), { where: <a href="#/account/paddocks">{t('Paddocks')}</a> })}</p>
+              )}
               <CodexCard />
               <AntigravityCard />
               <OpenCodeCard />

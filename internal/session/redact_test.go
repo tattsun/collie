@@ -272,3 +272,36 @@ func TestProjectSecretsAPI(t *testing.T) {
 		t.Errorf("an outsider: %v", err)
 	}
 }
+
+// A session in a paddock masks the Gemini and OpenCode keys its owner
+// has anywhere: its paddock's, their own (a container made before
+// paddocks had sign-ins of their own may have seen those), and other
+// paddocks' (what the home kept from where the project was before, such
+// as a sealed session's /tmp, may show them). The same in the default
+// paddock.
+func TestTimelineMasksThePaddocksSignIns(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	own, inA, inB := sandbox.SignIns{User: "alice"}, sandbox.SignIns{User: "alice", Paddock: "pdA"}, sandbox.SignIns{User: "alice", Paddock: "0123456789abcdef"}
+	keys := map[string]string{"own-gemini": "AIzaOwnOwnOwnOwnOwnOwn0", "pd-gemini": "AIzaPaddockPaddockPadd0", "pd-opencode": "sk-or-v1-PaddockOpenCodeKey0", "other-gemini": "AIzaOtherPaddockKeyKey0"}
+	if err := m.sb.SaveAntigravityKeyFor(own, keys["own-gemini"]); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.sb.SaveAntigravityKeyFor(inA, keys["pd-gemini"]); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.sb.SaveOpenCodeKeyFor(inA, "openrouter", keys["pd-opencode"]); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.sb.SaveAntigravityKeyFor(inB, keys["other-gemini"]); err != nil {
+		t.Fatal(err)
+	}
+	for _, sess := range []model.Session{{ID: "sess-beta", ProjectID: "pb", Owner: "alice"}, {ID: "a1", ProjectID: "pa", Owner: "alice"}} {
+		rd := m.redactorFor(sess)
+		for what, k := range keys {
+			if out := rd.text("printed " + k); strings.Contains(out, k) {
+				t.Errorf("%s not masked in %s's session: %s", what, sess.ProjectID, out)
+			}
+		}
+	}
+}

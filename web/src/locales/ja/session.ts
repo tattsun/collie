@@ -487,6 +487,18 @@ const ja: Record<string, string> = {
     'OpenAI が、このエージェントが起動したときの Codex のサインインを拒否しました。サインインはその後で変わっているので、メッセージをもう一度送ると今のサインインで動きます。',
   "Codex isn't signed in. Sign in under Account → Agent accounts → Codex; it is kept for all of your projects.":
     'Codex にサインインしていません。アカウント → エージェントのアカウント → Codex でサインインしてください。サインインはすべてのプロジェクトで共通です。',
+  "Codex isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Account → Paddocks), under Agent sign-ins.":
+    'このパドックでは Codex にサインインしていません。サインインはパドックごとです。パドックのページ（アカウント → パドック）の「エージェントのサインイン」でサインインしてください。',
+  "OpenAI refused your Codex sign-in for this paddock: it may have ended or been signed out, or the API key may be wrong. Sign in again on the paddock's page (Account → Paddocks), under Agent sign-ins.":
+    'OpenAI がこのパドックの Codex のサインインを拒否しました。期限が切れたか、サインアウトされたか、API キーが間違っている可能性があります。パドックのページ（アカウント → パドック）の「エージェントのサインイン」でサインインし直してください。',
+  "Antigravity isn't signed in. Sign in under Account → Agent accounts → Antigravity, with Google or a Gemini API key: it is kept for all of your projects. Then send your message again.":
+    'Antigravity にサインインしていません。アカウント → エージェントのアカウント → Antigravity で、Google か Gemini の API キーでサインインしてください。サインインはすべてのプロジェクトで共通です。そのあと、もう一度メッセージを送ってください。',
+  "OpenCode has no model provider it can use. Add one under Account → Agent accounts → OpenCode (an API key), or run `opencode auth login` in a terminal: either is kept for all of your projects. Then send your message again.":
+    'OpenCode が使えるモデルのプロバイダがありません。アカウント → エージェントのアカウント → OpenCode で追加するか（API キー）、ターミナルで `opencode auth login` を実行してください。どちらもすべてのプロジェクトで共通です。そのあと、もう一度メッセージを送ってください。',
+  "Antigravity isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Account → Paddocks), under Agent sign-ins, with Google or a Gemini API key. Then send your message again.":
+    'このパドックでは Antigravity にサインインしていません。サインインはパドックごとです。パドックのページ（アカウント → パドック）の「エージェントのサインイン」で、Google か Gemini の API キーでサインインしてください。そのあと、もう一度メッセージを送ってください。',
+  "OpenCode has no model provider it can use in this paddock: each paddock has its own sign-ins. Add one on the paddock's page (Account → Paddocks), under Agent sign-ins, or run `opencode auth login` in a terminal of a project there. Then send your message again.":
+    'このパドックでは、OpenCode が使えるモデルのプロバイダがありません。サインインはパドックごとです。パドックのページ（アカウント → パドック）の「エージェントのサインイン」で追加するか、そのパドックのプロジェクトのターミナルで `opencode auth login` を実行してください。そのあと、もう一度メッセージを送ってください。',
   'Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key); if you already did, check which account this project uses in Project → Settings.':
     'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加してください（Claude でサインイン / Bedrock / API キー）。追加済みなら、プロジェクトの設定でこのプロジェクトが使うアカウントを確認してください。',
   'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts.':

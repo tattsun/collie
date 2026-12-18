@@ -109,7 +109,7 @@ Without any Claude account, the message box in a Claude Code session shows **Con
 
 ## Connect Codex
 
-Codex runs on a ChatGPT plan (Plus, Pro, Business and so on) or on an OpenAI API key. You sign in once, for all of your projects and Home.
+Codex runs on a ChatGPT plan (Plus, Pro, Business and so on) or on an OpenAI API key. You sign in once, for all of your projects and Home. Inside [paddocks](paddocks.md#sign-your-agents-in-for-a-paddock), each paddock has a sign-in of its own instead.
 
 To sign in with ChatGPT:
 
@@ -134,7 +134,7 @@ Without a Codex sign-in, the message box in a Codex session shows **Sign in to C
 
 ## Sign in to Antigravity
 
-Antigravity is Google's coding agent. It runs on your Google account or on a Gemini API key. You sign in once, for all of your projects and Home.
+Antigravity is Google's coding agent. It runs on your Google account or on a Gemini API key. You sign in once, for all of your projects and Home. Inside [paddocks](paddocks.md#sign-your-agents-in-for-a-paddock), each paddock has a sign-in of its own instead.
 
 To sign in with Google:
 
@@ -156,7 +156,7 @@ Without a sign-in, the message box in an Antigravity session shows **Sign in to 
 
 ## Connect OpenCode
 
-OpenCode is an open-source coding agent that works with many model providers, such as OpenRouter or a model server you run yourself (an on-premises LLM). You give it your providers' API keys once, for all of your projects and Home.
+OpenCode is an open-source coding agent that works with many model providers, such as OpenRouter or a model server you run yourself (an on-premises LLM). You give it your providers' API keys once, for all of your projects and Home. Inside [paddocks](paddocks.md#sign-your-agents-in-for-a-paddock), each paddock has its own instead.
 
 1. In **Agent accounts**, under **OpenCode**, tap **Add an API key**.
 2. Choose the **Provider** and paste its **API key**, then tap **Save**. For a provider that isn't in the list, choose **Another provider…** and give its ID as OpenCode names it.

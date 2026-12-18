@@ -27,15 +27,15 @@ func TestCodexRefusedAndRenewed(t *testing.T) {
 		if err := os.Chtimes(auth, at, at); err != nil {
 			t.Fatal(err)
 		}
-		return m.codexLoginAt("alice")
+		return m.codexLoginAt(sandbox.SignIns{User: "alice"})
 	}
 
-	if n := m.codexRefused("alice", 0); n != noticeCodexNotSignedIn || changed != 0 {
+	if n := m.codexRefused(sandbox.SignIns{User: "alice"}, 0); n != noticeCodexNotSignedIn || changed != 0 {
 		t.Fatalf("no login: %q", n)
 	}
 	t0 := time.Now().Add(-time.Hour)
 	at := rewrite("sk-old", t0)
-	if n := m.codexRefused("alice", at); n != "" || changed != 1 {
+	if n := m.codexRefused(sandbox.SignIns{User: "alice"}, at); n != "" || changed != 1 {
 		t.Fatalf("refused: %q, %d", n, changed)
 	}
 	if l, _ := m.sb.CodexLoginOf("alice"); !l.Refused {
@@ -43,7 +43,7 @@ func TestCodexRefusedAndRenewed(t *testing.T) {
 	}
 	// Signed in again while an agent kept the old login.
 	now := rewrite("sk-new", t0.Add(time.Minute))
-	if n := m.codexRefused("alice", at); n != noticeCodexChanged || changed != 1 {
+	if n := m.codexRefused(sandbox.SignIns{User: "alice"}, at); n != noticeCodexChanged || changed != 1 {
 		t.Fatalf("an agent's old login: %q, %d", n, changed)
 	}
 	if l, _ := m.sb.CodexLoginOf("alice"); l.Refused {
@@ -74,5 +74,42 @@ func TestCodexRefusedAndRenewed(t *testing.T) {
 	r.codexAt = now
 	if !r.renewForCodex() {
 		t.Fatal("not renewed after signing out")
+	}
+}
+
+// In a paddock, a Codex agent with no login there, or whose login OpenAI
+// refused, is told to sign in on the paddock's page; the refusal marks the
+// login for that paddock only.
+func TestCodexRefusedInPaddock(t *testing.T) {
+	m := newHomeTestManager(t)
+	m.sb = sandbox.New(sandbox.Config{Podman: filepath.Join(t.TempDir(), "no-podman"), DataDir: m.st.Dir()})
+	own, inA, inB := sandbox.SignIns{User: "alice"}, sandbox.SignIns{User: "alice", Paddock: "pdA"}, sandbox.SignIns{User: "alice", Paddock: "pdB"}
+	if err := m.sb.SaveCodexAPIKeyFor(own, "sk-own"); err != nil {
+		t.Fatal(err)
+	}
+	if n := m.codexRefused(inA, 0); n != noticeCodexNotSignedInIn {
+		t.Fatalf("no login in pdA (alice has her own): %q", n)
+	}
+	for _, s := range []sandbox.SignIns{inA, inB} {
+		if err := m.sb.SaveCodexAPIKeyFor(s, "sk-"+s.Paddock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := m.codexRefused(inA, m.codexLoginAt(inA)); n != noticeCodexRefusedIn {
+		t.Fatalf("refused in pdA: %q", n)
+	}
+	if l, _ := m.sb.CodexLoginFor(inA); !l.Refused {
+		t.Error("pdA's login not marked")
+	}
+	for _, s := range []sandbox.SignIns{own, inB} {
+		if l, _ := m.sb.CodexLoginFor(s); l.Refused {
+			t.Errorf("%q's login marked refused for pdA's", s.Paddock)
+		}
+	}
+	if n := m.codexRefused(own, m.codexLoginAt(own)); n != "" {
+		t.Errorf("refused outside paddocks: %q", n)
+	}
+	if l, _ := m.sb.CodexLoginFor(inB); l.Refused {
+		t.Error("pdB's login marked refused for alice's own")
 	}
 }

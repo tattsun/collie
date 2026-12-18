@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Session } from '../types'
 import { api } from '../api'
-import { me, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, projectById, sessionById, toast, toastError } from '../store'
+import { me, needsAntigravityLogin, needsClaudeAccount, needsCodexLogin, projectById, projectPaddock, sessionById, toast, toastError } from '../store'
 import { t, ts } from '../i18n'
 import { IExternal, IGlobe, Spinner } from './icons'
 import { ClaudeAccountNeeded } from './Checklist'
@@ -27,8 +27,8 @@ function StartApp({ s }: { s: Session }) {
   const working = s.status === 'running' || s.status === 'starting' || s.status === 'waiting'
   // The request would only fail without an account to run on.
   if (needsClaudeAccount(s.projectId, s.agent)) return <ClaudeAccountNeeded />
-  if (needsCodexLogin(s.projectId, s.agent)) return <CodexLoginNeeded />
-  if (needsAntigravityLogin(s.projectId, s.agent)) return <AntigravityLoginNeeded />
+  if (needsCodexLogin(s.projectId, s.agent)) return <CodexLoginNeeded paddock={projectPaddock(s.projectId)} />
+  if (needsAntigravityLogin(s.projectId, s.agent)) return <AntigravityLoginNeeded paddock={projectPaddock(s.projectId)} />
   const ask = async () => {
     setBusy(true)
     try {

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Paddock, PaddockEnv, PaddockGitHub, Project } from '../types'
 import { api } from '../api'
-import { back, go, groupById, me, paddockById, paddocks, projects, toast, toastError } from '../store'
+import { back, desktop, go, groupById, loadPaddockSignIns, me, paddockById, paddockSignIns, paddocks, projects, sandbox, toast, toastError } from '../store'
 import { ago, cls } from '../util'
 import { t } from '../i18n'
 import { IBack, IHome, ILock, IPlus, Spinner } from './icons'
 import { connName, GitHubFit, GitHubTokenModal, loadMyGitHub, type MyGitHub } from './GitHub'
 import { HomeAnswersCard } from './HomeAnswers'
+import { AntigravityCard, OpenCodeCard } from './AgentSignIns'
+import { CodexCard } from './Codex'
 import { openPaddockHome } from './Paddocks'
 
 // One paddock's page (Account → Paddocks → a paddock): what holds for
@@ -99,6 +101,14 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       })
       .catch(() => setEnvSaved(null))
   }, [pd.id])
+
+  // My agents' sign-ins here (sandbox/signins.go): the page fetches them
+  // for a paddock shared with me since Collie's page loaded.
+  const signIns = paddockSignIns.value[pd.id]
+  const withSignIns = sandbox.value.available && !desktop.value
+  useEffect(() => {
+    if (withSignIns && !signIns) loadPaddockSignIns(pd.id)
+  }, [pd.id, withSignIns])
 
   const [busy, setBusy] = useState('')
   const nameChanged = mine && name.trim() !== pd.name
@@ -292,6 +302,25 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
         {busy === 'save' && <Spinner size={12} />} {t('Save')}
       </button>
       <p class="dim small pd-note">{t('Changes that let more out of the paddock ask for your passkey, and apply at once.')}</p>
+
+      {withSignIns && (
+        <>
+          <div class="pd-sec">
+            <h2>{t('Agent sign-ins')}</h2>
+            <span class="dim small">{t('Yours only')}</span>
+          </div>
+          <p class="dim small">{t('Codex, Antigravity and OpenCode have sign-ins of their own in each paddock. Those on your Agent accounts page and those for your other paddocks don’t come in, and one made here isn’t used in any other paddock. Claude Code runs on your Claude accounts, as everywhere.')}</p>
+          {signIns ? (
+            <>
+              <CodexCard paddock={pd.id} />
+              <AntigravityCard paddock={pd.id} />
+              <OpenCodeCard paddock={pd.id} />
+            </>
+          ) : (
+            <Spinner />
+          )}
+        </>
+      )}
 
       <HomeAnswersCard paddock={pd.id} />
 

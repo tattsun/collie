@@ -1,9 +1,11 @@
 package session
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,12 +32,16 @@ import (
 //     projects of two paddocks, files or instructions for a session of
 //     another paddock) is refused;
 //   - is told only of sessions in P ("[Collie]" notifications);
-//   - in a paddock other than the default one, has no network of its own
-//     (--network none): Collie's proxy lets it reach the agents' own
-//     services (egress.AgentHosts) and the paddock's allowlist, nothing
-//     else; it gets no GitHub connection, and its agents' tools that
-//     reach out on the agent's own servers (web search, connectors) are
-//     turned off.
+//   - in a paddock other than the default one, gets nothing the user set
+//     for all of their projects: only the GitHub connection they chose
+//     for the paddock (none until they do), no connectors, and none of
+//     My environment but the agents' own sign-in and model settings.
+//     Unless its owner puts its Homes on the whole internet (HomeNet), it
+//     has no network of its own either (--network none): Collie's proxy
+//     lets it reach the agents' own services (egress.AgentHosts) and the
+//     paddock's allowlist, nothing else, and its agents' own web tools
+//     (web search and fetch, on their makers' servers) are off
+//     (homeShut).
 //
 // The default paddock's Home is every user's Home as it always was, less
 // the projects of other paddocks. People see all their projects in
@@ -53,7 +59,13 @@ var (
 	errPaddockMakers  = errors.New("only the group's owners make, change and delete its paddocks")
 	errPaddockHomes   = errors.New("paddocks need containers (Podman on the server): a paddock's Home runs in one, without a network of its own")
 	errPaddockNotHere = errors.New("projects that run on another server stay in the default paddock")
+	errPaddockHomeNet = errors.New(`a paddock's Home network is "" (its allowlist) or "internet"`)
 )
+
+// ErrFreshWiden: a change that lets more out of a paddock (its Homes on
+// the whole internet, a host on its allowlist) takes a passkey check made
+// for it (the server's moveCheck).
+var ErrFreshWiden = errors.New("this lets more out of the paddock: confirm it's you with your passkey")
 
 const (
 	maxPaddocks    = 30 // per owner
@@ -63,13 +75,17 @@ const (
 // PaddockChange is a change to paddocks about to be made, for
 // PaddockPolicy.
 type PaddockChange struct {
-	// Op: "create", "change" (name or allowlist), "delete", "move" (a
-	// project from one paddock to another), or "new" (a project about to
-	// be made, into paddock To: "" the default one).
+	// Op: "create", "change" (its name, allowlist or Home network),
+	// "delete", "move" (a project from one paddock to another), or "new"
+	// (a project about to be made, into paddock To: "" the default one).
 	Op string
 	// Paddock: as it will be (create, change), as it is (delete), or the
 	// one the project moves into (move; zero for the default paddock).
 	Paddock model.Paddock
+	// Changed (change): which of its settings change: "name",
+	// "netAllow", "homeNet". Was: the paddock as it is.
+	Changed []string
+	Was     model.Paddock
 	// Project (move): the project, as it is; From and To its paddocks.
 	// (new): the project as it will be, without its id.
 	Project  model.Project
@@ -163,18 +179,21 @@ func (m *Manager) reaches(a Actor, p model.Project) bool {
 }
 
 // The agents' own tools that work from their makers' servers, past
-// Collie's proxy, are off in Homes behind a paddock's wall: Claude Code's
-// web search and fetch (and the claude.ai connectors: sandbox walledEnv),
-// Codex's web search and apps. Antigravity's search can't be turned off:
-// it doesn't run there. OpenCode's web tools fetch from the container,
-// through the proxy.
+// Collie's proxy, are off in Homes behind a paddock's wall without the
+// internet (homeShut): Claude Code's web search and fetch, Codex's web
+// search; Antigravity's search can't be turned off: it doesn't run there.
+// OpenCode's web tools fetch from the container, through the proxy. The
+// connectors (claude.ai's: sandbox walledEnv; Codex's apps) are off in
+// every walled Home, also on the whole internet.
 var (
 	walledClaudeArgs = []string{"--disallowedTools", "WebFetch,WebSearch"}
 	walledCodexArgs  = []string{"-c", `web_search="disabled"`, "-c", "features.apps=false"}
-	errPaddockAgent  = errors.New("Antigravity doesn't run in a paddock's Home: its web search works from Google's servers, past the paddock's wall. Use Claude Code, Codex or OpenCode there")
+	openCodexArgs    = []string{"-c", "features.apps=false"}
+	errPaddockAgent  = errors.New("Antigravity doesn't run in a paddock's Home that is on its allowlist: its web search works from Google's servers, past the paddock's wall. Use Claude Code, Codex or OpenCode there, or ask the paddock's owner to put its Homes on the whole internet")
 )
 
-// paddockAgent: the agent may run in a Home behind a paddock's wall.
+// paddockAgent: the agent may run in a Home behind a paddock's wall
+// without the internet (homeShut).
 func paddockAgent(name string) bool { return name != "antigravity" }
 
 // noPaddock is the paddock of a Home conversation whose Home is gone: no
@@ -235,6 +254,35 @@ type PaddockReq struct {
 	// them); "" or nil, the user's own.
 	Group    *string   `json:"group"`
 	NetAllow *[]string `json:"netAllow"`
+	// HomeNet: "" its Homes reach only its allowlist, "internet" the
+	// whole internet (model.Paddock.HomeNet).
+	HomeNet *string `json:"homeNet"`
+	// Fresh: the server checked the passkey for this request (moveCheck),
+	// which a change that lets more out of the paddock needs
+	// (ErrFreshWiden).
+	Fresh bool `json:"-"`
+}
+
+func homeNetOf(s string) (string, error) {
+	switch s {
+	case "", model.PaddockInternet:
+		return s, nil
+	}
+	return "", errPaddockHomeNet
+}
+
+// widens reports whether the paddock next lets more out of its Homes
+// than was does: the whole internet, or a host was's allowlist hasn't.
+func widens(was, next model.Paddock) bool {
+	if next.HomeNet == model.PaddockInternet && was.HomeNet != model.PaddockInternet {
+		return true
+	}
+	for _, h := range next.NetAllow {
+		if !slices.Contains(was.NetAllow, h) {
+			return true
+		}
+	}
+	return false
 }
 
 func paddockName(s string) (string, error) {
@@ -299,6 +347,14 @@ func (m *Manager) CreatePaddock(a Actor, req PaddockReq) (model.Paddock, error) 
 		}
 		pd.NetAllow = list
 	}
+	if req.HomeNet != nil {
+		if pd.HomeNet, err = homeNetOf(*req.HomeNet); err != nil {
+			return model.Paddock{}, err
+		}
+	}
+	if widens(model.Paddock{}, pd) && !req.Fresh {
+		return model.Paddock{}, ErrFreshWiden
+	}
 	n := 0
 	for _, o := range m.st.Paddocks() {
 		if o.OwnerUser == pd.OwnerUser && o.OwnerGroup == pd.OwnerGroup {
@@ -313,14 +369,29 @@ func (m *Manager) CreatePaddock(a Actor, req PaddockReq) (model.Paddock, error) 
 	}
 	m.st.PutPaddock(pd)
 	m.pushPaddock(pd)
-	m.record(a, m.paddockEntry(pd, audit.Entry{Action: audit.PaddockCreate, Detail: map[string]any{"name": pd.Name, "hosts": pd.NetAllow}}))
+	d := map[string]any{"name": pd.Name, "hosts": pd.NetAllow}
+	if pd.HomeNet != "" {
+		d["homeNet"] = pd.HomeNet
+	}
+	m.record(a, m.paddockEntry(pd, audit.Entry{Action: audit.PaddockCreate, Detail: d}))
 	return pd, nil
 }
 
-// PatchPaddock renames a paddock or replaces its allowlist, which applies
-// at once (its Homes' proxies look it up for every connection, and end
-// open ones it no longer allows).
+// PatchPaddock renames a paddock, replaces its allowlist or changes its
+// Homes' network. They apply at once: its Homes' proxies look the list up
+// for every connection (and end open ones it no longer allows), and on a
+// change of network its Homes' containers stop, to start again on the
+// new one. What lets more out takes a fresh passkey check (req.Fresh).
+//
+// One change at a time (paddockMu, which moves hold as well), each made
+// from the paddock as it is then and writing only what it changes: one
+// made from a paddock read before another change landed would otherwise
+// put back what that change took away (a rename from before the Homes
+// came off the whole internet would put them back on it, with no
+// passkey).
 func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddock, error) {
+	m.paddockMu.Lock()
+	defer m.paddockMu.Unlock()
 	pd, err := m.visiblePaddock(a.ID, id)
 	if err != nil {
 		return pd, err
@@ -353,19 +424,44 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 			changed = append(changed, "netAllow")
 		}
 	}
+	if req.HomeNet != nil {
+		hn, err := homeNetOf(*req.HomeNet)
+		if err != nil {
+			return pd, err
+		}
+		if hn != pd.HomeNet {
+			next.HomeNet = hn
+			changed = append(changed, "homeNet")
+		}
+	}
 	if len(changed) == 0 {
 		return pd, nil
 	}
-	if err := m.policy(a, PaddockChange{Op: "change", Paddock: next}); err != nil {
+	if widens(pd, next) && !req.Fresh {
+		return pd, ErrFreshWiden
+	}
+	if err := m.policy(a, PaddockChange{Op: "change", Paddock: next, Changed: changed, Was: pd}); err != nil {
 		return pd, err
 	}
 	np, ok := m.st.UpdatePaddock(pd.ID, func(x *model.Paddock) {
-		x.Name, x.NetAllow, x.UpdatedAt = next.Name, next.NetAllow, model.NowMs()
+		for _, f := range changed {
+			switch f {
+			case "name":
+				x.Name = next.Name
+			case "netAllow":
+				x.NetAllow = next.NetAllow
+			case "homeNet":
+				x.HomeNet = next.HomeNet
+			}
+		}
+		x.UpdatedAt = model.NowMs()
 	})
 	if !ok {
 		return pd, ErrNotFound
 	}
-	if slices.Contains(changed, "netAllow") && m.sb != nil {
+	if slices.Contains(changed, "homeNet") {
+		m.homesNetChanged(np.ID)
+	} else if slices.Contains(changed, "netAllow") && m.sb != nil {
 		for _, h := range m.paddockHomes(pd.ID) {
 			m.sb.Egress().Recheck(h.ID)
 		}
@@ -374,6 +470,9 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 	d := map[string]any{"changed": changed}
 	if slices.Contains(changed, "netAllow") {
 		d["hosts"] = np.NetAllow
+	}
+	if slices.Contains(changed, "homeNet") {
+		d["homeNet"] = cmp.Or(np.HomeNet, "allowlist")
 	}
 	if slices.Contains(changed, "name") {
 		d["name"] = np.Name
@@ -542,6 +641,10 @@ type PaddockMove struct {
 	// Running: how many people's containers for it run now. The move
 	// stops them, and what was at work in them.
 	Running int `json:"running,omitempty"`
+	// Network: what its containers reach in the paddock it goes into (not
+	// the default one): only an allowlist, which starts as that paddock's
+	// hosts, whatever it had. Nil when that doesn't change.
+	Network *MoveNetwork `json:"network,omitempty"`
 	// Blocked says why it can't move, if it can't.
 	Blocked []string `json:"blocked,omitempty"`
 	// Archived and Deleted: how many conversations were archived or
@@ -550,6 +653,37 @@ type PaddockMove struct {
 	Deleted  int `json:"deleted,omitempty"`
 
 	epics []string // the ids of Epics
+}
+
+// MoveNetwork is a project's network as a move changes it: from the whole
+// internet (FromInternet) or an allowlist of FromHosts, to an allowlist of
+// Hosts.
+type MoveNetwork struct {
+	FromInternet bool     `json:"fromInternet,omitempty"`
+	FromHosts    []string `json:"fromHosts,omitempty"`
+	Hosts        []string `json:"hosts"`
+}
+
+// paddockNet is the allowlist a project starts on in paddock pd: its
+// hosts, and the host the project is cloned from (cloneURL, if any), for
+// the clone runs in its container. Cloned from github.com, GitHub's API
+// too, which GitHub CLI uses with the same connection.
+func paddockNet(pd model.Paddock, cloneURL string) []string {
+	hosts := append([]string{}, pd.NetAllow...)
+	add := func(h string) {
+		if !slices.Contains(hosts, h) {
+			hosts = append(hosts, h)
+		}
+	}
+	if u, err := url.Parse(strings.TrimSpace(cloneURL)); err == nil && u.Host != "" {
+		if h, err := egress.Normalize(u.Host); err == nil {
+			add(h)
+			if strings.EqualFold(u.Hostname(), "github.com") && !slices.Contains(hosts, "*.github.com") {
+				add("api.github.com")
+			}
+		}
+	}
+	return hosts
 }
 
 // movable checks that a may move p into paddock to (zero for the
@@ -600,6 +734,15 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 	mv := PaddockMove{From: from, To: to, Conversations: []MoveConversation{}}
 	if from == to {
 		return mv
+	}
+	if pd, ok := m.st.Paddock(to); ok && to != "" && p.Isolated() {
+		hosts := paddockNet(pd, "")
+		if !p.Allowlisted() || !slices.Equal(p.NetAllow, hosts) {
+			mv.Network = &MoveNetwork{FromInternet: !p.Allowlisted(), Hosts: hosts}
+			if p.Allowlisted() {
+				mv.Network.FromHosts = slices.Clone(p.NetAllow)
+			}
+		}
 	}
 	if g, ok := m.ghPaddocks(); ok {
 		if to != "" {
@@ -776,6 +919,10 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 	}
 	np, ok := m.st.UpdateProject(p.ID, func(x *model.Project) {
 		x.Paddock, x.PaddockAt = to, model.NowMs()
+		// It starts on the paddock's allowlist (movePlan).
+		if mv.Network != nil {
+			x.Network, x.NetAllow = model.NetAllowlist, slices.Clone(mv.Network.Hosts)
+		}
 	})
 	if !ok {
 		m.issueMu.Unlock()
@@ -858,6 +1005,9 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 	m.record(a, m.projectEntry(np, audit.Entry{Action: audit.PaddockMove, Detail: map[string]any{
 		"from": from, "to": to, "fromName": fromName, "toName": toName, "archived": mv.Archived, "deleted": mv.Deleted, "conversations": len(mv.Conversations),
 		"githubChoicesDropped": mv.GitHubChoices}}))
+	if mv.Network != nil {
+		m.record(a, m.projectEntry(np, audit.Entry{Action: audit.ProjectNetwork, Detail: map[string]any{"mode": model.NetAllowlist, "hosts": np.NetAllow, "paddock": to}}))
+	}
 	return mv, nil
 }
 
@@ -927,10 +1077,18 @@ func (m *Manager) walledHome(projectID string) bool {
 	return ok && m.homeWalled(p)
 }
 
-// homeWalled: h is a Home walled off from the internet, its GitHub
-// connection and its agents' own web tools: in a paddock other than the
-// default one, or in the default one when the build says so
-// (DefaultHomeWall).
+// openHome: the project is a walled Home on the whole internet (walled
+// but not homeShut): its agents' own web tools work
+// (sandbox.SetWalledOpen).
+func (m *Manager) openHome(projectID string) bool {
+	p, ok := m.st.Project(projectID)
+	return ok && m.homeWalled(p) && !m.homeShut(p)
+}
+
+// homeWalled: h is a Home walled off from the user's GitHub connections
+// (but the one chosen for its paddock) and from connectors: in a paddock
+// other than the default one, or in the default one when the build says
+// so (DefaultHomeWall).
 func (m *Manager) homeWalled(h model.Project) bool {
 	if !h.Home {
 		return false
@@ -940,6 +1098,85 @@ func (m *Manager) homeWalled(h model.Project) bool {
 	}
 	walled, _ := m.defaultHomeWall()
 	return walled
+}
+
+// homeShut: h is a walled Home (homeWalled) without the internet: it
+// reaches only the agents' services and its allowlist, and its agents'
+// own web tools, which work from their makers' servers, past the proxy,
+// are off (Antigravity's can't be: it doesn't run there). All are but
+// those of a paddock whose owner put its Homes on the whole internet
+// (Paddock.HomeNet); one Collie can't find is shut.
+func (m *Manager) homeShut(h model.Project) bool {
+	if !m.homeWalled(h) {
+		return false
+	}
+	if h.Paddock == "" {
+		return true
+	}
+	pd, ok := m.st.Paddock(h.Paddock)
+	return !ok || pd.HomeNet != model.PaddockInternet
+}
+
+// homeWall is what of the wall stands around h, to tell a change.
+func (m *Manager) homeWall(h model.Project) [2]bool {
+	return [2]bool{m.homeWalled(h), m.homeShut(h)}
+}
+
+// homesNetChanged applies a paddock's new Home network: its Homes'
+// containers that run stop, with their agents (the next start makes them
+// anew, on the network they now get).
+func (m *Manager) homesNetChanged(paddock string) {
+	if m.sb == nil || !m.sb.Available() {
+		return
+	}
+	for _, r := range m.runningHomes("paddock "+paddock, func(h model.Project) bool { return h.Paddock == paddock }) {
+		m.stopHomeContainer(r.home, r.uid)
+	}
+}
+
+// homeRun is a user's Home container that runs.
+type homeRun struct {
+	home model.Project
+	uid  string
+}
+
+// runningHomes lists the Home containers that run, of the Homes sel picks.
+// When Podman can't say which run, it is every one of those Homes' (each
+// user's Home is their own): one stopped for nothing beats one left on a
+// network it no longer gets.
+func (m *Manager) runningHomes(what string, sel func(model.Project) bool) []homeRun {
+	var out []homeRun
+	list, err := m.sb.RunningList()
+	if err != nil {
+		log.Printf("%s: the Homes' network changed, and Podman can't list what runs (%v): stopping each Home's container", what, err)
+		for _, h := range m.st.Projects() {
+			if h.Home && h.OwnerUser != "" && sel(h) {
+				out = append(out, homeRun{h, h.OwnerUser})
+			}
+		}
+		return out
+	}
+	for _, c := range list {
+		if c.UserID == "" {
+			continue
+		}
+		if h, ok := m.st.Project(c.ProjectID); ok && h.Home && sel(h) {
+			out = append(out, homeRun{h, c.UserID})
+		}
+	}
+	return out
+}
+
+// stopHomeContainer stops the user's Home container h and its agents, for
+// a change of network. (Should Podman fail to, the container is made anew
+// all the same before an agent starts in it again, its network being
+// another: sandbox Ensure.)
+func (m *Manager) stopHomeContainer(h model.Project, uid string) {
+	m.stopAgents(h.ID, uid, whyNetwork, "")
+	if err := m.sb.Stop(h.ID, uid, true); err != nil {
+		log.Printf("home %s of %s: stop its container for its new network: %v", h.ID, uid, err)
+	}
+	m.forgetContainer(h.ID, uid)
 }
 
 func (m *Manager) defaultHomeWall() (bool, []string) {
@@ -976,21 +1213,16 @@ func (m *Manager) DefaultHomeWallChanged() {
 	if m.sb == nil || !m.sb.Available() {
 		return
 	}
-	for _, c := range m.sb.List() {
-		if !c.Running || c.UserID == "" {
-			continue
+	if !moved {
+		for _, h := range m.st.Projects() {
+			if h.Home && h.Paddock == "" {
+				m.sb.Egress().Recheck(h.ID)
+			}
 		}
-		h, ok := m.st.Project(c.ProjectID)
-		if !ok || !h.Home || h.Paddock != "" {
-			continue
-		}
-		if !moved {
-			m.sb.Egress().Recheck(h.ID)
-			continue
-		}
-		m.stopAgents(h.ID, c.UserID, whyNetwork, "")
-		_ = m.sb.Stop(h.ID, c.UserID, true)
-		m.forgetContainer(h.ID, c.UserID)
+		return
+	}
+	for _, r := range m.runningHomes("the default paddock", func(h model.Project) bool { return h.Paddock == "" }) {
+		m.stopHomeContainer(r.home, r.uid)
 	}
 }
 

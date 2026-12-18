@@ -49,6 +49,7 @@ func withPodman(t *testing.T, m *Manager) podmanFake {
 		t.Skip("isolation is not supported here")
 	}
 	m.sb.SetWalled(m.walledHome)
+	m.sb.SetWalledOpen(m.openHome)
 	m.sb.SetPaddockOf(m.ProjectPaddock)
 	m.ctrActive = map[string]time.Time{}
 	return f
@@ -471,7 +472,7 @@ func TestPaddockOwnersAndMoves(t *testing.T) {
 	if _, err := m.CreatePaddock(bob, PaddockReq{Name: ptr("x"), Group: ptr("other")}); err == nil {
 		t.Error("a paddock for a group bob isn't in")
 	}
-	pd, err := m.CreatePaddock(alice, PaddockReq{Name: ptr("  Globex  "), NetAllow: &[]string{"api.globex.example"}})
+	pd, err := m.CreatePaddock(alice, PaddockReq{Name: ptr("  Globex  "), NetAllow: &[]string{"api.globex.example"}, Fresh: true})
 	if err != nil || pd.Name != "Globex" || pd.OwnerUser != "alice" || !slices.Equal(pd.NetAllow, []string{"api.globex.example"}) {
 		t.Fatalf("CreatePaddock: %+v, %v", pd, err)
 	}

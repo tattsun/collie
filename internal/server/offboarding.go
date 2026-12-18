@@ -73,9 +73,14 @@ func (s *Server) transferUser(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	text := "Moved " + from.Name + "'s projects and schedules to " + target
+	if len(res.HomesShut) > 0 {
+		// (A paddock's Homes on the whole internet are its owner's choice.)
+		text += "; the Homes of " + strings.Join(res.HomesShut, ", ") + " are back on their allowlist"
+	}
 	ops.Emit(ops.Event{Kind: "user.transferred", Actor: current(r).ID,
-		Text: "Moved " + from.Name + "'s projects and schedules to " + target,
+		Text: text,
 		Attrs: map[string]any{"user": from.Name, "user_id": from.ID, "to": req.To, "projects": len(res.Projects),
-			"schedules": res.Schedules, "shared_sessions": res.Shared, "skipped": len(res.Skipped)}})
+			"schedules": res.Schedules, "shared_sessions": res.Shared, "skipped": len(res.Skipped), "paddocks": res.Paddocks, "paddock_homes_shut": res.HomesShut}})
 	writeJSON(w, res)
 }

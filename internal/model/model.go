@@ -114,6 +114,11 @@ type Paddock struct {
 	// NetAllow lists what its Homes may connect to besides the agents'
 	// own services (see package egress for the form of an entry).
 	NetAllow []string `json:"netAllow,omitempty"`
+	// HomeNet is what its Homes reach: "" only the agents' services and
+	// NetAllow, through Collie's proxy (the default), or PaddockInternet
+	// the whole internet, as the default paddock's Home does. Either way,
+	// what they can sign in to and read stays the paddock's.
+	HomeNet string `json:"homeNet,omitempty"`
 	// GitHubOwners are the GitHub accounts that own its projects'
 	// repositories (their remotes): what a GitHub connection used in it
 	// should reach, and no more. They are what its projects' GitHubOwners
@@ -125,6 +130,9 @@ type Paddock struct {
 	CreatedAt    int64    `json:"createdAt"`
 	UpdatedAt    int64    `json:"updatedAt"`
 }
+
+// PaddockInternet is Paddock.HomeNet for Homes on the whole internet.
+const PaddockInternet = "internet"
 
 // Project.Status values.
 const (

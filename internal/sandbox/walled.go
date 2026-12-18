@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/tattsun/collie/internal/model"
 )
 
 // walledPolicy is the administrator's policy that every Claude Code and
@@ -66,4 +68,38 @@ func (m *Manager) walledMounts() []string {
 		args = append(args, "-v", m.walledPolicyDir(f.dir)+":"+f.mount+":ro")
 	}
 	return args
+}
+
+// SetWalledOpen tells the manager which walled containers (SetWalled) may
+// be on the whole internet: the Homes of a paddock whose owner chose so.
+// All else of the wall holds there (the GitHub connection, connectors),
+// but their agents' own web tools work: they obey the policy of the
+// paddock's projects (paddockPolicy), not the walled one. Unset, none is.
+func (m *Manager) SetWalledOpen(f func(projectID string) bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.open = f
+}
+
+func (m *Manager) isOpen(projectID string) bool {
+	m.mu.Lock()
+	f := m.open
+	m.mu.Unlock()
+	return f != nil && f(projectID)
+}
+
+// policyFor says which of the agents' policies the containers of p (as
+// they are to be: Spec.Project) obey: walledPolicy, paddockPolicy, or
+// none. A walled one gets the walled policy (no web tools) unless both
+// say it is open: SetWalledOpen, and its network (the internet, not an
+// allowlist nor anything else), so that neither alone turns the web tools
+// on.
+func (m *Manager) policyFor(p model.Project) string {
+	switch {
+	case m.isWalled(p.ID) && (p.Network != "" || !m.isOpen(p.ID)):
+		return "walled"
+	case m.isWalled(p.ID) || m.paddock(p.ID) != "":
+		return "paddock"
+	}
+	return ""
 }

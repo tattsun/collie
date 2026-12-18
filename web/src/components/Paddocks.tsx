@@ -4,7 +4,7 @@ import { api } from '../api'
 import { go, groupById, groups, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, sandbox, toast, toastError } from '../store'
 import { ago, cls } from '../util'
 import { t, ts } from '../i18n'
-import { IChevron, IHome, ILock, Spinner } from './icons'
+import { IChevron, IGlobe, IHome, ILock, Spinner } from './icons'
 import { Modal } from './ui'
 
 // Paddocks (session/paddocks.go): walls between my Homes. A project is in
@@ -75,8 +75,16 @@ export function PaddockHomeIntro({ p }: { p: Project }) {
       </p>
       <ul>
         <li>{t('It sees only the {n} project(s) in {name}, their sessions, issues, epics and schedules. Your other Homes can’t see in here, nor this one out.', { n, name })}</li>
-        <li>{t('It has no internet of its own: only your agents’ services and the hosts allowed for {name} ({n}).', { name, n: pd?.netAllow?.length || 0 })}</li>
-        <li>{t('Web search and fetch are off.')}</li>
+        {pd?.homeNet === 'internet' ? (
+          <li>
+            <IGlobe size={12} /> {t('It reaches the whole internet (not your LAN, tailnet or this server), with web search and fetch: {name}’s owner chose so. Claude.ai connectors stay off.', { name })}
+          </li>
+        ) : (
+          <>
+            <li>{t('It has no internet of its own: only your agents’ services and the hosts allowed for {name} ({n}).', { name, n: pd?.netAllow?.length || 0 })}</li>
+            <li>{t('Web search and fetch are off.')}</li>
+          </>
+        )}
         <li>
           {t('It uses the GitHub connection you chose for {name}, none until you do.', { name })} <a href={`#/account/paddocks/${p.paddock}`}>{t('Paddock settings')}</a>
         </li>
@@ -112,7 +120,7 @@ export function PaddockCard({ p }: { p: Project }) {
       <h3>
         <ILock size={16} /> {t('Paddock')}
       </h3>
-      <p class="dim small">{t('Which of your Homes sees this project. The Home of a paddock sees only its projects and has no internet of its own (only your agents’ services and the hosts allowed for it); the default paddock’s Home sees all the rest. In a paddock, agents get the GitHub connection each member chose for it, none until they do. People see everything as before.')}</p>
+      <p class="dim small">{t('Which of your Homes sees this project. The Home of a paddock sees only its projects and, unless its owner put it on the whole internet, reaches only your agents’ services and the hosts allowed for it; the default paddock’s Home sees all the rest. In a paddock, agents get the GitHub connection each member chose for it, none until they do. People see everything as before.')}</p>
       {manager ? (
         <div class="row gap wrap">
           <select class="select grow" value={cur} aria-label={t('Paddock')} onChange={(e) => setTo((e.target as HTMLSelectElement).value)} disabled={!sandbox.value.available && !cur}>
@@ -255,6 +263,13 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
           {!!mv.epics?.length && <p class="small">{t('These epics move along with it: {list}', { list: mv.epics.join(', ') })}</p>}
           {!!mv.githubOwners?.length && (
             <p class="small">{t('Its GitHub remotes are repositories of {list}. {name} notes them as its own: GitHub connections there should reach those, and no more.', { list: mv.githubOwners.join(', '), name: target })}</p>
+          )}
+          {mv.network && (
+            <p class="small">
+              {mv.network.fromInternet
+                ? t('Its sessions reach the internet now. In {name} they reach only an allowlist, which starts as {name}’s hosts: {hosts}. You can change it in its Settings.', { name: target, hosts: mv.network.hosts.join(', ') || t('only the agents’ services') })
+                : t('Its allowlist becomes {name}’s hosts: {hosts}. You can change it in its Settings.', { name: target, hosts: mv.network.hosts.join(', ') || t('only the agents’ services') })}
+            </p>
           )}
           {!!mv.running && (
             <p class="small">{t('Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.', { n: mv.running, name: target })}</p>

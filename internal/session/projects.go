@@ -223,6 +223,14 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	}
 	// As it will be, for the build's policy: before anything is made.
 	want := model.Project{Name: name, Path: path, OwnerUser: a.ID, Runtime: req.Runtime, Paddock: pd.ID}
+	if pd.ID != "" {
+		// In a paddock it starts on the paddock's allowlist.
+		cloneURL := ""
+		if req.Kind == "clone" {
+			cloneURL = req.URL
+		}
+		want.Network, want.NetAllow = model.NetAllowlist, paddockNet(pd, cloneURL)
+	}
 	if req.Group != "" {
 		want.OwnerUser, want.OwnerGroup = "", req.Group
 	}
@@ -250,6 +258,7 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	}
 	if pd.ID != "" {
 		p.Paddock, p.PaddockAt = pd.ID, p.CreatedAt
+		p.Network, p.NetAllow = want.Network, want.NetAllow
 	}
 	switch req.Runtime {
 	case "host":
@@ -319,6 +328,7 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	d := map[string]any{"kind": kind, "runtime": p.Runtime}
 	if p.Paddock != "" {
 		d["paddock"], d["paddockName"] = p.Paddock, pd.Name
+		d["network"], d["hosts"] = p.Network, p.NetAllow
 	}
 	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectCreate, Detail: d}))
 	if p.Paddock != "" && req.GitHub != "" {

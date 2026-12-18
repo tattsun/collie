@@ -49,11 +49,11 @@ export const answerRules = signal<AnswerRule[] | null>(null)
  *  (the image has its own) or on the server (its PATH). */
 export const agentsAvail = signal<Partial<Record<'container' | 'host', Partial<Record<Agent, boolean>>>>>({})
 /** Whether the agent can run in the project's runtime; only a known "no" says no.
- *  (Antigravity never runs in a paddock's Home: its web search works from
- *  Google's servers, past the wall.) */
+ *  (Antigravity doesn't run in a paddock's Home on its allowlist: its web
+ *  search works from Google's servers, past the wall.) */
 export const agentAvail = (p: Project | null | undefined, agent: Agent) =>
   !p ||
-  (!(p.home && p.paddock && agent === 'antigravity') &&
+  (!(p.home && p.paddock && agent === 'antigravity' && paddockById.value.get(p.paddock)?.homeNet !== 'internet') &&
     ((p.elsewhere && farRuntime.value[p.id]?.agents) || agentsAvail.value)[p.runtime === 'container' ? 'container' : 'host']?.[agent] !== false)
 export const terms = signal<TermInfo[]>([])
 export const sandbox = signal<SandboxStatus>({ available: false })

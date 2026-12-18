@@ -458,3 +458,42 @@ func TestWalledContainerGetsAgentPolicy(t *testing.T) {
 		}
 	}
 }
+
+// A walled container obeys the walled policy (no web tools) unless both
+// the session says it is open (SetWalledOpen: a paddock's Home on the whole
+// internet) and its network is: then the paddock's (connectors off). The
+// GitHub tokens and connectors stay off either way (walledEnv).
+func TestWalledOpenPolicy(t *testing.T) {
+	m := newTestManager(t)
+	m.SetWalled(func(pid string) bool { return pid == "h1" })
+	open := false
+	m.SetWalledOpen(func(pid string) bool { return open && pid == "h1" })
+	internet := model.Project{ID: "h1", Path: t.TempDir()}
+	shut := internet
+	shut.Network = model.NetAllowlist
+	for _, c := range []struct {
+		open bool
+		p    model.Project
+		want string
+	}{{false, internet, "walled"}, {false, shut, "walled"}, {true, shut, "walled"}, {true, internet, "paddock"}} {
+		open = c.open
+		if got := m.policyFor(c.p); got != c.want {
+			t.Errorf("open %v, network %q: %s, want %s", c.open, c.p.Network, got, c.want)
+		}
+	}
+	open = true
+	sp := Spec{Project: internet, UserID: "u1"}
+	if err := m.prepare(sp); err != nil {
+		t.Fatal(err)
+	}
+	args := m.runArgs(sp, nil)
+	if !slices.Contains(args, m.walledPolicyDir("paddock-claude-code")+":/etc/claude-code:ro") || slices.Contains(args, m.walledPolicyDir("claude-code")+":/etc/claude-code:ro") {
+		t.Errorf("an open walled container's policy: %v", args)
+	}
+	argv, _ := m.Exec("h1", "u1", internet.Path, "x", false, nil, []string{"true"})
+	for _, want := range walledEnv {
+		if !slices.Contains(argv, want) {
+			t.Errorf("an open walled container's process lacks %s", want)
+		}
+	}
+}

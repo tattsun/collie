@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -130,18 +131,20 @@ func (s *Server) listPaddocks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.m.ClientPaddocks(actor(r).ID))
 }
 
-// createPaddock: hosts on its allowlist reach out of its Homes, so they
-// take a recent passkey check, as widening one does.
+// createPaddock: hosts on its allowlist, or the whole internet, reach out
+// of its Homes, so they take a passkey check made for it, as widening
+// what an existing one lets out does (session.ErrFreshWiden).
 func (s *Server) createPaddock(w http.ResponseWriter, r *http.Request) {
 	var req session.PaddockReq
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
-	if req.NetAllow != nil && len(*req.NetAllow) > 0 && !s.verified(w, r) {
+	req.Fresh = s.opt.NoAuth || verifiedWithin(r, moveCheck)
+	pd, err := s.m.CreatePaddock(actor(r), req)
+	if s.widenRefused(w, err) {
 		return
 	}
-	pd, err := s.m.CreatePaddock(actor(r), req)
 	if err != nil {
 		fail(w, err)
 		return
@@ -149,6 +152,9 @@ func (s *Server) createPaddock(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, pd)
 }
 
+// patchPaddock: a change to its allowlist takes a passkey check (as it
+// always did), and one that lets more out (a host added, the whole
+// internet) one made for it.
 func (s *Server) patchPaddock(w http.ResponseWriter, r *http.Request) {
 	var req session.PaddockReq
 	if err := decode(r, &req); err != nil {
@@ -158,12 +164,26 @@ func (s *Server) patchPaddock(w http.ResponseWriter, r *http.Request) {
 	if req.NetAllow != nil && !s.verified(w, r) {
 		return
 	}
+	req.Fresh = s.opt.NoAuth || verifiedWithin(r, moveCheck)
 	pd, err := s.m.PatchPaddock(actor(r), r.PathValue("id"), req)
+	if s.widenRefused(w, err) {
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	writeJSON(w, pd)
+}
+
+// widenRefused asks for the passkey when err says the change needs a check
+// made for it.
+func (s *Server) widenRefused(w http.ResponseWriter, err error) bool {
+	if !errors.Is(err, session.ErrFreshWiden) {
+		return false
+	}
+	s.reauthFor(w, "confirm it's you with your passkey: this lets more out of the paddock")
+	return true
 }
 
 // deletePaddock deletes its Homes too (conversations and memory).

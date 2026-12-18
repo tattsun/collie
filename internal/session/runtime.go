@@ -414,6 +414,21 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		}
 	}
 
+	// A Home behind a paddock's wall: no connectors, and without the
+	// internet none of the agent's own tools that reach out from its
+	// maker's servers, past Collie's proxy. (Checked before the agent's
+	// sign-ins are put in place for it.)
+	walled, shut := r.m.homeWalled(proj), r.m.homeShut(proj)
+	if shut && !paddockAgent(sess.Agent) {
+		return nil, setupError{errPaddockAgent}
+	}
+	if walled && !isolated {
+		return nil, setupError{errWalledHost}
+	}
+	if !isolated && r.m.PaddockOf(proj) != "" {
+		return nil, setupError{errPaddockHostRun}
+	}
+
 	// An account that signs in with AWS SSO: Claude Code asks Collie for
 	// the role's credentials.
 	var awsSettings map[string]any
@@ -444,19 +459,6 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 			return nil, setupError{fmt.Errorf("seal the agent off: %w", err)}
 		}
 		sealed = p
-	}
-
-	// A Home behind a paddock's wall: none of the agent's own tools that
-	// reach out from its maker's servers, past Collie's proxy.
-	walled := r.m.homeWalled(proj)
-	if walled && !paddockAgent(sess.Agent) {
-		return nil, setupError{errPaddockAgent}
-	}
-	if walled && !isolated {
-		return nil, setupError{errWalledHost}
-	}
-	if !isolated && r.m.PaddockOf(proj) != "" {
-		return nil, setupError{errPaddockHostRun}
 	}
 
 	// What it writes is masked with its starter's secrets as they are now
@@ -528,8 +530,10 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		if toolCmd != "" {
 			cfg.ExtraArgs = collieCodexArgs(cfg.ExtraArgs, toolCmd, toolArgs)
 		}
-		if walled {
+		if shut {
 			cfg.ExtraArgs = append(cfg.ExtraArgs, walledCodexArgs...)
+		} else if walled {
+			cfg.ExtraArgs = append(cfg.ExtraArgs, openCodexArgs...)
 		}
 		d = agent.NewCodex(cfg, s)
 	} else {
@@ -556,7 +560,7 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 			cfg.ExtraArgs = collieClaudeArgs(cfg.ExtraArgs, toolCmd, toolArgs, allowed)
 		}
 		cfg.ExtraArgs = append(cfg.ExtraArgs, r.m.claudeStageArgs(proj, sess)...)
-		if walled {
+		if shut {
 			cfg.ExtraArgs = append(cfg.ExtraArgs, walledClaudeArgs...)
 		}
 		d = agent.NewClaude(cfg, s)

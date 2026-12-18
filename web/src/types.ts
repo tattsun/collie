@@ -85,6 +85,9 @@ export interface Paddock {
   ownerUser?: string
   ownerGroup?: string
   netAllow?: string[]
+  /** What its Homes reach: '' only the agents' services and netAllow
+   *  (through Collie's proxy), 'internet' the whole internet. */
+  homeNet?: '' | 'internet'
   /** The GitHub accounts owning its projects' repositories, as Collie
    *  last noted them: what a GitHub connection used there should reach. */
   githubOwners?: string[]
@@ -131,6 +134,8 @@ export interface PaddockMove {
   githubChoices?: number
   /** How many people's containers for it run: the move stops them. */
   running?: number
+  /** Its network in the paddock it goes into: an allowlist of its hosts. */
+  network?: { fromInternet?: boolean; fromHosts?: string[]; hosts: string[] }
   blocked?: string[]
   archived?: number
   deleted?: number

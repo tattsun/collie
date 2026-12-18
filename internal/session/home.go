@@ -119,10 +119,14 @@ func (m *Manager) homeSpec(sp *sandbox.Spec, uid string) error {
 }
 
 // homeNet is a Home as its container is to be: behind a wall (homeWalled),
-// on its allowlist (its paddock's, or the build's for the default one),
-// whatever it says.
+// in a container, and without the internet (homeShut) on its allowlist
+// (its paddock's, or the build's for the default one), whatever it says.
 func (m *Manager) homeNet(h model.Project) model.Project {
 	if !m.homeWalled(h) {
+		return h
+	}
+	if !m.homeShut(h) {
+		h.Runtime, h.Network, h.NetAllow = "container", "", nil
 		return h
 	}
 	h.Runtime, h.Network, h.NetAllow = "container", model.NetAllowlist, nil

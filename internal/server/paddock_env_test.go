@@ -88,3 +88,40 @@ func TestPaddockHostRunTerminal(t *testing.T) {
 		t.Errorf("a shell on the server for a project in Acme: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// Putting a paddock's Homes on the whole internet, or adding a host to
+// its allowlist, takes a passkey check from the last moveCheck; going
+// back to the allowlist doesn't. A member of the group doesn't change it.
+func TestPaddockHomeNetAPI(t *testing.T) {
+	s := newPaddockServer(t)
+	bob, _ := s.users.CreateUser("bob", "", false)
+	me := s.signIn(t, bob.ID)
+	w := s.do("POST", "/api/paddocks", `{"name":"Acme"}`, me)
+	var pd model.Paddock
+	_ = json.Unmarshal(w.Body.Bytes(), &pd)
+	if w.Code != http.StatusOK || pd.ID == "" {
+		t.Fatalf("paddock: %d %s", w.Code, w.Body.String())
+	}
+	homeNet := func() string { p, _ := s.m.Store().Paddock(pd.ID); return p.HomeNet }
+
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	for _, body := range []string{`{"homeNet":"internet"}`, `{"netAllow":["api.acme.example"]}`} {
+		if w := s.do("PATCH", "/api/paddocks/"+pd.ID, body, me); !reauthAsked(w) {
+			t.Errorf("%s without a fresh check: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	if w := s.do("POST", "/api/paddocks", `{"name":"Beta","homeNet":"internet"}`, me); !reauthAsked(w) {
+		t.Errorf("made on the internet without a fresh check: %d %s", w.Code, w.Body.String())
+	}
+	if p, _ := s.m.Store().Paddock(pd.ID); p.HomeNet != "" || len(p.NetAllow) != 0 {
+		t.Fatalf("changed without the check: %+v", p)
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("PATCH", "/api/paddocks/"+pd.ID, `{"homeNet":"internet"}`, me); w.Code != http.StatusOK || homeNet() != "internet" {
+		t.Fatalf("with a fresh check: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	if w := s.do("PATCH", "/api/paddocks/"+pd.ID, `{"homeNet":""}`, me); w.Code != http.StatusOK || homeNet() != "" {
+		t.Errorf("back to the allowlist: %d %s", w.Code, w.Body.String())
+	}
+}

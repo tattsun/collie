@@ -154,6 +154,8 @@ export function describe(e: AuditEntry): string {
       return t('{who} changed the plugins of {project} (on: {on})', { who, project: projectName(e), on: list(d.on) })
     case 'account.claude':
       return d.new ? t('{who} added a Claude account ({keys})', { who, keys: list(d.keys) }) : t('{who} changed a Claude account ({keys})', { who, keys: list(d.keys) })
+    case 'account.claude.rename':
+      return t('{who} renamed the Claude account “{from}” to “{name}”', { who, from: d.from, name: e.targetName })
     case 'account.claude.delete':
       return t('{who} deleted a Claude account', { who })
     case 'account.claude.aws_signin':

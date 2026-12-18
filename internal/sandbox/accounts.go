@@ -453,6 +453,36 @@ func (m *Manager) SaveSubscriptionToken(uid, id, name, token string, add bool) (
 	return m.SaveAccount(uid, AccountInput{ID: id, Name: name, Kind: KindSubscription, Values: map[string]string{EnvOAuthToken: token}})
 }
 
+// RenameAccount gives uid's account id, which must be of the given kind, a
+// new name and changes nothing else: its token and settings stay as they
+// are. It returns the name the account had.
+func (m *Manager) RenameAccount(uid, id, kind, name string) (string, error) {
+	accountsMu.Lock()
+	defer accountsMu.Unlock()
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 60 {
+		return "", errors.New("give the account a name (up to 60 characters)")
+	}
+	f, err := m.loadAccounts(uid)
+	if err != nil {
+		return "", err
+	}
+	idx := -1
+	for i, a := range f.Accounts {
+		if a.ID == id && id != "" {
+			idx = i
+		} else if strings.EqualFold(a.Name, name) {
+			return "", errors.New("an account with that name already exists")
+		}
+	}
+	if idx < 0 || f.Accounts[idx].Kind != kind {
+		return "", errors.New("account not found")
+	}
+	from := f.Accounts[idx].Name
+	f.Accounts[idx].Name = name
+	return from, m.saveAccounts(uid, f)
+}
+
 // NewAccountName is the name a new account of uid's gets: name, unless
 // another account has it already (an error); with no name, base, or
 // "base 2", "base 3"… when that is taken. Lets a sign-in fail before it

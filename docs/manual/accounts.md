@@ -103,7 +103,7 @@ With one Claude account, every project uses it. With several:
 
 In a group project, each member chooses their own account there. Your choice doesn't change which account anyone else's agents use.
 
-A new choice reaches agents the next time they start. ✎ edits an account; the bin deletes it.
+A new choice reaches agents the next time they start. ✎ edits an account; the bin deletes it. To rename an account, tap ✎, change its **Name** and tap **Save**: a subscription account keeps its sign-in.
 
 Without any Claude account, the message box in a Claude Code session shows **Connect your Claude account first**, with **Set up an account**, instead of letting a message fail.
 

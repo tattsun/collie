@@ -115,7 +115,8 @@ func (m *Manager) SetNetRules(lookup func(projectID string) (model.Project, bool
 		}
 		return p.NetAllow, true
 	}
-	// Like Claude's own services: Bedrock for whoever's account uses it.
+	// Like the agents' own services: what each user's accounts need
+	// (Bedrock, Google's: agenthosts.go).
 	m.egress.Extra = m.extraHosts
 }
 

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -255,17 +256,19 @@ func dropSignIns(home *os.Root, now time.Time) int {
 		log.Printf("drop sign-ins: %s: %v", openCodeCopy, err)
 		n++
 	}
-	clearAntigravity(home, now)
+	n += clearAntigravity(home, now)
 	return n
 }
 
 // wipeFile removes a sign-in from a home (nothing there is no error). A
 // regular file is emptied first: another name for it (a hard link an agent
 // made, in its memory say) would otherwise keep the sign-in after this
-// name is gone. Its folder is made writable first, where an agent made it
-// read-only; never through a link to outside the home (the Root refuses
-// that), nor is a link followed to empty what it points to.
+// name is gone. The folders on its way are made searchable and writable
+// first, where an agent took that away; never through a link to outside
+// the home (the Root refuses that). What is emptied is the file looked at,
+// not one a link put in its place meanwhile leads to.
 func wipeFile(home *os.Root, name string) error {
+	openPath(home, filepath.Dir(name))
 	fi, err := home.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -273,14 +276,12 @@ func wipeFile(home *os.Root, name string) error {
 	if err != nil {
 		return err
 	}
-	if dir := filepath.Dir(name); dir != "." {
-		if di, err := home.Stat(dir); err == nil && di.IsDir() && di.Mode().Perm()&0o700 != 0o700 {
-			_ = home.Chmod(dir, di.Mode().Perm()|0o700)
-		}
-	}
 	if fi.Mode().IsRegular() {
-		if f, err := home.OpenFile(name, os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0); err == nil {
-			if st, err := f.Stat(); err == nil && st.Mode().IsRegular() {
+		if fi.Mode().Perm()&0o200 == 0 {
+			_ = home.Chmod(name, fi.Mode().Perm()|0o200)
+		}
+		if f, err := home.OpenFile(name, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			if st, err := f.Stat(); err == nil && os.SameFile(fi, st) {
 				_ = f.Truncate(0)
 			}
 			f.Close()
@@ -291,4 +292,24 @@ func wipeFile(home *os.Root, name string) error {
 		return nil
 	}
 	return err
+}
+
+// openPath makes each folder from the home down to dir searchable and
+// writable by its owner, where that was taken away. It stops at a link:
+// the Root keeps what one leads to within the home.
+func openPath(home *os.Root, dir string) {
+	if dir == "." || dir == "" {
+		return
+	}
+	p := ""
+	for _, part := range strings.Split(filepath.ToSlash(dir), "/") {
+		p = path.Join(p, part)
+		fi, err := home.Lstat(p)
+		if err != nil || !fi.IsDir() {
+			return
+		}
+		if fi.Mode().Perm()&0o700 != 0o700 {
+			_ = home.Chmod(p, fi.Mode().Perm()|0o700)
+		}
+	}
 }

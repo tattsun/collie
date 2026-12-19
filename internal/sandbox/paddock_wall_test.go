@@ -285,3 +285,109 @@ func TestDropSignInsEmptiesThem(t *testing.T) {
 		t.Errorf("what a link led to: %q", b)
 	}
 }
+
+// openAtEnd makes the folders below dir searchable and writable again at
+// the end, for t.TempDir's cleanup.
+func openAtEnd(t *testing.T, dir string) {
+	t.Cleanup(func() {
+		_ = filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
+			if err == nil && fi.IsDir() {
+				_ = os.Chmod(p, 0o700)
+			}
+			return nil
+		})
+	})
+}
+
+// L-10: an agent that closes the folders a sign-in is in (chmod 0000 on
+// .claude, .config, Antigravity's) doesn't keep it in the home after its
+// user left; a read-only sign-in with another name is emptied too. What
+// can't be removed all the same is counted, Antigravity's included, for
+// the admins to be told.
+func TestDropSignInsThroughClosedFolders(t *testing.T) {
+	m := paddockManager(t)
+	home := m.HomeDir("pb", "u1")
+	openAtEnd(t, home)
+	put := func(rel, body string) string {
+		p := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	cred := put(".claude/.credentials.json", "claude-login")
+	hosts := put(".config/gh/hosts.yml", "gh-login")
+	token := put(antigravityToken, "google-login")
+	if err := os.MkdirAll(filepath.Join(home, "work"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(cred, filepath.Join(home, "work", "copy.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(cred, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{filepath.Join(home, ".claude"), filepath.Join(home, ".config"), filepath.Dir(token)} {
+		if err := os.Chmod(d, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := m.DropPaddockUser("u1", "pdA", []string{"pb"}); n != 0 {
+		t.Errorf("%d couldn't go", n)
+	}
+	for _, p := range []string{cred, hosts, token} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Errorf("%s left: %v", p, err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, "work", "copy.json")); len(b) != 0 {
+		t.Errorf("a hard link still holds the sign-in: %q", b)
+	}
+
+	// Antigravity's token as a folder that can't be emptied: counted.
+	stuck := filepath.Join(home, antigravityToken, "x")
+	put(antigravityToken+"/x/y", "google-login")
+	if err := os.Chmod(stuck, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if n := m.DropPaddockUser("u1", "pdA", []string{"pb"}); n != 1 {
+		t.Errorf("Antigravity's that couldn't go: counted %d", n)
+	}
+}
+
+// L-9: deleting a paddock deletes what an agent made read-only in a
+// member's folder for it, but not a Home's workspace Collie holds for the
+// admins there (it couldn't move it away).
+func TestRemovePaddockReadOnly(t *testing.T) {
+	m := paddockManager(t)
+	for _, uid := range []string{"u1", "u2"} {
+		d := m.paddockDir(uid, "pdA")
+		openAtEnd(t, d)
+		for _, rel := range []string{"home/client/contract.txt", "codex-auth/keep/auth.json"} {
+			p := filepath.Join(d, rel)
+			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(filepath.Dir(p), 0o500); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	m.RemovePaddock("pdA", "u2")
+	if _, err := os.Lstat(m.paddockDir("u1", "pdA")); !os.IsNotExist(err) {
+		t.Errorf("u1's folder for it: %v", err)
+	}
+	d := m.paddockDir("u2", "pdA")
+	if _, err := os.Stat(filepath.Join(d, "home/client/contract.txt")); err != nil {
+		t.Errorf("the held workspace: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(d, "codex-auth")); !os.IsNotExist(err) {
+		t.Errorf("u2's sign-ins for it: %v", err)
+	}
+}

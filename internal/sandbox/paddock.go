@@ -115,18 +115,36 @@ func (m *Manager) PaddockEnvPath(userID, paddock string) string {
 }
 
 // RemovePaddock forgets what every user had for the paddock, and its
-// secrets (it was deleted).
-func (m *Manager) RemovePaddock(paddock string) {
+// secrets (it was deleted). The workspace of the Home there of each user
+// in keepHome (PaddockHomeName) stays: Collie holds it for the admins,
+// and couldn't move it away.
+func (m *Manager) RemovePaddock(paddock string, keepHome ...string) {
 	if !paddockIDRe.MatchString(paddock) {
 		return
 	}
 	for _, at := range []string{"paddocks", "paddock-env"} {
 		dirs, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", at, paddock))
 		for _, d := range dirs {
-			_ = os.RemoveAll(d)
+			uid := filepath.Base(filepath.Dir(filepath.Dir(d)))
+			if at == "paddocks" && slices.Contains(keepHome, uid) {
+				ents, _ := os.ReadDir(d)
+				for _, e := range ents {
+					if e.Name() != PaddockHomeName {
+						if err := fsutil.RemoveAll(filepath.Join(d, e.Name())); err != nil {
+							log.Printf("delete paddock %s: %v", paddock, err)
+						}
+					}
+				}
+				continue
+			}
+			if err := fsutil.RemoveAll(d); err != nil {
+				log.Printf("delete paddock %s: %v", paddock, err)
+			}
 		}
 	}
-	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "paddocks", paddock))
+	if err := fsutil.RemoveAll(filepath.Join(m.cfg.DataDir, "paddocks", paddock)); err != nil {
+		log.Printf("delete paddock %s: %v", paddock, err)
+	}
 }
 
 // PaddockUsers lists the users who have anything for the paddock: their

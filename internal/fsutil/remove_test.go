@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // RemoveAll deletes what read-only folders hold, and changes nothing
@@ -52,5 +53,49 @@ func TestRemoveAllReadOnly(t *testing.T) {
 	}
 	if err := RemoveAll(filepath.Join(base, "none")); err != nil {
 		t.Errorf("nothing there: %v", err)
+	}
+}
+
+// A deep tree with a read-only folder at the bottom (an agent can make
+// one in a folder of its) is deleted in about the time its size takes:
+// making each folder writable doesn't walk the path down from the top
+// again.
+func TestRemoveAllDeep(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "deep")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const depth = 3000
+	for i := 0; i < depth; i++ {
+		if err := r.Mkdir("d", 0o700); err != nil {
+			t.Fatal(err)
+		}
+		sub, err := r.OpenRoot("d")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Close()
+		r = sub
+	}
+	if err := r.WriteFile("f", []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Chmod(".", 0o500); err != nil {
+		t.Fatal(err)
+	}
+	r.Close()
+	start := time.Now()
+	if err := RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("took %v", took)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Errorf("still there: %v", err)
 	}
 }

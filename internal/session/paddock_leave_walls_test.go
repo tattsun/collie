@@ -127,6 +127,39 @@ func TestHoldThatCouldntMoveIsShownAndDeleted(t *testing.T) {
 	}
 }
 
+// L-9: deleting the paddock of a held Home whose workspace Collie couldn't
+// move away leaves that workspace where it is, for the admins.
+func TestDeletedPaddockKeepsHeldWorkspace(t *testing.T) {
+	f := newLeaveFixture(t)
+	m, h := f.m, f.home
+	held := filepath.Join(m.st.Dir(), "held")
+	if err := os.MkdirAll(held, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writable(t, held)
+	if err := os.Chmod(held, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	f.leave()
+	p := mustProject(t, m, h.ID)
+	if m.kept(p) {
+		t.Fatal("moved after all")
+	}
+	pd, _ := m.st.Paddock("pdT")
+	m.paddockMu.Lock()
+	m.removePaddock(pd)
+	m.paddockMu.Unlock()
+	if b, err := os.ReadFile(filepath.Join(p.Path, "notes.md")); err != nil || string(b) != "client plans" {
+		t.Errorf("the held workspace went with the paddock: %q %v", b, err)
+	}
+	if err := m.DeleteHeldHome(Actor{ID: "root", Name: "root"}, h.ID); err != nil {
+		t.Fatal(err)
+	}
+	if there(p.Path) {
+		t.Error("its workspace outlived its deletion")
+	}
+}
+
 // L-9: deleting a held Home whose files can't all go keeps it held, so
 // that a new Home of its user never takes its workspace.
 func TestDeleteHeldHomeThatCantGoKeepsIt(t *testing.T) {
@@ -207,8 +240,8 @@ func TestLeavingTakesAllSignInsOut(t *testing.T) {
 	}
 }
 
-// L-10: the download leaves out files with another name too, which may be
-// a sign-in kept elsewhere in the home.
+// L-10: the download leaves out files of the memory with another name
+// too, which may be a sign-in kept elsewhere in the container's home.
 func TestExportLeavesOutHardLinks(t *testing.T) {
 	f := newLeaveFixture(t)
 	m, h := f.m, f.home
@@ -219,16 +252,22 @@ func TestExportLeavesOutHardLinks(t *testing.T) {
 	if err := os.Link(filepath.Join(ch, ".config/other-tool/token"), filepath.Join(ch, ".claude/projects/-workspace/memory/token.md")); err != nil {
 		t.Fatal(err)
 	}
+	// In the workspace, a file with two names (a package manager's store,
+	// cp -al) comes under both: the workspace is a mount of its own in
+	// the container, which no hard link to the home crosses.
 	p := mustProject(t, m, h.ID)
-	write(t, filepath.Join(ch, "elsewhere"), "bob-elsewhere")
-	if err := os.Link(filepath.Join(ch, "elsewhere"), filepath.Join(p.Path, "elsewhere.md")); err == nil {
-		// (Only where the workspace and the home share a file system.)
-		t.Log("a hard link into the workspace too")
+	write(t, filepath.Join(p.Path, "store", "lib.js"), "shared code")
+	if err := os.Link(filepath.Join(p.Path, "store", "lib.js"), filepath.Join(p.Path, "app-lib.js")); err != nil {
+		t.Fatal(err)
 	}
-	for name, body := range exportHeld(t, m, h.ID) {
-		if strings.Contains(body, "bob-other-token") || strings.Contains(body, "bob-elsewhere") {
+	files := exportHeld(t, m, h.ID)
+	for name, body := range files {
+		if strings.Contains(body, "bob-other-token") {
 			t.Errorf("a hard link in the download: %s", name)
 		}
+	}
+	if files["folder/store/lib.js"] != "shared code" || files["folder/app-lib.js"] != "shared code" {
+		t.Errorf("the workspace's file with two names: %v", files)
 	}
 }
 
@@ -290,5 +329,51 @@ func TestHomeReadsLostWhenItCantTell(t *testing.T) {
 	m.roMounts = func(string, string) ([]string, error) { return nil, errors.New("podman: it hung") }
 	if !m.homeReadsLost("alice", home) {
 		t.Error("a Home container whose mounts nobody knows keeps running")
+	}
+	// One that is gone reads nothing: nothing of its user's is stopped
+	// for it.
+	m.roMounts = func(string, string) ([]string, error) {
+		return nil, errors.New("podman container: Error: no such container collie-ha-alice")
+	}
+	if m.homeReadsLost("alice", home) {
+		t.Error("a Home container that is gone counts as reading what it may not")
+	}
+}
+
+// I-4, the other way: starting a turn in a Home whose container podman
+// can't say the mounts of (it hung a moment) fails, but doesn't kill the
+// container, where other conversations may be at work.
+func TestHomeStartNoKill(t *testing.T) {
+	m := paddockFixture(t)
+	f := withPodman(t, m)
+	t.Cleanup(func() { m.closeToolSockets("hA") })
+	h := mustProject(t, m, "hA")
+	if err := m.ensureContainer(h, "alice", nil); err != nil {
+		t.Fatal(err)
+	}
+	f.set("log", "")
+	m.roMounts = func(string, string) ([]string, error) { return nil, errors.New("podman container: it hung") }
+	err := m.ensureContainer(h, "alice", nil)
+	if err == nil || !strings.Contains(err.Error(), "try again") {
+		t.Errorf("started all the same: %v", err)
+	}
+	for _, l := range strings.Split(f.get("log"), "\n") {
+		if strings.HasPrefix(l, "kill ") || strings.HasPrefix(l, "stop ") || strings.HasPrefix(l, "rm ") {
+			t.Errorf("its container went: %s", l)
+		}
+	}
+}
+
+// I-4: when podman can't list the containers, those of someone who left
+// stop all the same (by name), before their sign-ins are taken out.
+func TestLeavingStopsContainersPodmanCantList(t *testing.T) {
+	f := newLeaveFixture(t)
+	m := f.m
+	pf := withPodman(t, m)
+	pf.set("state", "running")
+	pf.set("hook", `case "$1" in ps) echo "Error: it hung" >&2; exit 125 ;; esac`)
+	f.leave()
+	if !strings.Contains(pf.get("log"), "kill "+sandbox.Name("ptT", "bob")) {
+		t.Errorf("his container wasn't stopped:\n%s", pf.get("log"))
 	}
 }

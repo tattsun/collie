@@ -500,7 +500,17 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 		// the wall around the default paddock's Homes went up or came
 		// down, or a paddock's Homes went on or off the internet
 		// (DefaultHomeWallChanged and homesNetChanged saw none either).
-		if !p.Home || !m.homeReadsLost(uid, p) && m.homeWall(p) == wall {
+		if !p.Home {
+			break
+		}
+		lost, err := m.homeMountsLost(uid, p)
+		if err != nil {
+			// Not stopped for it: other conversations may be at work in
+			// it, and an access change checks it again (enforceHomes).
+			log.Printf("what %s's Home container %s mounts: %v", uid, p.ID, err)
+			return errors.New("couldn't check what this Home's container reads: try again")
+		}
+		if !lost && m.homeWall(p) == wall {
 			break
 		}
 		_ = m.sb.Stop(p.ID, uid, true)

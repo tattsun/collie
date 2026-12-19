@@ -22,6 +22,7 @@ import (
 	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/ops"
+	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/workfs"
 )
 
@@ -196,16 +197,25 @@ func (m *Manager) leavePaddock(uid string, pd model.Paddock) {
 }
 
 // stopContainersOf stops the user's agents and containers in the projects
-// (those of a paddock they left). paddockMu is held.
+// (those of a paddock they left). Those podman lists as running stop; when
+// it can't list them, each project's is stopped by its name. paddockMu is
+// held.
 func (m *Manager) stopContainersOf(uid string, projects []string) {
+	for _, pid := range projects {
+		m.stopAgents(pid, uid, whyAccess, "")
+	}
 	if m.sb == nil || !m.sb.Available() {
 		return
 	}
-	for _, c := range m.sb.List() {
-		if c.UserID != uid || !slices.Contains(projects, c.ProjectID) {
+	running, err := m.sb.RunningList()
+	if err != nil {
+		log.Printf("stop %s's containers in a paddock they left: %v (each stopped by name)", uid, err)
+	}
+	for _, pid := range projects {
+		if err == nil && !slices.ContainsFunc(running, func(c sandbox.ContainerInfo) bool { return c.UserID == uid && c.ProjectID == pid }) {
 			continue
 		}
-		if p, ok := m.st.Project(c.ProjectID); ok {
+		if p, ok := m.st.Project(pid); ok {
 			m.dropContainer(p, uid)
 		}
 	}
@@ -608,6 +618,13 @@ func (m *Manager) DeleteHeldHome(a Actor, id string) error {
 // the user's folder for the paddock when Collie couldn't move it there
 // (keepHeld), where a new Home of theirs would otherwise find it.
 func (m *Manager) removeHeldFiles(p model.Project) error {
+	// As it is now, with no Home opened there meanwhile (ensureHome may
+	// move the workspace away and make a new Home in its place).
+	m.homeMu.Lock()
+	defer m.homeMu.Unlock()
+	if np, ok := m.st.Project(p.ID); ok {
+		p = np
+	}
 	if slot := m.paddockHomeDir(p.OwnerUser, p.Paddock); !m.kept(p) && p.Path == slot {
 		// (No Home of theirs there uses it: ensureHome makes none while
 		// it is there.)
@@ -624,8 +641,8 @@ func (m *Manager) removeHeldFiles(p model.Project) error {
 // conversations as Collie keeps them (with their attachments), its
 // workspace, and Claude Code's memory in its container's home. Never the
 // sign-ins there, nor the agents' own transcripts. Links, FIFOs and the
-// like are left out (workfs.Zip), and so are files with another name too
-// (a hard link made in the memory to a sign-in in the home, say).
+// like are left out (workfs.Zip), and so are files of the memory with
+// another name too (a hard link made there to a sign-in in the home).
 type HeldExport struct {
 	m        *Manager
 	home     model.Project
@@ -678,8 +695,11 @@ func (m *Manager) heldExport(ctx context.Context, a Actor, id string) (*HeldExpo
 	sort.Slice(x.sessions, func(i, j int) bool { return x.sessions[i].CreatedAt < x.sessions[j].CreatedAt })
 	fail := func(err error) (*HeldExport, error) { x.Close(); return nil, err }
 	if r, err := os.OpenRoot(p.Path); err == nil {
+		// Files with other names stay in the workspace: it is a mount of
+		// its own in the container, which no hard link crosses (to a
+		// sign-in in the container's home, say).
 		x.folder = r
-		z, err := workfs.NewZipOneName(ctx, r, ".")
+		z, err := workfs.NewZip(ctx, r, ".")
 		if err != nil {
 			return fail(err)
 		}

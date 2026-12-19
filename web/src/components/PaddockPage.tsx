@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Paddock, PaddockEnv, PaddockGitHub, Project } from '../types'
+import type { Paddock, PaddockEnv, PaddockGitHub, Project, Session } from '../types'
 import { api } from '../api'
-import { back, desktop, go, groupById, loadPaddockSignIns, me, paddockById, paddockSignIns, paddocks, projects, sandbox, toast, toastError } from '../store'
+import { back, desktop, go, groupById, loadPaddockSignIns, me, paddockById, paddockSignIns, paddocks, projects, sandbox, sessions, toast, toastError } from '../store'
 import { ago, cls } from '../util'
 import { t } from '../i18n'
-import { IBack, IHome, ILock, IPlus, Spinner } from './icons'
+import { IBack, IGlobe, IHome, ILock, IPlus, Spinner } from './icons'
+import { Segmented } from './ui'
 import { connName, GitHubFit, GitHubTokenModal, loadMyGitHub, type MyGitHub } from './GitHub'
 import { HomeAnswersCard } from './HomeAnswers'
 import { AntigravityCard, OpenCodeCard } from './AgentSignIns'
@@ -22,6 +23,8 @@ const lines = (s: string) =>
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
+
+const atWork = (s: Session) => s.status === 'running' || s.status === 'starting' || !!s.tasks?.length
 
 /** The paddock is mine to manage: my own, or a group's I own. */
 export const paddockMine = (pd: Paddock) => (pd.ownerGroup ? groupById.value.get(pd.ownerGroup)?.myRole === 'owner' : pd.ownerUser === me.value?.id)
@@ -59,8 +62,10 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
   // What the page edits, until Save.
   const [name, setName] = useState(pd.name)
   const [hosts, setHosts] = useState(hostsOf(pd))
+  const [homeNet, setHomeNet] = useState(pd.homeNet || '')
   useEffect(() => setName(pd.name), [pd.name])
   useEffect(() => setHosts(hostsOf(pd)), [hostsOf(pd)])
+  useEffect(() => setHomeNet(pd.homeNet || ''), [pd.homeNet])
 
   // My GitHub connection here, and how the one picked fits.
   const [gh, setGh] = useState<MyGitHub | null>(null)
@@ -113,16 +118,20 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
   const [busy, setBusy] = useState('')
   const nameChanged = mine && name.trim() !== pd.name
   const hostsChanged = mine && lines(hosts).join('\n') !== hostsOf(pd)
+  const homeNetChanged = mine && homeNet !== (pd.homeNet || '')
   const ghChanged = !!gh && conn !== saved
   const envChanged = !!envSaved && env !== envSaved.env
-  const changed = nameChanged || hostsChanged || ghChanged || envChanged
+  const changed = nameChanged || hostsChanged || homeNetChanged || ghChanged || envChanged
+  const homesAtWork = homeNetChanged && sessions.value.some((s) => !s.archived && atWork(s) && projects.value.some((p) => p.id === s.projectId && p.home && p.paddock === pd.id))
   const save = async () => {
+    if (homesAtWork && !confirm(t('A Home of this paddock is at work. Saving stops it, to start again on the new network. Continue?'))) return
     setBusy('save')
     try {
-      if (nameChanged || hostsChanged) {
+      if (nameChanged || hostsChanged || homeNetChanged) {
         const body: Record<string, unknown> = {}
         if (nameChanged) body.name = name
         if (hostsChanged) body.netAllow = lines(hosts)
+        if (homeNetChanged) body.homeNet = homeNet
         await api('PATCH', `/api/paddocks/${pd.id}`, body)
       }
       if (ghChanged) {
@@ -134,7 +143,13 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
         await api('PUT', `/api/paddocks/${pd.id}/env`, { env })
         setEnvSaved({ ...envSaved, env })
       }
-      toast(envChanged ? t('Saved — applies to agents and shells started from now on') : t('Saved'))
+      toast(
+        homeNetChanged
+          ? t('Saved — its Homes start again on the new network')
+          : envChanged
+            ? t('Saved — applies to agents and shells started from now on')
+            : t('Saved'),
+      )
     } catch (e) {
       toastError(e)
     } finally {
@@ -223,14 +238,43 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       <section class={cls('card col gap', !mine && 'pd-ro')}>
         <h3>{t('Home’s network')}</h3>
         {mine ? (
-          <label class="col gap-s">
-            <span class="small">{t('Hosts its Home may reach, besides your agents’ services (one per line, *.example.com for subdomains)')}</span>
-            <textarea class="input mono" rows={3} value={hosts} placeholder={'api.acme.example'} onInput={(e) => setHosts((e.target as HTMLTextAreaElement).value)} />
-          </label>
+          <>
+            <Segmented<string>
+              value={homeNet}
+              onChange={setHomeNet}
+              options={[
+                { value: '', label: <><ILock size={12} /> {t('Allowlist (recommended)')}</> },
+                { value: 'internet', label: <><IGlobe size={12} /> {t('Whole internet')}</> },
+              ]}
+            />
+            <p class="dim small">
+              {homeNet === 'internet'
+                ? t('The same way out as your Home in the default paddock: any host on the internet (not your LAN, tailnet or this server), web search and fetch, and Antigravity. It still sees only this paddock’s projects and gets only the GitHub connection and sign-ins chosen for it, with no connectors, but what it reads and the keys it gets can go to any host.')
+                : t('Only your agents’ services and the hosts below. Web search and fetch are off, and Antigravity doesn’t run there.')}
+            </p>
+            <label class="col gap-s">
+              <span class="small">
+                {homeNet === 'internet'
+                  ? t('Hosts for the allowlists of new projects here (one per line, *.example.com for subdomains)')
+                  : t('Hosts its Home may reach, besides your agents’ services (one per line, *.example.com for subdomains)')}
+              </span>
+              <textarea class="input mono" rows={3} value={hosts} placeholder={'api.acme.example'} onInput={(e) => setHosts((e.target as HTMLTextAreaElement).value)} />
+            </label>
+          </>
+        ) : pd.homeNet === 'internet' ? (
+          <p class="small">
+            <IGlobe size={12} /> {t('Whole internet, with web search and fetch. Hosts for new projects: {hosts}', { hosts: (pd.netAllow || []).join(', ') || t('none') })}
+          </p>
         ) : (
-          <p class="small">{t('Its Home may reach: {hosts}', { hosts: (pd.netAllow || []).join(', ') || t('only your agents’ services') })}</p>
+          <>
+            <p class="small">
+              <ILock size={12} /> {t('Its Home may reach: {hosts}', { hosts: (pd.netAllow || []).join(', ') || t('only your agents’ services') })}
+            </p>
+            <p class="dim small">{t('Web search and fetch are off there.')}</p>
+          </>
         )}
-        <p class="dim small">{t('Web search and fetch are off there.')}</p>
+        <h3>{t('New projects’ network')}</h3>
+        <p class="dim small">{t('Projects made in this paddock or moved into it start on an allowlist with the hosts above (and a cloned one with the host it is cloned from). Each project’s can be changed later, in its Settings.')}</p>
       </section>
 
       <div class="pd-sec">

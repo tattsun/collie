@@ -493,9 +493,10 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 	ro(filepath.Join(eff, "codex", "AGENTS.md"), Home+"/.codex/AGENTS.md")
 	ro(filepath.Join(eff, "codex", "skills"), Home+"/.codex/skills")
 	ro(filepath.Join(eff, "gitconfig"), Home+"/.gitconfig")
-	if m.isWalled(p.ID) {
+	switch m.policyFor(p) {
+	case "walled":
 		args = append(args, m.walledMounts()...) // walled.go
-	} else if m.paddock(p.ID) != "" {
+	case "paddock":
 		args = append(args, m.paddockMounts()...) // paddock.go
 	}
 	// Claude Code's memory stays in the home, each member's own, in group
@@ -745,11 +746,12 @@ func (m *Manager) prepare(sp Spec) error {
 			return fmt.Errorf("prepare Codex: %w", err)
 		}
 	}
-	if m.isWalled(p.ID) {
+	switch m.policyFor(p) {
+	case "walled":
 		if err := m.writeWalledPolicy(); err != nil {
 			return fmt.Errorf("write the agents' policy: %w", err)
 		}
-	} else if m.paddock(p.ID) != "" {
+	case "paddock":
 		if err := m.writePaddockPolicy(); err != nil {
 			return fmt.Errorf("write the agents' policy: %w", err)
 		}

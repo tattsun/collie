@@ -283,6 +283,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	if sb != nil {
 		sb.SetNetRules(m.netProject)
 		sb.SetWalled(m.walledHome)
+		sb.SetWalledOpen(m.openHome)
 		sb.SetPaddockOf(m.ProjectPaddock)
 		m.aws = &awssso.Broker{Client: &awssso.Client{}, Store: sb, SessionName: m.loginName}
 	}
@@ -460,7 +461,7 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 		return err
 	}
 	for try := 0; ; try++ {
-		walled := m.homeWalled(p)
+		wall := m.homeWall(p)
 		sp, err := m.specFor(p, uid, image)
 		if err != nil {
 			return err
@@ -475,8 +476,9 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 		// started: it may have come up with a folder its Home may no
 		// longer read (enforceHomes saw no running container then). Or
 		// the wall around the default paddock's Homes went up or came
-		// down (DefaultHomeWallChanged saw none either).
-		if !p.Home || !m.homeReadsLost(uid, p) && m.homeWalled(p) == walled {
+		// down, or a paddock's Homes went on or off the internet
+		// (DefaultHomeWallChanged and homesNetChanged saw none either).
+		if !p.Home || !m.homeReadsLost(uid, p) && m.homeWall(p) == wall {
 			break
 		}
 		_ = m.sb.Stop(p.ID, uid, true)
@@ -919,7 +921,7 @@ func (m *Manager) createSession(a Actor, req CreateSessionReq, via string) (mode
 	if !m.reaches(a, p) {
 		return model.Session{}, ErrNotFound // a Home agent, behind its paddock's wall
 	}
-	if m.homeWalled(p) && !paddockAgent(req.Agent) {
+	if m.homeShut(p) && !paddockAgent(req.Agent) {
 		return model.Session{}, errPaddockAgent
 	}
 	if m.PaddockHostRun(p) {

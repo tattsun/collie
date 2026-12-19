@@ -13,15 +13,15 @@ Every project is in exactly one paddock. Until you put it in another one, a proj
 The Home of a paddock:
 
 - sees only the projects in that paddock, with their sessions, issues, epics and schedules
-- has no internet of its own: it reaches only the agents' own services (Anthropic's, OpenAI's and Google's, and Amazon Bedrock when your Claude account uses it) and the hosts you allow for the paddock
-- uses only the GitHub connection you choose for the paddock, none until you do, and its agent's web search and web fetch are off
+- has no internet of its own: it reaches only the agents' own services (Anthropic's, OpenAI's and Google's, and Amazon Bedrock when your Claude account uses it) and the hosts you allow for the paddock, and its agent's web search and web fetch are off, unless you [put it on the whole internet](#put-a-paddocks-home-on-the-whole-internet)
+- uses only the GitHub connection you choose for the paddock, none until you do
 - gets the variables you set for the paddock instead of **My environment**, as the paddock's sessions do
 - has its own conversations, workspace, memory, schedules and answer rules
 
 Your other Homes, the default one included, don't see the paddock's projects. You still see everything in Collie: lists show a project in a paddock, and its sessions, with a lock and the paddock's name.
 
 > [!NOTE]
-> **How it works:** each of your Homes runs in a container of its own. The container of a paddock's Home holds only that paddock's projects, as read-only folders, and has no network: its only way out is Collie's proxy, which lets through your agents' services and the paddock's hosts. Every time that Home asks Collie for something (a session, a diff, an issue, a file), Collie checks on the server that it is inside the paddock, and treats anything outside it as if it didn't exist. The exact rules are in [Security](../security.md#paddocks).
+> **How it works:** each of your Homes runs in a container of its own. The container of a paddock's Home holds only that paddock's projects, as read-only folders, and has no network unless its owner put it on the whole internet: its only way out is Collie's proxy, which lets through your agents' services and the paddock's hosts. Every time that Home asks Collie for something (a session, a diff, an issue, a file), Collie checks on the server that it is inside the paddock, and treats anything outside it as if it didn't exist. The exact rules are in [Security](../security.md#paddocks).
 
 ## Make a paddock
 
@@ -32,9 +32,22 @@ Paddocks need containers on the server (Podman). Without them, there is no **Pad
 3. Under **New paddock**, write a name, such as the customer's.
 4. If you own a group, choose whose paddock it is: **Mine**, or the group's. A group's projects go only into that group's paddocks.
 5. In the box under it, list the hosts its Home may reach besides your agents' services, one per line, such as the customer's documentation site. `*.example.com` covers the subdomains. Leave it empty for none. If you use OpenCode in Home, add its model provider, such as `openrouter.ai`: OpenCode's providers aren't among the agents' services.
-6. Tap **Make the paddock**. When you listed hosts and your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)). Collie then opens the paddock's page, where you [choose its GitHub connection](#choose-a-github-connection-for-a-paddock) and [set your variables for it](#set-variables-for-a-paddock).
+6. Tap **Make the paddock**. When you listed hosts, Collie asks for your passkey first, unless you confirmed it in the last 2 minutes ([why](troubleshooting.md#collie-asks-for-your-passkey-again)). Collie then opens the paddock's page, where you [choose its GitHub connection](#choose-a-github-connection-for-a-paddock) and [set your variables for it](#set-variables-for-a-paddock).
 
 A group's paddock is made by the group's owners. Each member who works in it gets a Home of their own there, with the same hosts.
+
+## Put a paddock's Home on the whole internet
+
+When the paddock's Home needs the web (to look things up, or to run Antigravity), its owner can give it the internet:
+
+1. In **Paddocks**, tap the paddock.
+2. Under **Home’s network**, tap **Whole internet**.
+3. Tap **Save**, and confirm with your passkey unless you did in the last 2 minutes. Its Homes that are at work stop, and start again on the new network with your next message.
+
+To go back, tap **Allowlist (recommended)** and **Save**.
+
+> [!NOTE]
+> **How it works:** on the whole internet, the paddock's Homes get the same way out as your Home in the default paddock: any host on the internet, but not the server, your LAN or tailnet. Their agents' web search and web fetch work, and Antigravity runs there. So an agent there can send anything it has to any host: what it read of the paddock's projects, and the keys it gets there (your Claude account, your agents' keys, your variables for the paddock, the token of the paddock's GitHub connection). The wall still keeps out what isn't the paddock's: other customers' projects and sign-ins, your default GitHub connection, the rest of My environment, your own MCP servers and plugins, and claude.ai's connectors. A GitHub connection that reaches other customers' repositories reaches them from there too, so keep the paddock's connection to its customer (✓). It applies to every member's Home of the paddock, and is in the activity log. The exact list is in [Security](../security.md#paddocks).
 
 ## Choose a GitHub connection for a paddock
 
@@ -86,7 +99,7 @@ A new project can go straight into a paddock:
 3. Tap **Create project** (or **Clone**, **Add project**).
 
 > [!NOTE]
-> **How it works:** the project is in the paddock from the start, before anything is cloned or written into it, so no other Home ever reads it. Nothing has read it yet, so Collie doesn't ask for your passkey as it does for a move, unless you choose a GitHub connection for it other than the paddock's. In a group, any member who makes a project may put it in one of the group's paddocks; only the group's owners move it later.
+> **How it works:** the project is in the paddock from the start, before anything is cloned or written into it, so no other Home ever reads it. Its sessions start on an allowlist with the paddock's hosts (a cloned one also with the host it is cloned from, and GitHub's API for one from github.com); change it later in its **Settings**, under **Network**. Nothing has read it yet, so Collie doesn't ask for your passkey as it does for a move, unless you choose a GitHub connection for it other than the paddock's. In a group, any member who makes a project may put it in one of the group's paddocks; only the group's owners move it later.
 
 ## Put a project in a paddock
 
@@ -119,7 +132,7 @@ When Collie says the project can't move yet:
 - **Someone who sees the project has a Home that runs directly on the server.** That Home reads every folder on the server, so the wall wouldn't hold.
 - **It runs directly on the server.** It would get everything the server has, so a project in a paddock runs only in a container. In its **Settings**, under **Where agents run**, choose **Isolated container** first.
 
-Under **Paddock**, Collie also warns when the project's sessions can still reach the whole internet: the paddock walls off Home, not the sessions. For a customer's work, put the project on an allowlist as well ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
+A project that moves into a paddock starts on an allowlist with the paddock's hosts, whatever it had: the move shows the hosts first. Under **Paddock**, Collie warns when the project's sessions reach the whole internet again, because someone changed its network later. For a customer's work, keep the project on an allowlist ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
 
 ## Talk to a paddock's Home
 
@@ -131,7 +144,7 @@ Under **Paddock**, Collie also warns when the project's sessions can still reach
 
 The list of paddocks starts folded, so that many customers don't push the rest of the sidebar down. Folded, it still shows the paddocks whose Home waits for your answer, with a dot, and the one you are in. Each device remembers whether you left it open.
 
-Collie makes your Home in a paddock the first time you open it. Its agent can be Claude Code, Codex or OpenCode. Antigravity doesn't run there, because its web search works from Google's servers, past the wall.
+Collie makes your Home in a paddock the first time you open it. Its agent can be Claude Code, Codex or OpenCode. Antigravity runs there only when the paddock's Home is on the [whole internet](#put-a-paddocks-home-on-the-whole-internet), because its web search works from Google's servers, past the wall.
 
 The sessions that Home starts, the issues and epics it makes and the schedules it creates all stay inside the paddock. Its **Notification from Collie** messages are about the sessions in the paddock only.
 
@@ -148,15 +161,16 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 ## Change or delete a paddock
 
 1. In **Paddocks**, tap the paddock.
-2. Change its name, or the hosts its Home may reach, and tap **Save**. Changing the hosts asks for your passkey. It applies at once, to every member's Home there.
+2. Change its name, the hosts its Home may reach, or its network, and tap **Save**. Changing the hosts asks for your passkey, and adding one or choosing **Whole internet** asks for it unless you confirmed it in the last 2 minutes. It applies at once, to every member's Home there.
 3. To delete it, first move its projects out. Then tap **Delete the paddock (only when empty)** and confirm.
 
 Deleting a paddock deletes its Homes with it: every member's conversations there, their workspaces and their memory. Its epics stay, for people to read. A group's paddocks are changed and deleted by the group's owners, and go when the group is deleted.
 
 ## What a paddock doesn't do
 
-- **Wall off the sessions' network.** Sessions in a paddock's projects keep the project's own network setting. Use an allowlist for them.
+- **Keep the sessions' network shut.** A project in a paddock starts on the paddock's allowlist, but its owner can open its network later, in its settings.
 - **Hide anything from people.** You, and the members of a group, see the paddock's projects as before.
+- **Keep a Home on the whole internet from sending what it has.** Put on the whole internet, a paddock's Home can send what it read, and the keys it got there, to any host.
 - **Close the agents' services.** Home can always reach your agents' own services, which accept uploads from any account and can fetch from other hosts. A paddock keeps Home from crossing to another customer's work by mistake, but doesn't stop an agent set on getting data out. See [What is not protected](../security.md#what-is-not-protected).
 - **Make a Home forget.** What a Home read before you moved a project away stays in its memory and in its conversations, archived ones included, until you delete them.
 

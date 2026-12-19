@@ -198,12 +198,40 @@ export function describe(e: AuditEntry): string {
         : t('{who} let {project} reach the internet', { who, project: projectName(e) })
     case 'project.settings':
       return t('{who} changed the settings of {project} ({what})', { who, project: projectName(e), what: list(d.changed) })
-    case 'paddock.create':
-      return t('{who} made the paddock {name}', { who, name: d.name || e.targetName }) + (d.hosts?.length ? ' ' + t('(its Home may reach {hosts})', { hosts: list(d.hosts) }) : '')
-    case 'paddock.change':
-      return d.hosts
-        ? t('{who} changed which hosts the Home of {name} may reach ({hosts})', { who, name: e.targetName, hosts: list(d.hosts) })
-        : t('{who} renamed a paddock to {name}', { who, name: d.name || e.targetName })
+    case 'paddock.create': {
+      const internet = d.homeNet === 'internet'
+      return (
+        t('{who} made the paddock {name}', { who, name: d.name || e.targetName }) +
+        (internet ? ' ' + t('(its Homes on the whole internet)') : '') +
+        (d.hosts?.length
+          ? ' ' + (internet ? t('(hosts for its new projects: {hosts})', { hosts: list(d.hosts) }) : t('(its Home may reach {hosts})', { hosts: list(d.hosts) }))
+          : '')
+      )
+    }
+    case 'paddock.change': {
+      // What changed, the network first; entries from before "changed"
+      // was written say it by what they hold.
+      const changed: string[] = d.changed || [...(d.hosts ? ['netAllow'] : []), ...(d.name ? ['name'] : [])]
+      const hosts = list(d.hosts)
+      let line: string
+      let rest = changed
+      if (d.homeNet) {
+        line = d.homeNet === 'internet'
+          ? t('{who} put the Homes of {name} on the whole internet', { who, name: e.targetName })
+          : t('{who} put the Homes of {name} back on its allowlist', { who, name: e.targetName })
+        rest = changed.filter((c) => c !== 'homeNet')
+      } else if (changed.includes('netAllow')) {
+        line = t('{who} changed which hosts the Home of {name} may reach ({hosts})', { who, name: e.targetName, hosts })
+        rest = changed.filter((c) => c !== 'netAllow')
+      } else {
+        return t('{who} renamed a paddock to {name}', { who, name: d.name || e.targetName })
+      }
+      return (
+        line +
+        (rest.includes('netAllow') ? ' ' + t('(its hosts now {hosts})', { hosts }) : '') +
+        (rest.includes('name') && d.name ? ' ' + t('(renamed to {name})', { name: d.name }) : '')
+      )
+    }
     case 'paddock.delete':
       return t('{who} deleted the paddock {name} and its Homes', { who, name: d.name || e.targetName })
     case 'paddock.move':

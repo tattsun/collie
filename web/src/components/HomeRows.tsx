@@ -3,7 +3,7 @@ import type { Paddock, Session } from '../types'
 import { homeProject, paddockHomes, paddocks, projects, route, sessionById, sessions, waitsForAnswer, type Route } from '../store'
 import { cls } from '../util'
 import { t } from '../i18n'
-import { IChevron, IHome, ILock, Spinner } from './icons'
+import { IChevron, IGlobe, IHome, ILock, Spinner } from './icons'
 import { StatusDot } from './ui'
 import { openPaddockHome } from './Paddocks'
 
@@ -87,7 +87,8 @@ export function PaddockHomes({ page }: { page?: boolean }) {
       </button>
       <div id={id}>
         {list.map(({ pd, h, waiting, working, here }) => {
-          const name = t('Home · {name}', { name: pd.name })
+          const wide = pd.homeNet === 'internet'
+          const name = t('Home · {name}', { name: pd.name }) + ' · ' + (wide ? t('Whole internet') : t('Allowlist'))
           return (
             <a
               key={pd.id}
@@ -108,7 +109,7 @@ export function PaddockHomes({ page }: { page?: boolean }) {
                 if (!h && e.key === 'Enter') openPaddockHome(pd.id)
               }}
             >
-              <ILock size={13} />
+              {wide ? <IGlobe size={13} /> : <ILock size={13} />}
               <span class="pd-row-name">{pd.name}</span>
               {waiting ? <StatusDot status="waiting" /> : working ? <Spinner size={11} /> : null}
             </a>

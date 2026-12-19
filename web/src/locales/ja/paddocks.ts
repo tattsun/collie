@@ -72,6 +72,12 @@ const ja: Record<string, string> = {
   '{who} made the paddock {name}': '{who} がパドック「{name}」を作りました',
   '(its Home may reach {hosts})': '（Home が出られる先: {hosts}）',
   '{who} changed which hosts the Home of {name} may reach ({hosts})': '{who} が {name} の Home が出られるホストを変えました（{hosts}）',
+  '(its Homes on the whole internet)': '（Home はインターネット全体）',
+  '(hosts for its new projects: {hosts})': '（新しいプロジェクトのホスト: {hosts}）',
+  '(its hosts now {hosts})': '（ホストは {hosts} に）',
+  '(renamed to {name})': '（名前を {name} に）',
+  '{who} put the Homes of {name} on the whole internet': '{who} が {name} の Home をインターネット全体に出られるようにしました',
+  '{who} put the Homes of {name} back on its allowlist': '{who} が {name} の Home を許可リストに戻しました',
   '{who} renamed a paddock to {name}': '{who} がパドックの名前を「{name}」に変えました',
   '{who} deleted the paddock {name} and its Homes': '{who} がパドック「{name}」とその Home を削除しました',
   '{who} moved {project} from {from} to {to}': '{who} が {project} を {from} から {to} へ移しました',
@@ -95,8 +101,10 @@ const ja: Record<string, string> = {
   "paddocks need containers (Podman on the server): a paddock's Home runs in one, without a network of its own":
     'パドックを使うには、サーバーにコンテナ（Podman）が必要です。パドックの Home は、自分のネットワークを持たないコンテナで動きます',
   'projects that run on another server stay in the default paddock': 'ほかのサーバーで動くプロジェクトは、デフォルトのパドックのままです',
-  "Antigravity doesn't run in a paddock's Home: its web search works from Google's servers, past the paddock's wall. Use Claude Code, Codex or OpenCode there":
-    'パドックの Home では Antigravity は使えません。Antigravity の Web 検索は Google のサーバーで動き、パドックの壁の外に出てしまうためです。Claude Code、Codex、OpenCode を使ってください',
+  "Antigravity doesn't run in a paddock's Home that is on its allowlist: its web search works from Google's servers, past the paddock's wall. Use Claude Code, Codex or OpenCode there, or ask the paddock's owner to put its Homes on the whole internet":
+    '許可リストのパドックの Home では Antigravity は使えません。Antigravity の Web 検索は Google のサーバーで動き、パドックの壁の外に出てしまうためです。Claude Code、Codex、OpenCode を使うか、パドックの持ち主に Home をインターネット全体にしてもらってください',
+  'a paddock\'s Home network is "" (its allowlist) or "internet"': 'パドックの Home のネットワークは ""（許可リスト）か "internet" です',
+  "this lets more out of the paddock: confirm it's you with your passkey": 'パドックの出口が広がるので、パスキーで本人確認をしてください',
   "a paddock's name is one line": 'パドックの名前は 1 行です',
   'a paddock stays with its owner': 'パドックの持ち主は変えられません',
   "move the paddock's projects out first": '先にパドックのプロジェクトをほかへ移してください',
@@ -115,6 +123,25 @@ const ja: Record<string, string> = {
   'Runs on the server': 'サーバー上で直接動く',
   Allowlist: '許可リスト',
   'Whole internet': 'インターネット全体',
+  'Allowlist (recommended)': '許可リスト（おすすめ）',
+  'Hosts for the allowlists of new projects here (one per line, *.example.com for subdomains)': 'このパドックの新しいプロジェクトの許可リストに入れるホスト（1 行に 1 つ。サブドメインは *.example.com）',
+  'The same way out as your Home in the default paddock: any host on the internet (not your LAN, tailnet or this server), web search and fetch, and Antigravity. It still sees only this paddock’s projects and gets only the GitHub connection and sign-ins chosen for it, with no connectors, but what it reads and the keys it gets can go to any host.':
+    'デフォルトのパドックの Home と同じ出口です。インターネットのどのホストにも出られ（LAN、tailnet、このサーバーには出られません）、Web 検索、Web の取得、Antigravity も使えます。見えるのはこのパドックのプロジェクトだけで、使うのはこのパドック用に選んだ GitHub の接続とサインインだけ、コネクタもオフのままですが、読んだものと渡ったキーはどのホストにも送れます。',
+  'Only your agents’ services and the hosts below. Web search and fetch are off, and Antigravity doesn’t run there.':
+    'エージェントのサービスと、下のホストだけに出られます。Web 検索と Web の取得はオフで、Antigravity は動きません。',
+  'Whole internet, with web search and fetch. Hosts for new projects: {hosts}': 'インターネット全体（Web 検索と Web の取得も使えます）。新しいプロジェクトのホスト: {hosts}',
+  'New projects’ network': '新しいプロジェクトのネットワーク',
+  'Projects made in this paddock or moved into it start on an allowlist with the hosts above (and a cloned one with the host it is cloned from). Each project’s can be changed later, in its Settings.':
+    'このパドックに作るプロジェクトと移すプロジェクトは、上のホストを引き継いだ許可リストで始まります（clone したものには、clone 元のホストも入ります）。あとからプロジェクトごとに、その設定で変えられます。',
+  'A Home of this paddock is at work. Saving stops it, to start again on the new network. Continue?':
+    'このパドックの Home が動いています。保存すると止まり、新しいネットワークで始め直します。続けますか？',
+  'Saved — its Homes start again on the new network': '保存しました。Home は新しいネットワークで始め直します',
+  'It reaches the whole internet (not your LAN, tailnet or this server), with web search and fetch: {name}’s owner chose so. Claude.ai connectors stay off.':
+    'インターネット全体に出られ（LAN、tailnet、このサーバーには出られません）、Web 検索と Web の取得も使えます。{name} の持ち主がそう決めています。claude.ai のコネクタはオフのままです。',
+  'Its sessions reach the internet now. In {name} they reach only an allowlist, which starts as {name}’s hosts: {hosts}. You can change it in its Settings.':
+    '今はセッションがインターネットに出られます。{name} の中では許可リストにだけ出られるようになり、許可リストは {name} のホストで始まります（{hosts}）。プロジェクトの設定で変えられます。',
+  'Its allowlist becomes {name}’s hosts: {hosts}. You can change it in its Settings.': '許可リストが {name} のホストになります（{hosts}）。プロジェクトの設定で変えられます。',
+  'only the agents’ services': 'エージェントのサービスだけ',
   'No such paddock (any more).': 'このパドックはありません（もうありません）。',
   'Noted again': '確かめ直しました',
   'The paddock of the group {name}': 'グループ「{name}」のパドック',
@@ -148,8 +175,8 @@ const ja: Record<string, string> = {
   'Web search and fetch are off.': 'Web 検索と Web の取得はオフです。',
   'It uses the GitHub connection you chose for {name}, none until you do.': 'GitHub は、{name} 用に選んだ接続を使います。選ぶまでは GitHub なしです。',
   'Paddock settings': 'パドックの設定',
-  'Which of your Homes sees this project. The Home of a paddock sees only its projects and has no internet of its own (only your agents’ services and the hosts allowed for it); the default paddock’s Home sees all the rest. In a paddock, agents get the GitHub connection each member chose for it, none until they do. People see everything as before.':
-    'このプロジェクトをどの Home が見るかを決めます。パドックの Home は、そのパドックのプロジェクトだけを見ます。自分のインターネット接続はなく、出られるのはエージェントのサービスと、そのパドックで許可したホストだけです。デフォルトのパドックの Home は、それ以外をすべて見ます。パドックの中のエージェントが使う GitHub の接続は、メンバーそれぞれがそのパドック用に選んだものです。選ぶまでは GitHub なしです。人の画面は今までどおり、全部見えます。',
+  'Which of your Homes sees this project. The Home of a paddock sees only its projects and, unless its owner put it on the whole internet, reaches only your agents’ services and the hosts allowed for it; the default paddock’s Home sees all the rest. In a paddock, agents get the GitHub connection each member chose for it, none until they do. People see everything as before.':
+    'このプロジェクトをどの Home が見るかを決めます。パドックの Home は、そのパドックのプロジェクトだけを見ます。持ち主がインターネット全体にしていなければ、出られるのはエージェントのサービスと、そのパドックで許可したホストだけです。デフォルトのパドックの Home は、それ以外をすべて見ます。パドックの中のエージェントが使う GitHub の接続は、メンバーそれぞれがそのパドック用に選んだものです。選ぶまでは GitHub なしです。人の画面は今までどおり、全部見えます。',
   'A paddock keeps a customer’s projects apart from the rest. You get a Home of its own there, which sees only its projects and has no internet of its own (only your agents’ services and the hosts you allow). Your other Homes don’t see its projects. In it, your agents get only the GitHub connection you choose for that paddock. You still see everything in Collie.':
     'パドックは、顧客のプロジェクトをほかから切り離します。パドックには専用の Home ができます。その Home が見るのはパドックのプロジェクトだけで、自分のインターネット接続はなく、出られるのはエージェントのサービスと、許可したホストだけです。あなたのほかの Home からは、そのプロジェクトが見えません。パドックの中のエージェントが使う GitHub の接続は、そのパドック用に選んだものだけです。Collie の画面では、今までどおり全部見えます。',
   'Clones with this account, which your agents then use in the project. In a paddock, the default is the connection you chose for the paddock (none until you do); another one asks for your passkey.':

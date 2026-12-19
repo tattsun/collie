@@ -120,6 +120,7 @@ func (m *Manager) DropPaddockBring(paddock string, own, connectors bool) []strin
 		next := v
 		if own {
 			next.MCP, next.Plugins = nil, nil
+			_ = m.SetOwnPins(uid, paddock, nil, nil)
 		}
 		if connectors {
 			next.Connectors = false

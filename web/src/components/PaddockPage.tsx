@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Paddock, PaddockBring, PaddockEnv, PaddockGitHub, Project, Session } from '../types'
+import type { Paddock, PaddockBring, PaddockEnv, PaddockGitHub, PaddockPins, Project, Session } from '../types'
 import { api } from '../api'
 import { back, desktop, go, groupById, loadPaddockSignIns, me, paddockById, paddockSignIns, paddocks, projects, sandbox, sessions, toast, toastError } from '../store'
 import { ago, cls } from '../util'
@@ -12,7 +12,7 @@ import { AntigravityCard, OpenCodeCard } from './AgentSignIns'
 import { CodexCard } from './Codex'
 import { openPaddockHome } from './Paddocks'
 import { PaddockGitHubRule, PaddockSecretsCard } from './PaddockShared'
-import { bringKey, PaddockAllowCard, PaddockBringCard, PaddockConnectorsCard } from './PaddockBring'
+import { bringKey, PaddockAllowCard, PaddockBringCard, PaddockConnectorsCard, type PinActions } from './PaddockBring'
 
 // One paddock's page (Account → Paddocks → a paddock): what holds for
 // the whole paddock, which its owner decides (a group's owners), and
@@ -135,6 +135,43 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
     if (sandbox.value.available) loadBring()
   }, [pd.id, !!pd.allowOwn, !!pd.allowConnectors])
 
+  // Pinned plugins: the group's and mine (session/paddock_pins.go).
+  const [pins, setPins] = useState<PaddockPins | null>(null)
+  const [pinBusy, setPinBusy] = useState('')
+  const loadPins = () =>
+    api<PaddockPins>('GET', `/api/paddocks/${pd.id}/plugins`)
+      .then(setPins)
+      .catch(() => setPins(null))
+  useEffect(() => {
+    if (sandbox.value.available) loadPins()
+  }, [pd.id, (pd.groupPlugins || []).join(','), !!pd.allowOwn])
+  const pinDo = async (what: string, f: () => Promise<PaddockPins>, done?: string) => {
+    setPinBusy(what)
+    try {
+      setPins(await f())
+      if (done) toast(done)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setPinBusy('')
+    }
+  }
+  const pinned: PinActions = {
+    pins,
+    busy: pinBusy,
+    take: (scope, id) => {
+      const homes = scope === 'own'
+      if (sessions.value.some((s) => !s.archived && atWork(s) && inPaddock(s, homes)) && !confirm(t('Agents are at work in this paddock. Taking it in stops those it comes in for, to start again with it. Continue?')))
+        return
+      // Just the update the page shows: another found since takes nothing in.
+      const p = (scope === 'group' ? pins?.group : pins?.own)?.find((x) => x.id === id)
+      const want = { [id]: p?.update?.hash || '' }
+      pinDo('take:' + scope + ':' + id, () => api<PaddockPins>('POST', `/api/paddocks/${pd.id}/plugins`, scope === 'group' ? { group: want } : { own: want }), t('Taken in')).then(loadPins)
+    },
+    forget: (scope) => pinDo('forget', () => api<PaddockPins>('POST', `/api/paddocks/${pd.id}/plugins`, { forget: scope })),
+    check: () => pinDo('check', () => api<PaddockPins>('POST', `/api/paddocks/${pd.id}/plugins/check`), t('Checked')),
+  }
+
   // My agents' sign-ins here (sandbox/signins.go): the page fetches them
   // for a paddock shared with me since Collie's page loaded.
   const signIns = paddockSignIns.value[pd.id]
@@ -188,6 +225,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
           connectors: connOn && connAllowed,
         })
         takeBring(v)
+        loadPins()
       } else if (allowOwnChanged || allowConnChanged) {
         await loadBring()
       }
@@ -349,6 +387,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
           setAllowConn={setAllowConn}
           groupPlugins={groupPlugins}
           setGroupPlugins={setGroupPlugins}
+          pinned={pinned}
         />
       )}
 
@@ -411,7 +450,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
 
       {sandbox.value.available && (
         <>
-          <PaddockBringCard view={bring && { ...bring, allowOwn: ownAllowed }} on={bringOn} setOn={setBringOn} others={!mine} />
+          <PaddockBringCard view={bring && { ...bring, allowOwn: ownAllowed }} on={bringOn} setOn={setBringOn} others={!mine} pinned={pinned} />
           <PaddockConnectorsCard view={bring && { ...bring, allowConnectors: connAllowed }} on={connOn} setOn={setConnOn} others={!mine} />
         </>
       )}

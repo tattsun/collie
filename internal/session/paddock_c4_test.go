@@ -103,10 +103,12 @@ func TestPaddockAllowBring(t *testing.T) {
 func TestPaddockBringAPI(t *testing.T) {
 	m := paddockFixture(t)
 	f := withPodman(t, m)
+	withPins(t, m)
 	withAudit(t, m)
 	alice := Actor{ID: "alice", Name: "alice"}
 	writeProfile(t, m, "alice", map[string]string{"claude/mcp.json": c4MCP})
-	if err := sandbox.WritePluginSet(m.sb.PersonalPluginsPath("alice"), sandbox.PluginSet{EnabledPlugins: map[string]bool{"mine@m1": true, "off@m1": false}}); err != nil {
+	if err := sandbox.WritePluginSet(m.sb.PersonalPluginsPath("alice"), sandbox.PluginSet{EnabledPlugins: map[string]bool{"mine@m1": true, "off@m1": false},
+		ExtraKnownMarketplaces: map[string]sandbox.Marketplace{"m1": {Source: sandbox.MarketplaceSource{Source: "github", Repo: "alice/market"}}}}); err != nil {
 		t.Fatal(err)
 	}
 	v, err := m.PaddockBring(alice, "pdA")
@@ -287,11 +289,13 @@ func TestPaddockBringRevoked(t *testing.T) {
 func TestPaddockGroupPlugins(t *testing.T) {
 	m := paddockFixture(t)
 	f := withPodman(t, m)
+	withPins(t, m)
 	withAudit(t, m)
 	m.st.PutProject(model.Project{ID: "ptT", Name: "client", Path: t.TempDir(), OwnerGroup: "team", Runtime: "container", Paddock: "pdT"})
 	m.st.PutProject(model.Project{ID: "hT", Name: "Home", Path: t.TempDir(), OwnerUser: "bob", Home: true, Runtime: "container", Paddock: "pdT", Network: model.NetAllowlist})
 	alice := Actor{ID: "alice", Name: "alice"}
-	set := sandbox.PluginSet{EnabledPlugins: map[string]bool{"team-linear@gm": true, "design@gm": true, "off@gm": false}}
+	set := sandbox.PluginSet{EnabledPlugins: map[string]bool{"team-linear@gm": true, "design@gm": true, "off@gm": false},
+		ExtraKnownMarketplaces: map[string]sandbox.Marketplace{"gm": {Source: sandbox.MarketplaceSource{Source: "github", Repo: "team/market"}}}}
 	if err := sandbox.WritePluginSet(m.sb.GroupPluginsPath("team"), set); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +339,7 @@ func TestPaddockGroupPlugins(t *testing.T) {
 		}
 		return nil
 	}
-	if got := names(mustProject(t, m, "ptT"), "bob"); !slices.Equal(got, one) {
+	if got := names(mustProject(t, m, "ptT"), "bob"); !slices.Equal(got, []string{"design@paddock-gm"}) {
 		t.Errorf("the group's plugins in pdT's project: %v", got)
 	}
 	if got := names(mustProject(t, m, "hT"), "bob"); got != nil {
@@ -354,7 +358,7 @@ func TestPaddockGroupPlugins(t *testing.T) {
 	if _, err := m.PatchPaddock(alice, "pdT", PaddockReq{GroupPlugins: &both, Fresh: true}); err != nil {
 		t.Errorf("keeping one the group turned off: %v", err)
 	}
-	if got := names(mustProject(t, m, "ptT"), "bob"); !slices.Equal(got, []string{"team-linear@gm"}) {
+	if got := names(mustProject(t, m, "ptT"), "bob"); !slices.Equal(got, []string{"team-linear@paddock-gm"}) {
 		t.Errorf("after the group turned one off: %v", got)
 	}
 	none := []string{}

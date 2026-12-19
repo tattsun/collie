@@ -20,6 +20,9 @@ import (
 // In the state dir: "gate" makes custom builds wait until it is removed, "fail"
 // makes them fail, "missing" holds a command the built image lacks.
 func TestMain(m *testing.M) {
+	if home := os.Getenv("COLLIE_FAKE_CLAUDE_HOME"); home != "" {
+		os.Exit(fakeClaudePlugins(home, os.Args[1:]))
+	}
 	if dir := os.Getenv("COLLIE_FAKE_PODMAN"); dir != "" {
 		os.Exit(fakeImagesPodman(dir, os.Args[1:]))
 	}

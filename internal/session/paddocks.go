@@ -418,6 +418,17 @@ func (m *Manager) CreatePaddock(a Actor, req PaddockReq) (model.Paddock, error) 
 	if err := m.policy(a, PaddockChange{Op: "create", Paddock: pd}); err != nil {
 		return model.Paddock{}, err
 	}
+	if len(pd.GroupPlugins) > 0 {
+		ctx, cancel := pinCtx()
+		pins, err := m.sb.PinGroupPlugins(ctx, pd.OwnerGroup, pd.GroupPlugins)
+		cancel()
+		if err != nil {
+			return model.Paddock{}, err
+		}
+		if err := m.sb.SetGroupPins(pd.ID, pd.GroupPlugins, pins); err != nil {
+			return model.Paddock{}, err
+		}
+	}
 	m.st.PutPaddock(pd)
 	m.pushPaddock(pd)
 	d := map[string]any{"name": pd.Name, "hosts": pd.NetAllow}
@@ -445,6 +456,11 @@ func (m *Manager) CreatePaddock(a Actor, req PaddockReq) (model.Paddock, error) 
 // came off the whole internet would put them back on it, with no
 // passkey).
 func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddock, error) {
+	// The group's plugins it adds are pinned first: that takes a while.
+	pins, err := m.prePinGroup(a, id, req)
+	if err != nil {
+		return model.Paddock{}, err
+	}
 	m.paddockMu.Lock()
 	defer m.paddockMu.Unlock()
 	pd, err := m.visiblePaddock(a.ID, id)
@@ -510,6 +526,11 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 			next.GroupPlugins = list
 			changed = append(changed, "groupPlugins")
 		}
+		for _, id := range list {
+			if _, ok := pins[id]; !ok && !slices.Contains(pd.GroupPlugins, id) {
+				return pd, errPinMeanwhile
+			}
+		}
 	}
 	if len(changed) == 0 {
 		return pd, nil
@@ -519,6 +540,13 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 	}
 	if err := m.policy(a, PaddockChange{Op: "change", Paddock: next, Changed: changed, Was: pd}); err != nil {
 		return pd, err
+	}
+	if len(pins) > 0 {
+		// (Of what is chosen until the change lands too: bringChanged
+		// keeps only the new choice's.)
+		if err := m.sb.SetGroupPins(pd.ID, append(slices.Clone(pd.GroupPlugins), next.GroupPlugins...), pins); err != nil {
+			return pd, err
+		}
 	}
 	np, ok := m.st.UpdatePaddock(pd.ID, func(x *model.Paddock) {
 		for _, f := range changed {

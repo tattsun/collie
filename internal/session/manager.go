@@ -273,6 +273,8 @@ type Manager struct {
 	wallUp bool
 	// paddockMu: one project moves between paddocks at a time.
 	paddockMu sync.Mutex
+	// pinCk: checks of pinned plugins someone asked for (paddock_pins.go).
+	pinCk pinChecks
 }
 
 func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Manager {
@@ -328,6 +330,9 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	m.mergeKick = make(chan struct{}, 1)
 	m.OnChange(m.issueSessionChanged)
 	m.goBg(m.watchMerges)
+	if m.sb != nil {
+		m.goBg(m.watchPins)
+	}
 	if m.aws != nil {
 		m.goBg(m.watchAWS)
 	}

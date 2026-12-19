@@ -316,14 +316,24 @@ func TestBringPlugins(t *testing.T) {
 		return out
 	}
 	plugins := func(s PluginSet) []string { return slices.Sorted(maps.Keys(s.EnabledPlugins)) }
+	// Chosen, but not pinned: neither comes in.
+	if l := levels(model.Project{ID: "pg", OwnerGroup: "g1"}); len(l[LevelGroup].EnabledPlugins)+len(l[LevelPersonal].EnabledPlugins) > 0 {
+		t.Errorf("unpinned ones came in: %v", l)
+	}
+	pinFor(t, m, m.groupPinsPath("pdA"), "team-linear@gm", "off@gm", "frontend@gm")
+	pinFor(t, m, m.ownPinsPath("u1", "pdA"), "other@m1")
+	ownPin(t, m, "u1", "pdA", "mine@m1")
 	l := levels(model.Project{ID: "pg", OwnerGroup: "g1"})
-	if got := plugins(l[LevelGroup]); !slices.Equal(got, []string{"team-linear@gm"}) || l[LevelGroup].ExtraKnownMarketplaces["gm"].Source.Repo != "team/market" {
+	if got := plugins(l[LevelGroup]); !slices.Equal(got, []string{"team-linear@paddock-gm"}) || l[LevelGroup].ExtraKnownMarketplaces["paddock-gm"].Source.Path != "/home/agent/.claude/collie-pins/paddock-gm" {
 		t.Errorf("the group's in pdA: %v %v", got, l[LevelGroup])
 	}
-	if got := plugins(l[LevelPersonal]); !slices.Equal(got, []string{"mine@m1"}) || l[LevelPersonal].ExtraKnownMarketplaces["m1"].Source.Repo != "me/market" {
+	if got := plugins(l[LevelPersonal]); !slices.Equal(got, []string{"mine@paddock-m1"}) || l[LevelPersonal].ExtraKnownMarketplaces["paddock-m1"].Source.Source != "directory" {
 		t.Errorf("the user's in pdA: %v", got)
 	}
-	if l := levels(model.Project{ID: "hb", OwnerUser: "u1", Home: true}); l[LevelGroup].EnabledPlugins != nil || !slices.Equal(plugins(l[LevelPersonal]), []string{"mine@m1"}) {
+	if _, ok := l[LevelPersonal].ExtraKnownMarketplaces["m1"]; ok {
+		t.Error("the user's marketplace came in")
+	}
+	if l := levels(model.Project{ID: "hb", OwnerUser: "u1", Home: true}); l[LevelGroup].EnabledPlugins != nil || !slices.Equal(plugins(l[LevelPersonal]), []string{"mine@paddock-m1"}) {
 		t.Errorf("pdA's Home: %v", l)
 	}
 	// (A Home never has a group; were it to, still none of the group's.)
@@ -344,6 +354,13 @@ func TestBringPlugins(t *testing.T) {
 	}
 	if l := levels(model.Project{ID: "pg", OwnerGroup: "g1"}); len(l[LevelPersonal].EnabledPlugins) > 0 {
 		t.Errorf("a changed plugin came in: %v", l[LevelPersonal])
+	}
+	// Turned on again for the changed one, its old pin still doesn't.
+	if err := m.SetPaddockBring("u1", "pdA", Bring{Plugins: map[string]string{"mine@m1": itemHash(t, m, "u1", "plugin", "mine@m1")}}); err != nil {
+		t.Fatal(err)
+	}
+	if l := levels(model.Project{ID: "pg", OwnerGroup: "g1"}); len(l[LevelPersonal].EnabledPlugins) > 0 {
+		t.Errorf("a pin for its old definition came in: %v", l[LevelPersonal])
 	}
 	own.ExtraKnownMarketplaces["m1"] = Marketplace{Source: MarketplaceSource{Source: "github", Repo: "me/market"}}
 	if err := WritePluginSet(m.PersonalPluginsPath("u1"), own); err != nil {

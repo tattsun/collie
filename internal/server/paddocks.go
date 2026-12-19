@@ -39,6 +39,9 @@ func (s *Server) paddockRoutes() {
 	mx.HandleFunc("GET /api/paddocks/{id}/github/members", s.paddockMembersGitHub)
 	mx.HandleFunc("GET /api/paddocks/{id}/bring", s.paddockBring)
 	mx.HandleFunc("PUT /api/paddocks/{id}/bring", s.setPaddockBring)
+	mx.HandleFunc("GET /api/paddocks/{id}/plugins", s.paddockPins)
+	mx.HandleFunc("POST /api/paddocks/{id}/plugins", s.takePaddockPins)
+	mx.HandleFunc("POST /api/paddocks/{id}/plugins/check", s.checkPaddockPins)
 	// The user's agent sign-ins for it (paddock_signins.go; the rest of
 	// their routes are with Account's, in codexlogin.go and agentsignin.go).
 	mx.HandleFunc("GET /api/paddocks/{paddock}/sign-ins", s.getPaddockSignIns)
@@ -171,6 +174,47 @@ func (s *Server) setPaddockSecrets(w http.ResponseWriter, r *http.Request) {
 // paddockBring is what of mine I may bring into the paddock, and do.
 func (s *Server) paddockBring(w http.ResponseWriter, r *http.Request) {
 	v, err := s.m.PaddockBring(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+// paddockPins: the pinned plugins of the paddock (its group's and mine),
+// with the updates and drops the last check found.
+func (s *Server) paddockPins(w http.ResponseWriter, r *http.Request) {
+	v, err := s.m.PaddockPins(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+// checkPaddockPins checks them now (it takes a while).
+func (s *Server) checkPaddockPins(w http.ResponseWriter, r *http.Request) {
+	v, err := s.m.CheckPaddockPins(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+// takePaddockPins takes updates in, which takes a passkey check made for
+// it, or clears what the page says was dropped.
+func (s *Server) takePaddockPins(w http.ResponseWriter, r *http.Request) {
+	var req session.PaddockPinsReq
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	req.Fresh = s.opt.NoAuth || verifiedWithin(r, moveCheck)
+	v, err := s.m.TakePaddockPins(actor(r), r.PathValue("id"), req)
+	if s.widenRefused(w, err) {
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return

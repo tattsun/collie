@@ -163,13 +163,13 @@ func (m *Manager) GitIdentity(userID string) (name, email string) {
 // in place and directories keep their identity, because running containers
 // have them bind-mounted.
 func (m *Manager) BuildEffective(userID string) error {
-	return m.buildEffective(userID, m.EffectiveDir(userID), false)
+	return m.buildEffective(userID, m.EffectiveDir(userID), "")
 }
 
-// buildEffective writes the user's merged profile into e; for a paddock,
-// with only the personal profile's part that reaches inside one
-// (paddockProfile).
-func (m *Manager) buildEffective(userID, e string, paddock bool) error {
+// buildEffective writes the user's merged profile into e; for a paddock
+// (other than the default one, ""), with only the personal profile's part
+// that reaches inside one (paddockProfile).
+func (m *Manager) buildEffective(userID, e, paddock string) error {
 	l := m.lock("profile/" + userID)
 	l.Lock()
 	defer l.Unlock()
@@ -190,10 +190,14 @@ func (m *Manager) buildEffective(userID, e string, paddock bool) error {
 			return err
 		}
 	}
+	var brought map[string]ownMCP
+	if paddock != "" {
+		brought = m.broughtMCP(userID, paddock)
+	}
 	read := func(root, rel string) string {
 		b, _ := os.ReadFile(filepath.Join(root, rel))
-		if paddock && root == u {
-			return paddockProfile(rel, string(b))
+		if paddock != "" && root == u {
+			return paddockProfile(rel, string(b), brought)
 		}
 		return string(b)
 	}
@@ -383,14 +387,12 @@ func deepMerge(a, b map[string]any) map[string]any {
 	return out
 }
 
-var (
-	tomlHeader = regexp.MustCompile(`^\s*\[\[?\s*[^\]]+?\s*\]\]?\s*(#.*)?$`)
-	tomlKey    = regexp.MustCompile(`^\s*([A-Za-z0-9_."-]+)\s*=`)
-)
+var tomlKey = regexp.MustCompile(`^\s*([A-Za-z0-9_."-]+)\s*=`)
 
 // mergeTOML merges two TOML documents by table: a table present in b
 // replaces the same table of a, and top-level keys of b replace a's.
-// (Good enough for configuration files; no full TOML parser needed.)
+// (Good enough for configuration files; no full TOML parser needed, but
+// it reads strings and arrays over lines as TOML does.)
 func mergeTOML(a, b string) string {
 	type doc struct {
 		top    []string
@@ -399,13 +401,15 @@ func mergeTOML(a, b string) string {
 	}
 	parse := func(s string) doc {
 		d := doc{body: map[string][]string{}}
-		cur := ""
+		cur, in, depth := "", "", 0
 		for _, line := range strings.Split(s, "\n") {
-			if tomlHeader.MatchString(line) {
-				cur = strings.Join(strings.Fields(line), "")
-				if i := strings.Index(cur, "#"); i >= 0 {
-					cur = cur[:i]
-				}
+			// A header is a line that starts with "[" outside strings
+			// and arrays (tomlLine, bring.go).
+			wasIn, wasDepth := in, depth
+			cut, next, n, _ := tomlLine(line, in)
+			in, depth = next, max(0, depth+n)
+			if code := strings.TrimSpace(line[:cut]); wasIn == "" && wasDepth == 0 && strings.HasPrefix(code, "[") {
+				cur = strings.Join(strings.Fields(code), "")
 				if _, ok := d.body[cur]; !ok {
 					d.tables = append(d.tables, cur)
 				}

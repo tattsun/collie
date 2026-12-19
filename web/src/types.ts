@@ -96,6 +96,12 @@ export interface Paddock {
   githubFitOnly?: boolean
   /** The names of its secrets (their values never leave the server). */
   secrets?: string[]
+  /** Members may bring in MCP servers and plugins of their own (those
+   *  each turns on there), and claude.ai's connectors with Codex's apps. */
+  allowOwn?: boolean
+  allowConnectors?: boolean
+  /** Of its group's plugins (name@marketplace), those its projects get. */
+  groupPlugins?: string[]
   createdBy?: string
   createdAt: number
   updatedAt: number
@@ -135,6 +141,27 @@ export interface PaddockMembersGitHub {
   members: { user: string; name: string; state: 'ok' | 'warn' | 'none' | 'unknown'; used: boolean }[]
   /** The paddock's secrets have a GitHub token, used instead. */
   secretToken?: boolean
+}
+
+/** One of my own MCP servers or plugins, and whether it comes into a
+ *  paddock (session/paddock_bring.go). */
+export interface BringItem {
+  kind: 'mcp' | 'plugin'
+  name: string
+  /** The host of an MCP server that runs elsewhere. */
+  remote?: string
+  agents?: ('claude' | 'codex')[]
+  on: boolean
+  /** Turned on, but changed in my profile since: out until turned on again. */
+  changed?: boolean
+}
+
+/** What of mine I may bring into a paddock, and do. */
+export interface PaddockBring {
+  allowOwn: boolean
+  allowConnectors: boolean
+  items: BringItem[]
+  connectors: boolean
 }
 
 /** My own variables for a paddock (session/paddock_env.go). */

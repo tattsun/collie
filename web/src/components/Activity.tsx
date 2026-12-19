@@ -206,7 +206,8 @@ export function describe(e: AuditEntry): string {
         (d.hosts?.length
           ? ' ' + (internet ? t('(hosts for its new projects: {hosts})', { hosts: list(d.hosts) }) : t('(its Home may reach {hosts})', { hosts: list(d.hosts) }))
           : '') +
-        (d.githubFitOnly ? ' ' + t('(GitHub: only connections that reach just its repositories)') : '')
+        (d.githubFitOnly ? ' ' + t('(GitHub: only connections that reach just its repositories)') : '') +
+        bringNotes(d, ['allowOwn', 'allowConnectors', 'groupPlugins'].filter((k) => k in d))
       )
     }
     case 'paddock.change': {
@@ -229,6 +230,8 @@ export function describe(e: AuditEntry): string {
           ? t('{who} limited {name} to GitHub connections that reach just its repositories', { who, name: e.targetName })
           : t('{who} let every member’s GitHub connection be used in {name}', { who, name: e.targetName })
         rest = changed.filter((c) => c !== 'githubFitOnly')
+      } else if (changed.some((c) => bringFields.includes(c))) {
+        line = t('{who} changed what may come into {name}', { who, name: e.targetName })
       } else {
         return t('{who} renamed a paddock to {name}', { who, name: d.name || e.targetName })
       }
@@ -236,7 +239,9 @@ export function describe(e: AuditEntry): string {
         line +
         (rest.includes('netAllow') ? ' ' + t('(its hosts now {hosts})', { hosts }) : '') +
         (rest.includes('githubFitOnly') ? ' ' + (d.githubFitOnly ? t('(GitHub: only connections that reach just its repositories)') : t('(GitHub: every member’s connection)')) : '') +
-        (rest.includes('name') && d.name ? ' ' + t('(renamed to {name})', { name: d.name }) : '')
+        (rest.includes('name') && d.name ? ' ' + t('(renamed to {name})', { name: d.name }) : '') +
+        bringNotes(d, rest) +
+        (d.membersOff ? ' ' + t('(turned off for {n} member(s))', { n: d.membersOff }) : '')
       )
     }
     case 'paddock.delete':
@@ -270,6 +275,12 @@ export function describe(e: AuditEntry): string {
         d.removed?.length ? t('removed {keys}', { keys: list(d.removed) }) : '',
       ].filter(Boolean)
       return t('{who} changed the secrets of {name} ({what})', { who, name: e.targetName || t('a paddock'), what: what.join('; ') })
+    }
+    case 'paddock.bring': {
+      const on = [...(d.mcp || []), ...(d.plugins || [])]
+      const off = [...(d.mcpOff || []), ...(d.pluginsOff || [])]
+      const what = [on.length ? t('on: {list}', { list: list(on) }) : t('none of their MCP servers and plugins'), off.length ? t('off: {list}', { list: list(off) }) : '', d.connectors ? t('connectors on') : t('connectors off')]
+      return t('{who} changed what of theirs comes into {name} ({what})', { who, name: e.targetName || t('a paddock'), what: what.filter(Boolean).join('; ') })
     }
     case 'paddock.env':
       return t('{who} changed their variables for {name} ({keys})', { who, name: e.targetName || t('a paddock'), keys: list(d.keys) })
@@ -346,6 +357,19 @@ export function describe(e: AuditEntry): string {
 
 /** ✓ or ⚠ after a GitHub connection chosen in a paddock: how it fit. */
 const fitMark = (state: unknown) => (state === 'ok' ? ' ✓' : state === 'warn' ? ' ⚠' : '')
+
+/** A paddock's settings of what members may bring in. */
+const bringFields = ['allowOwn', 'allowConnectors', 'groupPlugins']
+
+/** What a paddock's entry says of what members may bring in, for the
+ *  fields in changed. */
+function bringNotes(d: NonNullable<AuditEntry['detail']>, changed: string[]) {
+  const out: string[] = []
+  if (changed.includes('allowOwn')) out.push(d.allowOwn ? t('(members may bring their own MCP servers and plugins)') : t('(members’ own MCP servers and plugins no longer)'))
+  if (changed.includes('allowConnectors')) out.push(d.allowConnectors ? t('(claude.ai connectors allowed)') : t('(claude.ai connectors no longer)'))
+  if (changed.includes('groupPlugins')) out.push(t('(the group’s plugins: {list})', { list: list(d.groupPlugins) }))
+  return out.map((x) => ' ' + x).join('')
+}
 
 /** Where it came from: the device and address, or Home. */
 export function whereFrom(e: AuditEntry) {

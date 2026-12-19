@@ -270,7 +270,11 @@ func (m *Manager) paddockRules(paddock string) sandbox.PaddockRules {
 	if !ok {
 		return sandbox.PaddockRules{GitHubFitOnly: true}
 	}
-	return sandbox.PaddockRules{GitHubFitOnly: pd.GitHubFitOnly}
+	r := sandbox.PaddockRules{GitHubFitOnly: pd.GitHubFitOnly, AllowOwn: pd.AllowOwn, Connectors: pd.AllowConnectors}
+	if pd.OwnerGroup != "" {
+		r.GroupPlugins = slices.Clone(pd.GroupPlugins)
+	}
+	return r
 }
 
 func connStatus(g GitHubPaddocks, uid, id string) (github.ConnStatus, bool) {

@@ -78,9 +78,12 @@ func (s *Server) transferUser(w http.ResponseWriter, r *http.Request) {
 		// (A paddock's Homes on the whole internet are its owner's choice.)
 		text += "; the Homes of " + strings.Join(res.HomesShut, ", ") + " are back on their allowlist"
 	}
+	if len(res.BringOff) > 0 {
+		text += "; " + strings.Join(res.BringOff, ", ") + " no longer let members bring their own MCP servers, plugins or connectors in"
+	}
 	ops.Emit(ops.Event{Kind: "user.transferred", Actor: current(r).ID,
 		Text: text,
 		Attrs: map[string]any{"user": from.Name, "user_id": from.ID, "to": req.To, "projects": len(res.Projects),
-			"schedules": res.Schedules, "shared_sessions": res.Shared, "skipped": len(res.Skipped), "paddocks": res.Paddocks, "paddock_homes_shut": res.HomesShut}})
+			"schedules": res.Schedules, "shared_sessions": res.Shared, "skipped": len(res.Skipped), "paddocks": res.Paddocks, "paddock_homes_shut": res.HomesShut, "paddock_bring_off": res.BringOff}})
 	writeJSON(w, res)
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Paddock, PaddockEnv, PaddockGitHub, Project, Session } from '../types'
+import type { Paddock, PaddockBring, PaddockEnv, PaddockGitHub, Project, Session } from '../types'
 import { api } from '../api'
 import { back, desktop, go, groupById, loadPaddockSignIns, me, paddockById, paddockSignIns, paddocks, projects, sandbox, sessions, toast, toastError } from '../store'
 import { ago, cls } from '../util'
@@ -12,6 +12,7 @@ import { AntigravityCard, OpenCodeCard } from './AgentSignIns'
 import { CodexCard } from './Codex'
 import { openPaddockHome } from './Paddocks'
 import { PaddockGitHubRule, PaddockSecretsCard } from './PaddockShared'
+import { bringKey, PaddockAllowCard, PaddockBringCard, PaddockConnectorsCard } from './PaddockBring'
 
 // One paddock's page (Account → Paddocks → a paddock): what holds for
 // the whole paddock, which its owner decides (a group's owners), and
@@ -65,8 +66,15 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
   const [hosts, setHosts] = useState(hostsOf(pd))
   const [homeNet, setHomeNet] = useState(pd.homeNet || '')
   const [fitOnly, setFitOnly] = useState(!!pd.githubFitOnly)
+  const [allowOwn, setAllowOwn] = useState(!!pd.allowOwn)
+  const [allowConn, setAllowConn] = useState(!!pd.allowConnectors)
+  const groupPluginsOf = (x: Paddock) => (x.groupPlugins || []).slice().sort()
+  const [groupPlugins, setGroupPlugins] = useState(groupPluginsOf(pd))
   useEffect(() => setName(pd.name), [pd.name])
   useEffect(() => setFitOnly(!!pd.githubFitOnly), [pd.githubFitOnly])
+  useEffect(() => setAllowOwn(!!pd.allowOwn), [pd.allowOwn])
+  useEffect(() => setAllowConn(!!pd.allowConnectors), [pd.allowConnectors])
+  useEffect(() => setGroupPlugins(groupPluginsOf(pd)), [groupPluginsOf(pd).join(',')])
   useEffect(() => setHosts(hostsOf(pd)), [hostsOf(pd)])
   useEffect(() => setHomeNet(pd.homeNet || ''), [pd.homeNet])
 
@@ -110,6 +118,23 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       .catch(() => setEnvSaved(null))
   }, [pd.id])
 
+  // What of mine comes in here (session/paddock_bring.go).
+  const [bring, setBring] = useState<PaddockBring | null>(null)
+  const [bringOn, setBringOn] = useState<Set<string>>(new Set())
+  const [connOn, setConnOn] = useState(false)
+  const takeBring = (v: PaddockBring) => {
+    setBring(v)
+    setBringOn(new Set(v.items.filter((it) => it.on).map(bringKey)))
+    setConnOn(v.connectors)
+  }
+  const loadBring = () =>
+    api<PaddockBring>('GET', `/api/paddocks/${pd.id}/bring`)
+      .then(takeBring)
+      .catch(() => setBring(null))
+  useEffect(() => {
+    if (sandbox.value.available) loadBring()
+  }, [pd.id, !!pd.allowOwn, !!pd.allowConnectors])
+
   // My agents' sign-ins here (sandbox/signins.go): the page fetches them
   // for a paddock shared with me since Collie's page loaded.
   const signIns = paddockSignIns.value[pd.id]
@@ -125,19 +150,46 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
   const fitOnlyChanged = mine && fitOnly !== !!pd.githubFitOnly
   const ghChanged = !!gh && conn !== saved
   const envChanged = !!envSaved && env !== envSaved.env
-  const changed = nameChanged || hostsChanged || homeNetChanged || fitOnlyChanged || ghChanged || envChanged
-  const homesAtWork = homeNetChanged && sessions.value.some((s) => !s.archived && atWork(s) && projects.value.some((p) => p.id === s.projectId && p.home && p.paddock === pd.id))
+  const allowOwnChanged = mine && allowOwn !== !!pd.allowOwn
+  const allowConnChanged = mine && allowConn !== !!pd.allowConnectors
+  const groupPluginsChanged = mine && !!pd.ownerGroup && groupPlugins.join(',') !== groupPluginsOf(pd).join(',')
+  // What may come in, as it will be once saved.
+  const ownAllowed = mine ? allowOwn : !!bring?.allowOwn
+  const connAllowed = mine ? allowConn : !!bring?.allowConnectors
+  const bringWanted = bring ? bring.items.filter((it) => ownAllowed && bringOn.has(bringKey(it))) : []
+  const bringChanged =
+    !!bring && (bringWanted.map(bringKey).sort().join(',') !== bring.items.filter((it) => it.on).map(bringKey).sort().join(',') || (connOn && connAllowed) !== bring.connectors)
+  const changed = nameChanged || hostsChanged || homeNetChanged || fitOnlyChanged || allowOwnChanged || allowConnChanged || groupPluginsChanged || ghChanged || envChanged || bringChanged
+  const inPaddock = (s: Session, homes: boolean) => projects.value.some((p) => p.id === s.projectId && p.paddock === pd.id && (homes || !p.home))
+  const homesAtWork = homeNetChanged && sessions.value.some((s) => !s.archived && atWork(s) && inPaddock(s, true) && projects.value.some((p) => p.id === s.projectId && p.home))
+  // What comes in changes for agents at work: they stop.
+  const stops = bringChanged || (allowOwnChanged && !allowOwn) || (allowConnChanged && !allowConn) || groupPluginsChanged
+  const bringAtWork = stops && sessions.value.some((s) => !s.archived && atWork(s) && inPaddock(s, !groupPluginsChanged || bringChanged))
   const save = async () => {
     if (homesAtWork && !confirm(t('A Home of this paddock is at work. Saving stops it, to start again on the new network. Continue?'))) return
+    if (!homesAtWork && bringAtWork && !confirm(t('Agents are at work in this paddock. Saving stops those it changes what comes in for, to start again with what comes in then. Continue?'))) return
     setBusy('save')
     try {
-      if (nameChanged || hostsChanged || homeNetChanged || fitOnlyChanged) {
+      if (nameChanged || hostsChanged || homeNetChanged || fitOnlyChanged || allowOwnChanged || allowConnChanged || groupPluginsChanged) {
         const body: Record<string, unknown> = {}
         if (nameChanged) body.name = name
         if (hostsChanged) body.netAllow = lines(hosts)
         if (homeNetChanged) body.homeNet = homeNet
         if (fitOnlyChanged) body.githubFitOnly = fitOnly
+        if (allowOwnChanged) body.allowOwn = allowOwn
+        if (allowConnChanged) body.allowConnectors = allowConn
+        if (groupPluginsChanged) body.groupPlugins = groupPlugins
         await api('PATCH', `/api/paddocks/${pd.id}`, body)
+      }
+      if (bringChanged) {
+        const v = await api<PaddockBring>('PUT', `/api/paddocks/${pd.id}/bring`, {
+          mcp: bringWanted.filter((it) => it.kind === 'mcp').map((it) => it.name),
+          plugins: bringWanted.filter((it) => it.kind === 'plugin').map((it) => it.name),
+          connectors: connOn && connAllowed,
+        })
+        takeBring(v)
+      } else if (allowOwnChanged || allowConnChanged) {
+        await loadBring()
       }
       if (ghChanged) {
         const f = await api<PaddockGitHub>('PUT', `/api/paddocks/${pd.id}/github`, { id: conn || 'none' })
@@ -151,9 +203,11 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       toast(
         homeNetChanged
           ? t('Saved — its Homes start again on the new network')
-          : envChanged
-            ? t('Saved — applies to agents and shells started from now on')
-            : t('Saved'),
+          : stops
+            ? t('Saved — agents at work here start again with what comes in now')
+            : envChanged
+              ? t('Saved — applies to agents and shells started from now on')
+              : t('Saved'),
       )
     } catch (e) {
       toastError(e)
@@ -254,7 +308,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
             />
             <p class="dim small">
               {homeNet === 'internet'
-                ? t('The same way out as your Home in the default paddock: any host on the internet (not your LAN, tailnet or this server), web search and fetch, and Antigravity. It still sees only this paddock’s projects and gets only the GitHub connection and sign-ins chosen for it, with no connectors, but what it reads and the keys it gets can go to any host.')
+                ? t('The same way out as your Home in the default paddock: any host on the internet (not your LAN, tailnet or this server), web search and fetch, and Antigravity. It still sees only this paddock’s projects and gets only the GitHub connection and sign-ins chosen for it, and connectors only if allowed here, but what it reads and the keys it gets can go to any host.')
                 : t('Only your agents’ services and the hosts below. Web search and fetch are off, and Antigravity doesn’t run there.')}
             </p>
             <label class="col gap-s">
@@ -283,6 +337,20 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       </section>
 
       <PaddockGitHubRule pd={pd} mine={mine} group={!!group} fitOnly={fitOnly} setFitOnly={setFitOnly} />
+
+      {sandbox.value.available && (
+        <PaddockAllowCard
+          pd={pd}
+          mine={mine}
+          group={!!group}
+          allowOwn={allowOwn}
+          setAllowOwn={setAllowOwn}
+          allowConn={allowConn}
+          setAllowConn={setAllowConn}
+          groupPlugins={groupPlugins}
+          setGroupPlugins={setGroupPlugins}
+        />
+      )}
 
       {sandbox.value.available && <PaddockSecretsCard pd={pd} mine={mine} group={!!group} />}
 
@@ -341,15 +409,12 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
         )}
       </section>
 
-      <section class="card col gap">
-        <h3>{t('MCP servers and plugins')}</h3>
-        <p class="dim small">{t('Your own MCP servers and plugins, and your groups’ plugins, don’t come into this paddock. Those an admin set for everyone, and a project’s own, do.')}</p>
-      </section>
-
-      <section class="card col gap">
-        <h3>{t('claude.ai connectors')}</h3>
-        <p class="dim small">{t('Off in this paddock, in its Home and in its projects’ sessions: they reach your accounts through Anthropic’s servers.')}</p>
-      </section>
+      {sandbox.value.available && (
+        <>
+          <PaddockBringCard view={bring && { ...bring, allowOwn: ownAllowed }} on={bringOn} setOn={setBringOn} others={!mine} />
+          <PaddockConnectorsCard view={bring && { ...bring, allowConnectors: connAllowed }} on={connOn} setOn={setConnOn} others={!mine} />
+        </>
+      )}
 
       <button type="button" class="btn primary pd-save" disabled={!!busy || !changed || (mine && !name.trim())} onClick={save}>
         {busy === 'save' && <Spinner size={12} />} {t('Save')}

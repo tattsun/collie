@@ -134,10 +134,19 @@ type Paddock struct {
 	// member's Home and sessions in it. Their values are kept by the
 	// sandbox, and Collie hands them back to nobody (the members'
 	// processes there get them).
-	Secrets   []string `json:"secrets,omitempty"`
-	CreatedBy string   `json:"createdBy,omitempty"`
-	CreatedAt int64    `json:"createdAt"`
-	UpdatedAt int64    `json:"updatedAt"`
+	Secrets []string `json:"secrets,omitempty"`
+	// AllowOwn: each member may bring in MCP servers and plugins of
+	// their own (those they turn on there); AllowConnectors: claude.ai's
+	// connectors and Codex's apps (each member who turns them on there).
+	// Off, none comes in.
+	AllowOwn        bool `json:"allowOwn,omitempty"`
+	AllowConnectors bool `json:"allowConnectors,omitempty"`
+	// GroupPlugins: of its group's plugins (name@marketplace), those its
+	// projects get (its Homes, each member's own, get none).
+	GroupPlugins []string `json:"groupPlugins,omitempty"`
+	CreatedBy    string   `json:"createdBy,omitempty"`
+	CreatedAt    int64    `json:"createdAt"`
+	UpdatedAt    int64    `json:"updatedAt"`
 }
 
 // PaddockInternet is Paddock.HomeNet for Homes on the whole internet.

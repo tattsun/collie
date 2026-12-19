@@ -126,8 +126,12 @@ func withoutGitHubTokens(env []string) []string {
 var gitHubTokenVars = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GITHUB_PERSONAL_ACCESS_TOKEN", "GITHUB_PAT"}
 
 // walledEnv is what every process in a walled-off container gets, over
-// the env files.
-var walledEnv = []string{"GH_TOKEN=", "GITHUB_TOKEN=", "GH_ENTERPRISE_TOKEN=", "GITHUB_ENTERPRISE_TOKEN=", "ENABLE_CLAUDEAI_MCP_SERVERS=false"}
+// the env files (but connectorsOff for a member who turned connectors on
+// in a paddock's Home).
+var walledEnv = []string{"GH_TOKEN=", "GITHUB_TOKEN=", "GH_ENTERPRISE_TOKEN=", "GITHUB_ENTERPRISE_TOKEN=", connectorsOff}
+
+// connectorsOff keeps claude.ai's connectors out of Claude Code.
+const connectorsOff = "ENABLE_CLAUDEAI_MCP_SERVERS=false"
 
 // GitHubTokens is where GitHub tokens come from (nil until set).
 func (m *Manager) GitHubTokens() GitHubTokens { return m.gitHubSource() }

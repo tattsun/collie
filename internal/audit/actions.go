@@ -105,6 +105,9 @@ const (
 	// PaddockSecrets: a paddock's owner changed its secrets (detail:
 	// added, changed, removed: names only, never values).
 	PaddockSecrets = "paddock.secrets"
+	// PaddockBring: a user changed what of theirs comes into a paddock
+	// (detail: mcp, plugins by name, connectors; mcpOff, pluginsOff).
+	PaddockBring = "paddock.bring"
 
 	SessionDelete  = "session.delete"
 	SessionArchive = "session.archive" // detail: archived

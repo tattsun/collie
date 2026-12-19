@@ -194,3 +194,54 @@ func TestPaddockSecretsAPI(t *testing.T) {
 		t.Errorf("members: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// What of mine comes into a paddock: turning something on, and the
+// owner's allowing members to, take a passkey check from the last
+// moveCheck; turning off doesn't; nobody else reads or sets mine.
+func TestPaddockBringAPI(t *testing.T) {
+	s := newPaddockServer(t)
+	bob, _ := s.users.CreateUser("bob", "", false)
+	carol, _ := s.users.CreateUser("carol", "", false)
+	me, other := s.signIn(t, bob.ID), s.signIn(t, carol.ID)
+	w := s.do("POST", "/api/paddocks", `{"name":"Acme"}`, me)
+	var pd model.Paddock
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &pd) != nil || pd.ID == "" {
+		t.Fatalf("paddock: %d %s", w.Code, w.Body.String())
+	}
+	mcp := filepath.Join(s.m.Sandbox().PersonalDir(bob.ID), "claude", "mcp.json")
+	if err := os.MkdirAll(filepath.Dir(mcp), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mcp, []byte(`{"mcpServers":{"sentry":{"url":"https://mcp.sentry.io/mcp","headers":{"Authorization":"Bearer tok_value_123"}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/paddocks/" + pd.ID + "/bring"
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	if w := s.do("PATCH", "/api/paddocks/"+pd.ID, `{"allowOwn":true,"allowConnectors":true}`, me); !reauthAsked(w) {
+		t.Errorf("allowed without a fresh check: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("PATCH", "/api/paddocks/"+pd.ID, `{"allowOwn":true,"allowConnectors":true}`, me); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"allowOwn":true`) {
+		t.Fatalf("allowed: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	if w := s.do("PUT", path, `{"mcp":["sentry"],"connectors":true}`, me); !reauthAsked(w) {
+		t.Errorf("turned on without a fresh check: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("PUT", path, `{"mcp":["sentry"],"connectors":true}`, me); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"on":true`) || strings.Contains(w.Body.String(), "tok_value") {
+		t.Fatalf("turned on: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	if w := s.do("PUT", path, `{"mcp":[],"connectors":true}`, me); w.Code != http.StatusOK || strings.Contains(w.Body.String(), `"on":true`) {
+		t.Errorf("turned off: %d %s", w.Code, w.Body.String())
+	}
+	for _, c := range []struct{ method, body string }{{"GET", ""}, {"PUT", `{"connectors":false}`}} {
+		if w := s.do(c.method, path, c.body, other); w.Code == http.StatusOK {
+			t.Errorf("carol: %s: %s", c.method, w.Body.String())
+		}
+	}
+	if b, _ := s.m.Sandbox().PaddockBring(bob.ID, pd.ID); !b.Connectors {
+		t.Errorf("after carol: %+v", b)
+	}
+}

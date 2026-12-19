@@ -477,7 +477,7 @@ func TestWalledOpenPolicy(t *testing.T) {
 		want string
 	}{{false, internet, "walled"}, {false, shut, "walled"}, {true, shut, "walled"}, {true, internet, "paddock"}} {
 		open = c.open
-		if got := m.policyFor(c.p); got != c.want {
+		if got := m.policyFor(c.p, "u1"); got != c.want {
 			t.Errorf("open %v, network %q: %s, want %s", c.open, c.p.Network, got, c.want)
 		}
 	}

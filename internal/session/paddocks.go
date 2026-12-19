@@ -83,7 +83,8 @@ type PaddockChange struct {
 	// one the project moves into (move; zero for the default paddock).
 	Paddock model.Paddock
 	// Changed (change): which of its settings change: "name",
-	// "netAllow", "homeNet". Was: the paddock as it is.
+	// "netAllow", "homeNet", "githubFitOnly", "secrets", "allowOwn",
+	// "allowConnectors", "groupPlugins". Was: the paddock as it is.
 	Changed []string
 	Was     model.Paddock
 	// Project (move): the project, as it is; From and To its paddocks.
@@ -184,13 +185,28 @@ func (m *Manager) reaches(a Actor, p model.Project) bool {
 // search; Antigravity's search can't be turned off: it doesn't run there.
 // OpenCode's web tools fetch from the container, through the proxy. The
 // connectors (claude.ai's: sandbox walledEnv; Codex's apps) are off in
-// every walled Home, also on the whole internet.
+// every walled Home, also on the whole internet, but for a member who
+// turned them on in its paddock, as its owner allows (paddock_bring.go).
 var (
 	walledClaudeArgs = []string{"--disallowedTools", "WebFetch,WebSearch"}
-	walledCodexArgs  = []string{"-c", `web_search="disabled"`, "-c", "features.apps=false"}
-	openCodexArgs    = []string{"-c", "features.apps=false"}
+	walledCodexArgs  = []string{"-c", `web_search="disabled"`}
+	codexAppsOff     = []string{"-c", "features.apps=false"}
 	errPaddockAgent  = errors.New("Antigravity doesn't run in a paddock's Home that is on its allowlist: its web search works from Google's servers, past the paddock's wall. Use Claude Code, Codex or OpenCode there, or ask the paddock's owner to put its Homes on the whole internet")
 )
+
+// codexWallArgs are Codex's options in a Home behind a paddock's wall
+// (walled), without the internet (shut): conn, its member turned
+// connectors on there.
+func codexWallArgs(walled, shut, conn bool) []string {
+	var out []string
+	if shut {
+		out = append(out, walledCodexArgs...)
+	}
+	if walled && !conn {
+		out = append(out, codexAppsOff...)
+	}
+	return out
+}
 
 // paddockAgent: the agent may run in a Home behind a paddock's wall
 // without the internet (homeShut).
@@ -260,6 +276,11 @@ type PaddockReq struct {
 	// GitHubFitOnly: GitHub connections there only while they fit
 	// (model.Paddock.GitHubFitOnly).
 	GitHubFitOnly *bool `json:"githubFitOnly"`
+	// AllowOwn, AllowConnectors, GroupPlugins: what members may bring in,
+	// and which of its group's plugins its projects get (model.Paddock).
+	AllowOwn        *bool     `json:"allowOwn"`
+	AllowConnectors *bool     `json:"allowConnectors"`
+	GroupPlugins    *[]string `json:"groupPlugins"`
 	// Fresh: the server checked the passkey for this request (moveCheck),
 	// which a change that lets more out of the paddock needs
 	// (ErrFreshWiden).
@@ -275,14 +296,23 @@ func homeNetOf(s string) (string, error) {
 }
 
 // widens reports whether the paddock next lets more out than was does:
-// its Homes on the whole internet, a host was's allowlist hasn't, or
-// GitHub connections that don't fit.
+// its Homes on the whole internet, a host was's allowlist hasn't, GitHub
+// connections that don't fit, members' own MCP servers and plugins or
+// connectors, or a plugin of its group's.
 func widens(was, next model.Paddock) bool {
 	if next.HomeNet == model.PaddockInternet && was.HomeNet != model.PaddockInternet {
 		return true
 	}
 	if was.GitHubFitOnly && !next.GitHubFitOnly {
 		return true
+	}
+	if (next.AllowOwn && !was.AllowOwn) || (next.AllowConnectors && !was.AllowConnectors) {
+		return true
+	}
+	for _, id := range next.GroupPlugins {
+		if !slices.Contains(was.GroupPlugins, id) {
+			return true
+		}
 	}
 	for _, h := range next.NetAllow {
 		if !slices.Contains(was.NetAllow, h) {
@@ -362,6 +392,17 @@ func (m *Manager) CreatePaddock(a Actor, req PaddockReq) (model.Paddock, error) 
 	if req.GitHubFitOnly != nil {
 		pd.GitHubFitOnly = *req.GitHubFitOnly
 	}
+	if req.AllowOwn != nil {
+		pd.AllowOwn = *req.AllowOwn
+	}
+	if req.AllowConnectors != nil {
+		pd.AllowConnectors = *req.AllowConnectors
+	}
+	if req.GroupPlugins != nil {
+		if pd.GroupPlugins, err = m.groupPluginsFor(pd, *req.GroupPlugins); err != nil {
+			return model.Paddock{}, err
+		}
+	}
 	if widens(model.Paddock{}, pd) && !req.Fresh {
 		return model.Paddock{}, ErrFreshWiden
 	}
@@ -386,6 +427,7 @@ func (m *Manager) CreatePaddock(a Actor, req PaddockReq) (model.Paddock, error) 
 	if pd.GitHubFitOnly {
 		d["githubFitOnly"] = true
 	}
+	bringDetail(d, pd, nil)
 	m.record(a, m.paddockEntry(pd, audit.Entry{Action: audit.PaddockCreate, Detail: d}))
 	return pd, nil
 }
@@ -451,6 +493,24 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 		next.GitHubFitOnly = *req.GitHubFitOnly
 		changed = append(changed, "githubFitOnly")
 	}
+	if req.AllowOwn != nil && *req.AllowOwn != pd.AllowOwn {
+		next.AllowOwn = *req.AllowOwn
+		changed = append(changed, "allowOwn")
+	}
+	if req.AllowConnectors != nil && *req.AllowConnectors != pd.AllowConnectors {
+		next.AllowConnectors = *req.AllowConnectors
+		changed = append(changed, "allowConnectors")
+	}
+	if req.GroupPlugins != nil {
+		list, err := m.groupPluginsFor(pd, *req.GroupPlugins)
+		if err != nil {
+			return pd, err
+		}
+		if !slices.Equal(list, pd.GroupPlugins) {
+			next.GroupPlugins = list
+			changed = append(changed, "groupPlugins")
+		}
+	}
 	if len(changed) == 0 {
 		return pd, nil
 	}
@@ -471,6 +531,12 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 				x.HomeNet = next.HomeNet
 			case "githubFitOnly":
 				x.GitHubFitOnly = next.GitHubFitOnly
+			case "allowOwn":
+				x.AllowOwn = next.AllowOwn
+			case "allowConnectors":
+				x.AllowConnectors = next.AllowConnectors
+			case "groupPlugins":
+				x.GroupPlugins = next.GroupPlugins
 			}
 		}
 		x.UpdatedAt = model.NowMs()
@@ -489,6 +555,7 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 		// The tokens each member's agents there get, at once.
 		m.paddockGitHubChanged(np.ID)
 	}
+	dropped := m.bringChanged(pd, np, a.ID)
 	m.pushPaddock(np)
 	d := map[string]any{"changed": changed}
 	if slices.Contains(changed, "netAllow") {
@@ -502,6 +569,10 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 	}
 	if slices.Contains(changed, "githubFitOnly") {
 		d["githubFitOnly"] = np.GitHubFitOnly
+	}
+	bringDetail(d, np, changed)
+	if dropped > 0 {
+		d["membersOff"] = dropped
 	}
 	m.record(a, m.paddockEntry(np, audit.Entry{Action: audit.PaddockChange, Detail: d}))
 	return np, nil

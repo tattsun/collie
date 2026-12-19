@@ -49,6 +49,7 @@ import (
 	"github.com/tattsun/collie/internal/mountguard"
 	"github.com/tattsun/collie/internal/netprobe"
 	"github.com/tattsun/collie/internal/ops"
+	"github.com/tattsun/collie/internal/pluginpin"
 	"github.com/tattsun/collie/internal/preview"
 	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/relnotes"
@@ -271,6 +272,12 @@ func Main(o Options) {
 	// the server's firewall there? (sandbox.CheckFirewall)
 	if len(os.Args) > 1 && os.Args[1] == "net-probe" {
 		os.Exit(netprobe.Main(os.Args[2:], os.Stdout))
+	}
+	// Run by Collie in a throwaway container with the agents' network:
+	// pins Claude Code plugins to what their marketplaces list now
+	// (sandbox/pins.go).
+	if len(os.Args) == 2 && os.Args[1] == "plugin-pin" {
+		os.Exit(pluginpin.Main(os.Stdin, os.Stdout, os.Stderr))
 	}
 	// Run by Collie inside an isolated project's container, in front of a
 	// sealed session's agent: runs it in a view of the container without

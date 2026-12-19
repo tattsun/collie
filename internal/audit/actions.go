@@ -108,6 +108,11 @@ const (
 	// PaddockBring: a user changed what of theirs comes into a paddock
 	// (detail: mcp, plugins by name, connectors; mcpOff, pluginsOff).
 	PaddockBring = "paddock.bring"
+	// PaddockPlugins: updates of pinned plugins taken into a paddock, or
+	// pinned ones dropped by Collie as their marketplace no longer lists
+	// them (detail: scope "group" or "own"; updated: id, from, to,
+	// version; dropped: id, commit, version).
+	PaddockPlugins = "paddock.plugins"
 
 	SessionDelete  = "session.delete"
 	SessionArchive = "session.archive" // detail: archived

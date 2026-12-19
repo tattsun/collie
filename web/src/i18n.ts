@@ -37,6 +37,8 @@ export function ts(msg: string): string {
   if (lang.value !== 'ja' || !msg) return msg
   const exact = ja[msg]
   if (exact) return exact
+  // Several messages, a line each (errors.Join on the server).
+  if (msg.includes('\n')) return msg.split('\n').map(ts).join('\n')
   for (const [re, out] of jaPatterns) {
     const m = re.exec(msg)
     if (m) return out.replace(/\$(\d)/g, (_, i) => m[Number(i)] ?? '')

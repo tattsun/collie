@@ -46,12 +46,12 @@ func TestPluginSetValidate(t *testing.T) {
 
 func TestMergePluginsLaterLevelWins(t *testing.T) {
 	eff, mkts := MergePlugins([]Level{
-		{LevelGlobal, PluginSet{EnabledPlugins: map[string]bool{"a@m": true, "b@m": true}}},
-		{LevelGroup, PluginSet{EnabledPlugins: map[string]bool{"c@m": true},
+		{Name: LevelGlobal, Set: PluginSet{EnabledPlugins: map[string]bool{"a@m": true, "b@m": true}}},
+		{Name: LevelGroup, Set: PluginSet{EnabledPlugins: map[string]bool{"c@m": true},
 			ExtraKnownMarketplaces: map[string]Marketplace{"m": {Source: MarketplaceSource{Source: "github", Repo: "g/old"}}}}},
-		{LevelPersonal, PluginSet{EnabledPlugins: map[string]bool{"b@m": false}}},
-		{LevelProject, PluginSet{ExtraKnownMarketplaces: map[string]Marketplace{"m": {Source: MarketplaceSource{Source: "github", Repo: "p/new"}}}}},
-		{LevelRepo, PluginSet{EnabledPlugins: map[string]bool{"a@m": true}}},
+		{Name: LevelPersonal, Set: PluginSet{EnabledPlugins: map[string]bool{"b@m": false}}},
+		{Name: LevelProject, Set: PluginSet{ExtraKnownMarketplaces: map[string]Marketplace{"m": {Source: MarketplaceSource{Source: "github", Repo: "p/new"}}}}},
+		{Name: LevelRepo, Set: PluginSet{EnabledPlugins: map[string]bool{"a@m": true}}},
 	})
 	want := []EffectivePlugin{
 		{ID: "a@m", Enabled: true, From: LevelRepo},
@@ -182,7 +182,7 @@ func TestReadHomePlugins(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	if err := writeManaged(root, map[string]bool{"u@m": true}); err != nil {
+	if err := writeManaged(root, map[string]bool{"u@m": true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	h := readHomePlugins(root)

@@ -103,6 +103,10 @@ func (m *Manager) bringView(uid string, pd model.Paddock) (PaddockBringView, err
 // containers of theirs that run in the paddock stop, with their agents,
 // when what comes in changed.
 func (m *Manager) SetPaddockBring(a Actor, id string, req PaddockBringReq) (PaddockBringView, error) {
+	pins, err := m.prePinOwn(a, id, req)
+	if err != nil {
+		return PaddockBringView{}, err
+	}
 	m.paddockMu.Lock()
 	defer m.paddockMu.Unlock()
 	pd, err := m.visiblePaddock(a.ID, id)
@@ -162,12 +166,29 @@ func (m *Manager) SetPaddockBring(a Actor, id string, req PaddockBringReq) (Padd
 	if (len(added) > 0 || len(addedPlugins) > 0 || (next.Connectors && !was.Connectors)) && !req.Fresh {
 		return PaddockBringView{}, ErrFreshWiden
 	}
+	// Each plugin turned on comes in as it was pinned for it now.
+	for _, n := range addedPlugins {
+		if p, ok := pins[n]; !ok || p.Def != next.Plugins[n] {
+			return PaddockBringView{}, errPinMeanwhile
+		}
+	}
 	stored, _ := m.sb.PaddockBring(a.ID, pd.ID)
 	if next.Same(stored) {
 		return m.bringView(a.ID, pd)
 	}
+	add := map[string]sandbox.PinnedPlugin{}
+	for _, n := range addedPlugins {
+		add[n] = pins[n]
+	}
+	keep := slices.Collect(maps.Keys(next.Plugins))
+	if err := m.sb.SetOwnPins(a.ID, pd.ID, append(keep, slices.Collect(maps.Keys(stored.Plugins))...), add); err != nil {
+		return PaddockBringView{}, err
+	}
 	if err := m.sb.SetPaddockBring(a.ID, pd.ID, next); err != nil {
 		return PaddockBringView{}, err
+	}
+	if err := m.sb.SetOwnPins(a.ID, pd.ID, keep, nil); err != nil {
+		log.Printf("paddock %s, user %s: pins: %v", pd.ID, a.ID, err)
 	}
 	if err := m.sb.RebuildPaddockProfile(a.ID, pd.ID); err != nil {
 		log.Printf("paddock %s, user %s: write the profile anew: %v", pd.ID, a.ID, err)
@@ -252,6 +273,11 @@ func (m *Manager) bringChanged(was, now model.Paddock, by string) int {
 		}
 	}
 	if !slices.Equal(was.GroupPlugins, now.GroupPlugins) {
+		// Pins of those no longer chosen go: chosen again, each is pinned
+		// anew.
+		if err := m.sb.SetGroupPins(now.ID, now.GroupPlugins, nil); err != nil {
+			log.Printf("paddock %s: the group's pins: %v", now.ID, err)
+		}
 		m.stopInPaddock(now.ID, false, nil, by)
 	}
 	return len(users)

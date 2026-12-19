@@ -282,6 +282,17 @@ export function describe(e: AuditEntry): string {
       const what = [on.length ? t('on: {list}', { list: list(on) }) : t('none of their MCP servers and plugins'), off.length ? t('off: {list}', { list: list(off) }) : '', d.connectors ? t('connectors on') : t('connectors off')]
       return t('{who} changed what of theirs comes into {name} ({what})', { who, name: e.targetName || t('a paddock'), what: what.filter(Boolean).join('; ') })
     }
+    case 'paddock.plugins': {
+      const name = e.targetName || t('a paddock')
+      const items = list(((d.updated || d.dropped || []) as string[]).map((id, i) => `${id} (${(d.commits || [])[i] || '-'})`))
+      if (d.dropped)
+        return d.scope === 'own'
+          ? t('Collie took {items} out of what {user} brings into {name}: its marketplace no longer lists it', { items, user, name })
+          : t('Collie took {items} out of the group’s plugins of {name}: its marketplace no longer lists it', { items, name })
+      return d.scope === 'own'
+        ? t('{who} took in the update of their own {items} for {name}', { who, items, name })
+        : t('{who} took in the update of the group’s {items} for {name}', { who, items, name })
+    }
     case 'paddock.env':
       return t('{who} changed their variables for {name} ({keys})', { who, name: e.targetName || t('a paddock'), keys: list(d.keys) })
     case 'session.delete':

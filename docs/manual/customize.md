@@ -19,7 +19,7 @@ Every agent starts with settings gathered from several places: your defaults for
 
 ![Diagram: where an agent's settings come from. Each time an agent starts, Collie puts its settings together from five layers, in this order; when two set the same thing, the later one wins. 1. Global, set by admins: skills and MCP, plugins, environment. 2. Group, set by the group's owners: plugins. 3. You: defaults, instructions for all sessions, skills and MCP, plugins, My environment. 4. Project, set by the project's owners: plugins, project secrets. 5. Repository, set by whoever commits: CLAUDE.md, AGENTS.md, .claude/, .mcp.json. The result goes to your agent in its container.](images/agent-settings.svg)
 
-Inside a [paddock](paddocks.md), what you and your groups set for all of your projects stays out: your MCP servers, your plugins and your groups' plugins don't come in, and your [variables for the paddock](paddocks.md#set-variables-for-a-paddock) take the place of My environment.
+Inside a [paddock](paddocks.md), what you and your groups set for all of your projects stays out unless chosen for it: your MCP servers, your plugins and your groups' plugins come in only once chosen for the paddock, as they were then ([Paddocks](paddocks.md#bring-your-own-mcp-servers-and-plugins-into-a-paddock)), and your [variables for the paddock](paddocks.md#set-variables-for-a-paddock) take the place of My environment.
 
 ## Set your defaults for new sessions
 

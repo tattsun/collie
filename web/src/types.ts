@@ -164,6 +164,45 @@ export interface PaddockBring {
   connectors: boolean
 }
 
+/** A pinned plugin on a paddock's page (session/paddock_pins.go): what it
+ *  came in at, an update its marketplace lists now (to take in), why the
+ *  last check couldn't tell. Not pinned: it stays out until one is. */
+export interface PinView {
+  id: string
+  pinned: boolean
+  version?: string
+  commit?: string
+  at?: number
+  /** Where its files come from (for those who take its updates in). */
+  source?: string
+  /** An update to take in: hash, to take in just that one; moved, its
+   *  files come from another repository or folder than now. */
+  update?: { version?: string; commit: string; hash?: string; source?: string; moved?: boolean }
+  problem?: string
+  /** "changed": changed in my profile since (a member's own). */
+  out?: string
+}
+
+/** A pinned plugin dropped as its marketplace no longer lists it. */
+export interface DroppedPin {
+  id: string
+  version?: string
+  commit: string
+  at: number
+}
+
+/** A paddock's pinned plugins: its group's (only its owners take their
+ *  updates in) and my own there. */
+export interface PaddockPins {
+  group: PinView[]
+  groupDropped: DroppedPin[]
+  groupChecked?: number
+  own: PinView[]
+  ownDropped: DroppedPin[]
+  ownChecked?: number
+  canTake: boolean
+}
+
 /** My own variables for a paddock (session/paddock_env.go). */
 export interface PaddockEnv {
   env: string

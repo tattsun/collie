@@ -25,6 +25,7 @@ import (
 
 	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/ops"
+	"github.com/tattsun/collie/internal/pluginpin"
 )
 
 //go:embed image
@@ -122,6 +123,11 @@ type Manager struct {
 	catAt    time.Time
 	catErr   error // the last refresh failed (at catErrAt)
 	catErrAt time.Time
+
+	// pinRun, if set, pins plugins instead of a container (pins.go).
+	pinRun func(context.Context, pluginpin.Request) (pluginpin.Response, error)
+	// pins: the pinning containers running (pins.go).
+	pins pinPool
 
 	// OnChange is called when the image status changes.
 	OnChange func()

@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -103,6 +104,9 @@ func (s PluginSet) Summary() map[string]any {
 type Level struct {
 	Name string
 	Set  PluginSet
+	// Pins: of a paddock's pinned plugins (pins.go), each by the
+	// name@paddock-<marketplace> it installs as.
+	Pins map[string]PinnedPlugin
 }
 
 // EffectivePlugin is a plugin after merging the levels.
@@ -144,6 +148,9 @@ func (s PluginSet) Validate() error {
 func validMarketplace(name string, src MarketplaceSource, allowDir bool) error {
 	if !mktNameRe.MatchString(name) || name == BuiltinMarketplace {
 		return fmt.Errorf("invalid marketplace name %q", name)
+	}
+	if strings.HasPrefix(name, pinPrefix) {
+		return fmt.Errorf("marketplace %s: names starting with %s are Collie's", name, pinPrefix)
 	}
 	if _, err := src.arg(allowDir); err != nil {
 		return fmt.Errorf("marketplace %s: %v", name, err)
@@ -203,12 +210,23 @@ func (s PluginSet) clean(allowDir bool) (PluginSet, []error) {
 }
 
 // MergePlugins merges the levels in order. Marketplaces declared at a later
-// level replace earlier ones of the same name.
+// level replace earlier ones of the same name. Of Collie's marketplaces of
+// pinned plugins (paddock-…), only what is pinned now counts, whatever a
+// level turns on there.
 func MergePlugins(levels []Level) ([]EffectivePlugin, map[string]MarketplaceSource) {
 	byID := map[string]EffectivePlugin{}
 	mkts := map[string]MarketplaceSource{}
+	pinned := map[string]bool{}
+	for _, l := range levels {
+		for id := range l.Pins {
+			pinned[id] = true
+		}
+	}
 	for _, l := range levels {
 		for id, on := range l.Set.EnabledPlugins {
+			if strings.HasPrefix(pluginMarket(id), pinPrefix) && !pinned[id] {
+				continue
+			}
 			byID[id] = EffectivePlugin{ID: id, Enabled: on, From: l.Name}
 		}
 		for name, mk := range l.Set.ExtraKnownMarketplaces {
@@ -364,15 +382,23 @@ func (m *Manager) PluginLevels(p model.Project, userID, cwd string) ([]Level, []
 		}
 		add(LevelPersonal, m.PersonalPluginsPath(userID))
 	} else {
+		// In a paddock: of the group's plugins those its owner chose, and
+		// of the user's own those they turned on there, as each was
+		// pinned (pins.go).
 		if chosen := m.paddockRules(pd).GroupPlugins; p.OwnerGroup != "" && !p.Home && len(chosen) > 0 {
-			addOf(LevelGroup, m.GroupPluginsPath(p.OwnerGroup), func(s PluginSet) PluginSet {
-				return pickPlugins(s, func(id string) bool { return slices.Contains(chosen, id) })
-			})
+			gs, err := ReadPluginSet(m.GroupPluginsPath(p.OwnerGroup))
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s plugins: %v", LevelGroup, err))
+			}
+			gs, _ = gs.clean(false)
+			s := pickPlugins(gs, func(id string) bool { return slices.Contains(chosen, id) })
+			levels = append(levels, pinLevel(LevelGroup, s, m.GroupPins(pd).Pins, nil))
 		}
 		if want := m.brought(userID, pd).Plugins; len(want) > 0 {
-			addOf(LevelPersonal, m.PersonalPluginsPath(userID), func(s PluginSet) PluginSet {
-				return pickPlugins(s, func(id string) bool { h, ok := want[id]; return ok && h == pluginHash(s, id) })
-			})
+			own := m.ownPlugins(userID)
+			def := func(id string) string { return pluginHash(own, id) }
+			s := pickPlugins(own, func(id string) bool { h, ok := want[id]; return ok && h == def(id) })
+			levels = append(levels, pinLevel(LevelPersonal, s, m.OwnPins(userID, pd).Pins, def))
 		}
 	}
 	add(LevelProject, m.ProjectPluginsPath(p.ID))
@@ -390,15 +416,18 @@ func (m *Manager) PluginLevels(p model.Project, userID, cwd string) ([]Level, []
 
 // What Collie finds in a container home (all read on the host).
 type homePlugins struct {
-	installed map[string]bool // installed at user scope
-	markets   map[string]bool // added marketplaces
-	managed   map[string]bool // installed by Collie
+	installed map[string]bool   // installed at user scope
+	commits   map[string]string // of those, the commit Claude Code says it installed
+	markets   map[string]bool   // added marketplaces
+	dirs      map[string]string // of those, the folder of a directory one
+	managed   map[string]bool   // installed by Collie
+	pins      map[string]string // of those, a pinned one's Pin.Hash
 }
 
 const managedFile = ".claude/collie-plugins.json"
 
 func readHomePlugins(root *os.Root) homePlugins {
-	h := homePlugins{installed: map[string]bool{}, markets: map[string]bool{}, managed: map[string]bool{}}
+	h := homePlugins{installed: map[string]bool{}, commits: map[string]string{}, markets: map[string]bool{}, dirs: map[string]string{}, managed: map[string]bool{}, pins: map[string]string{}}
 	read := func(name string, v any) {
 		if b, err := readRegular(root, name, 8<<20); err == nil {
 			_ = json.Unmarshal(b, v)
@@ -406,7 +435,8 @@ func readHomePlugins(root *os.Root) homePlugins {
 	}
 	var inst struct {
 		Plugins map[string][]struct {
-			Scope string `json:"scope"`
+			Scope  string `json:"scope"`
+			Commit string `json:"gitCommitSha"`
 		} `json:"plugins"`
 	}
 	read(".claude/plugins/installed_plugins.json", &inst)
@@ -414,20 +444,31 @@ func readHomePlugins(root *os.Root) homePlugins {
 		for _, e := range entries {
 			if e.Scope == "user" {
 				h.installed[id] = true
+				h.commits[id] = e.Commit
 			}
 		}
 	}
 	var mk map[string]json.RawMessage
 	read(".claude/plugins/known_marketplaces.json", &mk)
-	for name := range mk {
+	for name, raw := range mk {
 		h.markets[name] = true
+		var v struct {
+			Source MarketplaceSource `json:"source"`
+		}
+		if json.Unmarshal(raw, &v) == nil && v.Source.Source == "directory" {
+			h.dirs[name] = v.Source.Path
+		}
 	}
 	var st struct {
-		Managed []string `json:"managed"`
+		Managed []string          `json:"managed"`
+		Pins    map[string]string `json:"pins"`
 	}
 	read(managedFile, &st)
 	for _, id := range st.Managed {
 		h.managed[id] = true
+		if p := st.Pins[id]; p != "" {
+			h.pins[id] = p
+		}
 	}
 	return h
 }
@@ -459,14 +500,16 @@ func PluginName(id string) string {
 	return id
 }
 
-func writeManaged(root *os.Root, managed map[string]bool) error {
-	b, _ := json.MarshalIndent(map[string]any{"managed": slices.Sorted(maps.Keys(managed))}, "", "  ")
-	tmp := managedFile + ".collie-tmp"
-	_ = root.Remove(tmp)
-	if err := root.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+func writeManaged(root *os.Root, managed map[string]bool, pins map[string]string) error {
+	v := map[string]any{"managed": slices.Sorted(maps.Keys(managed))}
+	if len(pins) > 0 {
+		v["pins"] = pins
+	}
+	b, _ := json.MarshalIndent(v, "", "  ")
+	if err := root.MkdirAll(".claude", 0o755); err != nil {
 		return err
 	}
-	return root.Rename(tmp, managedFile)
+	return writeBytesInto(root, managedFile, append(b, '\n'))
 }
 
 type pluginPlan struct {
@@ -505,6 +548,10 @@ func planPlugins(want []string, h homePlugins) pluginPlan {
 // SyncPlugins brings the plugins in the user's (running) container for the
 // project in line with levels. notify, if set, gets progress and problems
 // worth showing the user; the problems are also returned.
+//
+// Pinned plugins (Level.Pins) install from Collie's marketplaces, written
+// in the home first, whatever a level declares of the same name; one
+// installed at another pin (or by hand) installs again.
 func (m *Manager) SyncPlugins(p model.Project, userID string, levels []Level, notify func(string)) error {
 	if notify == nil {
 		notify = func(string) {}
@@ -513,40 +560,125 @@ func (m *Manager) SyncPlugins(p model.Project, userID string, levels []Level, no
 	l.Lock()
 	defer l.Unlock()
 
+	var errs []error
+	report := func(err error) {
+		errs = append(errs, err)
+		notify(err.Error())
+	}
 	eff, mkts := MergePlugins(levels)
-	var want []string
-	for _, e := range eff {
-		if e.Enabled {
-			want = append(want, e.ID)
+	// Of two pins of one plugin, the first level's (the group's before
+	// the user's own).
+	pins := map[string]PinnedPlugin{}
+	byMkt := map[string]map[string]PinnedPlugin{}
+	for _, lv := range levels {
+		for _, pid := range slices.Sorted(maps.Keys(lv.Pins)) {
+			pin := lv.Pins[pid]
+			if had, ok := pins[pid]; ok {
+				if had.Hash != pin.Hash {
+					report(fmt.Errorf("Plugin %s: the group's version comes in, not your own", pid))
+				}
+				continue
+			}
+			pins[pid] = pin
+			pm := pluginMarket(pid)
+			if byMkt[pm] == nil {
+				byMkt[pm] = map[string]PinnedPlugin{}
+			}
+			byMkt[pm][PluginName(pid)] = pin
 		}
+	}
+	for pm := range byMkt {
+		mkts[pm] = MarketplaceSource{Source: "directory", Path: path.Join(Home, pinsDir, pm)}
 	}
 	root, err := os.OpenRoot(m.HomeDir(p.ID, userID))
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	h := readHomePlugins(root)
-	plan := planPlugins(want, h)
-	if len(plan.install) == 0 && len(plan.uninstall) == 0 {
-		if !maps.Equal(plan.managed, h.managed) {
-			return writeManaged(root, plan.managed)
+	skip := map[string]bool{} // pinned marketplaces that can't be used now
+	if err := writePinMarkets(root, byMkt, false); err != nil {
+		report(fmt.Errorf("Pinned plugins could not be written: %v", err))
+		for pm := range byMkt {
+			skip[pm] = true
 		}
-		return nil
 	}
+	h := readHomePlugins(root)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	var errs []error
-	report := func(err error) {
-		errs = append(errs, err)
-		notify(err.Error())
+	cli := func(args ...string) error {
+		// Removing needs no network: one try.
+		stepCtx, cancel := context.WithTimeout(ctx, pluginStepTimeout)
+		defer cancel()
+		_, err := m.pluginCLI(stepCtx, p.ID, userID, args...)
+		return err
 	}
+	// A Collie marketplace the home has from elsewhere is added anew;
+	// removing it removes its plugins, which install again.
+	for _, pm := range slices.Sorted(maps.Keys(byMkt)) {
+		if skip[pm] || !h.markets[pm] || h.dirs[pm] == path.Join(Home, pinsDir, pm) {
+			continue
+		}
+		if err := cli("marketplace", "remove", pm); err != nil {
+			skip[pm] = true
+			report(fmt.Errorf("Marketplace %s could not be removed: %v", pm, err))
+			continue
+		}
+		delete(h.markets, pm)
+		for id := range h.installed {
+			if pluginMarket(id) == pm {
+				delete(h.installed, id)
+			}
+		}
+	}
+	var want []string
+	for _, e := range eff {
+		if e.Enabled && !skip[pluginMarket(e.ID)] {
+			want = append(want, e.ID)
+		}
+	}
+	// A pinned one installed at another pin, or by hand, installs again.
+	atPin := map[string]bool{} // pinned ones installed at their pin
+	for _, id := range want {
+		pin, ok := pins[id]
+		switch {
+		case !ok || !h.installed[id]:
+		case h.managed[id] && h.pins[id] == pin.Hash && h.commits[id] == pin.Commit:
+			atPin[id] = true
+		default:
+			if err := cli("uninstall", id, "--scope", "user"); err != nil {
+				report(fmt.Errorf("Plugin %s could not be removed to install its pinned version: %v", id, err))
+				continue
+			}
+			delete(h.installed, id)
+		}
+	}
+	plan := planPlugins(want, h)
+	pinsNow := func() map[string]string {
+		out := map[string]string{}
+		for id := range plan.managed {
+			if atPin[id] {
+				out[id] = pins[id].Hash
+			}
+		}
+		return out
+	}
+	if len(plan.install) == 0 && len(plan.uninstall) == 0 {
+		if now := pinsNow(); !maps.Equal(plan.managed, h.managed) || !maps.Equal(now, h.pins) {
+			if err := writeManaged(root, plan.managed, now); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		_ = writePinMarkets(root, byMkt, true)
+		return errors.Join(errs...)
+	}
+
 	if len(plan.install) > 0 {
 		notify("Installing Claude plugins: " + strings.Join(plan.install, ", "))
 	}
 	added, failed := map[string]bool{}, map[string]bool{}
 	for _, id := range plan.install {
-		mkt := id[strings.LastIndex(id, "@")+1:]
+		mkt := pluginMarket(id)
 		if mkt != BuiltinMarketplace && !h.markets[mkt] && !added[mkt] {
 			if failed[mkt] {
 				continue
@@ -562,6 +694,10 @@ func (m *Manager) SyncPlugins(p model.Project, userID string, levels []Level, no
 				var res cliResult
 				res, err = m.pluginStep(ctx, p.ID, userID, "marketplace", "add", arg)
 				if err == nil && res.Marketplace != "" && res.Marketplace != mkt {
+					if strings.HasPrefix(res.Marketplace, pinPrefix) {
+						// Collie's names come from nowhere else (it is added now).
+						_ = cli("marketplace", "remove", res.Marketplace)
+					}
 					err = fmt.Errorf("it is named %s, not %s", res.Marketplace, mkt)
 				}
 			}
@@ -577,23 +713,31 @@ func (m *Manager) SyncPlugins(p model.Project, userID string, levels []Level, no
 			continue
 		}
 		plan.managed[id] = true
+		if pin, ok := pins[id]; ok {
+			// Pinned: only as Claude Code says it installed it.
+			if got := readHomePlugins(root).commits[id]; got != pin.Commit {
+				report(fmt.Errorf("Plugin %s was installed at another commit than its pinned one (%.12s): it is removed", id, got))
+				if err := cli("uninstall", id, "--scope", "user"); err == nil {
+					delete(plan.managed, id)
+				}
+				continue
+			}
+			atPin[id] = true
+		}
 	}
 	if len(plan.uninstall) > 0 {
 		notify("Removing Claude plugins: " + strings.Join(plan.uninstall, ", "))
 	}
 	for _, id := range plan.uninstall {
-		// Removing needs no network: one try.
-		stepCtx, cancel := context.WithTimeout(ctx, pluginStepTimeout)
-		_, err := m.pluginCLI(stepCtx, p.ID, userID, "uninstall", id, "--scope", "user")
-		cancel()
-		if err != nil {
+		if err := cli("uninstall", id, "--scope", "user"); err != nil {
 			plan.managed[id] = true // still Collie's: try again next time
 			report(fmt.Errorf("Plugin %s could not be removed: %v", id, err))
 		}
 	}
-	if err := writeManaged(root, plan.managed); err != nil {
+	if err := writeManaged(root, plan.managed, pinsNow()); err != nil {
 		errs = append(errs, err)
 	}
+	_ = writePinMarkets(root, byMkt, true)
 	return errors.Join(errs...)
 }
 

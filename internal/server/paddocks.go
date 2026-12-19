@@ -14,7 +14,10 @@ import (
 )
 
 // moveCheck is how recent the passkey check must be to move a project to
-// another paddock: the user confirms it's them for this move.
+// another paddock, and for what lets more out of one. It is a window, not
+// a check bound to one change: every such change within 2 minutes of a
+// passkey check in the same browser session (a sign-in included) passes,
+// as it would with a stolen session that has one.
 const moveCheck = 2 * time.Minute
 
 // Paddocks: the walls between a user's Homes (session/paddocks.go). Each
@@ -49,8 +52,8 @@ func (s *Server) paddockRoutes() {
 	mx.HandleFunc("GET /api/paddocks/{paddock}/sign-ins", s.getPaddockSignIns)
 }
 
-// freshlyVerified checks that the request comes with a passkey check made
-// for it (moveCheck), for what widens what leaves a paddock: the page asks
+// freshlyVerified checks that the request's session made a passkey check
+// within moveCheck, for what widens what leaves a paddock: the page asks
 // for the passkey, then sends it again.
 func (s *Server) freshlyVerified(w http.ResponseWriter, r *http.Request) bool {
 	if s.opt.NoAuth || verifiedWithin(r, moveCheck) {
@@ -200,8 +203,8 @@ func (s *Server) paddockSecrets(w http.ResponseWriter, r *http.Request) {
 }
 
 // setPaddockSecrets: any change takes a recent passkey check, as project
-// secrets do; giving a value, one made for it (it reaches every member's
-// agents in the paddock).
+// secrets do; giving a value, one within moveCheck (it reaches every
+// member's agents in the paddock).
 func (s *Server) setPaddockSecrets(w http.ResponseWriter, r *http.Request) {
 	var req session.PaddockSecretsReq
 	if err := decode(r, &req); err != nil {
@@ -254,8 +257,8 @@ func (s *Server) checkPaddockPins(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, v)
 }
 
-// takePaddockPins takes updates in, which takes a passkey check made for
-// it, or clears what the page says was dropped.
+// takePaddockPins takes updates in, which takes a passkey check within
+// moveCheck, or clears what the page says was dropped.
 func (s *Server) takePaddockPins(w http.ResponseWriter, r *http.Request) {
 	var req session.PaddockPinsReq
 	if err := decode(r, &req); err != nil {
@@ -275,7 +278,7 @@ func (s *Server) takePaddockPins(w http.ResponseWriter, r *http.Request) {
 }
 
 // setPaddockBring sets what of mine comes into the paddock: turning on
-// what wasn't takes a passkey check made for it.
+// what wasn't takes a passkey check within moveCheck.
 func (s *Server) setPaddockBring(w http.ResponseWriter, r *http.Request) {
 	var req session.PaddockBringReq
 	if err := decode(r, &req); err != nil {
@@ -314,7 +317,7 @@ func (s *Server) listPaddocks(w http.ResponseWriter, r *http.Request) {
 }
 
 // createPaddock: hosts on its allowlist, or the whole internet, reach out
-// of its Homes, so they take a passkey check made for it, as widening
+// of its Homes, so they take a passkey check within moveCheck, as widening
 // what an existing one lets out does (session.ErrFreshWiden).
 func (s *Server) createPaddock(w http.ResponseWriter, r *http.Request) {
 	var req session.PaddockReq
@@ -336,7 +339,7 @@ func (s *Server) createPaddock(w http.ResponseWriter, r *http.Request) {
 
 // patchPaddock: a change to its allowlist takes a passkey check (as it
 // always did), and one that lets more out (a host added, the whole
-// internet) one made for it.
+// internet) one within moveCheck.
 func (s *Server) patchPaddock(w http.ResponseWriter, r *http.Request) {
 	var req session.PaddockReq
 	if err := decode(r, &req); err != nil {
@@ -359,7 +362,7 @@ func (s *Server) patchPaddock(w http.ResponseWriter, r *http.Request) {
 }
 
 // widenRefused asks for the passkey when err says the change needs a check
-// made for it.
+// within moveCheck.
 func (s *Server) widenRefused(w http.ResponseWriter, err error) bool {
 	if !errors.Is(err, session.ErrFreshWiden) {
 		return false
@@ -403,7 +406,7 @@ func (s *Server) paddockMovePreview(w http.ResponseWriter, r *http.Request) {
 
 // moveToPaddock moves the project, archiving or deleting the Home
 // conversations the user chose of those that may have read it. It takes
-// a passkey check made for it (moveCheck).
+// a passkey check within moveCheck.
 func (s *Server) moveToPaddock(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		To      string   `json:"to"`

@@ -295,7 +295,7 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
                 : t('The GitHub connections chosen for this project alone are dropped: {n} in all. It uses each person’s default connection.', { n: mv.githubChoices })}
             </p>
           )}
-          <p class="dim small">{t('Moving asks for your passkey, and is recorded in the activity log.')}</p>
+          <p class="dim small">{t('Moving asks for your passkey, unless you confirmed it in the last 2 minutes, and is recorded in the activity log.')}</p>
           <div class="modal-actions">
             <button type="button" class="btn" onClick={onClose}>
               {t('Cancel')}

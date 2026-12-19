@@ -69,6 +69,55 @@ func (a *alerts) current() []ops.Event {
 	return append([]ops.Event{}, a.list...)
 }
 
+// opsWatch holds the server's subscriptions to package ops's events
+// (whose bus is the process's), until unwatchOps.
+type opsWatch struct {
+	mu     sync.Mutex
+	closed bool
+	unsub  []func()
+	busy   sync.WaitGroup
+}
+
+// onOps calls fn with every ops event from now on, while the server
+// watches them.
+func (s *Server) onOps(fn func(ops.Event)) {
+	u := ops.Subscribe(func(e ops.Event) { s.whileWatching(func() { fn(e) }) })
+	s.ow.mu.Lock()
+	s.ow.unsub = append(s.ow.unsub, u)
+	s.ow.mu.Unlock()
+}
+
+// whileWatching runs f, unless the server no longer watches ops events;
+// unwatchOps waits for it to end.
+func (s *Server) whileWatching(f func()) {
+	s.ow.mu.Lock()
+	if s.ow.closed {
+		s.ow.mu.Unlock()
+		return
+	}
+	s.ow.busy.Add(1)
+	s.ow.mu.Unlock()
+	defer s.ow.busy.Done()
+	f()
+}
+
+// unwatchOps ends the server's subscriptions to ops events, and waits for
+// what they are still doing (an entry in the audit log, an alert's
+// delivery). A test's server stops watching when its test ends: the bus
+// is the whole test binary's, and its events would otherwise go on into
+// that test's folder, after it was deleted.
+func (s *Server) unwatchOps() {
+	s.ow.mu.Lock()
+	s.ow.closed = true
+	unsub := s.ow.unsub
+	s.ow.unsub = nil
+	s.ow.mu.Unlock()
+	for _, u := range unsub {
+		u()
+	}
+	s.ow.busy.Wait()
+}
+
 // watchOps delivers ops events from now on, and the alerts raised before
 // the server was there (while Collie was starting).
 func (s *Server) watchOps() {
@@ -77,9 +126,9 @@ func (s *Server) watchOps() {
 			s.deliver(e)
 		}
 	}
-	ops.Subscribe(func(e ops.Event) {
+	s.onOps(func(e ops.Event) {
 		if e.Alert {
-			go s.deliver(e)
+			go s.whileWatching(func() { s.deliver(e) })
 		}
 	})
 }
@@ -235,10 +284,10 @@ func (s *Server) pushAlerts() {
 
 // watchDisk re-sends the server's state when a disk's level changes.
 func (s *Server) watchDisk() {
-	ops.Subscribe(func(e ops.Event) {
+	s.onOps(func(e ops.Event) {
 		switch e.Kind {
 		case "disk.ok", "disk.warn", "disk.full":
-			go s.pushAlerts()
+			go s.whileWatching(s.pushAlerts)
 		}
 	})
 }

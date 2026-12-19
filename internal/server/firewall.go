@@ -168,7 +168,7 @@ func (s *Server) runFirewallCheck(f *firewallCheck) bool {
 		st.Error, st.At = failed, time.Now().UnixMilli()
 	}
 	f.mu.Lock()
-	f.st, f.running = st, false
+	f.st = st
 	f.mu.Unlock()
 	s.applyFirewallBlock(f)
 	st = f.state()
@@ -191,6 +191,11 @@ func (s *Server) runFirewallCheck(f *firewallCheck) bool {
 	} else if checked && st.Error != "" && st.Error != prev.Error {
 		log.Printf("firewall check failed: %s", st.Error)
 	}
+	// Done only now, with what it found kept and on record: whoever waits
+	// for the check to end finds that written too.
+	f.mu.Lock()
+	f.running = false
+	f.mu.Unlock()
 	s.pushSecurity()
 	return checked
 }

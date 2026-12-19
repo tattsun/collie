@@ -14,7 +14,6 @@ import (
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
-	"github.com/tattsun/collie/internal/term"
 )
 
 // The MCP sign-in endpoints answer in words the pages can show.
@@ -69,7 +68,7 @@ func TestMCPServerOffEndpoints(t *testing.T) {
 	mgr := session.NewManager(session.Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex", ProjectRoot: t.TempDir(), HostOwner: owner}, st, session.NewHub(), sb)
 	t.Cleanup(mgr.Close)
 	mgr.SetAccess(users)
-	s := &testServer{Server: New(mgr, term.NewManager(), users, Options{Owner: owner, Token: "t"}), users: users, data: data, owner: owner}
+	s := &testServer{Server: newServer(t, mgr, users, Options{Owner: owner, Token: "t"}), users: users, data: data, owner: owner}
 	_ = users.AddPasskey(owner, webauthn.Credential{ID: []byte("c0")}, "")
 	g, err := users.CreateGroup("team", owner)
 	if err != nil {

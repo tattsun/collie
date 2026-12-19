@@ -141,6 +141,7 @@ func TestLandedCommitsGoByTheRemote(t *testing.T) {
 }
 
 func TestLandedThroughTheHelper(t *testing.T) {
+	pathRemotes(t) // (its remote is a folder)
 	_, repo, before := landedRepo(t)
 	var creds []bool
 	h := Helper{Run: func(_ time.Duration, c bool, req []byte) ([]byte, error) {

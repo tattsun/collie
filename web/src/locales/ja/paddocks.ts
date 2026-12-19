@@ -49,7 +49,7 @@ const ja: Record<string, string> = {
   'These schedules your Home made in it pause, as their instructions were written in {from}: {list}': '次のスケジュールは Home が {from} で作ったものなので、一時停止します: {list}',
   '{n} of your answer rules for it are deleted: they were for the Home of {from}.': 'このプロジェクトの答えのルールを {n} 件削除します。{from} の Home のためのルールだったからです。',
   'These epics move along with it, with their description, contract and notes: {list}': '次の Epic も、説明、契約、ノートごと一緒に移ります: {list}',
-  'Moving asks for your passkey, and is recorded in the activity log.': '移すときはパスキーの確認があり、アクティビティに記録されます。',
+  'Moving asks for your passkey, unless you confirmed it in the last 2 minutes, and is recorded in the activity log.': '移すときは、2 分以内に確かめていなければパスキーの確認があり、アクティビティに記録されます。',
   'Move it': '移す',
   'Paddock {name} made': 'パドック「{name}」を作りました',
   'Put a project in a paddock in its Settings. A group’s projects go in the group’s paddocks, which its owners make.':
@@ -171,7 +171,7 @@ const ja: Record<string, string> = {
   'No project here has a GitHub remote yet.': 'このパドックには、GitHub のリモートを持つプロジェクトがまだありません。',
   'Look at their remotes again': 'リモートを確かめ直す',
   'Add a token connection (fine-grained: it can be limited to one organization)': 'トークンの接続を足す（fine-grained。1 つの Org に絞れます）',
-  'Changes that let more out of the paddock ask for your passkey, and apply at once.': '出口を広げる変更には、パスキーの確認があります。変更はすぐに効きます。',
+  'Changes that let more out of the paddock ask for your passkey, unless you confirmed it in the last 2 minutes, and apply at once.': '出口を広げる変更には、2 分以内に確かめていなければパスキーの確認があります。変更はすぐに効きます。',
   'Delete the paddock (only when empty)': 'パドックを削除（空のときだけ）',
   'Web search and fetch are off.': 'Web 検索と Web の取得はオフです。',
   'It uses the GitHub connection you chose for {name}, none until you do.': 'GitHub は、{name} 用に選んだ接続を使います。選ぶまでは GitHub なしです。',
@@ -350,8 +350,8 @@ const ja: Record<string, string> = {
     '{name} をパドックのシークレットから削除しますか？ これから起動するエージェントとシェルには渡らなくなります。',
   'Ignored: {names}. A paddock’s secrets can’t set an agent’s account or keys, its proxy or certificates, or what makes tools run code.':
     '無視しています: {names}。パドックのシークレットでは、エージェントのアカウントやキー、プロキシ、証明書、ツールにコードを実行させるものは設定できません。',
-  'Giving a value asks for your passkey. It reaches agents and shells started from then on.':
-    '値を設定するときは、パスキーの確認があります。設定した値は、そのあと起動するエージェントとシェルに渡ります。',
+  'Giving a value asks for your passkey, unless you confirmed it in the last 2 minutes. It reaches agents and shells started from then on.':
+    '値を設定するときは、2 分以内に確かめていなければパスキーの確認があります。設定した値は、そのあと起動するエージェントとシェルに渡ります。',
   'GitHub connections used here': 'ここで使う GitHub の接続',
   'Only connections that reach just this paddock’s repositories': 'このパドックのリポジトリにだけ届く接続に限る',
   'Each member’s chosen connection': '各メンバーが選んだ接続',

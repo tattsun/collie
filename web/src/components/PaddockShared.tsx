@@ -121,7 +121,7 @@ export function PaddockSecretsCard({ pd, mine, group }: { pd: Paddock; mine: boo
           </button>
         </form>
       )}
-      {mine && <p class="dim small">{t('Giving a value asks for your passkey. It reaches agents and shells started from then on.')}</p>}
+      {mine && <p class="dim small">{t('Giving a value asks for your passkey, unless you confirmed it in the last 2 minutes. It reaches agents and shells started from then on.')}</p>}
     </section>
   )
 }

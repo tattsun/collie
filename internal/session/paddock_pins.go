@@ -22,7 +22,7 @@ import (
 // are pinned to what they are when chosen; only those pins come in. A
 // check, every few hours and whenever someone asks, finds updates, which
 // come in only once taken in (by the paddock's owner for the group's, by
-// the member for their own), with a passkey check made for it, and what
+// the member for their own), with a recent passkey check, and what
 // marketplaces no longer list, which is dropped (said on the paddock's
 // page, and in the audit log).
 
@@ -414,7 +414,7 @@ type PaddockPinsReq struct {
 	Group  map[string]string `json:"group"`
 	Own    map[string]string `json:"own"`
 	Forget string            `json:"forget"`
-	// Fresh: the server checked the passkey for this request, which
+	// Fresh: the request's session made a recent passkey check, which
 	// taking an update in needs (ErrFreshWiden).
 	Fresh bool `json:"-"`
 }

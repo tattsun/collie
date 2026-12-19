@@ -113,6 +113,11 @@ func (g guarded) run(c context.Context, dir string, args ...string) (string, err
 	return runEnv(c, dir, g.env, append(slices.Clone(g.args), args...)...)
 }
 
+// runInput is run with input on git's stdin.
+func (g guarded) runInput(c context.Context, dir, input string, args ...string) error {
+	return runInputEnv(c, dir, g.env, input, append(slices.Clone(g.args), args...)...)
+}
+
 func IsRepo(dir string) bool {
 	c, cancel := ctx(5 * time.Second)
 	defer cancel()
@@ -163,7 +168,11 @@ func ConfigValue(file, key string) string {
 func InitialCommit(dir, name, email string) error {
 	c, cancel := ctx(30 * time.Second)
 	defer cancel()
-	tree, err := run(c, dir, "mktree") // empty stdin: the empty tree
+	// Guarded: in a group project this is the shared repository, whose
+	// hooks a member's agent may have set (a reference-transaction hook
+	// would run on the update), and it runs with the user's tokens.
+	g := guard(c, dir)
+	tree, err := g.run(c, dir, "mktree") // empty stdin: the empty tree
 	if err != nil {
 		return err
 	}
@@ -171,12 +180,12 @@ func InitialCommit(dir, name, email string) error {
 	if name != "" && email != "" {
 		env = []string{"GIT_AUTHOR_NAME=" + name, "GIT_AUTHOR_EMAIL=" + email, "GIT_COMMITTER_NAME=" + name, "GIT_COMMITTER_EMAIL=" + email}
 	}
-	commit, err := runEnv(c, dir, env, "commit-tree", strings.TrimSpace(tree), "-m", "Initial commit")
+	commit, err := runEnv(c, dir, append(slices.Clone(g.env), env...), append(slices.Clone(g.args), "commit-tree", strings.TrimSpace(tree), "-m", "Initial commit")...)
 	if err != nil {
 		return err
 	}
 	// The empty old value: only while the branch is still unborn.
-	_, err = run(c, dir, "update-ref", "-m", "commit (initial): Initial commit", "HEAD", strings.TrimSpace(commit), "")
+	_, err = g.run(c, dir, "update-ref", "-m", "commit (initial): Initial commit", "HEAD", strings.TrimSpace(commit), "")
 	if err != nil && HasCommits(dir) {
 		return nil
 	}
@@ -236,7 +245,7 @@ func FreshBase(repo string, env []string) string {
 	for _, ref := range refs {
 		if remote, _, ok := strings.Cut(ref, "/"); ok && remote != "" && !fetched[remote] {
 			fetched[remote] = true
-			_, _ = runEnv(c, repo, env, "fetch", "-q", remote)
+			_ = fetchRemote(c, repo, remote, env)
 		}
 		tip, err := run(c, repo, "rev-parse", "--verify", "-q", ref+"^{commit}")
 		if err != nil {

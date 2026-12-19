@@ -162,6 +162,7 @@ type Server struct {
 	firewall atomic.Pointer[firewallCheck] // nil: not checked (see firewall.go)
 	ctrs     runningContainers             // for the metrics (metrics.go)
 	held     heldDownloads                 // admins' downloads of held Homes (heldhomes.go)
+	ow       opsWatch                      // its subscriptions to ops events (ops.go)
 }
 
 func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options) *Server {

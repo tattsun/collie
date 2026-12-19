@@ -15,7 +15,6 @@ import (
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
-	"github.com/tattsun/collie/internal/term"
 )
 
 // The AWS sign-in runs in Collie: the browser gets the link and the code to
@@ -39,7 +38,7 @@ func TestAWSSignInFromTheBrowser(t *testing.T) {
 	mgr.SetAccess(users)
 	f := ssotest.New(t)
 	mgr.AWSSSO().Client = &awssso.Client{Endpoint: f.Endpoint}
-	s := &testServer{Server: New(mgr, term.NewManager(), users, Options{Owner: owner, Token: "t"}), users: users, data: data, owner: owner}
+	s := &testServer{Server: newServer(t, mgr, users, Options{Owner: owner, Token: "t"}), users: users, data: data, owner: owner}
 	as := func(uid string) reqOpt {
 		secret, err := users.NewSession(uid, "test", "")
 		if err != nil {
@@ -155,7 +154,7 @@ func TestAWSConsoleSignInFromTheBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &testServer{Server: New(mgr, term.NewManager(), users, Options{Owner: owner, Token: "t", Audit: log}), users: users, data: data, owner: owner}
+	s := &testServer{Server: newServer(t, mgr, users, Options{Owner: owner, Token: "t", Audit: log}), users: users, data: data, owner: owner}
 	secret, _ := users.NewSession(owner, "test", "")
 	admin := cookie(sessionCookie, secret)
 

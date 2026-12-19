@@ -15,7 +15,6 @@ import (
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
-	"github.com/tattsun/collie/internal/term"
 )
 
 // newPaddockServer is newAuditedServer with a podman that answers (it does
@@ -51,7 +50,7 @@ func newPaddockServer(t *testing.T) *testServer {
 	if opt.Audit, err = audit.Open(data); err != nil {
 		t.Fatal(err)
 	}
-	return &testServer{Server: New(mgr, term.NewManager(), users, opt), users: users, data: data, owner: owner}
+	return &testServer{Server: newServer(t, mgr, users, opt), users: users, data: data, owner: owner}
 }
 
 // Paddocks over the API: each user's own; allowlists, deleting and moving

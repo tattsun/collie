@@ -229,9 +229,14 @@ func listRefs(c context.Context, g guarded, dir string, patterns ...string) (ref
 
 // runInput runs git in dir with input on its stdin.
 func runInput(c context.Context, dir, input string, args ...string) error {
+	return runInputEnv(c, dir, nil, input, args...)
+}
+
+// runInputEnv is runInput with env added to git's environment.
+func runInputEnv(c context.Context, dir string, env []string, input string, args ...string) error {
 	cmd := exec.CommandContext(c, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"), env...)
 	cmd.Stdin = strings.NewReader(input)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -195,6 +196,13 @@ func TestReach(t *testing.T) {
 	s.RefreshDue(ctx)
 	if r, ok := s.ReachOf("alice", c.ID); !ok || r.Owners["acme"] != 1 || len(r.Owners) != 1 {
 		t.Errorf("after the refresh: %+v %v", r, ok)
+	}
+	// An owner's name in a form no login has still counts, as another's.
+	f.mu.Lock()
+	f.repos[pat] = []string{"acme/api", "alice_emu/notes", "alice_emu/x"}
+	f.mu.Unlock()
+	if r, err := s.CheckReach(ctx, "alice", c.ID); err != nil || !maps.Equal(r.Owners, map[string]int{"acme": 1, OtherOwner: 2}) || slices.ContainsFunc(r.Repos, func(n string) bool { return strings.HasPrefix(n, "alice_emu") }) {
+		t.Errorf("with an owner Collie can't name: %+v %v", r, err)
 	}
 
 	// An app connection's: its installations' repositories.

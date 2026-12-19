@@ -285,6 +285,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 		sb.SetWalled(m.walledHome)
 		sb.SetWalledOpen(m.openHome)
 		sb.SetPaddockOf(m.ProjectPaddock)
+		sb.SetPaddockRules(m.paddockRules)
 		m.aws = &awssso.Broker{Client: &awssso.Client{}, Store: sb, SessionName: m.loginName}
 	}
 	if cfg.HostOwner != "" {

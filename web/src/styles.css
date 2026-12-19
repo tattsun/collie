@@ -6717,6 +6717,58 @@ button.pd-mark:hover {
   border-color: color-mix(in srgb, var(--amber) 55%, transparent);
   background: color-mix(in srgb, var(--amber) 10%, transparent);
 }
+.pd-secrets,
+.pd-members {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.pd-secret,
+.pd-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 13.5px;
+}
+.pd-secret + .pd-secret,
+.pd-member + .pd-member {
+  border-top: 1px solid var(--border);
+}
+.pd-secret code {
+  font-size: 12.5px;
+}
+.pd-secret-name {
+  min-width: 0;
+  gap: 1px;
+}
+.pd-secret .link-btn {
+  font-size: 12.5px;
+}
+.pd-secret .link-btn.danger {
+  color: var(--red);
+}
+.pd-secret-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pd-secret-add .input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.pd-check {
+  align-items: flex-start;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.pd-check input {
+  margin-top: 2px;
+  flex: none;
+}
 .pd-add {
   display: inline-flex;
   align-items: center;

@@ -305,7 +305,7 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 	m.st.PutProject(p)
 	m.pushProject(p)
 	if p.Paddock != "" {
-		m.noteProjectOwners(p.ID)
+		m.noteProjectOwners(p.ID, a.ID)
 		// Its folder may lie in one a Home of another paddock mounts
 		// whole (its owner's): that Home stops before anything is cloned
 		// or written into it.
@@ -402,7 +402,7 @@ func (m *Manager) deleteProject(id string) {
 	}
 	defer func() {
 		if had && !p.Home && p.Paddock != "" {
-			m.noteOwners(p.Paddock)
+			m.noteOwners(p.Paddock, nil)
 		}
 	}()
 	_ = m.stopProject(id, "", true, "", "")

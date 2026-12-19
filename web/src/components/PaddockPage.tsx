@@ -11,6 +11,7 @@ import { HomeAnswersCard } from './HomeAnswers'
 import { AntigravityCard, OpenCodeCard } from './AgentSignIns'
 import { CodexCard } from './Codex'
 import { openPaddockHome } from './Paddocks'
+import { PaddockGitHubRule, PaddockSecretsCard } from './PaddockShared'
 
 // One paddock's page (Account → Paddocks → a paddock): what holds for
 // the whole paddock, which its owner decides (a group's owners), and
@@ -63,7 +64,9 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
   const [name, setName] = useState(pd.name)
   const [hosts, setHosts] = useState(hostsOf(pd))
   const [homeNet, setHomeNet] = useState(pd.homeNet || '')
+  const [fitOnly, setFitOnly] = useState(!!pd.githubFitOnly)
   useEffect(() => setName(pd.name), [pd.name])
+  useEffect(() => setFitOnly(!!pd.githubFitOnly), [pd.githubFitOnly])
   useEffect(() => setHosts(hostsOf(pd)), [hostsOf(pd)])
   useEffect(() => setHomeNet(pd.homeNet || ''), [pd.homeNet])
 
@@ -93,7 +96,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       .catch(toastError)
       .finally(() => setChecking(false))
   }
-  useEffect(() => checkFit(conn), [conn, (pd.githubOwners || []).join(',')])
+  useEffect(() => checkFit(conn), [conn, (pd.githubOwners || []).join(','), !!pd.githubFitOnly])
 
   // My variables here, instead of My environment.
   const [envSaved, setEnvSaved] = useState<PaddockEnv | null>(null)
@@ -119,19 +122,21 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
   const nameChanged = mine && name.trim() !== pd.name
   const hostsChanged = mine && lines(hosts).join('\n') !== hostsOf(pd)
   const homeNetChanged = mine && homeNet !== (pd.homeNet || '')
+  const fitOnlyChanged = mine && fitOnly !== !!pd.githubFitOnly
   const ghChanged = !!gh && conn !== saved
   const envChanged = !!envSaved && env !== envSaved.env
-  const changed = nameChanged || hostsChanged || homeNetChanged || ghChanged || envChanged
+  const changed = nameChanged || hostsChanged || homeNetChanged || fitOnlyChanged || ghChanged || envChanged
   const homesAtWork = homeNetChanged && sessions.value.some((s) => !s.archived && atWork(s) && projects.value.some((p) => p.id === s.projectId && p.home && p.paddock === pd.id))
   const save = async () => {
     if (homesAtWork && !confirm(t('A Home of this paddock is at work. Saving stops it, to start again on the new network. Continue?'))) return
     setBusy('save')
     try {
-      if (nameChanged || hostsChanged || homeNetChanged) {
+      if (nameChanged || hostsChanged || homeNetChanged || fitOnlyChanged) {
         const body: Record<string, unknown> = {}
         if (nameChanged) body.name = name
         if (hostsChanged) body.netAllow = lines(hosts)
         if (homeNetChanged) body.homeNet = homeNet
+        if (fitOnlyChanged) body.githubFitOnly = fitOnly
         await api('PATCH', `/api/paddocks/${pd.id}`, body)
       }
       if (ghChanged) {
@@ -276,6 +281,10 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
         <h3>{t('New projects’ network')}</h3>
         <p class="dim small">{t('Projects made in this paddock or moved into it start on an allowlist with the hosts above (and a cloned one with the host it is cloned from). Each project’s can be changed later, in its Settings.')}</p>
       </section>
+
+      <PaddockGitHubRule pd={pd} mine={mine} group={!!group} fitOnly={fitOnly} setFitOnly={setFitOnly} />
+
+      {sandbox.value.available && <PaddockSecretsCard pd={pd} mine={mine} group={!!group} />}
 
       <div class="pd-sec">
         <h2>{t('Your settings')}</h2>

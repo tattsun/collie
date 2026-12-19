@@ -221,6 +221,10 @@ type Config struct {
 	// for a project it doesn't know); nil: every project is in the
 	// default one.
 	PaddockOf func(projectID string) string
+	// PaddockFits reports whether the user's connection id may be used in
+	// a paddock, from what it was last found to reach (nil: never
+	// checked); nil: every connection may.
+	PaddockFits func(uid, paddock, id string, reach *Reach) bool
 	// Web and API are GitHub's addresses (tests point them elsewhere).
 	Web, API string
 	Client   *http.Client
@@ -680,11 +684,20 @@ func (s *Service) ForProject(uid, projectID string) (login, token string) {
 	acct := s.current(uid)
 	id := s.choiceIn(acct, projectID)
 	if i := acct.find(id); i >= 0 {
-		if c := acct.Conns[i]; c.Broken == "" && c.AccessToken != "" {
+		if c := acct.Conns[i]; c.Broken == "" && c.AccessToken != "" && s.fits(uid, s.paddockOf(projectID), c) {
 			return c.Login, c.AccessToken
 		}
 	}
 	return "", ""
+}
+
+// fits reports whether c may be used in paddock ("" the default one,
+// where every connection may).
+func (s *Service) fits(uid, paddock string, c Conn) bool {
+	if paddock == "" || s.cfg.PaddockFits == nil {
+		return true
+	}
+	return s.cfg.PaddockFits(uid, paddock, c.ID, c.Reach)
 }
 
 // ForPaddockHome is the login and current token of the connection the
@@ -696,7 +709,7 @@ func (s *Service) ForPaddockHome(uid, paddock string) (login, token string) {
 	}
 	acct := s.current(uid)
 	if i := acct.find(acct.Paddocks[paddock]); i >= 0 {
-		if c := acct.Conns[i]; c.Broken == "" && c.AccessToken != "" {
+		if c := acct.Conns[i]; c.Broken == "" && c.AccessToken != "" && s.fits(uid, paddock, c) {
 			return c.Login, c.AccessToken
 		}
 	}

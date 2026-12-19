@@ -97,6 +97,8 @@ type Manager struct {
 	open func(projectID string) bool
 	// paddockOf, if set, is the paddock a project is in (SetPaddockOf).
 	paddockOf func(projectID string) string
+	// rules says what a paddock's owner chose for it (SetPaddockRules).
+	rules func(paddock string) PaddockRules
 	// signInCopies: the users' sign-ins here are copies of another
 	// server's (SignInsAreCopies).
 	signInCopies bool

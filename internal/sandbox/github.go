@@ -120,8 +120,10 @@ func withoutGitHubTokens(env []string) []string {
 	})
 }
 
-// gitHubTokenVars are the variables gh and agents take GitHub tokens from.
-var gitHubTokenVars = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+// gitHubTokenVars are the variables gh and agents take GitHub tokens from
+// (GitHub's MCP server and Claude Code's GitHub plugin the personal
+// access token, R's tools GITHUB_PAT).
+var gitHubTokenVars = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GITHUB_PERSONAL_ACCESS_TOKEN", "GITHUB_PAT"}
 
 // walledEnv is what every process in a walled-off container gets, over
 // the env files.
@@ -291,6 +293,9 @@ func (m *Manager) gitHubToken(projectID, userID string) string {
 // In a paddock, a GitHub token that only all has is blanked even without
 // a connection: agents there get the one chosen for the paddock, or none.
 func (m *Manager) gitHubEnv(projectID, userID string, own, all []string, dir, count string) []string {
+	if m.gitHubShut(projectID) {
+		return m.shutGitHubEnv(projectID, userID, own, all, dir, count)
+	}
 	var out []string
 	inPaddock := m.paddock(projectID) != ""
 	if inPaddock {
@@ -309,11 +314,40 @@ func (m *Manager) gitHubEnv(projectID, userID string, own, all []string, dir, co
 			out = append(out, k+"=")
 		}
 	}
-	if !strings.ContainsAny(dir, `'"\$`+"`") {
-		helper := `!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$(cat '` + dir + `/token')"; }; f`
+	if helper := fileHelper(dir); helper != "" {
 		out = append(out, gitCredential(all, count, helper)...)
 	}
 	return out
+}
+
+// fileHelper is a git credential helper for https://github.com that reads
+// the token in dir ("" for a dir it can't quote).
+func fileHelper(dir string) string {
+	if strings.ContainsAny(dir, `'"\$`+"`") {
+		return ""
+	}
+	return `!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$(cat '` + dir + `/token')"; }; f`
+}
+
+// shutGitHubEnv is gitHubEnv where GitHub is shut (gitHubShut): own and
+// all have no GitHub token there but the paddock's secrets'. gh reads its
+// configuration from the connection's folder only (empty when none may be
+// used there), and git takes credentials for https://github.com from none
+// of its own helpers (a gh login or a ~/.git-credentials in the
+// container's home, which Collie never checked), only from the paddock's
+// secrets' token or the connection.
+func (m *Manager) shutGitHubEnv(projectID, userID string, own, all []string, dir, count string) []string {
+	out := []string{"GH_CONFIG_DIR=" + dir}
+	helpers := []string{""} // (an empty one drops those before it)
+	switch {
+	case hasGitHubToken(own):
+		helpers = append(helpers, gitHubHelper)
+	case m.gitHubToken(projectID, userID) != "":
+		if h := fileHelper(dir); h != "" {
+			helpers = append(helpers, h)
+		}
+	}
+	return append(out, gitHelpers(all, count, helpers...)...)
 }
 
 // hasGitHubToken reports whether env sets a GH_TOKEN or GITHUB_TOKEN.

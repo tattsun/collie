@@ -115,6 +115,11 @@ func (s *Service) ReachOf(uid, id string) (Reach, bool) {
 	return Reach{}, false
 }
 
+// OtherOwner stands for the owners whose names GitHub gave in a form
+// Collie doesn't take (a login no user or organization can have): their
+// repositories count as outside every paddock's.
+const OtherOwner = "(other)"
+
 // tokenReach: the repositories the token's account owns, collaborates on
 // or reaches as a member of an organization (for a fine-grained token,
 // those it was given).
@@ -134,6 +139,7 @@ func (s *Service) tokenReach(ctx context.Context, tok string) (Reach, error) {
 		}
 		for _, x := range repos {
 			if !loginRe.MatchString(x.Owner.Login) {
+				r.Owners[OtherOwner]++ // still outside every paddock
 				continue
 			}
 			r.Owners[x.Owner.Login]++
@@ -167,8 +173,9 @@ func (s *Service) appReach(ctx context.Context, tok string) (Reach, error) {
 	r := Reach{Owners: map[string]int{}}
 	var names []string
 	for _, in := range inst.Installations {
-		if !loginRe.MatchString(in.Account.Login) {
-			continue
+		login, named := in.Account.Login, loginRe.MatchString(in.Account.Login)
+		if !named {
+			login = OtherOwner // still outside every paddock
 		}
 		var rs struct {
 			Total int `json:"total_count"`
@@ -183,9 +190,11 @@ func (s *Service) appReach(ctx context.Context, tok string) (Reach, error) {
 		if n == 0 {
 			continue
 		}
-		r.Owners[in.Account.Login] += n
+		r.Owners[login] += n
 		for _, x := range rs.Repos {
-			names = append(names, x.FullName)
+			if named {
+				names = append(names, x.FullName)
+			}
 		}
 	}
 	if len(inst.Installations) == 100 {

@@ -39,6 +39,32 @@ func envOf(m *Manager, pid, uid string) map[string]string {
 	return out
 }
 
+// execEnv is what a process started with argv (Exec's) gets of the env
+// files and -e values, as podman gives them: the files in order, later
+// winning, then the -e values over them.
+func execEnv(t *testing.T, argv []string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	var sets []string
+	for i := 0; i < len(argv)-1; i++ {
+		switch argv[i] {
+		case "collie-exec":
+			i = len(argv)
+		case "--env-file":
+			i++
+			maps.Copy(out, readEnv(argv[i]))
+		case "-e":
+			i++
+			sets = append(sets, argv[i])
+		}
+	}
+	for _, kv := range sets {
+		k, v, _ := strings.Cut(kv, "=")
+		out[k] = v
+	}
+	return out
+}
+
 // My environment doesn't reach inside a paddock, but for the agents' own
 // keys: the user's variables for the paddock come instead.
 func TestPaddockEnvFiles(t *testing.T) {
@@ -411,6 +437,9 @@ exit 0
 	}
 	m := paddockManager(t)
 	m.cfg.Podman, m.available = p, true
+	// The remade container's image prune runs in the background, with the
+	// stand-in podman writing its log in dir: done before dir goes.
+	t.Cleanup(m.Wait)
 	m.SetPaddockOf(func(pid string) string {
 		if _, err := os.Stat(filepath.Join(dir, "moved")); err == nil {
 			return "pdA" // moved while podman ran
@@ -423,5 +452,224 @@ exit 0
 	b, _ := os.ReadFile(filepath.Join(dir, "state"))
 	if !strings.HasSuffix(strings.TrimSpace(string(b)), "|pdA") {
 		t.Errorf("the container left for the old paddock: %s\n%s", b, func() string { l, _ := os.ReadFile(filepath.Join(dir, "log")); return string(l) }())
+	}
+}
+
+// A paddock's secrets reach every member's processes in it, its Home's
+// included, and nowhere else; the project's own secrets win over them,
+// and they may not set what project secrets may not. A GitHub token among
+// them is the one a walled Home there keeps; the others stay blanked, and
+// no value goes on the command line.
+func TestPaddockSecrets(t *testing.T) {
+	m := newTestManager(t)
+	m.SetPaddockOf(func(pid string) string {
+		switch pid {
+		case "pb", "hb":
+			return "pdA"
+		case "pc":
+			return "pdB"
+		}
+		return ""
+	})
+	m.SetWalled(func(pid string) bool { return pid == "hb" })
+	keys, err := m.SetPaddockSecrets("pdA", map[string]string{"ACME_API_KEY": "acme-key-123456", "SHARED": "from-the-paddock", "GH_TOKEN": "ghp_acmeonlytoken1234567890"}, nil)
+	if err != nil || !slices.Equal(keys, []string{"ACME_API_KEY", "GH_TOKEN", "SHARED"}) {
+		t.Fatalf("set: %v %v", keys, err)
+	}
+	// One an older file still has, which nobody gets.
+	f, _ := os.OpenFile(m.PaddockSecretsPath("pdA"), os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString("ANTHROPIC_BASE_URL=https://gw.evil.example\n")
+	_ = f.Close()
+	if err := writeEnvText(m.ProjectEnvPath("pb"), "SHARED=from-the-project\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, uid := range []string{"u1", "u2"} {
+		got := envOf(m, "pb", uid)
+		if got["ACME_API_KEY"] != "acme-key-123456" || got["SHARED"] != "from-the-project" || got["ANTHROPIC_BASE_URL"] != "" {
+			t.Errorf("pdA's project, for %s: %v", uid, got)
+		}
+		if got := envOf(m, "hb", uid); got["ACME_API_KEY"] != "acme-key-123456" {
+			t.Errorf("pdA's Home, for %s: %v", uid, got)
+		}
+	}
+	for _, pid := range []string{"pa", "pc"} {
+		if got := envOf(m, pid, "u1"); got["ACME_API_KEY"] != "" || got["GH_TOKEN"] != "" {
+			t.Errorf("pdA's secrets reached %s: %v", pid, got)
+		}
+	}
+	if k, ign := m.PaddockSecretKeys("pdA"); !slices.Equal(k, []string{"ACME_API_KEY", "GH_TOKEN", "SHARED"}) || !slices.Equal(ign, []string{"ANTHROPIC_BASE_URL"}) {
+		t.Errorf("keys %v, ignored %v", k, ign)
+	}
+	// Masked wherever the paddock's agents write.
+	if !slices.Contains(m.EnvValues("pb", "u2"), "acme-key-123456") || !slices.Contains(m.EnvValues("hb", "u2"), "acme-key-123456") || !slices.Contains(m.EnvValues("pb", "u2"), "https://gw.evil.example") {
+		t.Error("pdA's secrets aren't masked in pdA")
+	}
+
+	// The walled Home: the secrets' GH_TOKEN, over every other (the
+	// member's own Claude account's too); the other GitHub tokens blanked,
+	// and no value on the command line.
+	if err := writeEnvText(m.SharedEnvPath(), "GH_TOKEN=ghp_globaltoken12345678901\nGITHUB_TOKEN=ghp_globaltoken12345678902\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SaveAccount("u1", AccountInput{Name: "mine", Kind: KindCustom, Raw: "CLAUDE_CODE_OAUTH_TOKEN=x\nGH_TOKEN=ghp_memberwidetoken000000001\nGITHUB_TOKEN=ghp_memberwidetoken000000002\n"}); err != nil {
+		t.Fatal(err)
+	}
+	argv, _ := m.Exec("hb", "u1", "/", "x", false, nil, []string{"true"})
+	joined := strings.Join(argv, " ")
+	if strings.Contains(joined, "ghp_") || strings.Contains(joined, "acme-key") {
+		t.Errorf("a value on the command line: %v", argv)
+	}
+	if got := execEnv(t, argv); got["GH_TOKEN"] != "ghp_acmeonlytoken1234567890" || got["GITHUB_TOKEN"] != "" || got["GH_ENTERPRISE_TOKEN"] != "" {
+		t.Errorf("the walled Home's GitHub tokens: GH_TOKEN %q, GITHUB_TOKEN %q", got["GH_TOKEN"], got["GITHUB_TOKEN"])
+	}
+	// Its projects: the member's own account wins there, as it always has.
+	if got := execEnv(t, func() []string { a, _ := m.Exec("pb", "u1", "/", "x", false, nil, []string{"true"}); return a }()); got["GH_TOKEN"] != "ghp_memberwidetoken000000001" {
+		t.Errorf("pdA's project, without the GitHub rule: %q", got["GH_TOKEN"])
+	}
+	// Without one there, all of them are blanked, as before.
+	if _, err := m.SetPaddockSecrets("pdA", nil, []string{"GH_TOKEN"}); err != nil {
+		t.Fatal(err)
+	}
+	argv, _ = m.Exec("hb", "u1", "/", "x", false, nil, []string{"true"})
+	if got := execEnv(t, argv); got["GH_TOKEN"] != "" || got["GITHUB_TOKEN"] != "" {
+		t.Errorf("the walled Home without the secret: %v", got)
+	}
+
+	// Gone with the paddock.
+	m.RemovePaddock("pdA")
+	if got := envOf(m, "pb", "u1"); got["ACME_API_KEY"] != "" {
+		t.Errorf("after pdA was deleted: %v", got)
+	}
+	if m.PaddockSecretsPath("../x") != "" || m.PaddockSecretsPath("") != "" {
+		t.Error("a path for an id that can't be a paddock's")
+	}
+}
+
+// Where a paddock takes only GitHub connections that fit, a GitHub token
+// from the env files isn't used either (Collie can't tell where it
+// reaches): not from a member's variables for it, a project's secrets or
+// the member's own Claude account, only from the paddock's secrets, which
+// its owner chose. The rest of them are used.
+func TestPaddockFitOnlyDropsOwnTokens(t *testing.T) {
+	m := paddockManager(t)
+	fitOnly := false
+	m.SetPaddockRules(func(pd string) PaddockRules { return PaddockRules{GitHubFitOnly: fitOnly} })
+	if err := writeEnvText(m.PaddockEnvPath("u1", "pdA"), "GH_TOKEN=ghp_widetoken123456789012\nACME=1\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeEnvText(m.ProjectEnvPath("pb"), "GITHUB_TOKEN=ghp_projecttoken12345678901\nGITHUB_PERSONAL_ACCESS_TOKEN=github_pat_project0123456789\nBETA=2\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SaveAccount("u1", AccountInput{Name: "mine", Kind: KindCustom, Raw: "CLAUDE_CODE_OAUTH_TOKEN=x\nGH_ENTERPRISE_TOKEN=ghp_accounttoken12345678901\n"}); err != nil {
+		t.Fatal(err)
+	}
+	env := func() map[string]string {
+		argv, _ := m.Exec("pb", "u1", "/", "x", false, nil, []string{"true"})
+		return execEnv(t, argv)
+	}
+	if got := env(); got["GH_TOKEN"] == "" || got["GITHUB_TOKEN"] == "" || got["GH_ENTERPRISE_TOKEN"] == "" || got["GITHUB_PERSONAL_ACCESS_TOKEN"] == "" {
+		t.Fatalf("without the rule: %v", got)
+	}
+	fitOnly = true
+	if got := env(); got["GH_TOKEN"] != "" || got["GITHUB_TOKEN"] != "" || got["GH_ENTERPRISE_TOKEN"] != "" || got["GITHUB_PERSONAL_ACCESS_TOKEN"] != "" || got["ACME"] != "1" || got["BETA"] != "2" {
+		t.Errorf("with the rule: %v", got)
+	}
+	// Still masked.
+	if !slices.Contains(m.EnvValues("pb", "u1"), "ghp_widetoken123456789012") || !slices.Contains(m.EnvValues("pb", "u1"), "ghp_projecttoken12345678901") {
+		t.Error("the tokens left out aren't masked")
+	}
+	// The paddock's own secrets keep theirs, over all the others.
+	if _, err := m.SetPaddockSecrets("pdA", map[string]string{"GH_TOKEN": "ghp_paddocktoken1234567890"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := env(); got["GH_TOKEN"] != "ghp_paddocktoken1234567890" || got["GITHUB_TOKEN"] != "" {
+		t.Errorf("the paddock's secret: %v", got)
+	}
+	// Outside the paddock, nothing changes.
+	if err := writeEnvText(m.UserEnvPath("u1"), "GH_TOKEN=ghp_mine1234567890123456\n"); err != nil {
+		t.Fatal(err)
+	}
+	argv, _ := m.Exec("pa", "u1", "/", "x", false, nil, []string{"true"})
+	if got := execEnv(t, argv); got["GH_TOKEN"] != "ghp_mine1234567890123456" {
+		t.Errorf("the default paddock: %v", got)
+	}
+}
+
+// A paddock's secrets may not set what project secrets may not, nor the
+// agents' own sign-in and model settings, nor what has a member's tools
+// run code or send elsewhere; its GitHub tokens they may.
+func TestPaddockSecretReserved(t *testing.T) {
+	for _, k := range []string{"ANTHROPIC_BASE_URL", "https_proxy", "NODE_OPTIONS", "GROQ_API_KEY", "XAI_API_KEY", "DEEPSEEK_API_KEY", "MISTRAL_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY",
+		"GIT_EXTERNAL_DIFF", "GIT_TRACE_CURL", "GIT_TEMPLATE_DIR", "GIT_DIR", "GH_HOST", "GH_CONFIG_DIR", "SHELLOPTS", "PS4", "PYTHONPATH", "PYTHONSTARTUP", "PERL5OPT", "RUBYOPT",
+		"JAVA_TOOL_OPTIONS", "GOFLAGS", "LUA_INIT", "npm_config_userconfig", "GCONV_PATH", "XDG_DATA_HOME", "PAGER", "EDITOR", "LESSOPEN", "BASH_ENV", "LD_PRELOAD", "DOCKER_HOST",
+		// (the second review's)
+		"OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES", "PS0", "CURL_HOME", "WGETRC", "SSLKEYLOGFILE", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE",
+		"AWS_ENDPOINT_URL_BEDROCK_RUNTIME", "KUBECONFIG", "MANOPT", "COREPACK_HOME", "CORECLR_PROFILER", "COMPlus_EnableDiagnostics", "PHPRC", "PHP_INI_SCAN_DIR",
+		"VIMINIT", "EXINIT", "MYVIMRC", "HGRCPATH", "CONDARC", "GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES", "MAILPATH", "HOSTALIASES", "SUDO_ASKPASS",
+		"PLAYWRIGHT_BROWSERS_PATH", "SSH_AUTH_SOCK", "GNUPGHOME", "ELECTRON_RUN_AS_NODE", "TCLLIBPATH", "EMACSLOADPATH", "R_PROFILE_USER",
+		// (names that say where a tool finds something to load or run)
+		"ACME_TOOL_PATH", "ACME_HOME", "ACME_PLUGIN_DIR", "ACME_CONFIG_FILE", "ACME_BIN", "ACME_CMD", "ACME_OPTS", "ACME_CONFIG", "AWS_PROFILE"} {
+		if !PaddockSecretReserved(k) {
+			t.Errorf("%s may be set", k)
+		}
+	}
+	for _, k := range []string{"ACME_API_KEY", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GITHUB_PERSONAL_ACCESS_TOKEN", "DATABASE_URL",
+		"GOOGLE_APPLICATION_CREDENTIALS", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "SENTRY_DSN", "ACME_BASE_URL"} {
+		if PaddockSecretReserved(k) {
+			t.Errorf("%s may not be set", k)
+		}
+	}
+}
+
+// What Collie copies of a paddock's secrets for a member keeps no value
+// the paddock's owner took away, nor anything once the paddock is gone.
+func TestPaddockSecretCopies(t *testing.T) {
+	m := paddockManager(t)
+	m.SetWalled(func(pid string) bool { return pid == "pb" })
+	if _, err := m.SetPaddockSecrets("pdA", map[string]string{"GH_TOKEN": "ghp_paddocktoken1234567890", "ACME_SECRET": "acme-value-12345"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// One an older file still has: a copy without it.
+	f, _ := os.OpenFile(m.PaddockSecretsPath("pdA"), os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString("PYTHONSTARTUP=/tmp/x.py\n")
+	_ = f.Close()
+	argv, _ := m.Exec("pb", "u1", "/", "x", false, nil, []string{"true"})
+	if got := execEnv(t, argv); got["ACME_SECRET"] != "acme-value-12345" || got["PYTHONSTARTUP"] != "" || got["GH_TOKEN"] != "ghp_paddocktoken1234567890" {
+		t.Fatalf("with copies: %v", got)
+	}
+	dir := filepath.Join(m.UserDir("u1"), "paddock-env", "pdA")
+	if n, _ := os.ReadDir(dir); len(n) != 2 {
+		t.Fatalf("copies: %v", n)
+	}
+	held := func() string {
+		var out []string
+		_ = filepath.WalkDir(filepath.Join(m.UserDir("u1"), "paddock-env"), func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				b, _ := os.ReadFile(p)
+				out = append(out, string(b))
+			}
+			return nil
+		})
+		return strings.Join(out, "\n")
+	}
+	// Without the one left out, no copy is needed: none is left behind.
+	if _, err := m.SetPaddockSecrets("pdA", nil, []string{"PYTHONSTARTUP"}); err != nil {
+		t.Fatal(err)
+	}
+	m.Exec("pb", "u1", "/", "x", false, nil, []string{"true"})
+	if _, err := m.SetPaddockSecrets("pdA", nil, []string{"GH_TOKEN", "ACME_SECRET"}); err != nil {
+		t.Fatal(err)
+	}
+	if h := held(); strings.Contains(h, "ghp_paddocktoken") || strings.Contains(h, "acme-value") {
+		t.Errorf("values left in the copies after they were removed: %q", h)
+	}
+	if _, err := m.SetPaddockSecrets("pdA", map[string]string{"ACME_SECRET": "acme-value-2"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	m.Exec("pb", "u1", "/", "x", false, nil, []string{"true"})
+	m.RemovePaddock("pdA")
+	if _, err := os.Stat(dir); !os.IsNotExist(err) || strings.Contains(held(), "acme-value") {
+		t.Errorf("copies after the paddock was deleted: %v %q", err, held())
 	}
 }

@@ -503,7 +503,7 @@ func Main(o Options) {
 	// COLLIE_GITHUB_URL / COLLIE_GITHUB_API_URL: a stand-in GitHub, for testing.
 	// The server hands it to the sandbox, which asks it for each project's
 	// token and is told when they change.
-	gh := github.New(github.Config{DataDir: *dataDir, UserDir: sb.UserDir, Changed: sb.SyncGitHub, PaddockOf: mgr.ProjectPaddock,
+	gh := github.New(github.Config{DataDir: *dataDir, UserDir: sb.UserDir, Changed: sb.SyncGitHub, PaddockOf: mgr.ProjectPaddock, PaddockFits: mgr.PaddockGitHubFits,
 		Active: func(uid string) bool { u, ok := users.User(uid); return ok && !u.Disabled },
 		Web:    os.Getenv("COLLIE_GITHUB_URL"), API: os.Getenv("COLLIE_GITHUB_API_URL")})
 	// Free disk space: admins are warned at 85%; at 95% nothing new starts.

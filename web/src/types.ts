@@ -91,6 +91,11 @@ export interface Paddock {
   /** The GitHub accounts owning its projects' repositories, as Collie
    *  last noted them: what a GitHub connection used there should reach. */
   githubOwners?: string[]
+  /** Only GitHub connections that reach nothing but githubOwners'
+   *  repositories (as last checked) are used there. */
+  githubFitOnly?: boolean
+  /** The names of its secrets (their values never leave the server). */
+  secrets?: string[]
   createdBy?: string
   createdAt: number
   updatedAt: number
@@ -109,6 +114,27 @@ export interface PaddockGitHub {
   more?: boolean
   checkedAt?: number
   error?: string
+  /** The paddock takes only connections that fit, and this one doesn't
+   *  (yet): its agents get no GitHub token from it. */
+  unused?: boolean
+}
+
+/** A paddock's secrets, by name (session/paddock_secrets.go). */
+export interface PaddockSecrets {
+  keys: string[]
+  /** Names an older file still has, which nobody gets. */
+  ignored: string[]
+  /** Names that reach the paddock's projects only, not its Homes (not
+   *  a credential's). */
+  notInHome: string[]
+}
+
+/** How each member's GitHub connection fits a paddock, for its owners:
+ *  never which connection it is or where it reaches. */
+export interface PaddockMembersGitHub {
+  members: { user: string; name: string; state: 'ok' | 'warn' | 'none' | 'unknown'; used: boolean }[]
+  /** The paddock's secrets have a GitHub token, used instead. */
+  secretToken?: boolean
 }
 
 /** My own variables for a paddock (session/paddock_env.go). */

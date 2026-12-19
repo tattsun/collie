@@ -22,9 +22,16 @@ import (
 // uses: whose a token is, and which repositories it reaches.
 func standInGitHub(t *testing.T, tokens map[string][]string) *httptest.Server {
 	t.Helper()
+	return standInGitHubFunc(t, func(tok string) ([]string, bool) { r, ok := tokens[tok]; return r, ok })
+}
+
+// standInGitHubFunc is standInGitHub with what each token reaches from
+// reach (which may change as the test goes).
+func standInGitHubFunc(t *testing.T, reach func(tok string) ([]string, bool)) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		repos, ok := tokens[tok]
+		repos, ok := reach(tok)
 		if !ok {
 			http.Error(w, `{"message":"Bad credentials"}`, 401)
 			return
@@ -58,10 +65,11 @@ func standInGitHub(t *testing.T, tokens map[string][]string) *httptest.Server {
 func withGitHub(t *testing.T, m *Manager, srv *httptest.Server) *github.Service {
 	t.Helper()
 	g := github.New(github.Config{DataDir: m.st.Dir(), UserDir: m.sb.UserDir, Changed: m.sb.SyncGitHub, PaddockOf: m.ProjectPaddock,
-		Web: srv.URL, API: srv.URL, Client: srv.Client()})
+		PaddockFits: m.PaddockGitHubFits, Web: srv.URL, API: srv.URL, Client: srv.Client()})
 	m.SetGitHub(g)
 	m.sb.SetGitHub(g)
 	m.sb.SetPaddockOf(m.ProjectPaddock)
+	m.sb.SetPaddockRules(m.paddockRules)
 	return g
 }
 
@@ -103,7 +111,7 @@ func TestPaddockGitHub(t *testing.T) {
 	g := withGitHub(t, m, srv)
 	pb := mustProject(t, m, "pb")
 	gitRemote(t, pb.Path, "origin", srv.URL+"/acme/api.git")
-	m.noteProjectOwners(pb.ID)
+	m.noteProjectOwners(pb.ID, "alice")
 	if pd, _ := m.st.Paddock("pdA"); !slices.Equal(pd.GitHubOwners, []string{"acme"}) {
 		t.Fatalf("Acme's owners: %v", pd.GitHubOwners)
 	}
@@ -349,7 +357,7 @@ func TestPaddockGitHubNoWayRound(t *testing.T) {
 	// project is made there.
 	pb, _ := m.st.Project("pb")
 	gitRemote(t, pb.Path, "origin", srv.URL+"/acme/api.git")
-	m.noteProjectOwners("pb")
+	m.noteProjectOwners("pb", "alice")
 	gitRemote(t, pb.Path, "planted", srv.URL+"/beta-corp/app.git")
 	if _, err := m.CreateProject(alice, CreateProjectReq{Kind: "empty", Name: "other", Paddock: "pdA"}); err != nil {
 		t.Fatal(err)

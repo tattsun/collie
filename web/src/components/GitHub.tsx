@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api'
 import { t, ts } from '../i18n'
-import { authed, go, me, toast, toastError } from '../store'
+import { authed, go, me, paddockById, toast, toastError } from '../store'
 import type { PaddockGitHub } from '../types'
 import { copyText } from '../util'
 import { ICheck, IExternal, IPlus, ITrash, Spinner } from './icons'
@@ -921,7 +921,11 @@ export function ProjectGitHub({ projectId, isolated, paddock }: { projectId: str
         </>
       )}
       <p class="dim small">
-        {rich(t('A {var} in My environment or in this project’s secrets is used instead.'), { var: <code>GH_TOKEN</code> })}
+        {!paddock
+          ? rich(t('A {var} in My environment or in this project’s secrets is used instead.'), { var: <code>GH_TOKEN</code> })
+          : paddockById.value.get(paddock)?.githubFitOnly
+            ? rich(t('A {var} in the paddock’s secrets is used instead. This paddock takes only connections that reach just its repositories, so one in your variables for it, your Claude account or this project’s secrets isn’t used.'), { var: <code>GH_TOKEN</code> })
+            : rich(t('A {var} in the paddock’s secrets, your variables for it or this project’s secrets is used instead.'), { var: <code>GH_TOKEN</code> })}
       </p>
     </section>
   )
@@ -930,6 +934,17 @@ export function ProjectGitHub({ projectId, isolated, paddock }: { projectId: str
 /** How a connection fits a paddock: whether it reaches only the
  *  repositories of the paddock's owners. */
 export function GitHubFit({ f, onCheck }: { f: PaddockGitHub; onCheck?: () => void }) {
+  return (
+    <>
+      <FitLine f={f} onCheck={onCheck} />
+      {f.unused && f.state !== 'none' && (
+        <p class="warn small">{t('Not used here: this paddock takes only connections that reach just its repositories. Its agents get no GitHub token from this one.')}</p>
+      )}
+    </>
+  )
+}
+
+function FitLine({ f, onCheck }: { f: PaddockGitHub; onCheck?: () => void }) {
   const owners = f.owners.join(', ')
   const repos = (f.insideRepos || []).join(', ')
   const outside = (f.outside || []).join(', ')

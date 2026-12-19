@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/tattsun/collie/internal/fsutil"
 )
 
 // Inside a paddock other than the default one, the user's agents and
@@ -155,18 +157,36 @@ func (m *Manager) PaddockEnvPath(userID, paddock string) string {
 }
 
 // RemovePaddock forgets what every user had for the paddock, and its
-// secrets (it was deleted).
-func (m *Manager) RemovePaddock(paddock string) {
+// secrets (it was deleted). The workspace of the Home there of each user
+// in keepHome (PaddockHomeName) stays: Collie holds it for the admins,
+// and couldn't move it away.
+func (m *Manager) RemovePaddock(paddock string, keepHome ...string) {
 	if !paddockIDRe.MatchString(paddock) {
 		return
 	}
 	for _, at := range []string{"paddocks", "paddock-env"} {
 		dirs, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", at, paddock))
 		for _, d := range dirs {
-			_ = os.RemoveAll(d)
+			uid := filepath.Base(filepath.Dir(filepath.Dir(d)))
+			if at == "paddocks" && slices.Contains(keepHome, uid) {
+				ents, _ := os.ReadDir(d)
+				for _, e := range ents {
+					if e.Name() != PaddockHomeName {
+						if err := fsutil.RemoveAll(filepath.Join(d, e.Name())); err != nil {
+							log.Printf("delete paddock %s: %v", paddock, err)
+						}
+					}
+				}
+				continue
+			}
+			if err := fsutil.RemoveAll(d); err != nil {
+				log.Printf("delete paddock %s: %v", paddock, err)
+			}
 		}
 	}
-	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "paddocks", paddock))
+	if err := fsutil.RemoveAll(filepath.Join(m.cfg.DataDir, "paddocks", paddock)); err != nil {
+		log.Printf("delete paddock %s: %v", paddock, err)
+	}
 }
 
 // PaddockUsers lists the users who have anything for the paddock: their
@@ -199,16 +219,17 @@ const PaddockHomeName = "home"
 // container homes of these projects (its, and their Home's there). The
 // folder of their Home's workspace there (PaddockHomeName) stays: Collie
 // moves it away first, and only then is the user's folder for the paddock
-// removed. Nothing of it comes back should they join again.
-func (m *Manager) DropPaddockUser(userID, paddock string, projects []string) {
+// removed. Nothing of it comes back should they join again. It says how
+// many sign-in files it couldn't remove from those homes.
+func (m *Manager) DropPaddockUser(userID, paddock string, projects []string) int {
 	d := m.paddockDir(userID, paddock)
 	if d == "" || !projectIDRe.MatchString(userID) { // (ids alike)
-		return
+		return 0
 	}
 	ents, _ := os.ReadDir(d)
 	for _, e := range ents {
 		if e.Name() != PaddockHomeName {
-			if err := os.RemoveAll(filepath.Join(d, e.Name())); err != nil {
+			if err := fsutil.RemoveAll(filepath.Join(d, e.Name())); err != nil {
 				log.Printf("%s left paddock %s: %v", userID, paddock, err)
 			}
 		}
@@ -220,11 +241,13 @@ func (m *Manager) DropPaddockUser(userID, paddock string, projects []string) {
 		log.Printf("%s left paddock %s: %v", userID, paddock, err)
 	}
 	l.Unlock()
+	n := 0
 	for _, pid := range projects {
 		if projectIDRe.MatchString(pid) {
-			m.dropHomeSignIns(pid, userID)
+			n += m.dropHomeSignIns(pid, userID)
 		}
 	}
+	return n
 }
 
 // ---- a paddock's secrets ----

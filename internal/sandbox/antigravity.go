@@ -376,15 +376,20 @@ func antigravitySigningInNow(projectID, userID string) bool {
 }
 
 // clearAntigravity removes a Google sign-in from a container home, and
-// marks it signed out at out, if it had one or Collie's marker.
-func clearAntigravity(home *os.Root, out time.Time) {
-	had := false
+// marks it signed out at out, if it had one or Collie's marker. It says
+// how many of its files it couldn't remove.
+func clearAntigravity(home *os.Root, out time.Time) int {
+	had, n := false, 0
 	for _, name := range append(antigravityFiles, antigravityMarker) {
+		openPath(home, filepath.Dir(name))
 		if _, err := home.Lstat(name); err == nil {
 			had = true
 		}
-		if err := home.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := wipeFile(home, name); err != nil {
 			log.Printf("antigravity sign-out: %s: %v", name, err)
+			if name != antigravityMarker {
+				n++
+			}
 		}
 	}
 	if had {
@@ -392,6 +397,7 @@ func clearAntigravity(home *os.Root, out time.Time) {
 			log.Printf("antigravity sign-out: %v", err)
 		}
 	}
+	return n
 }
 
 // signedOutAt reads a home's marker for when the user signed out.

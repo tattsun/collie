@@ -20,6 +20,8 @@ export interface HeldHome {
   sessions: number
   member?: boolean
   hasHome?: boolean
+  /** Its files are still in the user's folder: Collie couldn't move them away. */
+  notMoved?: boolean
 }
 
 function download(url: string) {
@@ -76,6 +78,11 @@ export function HeldHomes({ names }: { names: Record<string, string> }) {
                 {t('left {time}', { time: clockTime(h.leftAt) })}
                 {' · ' + t('{n} conversation(s)', { n: h.sessions })}
               </div>
+              {h.notMoved && (
+                <div class="warn">
+                  {t('Collie couldn’t move its files away from their folder (the server’s log says why), and tries again at each change of groups. Until then they can’t open a new Home there.')}
+                </div>
+              )}
             </div>
             <div class="row gap wrap">
               <button

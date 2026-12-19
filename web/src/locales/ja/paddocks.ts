@@ -417,6 +417,8 @@ const ja: Record<string, string> = {
   '{n} conversation(s)': '会話 {n} 件',
   'paddock deleted': 'パドックは削除済み',
   'in the group again': 'グループに戻っています',
+  'Collie couldn’t move its files away from their folder (the server’s log says why), and tries again at each change of groups. Until then they can’t open a new Home there.':
+    'Collie はこの Home のファイルを本人のフォルダから移せませんでした（理由はサーバーのログにあります）。グループが変わるたびに移し直します。移せるまで、本人はそこで新しい Home を開けません。',
   'Give back': '本人に戻す',
   'Give {user} back their Home in {paddock}? They see its conversations, files and memory again.': '{paddock} の Home を {user} に戻しますか？ 会話、ファイル、メモリがまた本人に見えるようになります。',
   'The Home they have there now is kept here in its place.': '今その人がそこで使っている Home は、代わりにここに残します。',

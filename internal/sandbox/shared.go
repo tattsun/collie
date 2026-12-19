@@ -185,7 +185,7 @@ func (m *Manager) buildEffective(userID, e string, fenced bool, paddock string) 
 	_ = os.RemoveAll(filepath.Join(e, "github"))
 	// Behind the fence, the personal skills, subagents and commands come
 	// without what would run or connect when they are used (paddockText).
-	var clean func(name string, b []byte) []byte
+	var clean func(rel string, b []byte) ([]byte, bool)
 	if fenced {
 		clean = paddockText
 	}
@@ -270,7 +270,7 @@ func concatText(a, b string) string {
 
 // unionDir makes dst contain the top-level entries of a, then b (b wins),
 // clearing dst's children first (dst itself is kept: it may be mounted).
-func unionDir(dst, a, b string, clean func(name string, b []byte) []byte) error {
+func unionDir(dst, a, b string, clean func(rel string, b []byte) ([]byte, bool)) error {
 	old, _ := os.ReadDir(dst)
 	for _, e := range old {
 		if err := os.RemoveAll(filepath.Join(dst, e.Name())); err != nil {
@@ -282,7 +282,7 @@ func unionDir(dst, a, b string, clean func(name string, b []byte) []byte) error 
 		if err != nil {
 			continue
 		}
-		var f func(string, []byte) []byte
+		var f func(string, []byte) ([]byte, bool)
 		if i == 1 {
 			f = clean
 		}
@@ -301,8 +301,9 @@ func unionDir(dst, a, b string, clean func(name string, b []byte) []byte) error 
 }
 
 // copyHostTree copies regular files and directories (never symlinks),
-// each file's content through clean (if not nil).
-func copyHostTree(src, dst string, clean func(name string, b []byte) []byte) error {
+// each file's content through clean (if not nil), which may leave it out.
+// clean gets the file's path below src (its name, for src itself).
+func copyHostTree(src, dst string, clean func(rel string, b []byte) ([]byte, bool)) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -318,7 +319,14 @@ func copyHostTree(src, dst string, clean func(name string, b []byte) []byte) err
 				return err
 			}
 			if clean != nil {
-				b = clean(d.Name(), b)
+				name := rel
+				if rel == "." {
+					name = d.Name()
+				}
+				var keep bool
+				if b, keep = clean(name, b); !keep {
+					return nil
+				}
 			}
 			return os.WriteFile(target, b, 0o644)
 		}

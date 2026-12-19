@@ -546,6 +546,7 @@ func (m *Manager) DeleteAccount(uid, id string) error {
 	}
 	_ = os.Remove(m.AccountEnvPath(uid, id))
 	_ = os.Remove(m.AccountSSOPath(uid, id))
+	_ = os.Remove(m.accountCopyPath(uid, filepath.Base(m.AccountEnvPath(uid, id))))
 	return m.saveAccounts(uid, f)
 }
 
@@ -632,10 +633,16 @@ func (m *Manager) accountFile(projectID, uid string) string {
 	keep := maps.Clone(vals)
 	maps.DeleteFunc(keep, func(k, _ string) bool { return !accountKey(k, bedrock) })
 	if len(keep) == len(vals) {
+		_ = os.Remove(m.accountCopyPath(uid, filepath.Base(path))) // (an older one)
 		return path
 	}
-	id := strings.TrimSuffix(filepath.Base(path), ".env")
-	return writeCopy(filepath.Join(m.UserDir(uid), "paddock-env", "account-"+id+".env"), keep)
+	return writeCopy(m.accountCopyPath(uid, filepath.Base(path)), keep)
+}
+
+// accountCopyPath is where accountFile keeps its copy of the account's env
+// file (named name).
+func (m *Manager) accountCopyPath(uid, name string) string {
+	return filepath.Join(m.UserDir(uid), "paddock-env", "account-"+strings.TrimSuffix(name, ".env")+".env")
 }
 
 // accountKey reports whether key, in a Claude account's env file, reaches
@@ -647,9 +654,13 @@ func accountKey(key string, bedrock bool) bool {
 		return true
 	}
 	k := strings.ToUpper(strings.TrimSpace(key))
-	return bedrock && strings.HasPrefix(k, "AWS_") && !strings.Contains(k, "CONFIG") &&
-		!strings.HasSuffix(k, "_FILE") && !strings.HasSuffix(k, "_BUNDLE") && !strings.HasSuffix(k, "_HOME") && !strings.HasSuffix(k, "_DIR")
+	return bedrock && slices.Contains(bedrockKeys, k)
 }
+
+// bedrockKeys are the AWS variables an account on Amazon Bedrock brings
+// behind a paddock's fence: its region and credentials, not what points
+// the SDK at other files, endpoints or credential servers.
+var bedrockKeys = []string{"AWS_REGION", "AWS_DEFAULT_REGION", "AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"}
 
 // AccountKeysLeft lists the keys of the user's default Claude account that
 // don't reach behind a paddock's fence (accountKey), sorted: for the

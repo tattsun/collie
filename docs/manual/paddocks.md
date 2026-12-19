@@ -85,7 +85,7 @@ Inside a paddock, your agents and terminals don't get **My environment**: it may
 2. Under **Environment variables (this paddock)**, write one `KEY=VALUE` per line, such as the customer's API key.
 3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 
-They reach the paddock's Home, and the agents and terminals of its projects, started from then on.
+They reach the paddock's Home, and the agents and terminals of its projects, started from then on. They can't set the agents' settings that point at other files or bring in configuration, such as `CLAUDE_CODE_PLUGIN_DIRS`.
 
 > [!NOTE]
 > **How it works:** of My environment, only your agents' own sign-in and model settings come in, such as `ANTHROPIC_API_KEY` or `OPENAI_BASE_URL`, and the page lists the ones that do. Your own MCP servers, plugins and claude.ai connectors stay out too, unless you [bring them in](#bring-your-own-mcp-servers-and-plugins-into-a-paddock), and so do your groups' plugins. Of your Claude accounts, only the same agents' settings come in (and, for one on Amazon Bedrock, its AWS settings): the page lists your default account's other variables, which stay out. Of your profile, your instructions come in, your skills, subagents and commands without what would run or connect when they are used (their hooks and MCP servers), and only a few of your settings, such as the model and your name and email for git. The global environment and the project's secrets still reach the paddock's projects. In a group's paddock, each member sets their own, and nobody else sees them. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
@@ -207,7 +207,7 @@ A project that moves into a paddock starts on an allowlist with the paddock's ho
 
 The list of paddocks starts folded, so that many customers don't push the rest of the sidebar down. Folded, it still shows the paddocks whose Home waits for your answer, with a dot, and the one you are in. Each device remembers whether you left it open.
 
-Collie makes your Home in a paddock the first time you open it. Its agent can be Claude Code, Codex or OpenCode. Antigravity runs there only when the paddock's Home is on the [whole internet](#put-a-paddocks-home-on-the-whole-internet), because its web search works from Google's servers, past the wall. Signing Antigravity in for the paddock runs in your Home there; on the allowlist, Collie then takes the sign-in out of that Home, so that its agent can't run Antigravity itself.
+Collie makes your Home in a paddock the first time you open it. Its agent can be Claude Code, Codex or OpenCode. Antigravity runs there only when the paddock's Home is on the [whole internet](#put-a-paddocks-home-on-the-whole-internet), because its web search works from Google's servers, past the wall. Signing Antigravity in for the paddock runs in your Home there; on the allowlist, Collie takes the sign-in out of that Home once signing in ends, so that its agent can't run Antigravity itself.
 
 The sessions that Home starts, the issues and epics it makes and the schedules it creates all stay inside the paddock. Its **Notification from Collie** messages are about the sessions in the paddock only.
 

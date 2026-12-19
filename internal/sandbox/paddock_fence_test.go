@@ -181,7 +181,7 @@ func TestFencePersonalSkills(t *testing.T) {
 				t.Errorf("%s: %q came in:\n%s", pid, bad, all)
 			}
 		}
-		if got := read(e, "claude/agents/helper.md"); got != "---\nname: helper\ndescription: x\n---\nbody\n" {
+		if got := read(e, "claude/agents/helper.md"); got != "---\n# Only some fields come into a paddock.\nname: helper\ndescription: x\n---\nbody\n" {
 			t.Errorf("%s: the subagent: %q", pid, got)
 		}
 		if got := read(e, "claude/skills/deploy/SKILL.md"); !strings.Contains(got, "description: |\n  Deploys.\n  Carefully.\ntools:\n- Bash\n---\n") {
@@ -246,6 +246,9 @@ func TestFenceAntigravitySignInLeavesShutHome(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(m.HomeDir("hb", "u1"), antigravityToken)); err == nil {
 		t.Error("a sign-in left in the Home stayed after its start")
 	}
+	if err := m.ReadyAntigravityLogin("hb", "u1"); err != nil {
+		t.Fatal(err)
+	}
 	writeHome(t, m, "hb", antigravityToken, "TOKEN-NOW")
 	if err := m.prepare(Spec{Project: hb, UserID: "u1"}); err != nil {
 		t.Fatal(err)
@@ -253,6 +256,7 @@ func TestFenceAntigravitySignInLeavesShutHome(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(m.HomeDir("hb", "u1"), antigravityToken)); err != nil {
 		t.Error("a sign-in being made was removed")
 	}
+	m.EndAntigravityLogin("hb", "u1")
 	// In a Home on the whole internet Antigravity runs: its sign-in stays.
 	m.SetWalledOpen(func(pid string) bool { return pid == "hb" })
 	writeHome(t, m, "hb", antigravityToken, "TOKEN-B")

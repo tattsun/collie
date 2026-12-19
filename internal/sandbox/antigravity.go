@@ -187,6 +187,7 @@ func (m *Manager) AdoptAntigravitySignIn(projectID, userID string, since time.Ti
 		return err
 	}
 	defer home.Close()
+	defer m.endAntigravityLogin(projectID, userID)
 	if m.antigravityShut(projectID) {
 		defer removeAntigravity(home)
 	}
@@ -286,17 +287,92 @@ func removeAntigravity(home *os.Root) {
 }
 
 // antigravitySigningIn is how long a sign-in in a Home where Antigravity
-// doesn't run is left there for AdoptAntigravitySignIn, which removes it:
-// longer than signing in may take (server: agyLoginTTL).
+// doesn't run is left there at most, while it is being made
+// (ReadyAntigravityLogin), for AdoptAntigravitySignIn: longer than signing
+// in may take (server: agyLoginTTL).
 const antigravitySigningIn = 20 * time.Minute
 
-// removeAntigravityLeft is removeAntigravity, but for a sign-in written in
-// the last antigravitySigningIn: one being made now.
-func removeAntigravityLeft(home *os.Root) {
-	if fi, err := home.Lstat(antigravityToken); err == nil && time.Since(fi.ModTime()) < antigravitySigningIn {
+// agyLogins are the homes (project/user) where Antigravity is being
+// signed in now, since when.
+var (
+	agyLoginsMu sync.Mutex
+	agyLogins   = map[string]time.Time{}
+)
+
+// ReadyAntigravityLogin readies the user's container home for the project
+// for `agy acp --login` there: from now until AdoptAntigravitySignIn or
+// EndAntigravityLogin (or antigravitySigningIn), what it writes stays,
+// also where Antigravity doesn't run. Its folders become real ones, not
+// links: through a link to outside the home, the token would be where
+// Collie can neither take it in nor remove it, but an agent there could
+// use it.
+func (m *Manager) ReadyAntigravityLogin(projectID, userID string) error {
+	l := m.homeLock(projectID, userID)
+	l.Lock()
+	defer l.Unlock()
+	home, err := os.OpenRoot(m.HomeDir(projectID, userID))
+	if err != nil {
+		return err
+	}
+	defer home.Close()
+	for _, d := range []string{".gemini", filepath.Dir(antigravityToken), filepath.Dir(antigravityState), filepath.Dir(antigravityScope)} {
+		if fi, err := home.Lstat(d); err == nil && !fi.IsDir() {
+			if err := home.Remove(d); err != nil {
+				return err
+			}
+		}
+		// (Which account it is, the scope, isn't secret: through a link
+		// on .config, it may go where it goes.)
+		if err := home.MkdirAll(d, 0o700); err != nil && d != filepath.Dir(antigravityScope) {
+			return err
+		}
+	}
+	for _, f := range append(antigravityFiles, antigravityMarker) {
+		if fi, err := home.Lstat(f); err == nil && !fi.Mode().IsRegular() {
+			if err := home.RemoveAll(f); err != nil {
+				return err
+			}
+		}
+	}
+	if m.antigravityShut(projectID) {
+		removeAntigravity(home) // (one left from before: not this one's)
+	}
+	agyLoginsMu.Lock()
+	agyLogins[projectID+"/"+userID] = time.Now()
+	agyLoginsMu.Unlock()
+	return nil
+}
+
+// EndAntigravityLogin ends signing Antigravity in in the user's container
+// home for the project, gone through or not: in a Home where Antigravity
+// doesn't run, what it wrote there goes.
+func (m *Manager) EndAntigravityLogin(projectID, userID string) {
+	m.endAntigravityLogin(projectID, userID)
+	if !m.antigravityShut(projectID) {
 		return
 	}
-	removeAntigravity(home)
+	l := m.homeLock(projectID, userID)
+	l.Lock()
+	defer l.Unlock()
+	if home, err := os.OpenRoot(m.HomeDir(projectID, userID)); err == nil {
+		removeAntigravity(home)
+		home.Close()
+	}
+}
+
+func (m *Manager) endAntigravityLogin(projectID, userID string) {
+	agyLoginsMu.Lock()
+	delete(agyLogins, projectID+"/"+userID)
+	agyLoginsMu.Unlock()
+}
+
+// antigravitySigningInNow says whether Antigravity is being signed in in
+// the user's container home for the project.
+func antigravitySigningInNow(projectID, userID string) bool {
+	agyLoginsMu.Lock()
+	defer agyLoginsMu.Unlock()
+	at, ok := agyLogins[projectID+"/"+userID]
+	return ok && time.Since(at) < antigravitySigningIn
 }
 
 // clearAntigravity removes a Google sign-in from a container home, and

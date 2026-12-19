@@ -58,6 +58,16 @@ func TestPaddockEnv(t *testing.T) {
 	if err := m.SetPaddockEnv(alice, "pdA", "not a line\n"); err == nil {
 		t.Error("a line without =")
 	}
+	// Nor what would point the agents elsewhere on disk, past what the
+	// paddock lets in (its policy, say).
+	for _, k := range []string{"CLAUDE_CODE_MANAGED_SETTINGS_PATH", "CLAUDE_CODE_PLUGIN_DIRS", "ENABLE_CLAUDEAI_MCP_SERVERS", "OPENCODE_CONFIG"} {
+		if err := m.SetPaddockEnv(alice, "pdA", "ACME_TOKEN=a\n"+k+"=/tmp/x\n"); err == nil || !strings.Contains(err.Error(), k) {
+			t.Errorf("%s: %v", k, err)
+		}
+	}
+	if v, _ := m.PaddockEnv(alice, "pdA"); v.Env != "ACME_TOKEN=a\n" {
+		t.Errorf("after refusals: %q", v.Env)
+	}
 	got, _ := m.Audit.Query(audit.Filter{Actions: []string{audit.PaddockEnv}})
 	if len(got) != 2 || got[1].Actor != "alice" || got[1].Scope != audit.ScopePersonal || got[1].User != "alice" || strings.Contains(fmtDetail(got[1]), "=a") {
 		t.Errorf("entries: %+v", got)

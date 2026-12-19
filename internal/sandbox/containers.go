@@ -862,9 +862,9 @@ func (m *Manager) prepare(sp Spec) error {
 		defer root.Close()
 		// Antigravity doesn't run in a walled Home without the internet:
 		// a sign-in left from signing in there goes (antigravity.go), but
-		// one that may be being made now.
-		if m.isWalled(p.ID) && (p.Network != "" || !m.isOpen(p.ID)) {
-			removeAntigravityLeft(root)
+		// one being made now.
+		if m.antigravityShut(p.ID) && !antigravitySigningInNow(p.ID, uid) {
+			removeAntigravity(root)
 		}
 		// Nothing of another paddock's sign-ins is taken in (signins.go).
 		return m.withSignIns(root, p.ID, uid, func(s SignIns) error {
@@ -983,6 +983,12 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 				argv = append(argv, "--env-file", f)
 			}
 			own, all = append(withoutGitHubTokens(own), keep...), append(withoutGitHubTokens(all), keep...)
+		} else if m.paddock(projectID) != "" {
+			// The paddock's secrets' GitHub tokens win over the member's
+			// own variables for it too, which otherwise come after them.
+			if _, f := m.secretGitHubFile(projectID, userID); f != "" {
+				argv = append(argv, "--env-file", f)
+			}
 		}
 		for _, e := range m.gitHubEnv(projectID, userID, own, all, gitHubMount, "") {
 			argv = append(argv, "-e", e)

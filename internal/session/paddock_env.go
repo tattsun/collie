@@ -2,7 +2,10 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/sandbox"
@@ -67,6 +70,16 @@ func (m *Manager) SetPaddockEnv(a Actor, id, content string) error {
 	path := m.sb.PaddockEnvPath(a.ID, pd.ID)
 	if path == "" {
 		return ErrNotFound
+	}
+	var refused []string
+	for _, k := range sandbox.EnvKeys(content) {
+		if sandbox.AgentSettingRefused(k) {
+			refused = append(refused, k)
+		}
+	}
+	if len(refused) > 0 {
+		slices.Sort(refused)
+		return fmt.Errorf("variables for a paddock can't set %s: they would point the agents at other files or bring in configuration, past what the paddock lets in", strings.Join(refused, ", "))
 	}
 	m.paddockEnvMu.Lock()
 	defer m.paddockEnvMu.Unlock()

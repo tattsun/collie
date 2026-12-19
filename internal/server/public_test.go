@@ -17,7 +17,6 @@ import (
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
-	"github.com/tattsun/collie/internal/term"
 )
 
 // Tests for running Collie where anyone on the internet can reach it.
@@ -54,7 +53,7 @@ func newTestServer(t *testing.T, opt Options) *testServer {
 	if opt.Token == "" && !opt.NoAuth {
 		opt.Token = "the-setup-token"
 	}
-	return &testServer{Server: New(mgr, term.NewManager(), users, opt), users: users, data: data, owner: owner}
+	return &testServer{Server: newServer(t, mgr, users, opt), users: users, data: data, owner: owner}
 }
 
 type reqOpt func(*http.Request)

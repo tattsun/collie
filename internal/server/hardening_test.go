@@ -22,7 +22,6 @@ import (
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
-	"github.com/tattsun/collie/internal/term"
 	"github.com/tattsun/collie/internal/update"
 )
 
@@ -55,7 +54,7 @@ func newAuditedServer(t *testing.T, opt Options) *testServer {
 	}
 	opt.Owner = owner
 	opt.Token = "the-setup-token"
-	return &testServer{Server: New(mgr, term.NewManager(), users, opt), users: users, data: data, owner: owner}
+	return &testServer{Server: newServer(t, mgr, users, opt), users: users, data: data, owner: owner}
 }
 
 // signIn gives the user a passkey (if they have none) and a sign-in over

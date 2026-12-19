@@ -14,7 +14,6 @@ import (
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
-	"github.com/tattsun/collie/internal/term"
 )
 
 // Routes and state another build adds get Collie's own sign-in rules.
@@ -170,7 +169,7 @@ func TestBuildHooksKept(t *testing.T) {
 	choices := fakeChoices{}
 	mgr.SetGitHub(choices)
 	gh := github.New(github.Config{DataDir: t.TempDir(), UserDir: func(uid string) string { return t.TempDir() }})
-	New(mgr, term.NewManager(), users, Options{Token: "x", GitHub: gh})
+	newServer(t, mgr, users, Options{Token: "x", GitHub: gh})
 	if mgr.GitHubChoices() != choices {
 		t.Fatal("the build's GitHub choices were replaced")
 	}

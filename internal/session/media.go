@@ -229,15 +229,38 @@ func (m *Manager) acceptTools(ln net.Listener, conn func() *toolConn) {
 	// Each agent process holds one connection; more than this many at
 	// once is an agent hoarding them.
 	slots := make(chan struct{}, maxToolConns)
+	var mu sync.Mutex
+	open := map[net.Conn]bool{}
 	for {
 		c, err := ln.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			// Closed by Collie: its connections end with it, so that an
+			// agent still holding one doesn't go on acting for what it
+			// was (the Home of someone who left the paddock's group, a
+			// deleted project).
+			mu.Lock()
+			for c := range open {
+				_ = c.Close()
+			}
+			open = nil
+			mu.Unlock()
+			return
+		}
 		if err != nil {
 			return
 		}
 		select {
 		case slots <- struct{}{}:
+			mu.Lock()
+			open[c] = true
+			mu.Unlock()
 			go func() {
-				defer func() { <-slots }()
+				defer func() {
+					mu.Lock()
+					delete(open, c)
+					mu.Unlock()
+					<-slots
+				}()
 				m.serveTools(conn(), c)
 			}()
 		default:
@@ -271,7 +294,9 @@ func (m *Manager) toolSessionOK(sc toolScope, sid string) bool {
 		return false
 	}
 	if sc.project == "" {
-		return p.Home && p.OwnerUser == sc.uid && p.Paddock == sc.paddock
+		// (Not a Home held since they left its group: a new one there
+		// has the same socket.)
+		return p.Home && p.OwnerUser == sc.uid && p.Paddock == sc.paddock && p.Left == nil
 	}
 	return p.ID == sc.project && !p.Home
 }

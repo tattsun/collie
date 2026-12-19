@@ -307,6 +307,22 @@ export function describe(e: AuditEntry): string {
             from: d.from ? d.fromName || t('a paddock') : t('My environment'),
           })
         : t('{who} changed their variables for {name} ({keys})', { who, name: e.targetName || t('a paddock'), keys: list(d.keys) })
+    case 'home.held':
+      return d.for
+        ? t('{who} gave {user} back an earlier Home in {name}, and Collie kept the one they had there for the admins', {
+            who,
+            user,
+            name: e.targetName || t('a paddock'),
+          })
+        : t('Collie kept {user}’s Home in {name} for the admins: they left {group}', { user, name: e.targetName || t('a paddock'), group })
+    case 'home.export':
+      return t('{who} downloaded {user}’s Home in {name}', { who, user, name: e.targetName || t('a paddock') })
+    case 'home.restore':
+      return d.replaced
+        ? t('{who} gave {user} back their Home in {name}, and kept the one they had there in its place', { who, user, name: e.targetName || t('a paddock') })
+        : t('{who} gave {user} back their Home in {name}', { who, user, name: e.targetName || t('a paddock') })
+    case 'home.delete':
+      return t('{who} deleted {user}’s Home in {name}, kept since they left a group', { who, user, name: e.targetName || t('a paddock') })
     case 'session.delete':
       return t('{who} deleted {session}', { who, session: sessionName(e) })
     case 'session.archive':

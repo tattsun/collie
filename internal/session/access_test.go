@@ -18,6 +18,7 @@ func (f fakeAccess) Role(g, u string) string   { return f[g][u] }
 func (f fakeAccess) GroupName(g string) string { return g }
 func (f fakeAccess) IsAdmin(u string) bool     { return u == "root" }
 func (f fakeAccess) UserName(u string) string  { return u }
+func (f fakeAccess) GroupExists(g string) bool { _, ok := f[g]; return ok }
 func (f fakeAccess) GroupsOf(u string) map[string]string {
 	out := map[string]string{}
 	for g, members := range f {

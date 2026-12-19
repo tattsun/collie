@@ -673,3 +673,27 @@ func TestPaddockSecretCopies(t *testing.T) {
 		t.Errorf("copies after the paddock was deleted: %v %q", err, held())
 	}
 }
+
+// Masking what a member's agents wrote reads the paddock's secrets, all
+// of them, and writes nothing: no copy of them is made for the member,
+// who may have left the paddock's group since.
+func TestMaskingWritesNoCopies(t *testing.T) {
+	m := paddockManager(t)
+	m.SetWalled(func(pid string) bool { return pid == "pb" })
+	if _, err := m.SetPaddockSecrets("pdA", map[string]string{"ACME_SECRET": "acme-value-12345"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// One an older file still has, which the member's processes don't get:
+	// what they get is a copy without it.
+	f, _ := os.OpenFile(m.PaddockSecretsPath("pdA"), os.O_APPEND|os.O_WRONLY, 0)
+	_, _ = f.WriteString("PYTHONSTARTUP=/tmp/x-startup.py\n")
+	_ = f.Close()
+	vals := m.EnvValues("pb", "u1")
+	pairs := m.EnvPairs("pb", "u1")
+	if !slices.Contains(vals, "acme-value-12345") || !slices.Contains(vals, "/tmp/x-startup.py") || !slices.Contains(pairs, [2]string{"ACME_SECRET", "acme-value-12345"}) {
+		t.Errorf("masked: %v %v", vals, pairs)
+	}
+	if _, err := os.Stat(filepath.Join(m.UserDir("u1"), "paddock-env", "pdA")); !os.IsNotExist(err) {
+		t.Errorf("masking made copies: %v", err)
+	}
+}

@@ -875,6 +875,51 @@ func (s *Service) PaddockChoice(uid, paddock string) string {
 	return ""
 }
 
+// PaddockUsers lists the users with a choice for the paddock, or for one
+// of these projects (its).
+func (s *Service) PaddockUsers(paddock string, projects []string) []string {
+	var out []string
+	for _, uid := range s.connectedUsers() {
+		acct, _ := s.load(uid)
+		_, in := acct.Paddocks[paddock]
+		for _, pid := range projects {
+			_, chose := acct.Projects[pid]
+			in = in || chose
+		}
+		if in {
+			out = append(out, uid)
+		}
+	}
+	return out
+}
+
+// ForgetPaddock forgets the user's choices for the paddock and for these
+// projects (its), and says how many there were: they left the group whose
+// paddock it is, and choose again should they join again.
+func (s *Service) ForgetPaddock(uid, paddock string, projects []string) int {
+	if !slices.Contains(s.PaddockUsers(paddock, projects), uid) {
+		return 0
+	}
+	n := 0
+	err := s.edit(uid, func(acct *account) error {
+		if _, ok := acct.Paddocks[paddock]; ok {
+			delete(acct.Paddocks, paddock)
+			n++
+		}
+		for _, pid := range projects {
+			if _, ok := acct.Projects[pid]; ok {
+				delete(acct.Projects, pid)
+				n++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("github: %s's choices for paddock %s: %v", uid, paddock, err)
+	}
+	return n
+}
+
 // checkIn is CheckChoice on an account just loaded.
 func (s *Service) checkIn(acct account, id string) error {
 	if id == "" || id == None {

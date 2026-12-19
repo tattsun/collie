@@ -16,6 +16,7 @@ import (
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/sandbox"
 )
 
 // Paddocks wall projects off from each other for Home agents. A user who
@@ -629,18 +630,35 @@ func (m *Manager) DeletePaddock(a Actor, id string) error {
 	if err := m.policy(a, PaddockChange{Op: "delete", Paddock: pd}); err != nil {
 		return err
 	}
+	m.paddockMu.Lock()
+	defer m.paddockMu.Unlock()
+	if _, ok := m.st.Paddock(pd.ID); !ok {
+		return ErrNotFound
+	}
+	for _, p := range m.st.Projects() {
+		if !p.Home && p.Paddock == pd.ID {
+			return errPaddockInUse // (one moved in meanwhile)
+		}
+	}
 	m.removePaddock(pd)
 	m.record(a, m.paddockEntry(pd, audit.Entry{Action: audit.PaddockDelete, Detail: map[string]any{"name": pd.Name}}))
 	return nil
 }
 
-// removePaddock deletes a paddock and its Homes.
+// removePaddock deletes a paddock and its Homes. paddockMu is held (one
+// held meanwhile stays: SettleLeavers).
 func (m *Manager) removePaddock(pd model.Paddock) {
 	// Its schedules go with its Homes (deleteProject), and those Home
 	// made in its projects can't run any more: they are deleted too.
 	m.deleteSchedulesWhere(func(sc model.Schedule) bool { return sc.FromHome && sc.Paddock == pd.ID })
 	m.st.DeletePaddock(pd.ID)
 	for _, h := range m.paddockHomes(pd.ID) {
+		if h.Left != nil {
+			// Held for the admins (paddock_leave.go): it stays, its
+			// workspace away from what goes with the paddock.
+			m.keepHeld(h)
+			continue
+		}
 		m.deleteProject(h.ID)
 		if dir := m.paddockHomeDir(h.OwnerUser, pd.ID); dir != "" && h.Path == dir {
 			_ = os.RemoveAll(filepath.Dir(dir))
@@ -663,8 +681,16 @@ func (m *Manager) removePaddock(pd model.Paddock) {
 }
 
 // GroupGone removes what Collie kept for a group that was deleted: its
-// paddocks (a group is deleted once it has no projects).
+// paddocks (a group is deleted once it has no projects). DeleteGroup does
+// both.
 func (m *Manager) GroupGone(gid string) {
+	m.paddockMu.Lock()
+	defer m.paddockMu.Unlock()
+	m.groupGoneLocked(gid)
+}
+
+// groupGoneLocked is GroupGone, with paddockMu held.
+func (m *Manager) groupGoneLocked(gid string) {
 	for _, pd := range m.st.Paddocks() {
 		if pd.OwnerGroup == gid {
 			m.removePaddock(pd)
@@ -1461,5 +1487,5 @@ func (m *Manager) walledIn(dir string) []string {
 // workspace: next to their default Home's, never inside it (that one's
 // container mounts it).
 func (m *Manager) paddockHomeDir(uid, paddock string) string {
-	return filepath.Join(m.st.Dir(), "users", uid, "paddocks", paddock, "home")
+	return filepath.Join(m.st.Dir(), "users", uid, "paddocks", paddock, sandbox.PaddockHomeName)
 }

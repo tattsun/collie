@@ -867,6 +867,10 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// Their Homes in the group's paddocks are held for the admins, and
+	// what else they had there goes, before the answer (EnforceAccess does
+	// it too, for every other way someone leaves).
+	s.m.SettleLeavers()
 	e := s.groupEntry(gid, s.userEntry(uid, audit.Entry{Action: audit.GroupMemberRemove, Detail: map[string]any{}}))
 	if uid == me.ID {
 		e.Detail["left"] = true
@@ -892,12 +896,11 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 	if s.asAdmin(r, gid) {
 		e.Detail["asAdmin"] = true
 	}
-	if err := s.users.DeleteGroup(gid); err != nil {
+	if err := s.m.DeleteGroup(gid, func() error { return s.users.DeleteGroup(gid) }); err != nil {
 		fail(w, err)
 		return
 	}
 	s.record(r, e)
-	s.m.GroupGone(gid)
 	if sb := s.m.Sandbox(); sb != nil {
 		sb.RemoveGroup(gid)
 	}

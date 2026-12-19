@@ -54,6 +54,8 @@ func (m *Manager) EnforceAccess() {
 			r.interrupt(whyAccess, "")
 		}
 	}
+	// What those who left a group had in its paddocks (paddock_leave.go).
+	m.SettleLeavers()
 	if m.sb == nil || !m.sb.Available() {
 		return
 	}

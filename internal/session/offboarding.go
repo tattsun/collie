@@ -67,11 +67,13 @@ func (m *Manager) PurgeUser(uid string) {
 	for _, p := range m.personalProjects(uid) {
 		m.deleteProject(p.ID)
 	}
+	m.paddockMu.Lock()
 	for _, pd := range m.st.Paddocks() {
 		if pd.OwnerUser == uid {
 			m.removePaddock(pd)
 		}
 	}
+	m.paddockMu.Unlock()
 	del, keep := m.leavingSessions(uid)
 	for _, s := range del {
 		_ = m.deleteSession(s.ID, true)
@@ -131,6 +133,10 @@ type Offboarding struct {
 	// could not be looked at in time (or at all: the container is gone).
 	Uncommitted []OffboardWorktree `json:"uncommitted"`
 	Unchecked   []OffboardWorktree `json:"unchecked"`
+	// HeldHomes are their Homes Collie holds for the admins since they
+	// left a group (paddock_leave.go): deleted with them, unless an admin
+	// downloads them first.
+	HeldHomes int `json:"heldHomes,omitempty"`
 }
 
 // offboardCheckTime bounds how long the preview waits for git.
@@ -151,6 +157,9 @@ func (m *Manager) OffboardingPreview(uid string) Offboarding {
 	var worktrees []model.Session
 	for _, p := range m.personalProjects(uid) {
 		if p.Home {
+			if p.Left != nil {
+				out.HeldHomes++
+			}
 			continue // Home goes too, but it is no project of theirs to list
 		}
 		op := OffboardProject{ID: p.ID, Name: p.Name, Host: !p.Isolated()}

@@ -161,6 +161,7 @@ type Server struct {
 	cmTimer  *time.Timer
 	firewall atomic.Pointer[firewallCheck] // nil: not checked (see firewall.go)
 	ctrs     runningContainers             // for the metrics (metrics.go)
+	held     heldDownloads                 // admins' downloads of held Homes (heldhomes.go)
 }
 
 func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options) *Server {
@@ -1187,6 +1188,7 @@ func (s *Server) routes() {
 	s.scheduleRoutes()
 	s.issueRoutes()
 	s.paddockRoutes()
+	s.heldRoutes()
 	s.pluginRoutes()
 	s.pushRoutes()
 	s.gitHubRoutes()

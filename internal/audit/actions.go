@@ -113,6 +113,16 @@ const (
 	// them (detail: scope "group" or "own"; updated: id, from, to,
 	// version; dropped: id, commit, version).
 	PaddockPlugins = "paddock.plugins"
+	// HomeHeld: someone left a group (or was removed from it), and Collie
+	// holds their Home in its paddock for the admins (detail: home).
+	// HomeExport, HomeRestore and HomeDelete: an admin downloaded such a
+	// Home (detail: home, sessions), gave it back to its user, who is in
+	// the group again (detail: home, replaced: the Home held in its place),
+	// or deleted it (detail: home).
+	HomeHeld    = "home.held"
+	HomeExport  = "home.export"
+	HomeRestore = "home.restore"
+	HomeDelete  = "home.delete"
 
 	SessionDelete  = "session.delete"
 	SessionArchive = "session.archive" // detail: archived

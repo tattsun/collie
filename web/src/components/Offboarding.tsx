@@ -31,6 +31,7 @@ interface Preview {
     groupPrivate: number
     uncommitted: Worktree[]
     unchecked: Worktree[]
+    heldHomes?: number
   }
 }
 
@@ -97,7 +98,10 @@ export function DeleteUserDialog({ user, onClose, onDone, onDisable, onTransfer 
           )}
           <div class="col gap">
             <b>{t('Deleted with them')}</b>
-            {p.projects.length === 0 && p.schedules.length === 0 && p.groupPrivate === 0 && <div class="dim small">{t('Nothing but their account.')}</div>}
+            {p.projects.length === 0 && p.schedules.length === 0 && p.groupPrivate === 0 && !p.heldHomes && <div class="dim small">{t('Nothing but their account.')}</div>}
+            {!!p.heldHomes && (
+              <div class="warn small">{t('{n} Home(s) Collie kept when they left a group (see Homes kept after leaving a group): download them first if you may need them.', { n: p.heldHomes })}</div>
+            )}
             {p.projects.length > 0 && (
               <>
                 <div class="small">{t('Their personal projects, with their sessions and containers. The project folders stay on the server’s disk.')}</div>

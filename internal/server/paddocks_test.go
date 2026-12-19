@@ -243,3 +243,104 @@ func TestPaddockMoveTakesThePreview(t *testing.T) {
 		t.Errorf("move back: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// Someone removed from a group: their Home in its paddock is held by the
+// time the removal answers. Only an admin lists held Homes, and
+// downloading one, giving it back or deleting it takes a passkey check
+// made for it; the download's link is for that admin, once.
+func TestHeldHomesAPI(t *testing.T) {
+	s := newPaddockServer(t)
+	alice, _ := s.users.CreateUser("alice", "", false)
+	bob, _ := s.users.CreateUser("bob", "", false)
+	other, _ := s.users.CreateUser("other-admin", "", true)
+	g, err := s.users.CreateGroup("team", alice.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.users.SetMember(g.ID, bob.ID, auth.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	s.m.Store().PutPaddock(model.Paddock{ID: "pdT", Name: "Client", OwnerGroup: g.ID})
+	h, err := s.m.EnsureHomeIn(session.Actor{ID: bob.ID}, "pdT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.Path, "notes.md"), []byte("client plans"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	asAlice, asBob, asAdmin, asOther := s.signIn(t, alice.ID), s.signIn(t, bob.ID), s.signIn(t, s.owner), s.signIn(t, other.ID)
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("DELETE", "/api/groups/"+g.ID+"/members/"+bob.ID, "", asAlice); w.Code != http.StatusOK {
+		t.Fatalf("remove: %d %s", w.Code, w.Body.String())
+	}
+	p, _ := s.m.Store().Project(h.ID)
+	if p.Left == nil {
+		t.Fatal("not held by the removal's answer")
+	}
+
+	for _, who := range []reqOpt{asAlice, asBob} {
+		for _, c := range []struct{ method, path string }{
+			{"GET", "/api/admin/held-homes"},
+			{"POST", "/api/admin/held-homes/" + h.ID + "/export"},
+			{"POST", "/api/admin/held-homes/" + h.ID + "/give-back"},
+			{"DELETE", "/api/admin/held-homes/" + h.ID},
+		} {
+			if w := s.do(c.method, c.path, "", who); w.Code != http.StatusForbidden || reauthAsked(w) {
+				t.Errorf("%s %s by a non-admin: %d %s", c.method, c.path, w.Code, w.Body.String())
+			}
+		}
+	}
+	w := s.do("GET", "/api/admin/held-homes", "", asAdmin)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"id":"`+h.ID+`"`) {
+		t.Fatalf("list: %d %s", w.Code, w.Body.String())
+	}
+	// Not without a passkey check made for it.
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	for _, c := range []struct{ method, path string }{
+		{"POST", "/api/admin/held-homes/" + h.ID + "/export"},
+		{"POST", "/api/admin/held-homes/" + h.ID + "/give-back"},
+		{"DELETE", "/api/admin/held-homes/" + h.ID},
+	} {
+		if w := s.do(c.method, c.path, "", asAdmin); !reauthAsked(w) {
+			t.Errorf("%s %s without a fresh check: %d %s", c.method, c.path, w.Code, w.Body.String())
+		}
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("POST", "/api/admin/held-homes/hA/export", "", asAdmin); w.Code != http.StatusNotFound {
+		t.Errorf("a link for what isn't held: %d", w.Code)
+	}
+	w = s.do("POST", "/api/admin/held-homes/"+h.ID+"/export", "", asAdmin)
+	var link struct{ URL string }
+	if err := json.Unmarshal(w.Body.Bytes(), &link); err != nil || !strings.HasPrefix(link.URL, "/api/admin/held-homes/download/") {
+		t.Fatalf("export: %d %s", w.Code, w.Body.String())
+	}
+	if w := s.do("GET", link.URL, "", asBob); w.Code != http.StatusForbidden {
+		t.Errorf("the link worked for its user: %d", w.Code)
+	}
+	if w := s.do("GET", link.URL, "", asOther); w.Code != http.StatusGone {
+		t.Errorf("the link worked for another admin: %d", w.Code)
+	}
+	w = s.do("GET", link.URL, "", asAdmin)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/zip" || !strings.Contains(w.Body.String(), "folder/notes.md") {
+		t.Errorf("download: %d %s", w.Code, w.Header())
+	}
+	if w := s.do("GET", link.URL, "", asAdmin); w.Code != http.StatusGone {
+		t.Errorf("the link worked twice: %d", w.Code)
+	}
+	// A link is good for a minute.
+	w = s.do("POST", "/api/admin/held-homes/"+h.ID+"/export", "", asAdmin)
+	_ = json.Unmarshal(w.Body.Bytes(), &link)
+	tok := strings.TrimPrefix(link.URL, "/api/admin/held-homes/download/")
+	s.held.mu.Lock()
+	l := s.held.links[tok]
+	l.until = time.Now().Add(-time.Second)
+	s.held.links[tok] = l
+	s.held.mu.Unlock()
+	if w := s.do("GET", link.URL, "", asAdmin); w.Code != http.StatusGone {
+		t.Errorf("an expired link worked: %d", w.Code)
+	}
+	got, _ := s.opt.Audit.Query(audit.Filter{Actions: []string{audit.HomeHeld, audit.HomeExport}})
+	if len(got) != 2 || got[0].Action != audit.HomeExport || got[0].Actor != s.owner || got[1].User != bob.ID {
+		t.Errorf("audit: %+v", got)
+	}
+}

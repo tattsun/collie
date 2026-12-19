@@ -258,7 +258,7 @@ func fetchDefault(repo string, env []string) (bool, string) {
 			continue
 		}
 		seen[r] = true
-		if _, err := runEnv(c, repo, env, "fetch", "-q", r); err != nil {
+		if err := fetchRemote(c, repo, r, env); err != nil {
 			why = err.Error()
 			continue
 		}

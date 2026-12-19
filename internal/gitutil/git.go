@@ -113,6 +113,11 @@ func (g guarded) run(c context.Context, dir string, args ...string) (string, err
 	return runEnv(c, dir, g.env, append(slices.Clone(g.args), args...)...)
 }
 
+// runInput is run with input on git's stdin.
+func (g guarded) runInput(c context.Context, dir, input string, args ...string) error {
+	return runInputEnv(c, dir, g.env, input, append(slices.Clone(g.args), args...)...)
+}
+
 func IsRepo(dir string) bool {
 	c, cancel := ctx(5 * time.Second)
 	defer cancel()
@@ -236,7 +241,7 @@ func FreshBase(repo string, env []string) string {
 	for _, ref := range refs {
 		if remote, _, ok := strings.Cut(ref, "/"); ok && remote != "" && !fetched[remote] {
 			fetched[remote] = true
-			_, _ = runEnv(c, repo, env, "fetch", "-q", remote)
+			_ = fetchRemote(c, repo, remote, env)
 		}
 		tip, err := run(c, repo, "rev-parse", "--verify", "-q", ref+"^{commit}")
 		if err != nil {

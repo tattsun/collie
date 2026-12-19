@@ -1,0 +1,2 @@
+- **Safer fetches in group projects**: when Collie fetches a project's remote itself (to start a worktree from the newest commit, to see which issues a commit closes and which sessions' work was merged), it no longer runs anything an agent wrote into the project's `.git`, such as hooks, credential helpers or proxy settings. Another member's agent can't get at your tokens that way.
+  - Collie's own fetches go over `https://`, SSH or from a path on the server, and no longer bring tags.

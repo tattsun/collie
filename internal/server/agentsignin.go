@@ -407,6 +407,9 @@ func (s *Server) runAntigravityLogin(l *agyLogin) {
 		l.fail("setup", err.Error())
 		return
 	}
+	// However it ends: in a Home where Antigravity doesn't run, nothing
+	// it wrote there stays.
+	defer s.m.Sandbox().EndAntigravityLogin(homeID, l.uid)
 	since := time.Now()
 	lg, err := agent.StartAntigravityLogin(cfg)
 	if err != nil {

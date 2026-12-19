@@ -5,8 +5,11 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -108,17 +111,18 @@ func (m *Manager) DropSignIns(projectID string) {
 // dropHomeSignIns removes the sign-ins from the user's container home for
 // the project (and its sealed sessions' homes), whatever paddock it was
 // readied for, and notes it readied for none.
-func (m *Manager) dropHomeSignIns(projectID, userID string) {
+func (m *Manager) dropHomeSignIns(projectID, userID string) int {
 	l := m.homeLock(projectID, userID)
 	l.Lock()
 	defer l.Unlock()
 	root, err := os.OpenRoot(m.HomeDir(projectID, userID))
 	if err != nil {
-		return
+		return 0
 	}
 	defer root.Close()
-	dropAll(root, time.Now())
+	n := dropAll(root, time.Now())
 	m.noteSignIns(projectID, userID, noPaddock)
+	return n
 }
 
 // homeSignInsPath keeps which paddock's sign-ins the user's container home
@@ -190,45 +194,122 @@ func (m *Manager) settleSignIns(home *os.Root, projectID, userID string) (SignIn
 }
 
 // dropAll removes the sign-ins in a container home and in its sealed
-// sessions' own homes.
-func dropAll(home *os.Root, now time.Time) {
-	dropSignIns(home, now)
+// sessions' own homes, and says how many it couldn't remove.
+func dropAll(home *os.Root, now time.Time) int {
+	n := dropSignIns(home, now)
 	if ents, err := fs.ReadDir(home.FS(), sealedDir); err == nil {
 		for _, e := range ents {
 			if !e.IsDir() || !sealedIDRe.MatchString(e.Name()) {
 				continue
 			}
 			if own, err := home.OpenRoot(sealedDir + "/" + e.Name() + "/home"); err == nil {
-				dropSignIns(own, now)
+				n += dropSignIns(own, now)
 				own.Close()
 			}
 		}
 	}
+	return n
 }
 
-// dropSignIns removes the sign-ins in a home: the agents', and the GitHub
-// logins gh and git keep there (which Collie never checked, and which
-// they would take where no connection is used). Links to the agents'
-// sign-ins directories stay: they point to those of the project's
-// paddock, wherever the home is mounted.
-func dropSignIns(home *os.Root, now time.Time) {
-	for _, name := range []string{".config/gh/hosts.yml", ".git-credentials"} {
-		if err := home.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+// signInFiles are the sign-ins agents and tools keep in a home themselves:
+// GitHub's logins of gh and git (which Collie never checked, and which
+// they would take where no connection is used), and Claude Code's and
+// Codex's own logins and MCP servers' OAuth tokens (a login made in a
+// terminal there; an account's token comes in the environment instead).
+var signInFiles = []string{".config/gh/hosts.yml", ".git-credentials", ".claude/.credentials.json", ".codex/.credentials.json"}
+
+// dropSignIns removes the sign-ins in a home: the agents', and the logins
+// tools keep there (signInFiles), and says how many it couldn't remove.
+// Links to the agents' sign-ins directories stay: they point to those of
+// the project's paddock, wherever the home is mounted.
+func dropSignIns(home *os.Root, now time.Time) int {
+	n := 0
+	for _, name := range signInFiles {
+		if err := wipeFile(home, name); err != nil {
 			log.Printf("drop sign-ins: %s: %v", name, err)
+			n++
 		}
 	}
 	for _, name := range []string{".codex/auth.json", openCodeAuthName} {
 		if fi, err := home.Lstat(name); err == nil && fi.Mode()&fs.ModeSymlink == 0 {
-			if err := home.RemoveAll(name); err != nil {
+			if err := wipeFile(home, name); err != nil {
 				log.Printf("drop sign-ins: %s: %v", name, err)
+				n++
+			}
+		}
+	}
+	// What Collie kept aside of OpenCode's credentials (linkOpenCodeAuth).
+	if ents, err := fs.ReadDir(home.FS(), filepath.Dir(openCodeAuthName)); err == nil {
+		for _, e := range ents {
+			if strings.HasPrefix(e.Name(), filepath.Base(openCodeAuthName)+".collie-unmerged-") {
+				if err := wipeFile(home, filepath.Dir(openCodeAuthName)+"/"+e.Name()); err != nil {
+					log.Printf("drop sign-ins: %s: %v", e.Name(), err)
+					n++
+				}
 			}
 		}
 	}
 	// OpenCode's copy in a home whose container predates the mount (and
 	// below the mount point in one that has it: Collie writes it either
 	// way).
-	if err := home.RemoveAll(openCodeCopy); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := wipeFile(home, openCodeCopy); err != nil {
 		log.Printf("drop sign-ins: %s: %v", openCodeCopy, err)
+		n++
 	}
-	clearAntigravity(home, now)
+	n += clearAntigravity(home, now)
+	return n
+}
+
+// wipeFile removes a sign-in from a home (nothing there is no error). A
+// regular file is emptied first: another name for it (a hard link an agent
+// made, in its memory say) would otherwise keep the sign-in after this
+// name is gone. The folders on its way are made searchable and writable
+// first, where an agent took that away; never through a link to outside
+// the home (the Root refuses that). What is emptied is the file looked at,
+// not one a link put in its place meanwhile leads to.
+func wipeFile(home *os.Root, name string) error {
+	openPath(home, filepath.Dir(name))
+	fi, err := home.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if fi.Mode().IsRegular() {
+		if fi.Mode().Perm()&0o200 == 0 {
+			_ = home.Chmod(name, fi.Mode().Perm()|0o200)
+		}
+		if f, err := home.OpenFile(name, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			if st, err := f.Stat(); err == nil && os.SameFile(fi, st) {
+				_ = f.Truncate(0)
+			}
+			f.Close()
+		}
+	}
+	err = home.RemoveAll(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// openPath makes each folder from the home down to dir searchable and
+// writable by its owner, where that was taken away. It stops at a link:
+// the Root keeps what one leads to within the home.
+func openPath(home *os.Root, dir string) {
+	if dir == "." || dir == "" {
+		return
+	}
+	p := ""
+	for _, part := range strings.Split(filepath.ToSlash(dir), "/") {
+		p = path.Join(p, part)
+		fi, err := home.Lstat(p)
+		if err != nil || !fi.IsDir() {
+			return
+		}
+		if fi.Mode().Perm()&0o700 != 0o700 {
+			_ = home.Chmod(p, fi.Mode().Perm()|0o700)
+		}
+	}
 }

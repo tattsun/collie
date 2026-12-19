@@ -497,12 +497,25 @@ type Zip struct {
 	dir   string
 	files int
 	size  int64
+	// oneName: files with other names too (hard links) are left out.
+	oneName bool
 }
 
 // NewZip checks that a zip of dir (from Clean) in root stays within
 // MaxZipFiles files, MaxZipBytes and MaxZipDepth.
 func NewZip(ctx context.Context, root *os.Root, dir string) (*Zip, error) {
-	z := &Zip{root: root, dir: dir}
+	return newZip(ctx, root, dir, false)
+}
+
+// NewZipOneName is NewZip leaving out the files that have another name
+// too (hard links): one may be a file kept elsewhere, outside dir (a
+// sign-in, say), which isn't to come along.
+func NewZipOneName(ctx context.Context, root *os.Root, dir string) (*Zip, error) {
+	return newZip(ctx, root, dir, true)
+}
+
+func newZip(ctx context.Context, root *os.Root, dir string, oneName bool) (*Zip, error) {
+	z := &Zip{root: root, dir: dir, oneName: oneName}
 	err := z.walk(ctx, func(rel string, fi fs.FileInfo, f *os.File) error {
 		if f != nil {
 			z.files++
@@ -534,7 +547,24 @@ func (z *Zip) walk(ctx context.Context, visit func(rel string, fi fs.FileInfo, f
 		return err
 	}
 	defer top.Close()
+	if z.oneName {
+		all := visit
+		visit = func(rel string, fi fs.FileInfo, f *os.File) error {
+			if f != nil && linkCount(fi) > 1 {
+				return nil
+			}
+			return all(rel, fi, f)
+		}
+	}
 	return walkDir(ctx, top, "", 1, visit)
+}
+
+// linkCount is how many names a file has (1 where that can't be told).
+func linkCount(fi fs.FileInfo) uint64 {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Nlink)
+	}
+	return 1
 }
 
 func walkDir(ctx context.Context, d *os.File, rel string, depth int, visit func(string, fs.FileInfo, *os.File) error) error {

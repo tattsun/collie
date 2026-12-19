@@ -180,6 +180,7 @@ func TestWorktreeStatesFetchFails(t *testing.T) {
 // Through the helper: the fetch gets the user's credentials, a plain look
 // doesn't; a helper from before the operation says so plainly.
 func TestWorktreeStatesThroughTheHelper(t *testing.T) {
+	pathRemotes(t) // (its remote is a folder)
 	repo, base, wt := statesRepo(t)
 	var creds []bool
 	h := Helper{Run: func(_ time.Duration, c bool, req []byte) ([]byte, error) {

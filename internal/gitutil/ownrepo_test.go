@@ -28,6 +28,7 @@ func hasObject(dir, id string) bool {
 // in that repository only, which borrows the project repository's
 // objects and has its remotes, but none of its hooks.
 func TestOwnWorktree(t *testing.T) {
+	pathRemotes(t) // (its remote is a folder)
 	shared, remote := sharedRepo(t)
 	// Another member's hook in the project repository.
 	hook := filepath.Join(t.TempDir(), "hook-ran")

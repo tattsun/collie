@@ -413,7 +413,8 @@ func TestAgentHostsNamedOn443(t *testing.T) {
 	// Nor are Google's: its front passes a request for any Google service
 	// on at each of them (only containers whose user has Antigravity set
 	// up get them, from the sandbox).
-	for _, h := range []string{"community.openai.com", "help.openai.com", "support.anthropic.com", "status.claude.com", "x.chatgpt.com", "anthropic.com",
+	// Codex's telemetry neither (it works without it).
+	for _, h := range []string{"community.openai.com", "help.openai.com", "support.anthropic.com", "status.claude.com", "x.chatgpt.com", "anthropic.com", "ab.chatgpt.com",
 		"storage.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com", "accounts.google.com", "generativelanguage.googleapis.com"} {
 		if Allowed(nil, h, 443) {
 			t.Errorf("%s:443 passed", h)

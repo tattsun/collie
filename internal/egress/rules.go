@@ -16,7 +16,9 @@ import (
 )
 
 // AgentHosts are always allowed: Claude Code and Codex need them to work
-// (their APIs and sign-in). Each is named, on port 443 only (tunnels
+// (their APIs and sign-in; checked against what Claude Code 2.1.352 and
+// Codex 0.179 contact in a run, telemetry left out where it has a host of
+// its own). Each is named, on port 443 only (tunnels
 // carry only TLS for the name: tls.go): a whole domain also has names
 // that other services answer (help centers, forums, status pages). Their
 // fronts refuse a request for another site at these names. Antigravity's
@@ -27,9 +29,10 @@ var AgentHosts = []string{
 	// Claude Code: the API, sign-in, claude.ai's connectors, the model
 	// list and the official plugins.
 	"api.anthropic.com:443", "mcp-proxy.anthropic.com:443", "claude.ai:443", "platform.claude.com:443", "downloads.claude.ai:443",
-	// Codex: the API, sign-in, ChatGPT's backend (a ChatGPT sign-in's
-	// models) and its feature flags.
-	"api.openai.com:443", "auth.openai.com:443", "chatgpt.com:443", "ab.chatgpt.com:443",
+	// Codex: the API, sign-in and ChatGPT's backend (a ChatGPT sign-in's
+	// models). Not its feature flags and metrics (ab.chatgpt.com): it
+	// works without them.
+	"api.openai.com:443", "auth.openai.com:443", "chatgpt.com:443",
 }
 
 // GoogleHosts are what Antigravity needs (Google's sign-in and its AI

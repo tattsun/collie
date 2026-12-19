@@ -1,8 +1,10 @@
 package session
 
 import (
+	"log"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/tattsun/collie/internal/model"
@@ -74,11 +76,27 @@ func (m *Manager) EnforceAccess() {
 }
 
 // homeReadsLost reports whether the user's Home container still mounts a
-// project, or an owner's folder, the user may no longer see (all of).
+// project, or an owner's folder, the user may no longer see (all of). When
+// it can't tell (podman couldn't say what the container mounts), it says
+// so too: the container is stopped rather than left reading what may no
+// longer be theirs. One that is gone reads nothing.
 func (m *Manager) homeReadsLost(uid string, home model.Project) bool {
+	lost, err := m.homeMountsLost(uid, home)
+	if err != nil {
+		log.Printf("what %s's Home container %s mounts: %v (stopped, to be safe)", uid, home.ID, err)
+		return true
+	}
+	return lost
+}
+
+// homeMountsLost is homeReadsLost, with why it can't tell.
+func (m *Manager) homeMountsLost(uid string, home model.Project) (bool, error) {
 	have, err := m.readOnlyMounts(home.ID, uid)
 	if err != nil {
-		return false
+		if strings.Contains(err.Error(), "no such container") {
+			return false, nil
+		}
+		return false, err
 	}
 	want := m.homeMounts(uid, home.Paddock, false)
 	projects := map[string]bool{}
@@ -91,10 +109,10 @@ func (m *Manager) homeReadsLost(uid string, home model.Project) bool {
 			continue // not a project's or an owner's folder
 		}
 		if !slices.ContainsFunc(want, func(w string) bool { return within(d, w) }) {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // dropContainer stops the user's agents in the project and kills their

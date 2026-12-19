@@ -432,7 +432,7 @@ func (m *Manager) deleteProject(id string) {
 	if had && p.Home {
 		// A held Home's workspace (paddock_leave.go). Not by p.Left: a
 		// hold may have set it since p was read.
-		_ = os.RemoveAll(m.heldDir(id))
+		_ = fsutil.RemoveAll(m.heldDir(id))
 	}
 	m.pushProjectDeleted(id)
 }

@@ -59,7 +59,7 @@ func (m *Manager) AddTool(t Tool) error {
 // ownToolNames are the names of the tools Collie itself offers.
 func ownToolNames() []string {
 	names := []string{"show_media", "attach_files"}
-	for _, d := range slices.Concat(homeToolDefs, scheduleToolDefs, homeFollowToolDefs, homeIssueToolDefs, agentIssueToolDefs, homeFileToolDefs) {
+	for _, d := range slices.Concat(homeToolDefs, scheduleToolDefs, homeFollowToolDefs, homeIssueToolDefs, agentIssueToolDefs, homeFileToolDefs, homeAnswerToolDefs) {
 		names = append(names, d["name"].(string))
 	}
 	return names

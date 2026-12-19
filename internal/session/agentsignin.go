@@ -129,6 +129,10 @@ func (m *Manager) AntigravityLoginConfig(a Actor, paddock, execID string) (cfg a
 	if err := m.EnsureContainer(home, a.ID); err != nil {
 		return agent.Config{}, "", err
 	}
+	// (Ended by sandbox.AdoptAntigravitySignIn or EndAntigravityLogin.)
+	if err := m.sb.ReadyAntigravityLogin(home.ID, a.ID); err != nil {
+		return agent.Config{}, "", err
+	}
 	sb, pid, uid := m.sb, home.ID, a.ID
 	// On an allowlist, the container reaches Google's sign-in only while
 	// Antigravity signs in there (sandbox.googleHosts).

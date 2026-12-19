@@ -10,6 +10,7 @@ import (
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/sandbox"
 )
 
 // Each member's own variables for a paddock: only theirs, only for a
@@ -29,6 +30,18 @@ func TestPaddockEnv(t *testing.T) {
 	if err != nil || v.Env != "ACME_TOKEN=a\n" || !slices.Equal(v.FromMine, []string{"OPENAI_API_KEY"}) {
 		t.Errorf("alice's for Acme: %+v %v", v, err)
 	}
+	// What of her Claude account stays out is listed (a custom account
+	// may hold anything).
+	if v.AccountLeft == nil || len(v.AccountLeft) != 0 {
+		t.Errorf("no account, nothing left out: %#v", v.AccountLeft)
+	}
+	if _, err := m.sb.SaveAccount("alice", sandbox.AccountInput{Name: "gateway", Kind: sandbox.KindCustom,
+		Raw: "ANTHROPIC_API_KEY=sk-ant-x\nNPM_TOKEN=npm_x\nAWS_ACCESS_KEY_ID=AKIAX\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := m.PaddockEnv(alice, "pdA"); !slices.Equal(v.AccountLeft, []string{"AWS_ACCESS_KEY_ID", "NPM_TOKEN"}) {
+		t.Errorf("left out of alice's account: %v", v.AccountLeft)
+	}
 	// Bob doesn't see alice's paddock; in the group's, his are his own.
 	if err := m.SetPaddockEnv(bob, "pdA", "X=1\n"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("bob set variables for alice's paddock: %v", err)
@@ -44,6 +57,16 @@ func TestPaddockEnv(t *testing.T) {
 	}
 	if err := m.SetPaddockEnv(alice, "pdA", "not a line\n"); err == nil {
 		t.Error("a line without =")
+	}
+	// Nor what would point the agents elsewhere on disk, past what the
+	// paddock lets in (its policy, say).
+	for _, k := range []string{"CLAUDE_CODE_MANAGED_SETTINGS_PATH", "CLAUDE_CODE_PLUGIN_DIRS", "ENABLE_CLAUDEAI_MCP_SERVERS", "OPENCODE_CONFIG"} {
+		if err := m.SetPaddockEnv(alice, "pdA", "ACME_TOKEN=a\n"+k+"=/tmp/x\n"); err == nil || !strings.Contains(err.Error(), k) {
+			t.Errorf("%s: %v", k, err)
+		}
+	}
+	if v, _ := m.PaddockEnv(alice, "pdA"); v.Env != "ACME_TOKEN=a\n" {
+		t.Errorf("after refusals: %q", v.Env)
 	}
 	got, _ := m.Audit.Query(audit.Filter{Actions: []string{audit.PaddockEnv}})
 	if len(got) != 2 || got[1].Actor != "alice" || got[1].Scope != audit.ScopePersonal || got[1].User != "alice" || strings.Contains(fmtDetail(got[1]), "=a") {

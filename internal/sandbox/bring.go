@@ -189,7 +189,7 @@ func (m *Manager) RebuildPaddockProfile(userID, paddock string) error {
 	if _, err := os.Stat(e); errors.Is(err, os.ErrNotExist) {
 		return nil // made before a container mounts it
 	}
-	return m.buildEffective(userID, e, paddock)
+	return m.buildEffective(userID, e, true, paddock)
 }
 
 // ---- the user's own MCP servers and plugins ----

@@ -228,9 +228,36 @@ export interface PaddockMove {
   running?: number
   /** Its network in the paddock it goes into: an allowlist of its hosts. */
   network?: { fromInternet?: boolean; fromHosts?: string[]; hosts: string[] }
+  /** How many people have a container home for it: the move makes each
+   *  anew, with only the agents' conversations (after: how many it did). */
+  homes?: number
+  /** What changes for my own agents in the paddock it goes into. */
+  mine?: {
+    /** My variables that don't reach in there: of My environment
+     *  (envFrom ''), or mine for the paddock it leaves. */
+    envLeft?: string[]
+    envFrom?: string
+    /** My own MCP servers and plugins that don't come in there. */
+    left?: { kind: 'mcp' | 'plugin'; name: string }[]
+    /** claude.ai connectors and Codex apps reach my agents there. */
+    connectors?: boolean
+  }
+  /** The group's plugins that don't come in (not chosen for it). */
+  groupPluginsLeft?: string[]
+  /** Owners its remotes had at the move that the preview didn't show:
+   *  not noted (the result only). */
+  ownersLeftOut?: string[]
   blocked?: string[]
   archived?: number
   deleted?: number
+}
+
+/** What noting a paddock's owners again would do. */
+export interface PaddockOwners {
+  noted: string[]
+  now: string[]
+  added: string[]
+  removed: string[]
 }
 
 /** Release updates (admins only). */

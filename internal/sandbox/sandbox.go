@@ -77,7 +77,9 @@ type Manager struct {
 	tag       string
 	global    []string // flags for every podman invocation
 
-	mu       sync.Mutex
+	mu sync.Mutex
+	// aside: old container homes a renewal still copies from (renew.go).
+	aside    map[string]bool
 	building bool
 	buildErr string
 	buildLog *tail

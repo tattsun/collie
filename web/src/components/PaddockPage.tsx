@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Paddock, PaddockBring, PaddockEnv, PaddockGitHub, PaddockPins, Project, Session } from '../types'
+import type { Paddock, PaddockBring, PaddockEnv, PaddockGitHub, PaddockOwners, PaddockPins, Project, Session } from '../types'
 import { api } from '../api'
 import { back, desktop, go, groupById, loadPaddockSignIns, me, paddockById, paddockSignIns, paddocks, projects, sandbox, sessions, toast, toastError } from '../store'
 import { ago, cls } from '../util'
@@ -253,11 +253,26 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       setBusy('')
     }
   }
-  const noteOwners = async () => {
+  // Noting the owners again: first what it would add and drop, then
+  // only that is noted.
+  const [ownersView, setOwnersView] = useState<PaddockOwners | null>(null)
+  const lookOwners = async () => {
     setBusy('owners')
     try {
-      await api('POST', `/api/paddocks/${pd.id}/owners`)
+      setOwnersView(await api<PaddockOwners>('GET', `/api/paddocks/${pd.id}/owners`))
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  const noteOwners = async () => {
+    if (!ownersView) return
+    setBusy('owners')
+    try {
+      await api('POST', `/api/paddocks/${pd.id}/owners`, { owners: ownersView.now })
       toast(t('Noted again'))
+      setOwnersView(null)
     } catch (e) {
       toastError(e)
     } finally {
@@ -418,12 +433,38 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
             {fit && <GitHubFit f={fit} onCheck={() => checkFit(conn, true)} />}
             <p class="dim small">
               {owners.length ? t('The repositories of this paddock’s projects belong to: {owners}.', { owners: owners.join(', ') }) : t('No project here has a GitHub remote yet.')}{' '}
-              {mine && (
-                <button type="button" class="link-btn" disabled={!!busy} onClick={noteOwners}>
+              {mine && !ownersView && (
+                <button type="button" class="link-btn" disabled={!!busy} onClick={lookOwners}>
                   {t('Look at their remotes again')}
                 </button>
               )}
             </p>
+            {ownersView && (
+              <div class="pd-owners small col gap-s">
+                {ownersView.added.length || ownersView.removed.length ? (
+                  <>
+                    {!!ownersView.added.length && <p>{t('Their remotes now also belong to: {list}', { list: ownersView.added.join(', ') })}</p>}
+                    {!!ownersView.removed.length && <p>{t('No remote belongs to these any more: {list}', { list: ownersView.removed.join(', ') })}</p>}
+                    {!!ownersView.added.length && <p class="dim">{t('More owners make more GitHub connections fit this paddock. Note them only if they are this customer’s: an agent can add a remote.')}</p>}
+                    <div class="row gap wrap">
+                      <button type="button" class="btn small primary" disabled={!!busy} onClick={noteOwners}>
+                        {busy === 'owners' && <Spinner size={12} />} {t('Note them')}
+                      </button>
+                      <button type="button" class="btn small" onClick={() => setOwnersView(null)}>
+                        {t('Cancel')}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p>
+                    {t('Their remotes say the same as noted.')}{' '}
+                    <button type="button" class="link-btn" onClick={() => setOwnersView(null)}>
+                      {t('Close')}
+                    </button>
+                  </p>
+                )}
+              </div>
+            )}
             <div>
               <button type="button" class="link-btn pd-add" onClick={() => setAdding(true)}>
                 <IPlus size={12} /> {t('Add a token connection (fine-grained: it can be limited to one organization)')}

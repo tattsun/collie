@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks'
-import type { Paddock, PaddockMove, Project } from '../types'
+import type { Paddock, PaddockGitHub, PaddockMove, Project } from '../types'
 import { api } from '../api'
 import { go, groupById, groups, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, sandbox, toast, toastError } from '../store'
 import { ago, cls } from '../util'
 import { t, ts } from '../i18n'
+import { connName, GitHubFit, loadMyGitHub, type MyGitHub } from './GitHub'
 import { IChevron, IGlobe, IHome, ILock, Spinner } from './icons'
 import { Modal } from './ui'
 
@@ -183,7 +184,10 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
     setBusy(true)
     try {
       const ids = [...chosen]
-      const done = await api<PaddockMove>('POST', `/api/projects/${p.id}/paddock`, del ? { to, delete: ids } : { to, archive: ids })
+      // The owners the preview showed: the paddock notes only those.
+      const body: Record<string, unknown> = { to, githubOwners: mv?.githubOwners || [] }
+      body[del ? 'delete' : 'archive'] = ids
+      const done = await api<PaddockMove>('POST', `/api/projects/${p.id}/paddock`, body)
       toast(
         done.deleted
           ? t('Moved to {name}; {n} Home conversation(s) deleted', { name: target, n: done.deleted })
@@ -191,6 +195,8 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
             ? t('Moved to {name}; {n} Home conversation(s) archived', { name: target, n: done.archived })
             : t('Moved to {name}', { name: target }),
       )
+      if (done.ownersLeftOut?.length)
+        toast(t('Not noted for {name}: {list}. A remote with them came after you looked. If they are its, look at the remotes again on its page.', { name: target, list: done.ownersLeftOut.join(', ') }))
       onClose()
     } catch (e) {
       toastError(e)
@@ -264,6 +270,7 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
           {!!mv.githubOwners?.length && (
             <p class="small">{t('Its GitHub remotes are repositories of {list}. {name} notes them as its own: GitHub connections there should reach those, and no more.', { list: mv.githubOwners.join(', '), name: target })}</p>
           )}
+          {to ? <MoveInside p={p} mv={mv} to={to} name={target} from={from} /> : <p class="small">{t('Back in the default paddock, its agents get My environment, your own MCP servers, plugins and connectors, and your default GitHub connection again.')}</p>}
           {mv.network && (
             <p class="small">
               {mv.network.fromInternet
@@ -274,9 +281,12 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
           {!!mv.running && (
             <p class="small">{t('Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.', { n: mv.running, name: target })}</p>
           )}
-          {to ? (
-            <p class="small">{t('Inside {name}, its agents get your variables for {name} instead of My environment, and of your own MCP servers, plugins and claude.ai connectors only those you turned on for {name}, if its owner allows it.', { name: target })}</p>
-          ) : null}
+          {!!mv.homes && (
+            <div class="small col gap-s">
+              <p>{t('Its container home folders, one for each person who used it ({n}), are made anew. Only the agents’ conversations with Claude Code and Codex come along, so that you can go on with them.', { n: mv.homes })}</p>
+              <p class="dim">{t('Everything else there is deleted: tools installed there, sign-ins, settings and MCP servers added there, Claude Code’s memory there, and the Antigravity and OpenCode conversations (their messages stay in Collie, but those agents start anew). Keep what matters in the project: CLAUDE.md, AGENTS.md or its files.')}</p>
+            </div>
+          )}
           {!!mv.githubChoices && (
             <p class="small">
               {to
@@ -301,6 +311,150 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
         </div>
       )}
     </Modal>
+  )
+}
+
+/** What changes inside the paddock a project moves into, for my own
+ *  agents (each member chooses theirs for a paddock): the GitHub
+ *  connection, chosen here; my variables that don't reach in, to copy;
+ *  what of mine and of the group's doesn't come in. */
+function MoveInside({ p, mv, to, name, from }: { p: Project; mv: PaddockMove; to: string; name: string; from: string }) {
+  const mine = mv.mine
+  // None is ticked to begin with: My environment and my variables for
+  // another paddock may hold other customers' keys; only what this one
+  // needs goes in.
+  const [pick, setPick] = useState<Set<string>>(() => new Set())
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      const r = await api<{ copied: string[] }>('POST', `/api/paddocks/${to}/env/copy`, { from: mine?.envFrom || '', keys: [...pick] })
+      setCopied(true)
+      toast(r.copied.length ? t('Copied {n} to your variables for {name}', { n: r.copied.length, name }) : t('Nothing to copy: your variables for {name} have them already', { name }))
+    } catch (e) {
+      toastError(e)
+    }
+  }
+  const left = mine?.left || []
+  return (
+    <>
+      <h4>{t('Inside {name}, for your agents', { name })}</h4>
+      <MoveGitHub to={to} name={name} owners={mv.githubOwners || []} />
+      {!!mine?.envLeft?.length && (
+        <div class="small col gap-s">
+          <p>
+            {mine.envFrom
+              ? t('Your variables for {from} don’t reach its agents in {name}. Tick only those {name} needs: they are of the paddock it leaves.', { from, name })
+              : t('My environment doesn’t reach its agents in {name}, but for the agents’ own keys. These of yours won’t. Tick only those {name} needs:', { name })}
+          </p>
+          <div class="row gap wrap">
+            {mine.envLeft.map((k) => (
+              <label key={k} class="row gap-s">
+                <input
+                  type="checkbox"
+                  checked={pick.has(k)}
+                  disabled={copied}
+                  onChange={(e) => {
+                    const next = new Set(pick)
+                    if ((e.target as HTMLInputElement).checked) next.add(k)
+                    else next.delete(k)
+                    setPick(next)
+                  }}
+                />
+                <code>{k}</code>
+              </label>
+            ))}
+          </div>
+          <div>
+            <button type="button" class="btn small" disabled={copied || !pick.size} onClick={copy}>
+              {copied ? t('Copied') : t('Copy the ticked ones to your variables for {name}', { name })}
+            </button>
+          </div>
+        </div>
+      )}
+      {!!left.length && (
+        <p class="small">
+          {t('Of your own MCP servers and plugins, these don’t come in: {list}. Turn on what it needs on {name}’s page, if its owner allows it.', {
+            list: left.map((it) => it.name).join(', '),
+            name,
+          })}
+        </p>
+      )}
+      {mine && !mine.connectors && <p class="small">{t('Claude.ai connectors and Codex apps stay off for your agents there.')}</p>}
+      {!!mv.groupPluginsLeft?.length && (
+        <p class="small">{t('Of the group’s plugins, these don’t come in: {list}. The paddock’s owner chooses them on its page.', { list: mv.groupPluginsLeft.join(', ') })}</p>
+      )}
+      {!!p.ownerGroup && <p class="dim small">{t('Each other member’s agents get what they chose for {name}: their own GitHub connection, variables and plugins.', { name })}</p>}
+    </>
+  )
+}
+
+/** My GitHub connection for the paddock a project moves into, chosen on
+ *  the spot (as on the paddock's page). */
+function MoveGitHub({ to, name, owners }: { to: string; name: string; owners: string[] }) {
+  const [gh, setGh] = useState<MyGitHub | null>(null)
+  const [conn, setConn] = useState('')
+  const [fit, setFit] = useState<PaddockGitHub | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = () =>
+    loadMyGitHub()
+      .then((g) => {
+        setGh(g)
+        setConn(g.paddocks?.[to] || '')
+      })
+      .catch(() => setGh(null))
+  useEffect(() => {
+    load()
+  }, [to])
+  useEffect(() => {
+    setFit(null)
+    if (conn)
+      api<PaddockGitHub>('GET', `/api/paddocks/${to}/github?conn=${encodeURIComponent(conn)}`)
+        .then(setFit)
+        .catch(() => setFit(null))
+  }, [conn, to])
+  if (!gh) return null
+  const saved = gh.paddocks?.[to] || ''
+  const conns = gh.conns || []
+  const savedConn = conns.find((c) => c.id === saved)
+  const use = async () => {
+    setBusy(true)
+    try {
+      await api('PUT', `/api/paddocks/${to}/github`, { id: conn || 'none' })
+      toast(conn ? t('Your agents in {name} use it from now on', { name }) : t('Your agents in {name} get no GitHub connection', { name }))
+      await load()
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const pd = paddockById.value.get(to)
+  const more = owners.some((o) => !(pd?.githubOwners || []).some((x) => x.toLowerCase() === o.toLowerCase()))
+  return (
+    <div class="small col gap-s">
+      <p>
+        {savedConn
+          ? t('GitHub: your agents there use your connection {conn}.', { conn: connName(savedConn) })
+          : t('GitHub: you have no connection for {name}, so your agents there get no GitHub token. Choose one here or later on its page.', { name })}
+      </p>
+      <div class="row gap wrap">
+        <select class="select grow" value={conn} aria-label={t('GitHub connection for {name}', { name })} onChange={(e) => setConn((e.target as HTMLSelectElement).value)}>
+          <option value="">{t('None')}</option>
+          {conns.map((c) => (
+            <option key={c.id} value={c.id} disabled={!!c.broken}>
+              {connName(c)}
+            </option>
+          ))}
+        </select>
+        {conn !== saved && (
+          <button type="button" class="btn small" disabled={busy} onClick={use}>
+            {busy && <Spinner size={12} />} {t('Use it for {name}', { name })}
+          </button>
+        )}
+      </div>
+      {fit && <GitHubFit f={fit} />}
+      {fit && more && <p class="dim">{t('Compared with the repositories {name} has now. After the move, with this project’s too.', { name })}</p>}
+    </div>
   )
 }
 

@@ -355,7 +355,7 @@ func TestPaddockFitOnlyOwnersGrowByItsOwner(t *testing.T) {
 		t.Errorf("after alice's own acme project: %q, owners %v", tok, owners())
 	}
 	// Its owner notes them: now it fits.
-	if _, err := m.NotePaddockOwners(alice, "pdT"); err != nil {
+	if _, err := m.NotePaddockOwners(alice, "pdT", []string{"acme", "beta-corp"}); err != nil {
 		t.Fatal(err)
 	}
 	if tok := tokenIn(t, m, "pt", "bob"); tok != wide || !slices.Equal(owners(), []string{"acme", "beta-corp"}) {

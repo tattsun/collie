@@ -31,9 +31,11 @@ func (s *Server) paddockRoutes() {
 	mx.HandleFunc("POST /api/projects/{id}/paddock", s.moveToPaddock)
 	mx.HandleFunc("GET /api/paddocks/{id}/github", s.paddockGitHub)
 	mx.HandleFunc("PUT /api/paddocks/{id}/github", s.setPaddockGitHub)
+	mx.HandleFunc("GET /api/paddocks/{id}/owners", s.paddockOwners)
 	mx.HandleFunc("POST /api/paddocks/{id}/owners", s.notePaddockOwners)
 	mx.HandleFunc("GET /api/paddocks/{id}/env", s.paddockEnv)
 	mx.HandleFunc("PUT /api/paddocks/{id}/env", s.setPaddockEnv)
+	mx.HandleFunc("POST /api/paddocks/{id}/env/copy", s.copyPaddockEnv)
 	mx.HandleFunc("GET /api/paddocks/{id}/secrets", s.paddockSecrets)
 	mx.HandleFunc("PUT /api/paddocks/{id}/secrets", s.setPaddockSecrets)
 	mx.HandleFunc("GET /api/paddocks/{id}/github/members", s.paddockMembersGitHub)
@@ -91,18 +93,68 @@ func (s *Server) setPaddockGitHub(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, f)
 }
 
+// paddockOwners says what noting the owners of the paddock's repositories
+// again would note (its owner).
+func (s *Server) paddockOwners(w http.ResponseWriter, r *http.Request) {
+	v, err := s.m.PaddockOwners(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+// errLookAgain: a request that takes what a preview showed came without
+// it (a page from before Collie was updated).
+const errLookAgain = "look at what it does first: reload the page and try again"
+
 // notePaddockOwners notes the owners of the paddock's repositories again
-// (its owner): more of them can make more connections fit.
+// (its owner), of those the preview showed them (owners): more of them
+// can make more connections fit.
 func (s *Server) notePaddockOwners(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Owners *[]string `json:"owners"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	if req.Owners == nil {
+		httpError(w, 400, errLookAgain)
+		return
+	}
 	if !s.freshlyVerified(w, r) {
 		return
 	}
-	pd, err := s.m.NotePaddockOwners(actor(r), r.PathValue("id"))
+	pd, err := s.m.NotePaddockOwners(actor(r), r.PathValue("id"), *req.Owners)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	writeJSON(w, pd)
+}
+
+// copyPaddockEnv copies some of my variables (from My environment, or
+// mine for the paddock from) into mine for the paddock: what a move
+// suggests. They reach inside it: a fresh passkey check.
+func (s *Server) copyPaddockEnv(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		From string   `json:"from"`
+		Keys []string `json:"keys"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	if !s.freshlyVerified(w, r) {
+		return
+	}
+	copied, err := s.m.CopyPaddockEnv(actor(r), r.PathValue("id"), req.From, req.Keys)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"copied": copied})
 }
 
 // paddockEnv is my own variables for the paddock (instead of My
@@ -357,16 +409,27 @@ func (s *Server) moveToPaddock(w http.ResponseWriter, r *http.Request) {
 		To      string   `json:"to"`
 		Archive []string `json:"archive"`
 		Delete  []string `json:"delete"`
+		// GitHubOwners: those the preview showed (githubOwners), the
+		// only ones the paddock notes.
+		GitHubOwners *[]string `json:"githubOwners"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
+	if req.To != "" && req.GitHubOwners == nil {
+		httpError(w, 400, errLookAgain)
+		return
+	}
+	mr := session.MoveReq{Archive: req.Archive, Delete: req.Delete}
+	if req.GitHubOwners != nil {
+		mr.GitHubOwners = *req.GitHubOwners
+	}
 	if !s.opt.NoAuth && !verifiedWithin(r, moveCheck) {
 		s.reauthFor(w, "confirm it's you with your passkey to move the project")
 		return
 	}
-	mv, err := s.m.MoveToPaddock(actor(r), r.PathValue("id"), req.To, req.Archive, req.Delete)
+	mv, err := s.m.MoveToPaddock(actor(r), r.PathValue("id"), req.To, mr)
 	if err != nil {
 		fail(w, err)
 		return

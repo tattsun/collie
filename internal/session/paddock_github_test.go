@@ -216,10 +216,10 @@ func TestPaddockGitHub(t *testing.T) {
 	if f, _ := m.PaddockGitHubFit(alice, "pdA", pc.ID, false); f.State != FitWarn {
 		t.Errorf("a planted remote widened the paddock: %+v", f)
 	}
-	if _, err := m.NotePaddockOwners(Actor{ID: "bob"}, "pdA"); !errors.Is(err, ErrNotFound) {
+	if _, err := m.NotePaddockOwners(Actor{ID: "bob"}, "pdA", []string{"beta-corp"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("bob noted Acme's owners: %v", err)
 	}
-	if pd, err := m.NotePaddockOwners(alice, "pdA"); err != nil || !slices.Equal(pd.GitHubOwners, []string{"acme", "beta-corp"}) {
+	if pd, err := m.NotePaddockOwners(alice, "pdA", []string{"acme", "beta-corp"}); err != nil || !slices.Equal(pd.GitHubOwners, []string{"acme", "beta-corp"}) {
 		t.Errorf("noted by its owner: %+v %v", pd.GitHubOwners, err)
 	}
 
@@ -294,19 +294,19 @@ func TestPaddockGitHubNoWayRound(t *testing.T) {
 	// A project moved to another paddock has that one's connection at
 	// once (its folder is mounted live): Beta has none, the default
 	// paddock the default.
-	if _, err := m.MoveToPaddock(alice, "pb", "pdB", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pb", "pdB", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tokenIn(t, m, "pb", "alice"); got != "" {
 		t.Errorf("Acme's token went along to Beta: %q", got)
 	}
-	if _, err := m.MoveToPaddock(alice, "pb", "", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pb", "", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tokenIn(t, m, "pb", "alice"); got != personal {
 		t.Errorf("back in the default paddock: %q", got)
 	}
-	if _, err := m.MoveToPaddock(alice, "pb", "pdA", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pb", "pdA", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tokenIn(t, m, "pb", "alice"); got != acmeTok {
@@ -366,7 +366,7 @@ func TestPaddockGitHubNoWayRound(t *testing.T) {
 		t.Errorf("a planted remote was noted when another project was made: %v", pd.GitHubOwners)
 	}
 	// Nor when a project leaves: the others are as noted.
-	if _, err := m.MoveToPaddock(alice, "pb", "pdB", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pb", "pdB", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if pd, _ := m.st.Paddock("pdA"); len(pd.GitHubOwners) != 0 {
@@ -445,7 +445,7 @@ func TestPaddockMoveDropsProjectGitHub(t *testing.T) {
 	if mv, err := m.PaddockMovePreview(alice, "pa", "pdA"); err != nil || mv.GitHubChoices != 1 {
 		t.Errorf("the preview of pa's move: %d %v", mv.GitHubChoices, err)
 	}
-	if mv, err := m.MoveToPaddock(alice, "pa", "pdA", nil, nil); err != nil || mv.GitHubChoices != 1 {
+	if mv, err := m.MoveToPaddock(alice, "pa", "pdA", MoveReq{}); err != nil || mv.GitHubChoices != 1 {
 		t.Fatalf("pa's move: %d %v", mv.GitHubChoices, err)
 	}
 	if got := tokenIn(t, m, "pa", "alice"); got != acmeTok {
@@ -460,7 +460,7 @@ func TestPaddockMoveDropsProjectGitHub(t *testing.T) {
 	if mv, err := m.PaddockMovePreview(alice, "pt", "pdT"); err != nil || mv.GitHubChoices != 2 {
 		t.Errorf("the preview of pt's move: %d %v", mv.GitHubChoices, err)
 	}
-	if _, err := m.MoveToPaddock(alice, "pt", "pdT", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pt", "pdT", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tokenIn(t, m, "pt", "bob"); got != "" {
@@ -478,7 +478,7 @@ func TestPaddockMoveDropsProjectGitHub(t *testing.T) {
 	if _, err := m.ChooseGitHubProject(alice, "pa", github.None, false); err != nil {
 		t.Fatal(err)
 	}
-	if mv, err := m.MoveToPaddock(alice, "pa", "", nil, nil); err != nil || mv.GitHubChoices != 1 {
+	if mv, err := m.MoveToPaddock(alice, "pa", "", MoveReq{}); err != nil || mv.GitHubChoices != 1 {
 		t.Fatalf("pa's move back: %d %v", mv.GitHubChoices, err)
 	}
 	if got := tokenIn(t, m, "pa", "alice"); got != personal {

@@ -62,7 +62,7 @@ Inside a paddock, agents get no GitHub token until you choose a connection for i
 For a connection that reaches only one customer's repositories, make a fine-grained token on GitHub limited to their organization, then tap **Add a token connection** under the list and paste it. Give it a name, such as the customer's: a token with a name of its own is a connection of its own, next to your other tokens for the same GitHub account.
 
 > [!NOTE]
-> **How it works:** the paddock's Home and those of its projects whose **GitHub** setting says **The paddock's** use this connection. A project in the paddock can have one of its own instead, and its **Settings** show the same ✓ or ⚠. A connection chosen for a project before it moved in doesn't come along: the move drops it. Collie asks GitHub where the connection reaches when you choose it, when you save and every hour. It learns who owns the paddock's repositories from its projects' remotes, but only when a project is made, cloned or moved in (the move shows them first), so that a remote an agent adds later can't make a wider connection look right. After you change a remote yourself, tap **Look at their remotes again**. In a group's paddock, each member chooses their own connection. The exact rules are in [GitHub](../github.md#in-a-paddock).
+> **How it works:** the paddock's Home and those of its projects whose **GitHub** setting says **The paddock's** use this connection. A project in the paddock can have one of its own instead, and its **Settings** show the same ✓ or ⚠. A connection chosen for a project before it moved in doesn't come along: the move drops it. Collie asks GitHub where the connection reaches when you choose it, when you save and every hour. It learns who owns the paddock's repositories from its projects' remotes, but only when a project is made, cloned or moved in (the move shows them first, and notes only those), so that a remote an agent adds later can't make a wider connection look right. After you change a remote yourself, tap **Look at their remotes again**: Collie shows which owners that adds and drops, and notes them when you tap **Note them**. In a group's paddock, each member chooses their own connection. The exact rules are in [GitHub](../github.md#in-a-paddock).
 
 ## Use only GitHub connections that fit
 
@@ -171,8 +171,11 @@ A new project can go straight into a paddock:
    - whose repositories its GitHub remotes are: the paddock notes them as its own, for the [GitHub check](#choose-a-github-connection-for-a-paddock)
    - how many people chose a GitHub connection for the project alone: the move drops those choices, and the project then uses the connection each chose for the paddock it goes to, or none (in the default paddock, their default)
    - how many of the project's containers are running: the move stops their agents and terminals, and they start again with only what the paddock lets in
-4. Untick the conversations you want to keep. For the ticked ones, choose **Delete them** or **Archive them**.
-5. Tap **Move it and delete** (or **Move it and archive**, or **Move it** when none is ticked). Collie asks for your passkey unless you confirmed it in the last 2 minutes.
+   - how many people's container home folders for it are made anew: only the agents' conversations with Claude Code and Codex come along
+   - under **Inside …, for your agents**: your GitHub connection there, your variables that won't reach its agents, your own MCP servers and plugins that don't come in, and the group's plugins not chosen for it
+4. If your agents there need a GitHub connection, choose it and tap **Use it for …**. If they need some of the variables Collie lists, tick those and tap **Copy the ticked ones to your variables for …**. Both ask for your passkey. None is ticked to begin with: your variables may hold other customers' keys, so tick only what the new paddock needs.
+5. Untick the conversations you want to keep. For the ticked ones, choose **Delete them** or **Archive them**.
+6. Tap **Move it and delete** (or **Move it and archive**, or **Move it** when none is ticked). Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 
 To take a project out of a paddock, choose **The default paddock** the same way.
 
@@ -182,6 +185,8 @@ Only the project's owner moves it: you for your own project, the group's owners 
 
 > [!NOTE]
 > **How it works:** after the move, the Home it left can't read the project any more, but what it read before stays in its conversations and memory. Collie can't take that back from its memory, but it deletes those conversations with the move if you choose to. Archiving them only takes them out of your list, so that nobody goes on with them: that Home can still read them. Look through that Home's memory yourself, in its **Terminal**. The Home it goes to can read the project's sessions, including what other Homes wrote in them. The schedules Home made there pause because their instructions were written on the other side of the wall. Each move is in your **Activity**.
+>
+> The project's container home folders are where its agents keep their settings, tools and sign-ins (and, with nested containers, their images and volumes). What an agent or a terminal left there would run in the paddock the project went to, with what reaches in there, so Collie makes them anew and carries over only the conversations, to go on with them. Claude Code's memory there doesn't come along, because it loads into every conversation: keep what matters in the project's CLAUDE.md, AGENTS.md or files. Antigravity and OpenCode start their conversations anew; their messages stay in Collie. The paddock notes as its own only the GitHub owners the move showed you: a remote an agent added after that doesn't count until you look at the remotes again on the paddock's page. The exact rules are in [Security](../security.md#paddocks).
 
 When Collie says the project can't move yet:
 

@@ -275,6 +275,9 @@ type Manager struct {
 	paddockMu sync.Mutex
 	// pinCk: checks of pinned plugins someone asked for (paddock_pins.go).
 	pinCk pinChecks
+	// paddockEnvMu: one write at a time of users' variables for
+	// paddocks (SetPaddockEnv, CopyPaddockEnv).
+	paddockEnvMu sync.Mutex
 }
 
 func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Manager {
@@ -300,6 +303,11 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	m.restarted, m.restartedBg = m.interruptedByRestart()
 	m.endInterruptedChecks()
 	m.settleAll()
+	// What a move left of old container homes when Collie stopped
+	// (sandbox/renew.go).
+	if sb != nil {
+		m.goBg(sb.EmptyHomeTrash)
+	}
 	for _, p := range st.Projects() {
 		git := isRepo(p)
 		st.UpdateProject(p.ID, func(x *model.Project) {
@@ -467,6 +475,11 @@ func (m *Manager) ensureContainer(p model.Project, uid string, notify func(strin
 		return err
 	}
 	for try := 0; ; try++ {
+		// As it is now: it may have moved to another paddock (or changed
+		// its network) while the image was waited for.
+		if np, ok := m.st.Project(p.ID); ok {
+			p = np
+		}
 		wall := m.homeWall(p)
 		sp, err := m.specFor(p, uid, image)
 		if err != nil {

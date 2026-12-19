@@ -82,7 +82,7 @@ func TestPaddockAPI(t *testing.T) {
 		{"DELETE", "/api/paddocks/" + pd.ID, ""},
 		{"POST", "/api/paddocks/" + pd.ID + "/home", ""},
 		{"GET", "/api/projects/pb/paddock?to=" + pd.ID, ""},
-		{"POST", "/api/projects/pb/paddock", `{"to":"` + pd.ID + `"}`},
+		{"POST", "/api/projects/pb/paddock", `{"to":"` + pd.ID + `","githubOwners":[]}`},
 	} {
 		if w := s.do(c.method, c.path, c.body, other); w.Code == http.StatusOK {
 			t.Errorf("carol: %s %s: %s", c.method, c.path, w.Body.String())
@@ -94,7 +94,7 @@ func TestPaddockAPI(t *testing.T) {
 		t.Fatalf("preview: %d %s", w.Code, w.Body.String())
 	}
 	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
-	if w := s.do("POST", "/api/projects/pb/paddock", `{"to":"`+pd.ID+`"}`, me); !reauthAsked(w) {
+	if w := s.do("POST", "/api/projects/pb/paddock", `{"to":"`+pd.ID+`","githubOwners":[]}`, me); !reauthAsked(w) {
 		t.Fatalf("a move with a check %s old: %d %s", moveCheck, w.Code, w.Body.String())
 	}
 	if p, _ := s.m.Store().Project("pb"); p.Paddock != "" {
@@ -109,7 +109,7 @@ func TestPaddockAPI(t *testing.T) {
 		x.Agent, x.Status, x.UpdatedAt = "claude", model.StatusIdle, model.NowMs()
 		s.m.Store().PutSession(x)
 	}
-	w = s.do("POST", "/api/projects/pb/paddock", `{"to":"`+pd.ID+`","archive":["hb1","hb2"],"delete":["hb2","hc1"]}`, me)
+	w = s.do("POST", "/api/projects/pb/paddock", `{"to":"`+pd.ID+`","githubOwners":[],"archive":["hb1","hb2"],"delete":["hb2","hc1"]}`, me)
 	if w.Code != http.StatusOK {
 		t.Fatalf("move: %d %s", w.Code, w.Body.String())
 	}
@@ -185,4 +185,61 @@ func setVerifiedAt(t *testing.T, s *testServer, at time.Time) {
 	}
 	later := time.Now().Add(time.Second)
 	_ = os.Chtimes(p, later, later)
+}
+
+// What takes a preview needs what it showed: a move into a paddock its
+// owners, noting them again the owners seen. Copying variables into a
+// paddock's takes a passkey check made for it; noting is the paddock
+// owner's alone.
+func TestPaddockMoveTakesThePreview(t *testing.T) {
+	s := newPaddockServer(t)
+	bob, _ := s.users.CreateUser("bob", "", false)
+	carol, _ := s.users.CreateUser("carol", "", false)
+	me, other := s.signIn(t, bob.ID), s.signIn(t, carol.ID)
+	s.m.Store().PutProject(model.Project{ID: "pb", Name: "beta", Path: t.TempDir(), OwnerUser: bob.ID, Runtime: "container"})
+	w := s.do("POST", "/api/paddocks", `{"name":"Acme"}`, me)
+	var pd model.Paddock
+	_ = json.Unmarshal(w.Body.Bytes(), &pd)
+	setVerifiedAt(t, s, time.Now())
+	for _, c := range []struct{ method, path, body string }{
+		{"POST", "/api/projects/pb/paddock", `{"to":"` + pd.ID + `"}`},
+		{"POST", "/api/paddocks/" + pd.ID + "/owners", `{}`},
+	} {
+		if w := s.do(c.method, c.path, c.body, me); w.Code != http.StatusBadRequest {
+			t.Errorf("%s %s %s: %d %s", c.method, c.path, c.body, w.Code, w.Body.String())
+		}
+	}
+	if p, _ := s.m.Store().Project("pb"); p.Paddock != "" {
+		t.Fatal("moved without what the preview showed")
+	}
+	if w := s.do("GET", "/api/paddocks/"+pd.ID+"/owners", "", me); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"added":[]`) {
+		t.Errorf("owners preview: %d %s", w.Code, w.Body.String())
+	}
+	for _, c := range []struct{ method, path, body string }{
+		{"GET", "/api/paddocks/" + pd.ID + "/owners", ""},
+		{"POST", "/api/paddocks/" + pd.ID + "/owners", `{"owners":[]}`},
+		{"POST", "/api/paddocks/" + pd.ID + "/env/copy", `{"keys":["X"]}`},
+	} {
+		if w := s.do(c.method, c.path, c.body, other); w.Code == http.StatusOK {
+			t.Errorf("carol: %s %s: %s", c.method, c.path, w.Body.String())
+		}
+	}
+	if err := s.m.SetUserEnv(bob.ID, "NPM_TOKEN=n\n"); err != nil {
+		t.Fatal(err)
+	}
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	if w := s.do("POST", "/api/paddocks/"+pd.ID+"/env/copy", `{"keys":["NPM_TOKEN"]}`, me); !reauthAsked(w) {
+		t.Errorf("copied without a fresh check: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("POST", "/api/paddocks/"+pd.ID+"/env/copy", `{"keys":["NPM_TOKEN"]}`, me); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"copied":["NPM_TOKEN"]`) {
+		t.Errorf("copy: %d %s", w.Code, w.Body.String())
+	}
+	if w := s.do("POST", "/api/projects/pb/paddock", `{"to":"`+pd.ID+`","githubOwners":[]}`, me); w.Code != http.StatusOK {
+		t.Errorf("move: %d %s", w.Code, w.Body.String())
+	}
+	// Back to the default paddock: no owners to note there.
+	if w := s.do("POST", "/api/projects/pb/paddock", `{"to":""}`, me); w.Code != http.StatusOK {
+		t.Errorf("move back: %d %s", w.Code, w.Body.String())
+	}
 }

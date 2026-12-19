@@ -77,9 +77,15 @@ func ReservedProjectKeys(content string) []string {
 
 // usesBedrock reports whether the user's agents in the project reach
 // Claude through AWS Bedrock (their account for it, or their own
-// variables, says so).
+// variables, says so; in a paddock, the global environment too, whose AWS
+// keys the paddock's or the project's secrets would otherwise override
+// for every member).
 func (m *Manager) usesBedrock(projectID, userID string) bool {
-	for _, f := range append(m.ownEnvFiles(projectID, userID), m.accountFile(projectID, userID)) {
+	files := append(m.ownEnvFiles(projectID, userID), m.accountFile(projectID, userID))
+	if m.paddock(projectID) != "" {
+		files = append(files, m.SharedEnvPath())
+	}
+	for _, f := range files {
 		if f == "" {
 			continue
 		}

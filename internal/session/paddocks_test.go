@@ -51,6 +51,7 @@ func withPodman(t *testing.T, m *Manager) podmanFake {
 	m.sb.SetWalled(m.walledHome)
 	m.sb.SetWalledOpen(m.openHome)
 	m.sb.SetPaddockOf(m.ProjectPaddock)
+	m.sb.SetPaddockRules(m.paddockRules)
 	m.ctrActive = map[string]time.Time{}
 	return f
 }

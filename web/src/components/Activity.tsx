@@ -205,7 +205,8 @@ export function describe(e: AuditEntry): string {
         (internet ? ' ' + t('(its Homes on the whole internet)') : '') +
         (d.hosts?.length
           ? ' ' + (internet ? t('(hosts for its new projects: {hosts})', { hosts: list(d.hosts) }) : t('(its Home may reach {hosts})', { hosts: list(d.hosts) }))
-          : '')
+          : '') +
+        (d.githubFitOnly ? ' ' + t('(GitHub: only connections that reach just its repositories)') : '')
       )
     }
     case 'paddock.change': {
@@ -223,12 +224,18 @@ export function describe(e: AuditEntry): string {
       } else if (changed.includes('netAllow')) {
         line = t('{who} changed which hosts the Home of {name} may reach ({hosts})', { who, name: e.targetName, hosts })
         rest = changed.filter((c) => c !== 'netAllow')
+      } else if (changed.includes('githubFitOnly')) {
+        line = d.githubFitOnly
+          ? t('{who} limited {name} to GitHub connections that reach just its repositories', { who, name: e.targetName })
+          : t('{who} let every member’s GitHub connection be used in {name}', { who, name: e.targetName })
+        rest = changed.filter((c) => c !== 'githubFitOnly')
       } else {
         return t('{who} renamed a paddock to {name}', { who, name: d.name || e.targetName })
       }
       return (
         line +
         (rest.includes('netAllow') ? ' ' + t('(its hosts now {hosts})', { hosts }) : '') +
+        (rest.includes('githubFitOnly') ? ' ' + (d.githubFitOnly ? t('(GitHub: only connections that reach just its repositories)') : t('(GitHub: every member’s connection)')) : '') +
         (rest.includes('name') && d.name ? ' ' + t('(renamed to {name})', { name: d.name }) : '')
       )
     }
@@ -256,6 +263,14 @@ export function describe(e: AuditEntry): string {
           : t('{who} let {project} use the paddock’s GitHub connection', { who, project: projectName(e) })
     case 'paddock.owners':
       return t('{who} had Collie note the repository owners of {name} again ({owners})', { who, name: e.targetName || t('a paddock'), owners: list(d.owners) })
+    case 'paddock.secrets': {
+      const what = [
+        d.added?.length ? t('added {keys}', { keys: list(d.added) }) : '',
+        d.changed?.length ? t('replaced {keys}', { keys: list(d.changed) }) : '',
+        d.removed?.length ? t('removed {keys}', { keys: list(d.removed) }) : '',
+      ].filter(Boolean)
+      return t('{who} changed the secrets of {name} ({what})', { who, name: e.targetName || t('a paddock'), what: what.join('; ') })
+    }
     case 'paddock.env':
       return t('{who} changed their variables for {name} ({keys})', { who, name: e.targetName || t('a paddock'), keys: list(d.keys) })
     case 'session.delete':

@@ -102,6 +102,9 @@ const (
 	// PaddockEnv: a user changed their own variables for a paddock
 	// (detail: keys).
 	PaddockEnv = "paddock.env"
+	// PaddockSecrets: a paddock's owner changed its secrets (detail:
+	// added, changed, removed: names only, never values).
+	PaddockSecrets = "paddock.secrets"
 
 	SessionDelete  = "session.delete"
 	SessionArchive = "session.archive" // detail: archived

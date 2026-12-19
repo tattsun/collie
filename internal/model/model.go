@@ -126,9 +126,18 @@ type Paddock struct {
 	// or moves in, and all of them when its owner asks; never on Collie's
 	// own from what agents may have written since.
 	GitHubOwners []string `json:"githubOwners,omitempty"`
-	CreatedBy    string   `json:"createdBy,omitempty"`
-	CreatedAt    int64    `json:"createdAt"`
-	UpdatedAt    int64    `json:"updatedAt"`
+	// GitHubFitOnly: a GitHub connection is used in it only while it
+	// reaches nothing but GitHubOwners' repositories (as last checked):
+	// otherwise its member has no GitHub there.
+	GitHubFitOnly bool `json:"githubFitOnly,omitempty"`
+	// Secrets names its secrets: variables its owner sets for every
+	// member's Home and sessions in it. Their values are kept by the
+	// sandbox, and Collie hands them back to nobody (the members'
+	// processes there get them).
+	Secrets   []string `json:"secrets,omitempty"`
+	CreatedBy string   `json:"createdBy,omitempty"`
+	CreatedAt int64    `json:"createdAt"`
+	UpdatedAt int64    `json:"updatedAt"`
 }
 
 // PaddockInternet is Paddock.HomeNet for Homes on the whole internet.

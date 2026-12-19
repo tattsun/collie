@@ -257,6 +257,9 @@ type PaddockReq struct {
 	// HomeNet: "" its Homes reach only its allowlist, "internet" the
 	// whole internet (model.Paddock.HomeNet).
 	HomeNet *string `json:"homeNet"`
+	// GitHubFitOnly: GitHub connections there only while they fit
+	// (model.Paddock.GitHubFitOnly).
+	GitHubFitOnly *bool `json:"githubFitOnly"`
 	// Fresh: the server checked the passkey for this request (moveCheck),
 	// which a change that lets more out of the paddock needs
 	// (ErrFreshWiden).
@@ -271,10 +274,14 @@ func homeNetOf(s string) (string, error) {
 	return "", errPaddockHomeNet
 }
 
-// widens reports whether the paddock next lets more out of its Homes
-// than was does: the whole internet, or a host was's allowlist hasn't.
+// widens reports whether the paddock next lets more out than was does:
+// its Homes on the whole internet, a host was's allowlist hasn't, or
+// GitHub connections that don't fit.
 func widens(was, next model.Paddock) bool {
 	if next.HomeNet == model.PaddockInternet && was.HomeNet != model.PaddockInternet {
+		return true
+	}
+	if was.GitHubFitOnly && !next.GitHubFitOnly {
 		return true
 	}
 	for _, h := range next.NetAllow {
@@ -352,6 +359,9 @@ func (m *Manager) CreatePaddock(a Actor, req PaddockReq) (model.Paddock, error) 
 			return model.Paddock{}, err
 		}
 	}
+	if req.GitHubFitOnly != nil {
+		pd.GitHubFitOnly = *req.GitHubFitOnly
+	}
 	if widens(model.Paddock{}, pd) && !req.Fresh {
 		return model.Paddock{}, ErrFreshWiden
 	}
@@ -372,6 +382,9 @@ func (m *Manager) CreatePaddock(a Actor, req PaddockReq) (model.Paddock, error) 
 	d := map[string]any{"name": pd.Name, "hosts": pd.NetAllow}
 	if pd.HomeNet != "" {
 		d["homeNet"] = pd.HomeNet
+	}
+	if pd.GitHubFitOnly {
+		d["githubFitOnly"] = true
 	}
 	m.record(a, m.paddockEntry(pd, audit.Entry{Action: audit.PaddockCreate, Detail: d}))
 	return pd, nil
@@ -434,6 +447,10 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 			changed = append(changed, "homeNet")
 		}
 	}
+	if req.GitHubFitOnly != nil && *req.GitHubFitOnly != pd.GitHubFitOnly {
+		next.GitHubFitOnly = *req.GitHubFitOnly
+		changed = append(changed, "githubFitOnly")
+	}
 	if len(changed) == 0 {
 		return pd, nil
 	}
@@ -452,6 +469,8 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 				x.NetAllow = next.NetAllow
 			case "homeNet":
 				x.HomeNet = next.HomeNet
+			case "githubFitOnly":
+				x.GitHubFitOnly = next.GitHubFitOnly
 			}
 		}
 		x.UpdatedAt = model.NowMs()
@@ -466,6 +485,10 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 			m.sb.Egress().Recheck(h.ID)
 		}
 	}
+	if slices.Contains(changed, "githubFitOnly") {
+		// The tokens each member's agents there get, at once.
+		m.paddockGitHubChanged(np.ID)
+	}
 	m.pushPaddock(np)
 	d := map[string]any{"changed": changed}
 	if slices.Contains(changed, "netAllow") {
@@ -476,6 +499,9 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 	}
 	if slices.Contains(changed, "name") {
 		d["name"] = np.Name
+	}
+	if slices.Contains(changed, "githubFitOnly") {
+		d["githubFitOnly"] = np.GitHubFitOnly
 	}
 	m.record(a, m.paddockEntry(np, audit.Entry{Action: audit.PaddockChange, Detail: d}))
 	return np, nil
@@ -964,8 +990,8 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 	if m.sb != nil {
 		m.sb.SyncGitHubProject(np.ID)
 	}
-	m.noteOwners(from)
-	m.noteProjectOwners(np.ID)
+	m.noteOwners(from, nil)
+	m.noteProjectOwners(np.ID, a.ID)
 	// Home's schedules there pause: their instructions were written in
 	// the paddock it left.
 	for _, sc := range m.st.Schedules() {

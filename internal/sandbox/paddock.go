@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"maps"
 	"os"
@@ -111,16 +112,328 @@ func (m *Manager) PaddockEnvPath(userID, paddock string) string {
 	return filepath.Join(d, "env")
 }
 
-// RemovePaddock forgets what every user had for the paddock (it was
-// deleted).
+// RemovePaddock forgets what every user had for the paddock, and its
+// secrets (it was deleted).
 func (m *Manager) RemovePaddock(paddock string) {
 	if !paddockIDRe.MatchString(paddock) {
 		return
 	}
-	dirs, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", "paddocks", paddock))
-	for _, d := range dirs {
-		_ = os.RemoveAll(d)
+	for _, at := range []string{"paddocks", "paddock-env"} {
+		dirs, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", at, paddock))
+		for _, d := range dirs {
+			_ = os.RemoveAll(d)
+		}
 	}
+	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "paddocks", paddock))
+}
+
+// ---- a paddock's secrets ----
+
+// PaddockSecretsPath holds a paddock's secrets: variables its owner sets
+// for every member's processes in it, its Homes' and its projects', as a
+// project's secrets are for one project ("" for an id that can't be a
+// paddock's). Collie shows nobody their values, its owner included. They
+// may not set what PaddockSecretReserved names.
+func (m *Manager) PaddockSecretsPath(paddock string) string {
+	if !paddockIDRe.MatchString(paddock) {
+		return ""
+	}
+	return filepath.Join(m.cfg.DataDir, "paddocks", paddock, "secrets.env")
+}
+
+// A paddock's secrets reach the Homes of all of its members too, their
+// own workspace and conversations, so they may not set more than what
+// project secrets may not (ReservedProjectKey): not the agents' own
+// sign-in and model settings either (agentKey: each member's, which they
+// would override), and not what has the tools of a member's container
+// run code, read or write elsewhere, or trace what they send (git's and
+// gh's settings, language runtimes' start-up and module paths, package
+// managers' settings, the shell's options, pagers and editors, TLS
+// libraries' configuration, …, and names ending in what names a path, a
+// command or options). That can't be a complete list: what reaches every
+// member's project containers is trusted to the paddock's owner, as a
+// group project's secrets (and its code) are to the group's owners. A
+// member's Home isn't the owner's to steer, so only names of credentials
+// reach it (PaddockSecretInHome).
+var (
+	paddockSecretPrefixes = []string{
+		"GIT_", "GH_", "XDG_", "NPM_CONFIG_", "YARN_", "PNPM_", "BUN_", "DENO_", "NODE_", "COREPACK_",
+		"PYTHON", "PIP_", "UV_", "CONDA", "PERL", "RUBY", "BUNDLE_", "GEM_", "JAVA_", "_JAVA_", "JDK_JAVA_", "MAVEN_", "GRADLE_",
+		"DOTNET_", "CORECLR_", "COMPLUS_", "CARGO_", "RUST", "LUA_", "PHP", "R_PROFILE", "R_ENVIRON", "R_LIBS", "JULIA_", "ERL_",
+		"TCL", "TK_", "EMACS", "VIM", "HG", "GCONV_", "GLIBC_", "LESS", "BASH_", "ZDOTDIR", "TERMINFO",
+		"DOCKER_", "CONTAINER", "PODMAN_", "KUBE", "OPENSSL_", "SSH_", "GNUPG", "GPG_", "ELECTRON_", "PLAYWRIGHT_", "PUPPETEER_",
+		"GOOGLE_EXTERNAL_", "AWS_CONFIG_", "AWS_SHARED_", "AWS_WEB_IDENTITY_", "AWS_ENDPOINT_", "AWS_CA_",
+	}
+	paddockSecretKeys = map[string]bool{
+		"SHELLOPTS": true, "BASHOPTS": true, "PS0": true, "PS1": true, "PS2": true, "PS3": true, "PS4": true, "IFS": true, "CDPATH": true,
+		"PAGER": true, "MANPAGER": true, "MANOPT": true, "MANPATH": true, "EDITOR": true, "VISUAL": true, "BROWSER": true, "INPUTRC": true, "HISTFILE": true,
+		"EXINIT": true, "MYVIMRC": true, "MYGVIMRC": true, "GVIMINIT": true,
+		"TMPDIR": true, "TMP": true, "TEMP": true, "MAIL": true, "MAILPATH": true, "MAILCHECK": true,
+		"GOFLAGS": true, "GOPROXY": true, "GONOPROXY": true, "GOPRIVATE": true, "GOSUMDB": true, "GONOSUMDB": true, "GONOSUMCHECK": true, "GOINSECURE": true,
+		"GOTOOLCHAIN": true, "GOENV": true, "GOROOT": true, "GOPATH": true, "GOBIN": true, "GOCACHE": true, "GOMODCACHE": true, "GOWORK": true, "GOVCS": true, "GOEXPERIMENT": true, "GODEBUG": true,
+		"CC": true, "CXX": true, "CPP": true, "LD": true, "AR": true, "MAKEFLAGS": true, "MAKE": true, "CFLAGS": true, "CXXFLAGS": true, "LDFLAGS": true, "CPPFLAGS": true,
+		"PKG_CONFIG_PATH": true, "CLASSPATH": true, "COMPOSER_HOME": true,
+		"CURL_HOME": true, "WGETRC": true, "SSLKEYLOGFILE": true, "HOSTALIASES": true, "RES_OPTIONS": true, "LOCALDOMAIN": true, "LOCPATH": true, "NLSPATH": true,
+		"SUDO_ASKPASS": true, "CONDARC": true, "PHPRC": true, "HGRCPATH": true,
+	}
+	// paddockSecretSuffixes end names that say where a tool finds
+	// something to load or run, or how it runs: paths, homes, commands,
+	// options, configuration files.
+	paddockSecretSuffixes = []string{
+		"_PATH", "_HOME", "_DIR", "_FILE", "_BIN", "_EXECUTABLE", "_CMD", "_COMMAND", "_OPTS", "_OPTIONS", "_FLAGS", "_ARGS",
+		"_CONFIG", "_CONF", "_INIT", "_PRELOAD", "_LIBS", "_LIBRARY", "_PROFILE", "_ENVIRON", "_HOOK", "_HOOKS",
+	}
+	// paddockSecretGitHub are the GitHub tokens they may set, for every
+	// member (gh and agents take them over a member's connection).
+	paddockSecretGitHub = []string{"GH_TOKEN", "GH_ENTERPRISE_TOKEN"}
+	// paddockHomeSuffixes end the names of the secrets that reach a
+	// paddock's Homes: credentials (a key, a token, a password, a DSN, an
+	// id), which a tool sends where it was going anyway.
+	paddockHomeSuffixes = []string{"_KEY", "_TOKEN", "_SECRET", "_PASSWORD", "_DSN", "_ID"}
+)
+
+// PaddockSecretReserved reports whether a paddock's secrets may not set
+// key (in any case).
+func PaddockSecretReserved(key string) bool {
+	k := strings.ToUpper(strings.TrimSpace(key))
+	if slices.Contains(paddockSecretGitHub, k) {
+		return false
+	}
+	if ReservedProjectKey(k) || agentKey(k) || paddockSecretKeys[k] {
+		return true
+	}
+	for _, p := range paddockSecretPrefixes {
+		if strings.HasPrefix(k, p) {
+			return true
+		}
+	}
+	for _, s := range paddockSecretSuffixes {
+		if strings.HasSuffix(k, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// PaddockSecretInHome reports whether a paddock's secret key reaches its
+// members' Homes, not only its projects: a credential's name. A member's
+// Home holds their own conversations and memory, which the paddock's
+// owner doesn't see, so nothing there that the owner sets says what its
+// tools load or run.
+func PaddockSecretInHome(key string) bool {
+	k := strings.ToUpper(strings.TrimSpace(key))
+	if PaddockSecretReserved(k) {
+		return false
+	}
+	for _, s := range paddockHomeSuffixes {
+		if strings.HasSuffix(k, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// paddockCopy is where the user's copy of what of the paddock's secrets
+// their processes in the project get is kept, of what kind ("secrets" or
+// "github"): one for each project, as the project decides what is left
+// out (AWS_* for a Bedrock user, all but credentials in a Home).
+func (m *Manager) paddockCopy(paddock, projectID, userID, kind string) string {
+	return filepath.Join(m.UserDir(userID), "paddock-env", paddock, projectID+"."+kind+".env")
+}
+
+// paddockSecretVars is what of the paddock's secrets vals the user's
+// processes in the project get: not what PaddockSecretReserved names, no
+// AWS_* for a Bedrock user, and in a Home (walled), only credentials
+// (PaddockSecretInHome).
+func (m *Manager) paddockSecretVars(projectID, userID string, vals map[string]string) map[string]string {
+	bedrock := m.usesBedrock(projectID, userID)
+	home := m.isWalled(projectID)
+	keep := make(map[string]string, len(vals))
+	for k, v := range vals {
+		if PaddockSecretReserved(k) || bedrock && strings.HasPrefix(strings.ToUpper(k), "AWS_") || home && !PaddockSecretInHome(k) {
+			continue
+		}
+		keep[k] = v
+	}
+	return keep
+}
+
+// writeCopy has path hold vals (none: no file), and returns path ("" for
+// none, and should it fail: then they get none of them rather than what
+// they may not).
+func writeCopy(path string, vals map[string]string) string {
+	if len(vals) == 0 {
+		_ = os.Remove(path)
+		return ""
+	}
+	if maps.Equal(readEnv(path), vals) {
+		return path
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		log.Printf("%s: %v", path, err)
+		return ""
+	}
+	if err := writeEnvAtomic(path, vals); err != nil {
+		log.Printf("%s: %v", path, err)
+		return ""
+	}
+	return path
+}
+
+// secretsLock is held while the paddock's secrets, or a copy of them,
+// change: a copy written from what an exec read before the owner removed
+// a value can't land after the copies were refreshed.
+func (m *Manager) secretsLock(paddock string) *sync.Mutex {
+	return m.lock("paddock-secrets/" + paddock)
+}
+
+// paddockSecretsFile is the env file of the project's paddock's secrets
+// for the user's processes, as projectEnvFile is for the project's own
+// ("" for none, and outside paddocks): the paddock's, or a copy of it
+// without what they don't get.
+func (m *Manager) paddockSecretsFile(projectID, userID string) string {
+	pd := m.paddock(projectID)
+	if m.PaddockSecretsPath(pd) == "" {
+		return ""
+	}
+	l := m.secretsLock(pd)
+	l.Lock()
+	defer l.Unlock()
+	return m.secretsCopy(pd, projectID, userID)
+}
+
+// secretsCopy is paddockSecretsFile, with the paddock's secretsLock held.
+func (m *Manager) secretsCopy(pd, projectID, userID string) string {
+	path := m.PaddockSecretsPath(pd)
+	copyPath := m.paddockCopy(pd, projectID, userID, "secrets")
+	vals := readEnv(path)
+	keep := m.paddockSecretVars(projectID, userID, vals)
+	if len(keep) == len(vals) {
+		_ = os.Remove(copyPath) // (none needed: no stale values left)
+		if len(vals) == 0 {
+			return ""
+		}
+		return path
+	}
+	return writeCopy(copyPath, keep)
+}
+
+// secretGitHubFile is an env file of the GitHub tokens the paddock's
+// secrets give the user's processes in the project (and those KEY=VALUE),
+// for where only they may come from the env files: it comes after the
+// others, so that the member's Claude account or the project's secrets
+// can't bring another one. "" (and none) when the secrets have none.
+func (m *Manager) secretGitHubFile(projectID, userID string) ([]string, string) {
+	pd := m.paddock(projectID)
+	if m.PaddockSecretsPath(pd) == "" {
+		return nil, ""
+	}
+	l := m.secretsLock(pd)
+	l.Lock()
+	defer l.Unlock()
+	return m.gitHubCopy(pd, projectID, userID)
+}
+
+// gitHubCopy is secretGitHubFile, with the paddock's secretsLock held.
+func (m *Manager) gitHubCopy(pd, projectID, userID string) ([]string, string) {
+	vals := map[string]string{}
+	if f := m.secretsCopy(pd, projectID, userID); f != "" {
+		for k, v := range readEnv(f) {
+			if slices.Contains(gitHubTokenVars, k) && strings.TrimSpace(v) != "" {
+				vals[k] = v
+			}
+		}
+	}
+	f := writeCopy(m.paddockCopy(pd, projectID, userID, "github"), vals)
+	if f == "" {
+		return nil, ""
+	}
+	var kvs []string
+	for _, k := range slices.Sorted(maps.Keys(vals)) {
+		kvs = append(kvs, k+"="+vals[k])
+	}
+	return kvs, f
+}
+
+// refreshCopies has the users' copies of the paddock's secrets say what
+// it has now, and removes those no longer needed: none keeps a value the
+// paddock's owner took away. The paddock's secretsLock is held.
+func (m *Manager) refreshCopies(paddock string) {
+	files, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", "paddock-env", paddock, "*.env"))
+	for _, f := range files {
+		uid := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(f))))
+		pid, kind, _ := strings.Cut(filepath.Base(f), ".")
+		switch {
+		case m.paddock(pid) != paddock:
+			_ = os.Remove(f) // it went to another paddock
+		case kind == "secrets.env":
+			m.secretsCopy(paddock, pid, uid)
+		case kind == "github.env":
+			m.gitHubCopy(paddock, pid, uid)
+		default:
+			_ = os.Remove(f)
+		}
+	}
+}
+
+// dropPaddockCopies removes every user's copies of a paddock's secrets
+// for the project: it moved to another paddock, or is gone.
+func (m *Manager) dropPaddockCopies(projectID string) {
+	if !projectIDRe.MatchString(projectID) {
+		return
+	}
+	files, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", "paddock-env", "*", projectID+".*.env"))
+	for _, f := range files {
+		_ = os.Remove(f)
+	}
+}
+
+// PaddockSecretKeys names a paddock's secrets: those its members'
+// processes get, and those nobody gets (reserved keys an older file
+// still has).
+func (m *Manager) PaddockSecretKeys(paddock string) (keys, ignored []string) {
+	for k := range readEnv(m.PaddockSecretsPath(paddock)) {
+		if PaddockSecretReserved(k) {
+			ignored = append(ignored, k)
+		} else {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	slices.Sort(ignored)
+	return keys, ignored
+}
+
+// SetPaddockSecrets changes a paddock's secrets: set gives new values (and
+// new names), drop names those to remove; the others keep their values,
+// which Collie never hands back. It returns the names it has now.
+func (m *Manager) SetPaddockSecrets(paddock string, set map[string]string, drop []string) ([]string, error) {
+	path := m.PaddockSecretsPath(paddock)
+	if path == "" {
+		return nil, errors.New("no such paddock")
+	}
+	l := m.secretsLock(paddock)
+	l.Lock()
+	defer l.Unlock()
+	vals := readEnv(path)
+	for _, k := range drop {
+		delete(vals, k)
+	}
+	maps.Copy(vals, set)
+	defer m.refreshCopies(paddock)
+	if len(vals) == 0 {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		return nil, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	if err := writeEnvAtomic(path, vals); err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(vals)), nil
 }
 
 var signInMu sync.Mutex
@@ -162,6 +475,45 @@ func (m *Manager) ownEnvFiles(projectID, userID string) []string {
 		return []string{m.UserEnvPath(userID)}
 	}
 	return []string{m.signInEnvFile(userID), m.PaddockEnvPath(userID, pd)}
+}
+
+// PaddockRules is what a paddock's owner chose for every member's
+// processes in it.
+type PaddockRules struct {
+	// GitHubFitOnly: GitHub connections only while they reach nothing
+	// but the paddock's repositories. A GitHub token from the env files
+	// isn't used then either, but for the paddock's secrets': Collie can't
+	// tell where it reaches (gitHubShut).
+	GitHubFitOnly bool
+}
+
+// SetPaddockRules tells the manager what each paddock's owner chose.
+func (m *Manager) SetPaddockRules(f func(paddock string) PaddockRules) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.rules = f
+}
+
+func (m *Manager) paddockRules(paddock string) PaddockRules {
+	m.mu.Lock()
+	f := m.rules
+	m.mu.Unlock()
+	if f == nil || paddock == "" {
+		return PaddockRules{}
+	}
+	return f(paddock)
+}
+
+// gitHubShut reports whether the user's processes in the project get a
+// GitHub token from the env files only from its paddock's secrets (all
+// others blanked): in a walled Home, and where the paddock takes only
+// GitHub connections that fit.
+func (m *Manager) gitHubShut(projectID string) bool {
+	if m.isWalled(projectID) {
+		return true
+	}
+	pd := m.paddock(projectID)
+	return pd != "" && m.paddockRules(pd).GitHubFitOnly
 }
 
 // ---- the policy in every container of a paddock ----

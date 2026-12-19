@@ -98,6 +98,7 @@ const noPaddock = "-"
 // anew, and the sign-ins dropped again then: dropAfterRemove): the next
 // start links or copies in those of the paddock it is in now.
 func (m *Manager) DropSignIns(projectID string) {
+	m.dropPaddockCopies(projectID) // (its old paddock's secrets)
 	homes, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "homes", projectID, "*"))
 	for _, h := range homes {
 		m.dropHomeSignIns(projectID, filepath.Base(h))
@@ -205,10 +206,17 @@ func dropAll(home *os.Root, now time.Time) {
 	}
 }
 
-// dropSignIns removes the sign-ins in a home. Links to the sign-ins
-// directories stay: they point to those of the project's paddock,
-// wherever the home is mounted.
+// dropSignIns removes the sign-ins in a home: the agents', and the GitHub
+// logins gh and git keep there (which Collie never checked, and which
+// they would take where no connection is used). Links to the agents'
+// sign-ins directories stay: they point to those of the project's
+// paddock, wherever the home is mounted.
 func dropSignIns(home *os.Root, now time.Time) {
+	for _, name := range []string{".config/gh/hosts.yml", ".git-credentials"} {
+		if err := home.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("drop sign-ins: %s: %v", name, err)
+		}
+	}
 	for _, name := range []string{".codex/auth.json", openCodeAuthName} {
 		if fi, err := home.Lstat(name); err == nil && fi.Mode()&fs.ModeSymlink == 0 {
 			if err := home.RemoveAll(name); err != nil {

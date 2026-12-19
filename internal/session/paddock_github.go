@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/sandbox"
 )
 
 // GitHub in a paddock. Each member chooses, for each paddock they see, the
@@ -76,6 +78,9 @@ type PaddockGitHub struct {
 	More      bool   `json:"more,omitempty"`
 	CheckedAt int64  `json:"checkedAt,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// Unused: the paddock takes only connections that fit, and this one
+	// doesn't (or wasn't checked yet): its agents there have no GitHub.
+	Unused bool `json:"unused,omitempty"`
 }
 
 // Paddock fit states.
@@ -189,6 +194,7 @@ func (m *Manager) fitNow(g GitHubPaddocks, uid string, pd model.Paddock, conn st
 	if cerr != nil {
 		out.Error = cerr.Error()
 	}
+	out.Unused = pd.GitHubFitOnly && !fitsOnly(pd, out.State)
 	return out
 }
 
@@ -219,6 +225,52 @@ func (m *Manager) SetPaddockGitHub(a Actor, id, conn string) (PaddockGitHub, err
 	}
 	m.record(a, audit.Entry{Action: audit.PaddockGitHub, Scope: audit.ScopePersonal, User: a.ID, Target: "paddock:" + pd.ID, TargetName: pd.Name, Detail: d})
 	return f, nil
+}
+
+// PaddockGitHubFits is package github's PaddockFits: in a paddock whose
+// owner allows only connections that fit (GitHubFitOnly), one is used only
+// while what it was last found to reach fits (FitOK); not before it was
+// checked, nor once the paddock is gone.
+func (m *Manager) PaddockGitHubFits(uid, paddock, conn string, r *github.Reach) bool {
+	pd, ok := m.st.Paddock(paddock)
+	if !ok {
+		return false
+	}
+	if !pd.GitHubFitOnly {
+		return true
+	}
+	return r != nil && fitsOnly(pd, fit(conn, *r, true, pd.GitHubOwners).State)
+}
+
+// fitsOnly: a connection whose reach was found to be st may be used in pd
+// while it allows only connections that fit. (Before Collie knows whose
+// its repositories are, none fits: not even one that reaches none.)
+func fitsOnly(pd model.Paddock, st string) bool {
+	return st == FitOK && len(pd.GitHubOwners) > 0
+}
+
+// paddockGitHubChanged has every member's folder for the paddock's
+// projects and Homes get the GitHub token they may use there again: what
+// fits it changed (its rule, or its repositories' owners).
+func (m *Manager) paddockGitHubChanged(paddock string) {
+	if m.sb == nil || paddock == "" {
+		return
+	}
+	for _, p := range m.st.Projects() {
+		if p.Paddock == paddock {
+			m.sb.SyncGitHubProject(p.ID)
+		}
+	}
+}
+
+// paddockRules is what the sandbox is told of a paddock's owner's
+// choices: for a paddock Collie doesn't know, the strictest.
+func (m *Manager) paddockRules(paddock string) sandbox.PaddockRules {
+	pd, ok := m.st.Paddock(paddock)
+	if !ok {
+		return sandbox.PaddockRules{GitHubFitOnly: true}
+	}
+	return sandbox.PaddockRules{GitHubFitOnly: pd.GitHubFitOnly}
 }
 
 func connStatus(g GitHubPaddocks, uid, id string) (github.ConnStatus, bool) {
@@ -261,7 +313,7 @@ func sortOwners(o []string) {
 // noteProjectOwners notes the owners of the project's remotes now (Collie
 // does when it is made in, cloned into or moved into a paddock: its own
 // doing, not an agent's), then its paddock's.
-func (m *Manager) noteProjectOwners(pid string) {
+func (m *Manager) noteProjectOwners(pid, by string) {
 	g, ok := m.ghPaddocks()
 	if !ok {
 		return
@@ -274,13 +326,32 @@ func (m *Manager) noteProjectOwners(pid string) {
 	if !slices.Equal(owners, p.GitHubOwners) {
 		m.st.UpdateProject(pid, func(x *model.Project) { x.GitHubOwners = owners })
 	}
-	m.noteOwners(p.Paddock)
+	// Its owners join the paddock's, where whoever made, cloned or moved
+	// it in may add them (noteOwners).
+	pd, _ := m.st.Paddock(p.Paddock)
+	var admit func(string) bool
+	if by != "" && m.PaddockManageable(by, pd) {
+		admit = func(o string) bool {
+			return slices.ContainsFunc(owners, func(x string) bool { return strings.EqualFold(x, o) })
+		}
+	}
+	m.noteOwners(p.Paddock, admit)
 }
+
+// admitAll: noteOwners adds every owner its projects have (its owner
+// noting them all again).
+func admitAll(string) bool { return true }
 
 // noteOwners has the paddock's owners be what its projects' say, as
 // noted (after one of them was noted again, left or was deleted), and
 // returns them. Nothing is read from the projects' folders here.
-func (m *Manager) noteOwners(id string) []string {
+//
+// Where only connections that fit are used, more owners make more of
+// them fit: there, an owner the paddock doesn't have yet is added only
+// when admit says so (the paddock's owner noted them all again, or made,
+// cloned or moved in a project of theirs: its own owners). Whoever may
+// make a project in it would otherwise choose what fits.
+func (m *Manager) noteOwners(id string, admit func(owner string) bool) []string {
 	if id == "" || id == noPaddock {
 		return nil
 	}
@@ -296,19 +367,34 @@ func (m *Manager) noteOwners(id string) []string {
 		}
 	}
 	sortOwners(owners)
-	pd, ok := m.st.Paddock(id)
+	if pd, ok := m.st.Paddock(id); !ok || slices.Equal(owners, pd.GitHubOwners) {
+		return owners
+	}
+	changed := false
+	np, ok := m.st.UpdatePaddock(id, func(x *model.Paddock) {
+		next := owners
+		if x.GitHubFitOnly {
+			next = slices.DeleteFunc(slices.Clone(owners), func(o string) bool {
+				had := slices.ContainsFunc(x.GitHubOwners, func(h string) bool { return strings.EqualFold(h, o) })
+				return !had && (admit == nil || !admit(o))
+			})
+		}
+		if !slices.Equal(next, x.GitHubOwners) {
+			x.GitHubOwners, changed = next, true
+		}
+	})
 	if !ok {
 		return nil
 	}
-	if slices.Equal(owners, pd.GitHubOwners) {
-		return owners
-	}
-	// What fits it changes: each connection reaches as before, but what
-	// that is compared with doesn't.
-	if np, ok := m.st.UpdatePaddock(id, func(x *model.Paddock) { x.GitHubOwners = owners }); ok {
+	if changed {
+		// What fits it changes: each connection reaches as before, but
+		// what that is compared with doesn't.
 		m.pushPaddock(np)
+		if np.GitHubFitOnly {
+			m.paddockGitHubChanged(id)
+		}
 	}
-	return owners
+	return np.GitHubOwners
 }
 
 // NotePaddockOwners has the owners of a paddock's repositories noted
@@ -333,8 +419,77 @@ func (m *Manager) NotePaddockOwners(a Actor, id string) (model.Paddock, error) {
 			}
 		}
 	}
-	owners := m.noteOwners(pd.ID)
+	owners := m.noteOwners(pd.ID, admitAll)
 	np, _ := m.st.Paddock(pd.ID)
 	m.record(a, m.paddockEntry(np, audit.Entry{Action: audit.PaddockOwners, Detail: map[string]any{"owners": owners}}))
 	return np, nil
+}
+
+// ---- the members' connections, for the paddock's owners ----
+
+// PaddockMemberGitHub is how a member's GitHub connection for a paddock
+// fits it: only that, for its owners, who see neither the connection nor
+// where it reaches.
+type PaddockMemberGitHub struct {
+	User string `json:"user"`
+	Name string `json:"name"`
+	// State: FitOK, FitWarn, FitUnknown, or FitNone (no connection).
+	State string `json:"state"`
+	// Used: their agents there get it (with GitHubFitOnly, only one that
+	// fits).
+	Used bool `json:"used"`
+}
+
+// PaddockMembersGitHubView is PaddockMembersGitHub's answer.
+type PaddockMembersGitHubView struct {
+	Members []PaddockMemberGitHub `json:"members"`
+	// SecretToken: the paddock's secrets give a GitHub token, which its
+	// agents use instead of anyone's connection.
+	SecretToken bool `json:"secretToken"`
+}
+
+// PaddockMembersGitHub says, to a paddock's owner, how each member's
+// connection for it fits, as last checked. groupMembers lists a group's
+// members, for a group's paddock (the server knows them); a user's own
+// paddock has only them.
+func (m *Manager) PaddockMembersGitHub(a Actor, id string, groupMembers func(groupID string) []string) (PaddockMembersGitHubView, error) {
+	pd, err := m.visiblePaddock(a.ID, id)
+	if err != nil {
+		return PaddockMembersGitHubView{}, err
+	}
+	if !m.PaddockManageable(a.ID, pd) {
+		return PaddockMembersGitHubView{}, fmt.Errorf("%w: %v", ErrForbidden, errPaddockMakers)
+	}
+	g, ok := m.ghPaddocks()
+	if !ok {
+		return PaddockMembersGitHubView{}, errNoGitHub
+	}
+	members := []string{pd.OwnerUser}
+	if pd.OwnerGroup != "" {
+		members = groupMembers(pd.OwnerGroup)
+	}
+	v := PaddockMembersGitHubView{Members: []PaddockMemberGitHub{}}
+	for _, uid := range members {
+		if pd.OwnerGroup != "" && m.role(pd.OwnerGroup, uid) == "" {
+			continue
+		}
+		conn := g.PaddockChoice(uid, pd.ID)
+		if conn == github.None {
+			conn = ""
+		}
+		r, known := g.ReachOf(uid, conn)
+		st := fit(conn, r, known, pd.GitHubOwners).State
+		name := uid
+		if m.acc != nil {
+			name = cmp.Or(m.acc.UserName(uid), uid)
+		}
+		v.Members = append(v.Members, PaddockMemberGitHub{User: uid, Name: name, State: st,
+			Used: st != FitNone && (!pd.GitHubFitOnly || fitsOnly(pd, st))})
+	}
+	sort.Slice(v.Members, func(i, j int) bool { return strings.ToLower(v.Members[i].Name) < strings.ToLower(v.Members[j].Name) })
+	if m.sb != nil {
+		keys, _ := m.sb.PaddockSecretKeys(pd.ID)
+		v.SecretToken = slices.ContainsFunc(keys, func(k string) bool { return slices.Contains([]string{"GH_TOKEN", "GITHUB_TOKEN"}, k) })
+	}
+	return v, nil
 }

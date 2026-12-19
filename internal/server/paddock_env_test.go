@@ -3,10 +3,15 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/tattsun/collie/internal/auth"
+	"github.com/tattsun/collie/internal/github"
 	"github.com/tattsun/collie/internal/model"
 )
 
@@ -123,5 +128,69 @@ func TestPaddockHomeNetAPI(t *testing.T) {
 	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
 	if w := s.do("PATCH", "/api/paddocks/"+pd.ID, `{"homeNet":""}`, me); w.Code != http.StatusOK || homeNet() != "" {
 		t.Errorf("back to the allowlist: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// A paddock's secrets are given by its owner, with a passkey check from
+// the last moveCheck, and taken away with a recent one; its members read
+// their names, nobody their values. Only its owner sees how the members'
+// GitHub connections fit it.
+func TestPaddockSecretsAPI(t *testing.T) {
+	s := newPaddockServer(t)
+	gh := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(gh.Close)
+	svc := github.New(github.Config{DataDir: s.data, UserDir: func(uid string) string { return filepath.Join(s.data, "users", uid) },
+		PaddockOf: s.m.ProjectPaddock, Web: gh.URL, API: gh.URL, Client: gh.Client()})
+	s.opt.GitHub = svc
+	s.m.SetGitHub(svc)
+	bob, _ := s.users.CreateUser("bob", "", false)
+	carol, _ := s.users.CreateUser("carol", "", false)
+	dave, _ := s.users.CreateUser("dave", "", false)
+	me, asCarol, asDave := s.signIn(t, bob.ID), s.signIn(t, carol.ID), s.signIn(t, dave.ID)
+	g, _ := s.users.CreateGroup("team", bob.ID)
+	if err := s.users.SetMember(g.ID, dave.ID, "member"); err != nil {
+		t.Fatal(err)
+	}
+	w := s.do("POST", "/api/paddocks", `{"name":"Team","group":"`+g.ID+`"}`, me)
+	var pd model.Paddock
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &pd) != nil || pd.ID == "" {
+		t.Fatalf("paddock: %d %s", w.Code, w.Body.String())
+	}
+	path := "/api/paddocks/" + pd.ID + "/secrets"
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	if w := s.do("PUT", path, `{"set":{"ACME_KEY":"acme-value-1234567"}}`, me); !reauthAsked(w) {
+		t.Errorf("set without a fresh check: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("PUT", path, `{"set":{"ACME_KEY":"acme-value-1234567","OLD":"x"}}`, me); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"secrets":["ACME_KEY","OLD"]`) {
+		t.Fatalf("set: %d %s", w.Code, w.Body.String())
+	}
+	for _, as := range []reqOpt{me, asDave} {
+		if w := s.do("GET", path, "", as); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"keys":["ACME_KEY","OLD"]`) || strings.Contains(w.Body.String(), "acme-value") {
+			t.Errorf("GET: %d %s", w.Code, w.Body.String())
+		}
+	}
+	if w := s.do("GET", "/api/paddocks", "", asDave); strings.Contains(w.Body.String(), "acme-value") {
+		t.Errorf("a value in the list: %s", w.Body.String())
+	}
+	for _, c := range []struct {
+		as         reqOpt
+		method, at string
+	}{{asDave, "PUT", path}, {asCarol, "PUT", path}, {asCarol, "GET", path}, {asDave, "GET", "/api/paddocks/" + pd.ID + "/github/members"}, {asCarol, "GET", "/api/paddocks/" + pd.ID + "/github/members"}} {
+		if w := s.do(c.method, c.at, `{"remove":["ACME_KEY"]}`, c.as); w.Code == http.StatusOK {
+			t.Errorf("%s %s by someone else: %s", c.method, c.at, w.Body.String())
+		}
+	}
+	setVerifiedAt(t, s, time.Now().Add(-auth.VerifyTTL-time.Minute))
+	if w := s.do("PUT", path, `{"remove":["OLD"]}`, me); !reauthAsked(w) {
+		t.Errorf("removed without a recent check: %d %s", w.Code, w.Body.String())
+	}
+	setVerifiedAt(t, s, time.Now().Add(-moveCheck-time.Second))
+	if w := s.do("PUT", path, `{"remove":["OLD"]}`, me); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"secrets":["ACME_KEY"]`) {
+		t.Errorf("remove with a recent check: %d %s", w.Code, w.Body.String())
+	}
+	w = s.do("GET", "/api/paddocks/"+pd.ID+"/github/members", "", me)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"user":"`+dave.ID+`"`) || strings.Contains(w.Body.String(), carol.ID) {
+		t.Errorf("members: %d %s", w.Code, w.Body.String())
 	}
 }

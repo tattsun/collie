@@ -3,7 +3,9 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/tattsun/collie/internal/auth"
@@ -32,6 +34,9 @@ func (s *Server) paddockRoutes() {
 	mx.HandleFunc("POST /api/paddocks/{id}/owners", s.notePaddockOwners)
 	mx.HandleFunc("GET /api/paddocks/{id}/env", s.paddockEnv)
 	mx.HandleFunc("PUT /api/paddocks/{id}/env", s.setPaddockEnv)
+	mx.HandleFunc("GET /api/paddocks/{id}/secrets", s.paddockSecrets)
+	mx.HandleFunc("PUT /api/paddocks/{id}/secrets", s.setPaddockSecrets)
+	mx.HandleFunc("GET /api/paddocks/{id}/github/members", s.paddockMembersGitHub)
 	// The user's agent sign-ins for it (paddock_signins.go; the rest of
 	// their routes are with Account's, in codexlogin.go and agentsignin.go).
 	mx.HandleFunc("GET /api/paddocks/{paddock}/sign-ins", s.getPaddockSignIns)
@@ -125,6 +130,55 @@ func (s *Server) setPaddockEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w)
+}
+
+// paddockSecrets names a paddock's secrets (never their values).
+func (s *Server) paddockSecrets(w http.ResponseWriter, r *http.Request) {
+	v, err := s.m.PaddockSecrets(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+// setPaddockSecrets: any change takes a recent passkey check, as project
+// secrets do; giving a value, one made for it (it reaches every member's
+// agents in the paddock).
+func (s *Server) setPaddockSecrets(w http.ResponseWriter, r *http.Request) {
+	var req session.PaddockSecretsReq
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	if !s.verified(w, r) {
+		return
+	}
+	req.Fresh = s.opt.NoAuth || verifiedWithin(r, moveCheck)
+	pd, err := s.m.SetPaddockSecrets(actor(r), r.PathValue("id"), req)
+	if s.widenRefused(w, err) {
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, pd)
+}
+
+// paddockMembersGitHub: how each member's GitHub connection fits a
+// paddock, for its owner (the server knows a group's members).
+func (s *Server) paddockMembersGitHub(w http.ResponseWriter, r *http.Request) {
+	members := func(gid string) []string {
+		g, _ := s.users.Group(gid)
+		return slices.Collect(maps.Keys(g.Members))
+	}
+	v, err := s.m.PaddockMembersGitHub(actor(r), r.PathValue("id"), members)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
 }
 
 func (s *Server) listPaddocks(w http.ResponseWriter, r *http.Request) {

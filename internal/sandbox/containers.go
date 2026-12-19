@@ -535,7 +535,9 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 func (m *Manager) envFiles(projectID, userID string) []string {
 	files := []string{m.SharedEnvPath()}
 	files = append(files, m.ownEnvFiles(projectID, userID)...)
-	files = append(files, m.projectEnvFile(projectID, userID), m.accountFile(projectID, userID))
+	// The paddock's secrets, then the project's (more particular), then
+	// the member's own account.
+	files = append(files, m.paddockSecretsFile(projectID, userID), m.projectEnvFile(projectID, userID), m.accountFile(projectID, userID))
 	var out []string
 	for _, f := range files {
 		if f != "" && fileNonEmpty(f) {
@@ -547,12 +549,13 @@ func (m *Manager) envFiles(projectID, userID string) []string {
 
 // maskedFiles are the env files whose values are kept out of what others
 // see of the user's work in the project: those its processes get, all of
-// the project's secrets, My environment and the user's variables for every
-// paddock (which don't reach everywhere, but may be pasted anywhere).
+// the project's secrets and its paddock's, My environment and the user's
+// variables for every paddock (which don't reach everywhere, but may be
+// pasted anywhere).
 func (m *Manager) maskedFiles(projectID, userID string) []string {
 	files := m.envFiles(projectID, userID)
 	others, _ := filepath.Glob(filepath.Join(m.UserDir(userID), "paddocks", "*", "env"))
-	for _, p := range append([]string{m.ProjectEnvPath(projectID), m.UserEnvPath(userID)}, others...) {
+	for _, p := range append([]string{m.ProjectEnvPath(projectID), m.PaddockSecretsPath(m.paddock(projectID)), m.UserEnvPath(userID)}, others...) {
 		if fileNonEmpty(p) && !slices.Contains(files, p) {
 			files = append(files, p)
 		}
@@ -615,6 +618,17 @@ func (m *Manager) EnvPairs(projectID, userID string) [][2]string {
 // they chose for the project is (gitHubEnv), ahead of a global GH_TOKEN or
 // one the server itself was started with.
 func (m *Manager) HostEnv(projectID, userID string) []string {
+	if m.paddock(projectID) != "" {
+		// Paddocks take no host-run project (Collie refuses the agents,
+		// terminals and clones of one from before): what Collie still
+		// runs for it on the server (git) gets nothing of the paddock's or
+		// the user's, and no GitHub token, not even the server's own.
+		out := make([]string, 0, len(gitHubTokenVars)+3)
+		for _, k := range gitHubTokenVars {
+			out = append(out, k+"=")
+		}
+		return append(out, gitHelpers(nil, os.Getenv("GIT_CONFIG_COUNT"), "")...)
+	}
 	var out []string
 	for _, f := range m.envFiles(projectID, userID) {
 		vals := readEnv(f)
@@ -655,6 +669,12 @@ func gitHubCredential(env []string, count string) []string {
 // entries the environment has already), and leaves git alone when env sets
 // such entries itself.
 func gitCredential(env []string, count, helper string) []string {
+	return gitHelpers(env, count, helper)
+}
+
+// gitHelpers is gitCredential for several helpers, in order (an empty one
+// drops the helpers git has before it).
+func gitHelpers(env []string, count string, helpers ...string) []string {
 	for _, kv := range env {
 		if strings.HasPrefix(kv, "GIT_CONFIG_") {
 			return nil
@@ -667,11 +687,13 @@ func gitCredential(env []string, count, helper string) []string {
 			return nil
 		}
 	}
-	return []string{
-		fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+1),
-		fmt.Sprintf("GIT_CONFIG_KEY_%d=credential.https://github.com.helper", n),
-		fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, helper),
+	out := []string{fmt.Sprintf("GIT_CONFIG_COUNT=%d", n+len(helpers))}
+	for i, h := range helpers {
+		out = append(out,
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=credential.https://github.com.helper", n+i),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n+i, h))
 	}
+	return out
 }
 
 func fileNonEmpty(p string) bool {
@@ -883,6 +905,11 @@ func (m *Manager) ExecBare(projectID, userID, dir, id string, command []string) 
 
 func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, env, moreFiles []string, command []string) ([]string, func(sig string)) {
 	argv := append([]string{m.cfg.Podman}, m.global...)
+	// Where GitHub tokens from the env files may come only from the
+	// paddock's secrets (gitHubShut), keep has those: every other is
+	// blanked below.
+	shut := m.gitHubShut(projectID)
+	var keep []string
 	argv = append(argv, "exec", "-i", "-w", dir)
 	// The env files are read at every exec rather than baked into the
 	// container, so saved variables (a new Claude token, say) reach the next
@@ -903,10 +930,15 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 		m.syncGitHub(projectID, userID)
 		own := append(m.envFileVars(projectID, userID, false), env...)
 		all := append(m.envFileVars(projectID, userID, true), env...)
-		if m.isWalled(projectID) {
-			// Their GitHub tokens are blanked below (walledEnv): the
-			// connection chosen for the paddock, if any, is the one.
-			own, all = withoutGitHubTokens(own), withoutGitHubTokens(all)
+		if shut {
+			// The paddock's secrets' come in a file of their own, last,
+			// over the member's Claude account and the project's secrets;
+			// else the connection chosen there, if it may be used.
+			var f string
+			if keep, f = m.secretGitHubFile(projectID, userID); f != "" {
+				argv = append(argv, "--env-file", f)
+			}
+			own, all = append(withoutGitHubTokens(own), keep...), append(withoutGitHubTokens(all), keep...)
 		}
 		for _, e := range m.gitHubEnv(projectID, userID, own, all, gitHubMount, "") {
 			argv = append(argv, "-e", e)
@@ -918,9 +950,18 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 	for _, e := range env {
 		argv = append(argv, "-e", e)
 	}
+	if shut {
+		for _, k := range gitHubTokenVars {
+			if !hasVar(keep, k) {
+				argv = append(argv, "-e", k+"=")
+			}
+		}
+	}
 	if m.isWalled(projectID) {
 		for _, e := range walledEnv {
-			argv = append(argv, "-e", e)
+			if k, _, _ := strings.Cut(e, "="); !slices.Contains(gitHubTokenVars, k) {
+				argv = append(argv, "-e", e)
+			}
 		}
 	} else if m.paddock(projectID) != "" {
 		for _, e := range paddockEnv {
@@ -1186,6 +1227,7 @@ func (m *Manager) Remove(projectID string) {
 	}
 	_ = os.RemoveAll(m.MemoryDir(projectID))
 	_ = os.Remove(projectEnvPath(m.cfg.DataDir, projectID))
+	m.dropPaddockCopies(projectID)
 	_ = os.Remove(m.hostsPath(projectID))
 	_ = os.Remove(m.ProjectPluginsPath(projectID))
 	m.removeNested(filepath.Join(m.nestedDir(), projectID))

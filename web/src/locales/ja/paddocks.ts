@@ -227,6 +227,58 @@ const ja: Record<string, string> = {
     '動いているエージェントとターミナルは、移すときに止まります（コンテナ {n} 個）。次に始めるときは、{name} に入れるものだけで動きます。',
   'Inside {name}, its agents get your variables for {name} instead of My environment, and none of your own MCP servers, plugins or claude.ai connectors.':
     '{name} の中では、エージェントには自分の環境変数の代わりに {name} 用の環境変数が渡り、自分の MCP サーバー、プラグイン、claude.ai のコネクタは入りません。',
+  // Paddock secrets, and which GitHub connections are used (PaddockShared.tsx).
+  'Paddock secrets (shared)': 'パドックのシークレット（共有）',
+  'Variables for every member’s Home and sessions in this paddock: a project’s secrets, for the whole paddock. Collie shows no value again, you included: to change one, replace it. Every member’s agents and terminals here get them, so members can print them there. A project’s own secrets win over them.':
+    'このパドックの全メンバーの Home とセッションに渡る変数です。プロジェクトのシークレットを、パドック全体に設定するものです。Collie は値を、あなたにも二度と表示しません。変えるときは置き換えます。全メンバーのここでのエージェントとターミナルには値が渡るので、メンバーはそこで値を表示できます。プロジェクト自身のシークレットに同じ名前があれば、そちらが使われます。',
+  'Set by the group’s owners for every member’s Home and sessions here. Collie doesn’t show their values, but your agents and terminals here get them.':
+    'グループのオーナーが、ここでの全メンバーの Home とセッション向けに設定したものです。Collie は値を表示しませんが、あなたのここでのエージェントとターミナルには渡ります。',
+  'Set for your Home and sessions here. Collie doesn’t show their values again.': 'ここでのあなたの Home とセッション向けの変数です。Collie は値を二度と表示しません。',
+  'hidden value': '値は非表示',
+  'Projects only': 'プロジェクトだけ',
+  'Members’ Homes here get only those named like credentials: ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _DSN or _ID. The others reach the paddock’s projects only.':
+    'メンバーの Home に渡るのは、資格情報の名前のもの（_KEY、_TOKEN、_SECRET、_PASSWORD、_DSN、_ID で終わるもの）だけです。ほかは、パドックのプロジェクトにだけ渡ります。',
+  'Your Home here gets only those named like credentials: ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _DSN or _ID. The others reach the paddock’s projects only.':
+    'ここでのあなたの Home に渡るのは、資格情報の名前のもの（_KEY、_TOKEN、_SECRET、_PASSWORD、_DSN、_ID で終わるもの）だけです。ほかは、パドックのプロジェクトにだけ渡ります。',
+  Replace: '置き換える',
+  'Remove them': '削除する',
+  Value: '値',
+  'Remove {name} from the paddock’s secrets? Agents and shells started from now on won’t have it.':
+    '{name} をパドックのシークレットから削除しますか？ これから起動するエージェントとシェルには渡らなくなります。',
+  'Ignored: {names}. A paddock’s secrets can’t set an agent’s account or keys, its proxy or certificates, or what makes tools run code.':
+    '無視しています: {names}。パドックのシークレットでは、エージェントのアカウントやキー、プロキシ、証明書、ツールにコードを実行させるものは設定できません。',
+  'Giving a value asks for your passkey. It reaches agents and shells started from then on.':
+    '値を設定するときは、パスキーの確認があります。設定した値は、そのあと起動するエージェントとシェルに渡ります。',
+  'GitHub connections used here': 'ここで使う GitHub の接続',
+  'Only connections that reach just this paddock’s repositories': 'このパドックのリポジトリにだけ届く接続に限る',
+  'Each member’s chosen connection': '各メンバーが選んだ接続',
+  'A connection that also reaches other repositories (⚠), or that Collie hasn’t checked yet, isn’t used here: that member’s agents get no GitHub token. Nor is a GitHub token from a member’s variables for this paddock, their Claude account or a project’s secrets; one in the paddock’s secrets is. Owners of repositories are added only from projects the paddock’s owner makes, clones or moves in here, or when they look at the remotes again.':
+    'ほかのリポジトリにも届く接続（⚠）や、Collie がまだ確かめていない接続は、ここでは使いません。そのメンバーのエージェントには GitHub のトークンが渡りません。メンバーのこのパドック用の環境変数、Claude アカウント、プロジェクトのシークレットにある GitHub のトークンも使いません。パドックのシークレットにあるものは使います。リポジトリの持ち主が増えるのは、パドックのオーナーがここで作った・clone した・移し入れたプロジェクトからと、オーナーがリモートを確かめ直したときだけです。',
+  'Each member’s chosen connection is used, also one that reaches other customers’ repositories (⚠).':
+    '各メンバーが選んだ接続を使います。ほかの顧客のリポジトリにも届く接続（⚠）でも使います。',
+  'Members’ connections': 'メンバーの接続',
+  '✓ Reaches only this paddock’s repositories': '✓ このパドックのリポジトリにだけ届く',
+  '⚠ Reaches other repositories too': '⚠ ほかのリポジトリにも届く',
+  'No connection': '接続なし',
+  'not used': '使われていません',
+  'You see how each fits, not which connection it is or where it reaches.': '見えるのは合っているかどうかだけです。どの接続か、どこに届くかは見えません。',
+  'The paddock’s secrets have a GitHub token: agents here use it instead of each member’s connection.':
+    'パドックのシークレットに GitHub のトークンがあります。ここのエージェントは、各メンバーの接続の代わりにそれを使います。',
+  'Not used here: this paddock takes only connections that reach just its repositories. Its agents get no GitHub token from this one.':
+    'ここでは使われません。このパドックで使うのは、パドックのリポジトリにだけ届く接続だけです。この接続からは、エージェントに GitHub のトークンが渡りません。',
+  'A {var} in the paddock’s secrets is used instead. This paddock takes only connections that reach just its repositories, so one in your variables for it, your Claude account or this project’s secrets isn’t used.':
+    'パドックのシークレットに {var} があれば、そちらを使います。このパドックではリポジトリにだけ届く接続に限っているので、自分のパドック用の環境変数、Claude アカウント、このプロジェクトのシークレットにあるものは使いません。',
+  'A {var} in the paddock’s secrets, your variables for it or this project’s secrets is used instead.':
+    'パドックのシークレット、自分のパドック用の環境変数、このプロジェクトのシークレットのどれかに {var} があれば、そちらを使います。',
+  // Activity.
+  '(GitHub: only connections that reach just its repositories)': '（GitHub はリポジトリにだけ届く接続に限る）',
+  '(GitHub: every member’s connection)': '（GitHub は各メンバーの接続）',
+  '{who} limited {name} to GitHub connections that reach just its repositories': '{who} が {name} で使う GitHub の接続を、リポジトリにだけ届くものに限りました',
+  '{who} let every member’s GitHub connection be used in {name}': '{who} が {name} で、各メンバーが選んだ GitHub の接続を使えるようにしました',
+  'added {keys}': '{keys} を追加',
+  'replaced {keys}': '{keys} を置き換え',
+  'removed {keys}': '{keys} を削除',
+  '{who} changed the secrets of {name} ({what})': '{who} が {name} のシークレットを変えました（{what}）',
   // The server's messages.
   'it runs directly on the server, not in a container, and gets everything the server has: make it run in a container first':
     'このプロジェクトはコンテナではなくサーバー上で直接動いていて、サーバーにあるものすべてに届きます。先にコンテナで動くようにしてください',
@@ -241,6 +293,12 @@ const ja: Record<string, string> = {
 export default ja
 
 export const patterns: [RegExp, string][] = [
+  [/^a paddock's secrets can't set (.*): for every member, they would change which account an agent uses, where its traffic goes, or what their tools run\. Each member sets those for themselves, in their variables for the paddock$/, 'パドックのシークレットでは $1 は設定できません。全メンバーについて、エージェントが使うアカウント、通信の行き先、ツールが実行するものが変わってしまうためです。これらは各メンバーが、自分のパドック用の環境変数で設定します'],
+  [/^"(.*)" isn't a variable's name \(letters, digits and _, not starting with a digit\)$/, '「$1」は変数の名前として使えません（英字・数字・_ で、数字以外で始まるもの）'],
+  [/^(\w+) needs a value$/, '$1 に値を入れてください'],
+  [/^(\w+): a value is one line$/, '$1: 値は 1 行で入れてください'],
+  [/^(\w+): a value has at most (\d+) bytes$/, '$1: 値は $2 バイトまでです'],
+  [/^a paddock has at most (\d+) secrets$/, 'パドックのシークレットは $1 個までです'],
   [/^at most (\d+) token connections each$/, 'トークンの接続は 1 人 $1 個までです'],
   [/^a paddock's name has at most (\d+) characters$/, 'パドックの名前は $1 文字までです'],
   [/^at most (\d+) paddocks each$/, 'パドックは 1 人（1 グループ）あたり $1 個までです'],

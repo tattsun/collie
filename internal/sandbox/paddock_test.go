@@ -437,6 +437,9 @@ exit 0
 	}
 	m := paddockManager(t)
 	m.cfg.Podman, m.available = p, true
+	// The remade container's image prune runs in the background, with the
+	// stand-in podman writing its log in dir: done before dir goes.
+	t.Cleanup(m.Wait)
 	m.SetPaddockOf(func(pid string) string {
 		if _, err := os.Stat(filepath.Join(dir, "moved")); err == nil {
 			return "pdA" // moved while podman ran

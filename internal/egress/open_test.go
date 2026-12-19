@@ -2,27 +2,35 @@ package egress
 
 import (
 	"bufio"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
-// echoServer answers every line it gets with the same line.
+// echoServer answers every line it gets with the same line, over TLS (a
+// tunnel carries nothing else).
 func echoServer(t *testing.T) string {
 	t.Helper()
+	srv := httptest.NewUnstartedServer(nil) // for its certificate
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
+	srv.StartTLS()
+	cfg := srv.TLS.Clone()
+	srv.Close()
+	tl := tls.NewListener(ln, cfg)
 	go func() {
 		for {
-			c, err := ln.Accept()
+			c, err := tl.Accept()
 			if err != nil {
 				return
 			}
@@ -33,7 +41,8 @@ func echoServer(t *testing.T) string {
 	return port
 }
 
-// openTunnel opens a CONNECT tunnel through the proxy's socket.
+// openTunnel opens a CONNECT tunnel through the proxy's socket, and TLS
+// through it for the host (no server name for an address).
 func openTunnel(t *testing.T, sock, host string) (net.Conn, *bufio.Reader) {
 	t.Helper()
 	c, err := net.Dial("unix", sock)
@@ -47,8 +56,21 @@ func openTunnel(t *testing.T, sock, host string) (net.Conn, *bufio.Reader) {
 	if err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("CONNECT %s: %v %v", host, res, err)
 	}
-	return c, br
+	name, _, _ := net.SplitHostPort(host)
+	tc := tls.Client(&bufConn{Conn: c, r: br}, &tls.Config{ServerName: name, InsecureSkipVerify: true})
+	if err := tc.Handshake(); err != nil {
+		t.Fatalf("TLS through %s: %v", host, err)
+	}
+	return tc, bufio.NewReader(tc)
 }
+
+// bufConn reads what a bufio.Reader has kept of a connection first.
+type bufConn struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (c *bufConn) Read(b []byte) (int, error) { return c.r.Read(b) }
 
 // alive reports whether a tunnel still carries data.
 func alive(c net.Conn, br *bufio.Reader) bool {

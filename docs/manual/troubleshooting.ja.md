@@ -132,6 +132,8 @@ OpenCode は答えるのに、自前のモデルサーバや OpenRouter に届�
 
 自分がプロジェクトのオーナーでないときは、オーナーに頼んでください。手順は [プロジェクトの設定](project-settings.ja.md#ブロックされたホストを許可する) にあります。
 
+リストにあるホストでも、「Blocked by Collie (only TLS through a tunnel)」や、「unrecognized name」「access denied」などの TLS のエラーで失敗することがあります。ツールが、平文の `http://` か、別の名前あての HTTPS を、そのホストへのトンネルで送ったときです。そのホスト自身の名前で `https://` を使ってください。
+
 ### 手元のネットワークのサーバにつながらない
 
 NAS や社内の API、Collie のサーバ自身への接続が、失敗するか時間切れになります。**許可リストのみ** のプロジェクトでは、「Blocked by Collie (private or local address)」と表示されることがあります。

@@ -1,0 +1,4 @@
+- **Tighter allowlists**: on **Allowlist only**, and in a paddock's Home, a connection to a host listed by name now carries only HTTPS for that very name. Another site behind the same CDN or Google front can no longer be reached through a listed host.
+  - A tool that sends plain `http://` through a tunnel (Node's `fetch` does) gets "Blocked by Collie (only TLS through a tunnel)": use `https://`. **Recent connections** marks these **not TLS for this host**.
+  - The agents' own services are allowed by their exact names, on port 443 only, instead of whole domains.
+  - A range of every address (`0.0.0.0/0`, `::/0`), or one that mixes a private network with public addresses, can no longer be put on a list.

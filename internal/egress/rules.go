@@ -16,17 +16,24 @@ import (
 )
 
 // AgentHosts are always allowed: Claude Code, Codex and Antigravity need
-// them to work (their APIs and sign-in). Google's are named one by one:
-// googleapis.com as a whole also serves Cloud Storage (a regional Vertex
-// AI endpoint, for an Antigravity that uses one, goes on the allowlist).
-// OpenCode's model providers are the user's choice (an on-premises server,
-// say): an allowlist names them.
+// them to work (their APIs and sign-in). Each is named, on port 443 only
+// (tunnels carry only TLS for the name: tls.go): a whole domain also has
+// names that other services answer (help centers, forums, status pages),
+// and googleapis.com as a whole also serves Cloud Storage (a regional
+// Vertex AI endpoint, for an Antigravity that uses one, goes on the
+// allowlist). OpenCode's model providers are the user's choice (an
+// on-premises server, say): an allowlist names them.
 var AgentHosts = []string{
-	"anthropic.com", "*.anthropic.com", "claude.ai", "*.claude.ai", "claude.com", "*.claude.com",
-	"openai.com", "*.openai.com", "chatgpt.com", "*.chatgpt.com",
-	"accounts.google.com", "oauth2.googleapis.com", "antigravity.google", "antigravity.google.com",
-	"cloudcode-pa.googleapis.com", "aicode.googleapis.com", "businessaicode.googleapis.com",
-	"generativelanguage.googleapis.com", "aiplatform.googleapis.com",
+	// Claude Code: the API, sign-in, claude.ai's connectors, the model
+	// list and the official plugins.
+	"api.anthropic.com:443", "mcp-proxy.anthropic.com:443", "claude.ai:443", "platform.claude.com:443", "downloads.claude.ai:443",
+	// Codex: the API, sign-in, ChatGPT's backend (a ChatGPT sign-in's
+	// models) and its feature flags.
+	"api.openai.com:443", "auth.openai.com:443", "chatgpt.com:443", "ab.chatgpt.com:443",
+	// Antigravity: Google's sign-in and its AI endpoints.
+	"accounts.google.com:443", "oauth2.googleapis.com:443", "antigravity.google:443", "antigravity.google.com:443",
+	"cloudcode-pa.googleapis.com:443", "aicode.googleapis.com:443", "businessaicode.googleapis.com:443",
+	"generativelanguage.googleapis.com:443", "aiplatform.googleapis.com:443",
 }
 
 // Suggested is a starting list for a new allowlist: git hosting and the
@@ -111,6 +118,8 @@ func (r rule) String() string {
 	return h
 }
 
+const everything = "to allow everything, choose Internet instead of an allowlist"
+
 func parseRule(s string) (rule, error) {
 	orig := s
 	s = strings.ToLower(strings.TrimSpace(s))
@@ -129,6 +138,16 @@ func parseRule(s string) (rule, error) {
 	} else if i := strings.IndexAny(s, "/?"); i >= 0 {
 		// a CIDR range, or a host with a path pasted after it
 		if p, err := netip.ParsePrefix(s); err == nil {
+			if p.Bits() == 0 {
+				// Every address, private networks too: as "*".
+				return bad(everything)
+			}
+			if mixedRange(p) {
+				// Only addresses listed as such reach a private network:
+				// a range that holds one and public addresses besides
+				// (0.0.0.0/1, say) would let it in on the side.
+				return bad("a range can't mix private and public addresses: list a private network's range on its own")
+			}
 			return rule{prefix: p.Masked()}, nil
 		}
 		s = s[:i]
@@ -156,7 +175,7 @@ func parseRule(s string) (rule, error) {
 		r.wild, host = true, host[2:]
 	}
 	if host == "*" || host == "" {
-		return bad("to allow everything, choose Internet instead of an allowlist")
+		return bad(everything)
 	}
 	if !validHost(host) {
 		return bad("not a host name")
@@ -166,6 +185,23 @@ func parseRule(s string) (rule, error) {
 	}
 	r.host = host
 	return r, nil
+}
+
+// privateBlocks are the private networks privateAddr knows.
+var privateBlocks = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16"),
+	cgnat, ietf, bench, netip.MustParsePrefix("fc00::/7"), siteLocal,
+}
+
+// mixedRange: p holds addresses of a private network and others.
+func mixedRange(p netip.Prefix) bool {
+	p = p.Masked()
+	for _, b := range privateBlocks {
+		if b.Overlaps(p) && !(b.Bits() <= p.Bits() && b.Contains(p.Addr())) {
+			return true
+		}
+	}
+	return false
 }
 
 func validHost(h string) bool {

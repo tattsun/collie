@@ -162,6 +162,7 @@ export function NetworkSettings({ p, manager, active }: { p: Project; manager: b
                     </button>
                   )}
                   {e.blocked === 'address' && <span class="dim small">{t('private address')}</span>}
+                  {e.blocked === 'tls' && <span class="dim small">{t('not TLS for this host')}</span>}
                 </div>
               ))}
             </div>

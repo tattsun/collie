@@ -1,6 +1,7 @@
 package egress
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -324,7 +325,7 @@ func (p *Proxy) handler(projectID, key string) http.Handler {
 		// Only an address listed as such may be on a private network.
 		ctx := context.WithValue(r.Context(), privateOK{}, rl.prefix.IsValid())
 		if r.Method == http.MethodConnect {
-			p.tunnel(w, r.WithContext(ctx), projectID, key, t)
+			p.tunnel(w, r.WithContext(ctx), projectID, key, t, rl.prefix.IsValid())
 			return
 		}
 		// A forwarded request (a download, a WebSocket) ends when the list
@@ -367,13 +368,14 @@ func (t target) display() string {
 	return net.JoinHostPort(t.host, strconv.Itoa(t.port))
 }
 
-func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, projectID, key string, t target) {
+// tunnel connects the client to t, for TLS to t only (tls.go); byAddr:
+// t is allowed as an address, not by name.
+func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, projectID, key string, t target, byAddr bool) {
 	up, err := p.dialer.DialContext(r.Context(), "tcp", t.display())
 	if err != nil {
 		p.dialFailed(w, r, projectID, t, err)
 		return
 	}
-	p.note(projectID, t, "")
 	hj, ok := w.(http.Hijacker)
 	if !ok {
 		up.Close()
@@ -404,16 +406,106 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, projectID, key st
 		up.Close()
 		return
 	}
-	// What the client sent right after its request (e.g. a TLS hello).
-	if n := brw.Reader.Buffered(); n > 0 {
-		b, _ := brw.Reader.Peek(n)
-		if _, err := up.Write(b); err != nil {
-			c.Close()
-			up.Close()
-			return
+	if err := p.handshake(c, brw.Reader, up, t, byAddr); err != nil {
+		if refusal(err) {
+			p.note(projectID, t, BlockedTLS)
+			refuseTunnel(c, t, err)
+		} else {
+			p.note(projectID, t, "")
+		}
+		c.Close()
+		up.Close()
+		return
+	}
+	p.note(projectID, t, "")
+	Pipe(c, up)
+}
+
+// How long a tunnel's TLS handshake may take to get as far as the server's
+// hello.
+var helloTimeout = 30 * time.Second
+
+// handshake passes the tunnel's TLS handshake on as far as the server's
+// hello, checking each hello of the client's before it goes on (tls.go);
+// then what either side sent past that, for Pipe to carry on from. cr is
+// what reads the client.
+func (p *Proxy) handshake(c net.Conn, cr *bufio.Reader, up net.Conn, t target, byAddr bool) error {
+	_ = c.SetDeadline(time.Now().Add(helloTimeout))
+	_ = up.SetDeadline(time.Now().Add(helloTimeout))
+	defer func() {
+		_ = c.SetDeadline(time.Time{})
+		_ = up.SetDeadline(time.Time{})
+	}()
+	ur := bufio.NewReader(up)
+	// An address on the list is where the bytes go, whatever they say
+	// (TLS for any name, none, or something else than TLS: a NAS, a
+	// database): only a name is held to what it names.
+	if !t.addr.IsValid() || !byAddr {
+		hello, err := checkHello(cr, t)
+		if err != nil {
+			return err
+		}
+		if _, err := up.Write(hello); err != nil {
+			return err
+		}
+		srv, retry, err := serverHello(ur)
+		if len(srv) > 0 {
+			if _, werr := c.Write(srv); werr != nil {
+				return werr
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if retry {
+			again, err := secondHello(cr, t)
+			if err != nil {
+				return err
+			}
+			if _, err := up.Write(again); err != nil {
+				return err
+			}
 		}
 	}
-	Pipe(c, up)
+	for _, x := range []struct {
+		from *bufio.Reader
+		to   net.Conn
+	}{{cr, up}, {ur, c}} {
+		if n := x.from.Buffered(); n > 0 {
+			b, _ := x.from.Peek(n)
+			if _, err := x.to.Write(b); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// refusal: err is a hello the tunnel refuses (not just a connection that
+// ended).
+func refusal(err error) bool {
+	for _, e := range []error{errNotTLS, errPlainHTTP, errBadHello, errOtherName, errNoName, errHiddenName} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
+}
+
+// refuseTunnel tells the client why its tunnel ends: plain HTTP gets an
+// HTTP answer, a TLS hello an alert.
+func refuseTunnel(c net.Conn, t target, err error) {
+	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	switch {
+	case errors.Is(err, errPlainHTTP):
+		msg := fmt.Sprintf("Collie: a tunnel to %s carries only TLS (https://). Send plain http:// requests to the proxy as they are, "+
+			"without CONNECT.\n", t.display())
+		fmt.Fprintf(c, "HTTP/1.1 403 Blocked by Collie (only TLS through a tunnel)\r\nContent-Type: text/plain; charset=utf-8\r\n"+
+			"Content-Length: %d\r\nConnection: close\r\n\r\n%s", len(msg), msg)
+	case errors.Is(err, errNotTLS):
+	default:
+		_, _ = c.Write(alertFor(err))
+	}
 }
 
 func (p *Proxy) dialFailed(w http.ResponseWriter, r *http.Request, projectID string, t target, err error) {
@@ -550,6 +642,9 @@ func (l *localAddrs) has(a netip.Addr) bool {
 const (
 	BlockedList    = "list"    // not on the allowlist
 	BlockedAddress = "address" // on it, but at a private or local address
+	// BlockedTLS: a tunnel to it carried something other than TLS for
+	// that name (plain HTTP, TLS for another name or none, a hidden one).
+	BlockedTLS = "tls"
 )
 
 // Entry is one destination a project's containers asked for recently.

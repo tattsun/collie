@@ -205,6 +205,7 @@ const ja: Record<string, string> = {
   'Recent connections': '最近の接続',
   'None since Collie started.': 'Collie の起動以降、まだありません。',
   'private address': 'プライベートアドレス',
+  'not TLS for this host': 'このホスト宛ての TLS ではない',
   '{name} (cloning…)': '{name}（clone 中…）',
   '{name} (clone failed)': '{name}（clone 失敗）',
   Agent: 'エージェント',

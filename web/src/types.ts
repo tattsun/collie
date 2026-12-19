@@ -320,8 +320,9 @@ export interface SandboxStatus {
 export interface NetEntry {
   host: string
   port: number
-  /** why it was refused: not on the list, or at a private / local address */
-  blocked?: 'list' | 'address'
+  /** why it was refused: not on the list, at a private / local address,
+   * or its tunnel carried something other than TLS for that name */
+  blocked?: 'list' | 'address' | 'tls'
   count: number
   last: number
 }

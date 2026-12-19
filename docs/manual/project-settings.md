@@ -41,13 +41,13 @@ To switch a project to a list:
    - `example.com`: that host
    - `*.example.com`: its subdomains (not `example.com` itself)
    - `example.com:443`: that host, on one port
-   - an IP address or range. A private address, such as a NAS, works only when listed by address, and only if the server's admin opened it to agents.
+   - an IP address or range. A private address, such as a NAS, works only when listed by address, and only if the server's admin opened it to agents. A range of every address (`0.0.0.0/0`) isn't taken: choose **Internet** instead. Nor is one that mixes a private network with public addresses: list the private range on its own.
 3. Press **Save**. Switching between **Internet** and **Allowlist only** restarts the project's containers, terminals included. If agents are working, Collie asks first.
 
-On a list, tools that honor the `HTTPS_PROXY` variable work as usual: curl, git over `https://`, npm, pip, Go, browsers. SSH and other direct connections can't get out, so use `https://` remotes with a GitHub connection ([Connecting your accounts](accounts.md)).
+On a list, tools that honor the `HTTPS_PROXY` variable work as usual: curl, git over `https://`, npm, pip, Go, browsers. SSH and other direct connections can't get out, so use `https://` remotes with a GitHub connection ([Connecting your accounts](accounts.md)). To a host listed by name, only HTTPS for that name gets out: a tool that sends plain `http://` through a tunnel (Node's `fetch` does) gets "Blocked by Collie (only TLS through a tunnel)", so use `https://` there.
 
 > [!NOTE]
-> **How it works:** an agent can be misled by what it reads (a web page, an issue, a dependency) into sending your code or tokens somewhere. On a list, every connection goes through Collie's proxy, which checks it against the list at that moment, so data can go only to hosts you chose. Allowed hosts can still pass data further, so a list narrows the risk; it doesn't remove it ([Security](../security.md#what-is-not-protected)).
+> **How it works:** an agent can be misled by what it reads (a web page, an issue, a dependency) into sending your code or tokens somewhere. On a list, every connection goes through Collie's proxy, which checks it against the list at that moment, so data can go only to hosts you chose. It also checks the name each encrypted connection asks for, so a listed host doesn't open up the other sites behind the same CDN. Allowed hosts can still pass data further, so a list narrows the risk; it doesn't remove it ([Security](../security.md#what-is-not-protected)).
 
 ## Allow a host that was blocked
 
@@ -58,7 +58,7 @@ When an agent on a list tries to reach a host that isn't on it, the attempt fail
 3. Tap **Allow**. It is added to the list and works at once, without a restart.
 4. Ask the agent to try again.
 
-**Recent connections** lists what was allowed and blocked since Collie started. A host marked **private address** can't be allowed with a tap: see the list rules above. Edits to the list apply at once, also to connections already open: removing a host ends them within a few seconds. Only the project's owner sees **Recent connections**; others ask the owner.
+**Recent connections** lists what was allowed and blocked since Collie started. A host marked **private address** can't be allowed with a tap: see the list rules above. One marked **not TLS for this host** is on the list, but the connection carried plain HTTP, or HTTPS for another name, through a tunnel to it: allowing more doesn't help; have the tool use `https://` with the host's own name. Edits to the list apply at once, also to connections already open: removing a host ends them within a few seconds. Only the project's owner sees **Recent connections**; others ask the owner.
 
 ## Memory, CPU and process limits
 

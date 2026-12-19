@@ -5,26 +5,33 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"net"
+	"net/netip"
 	"strings"
 
 	"golang.org/x/crypto/cryptobyte"
 )
 
-// A tunnel to a host allowed by name carries only TLS, to that name (one
-// to an address on the list, anything: that is where the bytes go
-// whatever they say). Collie can't
-// see inside the encryption, but the first message a client sends, its
-// ClientHello, is in the clear and names the server it wants (SNI): the
-// name a shared front (a CDN, Google's) picks the site by. So the proxy
+// A tunnel to a host allowed by name carries only TLS, to that name.
+// Collie can't see inside the encryption, but the first message a client
+// sends, its ClientHello, is in the clear and names the server it wants
+// (SNI): the name a shared front (a CDN) picks the site by. So the proxy
 // reads it before anything goes on, and lets the tunnel carry on only
 // when it asks for the host the tunnel was opened to and doesn't hide the
 // name it really asks for (Encrypted Client Hello). Without that, a
 // tunnel to an allowed name could reach any other site behind the same
 // front ("domain fronting"), and plain HTTP through it any Host there.
 //
+// A tunnel to a public address on the list is held to TLS too, for no
+// name, the address, or a name the list allows: a shared front's address
+// would otherwise open up every site behind it. One to a private address
+// (a NAS or a database on the LAN, listed as such) carries anything.
+//
 // A server may answer with a HelloRetryRequest; the client then sends a
 // second ClientHello, which is checked the same way. After the server's
-// hello, the bytes flow as they come.
+// hello, the bytes flow as they come: what a request says inside the
+// encryption is the server's matter (a front that passes requests on by
+// their Host, as Google's does across its services, still can).
 
 const (
 	recHandshake  = 22
@@ -32,11 +39,16 @@ const (
 	recAlert      = 21
 	recAppData    = 23
 	maxRecord     = 16384 + 256 // a plaintext record, with room to spare
-	maxHelloBytes = 64 << 10    // a ClientHello, however many records it takes
+	maxHelloBytes = 16 << 10    // a ClientHello, however many records it takes (real ones are a few KB)
+	// maxServerHello bounds what is read of the server's first records
+	// (an older server may send its certificates in the same record).
+	maxServerHello = 4 * maxRecord
 )
 
 // Extensions that hide the server's real name: Encrypted Client Hello and
-// its drafts, and the encrypted SNI before it.
+// its drafts, and the encrypted SNI before it. (Chromium offers a decoy
+// one, "GREASE", that looks the same by design: it has to be turned off,
+// as Collie's browser policy does: see the sandbox.)
 var hidingExtensions = map[uint16]bool{
 	0xfe0d: true, 0xfe0c: true, 0xfe0b: true, 0xfe0a: true, 0xfe09: true, 0xfe08: true,
 	0xffce: true,
@@ -57,7 +69,36 @@ var (
 	errOtherName  = errors.New("TLS for another name")
 	errNoName     = errors.New("TLS without a server name")
 	errHiddenName = errors.New("TLS with an encrypted server name")
+	errNoHello    = errors.New("no TLS hello in time")
 )
+
+// Why a tunnel ended during its handshake for reasons of its own (it
+// wasn't refused).
+var (
+	errServerHello = errors.New("no usable hello from the server")
+	errClientEnded = errors.New("the client gave up")
+)
+
+// helloRule is what a tunnel's TLS may ask for: the name it was opened to,
+// or (opened to a public address, byAddr) no name, the address itself, or
+// a name the list allows (nameOK).
+type helloRule struct {
+	t      target
+	byAddr bool
+	nameOK func(name string) bool
+}
+
+func (r helloRule) allows(name string) error {
+	switch {
+	case !r.byAddr && name == "":
+		return errNoName
+	case !r.byAddr && name != r.t.host:
+		return errOtherName
+	case r.byAddr && name != "" && name != r.t.host && (r.nameOK == nil || !r.nameOK(name)):
+		return errOtherName
+	}
+	return nil
+}
 
 // readRecord reads one TLS record: its type, and the record as it came.
 func readRecord(br *bufio.Reader) (byte, []byte, error) {
@@ -77,35 +118,34 @@ func readRecord(br *bufio.Reader) (byte, []byte, error) {
 }
 
 // readHandshake reads handshake records until one whole handshake message
-// is in. It returns the records as they came and the message; with exact
-// (a client's hello), the records must hold that message and nothing
-// more.
-func readHandshake(br *bufio.Reader, exact bool) (raw, msg []byte, err error) {
-	var buf []byte
+// is in, of at most limit bytes. It returns the records as they came and
+// the message; with exact (a client's hello), the records must hold that
+// message and nothing more.
+func readHandshake(br *bufio.Reader, exact bool, limit int) (raw, msg []byte, err error) {
 	for {
 		typ, rec, err := readRecord(br)
 		if err != nil {
 			return raw, nil, err
 		}
-		raw = append(raw, rec...)
 		if typ != recHandshake {
-			return raw, nil, errNotTLS
+			return append(raw, rec...), nil, errNotTLS
 		}
-		buf = append(buf, rec[5:]...)
-		if len(buf) >= 4 {
-			n := int(buf[1])<<16 | int(buf[2])<<8 | int(buf[3])
-			if 4+n > maxHelloBytes {
+		raw = append(raw, rec...)
+		msg = append(msg, rec[5:]...)
+		if len(msg) > limit+maxRecord {
+			return raw, nil, errBadHello
+		}
+		if len(msg) >= 4 {
+			n := int(msg[1])<<16 | int(msg[2])<<8 | int(msg[3])
+			if 4+n > limit {
 				return raw, nil, errBadHello
 			}
-			if len(buf) >= 4+n {
-				if exact && len(buf) != 4+n {
+			if len(msg) >= 4+n {
+				if exact && len(msg) != 4+n {
 					return raw, nil, errBadHello
 				}
-				return raw, buf[:4+n], nil
+				return raw, msg[:4+n], nil
 			}
-		}
-		if len(raw) > maxHelloBytes {
-			return raw, nil, errBadHello
 		}
 	}
 }
@@ -172,7 +212,11 @@ func helloName(msg []byte) (string, error) {
 				return "", errBadHello
 			}
 			h := strings.ToLower(string(host))
-			if !validHost(h) {
+			// (An address as the name isn't what RFC 6066 allows, but
+			// some clients send one; it names nothing else.)
+			if a, err := netip.ParseAddr(h); err == nil && a.Zone() == "" {
+				h = a.Unmap().String()
+			} else if !validHost(h) {
 				return "", errBadHello
 			}
 			name = h
@@ -181,39 +225,48 @@ func helloName(msg []byte) (string, error) {
 	return name, nil
 }
 
-// checkHello reads a client's hello and says whether it may go to t, a
-// host allowed by name.
-func checkHello(br *bufio.Reader, t target) (raw []byte, err error) {
+// checkHello reads a client's hello and says whether rule allows it; name
+// is the server name it asked for.
+func checkHello(br *bufio.Reader, rule helloRule) (raw []byte, name string, err error) {
 	first, err := br.Peek(1)
 	if err != nil {
-		return nil, err
+		return nil, "", noHello(err)
 	}
 	if first[0] != recHandshake {
 		if looksLikeHTTP(br) {
-			return nil, errPlainHTTP
+			return nil, "", errPlainHTTP
 		}
-		return nil, errNotTLS
+		return nil, "", errNotTLS
 	}
-	raw, msg, err := readHandshake(br, true)
+	raw, msg, err := readHandshake(br, true, maxHelloBytes)
 	if err != nil {
-		return raw, err
+		return raw, "", noHello(err)
 	}
-	name, err := helloName(msg)
-	if err != nil {
-		return raw, err
+	if name, err = helloName(msg); err != nil {
+		return raw, name, err
 	}
-	switch {
-	case name == "":
-		return raw, errNoName
-	case name != t.host:
-		return raw, errOtherName
-	}
-	return raw, nil
+	return raw, name, rule.allows(name)
 }
 
-// looksLikeHTTP: the client's first bytes are an HTTP request line.
+// noHello: a client that sends nothing (or too little) in time is
+// refused as one that doesn't send TLS (a protocol where the server
+// speaks first, say).
+func noHello(err error) error {
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return errNoHello
+	}
+	return err
+}
+
+// looksLikeHTTP: the client's first bytes are an HTTP request line (after
+// the empty lines servers skip).
 func looksLikeHTTP(br *bufio.Reader) bool {
-	b, _ := br.Peek(8)
+	b, _ := br.Peek(16)
+	b = bytes.TrimLeft(b, "\r\n")
+	if len(b) > 8 {
+		b = b[:8]
+	}
 	i := bytes.IndexByte(b, ' ')
 	if i < 3 {
 		return false
@@ -233,14 +286,14 @@ func looksLikeHTTP(br *bufio.Reader) bool {
 func serverHello(br *bufio.Reader) (raw []byte, retry bool, err error) {
 	first, err := br.Peek(1)
 	if err != nil {
-		return nil, false, err
+		return nil, false, errServerHello
 	}
 	if first[0] != recHandshake {
 		return nil, false, nil
 	}
-	raw, msg, err := readHandshake(br, false)
+	raw, msg, err := readHandshake(br, false, maxServerHello)
 	if err != nil {
-		return raw, false, err
+		return raw, false, errServerHello
 	}
 	// type 2, length (3), version (2), random (32)
 	return raw, len(msg) >= 4+2+32 && msg[0] == 2 && bytes.Equal(msg[6:38], helloRetryRandom), nil
@@ -248,27 +301,30 @@ func serverHello(br *bufio.Reader) (raw []byte, retry bool, err error) {
 
 // secondHello reads what a client sends after a HelloRetryRequest up to
 // and including its second ClientHello (a ChangeCipherSpec, early data the
-// server skips), which must ask for the same as the first.
-func secondHello(br *bufio.Reader, t target) (raw []byte, err error) {
+// server skips), which rule must allow as it did the first.
+func secondHello(br *bufio.Reader, rule helloRule) (raw []byte, name string, err error) {
 	for {
 		first, err := br.Peek(1)
 		if err != nil {
-			return raw, err
+			return raw, "", errClientEnded
 		}
 		if first[0] == recHandshake {
-			hello, err := checkHello(br, t)
-			return append(raw, hello...), err
+			hello, name, err := checkHello(br, rule)
+			return append(raw, hello...), name, err
 		}
 		typ, rec, err := readRecord(br)
 		if err != nil {
-			return raw, err
+			return raw, "", errClientEnded
+		}
+		if typ == recAlert {
+			return raw, "", errClientEnded
 		}
 		if typ != recCCS && typ != recAppData {
-			return raw, errBadHello
+			return raw, "", errBadHello
 		}
 		raw = append(raw, rec...)
 		if len(raw) > maxHelloBytes {
-			return raw, errBadHello
+			return raw, "", errBadHello
 		}
 	}
 }

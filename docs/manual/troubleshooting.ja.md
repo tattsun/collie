@@ -132,7 +132,7 @@ OpenCode は答えるのに、自前のモデルサーバや OpenRouter に届�
 
 自分がプロジェクトのオーナーでないときは、オーナーに頼んでください。手順は [プロジェクトの設定](project-settings.ja.md#ブロックされたホストを許可する) にあります。
 
-リストにあるホストでも、「Blocked by Collie (only TLS through a tunnel)」や、「unrecognized name」「access denied」などの TLS のエラーで失敗することがあります。ツールが、平文の `http://` か、別の名前あての HTTPS を、そのホストへのトンネルで送ったときです。そのホスト自身の名前で `https://` を使ってください。
+リストにあるホストでも、「Blocked by Collie (only TLS through a tunnel)」や、「unrecognized name」「access denied」などの TLS のエラー（ブラウザでは `ERR_SSL_PROTOCOL_ERROR`）で失敗することがあります。ツールが、平文の `http://` か、別の名前あての HTTPS を、そのホストへのトンネルで送ったか、Encrypted Client Hello を使おうとしたときです。そのホスト自身の名前で `https://` を使ってください。Playwright の headless shell は、いつも Encrypted Client Hello を使おうとします。代わりに Chrome for Testing を使ってください（Playwright MCP の `--browser chromium`。Collie の設定はこれです）。
 
 ### 手元のネットワークのサーバにつながらない
 

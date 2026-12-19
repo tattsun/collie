@@ -132,7 +132,7 @@ Why: the project is set to **Allowlist only**, so agents reach only the hosts on
 
 If you aren't the project's owner, ask them. The steps are in [Project settings](project-settings.md#allow-a-host-that-was-blocked).
 
-A host already on the list can still fail with "Blocked by Collie (only TLS through a tunnel)", or a TLS error such as "unrecognized name" or "access denied": the tool sent plain `http://`, or HTTPS for another name, through it. Use `https://` with the host's own name.
+A host already on the list can still fail with "Blocked by Collie (only TLS through a tunnel)", or a TLS error such as "unrecognized name" or "access denied" (in a browser, `ERR_SSL_PROTOCOL_ERROR`): the tool sent plain `http://`, or HTTPS for another name, through it, or offered Encrypted Client Hello. Use `https://` with the host's own name. Playwright's headless shell always offers Encrypted Client Hello: use Chrome for Testing instead (`--browser chromium` in the Playwright MCP, as Collie sets it up).
 
 ### The agent can't reach a server on your network
 

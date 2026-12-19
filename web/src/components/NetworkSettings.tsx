@@ -127,6 +127,7 @@ export function NetworkSettings({ p, manager, active }: { p: Project; manager: b
             <summary>{t('Always allowed: the agents’ own services')}</summary>
             <span class="mono">{(sb.netAgents || []).join('  ')}</span>
             <p>{t('Also Amazon Bedrock (bedrock-runtime and bedrock in the account’s region) for members whose Claude account uses it.')}</p>
+            <p>{t('And Google’s, for members who use Antigravity or Claude on Vertex AI. Google’s front passes a request for any Google service on at each of its names (Cloud Storage among them), so only those members’ containers get them.')}</p>
           </details>
         </>
       )}
@@ -162,7 +163,9 @@ export function NetworkSettings({ p, manager, active }: { p: Project; manager: b
                     </button>
                   )}
                   {e.blocked === 'address' && <span class="dim small">{t('private address')}</span>}
-                  {e.blocked === 'tls' && <span class="dim small">{t('not TLS for this host')}</span>}
+                  {e.blocked === 'tls' && (
+                    <span class="dim small">{e.asked ? t('asked for {name}', { name: e.asked }) : t('not TLS for this host')}</span>
+                  )}
                 </div>
               ))}
             </div>

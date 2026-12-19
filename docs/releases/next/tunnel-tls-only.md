@@ -1,4 +1,6 @@
-- **Tighter allowlists**: on **Allowlist only**, and in a paddock's Home, a connection to a host listed by name now carries only HTTPS for that very name. Another site behind the same CDN or Google front can no longer be reached through a listed host.
-  - A tool that sends plain `http://` through a tunnel (Node's `fetch` does) gets "Blocked by Collie (only TLS through a tunnel)": use `https://`. **Recent connections** marks these **not TLS for this host**.
-  - The agents' own services are allowed by their exact names, on port 443 only, instead of whole domains.
-  - A range of every address (`0.0.0.0/0`, `::/0`), or one that mixes a private network with public addresses, can no longer be put on a list.
+- **Tighter allowlists**: on **Allowlist only**, and in a paddock's Home, a connection to a host listed by name now carries only HTTPS for that very name. Another site behind the same CDN can no longer be reached through a listed host.
+  - A tool that sends plain `http://` through a tunnel (Node's `fetch` does) gets "Blocked by Collie (only TLS through a tunnel)": use `https://`. **Recent connections** marks these **not TLS for this host**, or shows the other name asked for.
+  - A public address listed by IP is held to HTTPS too, for names the list allows; a private one (a NAS) takes anything, as before.
+  - The agents' own services are allowed by their exact names, on port 443 only, instead of whole domains. Google's (for Antigravity, and Claude on Vertex AI) only in the containers of members who use them: Google's front reaches all of Google's services, Cloud Storage included, at each of its names.
+  - Chromium and Chrome in those containers get a policy that turns off Encrypted Client Hello, so they reach hosts on the list. Playwright's headless shell can't; the Playwright MCP Collie sets up doesn't use it.
+  - A range of every address (`0.0.0.0/0`, `::/0`), one that mixes a private network with public addresses, or one of more public addresses than a `/8` (IPv4) or `/16` (IPv6), can no longer be put on a list.

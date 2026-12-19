@@ -5,12 +5,16 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -104,17 +108,20 @@ func TestTunnelCarriesOnlyTLSForItsName(t *testing.T) {
 	if b, err := get("localhost:"+tlsPort, "localhost"); err != nil || b != "bucket contents" {
 		t.Fatalf("TLS for the host's own name: %q, %v", b, err)
 	}
-	// An address on the list: what it serves is allowed, name or none,
-	// TLS or not.
-	for _, sni := range []string{"", "anything.example"} {
+	// A public address on the list (a shared front's, say): TLS with no
+	// name, the address, or a name the list allows; not another name.
+	for _, sni := range []string{"", "localhost"} {
 		if b, err := get("127.0.0.1:"+tlsPort, sni); err != nil || b != "bucket contents" {
 			t.Fatalf("TLS to a listed address (name %q): %q, %v", sni, b, err)
 		}
 	}
+	if b, err := get("127.0.0.1:"+tlsPort, "attacker.workers.dev"); err == nil {
+		t.Fatalf("TLS for another name through a listed address went through: %q", b)
+	}
 	c, br := connectThrough(t, sock, "127.0.0.1:"+plainPort)
-	fmt.Fprint(c, "GET / HTTP/1.1\r\nHost: nas.local\r\nConnection: close\r\n\r\n")
-	if res, err := http.ReadResponse(br, nil); err != nil || res.StatusCode != 200 {
-		t.Fatalf("plain HTTP to a listed address: %v %v", res, err)
+	fmt.Fprint(c, "\r\nGET / HTTP/1.1\r\nHost: attacker.workers.dev\r\nConnection: close\r\n\r\n")
+	if res, err := http.ReadResponse(br, nil); err != nil || res.StatusCode != 403 {
+		t.Fatalf("plain HTTP through a listed address: %v %v", res, err)
 	}
 
 	// Plain HTTP through a tunnel to a name, for any Host: refused, with
@@ -135,20 +142,22 @@ func TestTunnelCarriesOnlyTLSForItsName(t *testing.T) {
 	if n, _ := io.Copy(io.Discard, br); n != 0 {
 		t.Fatalf("a tunnel that isn't TLS answered %d bytes", n)
 	}
-	if _, h := seen(); len(h) != 1 || h[0] != "nas.local" {
+	if _, h := seen(); len(h) != 0 {
 		t.Fatalf("the plain server got requests: %q", h)
 	}
 
 	got := map[string]int{}
 	for _, e := range p.Recent("p1") {
-		got[fmt.Sprintf("%s:%d %s", e.Host, e.Port, e.Blocked)] = e.Count
+		got[fmt.Sprintf("%s:%d %s %s", e.Host, e.Port, e.Blocked, e.Asked)] = e.Count
 	}
 	for k, n := range map[string]int{
-		"localhost:" + tlsPort + " tls":   2,
-		"localhost:" + tlsPort + " ":      1,
-		"127.0.0.1:" + tlsPort + " ":      2,
-		"localhost:" + plainPort + " tls": 2,
-		"127.0.0.1:" + plainPort + " ":    1,
+		"localhost:" + tlsPort + " tls storage.googleapis.com": 1,
+		"localhost:" + tlsPort + " tls ":                       1,
+		"localhost:" + tlsPort + "  ":                          1,
+		"127.0.0.1:" + tlsPort + "  ":                          2,
+		"127.0.0.1:" + tlsPort + " tls attacker.workers.dev":   1,
+		"127.0.0.1:" + plainPort + " tls ":                     1,
+		"localhost:" + plainPort + " tls ":                     2,
 	} {
 		if got[k] != n {
 			t.Errorf("recent %q = %d, want %d (all: %v)", k, got[k], n, got)
@@ -387,13 +396,13 @@ func TestTunnelChecksTheHelloAfterARetry(t *testing.T) {
 // names other services answer (forums, help centers) and any port plain
 // HTTP.
 func TestAgentHostsNamedOn443(t *testing.T) {
-	for _, h := range AgentHosts {
+	for _, h := range append(slices.Clone(AgentHosts), GoogleHosts...) {
 		r, err := parseRule(h)
 		if err != nil || r.String() != h || r.wild || r.port != 443 || r.prefix.IsValid() {
 			t.Errorf("%s: %+v, %v", h, r, err)
 		}
 	}
-	for _, h := range []string{"api.anthropic.com", "platform.claude.com", "api.openai.com", "chatgpt.com", "auth.openai.com", "generativelanguage.googleapis.com"} {
+	for _, h := range []string{"api.anthropic.com", "platform.claude.com", "api.openai.com", "chatgpt.com", "auth.openai.com"} {
 		if !Allowed(nil, h, 443) {
 			t.Errorf("%s:443 must pass", h)
 		}
@@ -401,7 +410,11 @@ func TestAgentHostsNamedOn443(t *testing.T) {
 			t.Errorf("%s on another port passed", h)
 		}
 	}
-	for _, h := range []string{"community.openai.com", "help.openai.com", "support.anthropic.com", "status.claude.com", "x.chatgpt.com", "anthropic.com", "storage.googleapis.com", "www.googleapis.com"} {
+	// Nor are Google's: its front passes a request for any Google service
+	// on at each of them (only containers whose user has Antigravity set
+	// up get them, from the sandbox).
+	for _, h := range []string{"community.openai.com", "help.openai.com", "support.anthropic.com", "status.claude.com", "x.chatgpt.com", "anthropic.com",
+		"storage.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com", "accounts.google.com", "generativelanguage.googleapis.com"} {
 		if Allowed(nil, h, 443) {
 			t.Errorf("%s:443 passed", h)
 		}
@@ -417,12 +430,14 @@ func TestRangesOfEverythingRefused(t *testing.T) {
 			t.Errorf("Normalize(%q): %v, want the advice to choose Internet", in, err)
 		}
 	}
-	for _, in := range []string{"0.0.0.0/1", "128.0.0.0/1", "172.0.0.0/8", "192.0.0.0/2", "fc00::/6", "100.0.0.0/8"} {
+	for _, in := range []string{"0.0.0.0/1", "128.0.0.0/1", "172.0.0.0/8", "192.0.0.0/2", "fc00::/6", "100.0.0.0/8",
+		// Wide public ranges, and IPv6 ranges that carry IPv4 addresses.
+		"::/1", "2000::/3", "8.0.0.0/7", "2001::/15", "64:ff9b::/96", "2002::/16", "2002:c0a8::/32", "::/96", "::ffff:0:0/96"} {
 		if got, err := Normalize(in); err == nil {
 			t.Errorf("Normalize(%q) = %q, want an error", in, got)
 		}
 	}
-	for _, in := range []string{"10.0.0.0/8", "192.168.1.0/24", "172.16.0.0/12", "100.64.0.0/10", "203.0.113.0/24", "fd00::/8", "2001:db8::/32", "8.0.0.0/7"} {
+	for _, in := range []string{"10.0.0.0/8", "192.168.1.0/24", "172.16.0.0/12", "100.64.0.0/10", "203.0.113.0/24", "fd00::/8", "2001:db8::/32", "8.0.0.0/8", "2001:db8::/16"} {
 		if _, err := Normalize(in); err != nil {
 			t.Errorf("Normalize(%q): %v", in, err)
 		}
@@ -434,3 +449,157 @@ func TestRangesOfEverythingRefused(t *testing.T) {
 }
 
 func discardLog() *log.Logger { return log.New(io.Discard, "", 0) }
+
+// A private address on the list (only an address listed as such reaches
+// one) carries anything: a NAS's web page, a database. No shared front
+// stands there.
+func TestTunnelToAPrivateAddressCarriesAnything(t *testing.T) {
+	p := NewProxy()
+	cl, cs := net.Pipe()
+	ul, us := net.Pipe()
+	defer cl.Close()
+	defer ul.Close()
+	req := "GET / HTTP/1.1\r\nHost: nas.local\r\n\r\n"
+	go fmt.Fprint(cl, req)
+	got := make(chan string, 1)
+	go func() {
+		b := make([]byte, len(req))
+		_, _ = io.ReadFull(ul, b)
+		got <- string(b)
+	}()
+	cr := bufio.NewReader(cs)
+	_, _ = cr.Peek(1) // what came with the CONNECT
+	rule := helloRule{t: newTarget("192.168.1.20", 80), byAddr: true}
+	if asked, err := p.handshake(cs, cr, us, rule); err != nil {
+		t.Fatalf("a private address: %v (asked %q)", err, asked)
+	}
+	if b := <-got; b != req {
+		t.Fatalf("the NAS got %q", b)
+	}
+	// A public one is held to TLS.
+	cl2, cs2 := net.Pipe()
+	_, us2 := net.Pipe()
+	go fmt.Fprint(cl2, req)
+	rule = helloRule{t: newTarget("203.0.113.7", 80), byAddr: true}
+	if _, err := p.handshake(cs2, bufio.NewReader(cs2), us2, rule); !errors.Is(err, errPlainHTTP) {
+		t.Fatalf("plain HTTP to a public address: %v", err)
+	}
+}
+
+// Addresses that carry a private or local IPv4 one (6to4, the old
+// IPv4-compatible form, NAT64) are never reached, as that address isn't.
+func TestEmbeddedIPv4NeverReached(t *testing.T) {
+	for _, a := range []string{"2002:c0a8:0101::1", "2002:7f00:0001::", "::10.0.0.1", "::127.0.0.1", "64:ff9b::192.168.1.1", "64:ff9b::a9fe:a9fe"} {
+		if !neverReachable(netip.MustParseAddr(a)) {
+			t.Errorf("%s is reached", a)
+		}
+	}
+	for _, a := range []string{"2002:cb00:7107::1", "64:ff9b::203.0.113.7", "2001:db8::1"} {
+		if neverReachable(netip.MustParseAddr(a)) {
+			t.Errorf("%s isn't reached", a)
+		}
+	}
+}
+
+// The forward path passes on WebSocket upgrades only: after any upgrade
+// the bytes go on as they come, and an h2c one would carry requests for
+// any host past the one checked.
+func TestForwardPassesOnlyWebSocketUpgrades(t *testing.T) {
+	var mu sync.Mutex
+	var upgrades []string
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		upgrades = append(upgrades, r.Header.Get("Upgrade"))
+		mu.Unlock()
+		w.WriteHeader(http.StatusTeapot)
+	}))
+	defer backend.Close()
+	_, port, _ := net.SplitHostPort(backend.Listener.Addr().String())
+	p := NewProxy()
+	p.anyAddr = true
+	p.Rules = func(string) ([]string, bool) { return []string{"localhost"}, true }
+	c, _ := testProxy(t, p, "p1")
+	for up, want := range map[string]int{"h2c": 403, "websocket": http.StatusTeapot, "WebSocket": http.StatusTeapot} {
+		req, _ := http.NewRequest("GET", "http://localhost:"+port+"/", nil)
+		req.Header.Set("Connection", "Upgrade")
+		req.Header.Set("Upgrade", up)
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Errorf("Upgrade: %s: %d, want %d", up, res.StatusCode, want)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if slices.Contains(upgrades, "h2c") {
+		t.Errorf("an h2c upgrade reached the server: %q", upgrades)
+	}
+}
+
+// A tunnel whose client sends nothing (a protocol where the server speaks
+// first) ends after a while and counts as refused; the server's greeting
+// doesn't reach the client.
+func TestTunnelWithoutAHello(t *testing.T) {
+	old := helloTimeout
+	helloTimeout = 300 * time.Millisecond
+	defer func() { helloTimeout = old }()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err == nil {
+			fmt.Fprint(c, "220 mail.example ESMTP\r\n")
+			time.Sleep(2 * time.Second)
+			c.Close()
+		}
+	}()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	p := NewProxy()
+	p.anyAddr = true
+	p.Rules = func(string) ([]string, bool) { return []string{"localhost"}, true }
+	_, sock := testProxy(t, p, "p1")
+	_, br := connectThrough(t, sock, "localhost:"+port)
+	if n, _ := io.Copy(io.Discard, br); n != 0 {
+		t.Errorf("the client got %d bytes of the server's", n)
+	}
+	if r := p.Recent("p1"); len(r) != 1 || r[0].Blocked != BlockedTLS {
+		t.Errorf("recent: %+v", r)
+	}
+}
+
+// A hello bigger than any real one is refused (it would hold memory for
+// each pending tunnel); what the server sends that isn't a usable hello
+// ends the tunnel without counting as the client's fault.
+func TestTunnelHelloLimitsAndServerErrors(t *testing.T) {
+	big := clientHello(sniExt("localhost"), ext{21, make([]byte, 20000)}) // padding
+	port, got := scriptedServer(t, len(big), serverHelloRecord(false), 0, nil)
+	p := NewProxy()
+	p.anyAddr = true
+	p.Rules = func(string) ([]string, bool) { return []string{"localhost"}, true }
+	_, sock := testProxy(t, p, "p1")
+	c, br := connectThrough(t, sock, "localhost:"+port)
+	c.Write(records(big, 16000))
+	io.Copy(io.Discard, br)
+	if b := <-got; len(b) != 0 {
+		t.Errorf("the server got %d bytes of a hello too big", len(b))
+	}
+
+	hello := record(recHandshake, clientHello(sniExt("localhost")))
+	bad := []byte{recHandshake, 9, 9, 0, 1, 0} // not a TLS record
+	port2, got2 := scriptedServer(t, len(hello), bad, 0, nil)
+	c, br = connectThrough(t, sock, "localhost:"+port2)
+	c.Write(hello)
+	io.Copy(io.Discard, br)
+	<-got2
+	for _, e := range p.Recent("p1") {
+		if e.Port != 0 && strconv.Itoa(e.Port) == port2 && e.Blocked != "" {
+			t.Errorf("a server's bad hello counted against the client: %+v", e)
+		}
+	}
+}

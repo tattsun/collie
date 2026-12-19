@@ -402,7 +402,9 @@ func TestAgentHostsAreRules(t *testing.T) {
 			t.Errorf("%s: %q, %v", h, n, err)
 		}
 	}
-	if !Allowed(nil, "generativelanguage.googleapis.com", 443) || Allowed(nil, "storage.googleapis.com", 443) {
-		t.Error("Google's AI hosts must pass, and only those")
+	for _, h := range GoogleHosts {
+		if n, err := Normalize(h); err != nil || n != h {
+			t.Errorf("%s: %q, %v", h, n, err)
+		}
 	}
 }

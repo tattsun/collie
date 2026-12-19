@@ -3,6 +3,7 @@ package fsutil
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -69,7 +70,12 @@ func TestRemoveAllDeep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const depth = 3000
+	depth, limit := 3000, 10*time.Second
+	if runtime.GOOS != "linux" {
+		// macOS takes far longer for deep folders (CI: 1m28s for 3000).
+		// Paddocks need Podman on Linux: elsewhere, only see it works.
+		depth, limit = 200, time.Minute
+	}
 	for i := 0; i < depth; i++ {
 		if err := r.Mkdir("d", 0o700); err != nil {
 			t.Fatal(err)
@@ -92,7 +98,7 @@ func TestRemoveAllDeep(t *testing.T) {
 	if err := RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(start); took > 10*time.Second {
+	if took := time.Since(start); took > limit {
 		t.Errorf("took %v", took)
 	}
 	if _, err := os.Lstat(dir); !os.IsNotExist(err) {

@@ -105,6 +105,9 @@ func (m *Manager) prepareNetwork(sp *Spec) error {
 // SetNetRules tells the proxy where to find a project's allowlist (looked
 // up for every connection, so changes to the list apply at once).
 func (m *Manager) SetNetRules(lookup func(projectID string) (model.Project, bool)) {
+	m.mu.Lock()
+	m.netProject = lookup
+	m.mu.Unlock()
 	m.egress.Rules = func(id string) ([]string, bool) {
 		p, ok := lookup(id)
 		if !ok || !p.Allowlisted() {
@@ -112,8 +115,23 @@ func (m *Manager) SetNetRules(lookup func(projectID string) (model.Project, bool
 		}
 		return p.NetAllow, true
 	}
-	// Like Claude's own services: Bedrock for whoever's account uses it.
+	// Like the agents' own services: what each user's accounts need
+	// (Bedrock, Google's: agenthosts.go).
 	m.egress.Extra = m.extraHosts
+}
+
+// current is the project as its containers are to be now (SetNetRules'
+// lookup), p itself without one.
+func (m *Manager) current(p model.Project) model.Project {
+	m.mu.Lock()
+	f := m.netProject
+	m.mu.Unlock()
+	if f != nil {
+		if np, ok := f(p.ID); ok {
+			return np
+		}
+	}
+	return p
 }
 
 // NetworkLog lists where a project's containers tried to connect recently.

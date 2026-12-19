@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/egress"
+	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/pluginpin"
 )
@@ -100,6 +101,9 @@ type Manager struct {
 	open func(projectID string) bool
 	// paddockOf, if set, is the paddock a project is in (SetPaddockOf).
 	paddockOf func(projectID string) string
+	// netProject, if set, is a project as its containers are to be now,
+	// network included (SetNetRules).
+	netProject func(projectID string) (model.Project, bool)
 	// rules says what a paddock's owner chose for it (SetPaddockRules).
 	rules func(paddock string) PaddockRules
 	// signInCopies: the users' sign-ins here are copies of another

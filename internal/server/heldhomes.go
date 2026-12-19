@@ -10,8 +10,8 @@ import (
 
 // Homes Collie holds for the admins since their users left a group
 // (session/paddock_leave.go). Admin → Users lists them; downloading one,
-// giving it back and deleting it each take a passkey check made for it,
-// and are in the audit log.
+// giving it back and deleting it each take a passkey check within
+// moveCheck, and are in the audit log.
 func (s *Server) heldRoutes() {
 	mx := s.mux
 	mx.HandleFunc("GET /api/admin/held-homes", s.listHeldHomes)
@@ -67,8 +67,8 @@ func (d *heldDownloads) take(admin, token string) (string, bool) {
 	return l.home, true
 }
 
-// heldVerified checks that an admin's request comes with a passkey check
-// made for it, as for what widens a paddock (moveCheck).
+// heldVerified checks that an admin's session made a passkey check within
+// moveCheck, as for what widens a paddock.
 func (s *Server) heldVerified(w http.ResponseWriter, r *http.Request) bool {
 	if s.opt.NoAuth || verifiedWithin(r, moveCheck) {
 		return true

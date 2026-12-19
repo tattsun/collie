@@ -33,7 +33,7 @@ const (
 type PaddockSecretsReq struct {
 	Set    map[string]string `json:"set"`
 	Remove []string          `json:"remove"`
-	// Fresh: the server checked the passkey for this request; setting a
+	// Fresh: the request's session made a recent passkey check; setting a
 	// value needs it (ErrFreshWiden), taking one away doesn't.
 	Fresh bool `json:"-"`
 }

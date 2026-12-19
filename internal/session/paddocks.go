@@ -64,8 +64,8 @@ var (
 )
 
 // ErrFreshWiden: a change that lets more out of a paddock (its Homes on
-// the whole internet, a host on its allowlist) takes a passkey check made
-// for it (the server's moveCheck).
+// the whole internet, a host on its allowlist) takes a passkey check
+// within the server's moveCheck (a window, not a check for this change).
 var ErrFreshWiden = errors.New("this lets more out of the paddock: confirm it's you with your passkey")
 
 const (
@@ -282,9 +282,9 @@ type PaddockReq struct {
 	AllowOwn        *bool     `json:"allowOwn"`
 	AllowConnectors *bool     `json:"allowConnectors"`
 	GroupPlugins    *[]string `json:"groupPlugins"`
-	// Fresh: the server checked the passkey for this request (moveCheck),
-	// which a change that lets more out of the paddock needs
-	// (ErrFreshWiden).
+	// Fresh: the request's session made a passkey check within the
+	// server's moveCheck, which a change that lets more out of the
+	// paddock needs (ErrFreshWiden).
 	Fresh bool `json:"-"`
 }
 

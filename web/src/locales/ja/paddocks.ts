@@ -217,6 +217,7 @@ const ja: Record<string, string> = {
     '自分の環境変数は、このパドックの Home とセッションには渡りません。ここで必要なものを KEY=VALUE の形で 1 行に 1 つずつ設定します。',
   'From My environment, only your agents’ own sign-in and model settings come in: {keys}.':
     '自分の環境変数のうち、ここに渡るのはエージェント自身のサインインとモデルの設定だけです: {keys}',
+  'Your Claude account’s other variables don’t come in either: {keys}.': 'Claude アカウントのほかの変数も渡りません: {keys}',
   'MCP servers and plugins': 'MCP サーバーとプラグイン',
   'claude.ai connectors': 'claude.ai のコネクタ',
   'Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.':

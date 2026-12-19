@@ -10,6 +10,7 @@ import (
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/sandbox"
 )
 
 // Each member's own variables for a paddock: only theirs, only for a
@@ -28,6 +29,18 @@ func TestPaddockEnv(t *testing.T) {
 	v, err := m.PaddockEnv(alice, "pdA")
 	if err != nil || v.Env != "ACME_TOKEN=a\n" || !slices.Equal(v.FromMine, []string{"OPENAI_API_KEY"}) {
 		t.Errorf("alice's for Acme: %+v %v", v, err)
+	}
+	// What of her Claude account stays out is listed (a custom account
+	// may hold anything).
+	if v.AccountLeft == nil || len(v.AccountLeft) != 0 {
+		t.Errorf("no account, nothing left out: %#v", v.AccountLeft)
+	}
+	if _, err := m.sb.SaveAccount("alice", sandbox.AccountInput{Name: "gateway", Kind: sandbox.KindCustom,
+		Raw: "ANTHROPIC_API_KEY=sk-ant-x\nNPM_TOKEN=npm_x\nAWS_ACCESS_KEY_ID=AKIAX\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := m.PaddockEnv(alice, "pdA"); !slices.Equal(v.AccountLeft, []string{"AWS_ACCESS_KEY_ID", "NPM_TOKEN"}) {
+		t.Errorf("left out of alice's account: %v", v.AccountLeft)
 	}
 	// Bob doesn't see alice's paddock; in the group's, his are his own.
 	if err := m.SetPaddockEnv(bob, "pdA", "X=1\n"); !errors.Is(err, ErrNotFound) {

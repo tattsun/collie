@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -595,9 +596,9 @@ func (m *Manager) SetProjectAccount(uid, projectID, id string) error {
 	return m.saveAccounts(uid, f)
 }
 
-// accountFile is the env file of the account the user's agents use in the
-// project ("" when there is none).
-func (m *Manager) accountFile(projectID, uid string) string {
+// accountPath is the env file of the account the user's agents use in the
+// project ("" when there is none), whole: their processes get accountFile.
+func (m *Manager) accountPath(projectID, uid string) string {
 	accountsMu.Lock()
 	f, err := m.loadAccounts(uid)
 	accountsMu.Unlock()
@@ -612,6 +613,74 @@ func (m *Manager) accountFile(projectID, uid string) string {
 		return ""
 	}
 	return m.AccountEnvPath(uid, id)
+}
+
+// accountFile is the env file of the account the user's processes in the
+// project get: the account's own (accountPath), but behind a paddock's
+// fence (fenced) only its agents' sign-in and model settings (agentKey),
+// and for an account that uses Bedrock its AWS settings (accountKey), in a
+// copy. A custom account may hold any variable, which would otherwise
+// reach into every paddock, as My environment doesn't. Should the copy
+// fail, they get none of it rather than all of it.
+func (m *Manager) accountFile(projectID, uid string) string {
+	path := m.accountPath(projectID, uid)
+	if path == "" || !m.fenced(projectID) {
+		return path
+	}
+	vals := readEnv(path)
+	bedrock := envOn(vals[EnvUseBedrock])
+	keep := maps.Clone(vals)
+	maps.DeleteFunc(keep, func(k, _ string) bool { return !accountKey(k, bedrock) })
+	if len(keep) == len(vals) {
+		return path
+	}
+	id := strings.TrimSuffix(filepath.Base(path), ".env")
+	return writeCopy(filepath.Join(m.UserDir(uid), "paddock-env", "account-"+id+".env"), keep)
+}
+
+// accountKey reports whether key, in a Claude account's env file, reaches
+// the user's processes behind a paddock's fence: the agents' sign-in and
+// model settings (agentKey), and for an account that uses Bedrock its AWS
+// settings, but none that points at a file or configuration to load.
+func accountKey(key string, bedrock bool) bool {
+	if agentKey(key) {
+		return true
+	}
+	k := strings.ToUpper(strings.TrimSpace(key))
+	return bedrock && strings.HasPrefix(k, "AWS_") && !strings.Contains(k, "CONFIG") &&
+		!strings.HasSuffix(k, "_FILE") && !strings.HasSuffix(k, "_BUNDLE") && !strings.HasSuffix(k, "_HOME") && !strings.HasSuffix(k, "_DIR")
+}
+
+// AccountKeysLeft lists the keys of the user's default Claude account that
+// don't reach behind a paddock's fence (accountKey), sorted: for the
+// paddock's page to say so.
+func (m *Manager) AccountKeysLeft(uid string) []string {
+	accountsMu.Lock()
+	f, err := m.loadAccounts(uid)
+	accountsMu.Unlock()
+	if err != nil || !hasAccount(f, f.Default) {
+		return nil
+	}
+	vals := readEnv(m.AccountEnvPath(uid, f.Default))
+	bedrock := envOn(vals[EnvUseBedrock])
+	var out []string
+	for k := range vals {
+		if !accountKey(k, bedrock) {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// envOn reports whether an env value turns something on (not "", 0 or
+// false).
+func envOn(v string) bool {
+	switch strings.ToLower(strings.Trim(strings.TrimSpace(v), `"'`)) {
+	case "", "0", "false":
+		return false
+	}
+	return true
 }
 
 // ValidateEnvText checks KEY=VALUE lines.

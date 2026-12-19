@@ -163,13 +163,14 @@ func (m *Manager) GitIdentity(userID string) (name, email string) {
 // in place and directories keep their identity, because running containers
 // have them bind-mounted.
 func (m *Manager) BuildEffective(userID string) error {
-	return m.buildEffective(userID, m.EffectiveDir(userID), "")
+	return m.buildEffective(userID, m.EffectiveDir(userID), false, "")
 }
 
-// buildEffective writes the user's merged profile into e; for a paddock
-// (other than the default one, ""), with only the personal profile's part
-// that reaches inside one (paddockProfile).
-func (m *Manager) buildEffective(userID, e, paddock string) error {
+// buildEffective writes the user's merged profile into e; behind a
+// paddock's fence (fenced: in paddock, or the default paddock's walled
+// Home), with only the personal profile's part that reaches inside one
+// (paddockProfile, paddockText) and what they brought into the paddock.
+func (m *Manager) buildEffective(userID, e string, fenced bool, paddock string) error {
 	l := m.lock("profile/" + userID)
 	l.Lock()
 	defer l.Unlock()
@@ -182,21 +183,27 @@ func (m *Manager) buildEffective(userID, e, paddock string) error {
 	g, u := m.SharedPath(), m.PersonalDir(userID)
 	// Where the GitHub token was before each project got its own (github.go).
 	_ = os.RemoveAll(filepath.Join(e, "github"))
+	// Behind the fence, the personal skills, subagents and commands come
+	// without what would run or connect when they are used (paddockText).
+	var clean func(name string, b []byte) []byte
+	if fenced {
+		clean = paddockText
+	}
 	for _, d := range []string{"claude/skills", "claude/agents", "claude/commands", "codex/skills"} {
 		if err := os.MkdirAll(filepath.Join(e, d), 0o755); err != nil {
 			return err
 		}
-		if err := unionDir(filepath.Join(e, d), filepath.Join(g, d), filepath.Join(u, d)); err != nil {
+		if err := unionDir(filepath.Join(e, d), filepath.Join(g, d), filepath.Join(u, d), clean); err != nil {
 			return err
 		}
 	}
 	var brought map[string]ownMCP
-	if paddock != "" {
+	if fenced && paddock != "" {
 		brought = m.broughtMCP(userID, paddock)
 	}
 	read := func(root, rel string) string {
 		b, _ := os.ReadFile(filepath.Join(root, rel))
-		if paddock != "" && root == u {
+		if fenced && root == u {
 			return paddockProfile(rel, string(b), brought)
 		}
 		return string(b)
@@ -263,17 +270,21 @@ func concatText(a, b string) string {
 
 // unionDir makes dst contain the top-level entries of a, then b (b wins),
 // clearing dst's children first (dst itself is kept: it may be mounted).
-func unionDir(dst, a, b string) error {
+func unionDir(dst, a, b string, clean func(name string, b []byte) []byte) error {
 	old, _ := os.ReadDir(dst)
 	for _, e := range old {
 		if err := os.RemoveAll(filepath.Join(dst, e.Name())); err != nil {
 			return err
 		}
 	}
-	for _, src := range []string{a, b} {
+	for i, src := range []string{a, b} {
 		entries, err := os.ReadDir(src)
 		if err != nil {
 			continue
+		}
+		var f func(string, []byte) []byte
+		if i == 1 {
+			f = clean
 		}
 		for _, e := range entries {
 			if e.Type()&fs.ModeSymlink != 0 {
@@ -281,7 +292,7 @@ func unionDir(dst, a, b string) error {
 			}
 			target := filepath.Join(dst, e.Name())
 			_ = os.RemoveAll(target)
-			if err := copyHostTree(filepath.Join(src, e.Name()), target); err != nil {
+			if err := copyHostTree(filepath.Join(src, e.Name()), target, f); err != nil {
 				return err
 			}
 		}
@@ -289,8 +300,9 @@ func unionDir(dst, a, b string) error {
 	return nil
 }
 
-// copyHostTree copies regular files and directories (never symlinks).
-func copyHostTree(src, dst string) error {
+// copyHostTree copies regular files and directories (never symlinks),
+// each file's content through clean (if not nil).
+func copyHostTree(src, dst string, clean func(name string, b []byte) []byte) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -304,6 +316,9 @@ func copyHostTree(src, dst string) error {
 			b, err := os.ReadFile(p)
 			if err != nil {
 				return err
+			}
+			if clean != nil {
+				b = clean(d.Name(), b)
 			}
 			return os.WriteFile(target, b, 0o644)
 		}

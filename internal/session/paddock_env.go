@@ -19,6 +19,10 @@ type PaddockEnvView struct {
 	// FromMine are the agents' sign-in and model settings from My
 	// environment, which reach every paddock.
 	FromMine []string `json:"fromMine"`
+	// AccountLeft are the keys of the user's default Claude account that
+	// don't reach inside: all but its agents' and AWS's (a custom account
+	// may hold any).
+	AccountLeft []string `json:"accountLeft"`
 }
 
 // PaddockEnv is the user's own variables for a paddock they see.
@@ -41,6 +45,10 @@ func (m *Manager) PaddockEnv(a Actor, id string) (PaddockEnvView, error) {
 	mine, _ := m.UserEnv(a.ID)
 	if keys := sandbox.AgentKeys(mine); keys != nil {
 		v.FromMine = keys
+	}
+	v.AccountLeft = m.sb.AccountKeysLeft(a.ID)
+	if v.AccountLeft == nil {
+		v.AccountLeft = []string{}
 	}
 	return v, nil
 }

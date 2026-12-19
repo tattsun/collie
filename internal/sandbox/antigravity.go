@@ -177,13 +177,19 @@ func (m *Manager) SaveAntigravityKeyFor(s SignIns, key string) error {
 
 // AdoptAntigravitySignIn makes the Google sign-in that Antigravity wrote
 // into the user's home for the project (`agy acp --login`, no earlier
-// than since) theirs, for all of their projects in its paddock.
+// than since) theirs, for all of their projects in its paddock. In a
+// Home where Antigravity doesn't run (antigravityShut), what it wrote
+// there goes, taken or not: its agents could run Antigravity with it
+// themselves, and search from Google's servers.
 func (m *Manager) AdoptAntigravitySignIn(projectID, userID string, since time.Time) error {
 	home, err := os.OpenRoot(m.HomeDir(projectID, userID))
 	if err != nil {
 		return err
 	}
 	defer home.Close()
+	if m.antigravityShut(projectID) {
+		defer removeAntigravity(home)
+	}
 	return m.withSignIns(home, projectID, userID, func(s SignIns) error {
 		l := m.antigravityLock(s)
 		l.Lock()
@@ -260,6 +266,37 @@ func (m *Manager) AntigravityLogoutFor(s SignIns) error {
 		root.Close()
 	}
 	return nil
+}
+
+// antigravityShut reports whether Antigravity doesn't run in the project:
+// a walled Home without the internet (policyWith's "walled"), whose
+// sign-in for the paddock is only made there.
+func (m *Manager) antigravityShut(projectID string) bool {
+	return m.isWalled(projectID) && !m.isOpen(projectID)
+}
+
+// removeAntigravity removes a Google sign-in, and Collie's marker, from a
+// container home where Antigravity doesn't run (antigravityShut).
+func removeAntigravity(home *os.Root) {
+	for _, name := range append(antigravityFiles, antigravityMarker) {
+		if err := home.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("antigravity sign-in in a Home it doesn't run in: %s: %v", name, err)
+		}
+	}
+}
+
+// antigravitySigningIn is how long a sign-in in a Home where Antigravity
+// doesn't run is left there for AdoptAntigravitySignIn, which removes it:
+// longer than signing in may take (server: agyLoginTTL).
+const antigravitySigningIn = 20 * time.Minute
+
+// removeAntigravityLeft is removeAntigravity, but for a sign-in written in
+// the last antigravitySigningIn: one being made now.
+func removeAntigravityLeft(home *os.Root) {
+	if fi, err := home.Lstat(antigravityToken); err == nil && time.Since(fi.ModTime()) < antigravitySigningIn {
+		return
+	}
+	removeAntigravity(home)
 }
 
 // clearAntigravity removes a Google sign-in from a container home, and

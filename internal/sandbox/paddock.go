@@ -523,16 +523,25 @@ func (m *Manager) signInEnvFile(userID string) string {
 	return out
 }
 
+// fenced reports whether the user's processes in the project get only
+// what was chosen for a paddock, not what they set for all of their
+// projects (see the top of this file): in a paddock other than the default
+// one, and in a walled Home, the default paddock's too when the build
+// walls it off (session: DefaultHomeWall).
+func (m *Manager) fenced(projectID string) bool {
+	return m.paddock(projectID) != "" || m.isWalled(projectID)
+}
+
 // ownEnvFiles are the user's own env files for their processes in the
-// project: My environment, or in a paddock, the agents' keys from it and
-// what they set for that paddock. A project the manager can't place in a
-// paddock gets the agents' keys alone.
+// project: My environment, or behind a paddock's fence (fenced), the
+// agents' keys from it, then what they set for that paddock (nothing for
+// the default paddock's walled Home). A project the manager can't place
+// in a paddock gets the agents' keys alone.
 func (m *Manager) ownEnvFiles(projectID, userID string) []string {
-	pd := m.paddock(projectID)
-	if pd == "" {
+	if !m.fenced(projectID) {
 		return []string{m.UserEnvPath(userID)}
 	}
-	return []string{m.signInEnvFile(userID), m.PaddockEnvPath(userID, pd)}
+	return []string{m.signInEnvFile(userID), m.PaddockEnvPath(userID, m.paddock(projectID))}
 }
 
 // PaddockRules is what a paddock's owner chose for every member's
@@ -610,9 +619,14 @@ func (m *Manager) PaddockEffectiveDir(userID, paddock string) string {
 }
 
 // effectiveFor is the merged profile the user's containers for the
-// project mount: the paddock's for a project in one.
+// project mount: the paddock's for a project in one, and for the default
+// paddock's walled Home one of its own, with as little of the personal
+// profile (fenced).
 func (m *Manager) effectiveFor(projectID, userID string) string {
 	pd := m.paddock(projectID)
+	if pd == "" && m.isWalled(projectID) {
+		return filepath.Join(m.UserDir(userID), "walled-home", "effective")
+	}
 	if pd == "" {
 		return m.EffectiveDir(userID)
 	}
@@ -676,6 +690,78 @@ func paddockProfile(rel, content string, mcp map[string]ownMCP) string {
 	}
 	return content
 }
+
+// frontmatterKeys are the keys of a skill's, subagent's or slash
+// command's frontmatter that reach behind a paddock's fence: those that
+// say what it is and how the agent may use it. Any other may run
+// something or reach somewhere whenever it is used (hooks, mcpServers, and
+// what the agents add with each version).
+var frontmatterKeys = []string{"name", "description", "when_to_use", "argument-hint", "allowed-tools", "tools",
+	"disallowedTools", "model", "effort", "color", "license", "version", "metadata",
+	"disable-model-invocation", "user-invocable", "context", "agent", "permissionMode", "skills", "maxTurns",
+	"background", "isolation"}
+
+// paddockText is a file of a personal skill, subagent or command as it
+// reaches behind a paddock's fence: a Markdown one through fenceMarkdown,
+// any other as it is (an agent reads it only when asked to).
+func paddockText(name string, b []byte) []byte {
+	if !strings.EqualFold(filepath.Ext(name), ".md") {
+		return b
+	}
+	return []byte(fenceMarkdown(string(b)))
+}
+
+// fenceMarkdown keeps of the frontmatter only the entries of
+// frontmatterKeys, written anew between lines of "---" (so that where it
+// ends is the same for any reader), and breaks every "!`" of the body,
+// with which Claude Code runs a command when a command or skill is used.
+// An entry starts at a line with no indent; one whose key isn't plainly
+// one of frontmatterKeys goes with the lines that follow it, up to the
+// next such line. Whatever the text means as YAML, no other key comes out
+// of it: at worst it doesn't read as YAML any more.
+func fenceMarkdown(s string) string {
+	lines := strings.Split(strings.TrimPrefix(s, "\ufeff"), "\n")
+	i := 0
+	for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
+		i++
+	}
+	if i == len(lines) || strings.TrimSpace(lines[i]) != "---" {
+		return breakBang(s)
+	}
+	end := len(lines)
+	for j := i + 1; j < len(lines); j++ {
+		if strings.TrimSpace(lines[j]) == "---" {
+			end = j
+			break
+		}
+	}
+	var front []string
+	keep := false
+	for _, l := range lines[i+1 : end] {
+		switch {
+		case strings.TrimSpace(l) == "" || l[0] == ' ' || l[0] == '\t' || l[0] == '-':
+			// (more of the entry above: indented, blank, or an item of
+			// its list)
+		case l[0] == '#':
+			continue
+		default:
+			k, _, ok := strings.Cut(strings.TrimSuffix(l, "\r"), ":")
+			keep = ok && slices.Contains(frontmatterKeys, k)
+		}
+		if keep {
+			front = append(front, strings.TrimSuffix(l, "\r"))
+		}
+	}
+	body := ""
+	if end < len(lines) {
+		body = strings.Join(lines[end+1:], "\n")
+	}
+	return "---\n" + concatText(strings.Join(front, "\n"), "") + "---\n" + breakBang(body)
+}
+
+// breakBang breaks Claude Code's "!`command`" (run when a command or skill
+// is used) in Markdown text, leaving it readable.
+func breakBang(s string) string { return strings.ReplaceAll(s, "!`", "! `") }
 
 // codexLine is a top-level TOML key with a plain value: a string without
 // escapes, a boolean or a number.

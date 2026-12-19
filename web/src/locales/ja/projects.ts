@@ -197,6 +197,8 @@ const ja: Record<string, string> = {
   'Always allowed: the agents’ own services': '常に許可: エージェント自身のサービス',
   'Also Amazon Bedrock (bedrock-runtime and bedrock in the account’s region) for members whose Claude account uses it.':
     'Claude アカウントで Amazon Bedrock を使うメンバーには、そのリージョンの Bedrock（bedrock-runtime と bedrock）も許可します。',
+  'And Google’s, for members who use Antigravity or Claude on Vertex AI. Google’s front passes a request for any Google service on at each of its names (Cloud Storage among them), so only those members’ containers get them.':
+    'Google のものは、Antigravity か Vertex AI の Claude を使うメンバーのコンテナにだけ許可します。Google の入口は、どの名前でも Google のほかのサービス（Cloud Storage など）へのリクエストを通すためです。',
   'Changes to the list apply right away. Switching between Internet and an allowlist restarts the project’s containers.':
     'リストの変更はすぐに反映されます。「インターネット」と「許可リストのみ」を切り替えると、プロジェクトのコンテナが再起動します。',
   'Saved — the project’s containers restart with the new network': '保存しました。プロジェクトのコンテナは新しいネットワーク設定で再起動します',
@@ -205,6 +207,8 @@ const ja: Record<string, string> = {
   'Recent connections': '最近の接続',
   'None since Collie started.': 'Collie の起動以降、まだありません。',
   'private address': 'プライベートアドレス',
+  'not TLS for this host': 'このホスト宛ての TLS ではない',
+  'asked for {name}': '{name} を求めた',
   '{name} (cloning…)': '{name}（clone 中…）',
   '{name} (clone failed)': '{name}（clone 失敗）',
   Agent: 'エージェント',

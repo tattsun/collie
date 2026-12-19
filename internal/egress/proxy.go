@@ -1,6 +1,7 @@
 package egress
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -302,6 +304,13 @@ func (p *Proxy) handler(projectID, key string) http.Handler {
 				http.Error(w, "Collie's proxy forwards only http:// URLs and CONNECT", http.StatusBadRequest)
 				return
 			}
+			// After an upgrade the bytes go on as they come, past the
+			// Host this request was checked for: only WebSocket's, which
+			// stays on that host.
+			if u := r.Header.Get("Upgrade"); u != "" && !strings.EqualFold(strings.TrimSpace(u), "websocket") {
+				http.Error(w, "Collie's proxy forwards only WebSocket upgrades", http.StatusForbidden)
+				return
+			}
 			t = newTarget(r.URL.Hostname(), urlPort(r))
 		}
 		var rl rule
@@ -324,7 +333,21 @@ func (p *Proxy) handler(projectID, key string) http.Handler {
 		// Only an address listed as such may be on a private network.
 		ctx := context.WithValue(r.Context(), privateOK{}, rl.prefix.IsValid())
 		if r.Method == http.MethodConnect {
-			p.tunnel(w, r.WithContext(ctx), projectID, key, t)
+			rule := helloRule{t: t, byAddr: rl.prefix.IsValid()}
+			if rule.byAddr {
+				// A name asked for through an address must be one the
+				// list allows (by name: an address rule says nothing of
+				// what is behind it).
+				rule.nameOK = func(name string) bool {
+					nt := newTarget(name, t.port)
+					if r, ok := matchRule(p.entries(projectID), nt); ok && !r.prefix.IsValid() {
+						return true
+					}
+					_, ok := p.matchExtra(key, nt)
+					return ok
+				}
+			}
+			p.tunnel(w, r.WithContext(ctx), projectID, key, rule)
 			return
 		}
 		// A forwarded request (a download, a WebSocket) ends when the list
@@ -367,13 +390,24 @@ func (t target) display() string {
 	return net.JoinHostPort(t.host, strconv.Itoa(t.port))
 }
 
-func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, projectID, key string, t target) {
+// entries is the project's list as it is now (nil without one).
+func (p *Proxy) entries(projectID string) []string {
+	if p.Rules == nil {
+		return nil
+	}
+	e, _ := p.Rules(projectID)
+	return e
+}
+
+// tunnel connects the client to rule's target, for what rule allows
+// (tls.go).
+func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, projectID, key string, rule helloRule) {
+	t := rule.t
 	up, err := p.dialer.DialContext(r.Context(), "tcp", t.display())
 	if err != nil {
 		p.dialFailed(w, r, projectID, t, err)
 		return
 	}
-	p.note(projectID, t, "")
 	hj, ok := w.(http.Hijacker)
 	if !ok {
 		up.Close()
@@ -404,16 +438,108 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, projectID, key st
 		up.Close()
 		return
 	}
-	// What the client sent right after its request (e.g. a TLS hello).
-	if n := brw.Reader.Buffered(); n > 0 {
-		b, _ := brw.Reader.Peek(n)
-		if _, err := up.Write(b); err != nil {
-			c.Close()
-			up.Close()
-			return
+	if asked, err := p.handshake(c, brw.Reader, up, rule); err != nil {
+		if refusal(err) {
+			p.noteAsked(projectID, t, BlockedTLS, asked)
+			refuseTunnel(c, t, err)
+		} else {
+			p.note(projectID, t, "")
+		}
+		c.Close()
+		up.Close()
+		return
+	}
+	p.note(projectID, t, "")
+	Pipe(c, up)
+}
+
+// How long a tunnel's TLS handshake may take to get as far as the server's
+// hello (both hellos come at once from a client and server that speak
+// TLS).
+var helloTimeout = 15 * time.Second
+
+// handshake passes the tunnel's TLS handshake on as far as the server's
+// hello, checking each hello of the client's before it goes on (tls.go);
+// then what either side sent past that, for Pipe to carry on from. cr is
+// what reads the client. asked is the server name a refused hello asked
+// for.
+func (p *Proxy) handshake(c net.Conn, cr *bufio.Reader, up net.Conn, rule helloRule) (asked string, err error) {
+	_ = c.SetDeadline(time.Now().Add(helloTimeout))
+	_ = up.SetDeadline(time.Now().Add(helloTimeout))
+	defer func() {
+		_ = c.SetDeadline(time.Time{})
+		_ = up.SetDeadline(time.Time{})
+	}()
+	ur := bufio.NewReader(up)
+	// A private address on the list (only an address listed as such
+	// reaches one: a NAS, a database on the LAN) is where the bytes go,
+	// whatever they say; no shared front stands there.
+	if !(rule.byAddr && privateAddr(rule.t.addr)) {
+		hello, name, err := checkHello(cr, rule)
+		if err != nil {
+			return name, err
+		}
+		if _, err := up.Write(hello); err != nil {
+			return "", err
+		}
+		srv, retry, err := serverHello(ur)
+		if len(srv) > 0 {
+			if _, werr := c.Write(srv); werr != nil {
+				return "", werr
+			}
+		}
+		if err != nil {
+			return "", err
+		}
+		if retry {
+			again, name, err := secondHello(cr, rule)
+			if err != nil {
+				return name, err
+			}
+			if _, err := up.Write(again); err != nil {
+				return "", err
+			}
 		}
 	}
-	Pipe(c, up)
+	for _, x := range []struct {
+		from *bufio.Reader
+		to   net.Conn
+	}{{cr, up}, {ur, c}} {
+		if n := x.from.Buffered(); n > 0 {
+			b, _ := x.from.Peek(n)
+			if _, err := x.to.Write(b); err != nil {
+				return "", err
+			}
+		}
+	}
+	return "", nil
+}
+
+// refusal: err is a hello the tunnel refuses (not just a connection that
+// ended).
+func refusal(err error) bool {
+	for _, e := range []error{errNotTLS, errPlainHTTP, errBadHello, errOtherName, errNoName, errHiddenName, errNoHello} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
+}
+
+// refuseTunnel tells the client why its tunnel ends: plain HTTP gets an
+// HTTP answer, a TLS hello an alert.
+func refuseTunnel(c net.Conn, t target, err error) {
+	_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	switch {
+	case errors.Is(err, errPlainHTTP):
+		msg := fmt.Sprintf("Collie: a tunnel to %s carries only TLS (https://). Send plain http:// requests to the proxy as they are, "+
+			"without CONNECT.\n", t.display())
+		fmt.Fprintf(c, "HTTP/1.1 403 Blocked by Collie (only TLS through a tunnel)\r\nContent-Type: text/plain; charset=utf-8\r\n"+
+			"Content-Length: %d\r\nConnection: close\r\n\r\n%s", len(msg), msg)
+	case errors.Is(err, errNotTLS), errors.Is(err, errNoHello):
+	default:
+		_, _ = c.Write(alertFor(err))
+	}
 }
 
 func (p *Proxy) dialFailed(w http.ResponseWriter, r *http.Request, projectID string, t target, err error) {
@@ -500,14 +626,30 @@ var (
 	siteLocal = netip.MustParsePrefix("fec0::/10")
 	nat64     = netip.MustParsePrefix("64:ff9b::/96")
 	nat64Loc  = netip.MustParsePrefix("64:ff9b:1::/48")
+	sixToFour = netip.MustParsePrefix("2002::/16")
+	v4Compat  = netip.MustParsePrefix("::/96")
 )
+
+// embeddedV4 is the IPv4 address an IPv6 one carries: NAT64's, 6to4's,
+// and the old IPv4-compatible form's (::a.b.c.d).
+func embeddedV4(a netip.Addr) (netip.Addr, bool) {
+	if !a.Is6() || a.Is4In6() {
+		return netip.Addr{}, false
+	}
+	b := a.As16()
+	switch {
+	case nat64.Contains(a), v4Compat.Contains(a) && a.Compare(netip.MustParseAddr("::1")) > 0:
+		return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
+	case sixToFour.Contains(a):
+		return netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}), true
+	}
+	return netip.Addr{}, false
+}
 
 // neverReachable: the loopback, link-local (incl. cloud metadata services)
 // and addresses that aren't a single host.
 func neverReachable(a netip.Addr) bool {
-	if a.Is6() && nat64.Contains(a) {
-		b := a.As16()
-		v4 := netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]})
+	if v4, ok := embeddedV4(a); ok {
 		return neverReachable(v4) || privateAddr(v4)
 	}
 	return !a.IsGlobalUnicast() || thisNet.Contains(a) || reserved4.Contains(a) || nat64Loc.Contains(a)
@@ -550,6 +692,9 @@ func (l *localAddrs) has(a netip.Addr) bool {
 const (
 	BlockedList    = "list"    // not on the allowlist
 	BlockedAddress = "address" // on it, but at a private or local address
+	// BlockedTLS: a tunnel to it carried something other than TLS for
+	// that name (plain HTTP, TLS for another name or none, a hidden one).
+	BlockedTLS = "tls"
 )
 
 // Entry is one destination a project's containers asked for recently.
@@ -557,8 +702,11 @@ type Entry struct {
 	Host    string `json:"host"`
 	Port    int    `json:"port"`
 	Blocked string `json:"blocked,omitempty"`
-	Count   int    `json:"count"`
-	Last    int64  `json:"last"` // unix ms
+	// Asked: the server name a tunnel refused for TLS asked for, when it
+	// named another (the clearest sign of something reaching elsewhere).
+	Asked string `json:"asked,omitempty"`
+	Count int    `json:"count"`
+	Last  int64  `json:"last"` // unix ms
 }
 
 const maxEntries = 200
@@ -568,6 +716,15 @@ type history struct {
 }
 
 func (p *Proxy) note(projectID string, t target, blocked string) {
+	p.noteAsked(projectID, t, blocked, "")
+}
+
+// noteAsked is note for a tunnel refused for TLS that asked for another
+// server name.
+func (p *Proxy) noteAsked(projectID string, t target, blocked, asked string) {
+	if asked == t.host {
+		asked = ""
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	h := p.logs[projectID]
@@ -575,7 +732,7 @@ func (p *Proxy) note(projectID string, t target, blocked string) {
 		h = &history{byKey: map[string]*Entry{}}
 		p.logs[projectID] = h
 	}
-	key := t.display() + " " + blocked
+	key := t.display() + " " + blocked + " " + asked
 	e := h.byKey[key]
 	if e == nil {
 		if len(h.byKey) >= maxEntries {
@@ -587,7 +744,7 @@ func (p *Proxy) note(projectID string, t target, blocked string) {
 			}
 			delete(h.byKey, oldest)
 		}
-		e = &Entry{Host: t.host, Port: t.port, Blocked: blocked}
+		e = &Entry{Host: t.host, Port: t.port, Blocked: blocked, Asked: asked}
 		h.byKey[key] = e
 	}
 	e.Count++

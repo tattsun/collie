@@ -15,18 +15,37 @@ import (
 	"strings"
 )
 
-// AgentHosts are always allowed: Claude Code, Codex and Antigravity need
-// them to work (their APIs and sign-in). Google's are named one by one:
-// googleapis.com as a whole also serves Cloud Storage (a regional Vertex
-// AI endpoint, for an Antigravity that uses one, goes on the allowlist).
-// OpenCode's model providers are the user's choice (an on-premises server,
-// say): an allowlist names them.
+// AgentHosts are always allowed: Claude Code and Codex need them to work
+// (their APIs and sign-in; checked against what Claude Code 2.1.352 and
+// Codex 0.179 contact in a run, telemetry left out where it has a host of
+// its own). Each is named, on port 443 only (tunnels
+// carry only TLS for the name: tls.go): a whole domain also has names
+// that other services answer (help centers, forums, status pages). Their
+// fronts refuse a request for another site at these names. Antigravity's
+// are GoogleHosts. OpenCode's model providers are the user's choice (an
+// on-premises server, say): an allowlist names them, as it does regional
+// endpoints, docs and the MCP servers these services host.
 var AgentHosts = []string{
-	"anthropic.com", "*.anthropic.com", "claude.ai", "*.claude.ai", "claude.com", "*.claude.com",
-	"openai.com", "*.openai.com", "chatgpt.com", "*.chatgpt.com",
-	"accounts.google.com", "oauth2.googleapis.com", "antigravity.google", "antigravity.google.com",
-	"cloudcode-pa.googleapis.com", "aicode.googleapis.com", "businessaicode.googleapis.com",
-	"generativelanguage.googleapis.com", "aiplatform.googleapis.com",
+	// Claude Code: the API, sign-in, claude.ai's connectors, the model
+	// list and the official plugins.
+	"api.anthropic.com:443", "mcp-proxy.anthropic.com:443", "claude.ai:443", "platform.claude.com:443", "downloads.claude.ai:443",
+	// Codex: the API, sign-in and ChatGPT's backend (a ChatGPT sign-in's
+	// models). Not its feature flags and metrics (ab.chatgpt.com): it
+	// works without them.
+	"api.openai.com:443", "auth.openai.com:443", "chatgpt.com:443",
+}
+
+// GoogleHosts are what Antigravity needs (Google's sign-in and its AI
+// endpoints), and Claude Code on Vertex AI some of. They aren't always
+// allowed: Google's front serves every Google service at each of them,
+// by what a request says inside the encryption (Cloud Storage, Apps
+// Script…), which the proxy can't see. So only a container whose user
+// has Antigravity or Vertex AI set up gets them (as Extra; the sandbox
+// says which).
+var GoogleHosts = []string{
+	"accounts.google.com:443", "oauth2.googleapis.com:443", "antigravity.google:443", "antigravity.google.com:443",
+	"cloudcode-pa.googleapis.com:443", "aicode.googleapis.com:443", "businessaicode.googleapis.com:443",
+	"generativelanguage.googleapis.com:443", "aiplatform.googleapis.com:443",
 }
 
 // Suggested is a starting list for a new allowlist: git hosting and the
@@ -111,6 +130,8 @@ func (r rule) String() string {
 	return h
 }
 
+const everything = "to allow everything, choose Internet instead of an allowlist"
+
 func parseRule(s string) (rule, error) {
 	orig := s
 	s = strings.ToLower(strings.TrimSpace(s))
@@ -129,6 +150,26 @@ func parseRule(s string) (rule, error) {
 	} else if i := strings.IndexAny(s, "/?"); i >= 0 {
 		// a CIDR range, or a host with a path pasted after it
 		if p, err := netip.ParsePrefix(s); err == nil {
+			if p.Bits() == 0 {
+				// Every address, private networks too: as "*".
+				return bad(everything)
+			}
+			if mixedRange(p) {
+				// Only addresses listed as such reach a private network:
+				// a range that holds one and public addresses besides
+				// (0.0.0.0/1, say) would let it in on the side.
+				return bad("a range can't mix private and public addresses: list a private network's range on its own")
+			}
+			if p.Addr().Is6() && overlapsAny(p, embedding) {
+				// Their addresses carry IPv4 ones (NAT64, 6to4): such a
+				// range is IPv4 addresses in disguise.
+				return bad("a range of IPv6 addresses that carry IPv4 ones (NAT64, 6to4) isn't taken: list the IPv4 range")
+			}
+			if !privateRange(p) && (p.Addr().Is4() && p.Bits() < 8 || p.Addr().Is6() && p.Bits() < 16) {
+				// Public ranges this wide are much of the internet, with
+				// no name checked for them (choose Internet instead).
+				return bad("a range of public addresses is at most a /8 (IPv4) or a /16 (IPv6): list narrower ones, or choose Internet")
+			}
 			return rule{prefix: p.Masked()}, nil
 		}
 		s = s[:i]
@@ -156,7 +197,7 @@ func parseRule(s string) (rule, error) {
 		r.wild, host = true, host[2:]
 	}
 	if host == "*" || host == "" {
-		return bad("to allow everything, choose Internet instead of an allowlist")
+		return bad(everything)
 	}
 	if !validHost(host) {
 		return bad("not a host name")
@@ -166,6 +207,47 @@ func parseRule(s string) (rule, error) {
 	}
 	r.host = host
 	return r, nil
+}
+
+// privateBlocks are the private networks privateAddr knows.
+var privateBlocks = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16"),
+	cgnat, ietf, bench, netip.MustParsePrefix("fc00::/7"), siteLocal,
+}
+
+// embedding are the IPv6 prefixes whose addresses carry an IPv4 address
+// (embeddedV4).
+var embedding = []netip.Prefix{nat64, nat64Loc, sixToFour, v4Compat, netip.MustParsePrefix("::ffff:0:0/96")}
+
+func overlapsAny(p netip.Prefix, list []netip.Prefix) bool {
+	for _, b := range list {
+		if b.Overlaps(p) {
+			return true
+		}
+	}
+	return false
+}
+
+// privateRange: p is within one private network.
+func privateRange(p netip.Prefix) bool {
+	p = p.Masked()
+	for _, b := range privateBlocks {
+		if b.Bits() <= p.Bits() && b.Contains(p.Addr()) {
+			return true
+		}
+	}
+	return false
+}
+
+// mixedRange: p holds addresses of a private network and others.
+func mixedRange(p netip.Prefix) bool {
+	p = p.Masked()
+	for _, b := range privateBlocks {
+		if b.Overlaps(p) && !(b.Bits() <= p.Bits() && b.Contains(p.Addr())) {
+			return true
+		}
+	}
+	return false
 }
 
 func validHost(h string) bool {

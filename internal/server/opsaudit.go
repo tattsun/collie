@@ -33,7 +33,7 @@ func (s *Server) recordOps() {
 			s.recordOpsEvent(e)
 		}
 	}
-	ops.Subscribe(s.recordOpsEvent)
+	s.onOps(s.recordOpsEvent)
 }
 
 func (s *Server) recordOpsEvent(e ops.Event) {

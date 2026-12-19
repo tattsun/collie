@@ -502,7 +502,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       <button type="button" class="btn primary pd-save" disabled={!!busy || !changed || (mine && !name.trim())} onClick={save}>
         {busy === 'save' && <Spinner size={12} />} {t('Save')}
       </button>
-      <p class="dim small pd-note">{t('Changes that let more out of the paddock ask for your passkey, and apply at once.')}</p>
+      <p class="dim small pd-note">{t('Changes that let more out of the paddock ask for your passkey, unless you confirmed it in the last 2 minutes, and apply at once.')}</p>
 
       {withSignIns && (
         <>

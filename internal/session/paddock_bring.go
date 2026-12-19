@@ -20,7 +20,7 @@ import (
 // AllowConnectors) and only once that member turned it on there; and of
 // its group's plugins, those its owner chose for its projects
 // (GroupPlugins). Everything is off to begin with. What lets more in
-// takes a passkey check made for it (Fresh), and every change stops the
+// takes a recent passkey check (Fresh), and every change stops the
 // containers in the paddock that what it changes is in, with their
 // agents: their next start brings in what comes in then.
 
@@ -59,7 +59,7 @@ type PaddockBringReq struct {
 	MCP        []string `json:"mcp"`
 	Plugins    []string `json:"plugins"`
 	Connectors bool     `json:"connectors"`
-	// Fresh: the server checked the passkey for this request, which
+	// Fresh: the request's session made a recent passkey check, which
 	// turning something on needs (ErrFreshWiden).
 	Fresh bool `json:"-"`
 }

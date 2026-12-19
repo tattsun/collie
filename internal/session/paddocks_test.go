@@ -48,6 +48,7 @@ func withPodman(t *testing.T, m *Manager) podmanFake {
 	if !m.sb.Available() {
 		t.Skip("isolation is not supported here")
 	}
+	m.sb.SetNetRules(m.netProject) // (as NewManager does)
 	m.sb.SetWalled(m.walledHome)
 	m.sb.SetWalledOpen(m.openHome)
 	m.sb.SetPaddockOf(m.ProjectPaddock)

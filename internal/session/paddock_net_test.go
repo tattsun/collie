@@ -237,8 +237,9 @@ func TestPaddockProjectNetwork(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(fmtDetail(got[0]), "hosts=api.acme.example") || got[0].Detail["paddock"] != "pdA" {
 		t.Errorf("audit: %+v", got)
 	}
-	// Its own hosts, set in Acme, are replaced in another paddock.
-	if _, err := m.PatchProject(alice, "pa", PatchProjectReq{NetAllow: &[]string{"api.acme.example", "beta.example"}}); err != nil {
+	// Its own hosts, set in Acme (a host added there takes a fresh
+	// passkey check), are replaced in another paddock.
+	if _, err := m.PatchProject(alice, "pa", PatchProjectReq{NetAllow: &[]string{"api.acme.example", "beta.example"}, Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
 	m.st.PutPaddock(model.Paddock{ID: "pdB", Name: "Beta", OwnerUser: "alice", NetAllow: []string{"api.beta.example"}})

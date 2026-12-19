@@ -190,21 +190,27 @@ func (m *Manager) ReleaseStarts() {
 }
 
 // Ensure starts the container, creating (or re-creating, when its
-// configuration changed and recreate is allowed) it as needed.
+// configuration changed and recreate is allowed) it as needed. It goes by
+// the project as it is now (SetNetRules' lookup), not as sp had it: sp may
+// have been made before a move or a change of its network.
 func (m *Manager) Ensure(sp Spec, recreate bool) error {
 	for try := 0; ; try++ {
-		pd := m.paddock(sp.Project.ID)
+		sp.Project = m.current(sp.Project)
+		pd, net := m.paddock(sp.Project.ID), networkMode(sp.Project)
 		if err := m.ensure(sp, recreate); err != nil {
 			return err
 		}
-		// The project moved to another paddock while its container was
-		// made (the move's stop may have come before it ran): what reached
-		// in is the old paddock's, so it is made again.
-		if m.paddock(sp.Project.ID) == pd {
+		// The project moved to another paddock, or its network changed,
+		// while its container was made (the move's or the change's stop
+		// may have come before it ran): what reached in is the old
+		// paddock's, or it reaches out as it no longer may, so it is made
+		// again. (A change from here on stops it: those changes are made
+		// first and then stop the containers.)
+		if m.paddock(sp.Project.ID) == pd && networkMode(m.current(sp.Project)) == net {
 			return nil
 		}
 		if try == 2 {
-			return errors.New("the project keeps moving between paddocks: try again")
+			return errors.New("the project keeps moving between paddocks or changing its network: try again")
 		}
 		recreate = true
 	}

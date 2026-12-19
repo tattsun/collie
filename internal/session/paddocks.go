@@ -77,8 +77,10 @@ const (
 // PaddockPolicy.
 type PaddockChange struct {
 	// Op: "create", "change" (its name, allowlist or Home network),
-	// "delete", "move" (a project from one paddock to another), or "new"
-	// (a project about to be made, into paddock To: "" the default one).
+	// "delete", "move" (a project from one paddock to another), "new"
+	// (a project about to be made, into paddock To: "" the default one),
+	// or "network" (the network of a project in paddock To: Changed has
+	// "network" and/or "netAllow").
 	Op string
 	// Paddock: as it will be (create, change), as it is (delete), or the
 	// one the project moves into (move; zero for the default paddock).
@@ -89,9 +91,11 @@ type PaddockChange struct {
 	Changed []string
 	Was     model.Paddock
 	// Project (move): the project, as it is; From and To its paddocks.
-	// (new): the project as it will be, without its id.
-	Project  model.Project
-	From, To string
+	// (new): the project as it will be, without its id. (network): as it
+	// will be, and WasProject as it is.
+	Project    model.Project
+	WasProject model.Project
+	From, To   string
 }
 
 // ---- who sees what ----

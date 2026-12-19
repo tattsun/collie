@@ -31,6 +31,11 @@ type Runtime struct {
 	gen      int
 	startGen int
 	closing  bool
+	// stops counts Collie's stops (markStopping), and startWhy says why
+	// the last one since a start began was made: a stop that comes while
+	// the agent's container starts ends that start (startDriver).
+	stops    int
+	startWhy string
 	// stopWhy is why Collie is stopping the agent with its container, for
 	// the session to tell if it was at work (see interruptedText), and
 	// stopBy who did it, if someone did.
@@ -302,6 +307,10 @@ func (r *Runtime) ensureDriver() (agent.Driver, error) {
 }
 
 func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
+	r.mu.Lock()
+	stops := r.stops
+	r.startWhy = ""
+	r.mu.Unlock()
 	sess, ok := r.m.st.Session(r.id)
 	if !ok {
 		return nil, errSessionGone
@@ -478,6 +487,14 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		r.m.updateSession(r.id, func(s *model.Session) { s.UsageKey = usageKey })
 	}
 	r.mu.Lock()
+	if r.stops != stops {
+		// Collie stopped it while its container started (its network
+		// changed, it moved, someone stopped it): it doesn't start in
+		// what may be the container from before.
+		why := r.startWhy
+		r.mu.Unlock()
+		return nil, setupError{errors.New(interruptedText(why))}
+	}
 	r.gen++
 	gen := r.gen
 	r.startGen = gen
@@ -638,6 +655,10 @@ func (r *Runtime) stop() { r.interrupt("", "") }
 func (r *Runtime) markStopping(why, by string) {
 	r.mu.Lock()
 	r.closing = true
+	r.stops++
+	if why != "" {
+		r.startWhy = why
+	}
 	if r.drv != nil && why != "" {
 		r.stopWhy, r.stopBy = why, by
 	}

@@ -212,7 +212,14 @@ func (s *Server) patchProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Letting more out of a project in a paddock (the whole internet, a
+	// host its allowlist hadn't) takes a check made for it, as widening
+	// the paddock does (session.ErrFreshWiden).
+	req.Fresh = s.opt.NoAuth || verifiedWithin(r, moveCheck)
 	p, err := s.m.PatchProject(actor(r), r.PathValue("id"), req)
+	if s.widenRefused(w, err) {
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return

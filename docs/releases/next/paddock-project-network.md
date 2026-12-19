@@ -1,0 +1,1 @@
+- **Opening a paddock project's network asks for your passkey**: in the **Settings** of a project in a paddock, under **Network**, adding a host to its allowlist or choosing **Internet** now asks for your passkey unless you confirmed it in the last 2 minutes, as adding a host for the paddock's Home does. Taking hosts off doesn't.

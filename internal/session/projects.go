@@ -494,6 +494,11 @@ type PatchProjectReq struct {
 	// CheckCommand checks sessions' committed work (checks.go); the
 	// project's managers set it.
 	CheckCommand *string `json:"checkCommand"`
+	// Fresh: the server checked the passkey for this request (moveCheck),
+	// which letting more out of a project in a paddock needs (its
+	// network on the whole internet, a host its allowlist hadn't:
+	// ErrFreshWiden).
+	Fresh bool `json:"-"`
 }
 
 var limitRe = regexp.MustCompile(`^(|[0-9]+(\.[0-9]+)?[kmgKMG]?)$`)
@@ -504,9 +509,11 @@ var limitRe = regexp.MustCompile(`^(|[0-9]+(\.[0-9]+)?[kmgKMG]?)$`)
 // next message); its limits, image and containers inside apply to each
 // container once nothing is at work in it.
 func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.Project, error) {
-	if req.Runtime != nil && *req.Runtime != "container" {
+	if req.Runtime != nil && *req.Runtime != "container" || req.Network != nil || req.NetAllow != nil {
 		// Not while it moves into a paddock, where it mustn't run on the
-		// server (MoveToPaddock holds paddockMu).
+		// server, and where what its network lets out is checked as of
+		// the paddock it is in (MoveToPaddock holds paddockMu and sets its
+		// network).
 		m.paddockMu.Lock()
 		defer m.paddockMu.Unlock()
 	}
@@ -576,6 +583,27 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	if req.Runtime != nil && *req.Runtime != "host" && *req.Runtime != "container" {
 		return p, fmt.Errorf("unknown runtime %q", *req.Runtime)
 	}
+	if pd := m.PaddockOf(p); pd != "" && (network != p.Network || !slices.Equal(netAllow, p.NetAllow)) {
+		// What a paddock's project can reach is the paddock's matter, as
+		// its Homes' is: letting more out takes a passkey check made for
+		// it, and a build's policy sees every change.
+		if netWidens(p, network, netAllow) && !req.Fresh {
+			return p, ErrFreshWiden
+		}
+		next := p
+		next.Network, next.NetAllow = network, netAllow
+		var changed []string
+		if network != p.Network {
+			changed = append(changed, "network")
+		}
+		if !slices.Equal(netAllow, p.NetAllow) {
+			changed = append(changed, "netAllow")
+		}
+		was, _ := m.st.Paddock(pd)
+		if err := m.policy(a, PaddockChange{Op: "network", Paddock: was, Was: was, Project: next, WasProject: p, Changed: changed, From: pd, To: pd}); err != nil {
+			return p, err
+		}
+	}
 	if req.Runtime != nil && *req.Runtime == "host" && p.OwnerGroup != "" {
 		return p, errors.New("group projects always run isolated")
 	}
@@ -613,12 +641,12 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 		(req.CPUs != nil && strings.TrimSpace(*req.CPUs) != p.CPUs) ||
 		(req.Pids != nil && *req.Pids != p.Pids) ||
 		nested != p.Nested || gpu != p.GPU || image != p.Image
-	if restart {
-		why := whyNetwork
-		if moved {
-			why = whyRuntime
-		}
-		if err := m.stopProject(id, "", false, why, a.ID); err != nil {
+	// A move stops what runs before it is written (what runs on the
+	// server, or in a container, has to stop there). A new network is
+	// written first, as a move between paddocks does: a container that
+	// starts meanwhile then comes up with it, or is stopped below.
+	if moved {
+		if err := m.stopProject(id, "", false, whyRuntime, a.ID); err != nil {
 			log.Printf("stop project %s: %v", id, err)
 		}
 	}
@@ -653,6 +681,11 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 			x.CheckCommand = strings.TrimSpace(*req.CheckCommand)
 		}
 	})
+	if restart && !moved {
+		if err := m.stopProject(id, "", false, whyNetwork, a.ID); err != nil {
+			log.Printf("stop project %s: %v", id, err)
+		}
+	}
 	if m.sb != nil && (req.NetAllow != nil || req.Network != nil) {
 		m.sb.Egress().Recheck(id)
 	}
@@ -662,6 +695,23 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	}
 	m.recordProjectPatch(a, p, np, req)
 	return np, nil
+}
+
+// netWidens reports whether network and netAllow let p's containers reach
+// more than they do: the whole internet, or a host p's allowlist hadn't.
+func netWidens(p model.Project, network string, netAllow []string) bool {
+	if network == "" {
+		return p.Network != ""
+	}
+	if p.Network == "" {
+		return false
+	}
+	for _, h := range netAllow {
+		if !slices.Contains(p.NetAllow, h) {
+			return true
+		}
+	}
+	return false
 }
 
 // recordProjectPatch puts what a project's settings change did in the
@@ -675,7 +725,11 @@ func (m *Manager) recordProjectPatch(a Actor, was, p model.Project, req PatchPro
 		if mode == "" {
 			mode = "internet"
 		}
-		m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectNetwork, Detail: map[string]any{"mode": mode, "hosts": p.NetAllow}}))
+		d := map[string]any{"mode": mode, "hosts": p.NetAllow}
+		if pd := m.PaddockOf(p); pd != "" {
+			d["paddock"] = pd
+		}
+		m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectNetwork, Detail: d}))
 	}
 	var changed []string
 	for _, c := range []struct {

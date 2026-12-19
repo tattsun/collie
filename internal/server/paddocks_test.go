@@ -344,3 +344,44 @@ func TestHeldHomesAPI(t *testing.T) {
 		t.Errorf("audit: %+v", got)
 	}
 }
+
+// The review's L-2 over the API: opening the network of a project in a
+// paddock (another host, the whole internet) asks for a passkey check made
+// for it, as the paddock's own allowlist does; closing it doesn't, nor
+// does a project outside paddocks.
+func TestPaddockProjectNetworkNeedsTheCheck(t *testing.T) {
+	s := newPaddockServer(t)
+	bob, _ := s.users.CreateUser("bob", "", false)
+	me := s.signIn(t, bob.ID)
+	setVerifiedAt(t, s, time.Now())
+	w := s.do("POST", "/api/paddocks", `{"name":"Acme","netAllow":["api.acme.example"]}`, me)
+	var pd model.Paddock
+	_ = json.Unmarshal(w.Body.Bytes(), &pd)
+	if pd.ID == "" {
+		t.Fatalf("paddock: %d %s", w.Code, w.Body)
+	}
+	s.m.Store().PutProject(model.Project{ID: "pp", Name: "acme-app", Path: t.TempDir(), OwnerUser: bob.ID,
+		Runtime: "container", Paddock: pd.ID, Network: model.NetAllowlist, NetAllow: []string{"api.acme.example"}})
+	s.m.Store().PutProject(model.Project{ID: "po", Name: "own", Path: t.TempDir(), OwnerUser: bob.ID,
+		Runtime: "container", Network: model.NetAllowlist})
+
+	setVerifiedAt(t, s, time.Now().Add(-24*time.Hour))
+	for _, body := range []string{`{"netAllow":["api.acme.example","exfil.attacker.example"]}`, `{"network":""}`} {
+		if w := s.do("PATCH", "/api/projects/pp", body, me); !reauthAsked(w) {
+			t.Errorf("%s without a check: %d %s", body, w.Code, w.Body)
+		}
+	}
+	if p, _ := s.m.Store().Project("pp"); !p.Allowlisted() || len(p.NetAllow) != 1 {
+		t.Fatalf("written anyway: %+v", p)
+	}
+	if w := s.do("PATCH", "/api/projects/pp", `{"netAllow":[]}`, me); w.Code != 200 {
+		t.Errorf("taking a host off: %d %s", w.Code, w.Body)
+	}
+	if w := s.do("PATCH", "/api/projects/po", `{"network":""}`, me); w.Code != 200 {
+		t.Errorf("a project outside paddocks: %d %s", w.Code, w.Body)
+	}
+	setVerifiedAt(t, s, time.Now())
+	if w := s.do("PATCH", "/api/projects/pp", `{"network":""}`, me); w.Code != 200 {
+		t.Errorf("with a check just made: %d %s", w.Code, w.Body)
+	}
+}

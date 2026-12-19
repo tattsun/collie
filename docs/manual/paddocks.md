@@ -195,7 +195,7 @@ When Collie says the project can't move yet:
 - **Someone who sees the project has a Home that runs directly on the server.** That Home reads every folder on the server, so the wall wouldn't hold.
 - **It runs directly on the server.** It would get everything the server has, so a project in a paddock runs only in a container. In its **Settings**, under **Where agents run**, choose **Isolated container** first.
 
-A project that moves into a paddock starts on an allowlist with the paddock's hosts, whatever it had: the move shows the hosts first. Under **Paddock**, Collie warns when the project's sessions reach the whole internet again, because someone changed its network later. For a customer's work, keep the project on an allowlist ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
+A project that moves into a paddock starts on an allowlist with the paddock's hosts, whatever it had: the move shows the hosts first. Under **Paddock**, Collie warns when the project's sessions reach the whole internet again, because someone changed its network later. Adding a host to its list, or choosing **Internet**, asks for your passkey, as adding a host for the paddock's Home does. For a customer's work, keep the project on an allowlist ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
 
 ## Talk to a paddock's Home
 
@@ -238,7 +238,7 @@ When you leave a group, or its owners remove you, your Home in each of the group
 
 ## What a paddock doesn't do
 
-- **Keep the sessions' network shut.** A project in a paddock starts on the paddock's allowlist, but its owner can open its network later, in its settings.
+- **Keep the sessions' network shut.** A project in a paddock starts on the paddock's allowlist, but its owner can open its network later, in its settings (with their passkey).
 - **Hide anything from people.** You, and the members of a group, see the paddock's projects as before.
 - **Keep a Home on the whole internet from sending what it has.** Put on the whole internet, a paddock's Home can send what it read, and the keys it got there, to any host.
 - **Close the agents' services.** Home can always reach your agents' own services, which accept uploads from any account and can fetch from other hosts. A paddock keeps Home from crossing to another customer's work by mistake, but doesn't stop an agent set on getting data out. See [What is not protected](../security.md#what-is-not-protected).

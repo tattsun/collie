@@ -273,6 +273,7 @@ type TransferResult struct {
 	Projects  []string       `json:"projects"`
 	Paddocks  []string       `json:"paddocks,omitempty"`
 	HomesShut []string       `json:"homesShut,omitempty"` // of Paddocks, those whose Homes went back on the allowlist
+	BringOff  []string       `json:"bringOff,omitempty"`  // of Paddocks, those that let members bring their own in, and no longer do
 	Schedules int            `json:"schedules"`
 	Shared    int            `json:"shared"` // sessions shared with the group
 	Skipped   []TransferSkip `json:"skipped"`
@@ -379,8 +380,9 @@ func (m *Manager) TransferUser(from string, req TransferReq) (TransferResult, er
 	// Their paddocks go along, as a project is only ever in one of its
 	// owner's. Their own Homes in them are left outside (deleted with
 	// them); a project left behind keeps its paddock, which no Home of
-	// theirs reaches any more. Their Homes there go back on the allowlist:
-	// the whole internet is for the paddock's new owner to choose, with a
+	// theirs reaches any more. Their Homes there go back on the allowlist,
+	// and nobody brings their own in (members' MCP servers, plugins,
+	// connectors): those are for the paddock's new owner to choose, with a
 	// passkey check of theirs (PatchPaddock, which paddockMu keeps out).
 	for _, pd := range m.st.Paddocks() {
 		if pd.OwnerUser != from {
@@ -394,6 +396,7 @@ func (m *Manager) TransferUser(from string, req TransferReq) (TransferResult, er
 				x.OwnerUser = to
 			}
 			x.HomeNet = ""
+			x.AllowOwn, x.AllowConnectors, x.GroupPlugins = false, false, nil
 			x.UpdatedAt = model.NowMs()
 		})
 		if !ok {
@@ -402,6 +405,10 @@ func (m *Manager) TransferUser(from string, req TransferReq) (TransferResult, er
 		if pd.HomeNet != "" {
 			m.homesNetChanged(pd.ID)
 			res.HomesShut = append(res.HomesShut, npd.Name)
+		}
+		if pd.AllowOwn || pd.AllowConnectors {
+			m.bringChanged(pd, npd, "")
+			res.BringOff = append(res.BringOff, npd.Name)
 		}
 		del := mustJSON(map[string]any{"t": "paddock_del", "id": pd.ID})
 		m.hub.each(func(c *Client) {

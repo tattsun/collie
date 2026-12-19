@@ -89,11 +89,14 @@ type containerState struct {
 	config  string
 	network string // collie.network label ("" for the internet)
 	paddock string // collie.paddock label ("" for the default paddock)
+	// collie.connectors label: "on" where a paddock's member turned
+	// connectors on (connectorsLabel).
+	connectors string
 }
 
 func (m *Manager) inspect(ctx context.Context, name string) containerState {
 	out, err := m.podman(ctx, "container", "inspect", "--format",
-		`{{.State.Running}}|{{index .Config.Labels "collie.config"}}|{{index .Config.Labels "collie.network"}}|{{index .Config.Labels "collie.paddock"}}`, name)
+		`{{.State.Running}}|{{index .Config.Labels "collie.config"}}|{{index .Config.Labels "collie.network"}}|{{index .Config.Labels "collie.paddock"}}|{{index .Config.Labels "collie.connectors"}}`, name)
 	if err != nil {
 		return containerState{}
 	}
@@ -107,6 +110,9 @@ func (m *Manager) inspect(ctx context.Context, name string) containerState {
 	}
 	if len(f) > 3 && f[3] != "<no value>" {
 		st.paddock = f[3]
+	}
+	if len(f) > 4 && f[4] != "<no value>" {
+		st.connectors = f[4]
 	}
 	return st
 }
@@ -235,9 +241,24 @@ func (m *Manager) ensure(sp Spec, recreate bool) error {
 	name := Name(p.ID, sp.UserID)
 	st := m.inspect(ctx, name)
 	otherPaddock := st.exists && st.paddock != paddockLabel(m.paddock(p.ID))
-	if st.exists && (st.network != networkMode(p) || otherPaddock) {
+	// (Whether connectors come in as args say: read once for both.)
+	wantConn := ""
+	if slices.Contains(args, connectorsLabel) {
+		wantConn = "on"
+	}
+	// Connectors turned off while it was readied with them: it goes again
+	// (the next start makes it anew, without).
+	connGone := func() error {
+		if wantConn != "" && !m.connectorsOn(p.ID, sp.UserID) {
+			_, _ = m.podman(ctx, "rm", "-f", "-t", "5", name)
+			return errConnectorsMeanwhile
+		}
+		return nil
+	}
+	if st.exists && (st.network != networkMode(p) || otherPaddock || st.connectors != wantConn) {
 		// What the container can reach changed, or the paddock it is in
-		// (and so what reaches in): that can't wait until nothing uses it.
+		// (and so what reaches in), or whether its agents get connectors
+		// there: that can't wait until nothing uses it.
 		recreate = true
 	}
 	if st.exists && (st.config == want || !recreate) {
@@ -251,7 +272,7 @@ func (m *Manager) ensure(sp Spec, recreate bool) error {
 				return err
 			}
 		}
-		return nil
+		return connGone()
 	}
 	m.mu.Lock()
 	delete(m.stale, name)
@@ -286,7 +307,7 @@ func (m *Manager) ensure(sp Spec, recreate bool) error {
 	if st.exists {
 		m.background(m.PruneImages) // the old container may have held on to an old image
 	}
-	return nil
+	return connGone()
 }
 
 // withCollieBin fills in Collie's own binary, which Collie runs git in the
@@ -438,6 +459,14 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 		// paddock: what reaches in differs (the profile, the policy).
 		args = append(args, "--label", "collie.paddock="+pd)
 	}
+	// Whether the user's agents get connectors there, read once for the
+	// label and the policy.
+	conn := m.connectorsOn(p.ID, uid)
+	if conn {
+		// Ensure makes it anew when connectors are turned off or on (its
+		// policy differs).
+		args = append(args, "--label", connectorsLabel)
+	}
 	if m.selinux {
 		// The container shares the project's files with the host by design,
 		// and SELinux would keep it from them (or relabel them for
@@ -493,12 +522,8 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 	ro(filepath.Join(eff, "codex", "AGENTS.md"), Home+"/.codex/AGENTS.md")
 	ro(filepath.Join(eff, "codex", "skills"), Home+"/.codex/skills")
 	ro(filepath.Join(eff, "gitconfig"), Home+"/.gitconfig")
-	switch m.policyFor(p) {
-	case "walled":
-		args = append(args, m.walledMounts()...) // walled.go
-	case "paddock":
-		args = append(args, m.paddockMounts()...) // paddock.go
-	}
+	// The agents' policy (walled.go, paddock.go).
+	args = append(args, m.policyMounts(m.policyWith(p, conn))...)
 	// Claude Code's memory stays in the home, each member's own, in group
 	// projects too (see oldmemory.go).
 	if mem != "" && mem != "0" {
@@ -759,7 +784,7 @@ func (m *Manager) prepare(sp Spec) error {
 		return fmt.Errorf("build profile: %w", err)
 	}
 	if pd := m.paddock(p.ID); pd != "" {
-		if err := m.buildEffective(uid, m.effectiveFor(p.ID, uid), true); err != nil {
+		if err := m.buildEffective(uid, m.effectiveFor(p.ID, uid), pd); err != nil {
 			return fmt.Errorf("build the profile for the paddock: %w", err)
 		}
 		// The Codex config Collie copied into the home may be the one of
@@ -768,15 +793,10 @@ func (m *Manager) prepare(sp Spec) error {
 			return fmt.Errorf("prepare Codex: %w", err)
 		}
 	}
-	switch m.policyFor(p) {
-	case "walled":
-		if err := m.writeWalledPolicy(); err != nil {
-			return fmt.Errorf("write the agents' policy: %w", err)
-		}
-	case "paddock":
-		if err := m.writePaddockPolicy(); err != nil {
-			return fmt.Errorf("write the agents' policy: %w", err)
-		}
+	// Every one (which the container mounts is read again when its
+	// arguments are made).
+	if err := m.writePolicies(); err != nil {
+		return fmt.Errorf("write the agents' policy: %w", err)
 	}
 	if err := os.MkdirAll(m.GitHubDir(p.ID, uid), 0o700); err != nil {
 		return err
@@ -957,16 +977,10 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 			}
 		}
 	}
-	if m.isWalled(projectID) {
-		for _, e := range walledEnv {
-			if k, _, _ := strings.Cut(e, "="); !slices.Contains(gitHubTokenVars, k) {
-				argv = append(argv, "-e", e)
-			}
-		}
-	} else if m.paddock(projectID) != "" {
-		for _, e := range paddockEnv {
-			argv = append(argv, "-e", e)
-		}
+	if (m.isWalled(projectID) || m.paddock(projectID) != "") && !m.connectorsOn(projectID, userID) {
+		// No connectors (as the policy says, which a process started
+		// otherwise than through Claude Code doesn't read).
+		argv = append(argv, "-e", connectorsOff)
 	}
 	name := Name(projectID, userID)
 	argv = append(argv, name, "collie-exec", id)

@@ -33,7 +33,10 @@ import (
 //	repo      .claude/settings.json and settings.local.json in the session's directory
 //
 // In a paddock other than the default one, the group and personal levels
-// don't apply: they reach every project of the group's, or the user's.
+// reach every project of the group's, or the user's, so of them come in
+// only the group's plugins its owner chose for its projects (not its
+// Homes) and the user's own that they turned on there, while its owner
+// allows it (bring.go).
 // The files use Claude Code's own keys (enabledPlugins, extraKnownMarketplaces).
 // Enabling a plugin does not make Claude Code install it, so before a Claude
 // agent starts Collie installs what is missing — and removes what it installed
@@ -338,7 +341,7 @@ func readRepoPlugins(dir string) (PluginSet, []error) {
 func (m *Manager) PluginLevels(p model.Project, userID, cwd string) ([]Level, []error) {
 	var levels []Level
 	var errs []error
-	add := func(name, path string) {
+	addOf := func(name, path string, pick func(PluginSet) PluginSet) {
 		s, err := ReadPluginSet(path)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s plugins: %v", name, err))
@@ -348,15 +351,29 @@ func (m *Manager) PluginLevels(p model.Project, userID, cwd string) ([]Level, []
 		for _, e := range cerrs {
 			errs = append(errs, fmt.Errorf("%s plugins: %v", name, e))
 		}
+		if pick != nil {
+			s = pick(s)
+		}
 		levels = append(levels, Level{Name: name, Set: s})
 	}
+	add := func(name, path string) { addOf(name, path, nil) }
 	add(LevelGlobal, m.GlobalPluginsPath())
-	inPaddock := m.paddock(p.ID) != ""
-	if p.OwnerGroup != "" && !inPaddock {
-		add(LevelGroup, m.GroupPluginsPath(p.OwnerGroup))
-	}
-	if !inPaddock {
+	if pd := m.paddock(p.ID); pd == "" {
+		if p.OwnerGroup != "" {
+			add(LevelGroup, m.GroupPluginsPath(p.OwnerGroup))
+		}
 		add(LevelPersonal, m.PersonalPluginsPath(userID))
+	} else {
+		if chosen := m.paddockRules(pd).GroupPlugins; p.OwnerGroup != "" && !p.Home && len(chosen) > 0 {
+			addOf(LevelGroup, m.GroupPluginsPath(p.OwnerGroup), func(s PluginSet) PluginSet {
+				return pickPlugins(s, func(id string) bool { return slices.Contains(chosen, id) })
+			})
+		}
+		if want := m.brought(userID, pd).Plugins; len(want) > 0 {
+			addOf(LevelPersonal, m.PersonalPluginsPath(userID), func(s PluginSet) PluginSet {
+				return pickPlugins(s, func(id string) bool { h, ok := want[id]; return ok && h == pluginHash(s, id) })
+			})
+		}
 	}
 	add(LevelProject, m.ProjectPluginsPath(p.ID))
 	if cwd != "" {

@@ -275,7 +275,7 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
             <p class="small">{t('Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.', { n: mv.running, name: target })}</p>
           )}
           {to ? (
-            <p class="small">{t('Inside {name}, its agents get your variables for {name} instead of My environment, and none of your own MCP servers, plugins or claude.ai connectors.', { name: target })}</p>
+            <p class="small">{t('Inside {name}, its agents get your variables for {name} instead of My environment, and of your own MCP servers, plugins and claude.ai connectors only those you turned on for {name}, if its owner allows it.', { name: target })}</p>
           ) : null}
           {!!mv.githubChoices && (
             <p class="small">

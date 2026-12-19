@@ -9590,3 +9590,14 @@ a.ichip:hover {
   font-size: 0.95em;
   color: var(--dim);
 }
+.pd-bring {
+  align-items: flex-start;
+  cursor: pointer;
+}
+.pd-bring input {
+  margin-top: 3px;
+  flex: none;
+}
+.pd-bring.dim {
+  cursor: default;
+}

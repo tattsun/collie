@@ -530,11 +530,8 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 		if toolCmd != "" {
 			cfg.ExtraArgs = collieCodexArgs(cfg.ExtraArgs, toolCmd, toolArgs)
 		}
-		if shut {
-			cfg.ExtraArgs = append(cfg.ExtraArgs, walledCodexArgs...)
-		} else if walled {
-			cfg.ExtraArgs = append(cfg.ExtraArgs, openCodexArgs...)
-		}
+		conn := walled && r.m.sb != nil && r.m.sb.ConnectorsOn(proj.ID, sess.Owner)
+		cfg.ExtraArgs = append(cfg.ExtraArgs, codexWallArgs(walled, shut, conn)...)
 		d = agent.NewCodex(cfg, s)
 	} else {
 		cfg.Bin = r.m.cfg.ClaudeBin

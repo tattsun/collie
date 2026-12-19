@@ -485,6 +485,15 @@ type PaddockRules struct {
 	// isn't used then either, but for the paddock's secrets': Collie can't
 	// tell where it reaches (gitHubShut).
 	GitHubFitOnly bool
+	// AllowOwn: each member brings in the MCP servers and plugins of their
+	// own that they turned on there (bring.go).
+	AllowOwn bool
+	// Connectors: each member who turned them on there gets claude.ai's
+	// connectors and Codex's apps.
+	Connectors bool
+	// GroupPlugins: of the group's plugins, those its projects get
+	// (name@marketplace).
+	GroupPlugins []string
 }
 
 // SetPaddockRules tells the manager what each paddock's owner chose.
@@ -520,35 +529,14 @@ func (m *Manager) gitHubShut(projectID string) bool {
 
 // paddockPolicy is walledPolicy for the containers of a paddock's
 // projects, whose network is the project's own: their agents keep their
-// web tools, but not claude.ai's connectors and Codex's apps.
+// web tools, but not claude.ai's connectors and Codex's apps. (Every
+// process there gets connectorsOff over the env files too. Both go for a
+// member who turned connectors on there, as its owner allows: bring.go.)
 var paddockPolicy = []struct{ dir, mount, name, content string }{
 	{"paddock-claude-code", "/etc/claude-code", "managed-settings.json",
 		`{"env":{"ENABLE_CLAUDEAI_MCP_SERVERS":"false"}}` + "\n"},
 	{"paddock-codex", "/etc/codex", "requirements.toml",
 		"[feature_requirements]\napps = false\n"},
-}
-
-// paddockEnv is what every process in a paddock's project container gets,
-// over the env files (the GitHub tokens are gitHubEnv's).
-var paddockEnv = []string{"ENABLE_CLAUDEAI_MCP_SERVERS=false"}
-
-func (m *Manager) writePaddockPolicy() error {
-	walledPolicyMu.Lock()
-	defer walledPolicyMu.Unlock()
-	for _, f := range paddockPolicy {
-		if err := writePolicyFile(m.walledPolicyDir(f.dir), f.name, f.content); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (m *Manager) paddockMounts() []string {
-	var args []string
-	for _, f := range paddockPolicy {
-		args = append(args, "-v", m.walledPolicyDir(f.dir)+":"+f.mount+":ro")
-	}
-	return args
 }
 
 // ---- the profile in a paddock ----
@@ -601,10 +589,12 @@ var paddockGitKeys = []string{"user.name", "user.email", "init.defaultbranch",
 
 // paddockProfile is the personal profile's part that reaches inside a
 // paddock (see the top of this file).
-func paddockProfile(rel, content string) string {
+// Of the MCP servers, only those the user brings in (bring.go): with
+// none, the personal ones never get there.
+func paddockProfile(rel, content string, mcp map[string]ownMCP) string {
 	switch rel {
 	case "claude/mcp.json":
-		return ""
+		return mcpJSON(mcp)
 	case "claude/settings.json":
 		v, err := parseJSONObject(content)
 		if err != nil {
@@ -622,7 +612,7 @@ func paddockProfile(rel, content string) string {
 		b, _ := json.Marshal(out)
 		return string(b)
 	case "codex/config.toml":
-		return paddockCodexConfig(content)
+		return concatText(paddockCodexConfig(content), codexMCPConfig(mcp))
 	case "gitconfig":
 		return paddockGitconfig(content)
 	}

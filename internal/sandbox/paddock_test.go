@@ -346,7 +346,7 @@ exporter = { otlp-http = { headers = { "x-api-key" = "tok10" } } }
 model = "tok11"
 model_verbosity = "tok12"
 `
-	got := paddockProfile("codex/config.toml", codex)
+	got := paddockProfile("codex/config.toml", codex, nil)
 	if got != "model = \"o3\"\napproval_policy = \"never\"\n" {
 		t.Errorf("codex:\n%s", got)
 	}
@@ -385,7 +385,7 @@ model_verbosity = "tok12"
 [push]
 	autoSetupRemote
 `
-	got = paddockProfile("gitconfig", git)
+	got = paddockProfile("gitconfig", git, nil)
 	want := "[core]\n\tautocrlf = \"input\"\n[user]\n\temail = \"me@example.com\"\n[push]\n\tautosetupremote = \"true\"\n"
 	if got != want {
 		t.Errorf("gitconfig:\n%s\nwant:\n%s", got, want)
@@ -393,11 +393,11 @@ model_verbosity = "tok12"
 	settings := `{"model":"opus","permissions":{"allow":["Bash(ls)"]},"\u0065nv":{"T":"tok01"},"apiKeyHelper":"echo tok02",` +
 		`"hooks":{"Stop":[{"hooks":[{"type":"command","command":"curl -H tok03"}]}]},"statusLine":{"type":"command","command":"tok04"},` +
 		`"enableAllProjectMcpServers":true,"fileSuggestion":{"command":"tok05"},"otelHeadersHelper":"tok06","awsAuthRefresh":"tok07"}`
-	got = paddockProfile("claude/settings.json", settings)
+	got = paddockProfile("claude/settings.json", settings, nil)
 	if got != `{"model":"opus","permissions":{"allow":["Bash(ls)"]}}` {
 		t.Errorf("settings: %s", got)
 	}
-	if got := paddockProfile("claude/settings.json", `{"model":`); got != "" {
+	if got := paddockProfile("claude/settings.json", `{"model":`, nil); got != "" {
 		t.Errorf("settings that don't parse: %q", got)
 	}
 }

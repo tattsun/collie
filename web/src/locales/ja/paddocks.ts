@@ -125,8 +125,8 @@ const ja: Record<string, string> = {
   'Whole internet': 'インターネット全体',
   'Allowlist (recommended)': '許可リスト（おすすめ）',
   'Hosts for the allowlists of new projects here (one per line, *.example.com for subdomains)': 'このパドックの新しいプロジェクトの許可リストに入れるホスト（1 行に 1 つ。サブドメインは *.example.com）',
-  'The same way out as your Home in the default paddock: any host on the internet (not your LAN, tailnet or this server), web search and fetch, and Antigravity. It still sees only this paddock’s projects and gets only the GitHub connection and sign-ins chosen for it, with no connectors, but what it reads and the keys it gets can go to any host.':
-    'デフォルトのパドックの Home と同じ出口です。インターネットのどのホストにも出られ（LAN、tailnet、このサーバーには出られません）、Web 検索、Web の取得、Antigravity も使えます。見えるのはこのパドックのプロジェクトだけで、使うのはこのパドック用に選んだ GitHub の接続とサインインだけ、コネクタもオフのままですが、読んだものと渡ったキーはどのホストにも送れます。',
+  'The same way out as your Home in the default paddock: any host on the internet (not your LAN, tailnet or this server), web search and fetch, and Antigravity. It still sees only this paddock’s projects and gets only the GitHub connection and sign-ins chosen for it, and connectors only if allowed here, but what it reads and the keys it gets can go to any host.':
+    'デフォルトのパドックの Home と同じ出口です。インターネットのどのホストにも出られ（LAN、tailnet、このサーバーには出られません）、Web 検索、Web の取得、Antigravity も使えます。見えるのはこのパドックのプロジェクトだけで、使うのはこのパドック用に選んだ GitHub の接続とサインインだけ、コネクタはここで許したときだけですが、読んだものと渡ったキーはどのホストにも送れます。',
   'Only your agents’ services and the hosts below. Web search and fetch are off, and Antigravity doesn’t run there.':
     'エージェントのサービスと、下のホストだけに出られます。Web 検索と Web の取得はオフで、Antigravity は動きません。',
   'Whole internet, with web search and fetch. Hosts for new projects: {hosts}': 'インターネット全体（Web 検索と Web の取得も使えます）。新しいプロジェクトのホスト: {hosts}',
@@ -218,15 +218,52 @@ const ja: Record<string, string> = {
   'From My environment, only your agents’ own sign-in and model settings come in: {keys}.':
     '自分の環境変数のうち、ここに渡るのはエージェント自身のサインインとモデルの設定だけです: {keys}',
   'MCP servers and plugins': 'MCP サーバーとプラグイン',
-  'Your own MCP servers and plugins, and your groups’ plugins, don’t come into this paddock. Those an admin set for everyone, and a project’s own, do.':
-    'あなたの MCP サーバーとプラグイン、グループのプラグインは、このパドックには入りません。管理者が全員向けに設定したものと、プロジェクト自身のものは入ります。',
   'claude.ai connectors': 'claude.ai のコネクタ',
-  'Off in this paddock, in its Home and in its projects’ sessions: they reach your accounts through Anthropic’s servers.':
-    'このパドックでは、Home でもプロジェクトのセッションでもオフです。コネクタは Anthropic のサーバーを通って、あなたのアカウントに届くためです。',
   'Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.':
     '動いているエージェントとターミナルは、移すときに止まります（コンテナ {n} 個）。次に始めるときは、{name} に入れるものだけで動きます。',
-  'Inside {name}, its agents get your variables for {name} instead of My environment, and none of your own MCP servers, plugins or claude.ai connectors.':
-    '{name} の中では、エージェントには自分の環境変数の代わりに {name} 用の環境変数が渡り、自分の MCP サーバー、プラグイン、claude.ai のコネクタは入りません。',
+  'Inside {name}, its agents get your variables for {name} instead of My environment, and of your own MCP servers, plugins and claude.ai connectors only those you turned on for {name}, if its owner allows it.':
+    '{name} の中では、エージェントには自分の環境変数の代わりに {name} 用の環境変数が渡ります。自分の MCP サーバー、プラグイン、claude.ai のコネクタは、{name} の持ち主が許していて、{name} 用にオンにしたものだけが入ります。',
+  // What comes in besides the paddock's own (PaddockBring.tsx).
+  'What members may bring in': 'メンバーに許すこと',
+  'What may come in here': 'このパドックで許すこと',
+  'Bring their own MCP servers and plugins': '自分の MCP サーバーとプラグインを持ち込む',
+  'Bring your own MCP servers and plugins': '自分の MCP サーバーとプラグインを持ち込む',
+  'Each member then turns on those of theirs that come in here.': '許すと、各自が自分のものから選んでオンにできます。',
+  'You then turn on those of yours that come in here.': '許すと、下の「あなたの設定」で、自分のものから選んでオンにできます。',
+  'claude.ai connectors and Codex apps': 'claude.ai のコネクタと Codex のアプリ',
+  'They reach the data of the whole account they belong to (Gmail, Drive, Linear…), through Anthropic’s and OpenAI’s servers.':
+    'コネクタ（Gmail、Drive、Linear など）は、アカウント全体のデータに届きます。Anthropic と OpenAI のサーバーを通ります。',
+  'Turned off, what each member had turned on goes off too: allowed again, nothing comes in until they turn it on again.':
+    'オフにすると、メンバーがオンにしていたものもオフになります。もう一度許しても、各自がオンにし直すまでは入りません。',
+  'Turned off, what you had turned on goes off too: allowed again, nothing comes in until you turn it on again.':
+    'オフにすると、オンにしていたものもオフになります。もう一度許しても、オンにし直すまでは入りません。',
+  'The group’s plugins': 'グループのプラグイン',
+  'Those of the group’s plugins that this paddock’s projects get. Members’ Homes here get none of them.':
+    'グループのプラグインのうち、このパドックのプロジェクトで使うもの。メンバーの Home には入りません。',
+  'The group has no plugins turned on.': 'グループでオンにしているプラグインはありません。',
+  'The group has it off now': '今はグループでオフになっています',
+  Plugin: 'プラグイン',
+  'Codex only': 'Codex だけ',
+  'Claude Code only': 'Claude Code だけ',
+  'MCP server (remote · {host})': 'MCP サーバー（リモート · {host}）',
+  'MCP server (local)': 'MCP サーバー（ローカル）',
+  'Of your own, only those you turn on come into this paddock’s Home and sessions, as they are when you turn them on. Those an admin set for everyone, and a project’s own, come in too.':
+    'あなたのもののうち、オンにしたものだけが、オンにしたときのまま、このパドックの Home とセッションに入ります。管理者が全員向けに設定したものと、プロジェクト自身のものも入ります。',
+  'You have none of your own (Account → My skills & MCP, My plugins).': 'あなたのものはありません（アカウント → 自分の skill・MCP、自分のプラグイン）。',
+  'Changed in your profile since you turned it on: it stays out until you turn it on again.': 'オンにしたあとで、プロフィールの中身が変わりました。もう一度オンにするまでは入りません。',
+  'Can’t come in': '持ち込めません',
+  'The paddock’s owners don’t let members bring their own in.': 'このパドックでは、オーナーが持ち込みを許していません。',
+  'To bring yours in, allow it above.': '持ち込むには、上で許してください。',
+  'Use my connectors and Codex apps in this paddock': 'このパドックで自分のコネクタと Codex のアプリを使う',
+  'In its Home and its projects’ sessions. A connector reaches the data of the whole account it belongs to, other customers’ included.':
+    'Home とプロジェクトのセッションで使えます。コネクタは、ほかの顧客のものも含め、アカウント全体のデータに届きます。',
+  'Not allowed in this paddock (its owners decide): off in its Home and its projects’ sessions.':
+    'このパドックでは許されていません（オーナーが決めます）。Home でもプロジェクトのセッションでもオフです。',
+  'Off in this paddock, in its Home and its projects’ sessions. To use yours, allow them above.':
+    'このパドックでは、Home でもプロジェクトのセッションでもオフです。使うには、上で許してください。',
+  'Agents are at work in this paddock. Saving stops those it changes what comes in for, to start again with what comes in then. Continue?':
+    'このパドックで動いているエージェントがあります。保存すると、入れるものが変わるエージェントは止まり、次は変えたあとのもので始まります。続けますか？',
+  'Saved — agents at work here start again with what comes in now': '保存しました。動いていたエージェントは、今入れるもので始め直します',
   // Paddock secrets, and which GitHub connections are used (PaddockShared.tsx).
   'Paddock secrets (shared)': 'パドックのシークレット（共有）',
   'Variables for every member’s Home and sessions in this paddock: a project’s secrets, for the whole paddock. Collie shows no value again, you included: to change one, replace it. Every member’s agents and terminals here get them, so members can print them there. A project’s own secrets win over them.':
@@ -279,6 +316,19 @@ const ja: Record<string, string> = {
   'replaced {keys}': '{keys} を置き換え',
   'removed {keys}': '{keys} を削除',
   '{who} changed the secrets of {name} ({what})': '{who} が {name} のシークレットを変えました（{what}）',
+  '{who} changed what may come into {name}': '{who} が {name} に入れてよいものを変えました',
+  '(members may bring their own MCP servers and plugins)': '（メンバーが自分の MCP サーバーとプラグインを持ち込める）',
+  '(members’ own MCP servers and plugins no longer)': '（メンバーの MCP サーバーとプラグインの持ち込みをやめる）',
+  '(claude.ai connectors allowed)': '（claude.ai のコネクタを許す）',
+  '(claude.ai connectors no longer)': '（claude.ai のコネクタを許すのをやめる）',
+  '(the group’s plugins: {list})': '（グループのプラグイン: {list}）',
+  '(turned off for {n} member(s))': '（{n} 人分をオフにしました）',
+  '{who} changed what of theirs comes into {name} ({what})': '{who} が {name} に持ち込むものを変えました（{what}）',
+  'on: {list}': 'オン: {list}',
+  'off: {list}': 'オフ: {list}',
+  'none of their MCP servers and plugins': 'MCP サーバーとプラグインはなし',
+  'connectors on': 'コネクタはオン',
+  'connectors off': 'コネクタはオフ',
   // The server's messages.
   'it runs directly on the server, not in a container, and gets everything the server has: make it run in a container first':
     'このプロジェクトはコンテナではなくサーバー上で直接動いていて、サーバーにあるものすべてに届きます。先にコンテナで動くようにしてください',

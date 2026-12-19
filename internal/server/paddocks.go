@@ -37,6 +37,8 @@ func (s *Server) paddockRoutes() {
 	mx.HandleFunc("GET /api/paddocks/{id}/secrets", s.paddockSecrets)
 	mx.HandleFunc("PUT /api/paddocks/{id}/secrets", s.setPaddockSecrets)
 	mx.HandleFunc("GET /api/paddocks/{id}/github/members", s.paddockMembersGitHub)
+	mx.HandleFunc("GET /api/paddocks/{id}/bring", s.paddockBring)
+	mx.HandleFunc("PUT /api/paddocks/{id}/bring", s.setPaddockBring)
 	// The user's agent sign-ins for it (paddock_signins.go; the rest of
 	// their routes are with Account's, in codexlogin.go and agentsignin.go).
 	mx.HandleFunc("GET /api/paddocks/{paddock}/sign-ins", s.getPaddockSignIns)
@@ -164,6 +166,36 @@ func (s *Server) setPaddockSecrets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, pd)
+}
+
+// paddockBring is what of mine I may bring into the paddock, and do.
+func (s *Server) paddockBring(w http.ResponseWriter, r *http.Request) {
+	v, err := s.m.PaddockBring(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+// setPaddockBring sets what of mine comes into the paddock: turning on
+// what wasn't takes a passkey check made for it.
+func (s *Server) setPaddockBring(w http.ResponseWriter, r *http.Request) {
+	var req session.PaddockBringReq
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	req.Fresh = s.opt.NoAuth || verifiedWithin(r, moveCheck)
+	v, err := s.m.SetPaddockBring(actor(r), r.PathValue("id"), req)
+	if s.widenRefused(w, err) {
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
 }
 
 // paddockMembersGitHub: how each member's GitHub connection fits a

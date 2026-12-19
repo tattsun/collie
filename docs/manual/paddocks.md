@@ -47,7 +47,7 @@ When the paddock's Home needs the web (to look things up, or to run Antigravity)
 To go back, tap **Allowlist (recommended)** and **Save**.
 
 > [!NOTE]
-> **How it works:** on the whole internet, the paddock's Homes get the same way out as your Home in the default paddock: any host on the internet, but not the server, your LAN or tailnet. Their agents' web search and web fetch work, and Antigravity runs there. So an agent there can send anything it has to any host: what it read of the paddock's projects, and the keys it gets there (your Claude account, your agents' keys, your variables for the paddock, the paddock's secrets, the token of the paddock's GitHub connection). The wall still keeps out what isn't the paddock's: other customers' projects and sign-ins, your default GitHub connection, the rest of My environment, your own MCP servers and plugins, and claude.ai's connectors. A GitHub connection that reaches other customers' repositories reaches them from there too, so keep the paddock's connection to its customer (✓). It applies to every member's Home of the paddock, and is in the activity log. The exact list is in [Security](../security.md#paddocks).
+> **How it works:** on the whole internet, the paddock's Homes get the same way out as your Home in the default paddock: any host on the internet, but not the server, your LAN or tailnet. Their agents' web search and web fetch work, and Antigravity runs there. So an agent there can send anything it has to any host: what it read of the paddock's projects, and the keys it gets there (your Claude account, your agents' keys, your variables for the paddock, the paddock's secrets, the token of the paddock's GitHub connection). The wall still keeps out what isn't the paddock's: other customers' projects and sign-ins, your default GitHub connection, the rest of My environment, and your own MCP servers, plugins and claude.ai connectors but those [brought in](#bring-your-own-mcp-servers-and-plugins-into-a-paddock). A GitHub connection that reaches other customers' repositories reaches them from there too, so keep the paddock's connection to its customer (✓). It applies to every member's Home of the paddock, and is in the activity log. The exact list is in [Security](../security.md#paddocks).
 
 ## Choose a GitHub connection for a paddock
 
@@ -88,7 +88,7 @@ Inside a paddock, your agents and terminals don't get **My environment**: it may
 They reach the paddock's Home, and the agents and terminals of its projects, started from then on.
 
 > [!NOTE]
-> **How it works:** of My environment, only your agents' own sign-in and model settings come in, such as `ANTHROPIC_API_KEY` or `OPENAI_BASE_URL`, and the page lists the ones that do. Your own MCP servers and plugins, your groups' plugins and claude.ai's connectors stay out too, as the page says under **MCP servers and plugins** and **claude.ai connectors**. Of your profile, your instructions and skills come in, and only a few of your settings, such as the model and your name and email for git. The global environment and the project's secrets still reach the paddock's projects. In a group's paddock, each member sets their own, and nobody else sees them. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
+> **How it works:** of My environment, only your agents' own sign-in and model settings come in, such as `ANTHROPIC_API_KEY` or `OPENAI_BASE_URL`, and the page lists the ones that do. Your own MCP servers, plugins and claude.ai connectors stay out too, unless you [bring them in](#bring-your-own-mcp-servers-and-plugins-into-a-paddock), and so do your groups' plugins. Of your profile, your instructions and skills come in, and only a few of your settings, such as the model and your name and email for git. The global environment and the project's secrets still reach the paddock's projects. In a group's paddock, each member sets their own, and nobody else sees them. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
 
 ## Share secrets with everyone in a paddock
 
@@ -115,6 +115,25 @@ Without a sign-in for the paddock, a Codex or Antigravity session there shows **
 
 > [!NOTE]
 > **How it works:** an agent can change its own sign-in. Codex rewrites its login, and OpenCode can add a sign-in to an organization whose server sends it MCP servers and plugins each time it starts. With one sign-in for every paddock, what an agent did in one customer's project would reach your agents in the others. So each paddock keeps its own, and Collie copies none from Agent accounts or from another paddock. You can sign the same ChatGPT or Google account in for several paddocks: each sign-in gets tokens of its own, so one doesn't sign the others out. The agents of each then act as that account, though, so where the account itself holds a customer's work, use one for each customer. In a group's paddock, each member signs in for themselves. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
+
+## Bring your own MCP servers and plugins into a paddock
+
+Your own MCP servers, plugins and claude.ai connectors stay out of a paddock: one you set up for another customer could reach that customer's data from inside it. When the paddock's work needs one of yours, its owner (for a group's paddock, the group's owners) first allows it:
+
+1. In **Paddocks**, tap the paddock.
+2. Under **What may come in here** (in a group's paddock, **What members may bring in**), tick **Bring your own MCP servers and plugins**, **claude.ai connectors and Codex apps**, or both.
+3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
+
+Then each member turns on their own, on the same page:
+
+1. Under **Your settings**, in **MCP servers and plugins**, tick those of yours that the paddock's work needs. The list holds the MCP servers on **My skills & MCP** and the plugins on **My plugins**, in your account.
+2. If you need your connectors there, tick **Use my connectors and Codex apps in this paddock** under **claude.ai connectors**.
+3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes. Your agents at work in the paddock stop, and start again with them on your next message.
+
+In a group's paddock, its owners also choose under **The group’s plugins** which of the group's plugins its projects get. Adding one asks for the passkey too.
+
+> [!NOTE]
+> **How it works:** what an MCP server holds, such as a token in its headers, reaches every container of yours in the paddock, your Home there included, and an agent there can read it. So turn on only those that reach just this customer. Each comes in as it was when you turned it on. When you change it in your profile later (its command, URL, keys or headers, or a plugin's marketplace), the page says **Changed in your profile since you turned it on**, and it stays out until you tick it again. A connector reaches the whole account it belongs to, with every customer's mail, documents or issues in it, through Anthropic's and OpenAI's servers, past the wall: Collie can't narrow it to one customer. The group's plugins reach the paddock's projects, never the members' Homes there, which hold each member's own conversations. When the owner stops allowing members' own or connectors, what each member turned on goes off too, and allowing them again brings nothing back until each member ticks theirs again. Turning something off never asks for a passkey. Each change is in the activity log, with names only. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
 
 ## Make a project in a paddock
 
@@ -182,12 +201,12 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 - **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules on its page in **Paddocks**, or in the **Settings** of one of its projects. The rules in **Agent accounts** are for your Home in the default paddock.
 - **Notification from Collie.** A session in a paddock wakes only that paddock's Home.
 - **Agents' sign-ins.** Codex, Antigravity and OpenCode use your [sign-ins for the paddock](#sign-your-agents-in-for-a-paddock), and one made in the paddock isn't used in any other.
-- **What you set for all of your projects stays out.** The paddock's Home and its projects' agents and terminals get your [variables for the paddock](#set-variables-for-a-paddock) instead of My environment, and none of your own MCP servers, your plugins, your groups' plugins or claude.ai's connectors.
+- **What you set for all of your projects stays out.** The paddock's Home and its projects' agents and terminals get your [variables for the paddock](#set-variables-for-a-paddock) instead of My environment, and of your own MCP servers, plugins and claude.ai connectors only those you [bring in](#bring-your-own-mcp-servers-and-plugins-into-a-paddock). Of your groups' plugins, only those a group's owners choose for its paddock reach its projects.
 
 ## Change or delete a paddock
 
 1. In **Paddocks**, tap the paddock.
-2. Change its name, the hosts its Home may reach, its network, or which GitHub connections are used there, and tap **Save**. Changing the hosts asks for your passkey, and adding one, choosing **Whole internet**, or turning off **Only connections that reach just this paddock’s repositories** asks for it unless you confirmed it in the last 2 minutes. It applies at once, to every member's Home there.
+2. Change its name, the hosts its Home may reach, its network, which GitHub connections are used there, or what may come in, and tap **Save**. Changing the hosts asks for your passkey, and adding one, choosing **Whole internet**, turning off **Only connections that reach just this paddock’s repositories**, or allowing more to come in asks for it unless you confirmed it in the last 2 minutes. It applies at once, to every member's Home there.
 3. To delete it, first move its projects out. Then tap **Delete the paddock (only when empty)** and confirm. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first.
 
 Deleting a paddock deletes its Homes with it: every member's conversations there, their workspaces and their memory, and the schedules those Homes made, the paused ones in projects you moved out included. Its epics stay, for people to read. A group's paddocks are changed and deleted by the group's owners, and go when the group is deleted.

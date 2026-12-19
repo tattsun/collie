@@ -243,6 +243,7 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
                   <span class="tidy-main">
                     <span class="tidy-title">{c.title || t('(untitled)')}</span>
                     {!!c.updatedAt && <span class="dim small">{ago(c.updatedAt)}</span>}
+                    {c.archived && <span class="dim small">{t('Archived · that Home still reads it')}</span>}
                   </span>
                 </label>
               ))}

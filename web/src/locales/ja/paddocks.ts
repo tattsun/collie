@@ -42,6 +42,7 @@ const ja: Record<string, string> = {
   'Move it and delete {n}': '移して {n} 件を削除',
   'Move it and archive {n}': '移して {n} 件をアーカイブ',
   '(untitled)': '（無題）',
+  'Archived · that Home still reads it': 'アーカイブ済み · その Home はまだ読めます',
   'That Home’s workspace and memory may hold notes about it too: look through them in its Terminal (CLAUDE.md and AGENTS.md are Collie’s; NOTES.md and the agents’ memory are its own).':
     'その Home の作業フォルダとメモリにも、このプロジェクトのことが残っているかもしれません。その Home のターミナルで見直してください（CLAUDE.md と AGENTS.md は Collie のもの、NOTES.md とエージェントのメモリは Home 自身のものです）。',
   '{n} other member(s) have a Home in {from} that may have read it: tell them.': 'ほかのメンバー {n} 人の {from} の Home も、このプロジェクトを読んだかもしれません。知らせてください。',

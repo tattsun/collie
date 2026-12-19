@@ -214,7 +214,8 @@ export interface PaddockEnv {
 export interface PaddockMove {
   from: string
   to: string
-  conversations: { id: string; title: string; updatedAt: number }[]
+  /** archived: out of my list, but its Home still reads it */
+  conversations: { id: string; title: string; updatedAt: number; archived?: boolean }[]
   memory?: boolean
   others?: number
   schedules?: string[]

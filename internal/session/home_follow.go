@@ -967,8 +967,8 @@ func (m *Manager) watchList(a Actor, home string) string {
 			b.WriteString(farWatchLine(id))
 			continue
 		}
-		s, err := m.visibleSession(a.ID, id)
-		if err != nil {
+		s, ok := m.st.Session(id)
+		if !ok || !m.reachesSession(a, s) {
 			continue
 		}
 		p, _ := m.st.Project(s.ProjectID)

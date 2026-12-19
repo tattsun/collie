@@ -757,6 +757,8 @@ type MoveConversation struct {
 	ID        string `json:"id"`
 	Title     string `json:"title"`
 	UpdatedAt int64  `json:"updatedAt"`
+	// Archived: out of the mover's list, but its Home still reads it.
+	Archived bool `json:"archived,omitempty"`
 }
 
 // PaddockMove is what moving a project to another paddock does (and,
@@ -966,9 +968,10 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 		since = p.CreatedAt
 	}
 	if h, ok := m.homeOf(a.ID, from); ok {
+		// Archived ones too: Home still reads them.
 		for _, s := range m.st.Sessions() {
-			if s.ProjectID == h.ID && s.Owner == a.ID && !s.Archived && s.UpdatedAt >= since {
-				mv.Conversations = append(mv.Conversations, MoveConversation{ID: s.ID, Title: s.Title, UpdatedAt: s.UpdatedAt})
+			if s.ProjectID == h.ID && s.Owner == a.ID && s.UpdatedAt >= since {
+				mv.Conversations = append(mv.Conversations, MoveConversation{ID: s.ID, Title: s.Title, UpdatedAt: s.UpdatedAt, Archived: s.Archived})
 			}
 		}
 		// Its workspace, and the agents' own memory in its container's
@@ -999,8 +1002,9 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 			mv.Rules++
 		}
 	}
-	// An epic stays within one paddock: one that holds other projects
-	// keeps this one from moving; one that holds only it moves along.
+	// An epic stays within one paddock: one that holds other projects, or
+	// notes on the work of other projects' issues, keeps this one from
+	// moving; one that holds only it moves along.
 	issues := m.st.Issues()
 	for _, e := range m.st.Epics() {
 		linked := slices.Contains(e.Projects, p.ID)
@@ -1024,6 +1028,8 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 		case !linked:
 		case len(others) > 0:
 			mv.Blocked = append(mv.Blocked, fmt.Sprintf("it is in the epic %q with other projects: take it out of the epic first (an epic stays within one paddock)", e.Name))
+		case m.notesElsewhere(e, p.ID):
+			mv.Blocked = append(mv.Blocked, fmt.Sprintf("the epic %q has notes on the work of other projects: take it out of the epic first (an epic stays within one paddock, and the notes would go along)", e.Name))
 		default:
 			mv.Epics = append(mv.Epics, e.Name)
 			mv.epics = append(mv.epics, e.ID)
@@ -1076,6 +1082,20 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 		}
 	}
 	return mv
+}
+
+// notesElsewhere: the epic has a note on the issue of a project other
+// than pid (or on an issue that is gone, which may have been one).
+func (m *Manager) notesElsewhere(e model.Epic, pid string) bool {
+	for _, n := range e.Notes {
+		if n.Issue == "" {
+			continue
+		}
+		if x, ok := m.st.Issue(n.Issue); !ok || x.ProjectID != pid {
+			return true
+		}
+	}
+	return false
 }
 
 const errHostHome = "a Home of someone who sees the project runs directly on the server, not in a container, and reads every folder there"
@@ -1209,13 +1229,16 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, req MoveReq) (PaddockMo
 	listed := func(id string) bool {
 		return slices.ContainsFunc(mv.Conversations, func(c MoveConversation) bool { return c.ID == id })
 	}
+	archived := func(id string) bool {
+		return slices.ContainsFunc(mv.Conversations, func(c MoveConversation) bool { return c.ID == id && c.Archived })
+	}
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(del))) {
 		if listed(id) && m.DeleteSession(a, id, false) == nil {
 			mv.Deleted++
 		}
 	}
 	for _, id := range archive {
-		if !listed(id) || slices.Contains(del, id) {
+		if !listed(id) || archived(id) || slices.Contains(del, id) {
 			continue
 		}
 		yes := true

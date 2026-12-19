@@ -153,7 +153,7 @@ func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, age
 	if err != nil {
 		return "", err
 	}
-	out := m.scheduleSummary(sc, 3)
+	out := m.scheduleSummary(a, sc, 3)
 	out["note"] = "Tell the user when it first runs. They can pause, change or run it now in Collie (Schedules)."
 	return pretty(out), nil
 }
@@ -161,7 +161,7 @@ func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, age
 func (m *Manager) toolListSchedules(a Actor) (string, error) {
 	list := []map[string]any{}
 	for _, sc := range m.homeSchedules(a) {
-		list = append(list, m.scheduleSummary(sc, 1))
+		list = append(list, m.scheduleSummary(a, sc, 1))
 	}
 	if len(list) == 0 {
 		return "The user has no schedules.", nil
@@ -176,9 +176,9 @@ func scheduleName(sc model.Schedule) string {
 	return deriveTitle(sc.Prompt)
 }
 
-// scheduleSummary describes a schedule for the Home agent, with times in
+// scheduleSummary describes a schedule for the Home agent a, with times in
 // the schedule's time zone.
-func (m *Manager) scheduleSummary(sc model.Schedule, next int) map[string]any {
+func (m *Manager) scheduleSummary(a Actor, sc model.Schedule, next int) map[string]any {
 	loc, err := time.LoadLocation(sc.TZ)
 	if err != nil {
 		loc = time.UTC
@@ -212,6 +212,9 @@ func (m *Manager) scheduleSummary(sc model.Schedule, next int) map[string]any {
 	}
 	var runs []map[string]any
 	for _, r := range sc.Runs[:min(len(sc.Runs), 3)] {
+		if s, ok := m.st.Session(r.SessionID); ok && !m.reachesSession(a, s) {
+			continue // (not one a Home of another paddock may read)
+		}
 		x := map[string]any{"at": when(r.At), "status": r.Status, "trigger": r.Trigger}
 		if r.SessionID != "" {
 			x["session"] = r.SessionID

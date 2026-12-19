@@ -164,7 +164,7 @@ A new project can go straight into a paddock:
 1. Open the project and tap **Settings**.
 2. Under **Paddock**, choose the paddock.
 3. Collie shows what moving it means:
-   - your Home conversations on the side it leaves that may have read the project, all ticked
+   - your Home conversations on the side it leaves that may have read the project, all ticked. Archived ones are listed too, as **Archived · that Home still reads it**
    - whether that Home's workspace and memory may hold notes about it, and how many other members have a Home there that may have read it (tell them)
    - the schedules Home made for it there, which pause, and your answer rules for it there, which are deleted
    - epics that move along with it
@@ -191,6 +191,7 @@ Only the project's owner moves it: you for your own project, the group's owners 
 When Collie says the project can't move yet:
 
 - **It is in an epic with other projects.** An epic stays within one paddock. Take this project out of the epic first (its issues, then its link with **×**), or take the other projects out. An epic that holds only this project moves along with it.
+- **Its epic has notes on the issues of other projects.** The notes would move along with the epic. Take this project out of the epic first (its issues, then its link with **×**): the epic stays where it is.
 - **Its issues wait for, or hold up, issues of other projects.** Remove those links first ([Issues and epics](issues.md)). Once the projects are in the same paddock, you can add them again.
 - **Someone who sees the project has a Home that runs directly on the server.** That Home reads every folder on the server, so the wall wouldn't hold.
 - **It runs directly on the server.** It would get everything the server has, so a project in a paddock runs only in a container. In its **Settings**, under **Where agents run**, choose **Isolated container** first.
@@ -209,12 +210,12 @@ The list of paddocks starts folded, so that many customers don't push the rest o
 
 Collie makes your Home in a paddock the first time you open it. Its agent can be Claude Code, Codex or OpenCode. Antigravity runs there only when the paddock's Home is on the [whole internet](#put-a-paddocks-home-on-the-whole-internet), because its web search works from Google's servers, past the wall.
 
-The sessions that Home starts, the issues and epics it makes and the schedules it creates all stay inside the paddock. Its **Notification from Collie** messages are about the sessions in the paddock only.
+The sessions that Home starts, the issues and epics it makes and the schedules it creates all stay inside the paddock. Its epics are the paddock's owner's: yours in your own paddock, the group's in a group's. Its **Notification from Collie** messages are about the sessions in the paddock only.
 
 ## What stays inside a paddock
 
 - **Sessions.** A paddock's Home reads, starts, instructs, watches, stops and archives only sessions of the paddock's projects. Your other Homes can't reach them.
-- **Issues and epics.** An epic holds the projects of one paddock only, and an issue waits only for issues of its own paddock. Collie refuses links across the wall.
+- **Issues and epics.** An epic holds the projects of one paddock only, and an issue waits only for issues of its own paddock. Collie refuses links across the wall. An epic in a paddock is seen only by those who see the paddock, and stays in it. An epic of the default paddock goes into a paddock with its first project or issue only while nothing is written in it but its name.
 - **Files.** Home passes files only to sessions in its paddock, and gets attachments only from them.
 - **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules on its page in **Paddocks**, or in the **Settings** of one of its projects. The rules in **Agent accounts** are for your Home in the default paddock.
 - **Notification from Collie.** A session in a paddock wakes only that paddock's Home.

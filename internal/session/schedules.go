@@ -160,9 +160,14 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 	if err != nil {
 		return sc, err
 	}
+	was := m.schedulePaddock(sc)
 	if err := m.applySchedule(a, &sc, req, false); err != nil {
 		return model.Schedule{}, err
 	}
+	// Its runs so far were in another paddock's project: their sessions
+	// and what went wrong in them are not for the Home of the paddock it
+	// now runs in (list_schedules).
+	moved := m.schedulePaddock(sc) != was
 	sc.UpdatedAt = m.now().UnixMilli()
 	// Keep runs noted since sc was read, and what they counted (or a pause
 	// they caused), unless the owner pauses or resumes it now.
@@ -171,6 +176,9 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 		paused, why := x.Paused, x.PausedWhy
 		*x = sc
 		x.Runs = runs
+		if moved {
+			x.Runs, failures = nil, 0
+		}
 		if req.Paused == nil {
 			x.Failures = failures
 			if paused && why != "" {
@@ -189,6 +197,16 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 	}
 	m.record(a, audit.Entry{Action: audit.ScheduleChange, Scope: audit.ScopePersonal, Target: "schedule:" + sc.ID, Detail: detail})
 	return sc, nil
+}
+
+// schedulePaddock is the paddock of the schedule's project (noPaddock if
+// it is gone).
+func (m *Manager) schedulePaddock(sc model.Schedule) string {
+	p, ok := m.st.Project(sc.ProjectID)
+	if !ok {
+		return noPaddock
+	}
+	return m.PaddockOf(p)
 }
 
 func (m *Manager) DeleteSchedule(a Actor, id string) error {

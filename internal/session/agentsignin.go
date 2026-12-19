@@ -134,9 +134,6 @@ func (m *Manager) AntigravityLoginConfig(a Actor, paddock, execID string) (cfg a
 		return agent.Config{}, "", err
 	}
 	sb, pid, uid := m.sb, home.ID, a.ID
-	// On an allowlist, the container reaches Google's sign-in only while
-	// Antigravity signs in there (sandbox.googleHosts).
-	sb.GoogleForSignIn(pid, uid)
 	return agent.Config{
 		Bin: antigravityBin,
 		Cwd: sandbox.Home,

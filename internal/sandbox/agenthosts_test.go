@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tattsun/collie/internal/egress"
 	"github.com/tattsun/collie/internal/model"
@@ -66,9 +67,16 @@ func TestGoogleHostsOnlyWhereGoogleIsUsed(t *testing.T) {
 	if !google("pa", "u1") || google("ha", "u1") {
 		t.Errorf("pdA's sign-in: project %v, walled Home %v", google("pa", "u1"), google("ha", "u1"))
 	}
-	m.GoogleForSignIn("ha", "u1")
+	agyLoginsMu.Lock()
+	agyLogins["ha/u1"] = time.Now() // (as ReadyAntigravityLogin notes it)
+	agyLoginsMu.Unlock()
+	t.Cleanup(func() { m.endAntigravityLogin("ha", "u1") })
 	if !google("ha", "u1") || google("ha", "u2") {
 		t.Errorf("during a sign-in: u1 %v, u2 %v", google("ha", "u1"), google("ha", "u2"))
+	}
+	m.endAntigravityLogin("ha", "u1")
+	if google("ha", "u1") {
+		t.Error("after the sign-in ended")
 	}
 }
 

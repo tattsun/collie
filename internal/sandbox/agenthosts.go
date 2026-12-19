@@ -2,8 +2,6 @@ package sandbox
 
 import (
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/tattsun/collie/internal/egress"
 )
@@ -22,13 +20,13 @@ func (m *Manager) extraHosts(projectID, uid string) []string {
 // request says inside the encryption (Cloud Storage, Apps Script…), so a
 // tunnel to one reaches them all: no container gets them that doesn't
 // need them. A walled Home that is off the internet gets them only while
-// an Antigravity sign-in runs there (GoogleForSignIn): Antigravity can't
-// run there otherwise.
+// an Antigravity sign-in runs there (ReadyAntigravityLogin until
+// EndAntigravityLogin): Antigravity doesn't run there otherwise.
 func (m *Manager) googleHosts(projectID, uid string) []string {
-	if m.signingIn(projectID, uid) {
+	if antigravitySigningInNow(projectID, uid) {
 		return egress.GoogleHosts
 	}
-	if m.isWalled(projectID) && !m.isOpen(projectID) {
+	if m.antigravityShut(projectID) {
 		return nil
 	}
 	s := m.SignInsOf(projectID, uid)
@@ -43,38 +41,6 @@ func (m *Manager) googleHosts(projectID, uid string) []string {
 		return egress.GoogleHosts
 	}
 	return nil
-}
-
-// How long after an Antigravity sign-in starts in a container it may
-// reach Google's sign-in (signing in takes the user a few minutes).
-const googleSignInWindow = 15 * time.Minute
-
-var signIns struct {
-	sync.Mutex
-	until map[string]time.Time // by project/user
-}
-
-// GoogleForSignIn lets the user's container for the project reach
-// Google's names for a while: an Antigravity sign-in runs in it.
-func (m *Manager) GoogleForSignIn(projectID, uid string) {
-	signIns.Lock()
-	defer signIns.Unlock()
-	if signIns.until == nil {
-		signIns.until = map[string]time.Time{}
-	}
-	now := time.Now()
-	for k, t := range signIns.until {
-		if now.After(t) {
-			delete(signIns.until, k)
-		}
-	}
-	signIns.until[m.cfg.DataDir+"\x00"+projectID+"/"+uid] = now.Add(googleSignInWindow)
-}
-
-func (m *Manager) signingIn(projectID, uid string) bool {
-	signIns.Lock()
-	defer signIns.Unlock()
-	return time.Now().Before(signIns.until[m.cfg.DataDir+"\x00"+projectID+"/"+uid])
 }
 
 // browserPolicy is the managed policy of Chromium and Chrome (the

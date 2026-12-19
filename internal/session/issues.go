@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"regexp"
 	"slices"
@@ -102,8 +103,14 @@ func (m *Manager) IssueVisible(uid string, x model.Issue) bool {
 	return ok && !p.Home && m.ProjectVisible(uid, p)
 }
 
-// EpicVisible: the epic is the user's, or their group's.
+// EpicVisible: the epic is the user's, or their group's, and they see
+// the paddock it is in: what a paddock's Home wrote in it reaches no one
+// who can't see that paddock, whoever owns it. (One whose paddock is gone
+// goes by its owner alone.)
 func (m *Manager) EpicVisible(uid string, e model.Epic) bool {
+	if pd, ok := m.st.Paddock(e.Paddock); ok && e.Paddock != "" && !m.PaddockVisible(uid, pd) {
+		return false
+	}
 	if e.OwnerUser != "" {
 		return e.OwnerUser == uid
 	}
@@ -711,7 +718,7 @@ func (m *Manager) applyIssue(a issueActor, p model.Project, x *model.Issue, req 
 				return errors.New("an epic holds issues of its owner's projects only: this project belongs to someone else")
 			}
 			if e.ID != x.Epic && !m.epicTakes(e, m.PaddockOf(p), x.ID) {
-				return fmt.Errorf("the epic %q is in another paddock than this project: an epic stays within one paddock", e.Name)
+				return fmt.Errorf("the epic %q is in another paddock than this project: %s", e.Name, errEpicStays)
 			}
 			eid = e.ID
 		}
@@ -1362,12 +1369,31 @@ func (m *Manager) createEpic(a issueActor, req EpicReq) (model.Epic, error) {
 	}
 	now := model.NowMs()
 	e := model.Epic{ID: model.NewID(), OwnerUser: a.ID, CreatedBy: a.ID, CreatedAt: now, UpdatedAt: now, Lead: a.ID}
-	if req.Group != nil && strings.TrimSpace(*req.Group) != "" {
-		g := strings.TrimSpace(*req.Group)
+	g := ""
+	if req.Group != nil {
+		g = strings.TrimSpace(*req.Group)
+	}
+	if g != "" {
 		if m.role(g, a.ID) == "" {
 			return model.Epic{}, errors.New("you can make epics only for your own groups")
 		}
 		e.OwnerUser, e.OwnerGroup = "", g
+	}
+	// A Home behind a paddock's wall makes epics of that paddock's owner
+	// alone: one of another group its user is in would show what it wrote
+	// to that group's members, and to their Homes.
+	if a.walled() && a.Paddock != "" {
+		pd, ok := m.st.Paddock(a.Paddock)
+		switch {
+		case !ok || !m.PaddockVisible(a.ID, pd):
+			return model.Epic{}, ErrNotFound
+		case pd.OwnerGroup != "" && (g == "" || g == pd.OwnerGroup):
+			e.OwnerUser, e.OwnerGroup = "", pd.OwnerGroup
+		case pd.OwnerGroup != "":
+			return model.Epic{}, errors.New("this Home's epics are of the group whose paddock it is in: omit group")
+		case g != "":
+			return model.Epic{}, errors.New("this Home's epics are the user's own, as its paddock is: omit group")
+		}
 	}
 	// A Home agent's epic is of its paddock; a person's, of the projects
 	// linked to it (epicLinks), or the default one.
@@ -1423,6 +1449,15 @@ func (m *Manager) applyEpic(a issueActor, e *model.Epic, req EpicReq) error {
 	if a.via == "agent" && (req.Name != nil || req.Description != nil || req.Lead != nil || req.Target != nil || req.Closed != nil || req.Contract != nil || req.Projects != nil) {
 		return errors.New("an agent adds notes to its epic, nothing else: people keep its contract")
 	}
+	// Linked first: an epic goes to the paddock of its first project only
+	// as it was (epicTakes), not with what this writes in it.
+	if req.Projects != nil {
+		ids, pd, err := m.epicLinks(a.Actor, *e, *req.Projects)
+		if err != nil {
+			return err
+		}
+		e.Projects, e.Paddock = ids, pd
+	}
 	if req.Name != nil {
 		n, err := clipText(*req.Name, maxEpicName, "the name")
 		if err != nil {
@@ -1439,13 +1474,6 @@ func (m *Manager) applyEpic(a issueActor, e *model.Epic, req EpicReq) error {
 			return err
 		}
 		e.Description = d
-	}
-	if req.Projects != nil {
-		ids, pd, err := m.epicLinks(a.Actor, *e, *req.Projects)
-		if err != nil {
-			return err
-		}
-		e.Projects, e.Paddock = ids, pd
 	}
 	if req.Lead != nil {
 		who := strings.TrimSpace(*req.Lead)
@@ -1520,7 +1548,7 @@ func (m *Manager) epicLinks(a Actor, e model.Epic, refs []string) ([]string, str
 			return nil, "", errors.New("an epic's projects are all in one paddock")
 		case len(ids) == 0 && m.PaddockOf(p) != pd:
 			if !m.epicTakes(e, m.PaddockOf(p), "") {
-				return nil, "", fmt.Errorf("the project %s is in another paddock than the epic's issues: an epic stays within one paddock", p.Name)
+				return nil, "", fmt.Errorf("the project %s is in another paddock than the epic: %s", p.Name, errEpicStays)
 			}
 			pd = m.PaddockOf(p)
 		}
@@ -1536,16 +1564,19 @@ func (m *Manager) epicLinks(a Actor, e model.Epic, refs []string) ([]string, str
 }
 
 // epicTakes: an issue (or a link) of a project in paddock pd may join e:
-// e is in pd, or holds no issue (but except) and no project linked by
-// hand, and so moves to pd with it. A person's empty epic goes where its
-// first issue or project is; a Home agent never sees one of another
-// paddock. One with notes from its work stays where that work was: they
-// would go across with it.
+// e is in pd, or it is an empty epic of the default paddock, and so moves
+// to pd with it. A person's empty epic goes where its first issue or
+// project is; a Home agent never sees one of another paddock. Empty: it
+// holds no issue (but except) and no project linked by hand, and nothing
+// anyone wrote in it but its name (a description, a contract, notes),
+// which would go across with it. An epic of a paddock other than the
+// default one never leaves it: its Home may have named it, or written in
+// it.
 func (m *Manager) epicTakes(e model.Epic, pd, except string) bool {
 	if e.Paddock == pd {
 		return true
 	}
-	if len(e.Projects) > 0 || len(e.Notes) > 0 {
+	if e.Paddock != "" || e.Description != "" || e.Contract != "" || len(e.Projects) > 0 || len(e.Notes) > 0 {
 		return false
 	}
 	for _, x := range m.st.Issues() {
@@ -1554,6 +1585,32 @@ func (m *Manager) epicTakes(e model.Epic, pd, except string) bool {
 		}
 	}
 	return true
+}
+
+// errEpicStays says why an epic doesn't go along with a project (epicTakes).
+const errEpicStays = "an epic stays within one paddock, and goes to another only while empty (no issues, projects, description, contract or notes) and in the default paddock: make a new epic for it"
+
+// ownEpicsByPaddock gives an epic of a paddock of another group than the
+// paddock's owner to that owner: a paddock's Home could make one before
+// create_epic kept to the paddock's owner, and its group's members would
+// see it again once the paddock is gone (EpicVisible). A user's own epic
+// in a group's paddock stays theirs: they see it while they see the
+// paddock.
+func (m *Manager) ownEpicsByPaddock() {
+	for _, e := range m.st.Epics() {
+		pd, ok := m.st.Paddock(e.Paddock)
+		if e.Paddock == "" || !ok {
+			continue
+		}
+		if pd.OwnerUser != "" && e.OwnerUser == pd.OwnerUser || pd.OwnerGroup != "" && (e.OwnerGroup == pd.OwnerGroup || e.OwnerUser != "") {
+			continue
+		}
+		m.st.UpdateEpic(e.ID, func(c *model.Epic) bool {
+			c.OwnerUser, c.OwnerGroup = pd.OwnerUser, pd.OwnerGroup
+			return true
+		})
+		log.Printf("epic %s: now of the owner of its paddock %s (made by its Home for another)", e.ID, pd.ID)
+	}
 }
 
 // sameOwner: the project has the epic's owner, so its issues may join it

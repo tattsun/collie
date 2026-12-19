@@ -42,12 +42,13 @@ const ja: Record<string, string> = {
   'Move it and delete {n}': '移して {n} 件を削除',
   'Move it and archive {n}': '移して {n} 件をアーカイブ',
   '(untitled)': '（無題）',
+  'Archived · that Home still reads it': 'アーカイブ済み · その Home はまだ読めます',
   'That Home’s workspace and memory may hold notes about it too: look through them in its Terminal (CLAUDE.md and AGENTS.md are Collie’s; NOTES.md and the agents’ memory are its own).':
     'その Home の作業フォルダとメモリにも、このプロジェクトのことが残っているかもしれません。その Home のターミナルで見直してください（CLAUDE.md と AGENTS.md は Collie のもの、NOTES.md とエージェントのメモリは Home 自身のものです）。',
   '{n} other member(s) have a Home in {from} that may have read it: tell them.': 'ほかのメンバー {n} 人の {from} の Home も、このプロジェクトを読んだかもしれません。知らせてください。',
   'These schedules your Home made in it pause, as their instructions were written in {from}: {list}': '次のスケジュールは Home が {from} で作ったものなので、一時停止します: {list}',
   '{n} of your answer rules for it are deleted: they were for the Home of {from}.': 'このプロジェクトの答えのルールを {n} 件削除します。{from} の Home のためのルールだったからです。',
-  'These epics move along with it: {list}': '次の Epic も一緒に移ります: {list}',
+  'These epics move along with it, with their description, contract and notes: {list}': '次の Epic も、説明、契約、ノートごと一緒に移ります: {list}',
   'Moving asks for your passkey, unless you confirmed it in the last 2 minutes, and is recorded in the activity log.': '移すときは、2 分以内に確かめていなければパスキーの確認があり、アクティビティに記録されます。',
   'Move it': '移す',
   'Paddock {name} made': 'パドック「{name}」を作りました',
@@ -217,6 +218,7 @@ const ja: Record<string, string> = {
     '自分の環境変数は、このパドックの Home とセッションには渡りません。ここで必要なものを KEY=VALUE の形で 1 行に 1 つずつ設定します。',
   'From My environment, only your agents’ own sign-in and model settings come in: {keys}.':
     '自分の環境変数のうち、ここに渡るのはエージェント自身のサインインとモデルの設定だけです: {keys}',
+  'Your Claude account’s other variables don’t come in either: {keys}.': 'Claude アカウントのほかの変数も渡りません: {keys}',
   'MCP servers and plugins': 'MCP サーバーとプラグイン',
   'claude.ai connectors': 'claude.ai のコネクタ',
   'Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.':
@@ -443,6 +445,7 @@ const ja: Record<string, string> = {
 export default ja
 
 export const patterns: [RegExp, string][] = [
+  [/^variables for a paddock can't set (.*): they would point the agents at other files or bring in configuration, past what the paddock lets in$/, 'パドック用の環境変数では $1 は設定できません。エージェントにほかのファイルを読ませたり、設定を持ち込んだりして、パドックに入るものを越えてしまうためです'],
   [/^a paddock's secrets can't set (.*): for every member, they would change which account an agent uses, where its traffic goes, or what their tools run\. Each member sets those for themselves, in their variables for the paddock$/, 'パドックのシークレットでは $1 は設定できません。全メンバーについて、エージェントが使うアカウント、通信の行き先、ツールが実行するものが変わってしまうためです。これらは各メンバーが、自分のパドック用の環境変数で設定します'],
   [/^"(.*)" isn't a variable's name \(letters, digits and _, not starting with a digit\)$/, '「$1」は変数の名前として使えません（英字・数字・_ で、数字以外で始まるもの）'],
   [/^(\w+) needs a value$/, '$1 に値を入れてください'],

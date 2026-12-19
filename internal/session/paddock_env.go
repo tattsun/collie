@@ -2,7 +2,10 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/sandbox"
@@ -19,6 +22,10 @@ type PaddockEnvView struct {
 	// FromMine are the agents' sign-in and model settings from My
 	// environment, which reach every paddock.
 	FromMine []string `json:"fromMine"`
+	// AccountLeft are the keys of the user's default Claude account that
+	// don't reach inside: all but its agents' and AWS's (a custom account
+	// may hold any).
+	AccountLeft []string `json:"accountLeft"`
 }
 
 // PaddockEnv is the user's own variables for a paddock they see.
@@ -42,6 +49,10 @@ func (m *Manager) PaddockEnv(a Actor, id string) (PaddockEnvView, error) {
 	if keys := sandbox.AgentKeys(mine); keys != nil {
 		v.FromMine = keys
 	}
+	v.AccountLeft = m.sb.AccountKeysLeft(a.ID)
+	if v.AccountLeft == nil {
+		v.AccountLeft = []string{}
+	}
 	return v, nil
 }
 
@@ -59,6 +70,16 @@ func (m *Manager) SetPaddockEnv(a Actor, id, content string) error {
 	path := m.sb.PaddockEnvPath(a.ID, pd.ID)
 	if path == "" {
 		return ErrNotFound
+	}
+	var refused []string
+	for _, k := range sandbox.EnvKeys(content) {
+		if sandbox.AgentSettingRefused(k) {
+			refused = append(refused, k)
+		}
+	}
+	if len(refused) > 0 {
+		slices.Sort(refused)
+		return fmt.Errorf("variables for a paddock can't set %s: they would point the agents at other files or bring in configuration, past what the paddock lets in", strings.Join(refused, ", "))
 	}
 	m.paddockEnvMu.Lock()
 	defer m.paddockEnvMu.Unlock()

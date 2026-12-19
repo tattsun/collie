@@ -180,7 +180,7 @@ var homeIssueToolDefs = []map[string]any{
 		"inputSchema": obj(map[string]any{
 			"name":        prop("string", "Name"),
 			"description": prop("string", "What and why (Markdown)"),
-			"group":       prop("string", "Group name or id, for an epic of a group's projects; omit for the user's own"),
+			"group":       prop("string", "Group name or id, for an epic of a group's projects; omit for the user's own. In a paddock's Home, an epic is the paddock's owner's: omit it"),
 			"projects":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ids or names of projects to link it to: projects of the epic's owner"},
 			"target":      prop("string", "Target date, YYYY-MM-DD"),
 			"contract":    prop("string", "The contract (Markdown)"),

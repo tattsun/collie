@@ -523,9 +523,11 @@ func TestPaddockSecrets(t *testing.T) {
 	if got := execEnv(t, argv); got["GH_TOKEN"] != "ghp_acmeonlytoken1234567890" || got["GITHUB_TOKEN"] != "" || got["GH_ENTERPRISE_TOKEN"] != "" {
 		t.Errorf("the walled Home's GitHub tokens: GH_TOKEN %q, GITHUB_TOKEN %q", got["GH_TOKEN"], got["GITHUB_TOKEN"])
 	}
-	// Its projects: the member's own account wins there, as it always has.
-	if got := execEnv(t, func() []string { a, _ := m.Exec("pb", "u1", "/", "x", false, nil, []string{"true"}); return a }()); got["GH_TOKEN"] != "ghp_memberwidetoken000000001" {
-		t.Errorf("pdA's project, without the GitHub rule: %q", got["GH_TOKEN"])
+	// Its projects: the secrets' too, without the GitHub rule; the
+	// member's own Claude account brings only the agents' keys into a
+	// paddock (accountKey), no GitHub token.
+	if got := execEnv(t, func() []string { a, _ := m.Exec("pb", "u1", "/", "x", false, nil, []string{"true"}); return a }()); got["GH_TOKEN"] != "ghp_acmeonlytoken1234567890" || got["GITHUB_TOKEN"] != "" {
+		t.Errorf("pdA's project, without the GitHub rule: GH_TOKEN %q, GITHUB_TOKEN %q", got["GH_TOKEN"], got["GITHUB_TOKEN"])
 	}
 	// Without one there, all of them are blanked, as before.
 	if _, err := m.SetPaddockSecrets("pdA", nil, []string{"GH_TOKEN"}); err != nil {
@@ -548,9 +550,10 @@ func TestPaddockSecrets(t *testing.T) {
 
 // Where a paddock takes only GitHub connections that fit, a GitHub token
 // from the env files isn't used either (Collie can't tell where it
-// reaches): not from a member's variables for it, a project's secrets or
-// the member's own Claude account, only from the paddock's secrets, which
-// its owner chose. The rest of them are used.
+// reaches): not from a member's variables for it or a project's secrets
+// (nor the member's own Claude account, which brings none into a paddock
+// anyway), only from the paddock's secrets, which its owner chose. The
+// rest of them are used.
 func TestPaddockFitOnlyDropsOwnTokens(t *testing.T) {
 	m := paddockManager(t)
 	fitOnly := false
@@ -568,7 +571,7 @@ func TestPaddockFitOnlyDropsOwnTokens(t *testing.T) {
 		argv, _ := m.Exec("pb", "u1", "/", "x", false, nil, []string{"true"})
 		return execEnv(t, argv)
 	}
-	if got := env(); got["GH_TOKEN"] == "" || got["GITHUB_TOKEN"] == "" || got["GH_ENTERPRISE_TOKEN"] == "" || got["GITHUB_PERSONAL_ACCESS_TOKEN"] == "" {
+	if got := env(); got["GH_TOKEN"] == "" || got["GITHUB_TOKEN"] == "" || got["GH_ENTERPRISE_TOKEN"] != "" || got["GITHUB_PERSONAL_ACCESS_TOKEN"] == "" {
 		t.Fatalf("without the rule: %v", got)
 	}
 	fitOnly = true

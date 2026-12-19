@@ -208,13 +208,16 @@ export interface PaddockEnv {
   env: string
   /** The agents' keys of My environment, which reach inside all the same. */
   fromMine: string[]
+  /** The keys of my default Claude account that don't reach inside. */
+  accountLeft?: string[]
 }
 
 /** What moving a project to another paddock takes along or leaves behind. */
 export interface PaddockMove {
   from: string
   to: string
-  conversations: { id: string; title: string; updatedAt: number }[]
+  /** archived: out of my list, but its Home still reads it */
+  conversations: { id: string; title: string; updatedAt: number; archived?: boolean }[]
   memory?: boolean
   others?: number
   schedules?: string[]

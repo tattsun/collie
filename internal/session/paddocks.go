@@ -770,6 +770,21 @@ type PaddockMove struct {
 	// the default one): only an allowlist, which starts as that paddock's
 	// hosts, whatever it had. Nil when that doesn't change.
 	Network *MoveNetwork `json:"network,omitempty"`
+	// Homes: how many people have a container home for it, which the move
+	// makes anew: of each, only the agents' conversations come along
+	// (sandbox/renew.go). After the move: how many it made anew.
+	Homes int `json:"homes,omitempty"`
+	// Mine is what changes for the mover's own agents in it, in the
+	// paddock it goes into (each member chooses theirs for a paddock).
+	Mine *MoveMine `json:"mine,omitempty"`
+	// GroupPluginsLeft: the group's plugins turned on for its projects
+	// that don't come in there: not chosen for the paddock (a group's
+	// project).
+	GroupPluginsLeft []string `json:"groupPluginsLeft,omitempty"`
+	// OwnersLeftOut: owners its remotes had at the move that the preview
+	// didn't show (a remote added since): the paddock didn't note them
+	// (the move's result only).
+	OwnersLeftOut []string `json:"ownersLeftOut,omitempty"`
 	// Blocked says why it can't move, if it can't.
 	Blocked []string `json:"blocked,omitempty"`
 	// Archived and Deleted: how many conversations were archived or
@@ -778,6 +793,44 @@ type PaddockMove struct {
 	Deleted  int `json:"deleted,omitempty"`
 
 	epics []string // the ids of Epics
+}
+
+// MoveMine is what a move changes for the mover's own agents in the
+// project: in the paddock it goes into, those of their variables, MCP
+// servers and plugins that reach its agents now and won't there.
+type MoveMine struct {
+	// EnvLeft: the names of their variables that don't reach in there:
+	// of My environment (EnvFrom ""), or of theirs for the paddock it
+	// leaves (EnvFrom). They may copy them into theirs for the paddock it
+	// goes into (CopyPaddockEnv).
+	EnvLeft []string `json:"envLeft,omitempty"`
+	EnvFrom string   `json:"envFrom,omitempty"`
+	// Left: their own MCP servers and plugins that don't come in there:
+	// not turned on for it, or not allowed in it.
+	Left []MoveItem `json:"left,omitempty"`
+	// Connectors: claude.ai's connectors and Codex's apps reach their
+	// agents there (allowed, and turned on for it).
+	Connectors bool `json:"connectors,omitempty"`
+}
+
+// MoveItem is one of a user's own MCP servers ("mcp") or plugins
+// ("plugin": name@marketplace).
+type MoveItem struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+// MoveReq is what the mover saw in the preview of a move
+// (PaddockMovePreview) and chose.
+type MoveReq struct {
+	// Archive and Delete list the mover's Home conversations to archive
+	// or delete once it moved; one in both is deleted.
+	Archive, Delete []string
+	// GitHubOwners are the owners of its remotes the preview showed. The
+	// paddock it goes into notes only those its remotes still have:
+	// one a remote got since (an agent's doing, say) isn't, until the
+	// paddock's owner notes them again and sees it (NotePaddockOwners).
+	GitHubOwners []string
 }
 
 // MoveNetwork is a project's network as a move changes it: from the whole
@@ -874,6 +927,13 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 			mv.GitHubOwners = projectOwnersNow(g, p)
 		}
 		mv.GitHubChoices = g.ProjectChoices(p.ID)
+	}
+	if m.sb != nil && p.Isolated() {
+		mv.Homes = m.sb.Homes(p.ID)
+		if pd, ok := m.st.Paddock(to); ok && to != "" {
+			mv.Mine = m.moveMine(a.ID, from, pd)
+			mv.GroupPluginsLeft = m.groupPluginsLeft(p, pd)
+		}
 	}
 	since := p.PaddockAt
 	if since == 0 {
@@ -1015,7 +1075,8 @@ func (m *Manager) hostHome(gid, uid string) bool {
 // Home conversations (from PaddockMovePreview) to archive or delete once
 // it moved; one in both is deleted. Only deleting takes what a
 // conversation read away from its Home: Home reads archived ones too.
-func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) (PaddockMove, error) {
+func (m *Manager) MoveToPaddock(a Actor, pid, to string, req MoveReq) (PaddockMove, error) {
+	archive, del := req.Archive, req.Delete
 	m.paddockMu.Lock()
 	defer m.paddockMu.Unlock()
 	p, pd, err := m.movable(a, pid, to)
@@ -1076,8 +1137,18 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 				log.Printf("paddock move %s: kill its containers: %v", np.ID, err)
 			}
 		}
-		// What its agents left in their homes, Collie would take for the
-		// sign-ins of the paddock it went to (sandbox/signins.go).
+		// What its agents and terminals left in their homes would run in
+		// the paddock it went to: each is made anew, with only the
+		// agents' conversations (sandbox/renew.go). One that can't be
+		// now is before anything starts in it again.
+		n, err := m.sb.RenewHomes(np.ID)
+		if err != nil {
+			log.Printf("paddock move %s: make its container homes anew: %v", np.ID, err)
+		}
+		mv.Homes = n
+		m.goBg(m.sb.EmptyHomeTrash) // (the old ones: not while the move waits)
+		// And what's left of sign-ins and of copies for the paddock it
+		// left goes (sandbox/signins.go).
 		m.sb.DropSignIns(np.ID)
 	}
 	// Its agents' GitHub token now: the connection chosen for the paddock
@@ -1090,7 +1161,7 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 		m.sb.SyncGitHubProject(np.ID)
 	}
 	m.noteOwners(from, nil)
-	m.noteProjectOwners(np.ID, a.ID)
+	mv.OwnersLeftOut = m.noteSeenOwners(np.ID, a.ID, req.GitHubOwners)
 	// Home's schedules there pause: their instructions were written in
 	// the paddock it left.
 	for _, sc := range m.st.Schedules() {
@@ -1129,7 +1200,7 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, archive, del []string) 
 	fromName, toName := m.paddockName(from), m.paddockName(to)
 	m.record(a, m.projectEntry(np, audit.Entry{Action: audit.PaddockMove, Detail: map[string]any{
 		"from": from, "to": to, "fromName": fromName, "toName": toName, "archived": mv.Archived, "deleted": mv.Deleted, "conversations": len(mv.Conversations),
-		"githubChoicesDropped": mv.GitHubChoices}}))
+		"githubChoicesDropped": mv.GitHubChoices, "homesRenewed": mv.Homes, "githubOwnersLeftOut": mv.OwnersLeftOut}}))
 	if mv.Network != nil {
 		m.record(a, m.projectEntry(np, audit.Entry{Action: audit.ProjectNetwork, Detail: map[string]any{"mode": model.NetAllowlist, "hosts": np.NetAllow, "paddock": to}}))
 	}

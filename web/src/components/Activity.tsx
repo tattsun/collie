@@ -255,7 +255,9 @@ export function describe(e: AuditEntry): string {
       }) +
         (d.deleted ? ' ' + t('({n} Home conversation(s) deleted)', { n: d.deleted }) : '') +
         (d.archived ? ' ' + t('({n} Home conversation(s) archived)', { n: d.archived }) : '') +
-        (d.githubChoicesDropped ? ' ' + t('({n} GitHub choice(s) for it dropped)', { n: d.githubChoicesDropped }) : '')
+        (d.githubChoicesDropped ? ' ' + t('({n} GitHub choice(s) for it dropped)', { n: d.githubChoicesDropped }) : '') +
+        (d.homesRenewed ? ' ' + t('({n} container home(s) made anew)', { n: d.homesRenewed }) : '') +
+        (d.githubOwnersLeftOut?.length ? ' ' + t('(not noted, added after the preview: {owners})', { owners: list(d.githubOwnersLeftOut) }) : '')
     case 'paddock.github':
       return d.conn
         ? t('{who} chose a GitHub connection for {name} (@{login})', { who, name: e.targetName || t('a paddock'), login: d.login || '?' }) + fitMark(d.state)
@@ -267,7 +269,10 @@ export function describe(e: AuditEntry): string {
           ? t('{who} chose a GitHub connection for {project} (@{login})', { who, project: projectName(e), login: d.login || '?' }) + fitMark(d.state)
           : t('{who} let {project} use the paddock’s GitHub connection', { who, project: projectName(e) })
     case 'paddock.owners':
-      return t('{who} had Collie note the repository owners of {name} again ({owners})', { who, name: e.targetName || t('a paddock'), owners: list(d.owners) })
+      return (
+        t('{who} had Collie note the repository owners of {name} again ({owners})', { who, name: e.targetName || t('a paddock'), owners: list(d.owners) }) +
+        (d.leftOut?.length ? ' ' + t('(not noted, added after the preview: {owners})', { owners: list(d.leftOut) }) : '')
+      )
     case 'paddock.secrets': {
       const what = [
         d.added?.length ? t('added {keys}', { keys: list(d.added) }) : '',
@@ -294,7 +299,14 @@ export function describe(e: AuditEntry): string {
         : t('{who} took in the update of the group’s {items} for {name}', { who, items, name })
     }
     case 'paddock.env':
-      return t('{who} changed their variables for {name} ({keys})', { who, name: e.targetName || t('a paddock'), keys: list(d.keys) })
+      return d.copied?.length
+        ? t('{who} copied {copied} into their variables for {name}, from {from}', {
+            who,
+            copied: list(d.copied),
+            name: e.targetName || t('a paddock'),
+            from: d.from ? d.fromName || t('a paddock') : t('My environment'),
+          })
+        : t('{who} changed their variables for {name} ({keys})', { who, name: e.targetName || t('a paddock'), keys: list(d.keys) })
     case 'session.delete':
       return t('{who} deleted {session}', { who, session: sessionName(e) })
     case 'session.archive':

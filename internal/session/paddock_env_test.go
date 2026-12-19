@@ -100,7 +100,7 @@ func TestPaddockRefusesHostRun(t *testing.T) {
 	if mv, err := m.PaddockMovePreview(admin, "ph", "pdA"); err != nil || !slices.Contains(mv.Blocked, errPaddockHost) {
 		t.Errorf("the preview of a host-run project's move: %+v %v", mv.Blocked, err)
 	}
-	if _, err := m.MoveToPaddock(admin, "ph", "pdA", nil, nil); err == nil {
+	if _, err := m.MoveToPaddock(admin, "ph", "pdA", MoveReq{}); err == nil {
 		t.Error("a host-run project moved into Acme")
 	}
 	if _, err := m.CreateProject(admin, CreateProjectReq{Kind: "empty", Name: "h2", Paddock: "pdA", Runtime: "host"}); !errors.Is(err, errPaddockHostRun) {
@@ -161,24 +161,28 @@ func TestPaddockMoveRestarts(t *testing.T) {
 		t.Errorf("the preview: %d %v", mv.Running, err)
 	}
 	f.set("log", "")
-	if _, err := m.MoveToPaddock(alice, "pa", "pdA", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "pdA", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if f.count("stop") == 0 && f.count("kill") == 0 {
 		t.Errorf("the move stopped nothing:\n%s", f.get("log"))
 	}
+	// Its home was made anew, the container with it.
+	if f.count("rm") == 0 {
+		t.Errorf("the move left the container:\n%s", f.get("log"))
+	}
 	f.set("log", "")
 	if err := m.ensureContainer(mustProject(t, m, "pa"), "alice", nil); err != nil {
 		t.Fatal(err)
 	}
-	if f.count("rm") == 0 || f.count("run") == 0 || f.get("paddock") != "pdA/2" {
+	if f.count("run") == 0 || f.get("paddock") != "pdA/2" {
 		t.Errorf("the next start didn't make a container for Acme (label %q):\n%s", f.get("paddock"), f.get("log"))
 	}
 	// A container that doesn't stop is killed: it doesn't go on in the
 	// paddock the project went to with what it had.
 	f.set("stop-fails", "")
 	f.set("log", "")
-	if _, err := m.MoveToPaddock(alice, "pa", "", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if f.count("kill") == 0 || f.get("state") == "running" {

@@ -62,7 +62,7 @@ func TestPaddockGitHubAPI(t *testing.T) {
 		{"PUT", "/api/me/github/projects/pb", `{"id":"` + conn + `"}`},
 		{"PUT", "/api/me/github/projects/pb", `{"id":""}`},
 		{"POST", "/api/projects", `{"kind":"empty","name":"new","paddock":"` + pd.ID + `","github":"` + conn + `"}`},
-		{"POST", "/api/paddocks/" + pd.ID + "/owners", ""},
+		{"POST", "/api/paddocks/" + pd.ID + "/owners", `{"owners":[]}`},
 	} {
 		if w := s.do(c.method, c.path, c.body, me); !reauthAsked(w) {
 			t.Errorf("%s %s %s without a fresh check: %d %s", c.method, c.path, c.body, w.Code, w.Body.String())
@@ -98,7 +98,7 @@ func TestPaddockGitHubAPI(t *testing.T) {
 	for _, c := range []struct{ method, path, body string }{
 		{"GET", "/api/paddocks/" + pd.ID + "/github?conn=" + conn, ""},
 		{"PUT", "/api/paddocks/" + pd.ID + "/github", `{"id":"none"}`},
-		{"POST", "/api/paddocks/" + pd.ID + "/owners", ""},
+		{"POST", "/api/paddocks/" + pd.ID + "/owners", `{"owners":[]}`},
 	} {
 		if w := s.do(c.method, c.path, c.body, other); w.Code == http.StatusOK {
 			t.Errorf("carol: %s %s: %s", c.method, c.path, w.Body.String())

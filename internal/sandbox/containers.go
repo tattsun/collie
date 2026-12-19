@@ -227,9 +227,16 @@ func (m *Manager) ensure(sp Spec, recreate bool) error {
 	l := m.lock(p.ID + "/" + sp.UserID)
 	l.Lock()
 	defer l.Unlock()
+	// A home made for another paddock is made anew first (renew.go), in
+	// time of its own.
+	sctx, scancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	err := m.settleHome(sctx, p, sp.UserID)
+	scancel()
+	if err != nil {
+		return fmt.Errorf("make its container home anew for the paddock it is in: %w", err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-
 	if err := m.prepare(sp); err != nil {
 		return err
 	}
@@ -861,7 +868,9 @@ func (m *Manager) prepare(sp Spec) error {
 	if err := os.WriteFile(m.hostsPath(p.ID), []byte(hosts), 0o644); err != nil {
 		return err
 	}
-	if sp.MigrateHostState {
+	// The server user's state is of the default paddock: none of it goes
+	// into a paddock (nor again into a home made anew for one, renew.go).
+	if sp.MigrateHostState && m.paddock(p.ID) == "" {
 		root, err := os.OpenRoot(home)
 		if err != nil {
 			return err
@@ -1235,9 +1244,11 @@ func (m *Manager) Remove(projectID string) {
 		cancel()
 	}
 	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "homes", projectID))
-	notes, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", "home-sign-ins", projectID))
-	for _, n := range notes {
-		_ = os.Remove(n) // (signins.go)
+	for _, kind := range []string{"home-sign-ins", "home-made"} {
+		notes, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", kind, projectID))
+		for _, n := range notes {
+			_ = os.Remove(n) // (signins.go, renew.go)
+		}
 	}
 	_ = os.RemoveAll(m.MemoryDir(projectID))
 	_ = os.Remove(projectEnvPath(m.cfg.DataDir, projectID))
@@ -1245,6 +1256,7 @@ func (m *Manager) Remove(projectID string) {
 	_ = os.Remove(m.hostsPath(projectID))
 	_ = os.Remove(m.ProjectPluginsPath(projectID))
 	m.removeNested(filepath.Join(m.nestedDir(), projectID))
+	m.EmptyHomeTrash() // (its old homes among them: renew.go)
 	m.egress.Close(projectID, "")
 	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "netsock", projectID))
 	m.removeGitHub(projectID)
@@ -1274,6 +1286,7 @@ func (m *Manager) RemoveUser(userID string) {
 			m.removeNested(m.NestedStorage(n.Name(), userID))
 		}
 	}
+	m.EmptyHomeTrash() // (their old homes among them: renew.go)
 	m.egress.CloseUser(userID)
 	socks, _ := os.ReadDir(filepath.Join(m.cfg.DataDir, "netsock"))
 	for _, d := range socks {

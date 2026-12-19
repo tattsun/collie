@@ -60,6 +60,8 @@ func (m *Manager) SetPaddockEnv(a Actor, id, content string) error {
 	if path == "" {
 		return ErrNotFound
 	}
+	m.paddockEnvMu.Lock()
+	defer m.paddockEnvMu.Unlock()
 	if err := writeEnvFile(path, content); err != nil {
 		return err
 	}

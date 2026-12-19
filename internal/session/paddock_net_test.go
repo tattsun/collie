@@ -227,7 +227,7 @@ func TestPaddockProjectNetwork(t *testing.T) {
 	if err != nil || mv.Network == nil || !mv.Network.FromInternet || !slices.Equal(mv.Network.Hosts, []string{"api.acme.example"}) {
 		t.Fatalf("the preview: %+v %v", mv.Network, err)
 	}
-	if _, err := m.MoveToPaddock(alice, "pa", "pdA", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "pdA", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if pa := mustProject(t, m, "pa"); !pa.Allowlisted() || !slices.Equal(pa.NetAllow, []string{"api.acme.example"}) {
@@ -242,7 +242,7 @@ func TestPaddockProjectNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.st.PutPaddock(model.Paddock{ID: "pdB", Name: "Beta", OwnerUser: "alice", NetAllow: []string{"api.beta.example"}})
-	if _, err := m.MoveToPaddock(alice, "pa", "pdB", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "pdB", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if pa := mustProject(t, m, "pa"); !slices.Equal(pa.NetAllow, []string{"api.beta.example"}) {
@@ -252,7 +252,7 @@ func TestPaddockProjectNetwork(t *testing.T) {
 	if mv, _ := m.PaddockMovePreview(alice, "pa", ""); mv.Network != nil {
 		t.Errorf("the preview out: %+v", mv.Network)
 	}
-	if _, err := m.MoveToPaddock(alice, "pa", "", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if pa := mustProject(t, m, "pa"); !pa.Allowlisted() || !slices.Equal(pa.NetAllow, []string{"api.beta.example"}) {

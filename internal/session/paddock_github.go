@@ -326,7 +326,13 @@ func (m *Manager) noteProjectOwners(pid, by string) {
 	if !ok || p.Home || p.Elsewhere != nil || p.Paddock == "" {
 		return
 	}
-	owners := projectOwnersNow(g, p)
+	m.noteTheseOwners(p, by, projectOwnersNow(g, p))
+}
+
+// noteTheseOwners notes owners as the project's, then its paddock's
+// (noteProjectOwners, noteSeenOwners).
+func (m *Manager) noteTheseOwners(p model.Project, by string, owners []string) {
+	pid := p.ID
 	if !slices.Equal(owners, p.GitHubOwners) {
 		m.st.UpdateProject(pid, func(x *model.Project) { x.GitHubOwners = owners })
 	}
@@ -402,30 +408,40 @@ func (m *Manager) noteOwners(id string, admit func(owner string) bool) []string 
 }
 
 // NotePaddockOwners has the owners of a paddock's repositories noted
-// again from its projects' remotes now: by its owner, who sees what they
-// are. The server has checked a fresh passkey: more owners can make more
-// connections fit.
-func (m *Manager) NotePaddockOwners(a Actor, id string) (model.Paddock, error) {
-	pd, err := m.visiblePaddock(a.ID, id)
+// again from its projects' remotes now: by its owner, who saw what they
+// are (PaddockOwners): of those, only the ones seen has. One a remote got
+// since is left out, until they see it. The server has checked a fresh
+// passkey: more owners can make more connections fit.
+func (m *Manager) NotePaddockOwners(a Actor, id string, seen []string) (model.Paddock, error) {
+	pd, err := m.ownersPaddock(a, id)
 	if err != nil {
 		return pd, err
 	}
-	if !m.PaddockManageable(a.ID, pd) {
-		return pd, fmt.Errorf("%w: %v", ErrForbidden, errPaddockMakers)
-	}
+	var left []string
 	if g, ok := m.ghPaddocks(); ok {
 		for _, p := range m.st.Projects() {
 			if p.Home || p.Elsewhere != nil || p.Paddock != pd.ID {
 				continue
 			}
-			if o := projectOwnersNow(g, p); !slices.Equal(o, p.GitHubOwners) {
+			o, out := seenOf(projectOwnersNow(g, p), seen)
+			for _, x := range out {
+				if !hasOwner(left, x) {
+					left = append(left, x)
+				}
+			}
+			if !slices.Equal(o, p.GitHubOwners) {
 				m.st.UpdateProject(p.ID, func(x *model.Project) { x.GitHubOwners = o })
 			}
 		}
 	}
 	owners := m.noteOwners(pd.ID, admitAll)
 	np, _ := m.st.Paddock(pd.ID)
-	m.record(a, m.paddockEntry(np, audit.Entry{Action: audit.PaddockOwners, Detail: map[string]any{"owners": owners}}))
+	d := map[string]any{"owners": owners}
+	if len(left) > 0 {
+		sortOwners(left)
+		d["leftOut"] = left
+	}
+	m.record(a, m.paddockEntry(np, audit.Entry{Action: audit.PaddockOwners, Detail: d}))
 	return np, nil
 }
 

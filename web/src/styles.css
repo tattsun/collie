@@ -6607,6 +6607,18 @@ button.pd-mark:hover {
   margin: 4px 0 0;
   padding-left: 1.2em;
 }
+.pd-move p {
+  margin: 0;
+}
+/* PaddockPage.tsx: what noting the owners again would add and drop. */
+.pd-owners {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.pd-owners p {
+  margin: 0;
+}
 /* PaddockPage.tsx: one paddock's page, in two parts: what holds for the
    whole paddock (its owner's) and each member's own settings there. */
 .pd-page {

@@ -221,8 +221,47 @@ const ja: Record<string, string> = {
   'claude.ai connectors': 'claude.ai のコネクタ',
   'Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.':
     '動いているエージェントとターミナルは、移すときに止まります（コンテナ {n} 個）。次に始めるときは、{name} に入れるものだけで動きます。',
-  'Inside {name}, its agents get your variables for {name} instead of My environment, and of your own MCP servers, plugins and claude.ai connectors only those you turned on for {name}, if its owner allows it.':
-    '{name} の中では、エージェントには自分の環境変数の代わりに {name} 用の環境変数が渡ります。自分の MCP サーバー、プラグイン、claude.ai のコネクタは、{name} の持ち主が許していて、{name} 用にオンにしたものだけが入ります。',
+  'Back in the default paddock, its agents get My environment, your own MCP servers, plugins and connectors, and your default GitHub connection again.':
+    'デフォルトのパドックに戻ると、エージェントにはまた、自分の環境変数、自分の MCP サーバー・プラグイン・コネクタ、デフォルトの GitHub の接続が渡ります。',
+  'Its container home folders, one for each person who used it ({n}), are made anew. Only the agents’ conversations with Claude Code and Codex come along, so that you can go on with them.':
+    'コンテナのホームフォルダ（使った人ごとに 1 つ、{n} 人分）を作り直します。引き継ぐのは Claude Code と Codex の会話の記録だけで、移したあともその会話を続けられます。',
+  'Everything else there is deleted: tools installed there, sign-ins, settings and MCP servers added there, Claude Code’s memory there, and the Antigravity and OpenCode conversations (their messages stay in Collie, but those agents start anew). Keep what matters in the project: CLAUDE.md, AGENTS.md or its files.':
+    'ほかはすべて消えます。そこに入れたツール、サインイン、そこで足した設定と MCP サーバー、そこにある Claude Code のメモリ、Antigravity と OpenCode の会話です（会話のメッセージは Collie に残りますが、この 2 つのエージェントは新しく始めます）。残したいことは、プロジェクトの CLAUDE.md や AGENTS.md、ファイルに書いておいてください。',
+  'Not noted for {name}: {list}. A remote with them came after you looked. If they are its, look at the remotes again on its page.':
+    '{name} には {list} を書き留めていません。確認のあとで足されたリモートの持ち主です。{name} のものなら、パドックのページでリモートを確かめ直してください。',
+  'Inside {name}, for your agents': '{name} の中で、あなたのエージェントに渡るもの',
+  'Your variables for {from} don’t reach its agents in {name}. Tick only those {name} needs: they are of the paddock it leaves.':
+    '{from} 用の環境変数は、{name} のエージェントには渡りません。チェックするのは {name} に要るものだけにしてください。出ていくパドック用のものです。',
+  'My environment doesn’t reach its agents in {name}, but for the agents’ own keys. These of yours won’t. Tick only those {name} needs:':
+    '{name} のエージェントには、自分の環境変数のうちエージェントの鍵しか渡りません。次のものは渡らなくなります。チェックするのは {name} に要るものだけにしてください：',
+  'Copy the ticked ones to your variables for {name}': 'チェックしたものを {name} 用の環境変数にコピーする',
+  'Copied {n} to your variables for {name}': '{name} 用の環境変数に {n} 個コピーしました',
+  'Nothing to copy: your variables for {name} have them already': '{name} 用の環境変数にすでにあるので、コピーしたものはありません',
+  'Of your own MCP servers and plugins, these don’t come in: {list}. Turn on what it needs on {name}’s page, if its owner allows it.':
+    '自分の MCP サーバーとプラグインのうち、次のものは入りません：{list}。要るものは、{name} の持ち主が許していれば、{name} のページでオンにできます。',
+  'Claude.ai connectors and Codex apps stay off for your agents there.': 'そこでは、あなたのエージェントの claude.ai のコネクタと Codex のアプリはオフのままです。',
+  'Of the group’s plugins, these don’t come in: {list}. The paddock’s owner chooses them on its page.':
+    'グループのプラグインのうち、次のものは入りません：{list}。入れるものは、パドックの持ち主がパドックのページで選びます。',
+  'Each other member’s agents get what they chose for {name}: their own GitHub connection, variables and plugins.':
+    'ほかのメンバーのエージェントには、それぞれが {name} 用に選んだもの（GitHub の接続、環境変数、プラグイン）が渡ります。',
+  'GitHub: your agents there use your connection {conn}.': 'GitHub：そこではあなたのエージェントは接続「{conn}」を使います。',
+  'GitHub: you have no connection for {name}, so your agents there get no GitHub token. Choose one here or later on its page.':
+    'GitHub：{name} 用の接続を選んでいないので、そこではあなたのエージェントに GitHub のトークンが渡りません。ここで選ぶか、あとでパドックのページで選べます。',
+  'GitHub connection for {name}': '{name} 用の GitHub の接続',
+  'Use it for {name}': '{name} で使う',
+  'Your agents in {name} use it from now on': '{name} のあなたのエージェントは、これからこの接続を使います',
+  'Your agents in {name} get no GitHub connection': '{name} のあなたのエージェントには、GitHub の接続が渡りません',
+  'Compared with the repositories {name} has now. After the move, with this project’s too.': '今の {name} のリポジトリと比べています。移したあとは、このプロジェクトのリポジトリとも比べます。',
+  'Their remotes now also belong to: {list}': 'リモートには、次の持ち主のものも入っています：{list}',
+  'No remote belongs to these any more: {list}': '次の持ち主のリモートは、もうありません：{list}',
+  'More owners make more GitHub connections fit this paddock. Note them only if they are this customer’s: an agent can add a remote.':
+    '持ち主が増えると、このパドックに合う GitHub の接続も増えます。リモートはエージェントでも足せるので、この顧客のものだけを書き留めてください。',
+  'Note them': '書き留める',
+  '({n} container home(s) made anew)': '（コンテナのホームを {n} 人分作り直し）',
+  '(not noted, added after the preview: {owners})': '（確認のあとで足されたため書き留めず：{owners}）',
+  '{who} copied {copied} into their variables for {name}, from {from}': '{who} が {from} から {name} 用の環境変数に {copied} をコピーしました',
+  'look at what it does first: reload the page and try again': '先に何が変わるかを確かめてください。ページを読み込み直してから、もう一度試してください',
+  'Their remotes say the same as noted.': 'リモートの持ち主は、書き留めたものと同じです。',
   // What comes in besides the paddock's own (PaddockBring.tsx).
   'What members may bring in': 'メンバーに許すこと',
   'What may come in here': 'このパドックで許すこと',

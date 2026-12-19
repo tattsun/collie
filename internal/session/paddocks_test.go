@@ -485,13 +485,13 @@ func TestPaddockOwnersAndMoves(t *testing.T) {
 	}
 
 	// Personal projects into personal paddocks, group ones into the group's.
-	if _, err := m.MoveToPaddock(alice, "pt", "pdA", nil, nil); err == nil {
+	if _, err := m.MoveToPaddock(alice, "pt", "pdA", MoveReq{}); err == nil {
 		t.Error("a group project went into alice's paddock")
 	}
-	if _, err := m.MoveToPaddock(alice, "pa", "pdT", nil, nil); err == nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "pdT", MoveReq{}); err == nil {
 		t.Error("alice's project went into the group's paddock")
 	}
-	if _, err := m.MoveToPaddock(bob, "pt", "pdT", nil, nil); err == nil {
+	if _, err := m.MoveToPaddock(bob, "pt", "pdT", MoveReq{}); err == nil {
 		t.Error("a member moved the group's project")
 	}
 	if err := m.DeletePaddock(alice, "pdA"); !errors.Is(err, errPaddockInUse) {
@@ -505,7 +505,7 @@ func TestPaddockOwnersAndMoves(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := m.MoveToPaddock(alice, "pa", pd.ID, nil, nil); err == nil || !strings.Contains(err.Error(), "policy") {
+	if _, err := m.MoveToPaddock(alice, "pa", pd.ID, MoveReq{}); err == nil || !strings.Contains(err.Error(), "policy") {
 		t.Errorf("policy: %v", err)
 	}
 	m.PaddockPolicy = nil
@@ -550,7 +550,7 @@ func TestPaddockMoveProject(t *testing.T) {
 	if len(mv.Blocked) == 0 {
 		t.Fatalf("not blocked by the epic: %+v", mv)
 	}
-	if _, err := m.MoveToPaddock(alice, "pa", "pdA", nil, nil); err == nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "pdA", MoveReq{}); err == nil {
 		t.Fatal("moved while in an epic with gamma")
 	}
 	if _, err := m.PatchEpic(alice, e.ID, EpicReq{Projects: &[]string{"pc"}}); err != nil {
@@ -572,7 +572,7 @@ func TestPaddockMoveProject(t *testing.T) {
 	if !slices.Contains(convs, "h1") || !slices.Contains(convs, "h2") || slices.Contains(convs, "home-acme") || !mv.Memory || len(mv.Schedules) != 1 {
 		t.Errorf("preview: %+v", mv)
 	}
-	done, err := m.MoveToPaddock(alice, "pa", "pdA", []string{"h1", "h2", "home-acme", "a1"}, []string{"h2", "home-acme", "a1"})
+	done, err := m.MoveToPaddock(alice, "pa", "pdA", MoveReq{Archive: []string{"h1", "h2", "home-acme", "a1"}, Delete: []string{"h2", "home-acme", "a1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -608,7 +608,7 @@ func TestPaddockMoveProject(t *testing.T) {
 		t.Errorf("the Acme Home doesn't list alpha: %s", text)
 	}
 	// Back to the default paddock.
-	if _, err := m.MoveToPaddock(alice, "pa", "", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(alice, "pa", "", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if p := mustProject(t, m, "pa"); p.Paddock != "" {
@@ -642,7 +642,7 @@ func TestPaddockMoveDropsSignIns(t *testing.T) {
 	}
 	plant("pa")
 	plant("pb")
-	if _, err := m.MoveToPaddock(Actor{ID: "alice"}, "pa", "pdA", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(Actor{ID: "alice"}, "pa", "pdA", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if has("pa") {
@@ -652,7 +652,7 @@ func TestPaddockMoveDropsSignIns(t *testing.T) {
 		t.Error("a project that stayed lost its login")
 	}
 	plant("pa")
-	if _, err := m.MoveToPaddock(Actor{ID: "alice"}, "pa", "", nil, nil); err != nil {
+	if _, err := m.MoveToPaddock(Actor{ID: "alice"}, "pa", "", MoveReq{}); err != nil {
 		t.Fatal(err)
 	}
 	if has("pa") {

@@ -160,6 +160,7 @@ Home has this manual at hand, along with Collie's other docs for the version you
 - "How do I turn on notifications on my iPhone?"
 - "Why was my agent killed?"
 - "Why can't the agent reach this site?"
+- "What's new in this version?"
 
 Home answers from the manual and links the page, which opens under **Help** in Collie (**More** → **Help** on a phone; the Account menu → **Help**, or the **?** at the bottom of the sidebar, on a computer). When one of your sessions is stuck, it can also read that session and the notices Collie wrote in it (a memory limit, a blocked host, a missing account) and match them to the right page. Settings, approvals and sign-ins stay yours to do: Home tells you where. When only an admin can change something, it says so.
 

@@ -23,7 +23,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Paddock**: a group of projects with a Home of its own, which sees only them, for keeping a customer's work apart. Your other Homes don't see its projects; people still see everything. A project not put in one is in the default paddock. ([Paddocks](paddocks.md))
 - **Schedule**: a task that runs at set times, as a new session each time. Under **Schedules**: a tab on a phone, a row of the sidebar on a computer. ([Schedules](schedules.md))
 - **Room**: a live pixel-art picture of the agents you can see at work, under **More** on a phone and in the sidebar on a computer. Turn it off in Account → your name → **Appearance**. ([Signing in and your devices](sign-in.md#your-name-language-and-theme))
-- **More**: the last tab on a phone. It holds the **Room**, your plan's usage, your account page (your name), **Agent accounts**, **Groups**, **Server metrics** (for admins, or for everyone when an admin allows it), **Admin** for admins, **Help** and **Getting started**. On a computer these are in the sidebar and its **Account** menu. ([What Collie is](what-is-collie.md#find-your-way-around-the-screen))
+- **More**: the last tab on a phone. It holds the **Room**, your plan's usage, your account page (your name), **Agent accounts**, **Groups**, **Server metrics** (for admins, or for everyone when an admin allows it), **Admin** for admins, **Help**, **Release notes** and **Getting started**. On a computer these are in the sidebar and its **Account** menu. ([What Collie is](what-is-collie.md#find-your-way-around-the-screen))
 - **Help**: this manual, inside Collie: **More** → **Help** on a phone; the **?** at the bottom of the sidebar, or **Account** → **Help**, on a computer. ([Contents](README.md))
 
 ## Where agents run
@@ -80,7 +80,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Invite link**: the link an admin sends to let someone join. It works once, within 7 days. ([Signing in and your devices](sign-in.md#join-with-an-invite-link))
 - **Passkey recovery link**: a one-time link an admin makes for someone who lost their passkeys. It adds a passkey to their account. ([Signing in and your devices](sign-in.md#if-you-lose-your-passkey))
 - **Signed-in devices**: the list, on your account page, of the browsers signed in as you, each of which you can sign out. ([Signing in and your devices](sign-in.md#check-your-signed-in-devices))
-- **Agent accounts**: the page under **Account** where you connect Claude, Codex and GitHub, and set your defaults and environment. ([Connecting your accounts](accounts.md#open-agent-accounts))
+- **Agent accounts**: the page under **Account** where you connect Claude, Codex, Antigravity, OpenCode and GitHub, and set your defaults, the questions Home may answer for you and your environment. ([Connecting your accounts](accounts.md#open-agent-accounts))
 - **Claude account**: how your Claude Code agents reach Claude: a subscription, an API key, Amazon Bedrock or a custom setup. One is your default, and you can choose another per project. ([Connecting your accounts](accounts.md#connect-your-claude-account))
 - **Subscription**: a paid Claude plan: Pro, Max, Ultra, Team or Enterprise. ([Connecting your accounts](accounts.md#with-a-claude-plan))
 - **Amazon Bedrock**: Amazon's service that runs Claude in your company's AWS account. ([Connecting your accounts](accounts.md#with-amazon-bedrock))

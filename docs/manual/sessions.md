@@ -128,6 +128,7 @@ Agents can put files right in the chat: screenshots, screen recordings and HTML 
 - On a computer, a file you open shows beside the chat, so you can talk it over with the agent while you look at it. While the file beside the chat is the latest the agent showed, the next one it shows (a new version of a report, say) takes its place; an earlier one you went back to stays. Drag the line between them to change the width, and press **Full screen** to see the file on its own. On a phone or in a narrow window, files open full screen.
 - HTML pages open in a sandbox without network access. Their scripts run only after you tap **Run scripts**.
 - If a video won't play on your iPhone, ask for MP4.
+- Ask for other files too, such as results or logs: the agent attaches them to the conversation, and you download them from the chat.
 - Formulas in replies are typeset, not left as text in a code block: Collie asks agents to write them in LaTeX (`$…$` within a line, `$$…$$` on lines of their own). An Issue's text and comments can have them too.
 - Diagrams written in Mermaid (a `` ```mermaid `` code block) are drawn: flowcharts, sequence diagrams and more. Tap one to see it full screen, where you can zoom in; **Code** shows what it is drawn from. The same goes for an Issue's text and comments, and for Markdown files in the **Files** tab.
 - To try a web app the agent built, use the **Preview** tab ([Reviewing and landing the work](changes.md)).
@@ -157,9 +158,9 @@ Agents can leave work running after their turn ends: a dev server, a long build,
 The meter next to the send button shows two things at a glance:
 
 - **Context**, with a ring: how much of the model's context window the conversation fills. Near 100%, the agent compacts it: it summarizes the older part and carries on.
-- Your plan's busiest usage window, such as **5h** or **Week**, as a percentage.
+- The busiest usage window of the plan the session runs on, such as **5h** or **Week**, as a percentage. With more than one Claude account, that is the plan of the account its agent started with.
 
-Tap the meter for details: each usage window and when it resets, a line on its bar for how much of the window has passed, a warning when it would run out before it resets at the pace so far ([Keep an eye on usage and cost](accounts.md#keep-an-eye-on-usage-and-cost)), and the session's cost estimate at API prices, by model. On a subscription you aren't billed that amount; with an API key or Bedrock, your provider's bill is what counts. Your plan's usage also shows at the bottom of the sidebar (under **More** on a phone).
+Tap the meter for details: each usage window and when it resets, a line on its bar for how much of the window has passed, a warning when it would run out before it resets at the pace so far ([Keep an eye on usage and cost](accounts.md#keep-an-eye-on-usage-and-cost)), and the session's cost estimate at API prices, by model. Collie hears of your plan's usage only when an agent replies, so figures more than 10 minutes old say how old they are ([When the usage figures update](accounts.md#when-the-usage-figures-update)). On a subscription you aren't billed that amount; with an API key or Bedrock, your provider's bill is what counts. Each plan's usage also shows at the bottom of the sidebar (under **More** on a phone), under its account's name when you have more than one.
 
 When a turn hits your plan's usage limit, the session says when it can continue. Send a message such as "continue" after that time, and it picks up where it stopped. See [Connecting your accounts](accounts.md).
 

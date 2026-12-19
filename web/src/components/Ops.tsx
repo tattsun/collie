@@ -53,6 +53,17 @@ export function alertText(e: OpsEvent): string {
         user: attr(e, 'user'),
         project: attr(e, 'projectName'),
       })
+    case 'home.hold_incomplete':
+      return t('Collie couldn’t move the files of {user}’s Home in {paddock} away from their folder after they left the group. Admin → Users → Homes kept after leaving a group shows it; the server’s log says why.', {
+        user: attr(e, 'user'),
+        paddock: attr(e, 'paddockName'),
+      })
+    case 'paddock.sign_ins_left':
+      return t('Collie couldn’t remove {n} sign-in file(s) of {user} from their containers in {paddock} after they left the group. The server’s log says which.', {
+        n: attr(e, 'files'),
+        user: attr(e, 'user'),
+        paddock: attr(e, 'paddockName'),
+      })
     case 'health.failed':
       return t('Health check “{check}” fails: {error}', { check: attr(e, 'check'), error: ts(String(attr(e, 'error'))) })
   }

@@ -565,11 +565,15 @@ func (m *Manager) runArgs(sp Spec, extra []string) []string {
 // override (see projectenv.go). In a paddock, the user's are the agents'
 // keys from My environment and what they set for the paddock (paddock.go).
 func (m *Manager) envFiles(projectID, userID string) []string {
-	files := []string{m.SharedEnvPath()}
-	files = append(files, m.ownEnvFiles(projectID, userID)...)
-	// The paddock's secrets, then the project's (more particular), then
-	// the member's own account.
-	files = append(files, m.paddockSecretsFile(projectID, userID), m.projectEnvFile(projectID, userID), m.accountFile(projectID, userID))
+	// Later ones win: the global environment, My environment (behind a
+	// paddock's fence the agents' keys from it), the paddock's secrets,
+	// the member's own variables for the paddock (which its owner's
+	// secrets don't override: in the member's Home they are the member's
+	// alone), the project's secrets, then the member's own account.
+	own := m.ownEnvFiles(projectID, userID)
+	files := []string{m.SharedEnvPath(), own[0], m.paddockSecretsFile(projectID, userID)}
+	files = append(files, own[1:]...)
+	files = append(files, m.projectEnvFile(projectID, userID), m.accountFile(projectID, userID))
 	var out []string
 	for _, f := range files {
 		if f != "" && fileNonEmpty(f) {
@@ -589,7 +593,7 @@ func (m *Manager) envFiles(projectID, userID string) []string {
 // for the user's processes (envFiles), which would otherwise be made for
 // anyone whose work is read, also someone who left the paddock's group.
 func (m *Manager) maskedFiles(projectID, userID string) []string {
-	files := []string{m.SharedEnvPath(), m.UserEnvPath(userID), m.PaddockSecretsPath(m.paddock(projectID)), m.ProjectEnvPath(projectID), m.accountFile(projectID, userID)}
+	files := []string{m.SharedEnvPath(), m.UserEnvPath(userID), m.PaddockSecretsPath(m.paddock(projectID)), m.ProjectEnvPath(projectID), m.accountPath(projectID, userID)}
 	others, _ := filepath.Glob(filepath.Join(m.UserDir(userID), "paddocks", "*", "env"))
 	var out []string
 	for _, p := range append(files, others...) {
@@ -795,8 +799,8 @@ func (m *Manager) prepare(sp Spec) error {
 	if err := m.BuildEffective(uid); err != nil {
 		return fmt.Errorf("build profile: %w", err)
 	}
-	if pd := m.paddock(p.ID); pd != "" {
-		if err := m.buildEffective(uid, m.effectiveFor(p.ID, uid), pd); err != nil {
+	if pd := m.paddock(p.ID); m.fenced(p.ID) {
+		if err := m.buildEffective(uid, m.effectiveFor(p.ID, uid), true, pd); err != nil {
 			return fmt.Errorf("build the profile for the paddock: %w", err)
 		}
 		// The Codex config Collie copied into the home may be the one of
@@ -856,6 +860,12 @@ func (m *Manager) prepare(sp Spec) error {
 			return err
 		}
 		defer root.Close()
+		// Antigravity doesn't run in a walled Home without the internet:
+		// a sign-in left from signing in there goes (antigravity.go), but
+		// one being made now.
+		if m.antigravityShut(p.ID) && !antigravitySigningInNow(p.ID, uid) {
+			removeAntigravity(root)
+		}
 		// Nothing of another paddock's sign-ins is taken in (signins.go).
 		return m.withSignIns(root, p.ID, uid, func(s SignIns) error {
 			if err := m.linkCodexAuth(root, s); err != nil {
@@ -973,6 +983,12 @@ func (m *Manager) exec(projectID, userID, dir, id string, tty, envFiles bool, en
 				argv = append(argv, "--env-file", f)
 			}
 			own, all = append(withoutGitHubTokens(own), keep...), append(withoutGitHubTokens(all), keep...)
+		} else if m.paddock(projectID) != "" {
+			// The paddock's secrets' GitHub tokens win over the member's
+			// own variables for it too, which otherwise come after them.
+			if _, f := m.secretGitHubFile(projectID, userID); f != "" {
+				argv = append(argv, "--env-file", f)
+			}
 		}
 		for _, e := range m.gitHubEnv(projectID, userID, own, all, gitHubMount, "") {
 			argv = append(argv, "-e", e)
@@ -1248,7 +1264,9 @@ func (m *Manager) Remove(projectID string) {
 		}
 		cancel()
 	}
-	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "homes", projectID))
+	// Also what an agent made read-only there (the memory of a Home kept
+	// after its user left a group, among others, must go).
+	removeTree(filepath.Join(m.cfg.DataDir, "homes", projectID))
 	for _, kind := range []string{"home-sign-ins", "home-made"} {
 		notes, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", kind, projectID))
 		for _, n := range notes {
@@ -1278,11 +1296,13 @@ func (m *Manager) RemoveUser(userID string) {
 		}
 		cancel()
 	}
-	_ = os.RemoveAll(m.UserDir(userID))
+	// (Their Homes' workspaces are in it, and their agents may have made
+	// folders there, as in their container homes, read-only.)
+	removeTree(m.UserDir(userID))
 	homes, _ := os.ReadDir(filepath.Join(m.cfg.DataDir, "homes"))
 	for _, h := range homes {
 		if h.IsDir() {
-			_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "homes", h.Name(), userID))
+			removeTree(filepath.Join(m.cfg.DataDir, "homes", h.Name(), userID))
 		}
 	}
 	nested, _ := os.ReadDir(m.nestedDir())

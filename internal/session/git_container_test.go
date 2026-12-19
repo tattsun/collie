@@ -17,8 +17,10 @@ import (
 // podmanFake is a podman with one container, which says what podman 5.7
 // says for an exec into a container that is stopped or only created
 // (exit 255) or doesn't exist (exit 125). In its directory: "state"
-// (missing, created, exited or running; stop and kill end it), "log" (the
-// podman commands run),
+// (missing, created, exited or running; stop and kill end it), "mounts"
+// (what `container inspect` says the container mounts, as JSON; none by
+// default), "log" (the podman commands run), "hook" (shell run first for
+// every command),
 // "inside" (shell run for an exec into the running container, which by
 // default answers like `collie git-helper` for a diff) and "refuse-once"
 // (the next exec finds the container not running, as if it was started
@@ -36,10 +38,12 @@ d=` + f.dir + `
 while [ $# -gt 0 ]; do case "$1" in --*) shift ;; *) break ;; esac; done
 echo "$*" >> "$d/log"
 state=$(cat "$d/state")
+[ -e "$d/hook" ] && . "$d/hook"
 case "$1" in
 image) echo sha256:fake ;;
 container)
   [ "$state" = missing ] && { echo "Error: no such container" >&2; exit 125; }
+  case "$*" in *.Mounts*) cat "$d/mounts" 2>/dev/null || echo '[]'; exit 0 ;; esac
   [ "$state" = running ] && r=true || r=false
   echo "$r|$(cat "$d/config" 2>/dev/null)|<no value>|$(cat "$d/paddock" 2>/dev/null || echo '<no value>')" ;;
 start) echo running > "$d/state" ;;

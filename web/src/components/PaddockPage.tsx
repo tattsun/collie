@@ -485,6 +485,9 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
             {envSaved.fromMine.length > 0 && (
               <p class="dim small">{t('From My environment, only your agents’ own sign-in and model settings come in: {keys}.', { keys: envSaved.fromMine.join(', ') })}</p>
             )}
+            {!!envSaved.accountLeft?.length && (
+              <p class="dim small">{t('Your Claude account’s other variables don’t come in either: {keys}.', { keys: envSaved.accountLeft.join(', ') })}</p>
+            )}
           </>
         )}
       </section>

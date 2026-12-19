@@ -376,7 +376,10 @@ func (m *Manager) PluginLevels(p model.Project, userID, cwd string) ([]Level, []
 	}
 	add := func(name, path string) { addOf(name, path, nil) }
 	add(LevelGlobal, m.GlobalPluginsPath())
-	if pd := m.paddock(p.ID); pd == "" {
+	if pd := m.paddock(p.ID); pd == "" && m.isWalled(p.ID) {
+		// The default paddock's walled Home: none of the group's or the
+		// user's own, as in a paddock's Home with none brought in.
+	} else if pd == "" {
 		if p.OwnerGroup != "" {
 			add(LevelGroup, m.GroupPluginsPath(p.OwnerGroup))
 		}

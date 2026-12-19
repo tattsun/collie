@@ -110,7 +110,8 @@ Its branch is deleted with it only when the default branch already has all of it
 - A time that a daylight-saving change skips doesn't run that day; a time it repeats runs once.
 - **Monthly** on the 29th, 30th or 31st doesn't run in months without that day.
 - Moving a project to run directly on the server pauses its schedules. Check them, then turn them back on in **Schedules**.
-- You can also ask Home to make a schedule ([Home](home.md#schedules-through-home)). Home can't make one in **Bypass** or **Full access**, and schedules Home made never run in a project that runs directly on the server.
+- You can also ask Home to make a schedule ([Home](home.md#schedules-through-home)). Home can't make one in **Bypass** or **Full access**, and schedules Home made never run in a project that runs directly on the server. A schedule a paddock's Home made stays in that [paddock](paddocks.md): you can't change it to a project of another one.
+- Changing a schedule's project starts its history anew.
 - More details are in [Schedules](../how-it-works.md#schedules).
 
 ---

@@ -19,8 +19,9 @@ A project is where agents work: a folder on the server, usually a git repository
    - **Clone repo**: a copy of an existing repository. Paste its address in **Repository URL**. **Name** is optional: Collie takes it from the URL.
    - **Existing folder** (admins only): a folder that is already on the server. Type or pick its **Path on the server**.
 3. If you belong to a group, choose the **Owner**: **Me (personal)**, or **Group:** followed by the group's name.
-4. Admins also see **Run agents in an isolated container (recommended)**. Keep it on ([Where the agents run](#where-the-agents-run)).
-5. Tap **Create project**, **Clone** or **Add project**.
+4. If you have paddocks, choose one under **Paddock**, or leave **The default paddock** ([Make a project in a paddock](paddocks.md#make-a-project-in-a-paddock)). For a group project, the group's paddocks are listed once you choose it under **Owner**.
+5. Admins also see **Run agents in an isolated container (recommended)**. Keep it on ([Where the agents run](#where-the-agents-run)).
+6. Tap **Create project**, **Clone** or **Add project**.
 
 ![The New project form, cloning a repository](images/new-project.webp)
 
@@ -29,7 +30,7 @@ Collie then opens the New session screen for the project, so you can start worki
 For a clone:
 
 - Use the repository's `https://` address. An isolated project takes no other kind: there are no SSH keys in its container.
-- A private GitHub repository needs your GitHub connection (Account → **Agent accounts**) or a `GH_TOKEN` in Account → **Agent accounts** → **My environment** ([Connecting your accounts](accounts.md)). With more than one GitHub connection, choose one under **GitHub account**: the clone uses it, and the project's agents go on using it.
+- A private GitHub repository needs your GitHub connection (Account → **Agent accounts**) or a `GH_TOKEN` in Account → **Agent accounts** → **My environment** ([Connecting your accounts](accounts.md)). If you have a GitHub connection, **GitHub account** chooses which one the clone uses (or **Don't use GitHub**), and the project's agents go on using it. In a paddock, the clone uses the GitHub connection and variables you set for the paddock instead ([Paddocks](paddocks.md#choose-a-github-connection-for-a-paddock)).
 - The clone runs in the background. The project shows **cloning** until it ends, and no session can start in it before then.
 
 Adding an existing folder, or a project whose agents run on the server, reaches beyond any container, so Collie asks the admin for their passkey again if they haven't used it in the last 15 minutes.

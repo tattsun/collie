@@ -28,6 +28,7 @@ The page has, from top to bottom:
 - **OpenCode**: your OpenCode providers.
 - **GitHub**: your GitHub connections.
 - **New sessions**: your defaults for new sessions ([Making the agents yours](customize.md)).
+- **Questions Home may answer for you**: the rules for questions your Home agent may answer instead of you ([Home](home.md#let-home-answer-some-questions-for-you)).
 - **My environment**: variables for all of your agents.
 
 In the [desktop app](../desktop.md), agents use their own sign-ins on your computer, as in a terminal (on Windows, in the WSL distribution Collie runs in). So in place of Claude Code, Codex, Antigravity and OpenCode, the page has **Agents’ sign-ins**, with the command that signs each one in there. The sign-ins in the rest of this chapter are for Collie on a server.
@@ -217,7 +218,7 @@ You can connect more than one GitHub account and choose one per project:
 1. On github.com, switch to the other account first: GitHub connects whichever account is signed in there.
 2. In **Agent accounts**, under **GitHub**, tap **Connect another account**, then **Continue on GitHub**. Or tap **Sign in with GitHub CLI** again, or paste the other account's token.
 3. Name each connection with ✎, such as "Personal" and "Work".
-4. Choose your **Default**: the connection for projects without a choice of their own, and for Home. **Don’t use GitHub** gives them none.
+4. Choose your **Default**: the connection for projects without a choice of their own, and for Home. **Don’t use GitHub** gives them none. It doesn't reach inside [paddocks](paddocks.md#choose-a-github-connection-for-a-paddock): each has the one you choose for it.
 5. In a project's **Settings**, choose its connection under **GitHub**. When you clone a project, you choose it in the form, under **GitHub account**.
 
 [Connect GitHub](../github.md#personal-and-work-accounts) has the details.

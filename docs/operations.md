@@ -101,6 +101,7 @@ When someone leaves, do it in this order:
    - The sessions they started in those projects stay private to them, and are deleted with their account. When the projects go to a group, you can share those sessions with the group instead. Members can read them but not instruct them; to carry the work on, a member starts a session of their own from one (**Continue as my own session**).
    - Schedules arrive paused, because they would run on the new owner's agent accounts. The new owner checks them and turns them on. A schedule only moves to someone who can see its project; for a group, choose the member who gets them.
    - Projects that run directly on the server can't go to a group. Move them to a person.
+   - Their [paddocks](security.md#paddocks) go along with the projects, and the paddocks' Homes go back to the allowlist. Their own Homes there don't go along: they are deleted with their account.
 4. **Delete** them (Actions → Delete). The dialog lists what goes and what stays, and asks you to type their name.
 
 Deleting someone removes:
@@ -108,6 +109,7 @@ Deleting someone removes:
 - their personal projects, with their sessions, containers and session worktrees. The project folders stay on the server's disk.
 - their schedules, and their private sessions in group projects or other people's projects. Worktrees of those sessions go too, uncommitted changes included; the dialog lists the ones with uncommitted changes. Commits stay on their branches: in a group project, in that person's own repository for it, which stays on the server's disk.
 - their passkeys, sign-ins, group memberships, agent accounts and environment.
+- their Homes, with the schedules those made, and their paddocks that weren't moved.
 
 It keeps their shared sessions in group projects, read-only, as the group's history.
 

@@ -332,7 +332,7 @@ Good to know:
 
 ## On a Mac
 
-On a Mac, Collie runs as a LaunchAgent of your own user, and the agents run directly on the Mac with your own `claude` / `codex` logins. There are no containers or firewall there ([Security](security.md#what-is-not-protected)), and only admins can run agents outside a container, so a Mac is for you alone: people you invite can sign in but can't start anything.
+On a Mac, Collie runs as a LaunchAgent of your own user, and the agents run directly on the Mac with your own `claude` / `codex` logins. There are no containers or firewall there ([Security](security.md#what-is-not-protected)), and so no paddocks. Only admins can run agents outside a container, so a Mac is for you alone: people you invite can sign in but can't start anything.
 
 1. Install the tools (skip what you have):
 
@@ -444,7 +444,7 @@ sudo machinectl shell collie@
 Collie checks GitHub for new releases. When one is out, admins see `vX → vY` at the bottom of the sidebar (on a phone, at the bottom of **More**), and Admin → **Updates** installs it. You choose when Collie restarts into it, once it is downloaded and ready:
 
 - **In 5 minutes, telling everyone**: everyone sees a banner with the time and gets a notification.
-- **When nothing is in use**: once no agent has been working or waiting for an answer, and no terminal, preview, clean check or background task (a dev server, a build) has been in use, for 10 minutes. A question left unanswered for a day no longer holds it back.
+- **When nothing is in use**: once no agent has been working or waiting for an answer, and no terminal, preview, clean check or background task (a dev server, a build) has been in use, for 10 minutes. A terminal counts as in use while it is open in a browser and for 30 minutes after its last input or output, a preview for 10 minutes after it was last used. A question left unanswered for a day no longer holds it back.
 - **Now**.
 
 If you turn on **Install updates automatically** there, a new release installs itself the second way.

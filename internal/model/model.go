@@ -55,6 +55,12 @@ type Project struct {
 	// there).
 	Paddock   string `json:"paddock,omitempty"`
 	PaddockAt int64  `json:"paddockAt,omitempty"`
+	// Left is set on a Home in a group's paddock once its user left the
+	// group (or was removed from it): Collie holds it for the admins,
+	// hidden from the user for good, also should they join again (they get
+	// a new Home there then). Only an admin exports it, gives it back or
+	// deletes it (session/paddock_leave.go).
+	Left *HomeLeft `json:"left,omitempty"`
 	// GitHubOwners are the GitHub accounts that owned its repository's
 	// remotes when Collie last noted them: when it was made in, cloned
 	// into or moved into a paddock, or the paddock's owner asked. Its
@@ -80,6 +86,15 @@ type Project struct {
 	// Elsewhere is set, by a build that shows projects of another server
 	// (session.Remote), on those: where they run. Never stored.
 	Elsewhere *Elsewhere `json:"elsewhere,omitempty"`
+}
+
+// HomeLeft says when and from where a Home's user left (Project.Left):
+// the group, and the paddock's name then (it stays after the paddock
+// goes).
+type HomeLeft struct {
+	At          int64  `json:"at"`
+	Group       string `json:"group"`
+	PaddockName string `json:"paddockName"`
 }
 
 // Elsewhere is where a project of another server runs.

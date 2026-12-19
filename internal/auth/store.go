@@ -1442,6 +1442,14 @@ func (s *Store) UserName(id string) string {
 	return ""
 }
 
+// GroupExists says whether there is a group with the id (one deleted
+// isn't).
+func (s *Store) GroupExists(id string) bool {
+	d := s.read()
+	defer s.mu.Unlock()
+	return d.group(id) != nil
+}
+
 // GroupName implements session.Access.
 func (s *Store) GroupName(id string) string {
 	if g, ok := s.Group(id); ok {

@@ -41,10 +41,11 @@ var homeReadTools = []string{"list_projects", "list_sessions", "read_session", "
 	"list_issues", "read_issue", "list_epics", "read_epic", "get_attachment", "list_answer_rules", "propose_done"}
 
 // homeOf is the user's Home in a paddock ("" the default one), if they
-// have one there.
+// have one there: not one Collie holds since they left its group (Left),
+// so that joining again starts a new one.
 func (m *Manager) homeOf(uid, paddock string) (model.Project, bool) {
 	for _, p := range m.st.Projects() {
-		if p.Home && p.OwnerUser == uid && p.Paddock == paddock {
+		if p.Home && p.OwnerUser == uid && p.Paddock == paddock && p.Left == nil {
 			return p, true
 		}
 	}
@@ -85,6 +86,17 @@ func (m *Manager) ensureHome(a Actor, paddock string) (model.Project, error) {
 	defer m.homeMu.Unlock()
 	if p, ok := m.homeOf(a.ID, paddock); ok {
 		return p, nil
+	}
+	if m.givingBack[a.ID+"/"+paddock] {
+		return model.Project{}, errors.New("an admin is giving you back your earlier Home here: try again in a moment")
+	}
+	if h, ok := m.heldIn(a.ID, paddock); ok {
+		// A Home held since they left the paddock's group still has its
+		// workspace where a new one's goes: never the new one's.
+		m.keepHeld(h)
+		if _, still := m.heldIn(a.ID, paddock); still {
+			return model.Project{}, errors.New("Collie keeps your earlier Home here for the admins and couldn't move it away: ask an admin")
+		}
 	}
 	runtime := "container"
 	if m.sb == nil || !m.sb.Available() {

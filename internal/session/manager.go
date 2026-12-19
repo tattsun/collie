@@ -114,6 +114,9 @@ type Manager struct {
 	// sockets (see media.go), by toolScope.key.
 	homeMu sync.Mutex
 	toolLn map[string]net.Listener
+	// givingBack: an admin gives a held Home back (GiveBackHome), by
+	// user/paddock; no new Home is made there meanwhile. Under homeMu.
+	givingBack map[string]bool
 	// Notifications to Home agents about the sessions they watch
 	// (home_follow.go), by Home session.
 	noteMu sync.Mutex

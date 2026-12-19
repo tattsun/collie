@@ -65,6 +65,17 @@ Do it in this order. [Offboarding](../operations.md#offboarding) has the details
 
 Their shared sessions in group projects stay as the group's read-only history. Someone who is a group's only owner can't be deleted until another member is made an owner. When the web UI can't be reached, `collie disable NAME` on the server does step 1.
 
+## Homes kept after someone left a group
+
+When someone leaves a group, or is removed from it, Collie keeps their Home in each of the group's paddocks: its conversations, files and memory. They no longer see it, also if they join again. Admins see these Homes in **Admin** → **Users**, under **Homes kept after leaving a group**, with who it was, which paddock and when they left.
+
+1. To keep a copy, press **Download** next to the Home and confirm with your passkey. You get a zip with its conversations and their attachments (`conversations/`), its files (`folder/`) and Claude Code's memory (`memory/`).
+2. To give it back to someone who is in the group again, press **Give back** and confirm. If they have opened a new Home there since, that one is kept here in its place.
+3. To delete it for good, press the trash icon and confirm.
+
+> [!NOTE]
+> **How it works:** that Home holds what the person did for the group's customer, so it stays with the server rather than with them. Each of these steps asks for your passkey unless you confirmed it in the last 2 minutes, and is in the activity log, which the person it is about can read too. The download leaves out the sign-ins in its container's home and the agents' own transcripts. Deleting the person deletes their kept Homes as well: the deletion dialog says so. [Leaving a group](../security.md#leaving-a-group) has the details.
+
 ## Settings for every agent
 
 Three tabs set what everyone's agents get. Each person's own settings come on top ([Making the agents yours](customize.md)).

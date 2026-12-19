@@ -657,11 +657,20 @@ func zipName(prefix, rel string) string {
 // stops with ErrZipLarge, leaving the archive unfinished.
 func (z *Zip) Write(ctx context.Context, w io.Writer, prefix string) error {
 	zw := zip.NewWriter(w)
+	if err := z.AddTo(ctx, zw, prefix); err != nil {
+		return err
+	}
+	return zw.Close()
+}
+
+// AddTo writes the zip's entries to an archive being written (zw), under
+// prefix/, as Write does.
+func (z *Zip) AddTo(ctx context.Context, zw *zip.Writer, prefix string) error {
 	var (
 		files int
 		size  int64
 	)
-	err := z.walk(ctx, func(rel string, fi fs.FileInfo, f *os.File) error {
+	return z.walk(ctx, func(rel string, fi fs.FileInfo, f *os.File) error {
 		h, err := zip.FileInfoHeader(fi)
 		if err != nil {
 			return err
@@ -689,8 +698,4 @@ func (z *Zip) Write(ctx context.Context, w io.Writer, prefix string) error {
 		_, err = io.Copy(fw, io.LimitReader(f, fi.Size()))
 		return err
 	})
-	if err != nil {
-		return err
-	}
-	return zw.Close()
 }

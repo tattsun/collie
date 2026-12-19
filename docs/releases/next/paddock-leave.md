@@ -1,0 +1,2 @@
+- **A Home in a group's paddock stays with the group**: when someone leaves a group, or is removed from it, their Home in each of its paddocks is kept for the admins, with its conversations, files and memory. They no longer see it, also if they join again, and what else they had for the paddock (variables, sign-ins, GitHub connection, what they brought in, copies of its secrets) is deleted.
+- **Admins download, give back or delete those Homes**: Admin → Users → **Homes kept after leaving a group**. Each takes a passkey check and is in the activity log.

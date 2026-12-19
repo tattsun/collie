@@ -137,6 +137,7 @@ Turn the Room off for yourself in **Account** → your name → **Appearance** �
 - Their shared sessions in group projects stay, read-only, as the group's history. Nobody can drive them any more, because they ran on that person's accounts. To go on with one, use **Continue as my own session**.
 - An admin can move their projects and schedules to someone else, or to the group, before deleting their account ([For admins](admin.md#when-someone-leaves)).
 - When someone is removed from a group, Collie stops their agents, terminals and containers in its projects right away.
+- Their Home in each of the group's paddocks stays on the server for the admins, and they don't see it any more, also if they join again ([Paddocks](paddocks.md#when-you-leave-a-group)).
 
 ---
 

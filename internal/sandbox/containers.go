@@ -584,15 +584,20 @@ func (m *Manager) envFiles(projectID, userID string) []string {
 // the project's secrets and its paddock's, My environment and the user's
 // variables for every paddock (which don't reach everywhere, but may be
 // pasted anywhere).
+//
+// It writes nothing: the files come whole, not as the copies made of them
+// for the user's processes (envFiles), which would otherwise be made for
+// anyone whose work is read, also someone who left the paddock's group.
 func (m *Manager) maskedFiles(projectID, userID string) []string {
-	files := m.envFiles(projectID, userID)
+	files := []string{m.SharedEnvPath(), m.UserEnvPath(userID), m.PaddockSecretsPath(m.paddock(projectID)), m.ProjectEnvPath(projectID), m.accountFile(projectID, userID)}
 	others, _ := filepath.Glob(filepath.Join(m.UserDir(userID), "paddocks", "*", "env"))
-	for _, p := range append([]string{m.ProjectEnvPath(projectID), m.PaddockSecretsPath(m.paddock(projectID)), m.UserEnvPath(userID)}, others...) {
-		if fileNonEmpty(p) && !slices.Contains(files, p) {
-			files = append(files, p)
+	var out []string
+	for _, p := range append(files, others...) {
+		if p != "" && fileNonEmpty(p) && !slices.Contains(out, p) {
+			out = append(out, p)
 		}
 	}
-	return files
+	return out
 }
 
 // EnvValues lists the values the env files give the user's container for

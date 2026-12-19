@@ -229,6 +229,13 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 
 Deleting a paddock deletes its Homes with it: every member's conversations there, their workspaces and their memory, and the schedules those Homes made, the paused ones in projects you moved out included. Its epics stay, for people to read. A group's paddocks are changed and deleted by the group's owners, and go when the group is deleted.
 
+## When you leave a group
+
+When you leave a group, or its owners remove you, your Home in each of the group's paddocks stops being yours. You no longer see it or its conversations, also if you join the group again: you then get a new, empty Home there. What you set for the paddock goes too: your variables, sign-ins and GitHub connection for it, what you brought in, its answer rules, and the schedules that Home made.
+
+> [!NOTE]
+> **How it works:** that Home holds what you did for the group's customer: its conversations, files and memory. Collie keeps it on the server for the admins, so the work isn't lost, and so it doesn't leave with you to wherever you work next. Only an admin can download it, give it back to you once you are in the group again, or delete it ([For admins](admin.md#homes-kept-after-someone-left-a-group)). Each of those takes their passkey and is in your activity too. Your sessions in the group's projects stay the group's, as before. [Leaving a group](../security.md#leaving-a-group) has the details.
+
 ## What a paddock doesn't do
 
 - **Keep the sessions' network shut.** A project in a paddock starts on the paddock's allowlist, but its owner can open its network later, in its settings.

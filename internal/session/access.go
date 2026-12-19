@@ -116,8 +116,10 @@ func (m *Manager) role(groupID, userID string) string {
 
 func (m *Manager) ProjectVisible(uid string, p model.Project) bool {
 	if p.OwnerUser != "" {
-		// A Home in a paddock is there while the user sees the paddock.
-		return p.OwnerUser == uid && (!p.Home || m.paddockSeen(uid, p.Paddock))
+		// A Home in a paddock is there while the user sees the paddock,
+		// and never again once they left its group (Collie holds it for
+		// the admins: paddock_leave.go).
+		return p.OwnerUser == uid && (!p.Home || p.Left == nil && m.paddockSeen(uid, p.Paddock))
 	}
 	return m.role(p.OwnerGroup, uid) != ""
 }

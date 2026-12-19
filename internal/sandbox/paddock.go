@@ -127,6 +127,64 @@ func (m *Manager) RemovePaddock(paddock string) {
 	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "paddocks", paddock))
 }
 
+// PaddockUsers lists the users who have anything for the paddock: their
+// folder for it (variables, sign-ins, pins and choices, their Home's
+// workspace) or copies of its secrets.
+func (m *Manager) PaddockUsers(paddock string) []string {
+	if !paddockIDRe.MatchString(paddock) {
+		return nil
+	}
+	var out []string
+	for _, at := range []string{"paddocks", "paddock-env"} {
+		dirs, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", at, paddock))
+		for _, d := range dirs {
+			uid := filepath.Base(filepath.Dir(filepath.Dir(d)))
+			if !slices.Contains(out, uid) {
+				out = append(out, uid)
+			}
+		}
+	}
+	return out
+}
+
+// PaddockHomeName is the folder, in the user's folder for a paddock, of
+// their Home's workspace there (session.paddockHomeDir).
+const PaddockHomeName = "home"
+
+// DropPaddockUser removes what the user had for the paddock, as they left
+// the group whose paddock it is: their variables, sign-ins, pins and
+// choices for it, their copies of its secrets, and the sign-ins in their
+// container homes of these projects (its, and their Home's there). The
+// folder of their Home's workspace there (PaddockHomeName) stays: Collie
+// moves it away first, and only then is the user's folder for the paddock
+// removed. Nothing of it comes back should they join again.
+func (m *Manager) DropPaddockUser(userID, paddock string, projects []string) {
+	d := m.paddockDir(userID, paddock)
+	if d == "" || !projectIDRe.MatchString(userID) { // (ids alike)
+		return
+	}
+	ents, _ := os.ReadDir(d)
+	for _, e := range ents {
+		if e.Name() != PaddockHomeName {
+			if err := os.RemoveAll(filepath.Join(d, e.Name())); err != nil {
+				log.Printf("%s left paddock %s: %v", userID, paddock, err)
+			}
+		}
+	}
+	_ = os.Remove(d) // (only once empty)
+	l := m.secretsLock(paddock)
+	l.Lock()
+	if err := os.RemoveAll(filepath.Join(m.UserDir(userID), "paddock-env", paddock)); err != nil {
+		log.Printf("%s left paddock %s: %v", userID, paddock, err)
+	}
+	l.Unlock()
+	for _, pid := range projects {
+		if projectIDRe.MatchString(pid) {
+			m.dropHomeSignIns(pid, userID)
+		}
+	}
+}
+
 // ---- a paddock's secrets ----
 
 // PaddockSecretsPath holds a paddock's secrets: variables its owner sets

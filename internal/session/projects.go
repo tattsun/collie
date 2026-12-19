@@ -429,6 +429,11 @@ func (m *Manager) deleteProject(id string) {
 		m.issuesElsewhere.ProjectGone(id)
 	}
 	m.st.DeleteProject(id)
+	if had && p.Home {
+		// A held Home's workspace (paddock_leave.go). Not by p.Left: a
+		// hold may have set it since p was read.
+		_ = os.RemoveAll(m.heldDir(id))
+	}
 	m.pushProjectDeleted(id)
 }
 

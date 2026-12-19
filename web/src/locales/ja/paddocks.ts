@@ -407,6 +407,38 @@ const ja: Record<string, string> = {
   'it depends on other plugins, which Claude Code would install unpinned': 'ほかのプラグインに依存していて、Claude Code がそれらを固定せずに入れてしまいます',
   "a Home uses the GitHub connection of its paddock (the default paddock's: your default)": 'Home は、そのパドックの GitHub の接続を使います（デフォルトのパドックでは、あなたのデフォルト）',
   'this token is for another GitHub account than the connection it was to renew': 'このトークンは、新しくしようとした接続とは別の GitHub アカウントのものです',
+  // Leaving a group (HeldHomes.tsx, Activity.tsx)
+  'Homes kept after leaving a group': 'グループを抜けた人の Home',
+  'When someone leaves a group, or is removed from it, Collie keeps their Home in each of its paddocks: its conversations, files and memory. They no longer see it, also if they join again. Only admins can download it, give it back or delete it, each with your passkey; all of it is in the activity log.':
+    'グループを抜けた人（外された人）の、そのグループのパドックの Home は、会話、ファイル、メモリごと Collie が残しています。本人からは見えず、グループに入り直しても見えません。ダウンロード、本人に戻す、削除ができるのは管理者だけで、どれもパスキーで確かめ、アクティビティに残ります。',
+  'left {time}': '{time}に抜けた',
+  '{n} conversation(s)': '会話 {n} 件',
+  'paddock deleted': 'パドックは削除済み',
+  'in the group again': 'グループに戻っています',
+  'Give back': '本人に戻す',
+  'Give {user} back their Home in {paddock}? They see its conversations, files and memory again.': '{paddock} の Home を {user} に戻しますか？ 会話、ファイル、メモリがまた本人に見えるようになります。',
+  'The Home they have there now is kept here in its place.': '今その人がそこで使っている Home は、代わりにここに残します。',
+  'Given back': '戻しました',
+  'Delete {user}’s Home in {paddock} for good, with its conversations, files and memory? Download it first if you may need it.':
+    '{user} の {paddock} の Home を、会話、ファイル、メモリごと削除しますか？ 元には戻せません。あとで要るかもしれないなら、先にダウンロードしてください。',
+  '{n} Home(s) Collie kept when they left a group (see Homes kept after leaving a group): download them first if you may need them.':
+    'グループを抜けたときに残した Home が {n} 個あります（「グループを抜けた人の Home」にあります）。あとで要るかもしれないなら、先にダウンロードしてください。',
+  'Collie kept {user}’s Home in {name} for the admins: they left {group}': '{user} が {group} を抜けたので、Collie が {name} の Home を管理者のために残しました',
+  '{who} gave {user} back an earlier Home in {name}, and Collie kept the one they had there for the admins':
+    '{who} が {user} に {name} の以前の Home を戻したので、Collie はそれまで使っていた Home を管理者のために残しました',
+  '{who} downloaded {user}’s Home in {name}': '{who} が {user} の {name} の Home をダウンロードしました',
+  '{who} gave {user} back their Home in {name}, and kept the one they had there in its place': '{who} が {user} に {name} の Home を戻し、そこで使っていた Home を代わりに残しました',
+  '{who} gave {user} back their Home in {name}': '{who} が {user} に {name} の Home を戻しました',
+  '{who} deleted {user}’s Home in {name}, kept since they left a group': '{who} が、グループを抜けた {user} の {name} の Home を削除しました',
+  "confirm it's you with your passkey: this is someone else's Home": 'ほかの人の Home なので、パスキーで本人確認をしてください',
+  'this download link has expired: download it again from Admin → Users': 'このダウンロードのリンクは期限が切れました。管理 → ユーザーからもう一度ダウンロードしてください',
+  "they aren't in the paddock's group (any more): add them to it first": 'その人はパドックのグループに入っていません。先にグループに入れてください',
+  'its paddock was deleted: download it instead': 'パドックは削除されています。ダウンロードしてください',
+  'they opened a new Home there meanwhile: try again': 'そのあいだに、その人がそこで新しい Home を開きました。もう一度お試しください',
+  "its workspace isn't where Collie keeps it: see the server's log": '作業フォルダが、Collie が残した場所にありません。サーバーのログを見てください',
+  "there is a folder where its workspace goes back: see the server's log": '作業フォルダを戻す場所に、別のフォルダがあります。サーバーのログを見てください',
+  "Collie keeps your earlier Home here for the admins and couldn't move it away: ask an admin": '前の Home を管理者のために残していますが、それを移せませんでした。管理者に連絡してください',
+  'you are not allowed to do that: only admins can': 'これができるのは管理者だけです',
 }
 export default ja
 

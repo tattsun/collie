@@ -110,6 +110,7 @@ Deleting someone removes:
 - their schedules, and their private sessions in group projects or other people's projects. Worktrees of those sessions go too, uncommitted changes included; the dialog lists the ones with uncommitted changes. Commits stay on their branches: in a group project, in that person's own repository for it, which stays on the server's disk.
 - their passkeys, sign-ins, group memberships, agent accounts and environment.
 - their Homes, with the schedules those made, and their paddocks that weren't moved.
+- the Homes Collie kept when they left a group, which only admins see: download those first if you may need them (Admin → Users → **Homes kept after leaving a group**; [Leaving a group](security.md#leaving-a-group)).
 
 It keeps their shared sessions in group projects, read-only, as the group's history.
 

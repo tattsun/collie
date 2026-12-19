@@ -386,6 +386,13 @@ func (r *Runtime) startDriver(flip bool) (agent.Driver, error) {
 				r.sinkPut(&model.Item{ID: model.NewID(), Kind: model.KindNotice, Done: true, Text: msg})
 			})
 		}
+		if s, ok := r.m.st.Session(r.id); !ok || !r.m.sessionDrivable(s) {
+			// Again, as making its container may take a while: Collie may
+			// have taken the project away from its owner meanwhile (held
+			// the Home of someone who left its group, say), and stopped
+			// their containers before this one was made.
+			return nil, setupError{errOwnerGone}
+		}
 	}
 
 	// Collie's tools: show_media, attach_files and the issue tools for

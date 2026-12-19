@@ -16,6 +16,7 @@ import { ContainerLimit, StoragePanel } from './Ops'
 import { MetricsView } from './Metrics'
 import { IBack, IPlus, IRefresh, ITrash, Spinner } from './icons'
 import { type AdminUser, DeleteUserDialog, TransferDialog } from './Offboarding'
+import { HeldHomes } from './HeldHomes'
 
 type Role = 'member' | 'owner'
 
@@ -313,6 +314,7 @@ export function AdminPage() {
           )}
           {moving && <TransferDialog user={moving} users={d.users} onClose={() => setMoving(null)} onDone={load} />}
           <RecoveryRequests run={run} setLink={setLink} />
+          <HeldHomes names={Object.fromEntries(d.users.map(u => [u.id, u.displayName || u.name]))} />
           <section class="card col gap">
             <h3>{t('Groups')}</h3>
             <label class="row gap">

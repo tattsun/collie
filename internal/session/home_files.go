@@ -419,6 +419,12 @@ func (m *Manager) sessionAttachments(a Actor, s model.Session) ([]attachment, er
 	if err != nil {
 		return nil, err
 	}
+	return m.attachmentsIn(s, items, func(it *model.Item) string { return m.senderFor(a, it) }), nil
+}
+
+// attachmentsIn are the attachments of the session's items, with who
+// attached each (sender, for a user message).
+func (m *Manager) attachmentsIn(s model.Session, items []*model.Item, sender func(*model.Item) string) []attachment {
 	var out []attachment
 	upload := func(id string, n int, by, name, caption string) {
 		c, ok := m.uploadClaim(id)
@@ -443,7 +449,7 @@ func (m *Manager) sessionAttachments(a Actor, s model.Session) ([]attachment, er
 		n := i + 1
 		by := "agent"
 		if it.Kind == model.KindUser {
-			by = m.senderFor(a, it)
+			by = sender(it)
 		}
 		for _, id := range it.Images {
 			caption := ""
@@ -467,7 +473,7 @@ func (m *Manager) sessionAttachments(a Actor, s model.Session) ([]attachment, er
 			out = append(out, attachment{ID: f.ID, Name: got.Name, Kind: "file", Size: sizeLabel(got.Size), Entry: n, By: by, path: p})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // senderFor says who sent a user message, for Home.

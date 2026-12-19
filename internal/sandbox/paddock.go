@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // Inside a paddock other than the default one, the user's agents and
@@ -38,11 +39,12 @@ var agentPrefixes = []string{"ANTHROPIC_", "CLAUDE_CODE_", "OPENAI_", "CODEX_", 
 // agentKey reports whether key, in My environment, is one of the agents'
 // sign-in or model settings, which reach inside a paddock too. Not those
 // that bring in configuration (OpenCode's, say, with its MCP servers and
-// plugins), point the agents at other folders, or wrap their commands.
+// plugins; Claude Code's managed settings, which would skip a paddock's
+// policy), plugins, or helpers that run, point the agents at other files
+// or folders, or wrap or replace their shell (agentPathy).
 func agentKey(key string) bool {
 	k := strings.ToUpper(strings.TrimSpace(key))
-	if k == "ENABLE_CLAUDEAI_MCP_SERVERS" || k == "CLAUDE_CODE_SHELL_PREFIX" ||
-		strings.Contains(k, "CONFIG") || strings.HasSuffix(k, "_HOME") || strings.HasSuffix(k, "_DIR") {
+	if agentPathy(k) {
 		return false
 	}
 	for _, p := range agentPrefixes {
@@ -52,6 +54,46 @@ func agentKey(key string) bool {
 	}
 	for _, kv := range openCodeKeyVars {
 		if k == kv[0] {
+			return true
+		}
+	}
+	return false
+}
+
+// agentPathy: the agents' variables that agentKey leaves out, by their
+// name (upper case).
+func agentPathy(k string) bool {
+	switch k {
+	case "ENABLE_CLAUDEAI_MCP_SERVERS", "CLAUDE_CODE_SHELL_PREFIX", "CLAUDE_CODE_SHELL", "CLAUDE_CODE_CLIENT_KEY":
+		return true
+	}
+	for _, w := range []string{"CONFIG", "SETTINGS", "PLUGIN", "MANAGED", "HELPER"} {
+		if strings.Contains(k, w) {
+			return true
+		}
+	}
+	for _, x := range []string{"_HOME", "_DIR", "_DIRS", "_PATH", "_FILE", "_SCRIPT", "_CERT", "_CERTS", "_CERTIFICATE", "_BUNDLE", "_SOCKET"} {
+		if strings.HasSuffix(k, x) {
+			return true
+		}
+	}
+	return false
+}
+
+// AgentSettingRefused reports whether key is one of the agents' variables
+// that point them elsewhere on disk or bring in configuration (agentPathy):
+// nobody's variables for a paddock may set them, as they would get round
+// what the paddock lets in, its policy included.
+func AgentSettingRefused(key string) bool {
+	k := strings.ToUpper(strings.TrimSpace(key))
+	if !agentPathy(k) {
+		return false
+	}
+	if k == "ENABLE_CLAUDEAI_MCP_SERVERS" {
+		return true
+	}
+	for _, p := range agentPrefixes {
+		if strings.HasPrefix(k, p) {
 			return true
 		}
 	}
@@ -523,16 +565,25 @@ func (m *Manager) signInEnvFile(userID string) string {
 	return out
 }
 
+// fenced reports whether the user's processes in the project get only
+// what was chosen for a paddock, not what they set for all of their
+// projects (see the top of this file): in a paddock other than the default
+// one, and in a walled Home, the default paddock's too when the build
+// walls it off (session: DefaultHomeWall).
+func (m *Manager) fenced(projectID string) bool {
+	return m.paddock(projectID) != "" || m.isWalled(projectID)
+}
+
 // ownEnvFiles are the user's own env files for their processes in the
-// project: My environment, or in a paddock, the agents' keys from it and
-// what they set for that paddock. A project the manager can't place in a
-// paddock gets the agents' keys alone.
+// project: My environment, or behind a paddock's fence (fenced), the
+// agents' keys from it, then what they set for that paddock (nothing for
+// the default paddock's walled Home). A project the manager can't place
+// in a paddock gets the agents' keys alone.
 func (m *Manager) ownEnvFiles(projectID, userID string) []string {
-	pd := m.paddock(projectID)
-	if pd == "" {
+	if !m.fenced(projectID) {
 		return []string{m.UserEnvPath(userID)}
 	}
-	return []string{m.signInEnvFile(userID), m.PaddockEnvPath(userID, pd)}
+	return []string{m.signInEnvFile(userID), m.PaddockEnvPath(userID, m.paddock(projectID))}
 }
 
 // PaddockRules is what a paddock's owner chose for every member's
@@ -610,9 +661,14 @@ func (m *Manager) PaddockEffectiveDir(userID, paddock string) string {
 }
 
 // effectiveFor is the merged profile the user's containers for the
-// project mount: the paddock's for a project in one.
+// project mount: the paddock's for a project in one, and for the default
+// paddock's walled Home one of its own, with as little of the personal
+// profile (fenced).
 func (m *Manager) effectiveFor(projectID, userID string) string {
 	pd := m.paddock(projectID)
+	if pd == "" && m.isWalled(projectID) {
+		return filepath.Join(m.UserDir(userID), "walled-home", "effective")
+	}
 	if pd == "" {
 		return m.EffectiveDir(userID)
 	}
@@ -675,6 +731,102 @@ func paddockProfile(rel, content string, mcp map[string]ownMCP) string {
 		return paddockGitconfig(content)
 	}
 	return content
+}
+
+// frontmatterKeys are the keys of a skill's, subagent's or slash
+// command's frontmatter that reach behind a paddock's fence: those that
+// say what it is and how the agent may use it. Any other may run
+// something or reach somewhere whenever it is used (hooks, mcpServers, and
+// what the agents add with each version).
+var frontmatterKeys = []string{"name", "description", "when_to_use", "argument-hint", "allowed-tools", "tools",
+	"disallowedTools", "model", "effort", "color", "license", "version", "metadata",
+	"disable-model-invocation", "user-invocable", "context", "agent", "permissionMode", "skills", "maxTurns",
+	"background", "isolation"}
+
+// paddockText is a file of a personal skill, subagent or command (rel,
+// its path in the skill's folder, or its name) as it reaches behind a
+// paddock's fence, and whether it does: a Markdown one through
+// fenceMarkdown; not what would bring in MCP servers or hooks were the
+// folder taken for a plugin (.claude-plugin, .mcp.json, hooks.json), nor
+// a Codex skill's openai.yaml (its dependencies may name MCP servers);
+// any other as it is (an agent reads or runs it only when it chooses to).
+func paddockText(rel string, b []byte) ([]byte, bool) {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	if slices.Contains(parts, ".claude-plugin") {
+		return nil, false
+	}
+	switch base := strings.ToLower(parts[len(parts)-1]); {
+	case base == ".mcp.json" || base == "hooks.json" || base == "openai.yaml" || base == "openai.yml":
+		return nil, false
+	case filepath.Ext(base) == ".md":
+		return []byte(fenceMarkdown(string(b))), true
+	}
+	return b, true
+}
+
+// fenceMarkdown keeps of the frontmatter (splitFront) only the entries of
+// frontmatterKeys, written anew between lines of "---" after a comment
+// line (so that it is never empty, and ends at the same place for any
+// reader), and breaks every way Claude Code runs a command when a command
+// or skill is used (breakBang), in the frontmatter too. An entry starts
+// at a line with no indent; one whose key isn't plainly one of
+// frontmatterKeys goes with the lines that follow it (indented with
+// spaces, blank, or items of a list), up to the next such line. Whatever
+// the text means as YAML, no other key comes out of it: at worst it
+// doesn't read as YAML any more.
+func fenceMarkdown(s string) string {
+	front, body := splitFront(s)
+	var kept []string
+	keep := false
+	for _, l := range front {
+		l = strings.TrimSuffix(l, "\r")
+		switch {
+		case strings.TrimFunc(l, wideSpace) == "" || l[0] == ' ' || l[0] == '-':
+			// (more of the entry above)
+		case l[0] == '#':
+			continue
+		default:
+			k, _, ok := strings.Cut(l, ":")
+			keep = ok && slices.Contains(frontmatterKeys, k)
+		}
+		if keep {
+			kept = append(kept, l)
+		}
+	}
+	return breakBang("---\n# Only some fields come into a paddock.\n" + concatText(strings.Join(kept, "\n"), "") + "---\n" + body)
+}
+
+// splitFront splits Markdown into the lines of its frontmatter and what
+// follows it, finding frontmatter wherever a reader might: past blank
+// lines, byte order marks and any other white space, an opening line that
+// starts with "---" (whatever follows on it), up to the first "---" after
+// it, also within a line (where Claude Code's reader ends it). Without
+// that end, there is none.
+func splitFront(s string) ([]string, string) {
+	rest := strings.TrimLeftFunc(s, wideSpace)
+	nl := strings.IndexByte(rest, '\n')
+	if !strings.HasPrefix(rest, "---") || nl < 0 {
+		return nil, s
+	}
+	after := rest[nl+1:]
+	end := strings.Index(after, "---")
+	if end < 0 {
+		return nil, s
+	}
+	body := strings.TrimLeft(after[end+3:], " \t\r")
+	return strings.Split(after[:end], "\n"), strings.TrimPrefix(body, "\n")
+}
+
+// wideSpace is white space to any reader: Go's, JavaScript's (which has
+// the byte order mark too), and the Mongolian vowel separator that older
+// ones count.
+func wideSpace(r rune) bool { return unicode.IsSpace(r) || r == '\ufeff' || r == '\u180e' }
+
+// breakBang breaks Claude Code's "!`command`" and its "```!" blocks (run
+// when a command or skill is used) in Markdown text, leaving them
+// readable.
+func breakBang(s string) string {
+	return strings.NewReplacer("!`", "! `", "```!", "``` !").Replace(s)
 }
 
 // codexLine is a top-level TOML key with a plain value: a string without

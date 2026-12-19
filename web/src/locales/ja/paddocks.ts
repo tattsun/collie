@@ -218,6 +218,7 @@ const ja: Record<string, string> = {
     '自分の環境変数は、このパドックの Home とセッションには渡りません。ここで必要なものを KEY=VALUE の形で 1 行に 1 つずつ設定します。',
   'From My environment, only your agents’ own sign-in and model settings come in: {keys}.':
     '自分の環境変数のうち、ここに渡るのはエージェント自身のサインインとモデルの設定だけです: {keys}',
+  'Your Claude account’s other variables don’t come in either: {keys}.': 'Claude アカウントのほかの変数も渡りません: {keys}',
   'MCP servers and plugins': 'MCP サーバーとプラグイン',
   'claude.ai connectors': 'claude.ai のコネクタ',
   'Its agents and terminals at work stop with the move ({n} container(s)), and start again with only what {name} lets in.':
@@ -444,6 +445,7 @@ const ja: Record<string, string> = {
 export default ja
 
 export const patterns: [RegExp, string][] = [
+  [/^variables for a paddock can't set (.*): they would point the agents at other files or bring in configuration, past what the paddock lets in$/, 'パドック用の環境変数では $1 は設定できません。エージェントにほかのファイルを読ませたり、設定を持ち込んだりして、パドックに入るものを越えてしまうためです'],
   [/^a paddock's secrets can't set (.*): for every member, they would change which account an agent uses, where its traffic goes, or what their tools run\. Each member sets those for themselves, in their variables for the paddock$/, 'パドックのシークレットでは $1 は設定できません。全メンバーについて、エージェントが使うアカウント、通信の行き先、ツールが実行するものが変わってしまうためです。これらは各メンバーが、自分のパドック用の環境変数で設定します'],
   [/^"(.*)" isn't a variable's name \(letters, digits and _, not starting with a digit\)$/, '「$1」は変数の名前として使えません（英字・数字・_ で、数字以外で始まるもの）'],
   [/^(\w+) needs a value$/, '$1 に値を入れてください'],

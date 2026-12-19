@@ -243,3 +243,45 @@ func TestHostEnvInPaddock(t *testing.T) {
 		t.Errorf("outside paddocks: %q", got)
 	}
 }
+
+// Dropping sign-ins empties a sign-in before removing it (a hard link to
+// it then holds nothing), also in a folder made read-only, and never
+// empties what a link in its place leads to.
+func TestDropSignInsEmptiesThem(t *testing.T) {
+	m := paddockManager(t)
+	home := m.HomeDir("pb", "u1")
+	put := func(rel, body string) string {
+		p := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	cred := put(".claude/.credentials.json", "claude-login")
+	keep := put("work/notes.md", "my notes")
+	if err := os.Link(cred, filepath.Join(home, "work", "copy.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("work/notes.md", filepath.Join(home, ".git-credentials")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Dir(cred), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(cred), 0o700) })
+	m.DropSignIns("pb")
+	for _, p := range []string{cred, filepath.Join(home, ".git-credentials")} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Errorf("%s left: %v", p, err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, "work", "copy.json")); len(b) != 0 {
+		t.Errorf("a hard link still holds the sign-in: %q", b)
+	}
+	if b, _ := os.ReadFile(keep); string(b) != "my notes" {
+		t.Errorf("what a link led to: %q", b)
+	}
+}

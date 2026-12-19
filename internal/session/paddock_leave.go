@@ -21,6 +21,7 @@ import (
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/ops"
 	"github.com/tattsun/collie/internal/workfs"
 )
 
@@ -172,7 +173,18 @@ func (m *Manager) leavePaddock(uid string, pd model.Paddock) {
 		_ = g.SetPaddock(uid, pd.ID, "")
 	}
 	if m.sb != nil {
-		m.sb.DropPaddockUser(uid, pd.ID, projects)
+		// Their containers there stop first: an agent still at work
+		// could write a sign-in again once it is removed.
+		m.stopContainersOf(uid, projects)
+		if n := m.sb.DropPaddockUser(uid, pd.ID, projects); n > 0 {
+			e := ops.Event{Kind: "paddock.sign_ins_left", Level: ops.Warn, Alert: true,
+				Attrs: map[string]any{"user_id": uid, "user": uid, "paddock": pd.ID, "paddockName": pd.Name, "files": n},
+				Text:  fmt.Sprintf("Collie couldn't remove %d sign-in file(s) of %s from their container homes in paddock %s after they left the group: see the server's log", n, uid, pd.Name)}
+			if m.acc != nil {
+				e.Attrs["user"] = m.acc.UserName(uid)
+			}
+			ops.Emit(e)
+		}
 	}
 	m.homeMu.Lock()
 	if ln, ok := m.toolLn[toolScope{uid: uid, paddock: pd.ID}.key()]; ok {
@@ -181,6 +193,22 @@ func (m *Manager) leavePaddock(uid string, pd model.Paddock) {
 	}
 	m.homeMu.Unlock()
 	_ = os.RemoveAll(m.toolDir(toolScope{uid: uid, paddock: pd.ID}))
+}
+
+// stopContainersOf stops the user's agents and containers in the projects
+// (those of a paddock they left). paddockMu is held.
+func (m *Manager) stopContainersOf(uid string, projects []string) {
+	if m.sb == nil || !m.sb.Available() {
+		return
+	}
+	for _, c := range m.sb.List() {
+		if c.UserID != uid || !slices.Contains(projects, c.ProjectID) {
+			continue
+		}
+		if p, ok := m.st.Project(c.ProjectID); ok {
+			m.dropContainer(p, uid)
+		}
+	}
 }
 
 // holdHome stops the Home and keeps it for the admins: its workspace goes
@@ -199,7 +227,21 @@ func (m *Manager) holdHome(by Actor, h model.Project, pd model.Paddock) (model.P
 	}
 	np = m.keepHeld(np)
 	m.pushProject(np)
-	m.recordHeld(by, h, pd, nil)
+	var d map[string]any
+	if !m.kept(np) {
+		// Still in the user's folder for the paddock: they can't open a
+		// new Home there until Collie moves it (it tries again each time
+		// it settles leavers), and the admins are told.
+		d = map[string]any{"workspaceNotMoved": true}
+		e := ops.Event{Kind: "home.hold_incomplete", Level: ops.Warn, Alert: true,
+			Attrs: map[string]any{"home": h.ID, "user_id": h.OwnerUser, "user": h.OwnerUser, "paddock": pd.ID, "paddockName": pd.Name},
+			Text:  fmt.Sprintf("Collie couldn't move the workspace of %s's Home in paddock %s away from their folder after they left the group: see the server's log", h.OwnerUser, pd.Name)}
+		if m.acc != nil {
+			e.Attrs["user"] = m.acc.UserName(h.OwnerUser)
+		}
+		ops.Emit(e)
+	}
+	m.recordHeld(by, h, pd, d)
 	return np, true
 }
 
@@ -243,7 +285,7 @@ func (m *Manager) keepHeld(h model.Project) model.Project {
 		return h
 	}
 	src := m.paddockHomeDir(h.OwnerUser, h.Paddock)
-	err := os.Rename(src, dst)
+	err := moveDir(src, dst)
 	if errors.Is(err, os.ErrNotExist) {
 		err = os.Mkdir(dst, 0o700) // (nothing there: none was made)
 	}
@@ -262,10 +304,27 @@ func (m *Manager) keepHeld(h model.Project) model.Project {
 	}
 	np, ok := m.st.UpdateProject(h.ID, func(x *model.Project) { x.Path = dst })
 	if !ok {
-		_ = os.RemoveAll(m.heldDir(h.ID)) // (deleted meanwhile)
+		_ = fsutil.RemoveAll(m.heldDir(h.ID)) // (deleted meanwhile)
 		return h
 	}
 	return np
+}
+
+// kept says whether a held Home's workspace is where Collie keeps it
+// (keepHeld), away from the user's folder.
+func (m *Manager) kept(h model.Project) bool {
+	return h.Path == filepath.Join(m.heldDir(h.ID), "folder")
+}
+
+// moveDir renames the folder src to dst, first making it writable: moving
+// a folder to another one changes its "..", which takes write permission
+// on it, and an agent may have taken that away from the Home's workspace
+// (chmod 0500) to keep it where its user would find it again.
+func moveDir(src, dst string) error {
+	if fi, err := os.Lstat(src); err == nil && fi.IsDir() && fi.Mode().Perm()&0o700 != 0o700 {
+		_ = os.Chmod(src, fi.Mode().Perm()|0o700)
+	}
+	return os.Rename(src, dst)
 }
 
 // heldIn is a held Home of the user's in the paddock whose workspace is
@@ -273,7 +332,7 @@ func (m *Manager) keepHeld(h model.Project) model.Project {
 // get it.
 func (m *Manager) heldIn(uid, paddock string) (model.Project, bool) {
 	for _, h := range m.paddockHomes(paddock) {
-		if h.Left != nil && h.OwnerUser == uid && h.Path != filepath.Join(m.heldDir(h.ID), "folder") {
+		if h.Left != nil && h.OwnerUser == uid && !m.kept(h) {
 			return h, true
 		}
 	}
@@ -324,6 +383,9 @@ type HeldHome struct {
 	// holds in its place.
 	Member  bool `json:"member,omitempty"`
 	HasHome bool `json:"hasHome,omitempty"`
+	// NotMoved: its workspace is still in the user's folder for the
+	// paddock, as Collie couldn't move it away (see the server's log).
+	NotMoved bool `json:"notMoved,omitempty"`
 }
 
 var errAdminsOnly = fmt.Errorf("%w: only admins can", ErrForbidden)
@@ -356,6 +418,7 @@ func (m *Manager) heldView(p model.Project) HeldHome {
 		v.PaddockGone = true
 	}
 	_, v.HasHome = m.homeOf(p.OwnerUser, p.Paddock)
+	v.NotMoved = !m.kept(p)
 	for _, s := range m.st.Sessions() {
 		if s.ProjectID == p.ID {
 			v.Sessions++
@@ -412,8 +475,7 @@ func (m *Manager) GiveBackHome(a Actor, id string) (model.Project, error) {
 		return p, errNotMember
 	}
 	p = m.keepHeld(p)
-	from := filepath.Join(m.heldDir(p.ID), "folder")
-	if p.Path != from {
+	if !m.kept(p) {
 		return p, errors.New("its workspace isn't where Collie keeps it: see the server's log")
 	}
 	// From here, no new Home of theirs there (ensureHome refuses), and
@@ -453,7 +515,7 @@ func (m *Manager) GiveBackHome(a Actor, id string) (model.Project, error) {
 	if err != nil {
 		return p, err
 	}
-	_ = os.RemoveAll(m.heldDir(p.ID))
+	_ = fsutil.RemoveAll(m.heldDir(p.ID))
 	m.pushProject(np)
 	d := map[string]any{}
 	if swap {
@@ -475,7 +537,7 @@ func (m *Manager) swapHomes(p, now model.Project, swap bool) (model.Project, mod
 	}
 	if swap {
 		now = m.keepHeld(now)
-		if now.Path != filepath.Join(m.heldDir(now.ID), "folder") {
+		if !m.kept(now) {
 			undo()
 			return p, now, errors.New("couldn't move away the Home they have there now: see the server's log")
 		}
@@ -489,13 +551,13 @@ func (m *Manager) swapHomes(p, now model.Project, swap bool) (model.Project, mod
 		undo()
 		return p, now, err
 	}
-	if err := os.Rename(from, dst); err != nil {
+	if err := moveDir(from, dst); err != nil {
 		undo()
 		return p, now, err
 	}
 	np, ok := m.st.UpdateProject(p.ID, func(x *model.Project) { x.Left, x.Path = nil, dst })
 	if !ok {
-		_ = os.Rename(dst, from)
+		_ = moveDir(dst, from)
 		undo()
 		return p, now, ErrNotFound
 	}
@@ -508,7 +570,7 @@ func (m *Manager) swapHomes(p, now model.Project, swap bool) (model.Project, mod
 func (m *Manager) giveBackHeld(h model.Project) model.Project {
 	slot := m.paddockHomeDir(h.OwnerUser, h.Paddock)
 	if h.Path != slot {
-		if err := os.Rename(h.Path, slot); err != nil {
+		if err := moveDir(h.Path, slot); err != nil {
 			log.Printf("give Home %s back: %v", h.ID, err)
 			return h
 		}
@@ -517,7 +579,7 @@ func (m *Manager) giveBackHeld(h model.Project) model.Project {
 	if !ok {
 		return h
 	}
-	_ = os.RemoveAll(m.heldDir(h.ID))
+	_ = fsutil.RemoveAll(m.heldDir(h.ID))
 	return np
 }
 
@@ -530,17 +592,40 @@ func (m *Manager) DeleteHeldHome(a Actor, id string) error {
 	if err != nil {
 		return err
 	}
+	// Its files first: should that fail, it stays held, and keeps its
+	// user from getting them in a new Home there.
+	if err := m.removeHeldFiles(p); err != nil {
+		log.Printf("delete held Home %s: %v", p.ID, err)
+		return errors.New("couldn't delete all of its files: see the server's log")
+	}
 	e := m.heldEntry(p, audit.HomeDelete, map[string]any{})
 	m.deleteProject(p.ID)
 	m.record(a, e)
 	return nil
 }
 
+// removeHeldFiles deletes a held Home's workspace: in heldDir, or still in
+// the user's folder for the paddock when Collie couldn't move it there
+// (keepHeld), where a new Home of theirs would otherwise find it.
+func (m *Manager) removeHeldFiles(p model.Project) error {
+	if slot := m.paddockHomeDir(p.OwnerUser, p.Paddock); !m.kept(p) && p.Path == slot {
+		// (No Home of theirs there uses it: ensureHome makes none while
+		// it is there.)
+		if h, ok := m.homeOf(p.OwnerUser, p.Paddock); !ok || h.Path != slot {
+			if err := fsutil.RemoveAll(slot); err != nil {
+				return err
+			}
+		}
+	}
+	return fsutil.RemoveAll(m.heldDir(p.ID))
+}
+
 // HeldExport is a held Home to download as a zip archive: its
 // conversations as Collie keeps them (with their attachments), its
 // workspace, and Claude Code's memory in its container's home. Never the
 // sign-ins there, nor the agents' own transcripts. Links, FIFOs and the
-// like are left out (workfs.Zip).
+// like are left out (workfs.Zip), and so are files with another name too
+// (a hard link made in the memory to a sign-in in the home, say).
 type HeldExport struct {
 	m        *Manager
 	home     model.Project
@@ -594,7 +679,7 @@ func (m *Manager) heldExport(ctx context.Context, a Actor, id string) (*HeldExpo
 	fail := func(err error) (*HeldExport, error) { x.Close(); return nil, err }
 	if r, err := os.OpenRoot(p.Path); err == nil {
 		x.folder = r
-		z, err := workfs.NewZip(ctx, r, ".")
+		z, err := workfs.NewZipOneName(ctx, r, ".")
 		if err != nil {
 			return fail(err)
 		}
@@ -609,7 +694,7 @@ func (m *Manager) heldExport(ctx context.Context, a Actor, id string) (*HeldExpo
 				if fi, err := r.Lstat(dir + "/memory"); err != nil || !fi.IsDir() {
 					continue
 				}
-				z, err := workfs.NewZip(ctx, r, dir+"/memory")
+				z, err := workfs.NewZipOneName(ctx, r, dir+"/memory")
 				if err != nil {
 					return fail(err)
 				}

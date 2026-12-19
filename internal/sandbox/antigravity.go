@@ -270,7 +270,7 @@ func clearAntigravity(home *os.Root, out time.Time) {
 		if _, err := home.Lstat(name); err == nil {
 			had = true
 		}
-		if err := home.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := wipeFile(home, name); err != nil {
 			log.Printf("antigravity sign-out: %s: %v", name, err)
 		}
 	}

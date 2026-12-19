@@ -629,3 +629,53 @@ func keys(m map[string]string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// NewZipOneName leaves out the files that have another name too.
+func TestZipOneName(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"plain.txt": "plain", "elsewhere": "a sign-in"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(dir, "elsewhere"), filepath.Join(dir, "sub", "linked.txt")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	names := func(oneName bool) []string {
+		mk := NewZip
+		if oneName {
+			mk = NewZipOneName
+		}
+		z, err := mk(context.Background(), root, "sub")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		if err := z.Write(context.Background(), &buf, "x"); err != nil {
+			t.Fatal(err)
+		}
+		zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, f := range zr.File {
+			out = append(out, f.Name)
+		}
+		return out
+	}
+	if got := names(false); len(got) != 1 || got[0] != "x/linked.txt" {
+		t.Errorf("NewZip: %v", got)
+	}
+	if got := names(true); len(got) != 0 {
+		t.Errorf("NewZipOneName: %v", got)
+	}
+}

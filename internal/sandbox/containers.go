@@ -1248,7 +1248,9 @@ func (m *Manager) Remove(projectID string) {
 		}
 		cancel()
 	}
-	_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "homes", projectID))
+	// Also what an agent made read-only there (the memory of a Home kept
+	// after its user left a group, among others, must go).
+	removeTree(filepath.Join(m.cfg.DataDir, "homes", projectID))
 	for _, kind := range []string{"home-sign-ins", "home-made"} {
 		notes, _ := filepath.Glob(filepath.Join(m.cfg.DataDir, "users", "*", kind, projectID))
 		for _, n := range notes {
@@ -1278,11 +1280,13 @@ func (m *Manager) RemoveUser(userID string) {
 		}
 		cancel()
 	}
-	_ = os.RemoveAll(m.UserDir(userID))
+	// (Their Homes' workspaces are in it, and their agents may have made
+	// folders there, as in their container homes, read-only.)
+	removeTree(m.UserDir(userID))
 	homes, _ := os.ReadDir(filepath.Join(m.cfg.DataDir, "homes"))
 	for _, h := range homes {
 		if h.IsDir() {
-			_ = os.RemoveAll(filepath.Join(m.cfg.DataDir, "homes", h.Name(), userID))
+			removeTree(filepath.Join(m.cfg.DataDir, "homes", h.Name(), userID))
 		}
 	}
 	nested, _ := os.ReadDir(m.nestedDir())

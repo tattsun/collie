@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/tattsun/collie/internal/fsutil"
 )
 
 // Inside a paddock other than the default one, the user's agents and
@@ -157,16 +159,17 @@ const PaddockHomeName = "home"
 // container homes of these projects (its, and their Home's there). The
 // folder of their Home's workspace there (PaddockHomeName) stays: Collie
 // moves it away first, and only then is the user's folder for the paddock
-// removed. Nothing of it comes back should they join again.
-func (m *Manager) DropPaddockUser(userID, paddock string, projects []string) {
+// removed. Nothing of it comes back should they join again. It says how
+// many sign-in files it couldn't remove from those homes.
+func (m *Manager) DropPaddockUser(userID, paddock string, projects []string) int {
 	d := m.paddockDir(userID, paddock)
 	if d == "" || !projectIDRe.MatchString(userID) { // (ids alike)
-		return
+		return 0
 	}
 	ents, _ := os.ReadDir(d)
 	for _, e := range ents {
 		if e.Name() != PaddockHomeName {
-			if err := os.RemoveAll(filepath.Join(d, e.Name())); err != nil {
+			if err := fsutil.RemoveAll(filepath.Join(d, e.Name())); err != nil {
 				log.Printf("%s left paddock %s: %v", userID, paddock, err)
 			}
 		}
@@ -178,11 +181,13 @@ func (m *Manager) DropPaddockUser(userID, paddock string, projects []string) {
 		log.Printf("%s left paddock %s: %v", userID, paddock, err)
 	}
 	l.Unlock()
+	n := 0
 	for _, pid := range projects {
 		if projectIDRe.MatchString(pid) {
-			m.dropHomeSignIns(pid, userID)
+			n += m.dropHomeSignIns(pid, userID)
 		}
 	}
+	return n
 }
 
 // ---- a paddock's secrets ----

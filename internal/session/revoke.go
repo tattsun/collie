@@ -1,6 +1,7 @@
 package session
 
 import (
+	"log"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -74,11 +75,15 @@ func (m *Manager) EnforceAccess() {
 }
 
 // homeReadsLost reports whether the user's Home container still mounts a
-// project, or an owner's folder, the user may no longer see (all of).
+// project, or an owner's folder, the user may no longer see (all of). When
+// it can't tell (podman couldn't say what the container mounts), it says
+// so too: the container is stopped rather than left reading what may no
+// longer be theirs.
 func (m *Manager) homeReadsLost(uid string, home model.Project) bool {
 	have, err := m.readOnlyMounts(home.ID, uid)
 	if err != nil {
-		return false
+		log.Printf("what %s's Home container %s mounts: %v (stopped, to be safe)", uid, home.ID, err)
+		return true
 	}
 	want := m.homeMounts(uid, home.Paddock, false)
 	projects := map[string]bool{}

@@ -74,7 +74,7 @@ When someone leaves a group, or is removed from it, Collie keeps their Home in e
 3. To delete it for good, press the trash icon and confirm.
 
 > [!NOTE]
-> **How it works:** that Home holds what the person did for the group's customer, so it stays with the server rather than with them. Each of these steps asks for your passkey unless you confirmed it in the last 2 minutes, and is in the activity log, which the person it is about can read too. The download leaves out the sign-ins in its container's home and the agents' own transcripts. Deleting the person deletes their kept Homes as well: the deletion dialog says so. [Leaving a group](../security.md#leaving-a-group) has the details.
+> **How it works:** that Home holds what the person did for the group's customer, so it stays with the server rather than with them. Each of these steps asks for your passkey unless you confirmed it in the last 2 minutes, and is in the activity log, which the person it is about can read too. The download leaves out the sign-ins in its container's home, the agents' own transcripts, and files with another name too (hard links). If Collie couldn't move a Home's files away from the person's folder, its line says so and you get an alert: until it can, they can't open a new Home in that paddock. Deleting the person deletes their kept Homes as well: the deletion dialog says so. [Leaving a group](../security.md#leaving-a-group) has the details.
 
 ## Settings for every agent
 

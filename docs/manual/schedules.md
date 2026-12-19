@@ -74,7 +74,7 @@ If Collie was stopped at a planned time (the server was down, Collie restarted f
 
 Runs start while you may be away. If the run's permission mode asks first, the agent stops at the first approval and waits for you under **Needs you**, and you get a notification. The form warns about this when you pick such a mode.
 
-- To let runs finish on their own, keep **Auto** (the default), which the form doesn't warn about, or, in a project where you'd accept it, choose **Bypass** or **Full access** ([When letting the agent act without asking is reasonable](approvals.md#when-letting-the-agent-act-without-asking-is-reasonable)).
+- To let runs finish on their own, keep **Auto** (the default for Claude Code and Codex), which the form doesn't warn about, or, in a project where you'd accept it, choose **Bypass** or **Full access** ([When letting the agent act without asking is reasonable](approvals.md#when-letting-the-agent-act-without-asking-is-reasonable)).
 - While a run waits for you, the next planned times are skipped.
 - After 6 hours of waiting, the next planned time runs anyway. The waiting session stays in **Needs you**, and you can still answer it.
 

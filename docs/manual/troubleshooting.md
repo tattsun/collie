@@ -48,7 +48,7 @@ The session says "Your Claude token was rejected — it may have been copied inc
 Why: Claude no longer accepts the sign-in Collie holds for that account. It may have been revoked, or a pasted token was cut short.
 
 1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer).
-2. Tap **Sign in again** on that account and follow the steps.
+2. Tap ✎ on that account, then **Sign in again** (or **Paste a token instead**), and follow the steps.
 3. Send your message again.
 
 ### The AWS sign-in has ended
@@ -66,7 +66,7 @@ The message says "you already have 3 project containers running, the most an adm
 Why: an admin limited how many project containers one person runs at once, so that a few people can't take all of the server's memory.
 
 1. Open a project you don't need right now, then **Settings** → **Containers**.
-2. Tap **Stop mine**.
+2. Tap **Stop mine**. In a project you own, or as an admin, the button is **Stop everything**, which stops every member's containers there.
 3. Send your message again, or start your session again.
 
 Containers also stop by themselves after 30 minutes without use.
@@ -263,6 +263,8 @@ Some notifications don't come, on purpose:
 - When Home started the turn, Home tells you how it ended, in its conversation.
 - Teammates' sessions don't notify you about their approvals and questions: those are theirs to answer.
 - Comments and mentions stop when **Comments** is off in **Account** → your name → **Notifications**.
+- During your bedtime, if bedtime mode is on, Collie sends none until it ends ([Bedtime mode](notifications.md#bedtime-mode)).
+- A question that one of your rules lets Home answer waits 3 minutes; if Home answers it, no notification comes ([Home](home.md#let-home-answer-some-questions-for-you)).
 
 ## Signing in
 
@@ -270,7 +272,7 @@ Some notifications don't come, on purpose:
 
 A dialog **Confirm it's you** appears before a change.
 
-Why: some changes could let someone who got hold of a signed-in device lock you out, let themselves back in, or leave something running with your accounts: passkeys, your Claude accounts, **My environment**, your instructions for all sessions, skills & MCP, plugins, project secrets, group members, invitations. Collie asks for these when your last passkey check is more than 15 minutes old.
+Why: some changes could let someone who got hold of a signed-in device lock you out, let themselves back in, or leave something running with your accounts: passkeys, the accounts your agents use (Claude, Codex, Antigravity, OpenCode), **My environment**, your instructions for all sessions, the rules for questions Home may answer, skills & MCP, plugins, project secrets, paddocks, group members, invitations. Collie asks for these when your last passkey check is more than 15 minutes old. Some paddock changes, such as moving a project into a paddock, take a check from the last 2 minutes.
 
 1. Tap **Use passkey**.
 2. Confirm on your device (fingerprint, face or PIN). The change goes through.

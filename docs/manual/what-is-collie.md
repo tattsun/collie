@@ -100,7 +100,7 @@ When the agent asks, it waits. The request appears in the session, the session m
 - follow the sessions it started and tell you how they went
 - create schedules: "Every Friday at 18:00, sum up what was merged this week."
 
-Home doesn't edit your projects itself. The sessions it starts do the work, and their approvals still come to you. It sees only what you can see. You can also ask Home how to do something in Collie. See [Home](home.md).
+Home doesn't edit your projects itself. The sessions it starts do the work, and their approvals still come to you. It sees only what you can see. Projects you put in a [paddock](paddocks.md) are seen only by that paddock's own Home. You can also ask Home how to do something in Collie. See [Home](home.md).
 
 ## A session from start to finish
 
@@ -137,14 +137,14 @@ The tab bar on a phone:
 - **Home**: your conversations with Home ([Home](home.md)).
 - **Issues**: the boards of your projects' work ([Issues and epics](issues.md)).
 - **Schedules**: tasks that run at set times ([Schedules](schedules.md)).
-- **More**: the **Room** (the agents drawn at work in a pixel-art office), your plan's usage, your account, **Agent accounts**, **Groups**, **Server metrics** (for admins, or for everyone when an admin allows it), **Admin** for admins, a switch for notifications on this device, **Help** (this manual), **Getting started**, and Collie's version.
+- **More**: the **Room** (the agents drawn at work in a pixel-art office), your plan's usage, your account, **Agent accounts**, **Groups**, **Server metrics** (for admins, or for everyone when an admin allows it), **Admin** for admins, a switch for notifications on this device, **Help** (this manual), **Release notes**, **Getting started**, and Collie's version.
 
 The tab bar stays at the bottom inside a session too, under the message box. It steps aside while the keyboard is up.
 
 > [!NOTE]
 > **How it works:** Each tab keeps the screen you left it on. Reading a session, you can tap **Home**, ask something, then tap **Sessions** to be back in the session. Tap the tab you are on to go to its first screen, or to the top of it if you are there already. Back, and a back swipe, stay inside the tab you are on.
 
-On a computer, the sidebar has the same places: **Home**, **Issues**, **Schedules** and **Room** as rows above the list, and at the bottom your plan's usage, the **Account** menu (your settings, **Agent accounts**, **Groups**, **Help**, **Getting started**, **Server metrics** when you may see them, and **Admin** for admins), a switch for notifications on this device, **?**, which opens this manual (**Help**), and Collie's version.
+On a computer, the sidebar has the same places: **Home**, **Issues**, **Schedules** and **Room** as rows above the list, and at the bottom your plan's usage, the **Account** menu (your settings, **Agent accounts**, **Groups**, **Help**, **Getting started**, **Server metrics** when you may see them, and **Admin** for admins), a switch for notifications on this device, **?**, which opens this manual (**Help**), and Collie's version, which opens the **Release notes**.
 
 Where this manual writes **Account** → …, start from **More** on a phone. Your name there opens your account page.
 

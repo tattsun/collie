@@ -27,7 +27,7 @@ Your other Homes, the default one included, don't see the paddock's projects. Yo
 
 Paddocks need containers on the server (Podman). Without them, there is no **Paddocks** tab.
 
-1. Open your account page: on a phone, **More** → your name; on a computer, **Account** at the bottom of the sidebar.
+1. Open your account page: on a phone, **More** → your name; on a computer, **Account** at the bottom of the sidebar, then your name at the top of the menu.
 2. Tap **Paddocks**.
 3. Under **New paddock**, write a name, such as the customer's.
 4. If you own a group, choose whose paddock it is: **Mine**, or the group's. A group's projects go only into that group's paddocks.
@@ -127,8 +127,8 @@ Only the project's owner moves it: you for your own project, the group's owners 
 
 When Collie says the project can't move yet:
 
-- **It is in an epic with other projects.** An epic stays within one paddock. Take the project's issues out of the epic first, or move the other projects too. An epic that holds only this project moves along with it.
-- **Its issues wait for, or hold up, issues of other projects.** Remove those links first ([Issues and epics](issues.md)), unless the other projects are already in the paddock it goes to.
+- **It is in an epic with other projects.** An epic stays within one paddock. Take this project out of the epic first (its issues, then its link with **×**), or take the other projects out. An epic that holds only this project moves along with it.
+- **Its issues wait for, or hold up, issues of other projects.** Remove those links first ([Issues and epics](issues.md)). Once the projects are in the same paddock, you can add them again.
 - **Someone who sees the project has a Home that runs directly on the server.** That Home reads every folder on the server, so the wall wouldn't hold.
 - **It runs directly on the server.** It would get everything the server has, so a project in a paddock runs only in a container. In its **Settings**, under **Where agents run**, choose **Isolated container** first.
 
@@ -162,9 +162,9 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 
 1. In **Paddocks**, tap the paddock.
 2. Change its name, the hosts its Home may reach, or its network, and tap **Save**. Changing the hosts asks for your passkey, and adding one or choosing **Whole internet** asks for it unless you confirmed it in the last 2 minutes. It applies at once, to every member's Home there.
-3. To delete it, first move its projects out. Then tap **Delete the paddock (only when empty)** and confirm.
+3. To delete it, first move its projects out. Then tap **Delete the paddock (only when empty)** and confirm. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first.
 
-Deleting a paddock deletes its Homes with it: every member's conversations there, their workspaces and their memory. Its epics stay, for people to read. A group's paddocks are changed and deleted by the group's owners, and go when the group is deleted.
+Deleting a paddock deletes its Homes with it: every member's conversations there, their workspaces and their memory, and the schedules those Homes made, the paused ones in projects you moved out included. Its epics stay, for people to read. A group's paddocks are changed and deleted by the group's owners, and go when the group is deleted.
 
 ## What a paddock doesn't do
 

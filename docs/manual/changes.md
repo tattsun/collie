@@ -32,7 +32,7 @@ The **Files** tab shows the session's folder as a tree.
 
 1. Tap a folder to open it, and a file to see it. On a computer it shows next to the tree. Markdown files show as a page and PDFs as their pages.
 2. **Download** saves a file. **More** → **Download this folder (.zip)** saves a whole folder.
-3. **Upload** puts files into the folder you chose last. **More** → **New file…** or **New folder…** makes one there.
+3. **Upload** puts files into the folder you chose last. **More** → **New file…** or **New folder…** makes one there. On a computer, **More** → **Upload a folder…** uploads a whole folder.
 4. To change a text file, tap **Edit** above it, make your changes, and tap **Save**.
 5. To rename or delete a file or folder, tap the **⋯** on its row, then **Rename…** or **Delete…**.
 

@@ -16,8 +16,8 @@ Each project has a **Settings** tab: what its agents can reach on the network, h
 | Setting | Who changes it |
 |---|---|
 | **Where agents run**: limits, containers inside, GPU, moving to the host | Admins |
-| **Network**, **Agent image**, **Clean check**, **Project secrets**, **Plugins**, **Issue key** | The project's owner. For a group project, the group's owners |
-| **Claude account**, **GitHub** | Each person, for themselves |
+| **Paddock**, **Network**, **Agent image**, **Clean check**, **Project secrets**, **Plugins**, **Issue key** | The project's owner. For a group project, the group's owners |
+| **Claude account**, **GitHub**, **Questions Home may answer for you** | Each person, for themselves |
 | **Containers** | Everyone stops their own. The project's owner and admins stop everyone's |
 
 Everyone else sees what is set, without the controls.
@@ -88,7 +88,7 @@ What to do:
 | **Internet** ↔ **Allowlist only**, moving to the host | Right away: the containers restart, and agents at work stop |
 | Limits, agent image, containers inside, GPU | At each container's next restart |
 | Project secrets, plugins, Claude account | For agents and shells started afterwards |
-| GitHub connection | From git's and gh's next call |
+| GitHub connection | From git's and gh's next call. An agent that started with no connection gets one when it next starts |
 
 A container that is in use (an agent at work, waiting for you or with work in the background, or a terminal open) keeps running as it is. The page then shows a banner, and the **Containers** list says **waiting to restart**. Once nothing is at work in it, Collie restarts it by itself; idle agents resume on your next message. To apply the change at once, press **Restart now** in the banner: agents at work in it stop, and its terminals close.
 
@@ -156,7 +156,7 @@ They apply to agents and shells started afterwards.
 These two sections are each person's own choice for this project. In a group project, every member chooses their own.
 
 - **Claude account**: which of your Claude accounts your agents use here. **Default** uses your default account. Applies to agents started afterwards.
-- **GitHub** (once an admin has set up GitHub for Collie): which of your GitHub connections your agents use here, or **Don’t use GitHub**. Your container has only that connection's token. git and gh use a new choice from their next call.
+- **GitHub**: which of your GitHub connections your agents use here (**Default** follows your default connection), or **Don’t use GitHub**. Your container has only that connection's token. git and gh use a new choice from their next call; an agent that started with no connection gets one when it next starts. In a paddock, the default is **The paddock's**, the connection you chose for the paddock, and choosing another one asks for your passkey ([Paddocks](paddocks.md#choose-a-github-connection-for-a-paddock)).
 
 Setting up the accounts themselves is in [Connecting your accounts](accounts.md).
 

@@ -1,16 +1,19 @@
 package gitutil
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 )
 
@@ -26,10 +29,14 @@ import (
 //
 // So the fetch itself runs in a bare repository Collie makes for it, with
 // a configuration of its own: of repo it takes only the remote's URL
-// (https, ssh or a local path, as written, without rewrites) and its fetch
-// refspecs (those that map branches to the remote's tracking refs). The
-// objects go into repo's object store, and the remote-tracking refs it got
-// into repo, by an update-ref that runs no hooks.
+// (https, ssh, or a local path where Collie runs git on its own machine:
+// in a container, a path could be the member's own repository, which
+// isn't shared; as written, without rewrites) and its fetch refspecs
+// (those that map branches to the remote's tracking refs). What the fetch
+// brings goes into repo's own .git afterwards, by Collie (packs and loose
+// refs, written through an os.Root of that folder): no hook runs, and no
+// link in it leads the writes out (to the member's own repository or
+// home, which their container has too).
 func fetchRemote(c context.Context, repo, r string, env []string) error {
 	if !validRev(r) || strings.ContainsAny(r, "/:") {
 		return fmt.Errorf("can't fetch remote %q", r)
@@ -37,24 +44,17 @@ func fetchRemote(c context.Context, repo, r string, env []string) error {
 	g := guard(c, repo)
 	urls, _ := g.run(c, repo, "config", "--get-all", "remote."+r+".url")
 	first, _, _ := strings.Cut(urls, "\n")
-	src, err := fetchURL(strings.TrimSpace(first), repo)
+	src, err := fetchURL(strings.TrimSpace(first), repo, !inContainer.Load() || pathRemotesInContainer)
 	if err != nil {
 		return fmt.Errorf("can't fetch %s: %w", r, err)
 	}
 	specs, _ := g.run(c, repo, "config", "--get-all", "remote."+r+".fetch")
 	refspecs := fetchRefspecs(strings.Split(strings.TrimSpace(specs), "\n"), r)
-	common, err := g.run(c, repo, "rev-parse", "--git-common-dir")
+	root, gitDir, err := ownGitDir(c, g, repo)
 	if err != nil {
 		return err
 	}
-	gitDir := strings.TrimSpace(common)
-	if !filepath.IsAbs(gitDir) {
-		gitDir = filepath.Join(repo, gitDir)
-	}
-	objects := filepath.Join(gitDir, "objects")
-	if fi, err := os.Stat(objects); err != nil || !fi.IsDir() {
-		return errors.New("the repository has no object store")
-	}
+	defer root.Close()
 	format := "sha1"
 	if out, err := g.run(c, repo, "rev-parse", "--show-object-format"); err == nil && strings.TrimSpace(out) == "sha256" {
 		format = "sha256"
@@ -68,18 +68,21 @@ func fetchRemote(c context.Context, repo, r string, env []string) error {
 	if _, err := runEnv(c, tmp, nil, "init", "-q", "--bare", "--template=", "--object-format="+format, tmp); err != nil {
 		return err
 	}
+	// The repository's objects, read for what it has already (so that
+	// only what is new comes), but not written to.
+	if err := os.WriteFile(filepath.Join(tmp, "objects", "info", "alternates"), []byte(filepath.Join(gitDir, "objects")+"\n"), 0o600); err != nil {
+		return err
+	}
 	// A shallow clone's boundary, so that the fetch doesn't look for
 	// commits that were never there. (A fetch that would move it fails:
 	// none is asked to.)
-	if ids := shallowOf(gitDir); ids != "" {
+	if ids := shallowOf(root); ids != "" {
 		if err := os.WriteFile(filepath.Join(tmp, "shallow"), []byte(ids), 0o600); err != nil {
 			return err
 		}
 	}
-	tenv := []string{"GIT_DIR=" + tmp, "GIT_OBJECT_DIRECTORY=" + objects}
+	tenv := []string{"GIT_DIR=" + tmp}
 	prefix := "refs/remotes/" + r + "/"
-	// What repo has of the remote already, so that only what is new
-	// comes (the objects are there).
 	have, _ := listRefs(c, g, repo, prefix)
 	var seed strings.Builder
 	for ref, id := range have {
@@ -96,22 +99,175 @@ func fetchRemote(c context.Context, repo, r string, env []string) error {
 		return err
 	}
 	got, _ := listRefsEnv(c, tmp, tenv, prefix)
-	var in strings.Builder
+	refs := map[string]string{}
 	for ref, id := range got {
 		if have[ref] != id && validRev(ref) && strings.HasPrefix(ref, prefix) {
-			fmt.Fprintf(&in, "update %s %s\n", ref, id)
+			refs[ref] = id
 		}
 	}
-	if in.Len() == 0 {
+	if len(refs) == 0 {
 		return nil
 	}
-	return g.runInput(c, repo, in.String(), "update-ref", "--stdin")
+	if err := copyPacks(filepath.Join(tmp, "objects", "pack"), root); err != nil {
+		return err
+	}
+	return writeRefs(root, refs)
+}
+
+// inContainer: this process is `collie git-helper` in a container
+// (ServeHelper), where a remote that is a path on this machine is refused.
+var inContainer atomic.Bool
+
+// pathRemotesInContainer lets tests that run the helper in-process fetch
+// from the folders they use as remotes.
+var pathRemotesInContainer bool
+
+// ownGitDir opens repo's own git folder, the only place Collie's fetch
+// writes to: its .git folder (not a .git file or commondir pointing
+// elsewhere, nor a link), or repo itself when bare. Its objects folder
+// must be one of its own too, and its refs in files (reftable isn't
+// written here).
+func ownGitDir(c context.Context, g guarded, repo string) (*os.Root, string, error) {
+	common, err := g.run(c, repo, "rev-parse", "--git-common-dir")
+	if err != nil {
+		return nil, "", err
+	}
+	gitDir := strings.TrimSpace(common)
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(repo, gitDir)
+	}
+	gitDir = filepath.Clean(gitDir)
+	switch {
+	case gitDir == filepath.Join(filepath.Clean(repo), ".git"):
+		rr, err := os.OpenRoot(repo)
+		if err != nil {
+			return nil, "", err
+		}
+		fi, err := rr.Lstat(".git")
+		rr.Close()
+		if err != nil || !fi.IsDir() {
+			return nil, "", errors.New("the repository's .git isn't a folder of its own")
+		}
+	case gitDir == filepath.Clean(repo) && isBare(repo):
+	default:
+		return nil, "", errors.New("the repository's git folder is elsewhere")
+	}
+	root, err := os.OpenRoot(gitDir)
+	if err != nil {
+		return nil, "", err
+	}
+	if fi, err := root.Lstat("objects"); err != nil || !fi.IsDir() {
+		root.Close()
+		return nil, "", errors.New("the repository's objects aren't in a folder of its own")
+	}
+	if _, err := root.Lstat("reftable"); err == nil {
+		root.Close()
+		return nil, "", errors.New("Collie doesn't fetch into a repository whose refs are in a reftable")
+	}
+	return root, gitDir, nil
+}
+
+// copyPacks puts the packs the fetch wrote into the repository (root),
+// each file written anew and renamed into place, its index last: git
+// finds a pack by it.
+func copyPacks(from string, root *os.Root) error {
+	ents, err := os.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, e := range ents {
+		if e.Type().IsRegular() && strings.HasPrefix(e.Name(), "pack-") && !strings.HasSuffix(e.Name(), ".keep") {
+			names = append(names, e.Name())
+		}
+	}
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Compare(boolInt(strings.HasSuffix(a, ".idx")), boolInt(strings.HasSuffix(b, ".idx")))
+	})
+	if len(names) > 0 {
+		if err := root.MkdirAll(filepath.Join("objects", "pack"), 0o755); err != nil {
+			return err
+		}
+	}
+	for _, n := range names {
+		dst := filepath.Join("objects", "pack", n)
+		if _, err := root.Lstat(dst); err == nil {
+			continue // there already
+		}
+		if err := copyInto(filepath.Join(from, n), root, dst, 0o444); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func copyInto(src string, root *os.Root, dst string, mode os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := filepath.Join(filepath.Dir(dst), "tmp_collie_"+filepath.Base(dst))
+	_ = root.Remove(tmp)
+	out, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	_, werr := io.Copy(out, in)
+	if cerr := out.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr == nil {
+		werr = root.Rename(tmp, dst)
+	}
+	if werr != nil {
+		_ = root.Remove(tmp)
+	}
+	return werr
+}
+
+// writeRefs sets refs (the remote's tracking refs) in the repository
+// (root) as loose refs, with git's lock files: written to ref.lock, made
+// only if no one else holds it, then renamed into place.
+func writeRefs(root *os.Root, refs map[string]string) error {
+	var errs []error
+	for _, ref := range slices.Sorted(maps.Keys(refs)) {
+		if err := root.MkdirAll(filepath.Dir(ref), 0o755); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		lock := ref + ".lock"
+		f, err := root.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s is being changed: %w", ref, err))
+			continue
+		}
+		_, werr := f.WriteString(refs[ref] + "\n")
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr == nil {
+			werr = root.Rename(lock, ref)
+		}
+		if werr != nil {
+			_ = root.Remove(lock)
+			errs = append(errs, werr)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // shallowOf reads the commits a shallow repository's history stops at
 // (its shallow file), "" if it has none.
-func shallowOf(gitDir string) string {
-	f, err := os.OpenFile(filepath.Join(gitDir, "shallow"), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+func shallowOf(root *os.Root) string {
+	f, err := root.OpenFile("shallow", os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return ""
 	}
@@ -141,6 +297,9 @@ var fetchGuard = []string{
 	"-c", "gc.auto=0",
 	"-c", "maintenance.auto=false",
 	"-c", "fetch.writeCommitGraph=false",
+	// A pack, however little comes (copyPacks takes packs).
+	"-c", "fetch.unpackLimit=1",
+	"-c", "transfer.unpackLimit=1",
 	"-c", "fetch.recurseSubmodules=false",
 	"-c", "submodule.recurse=false",
 	"-c", "core.alternateRefsPrefixes=refs/collie/none/",
@@ -155,9 +314,9 @@ var fetchGuard = []string{
 var helperRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*::`)
 
 // fetchURL checks a remote's URL for Collie's fetch: https, ssh (also as
-// user@host:path) or a local path (made absolute from repo); nothing that
-// names a command or a transport helper.
-func fetchURL(u, repo string) (string, error) {
+// user@host:path) or, with paths, a local path (made absolute from repo);
+// nothing that names a command or a transport helper.
+func fetchURL(u, repo string, paths bool) (string, error) {
 	if u == "" {
 		return "", errors.New("the remote has no URL")
 	}
@@ -171,7 +330,11 @@ func fetchURL(u, repo string) (string, error) {
 	}
 	if scheme, _, ok := strings.Cut(u, "://"); ok {
 		switch strings.ToLower(scheme) {
-		case "https", "ssh", "git+ssh", "ssh+git", "file":
+		case "https", "ssh", "git+ssh", "ssh+git":
+		case "file":
+			if !paths {
+				return "", errLocalRemote
+			}
 		default:
 			return "", fmt.Errorf("Collie fetches only over https, ssh or from a local path, not %s://", scheme)
 		}
@@ -180,16 +343,21 @@ func fetchURL(u, repo string) (string, error) {
 		}
 		return u, nil
 	}
-	if filepath.IsAbs(u) {
-		return u, nil
-	}
 	// user@host:path (ssh) has a colon before any slash; anything else
 	// is a path, relative to the repository.
-	if i := strings.IndexByte(u, ':'); i > 0 && !strings.Contains(u[:i], "/") {
+	if i := strings.IndexByte(u, ':'); i > 0 && !strings.Contains(u[:i], "/") && !filepath.IsAbs(u) {
+		return u, nil
+	}
+	if !paths {
+		return "", errLocalRemote
+	}
+	if filepath.IsAbs(u) {
 		return u, nil
 	}
 	return filepath.Join(repo, u), nil
 }
+
+var errLocalRemote = errors.New("in a container, Collie doesn't fetch from a path: the remote is a folder on this machine, which may be a member's own")
 
 // fetchRefspecs keeps the refspecs that map the remote's branches to its
 // tracking refs (refs/remotes/<r>/), git's default if none does.

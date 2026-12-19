@@ -300,6 +300,8 @@ func isCommitID(s string) bool {
 // ServeHelper answers one request of a Helper, read from r, on w with git
 // on this machine. It is `collie git-helper`, run in a project's container.
 func ServeHelper(r io.Reader, w io.Writer) int {
+	inContainer.Store(true)
+	defer inContainer.Store(false)
 	var req helperReq
 	if err := json.NewDecoder(io.LimitReader(r, 1<<20)).Decode(&req); err != nil {
 		fmt.Fprintln(os.Stderr, "collie git-helper:", err)

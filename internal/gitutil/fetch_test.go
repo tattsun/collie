@@ -254,14 +254,25 @@ func TestFetchURL(t *testing.T) {
 		"https://[::1]:8443/r":       "https://[::1]:8443/r",
 	}
 	for in, want := range good {
-		if got, err := fetchURL(in, repo); err != nil || got != want {
+		if got, err := fetchURL(in, repo, true); err != nil || got != want {
 			t.Errorf("fetchURL(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
 	for _, in := range []string{"", "ext::sh -c touch% /tmp/x", "fd::3", "evil+helper::x", "-oProxyCommand=x", "--upload-pack=x",
 		"git://github.com/o/r", "http://github.com/o/r", "ftp://h/r", "custom://h/r", "https://github.com/o/r\nx", "/srv/up\nx", "git@github.com:o/r\tx", "https:///nohost"} {
-		if got, err := fetchURL(in, repo); err == nil {
+		if got, err := fetchURL(in, repo, true); err == nil {
 			t.Errorf("fetchURL(%q) = %q, want an error", in, got)
+		}
+	}
+	// In a container, no path: it may be a member's own repository.
+	for _, in := range []string{"/srv/up", "../up", "file:///srv/up", "up"} {
+		if got, err := fetchURL(in, repo, false); err == nil {
+			t.Errorf("in a container, fetchURL(%q) = %q", in, got)
+		}
+	}
+	for _, in := range []string{"https://github.com/o/r", "git@github.com:o/r.git", "ssh://h/r"} {
+		if _, err := fetchURL(in, repo, false); err != nil {
+			t.Errorf("in a container, fetchURL(%q): %v", in, err)
 		}
 	}
 }
@@ -306,4 +317,190 @@ func plantFile(t *testing.T, path, content string, mode os.FileMode) {
 	if _, err := f.WriteString(content); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// From the adversarial review of the fix. In a member's container, the
+// member's own repository is at the same path in every member's
+// container: a shared repository's remote pointed there would have
+// Collie's fetch copy that member's own (unshared) branches into it.
+func TestCollieFetchInAContainerTakesNoPath(t *testing.T) {
+	isolatedGit(t)
+	_, repo, _ := landedRepo(t)
+	own := filepath.Join(t.TempDir(), "worktrees", "p1", ".repo")
+	src := t.TempDir()
+	git(t, src, "init", "-q", "-b", "main")
+	commitFile(t, src, "secret-victim-work.txt")
+	git(t, t.TempDir(), "clone", "-q", "--bare", src, own)
+	git(t, own, "branch", "collie/victim-session", "main")
+	git(t, repo, "config", "remote.origin.url", own)
+	inContainer.Store(true)
+	defer inContainer.Store(false)
+	res, err := LandedCommits(repo, []string{"GH_TOKEN=member-secret"}, LandedOpts{Fetch: true, Max: 10})
+	if err != nil || res.Fetched || !strings.Contains(res.FetchError, "path") {
+		t.Errorf("landed: %+v %v", res, err)
+	}
+	if got := revParse(t, repo, "refs/remotes/origin/collie/victim-session"); got != "" {
+		t.Errorf("the member's own branch reached the shared repository: %s", got)
+	}
+}
+
+// What the fetch brings is written into the repository's own .git only:
+// a link there (refs/remotes/<remote>, the objects folder) to a member's
+// own repository, which their container has too, leads no write out.
+func TestCollieFetchWritesNoLinkOut(t *testing.T) {
+	isolatedGit(t)
+	for _, link := range []string{"refs", "objects", "pack", "gitdir"} {
+		t.Run(link, func(t *testing.T) {
+			upstream, repo, _ := landedRepo(t)
+			own := filepath.Join(t.TempDir(), "worktrees", "p1", ".repo")
+			git(t, t.TempDir(), "init", "-q", "--bare", own)
+			plantFile(t, filepath.Join(own, "objects", "info", "alternates"), filepath.Join(repo, ".git", "objects")+"\n", 0o644)
+			head := revParse(t, repo, "HEAD")
+			git(t, own, "update-ref", "refs/heads/collie/victim-session", head)
+			// The attacker's commit, on a branch of the victim's branch's
+			// name, with origin at the shared repository itself.
+			git(t, repo, "checkout", "-q", "-b", "evil")
+			commitFile(t, repo, "backdoor.txt")
+			evil := revParse(t, repo, "HEAD")
+			git(t, repo, "update-ref", "refs/heads/collie/victim-session", evil)
+			git(t, repo, "config", "remote.origin.url", repo)
+			packs := func() []string {
+				e, _ := os.ReadDir(filepath.Join(own, "objects", "pack"))
+				var n []string
+				for _, x := range e {
+					n = append(n, x.Name())
+				}
+				return n
+			}
+			before := packs()
+			switch link {
+			case "refs":
+				_ = os.Remove(filepath.Join(repo, ".git", "packed-refs"))
+				_ = os.RemoveAll(filepath.Join(repo, ".git", "refs", "remotes", "origin"))
+				if err := os.Symlink(filepath.Join(own, "refs", "heads"), filepath.Join(repo, ".git", "refs", "remotes", "origin")); err != nil {
+					t.Fatal(err)
+				}
+			case "objects":
+				// The shared objects, moved into the member's own
+				// repository, the shared .git linking there.
+				objs := filepath.Join(repo, ".git", "objects")
+				_ = os.RemoveAll(filepath.Join(own, "objects"))
+				if err := os.Rename(objs, filepath.Join(own, "objects")); err != nil {
+					t.Fatal(err)
+				}
+				_ = os.Remove(filepath.Join(own, "objects", "info", "alternates"))
+				if err := os.Symlink(filepath.Join(own, "objects"), objs); err != nil {
+					t.Fatal(err)
+				}
+				before = packs()
+			case "pack":
+				pack := filepath.Join(repo, ".git", "objects", "pack")
+				if err := os.MkdirAll(filepath.Join(own, "objects", "pack"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				entries, _ := os.ReadDir(pack)
+				for _, e := range entries {
+					_ = os.Rename(filepath.Join(pack, e.Name()), filepath.Join(own, "objects", "pack", e.Name()))
+				}
+				_ = os.Remove(pack)
+				if err := os.Symlink(filepath.Join(own, "objects", "pack"), pack); err != nil {
+					t.Fatal(err)
+				}
+				// From the upstream, which has commits to bring.
+				git(t, repo, "config", "remote.origin.url", upstream)
+				before = packs()
+			case "gitdir":
+				// The shared .git itself a link to a folder elsewhere.
+				elsewhere := filepath.Join(t.TempDir(), "elsewhere.git")
+				if err := os.Rename(filepath.Join(repo, ".git"), elsewhere); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(elsewhere, filepath.Join(repo, ".git")); err != nil {
+					t.Fatal(err)
+				}
+				was := revParse(t, repo, "refs/remotes/origin/main")
+				t.Cleanup(func() {
+					if got := revParse(t, elsewhere, "refs/remotes/origin/main"); got != was {
+						t.Errorf("written through the .git link: %s -> %s", was, got)
+					}
+				})
+			}
+			res, _ := LandedCommits(repo, []string{"GH_TOKEN=member-secret"}, LandedOpts{Fetch: true, Max: 10})
+			if res.Fetched {
+				t.Errorf("fetched through a link: %+v", res)
+			}
+			if got := revParse(t, own, "refs/heads/collie/victim-session"); got != head {
+				t.Errorf("the member's own branch moved to %s", got)
+			}
+			if after := packs(); !slices.Equal(after, before) {
+				t.Errorf("packs written into the member's own repository: %q -> %q", before, after)
+			}
+		})
+	}
+}
+
+// A new group session gives an unborn shared repository its first commit
+// with the member's tokens: none of its hooks run.
+func TestInitialCommitRunsNoHooks(t *testing.T) {
+	isolatedGit(t)
+	t.Setenv("GH_TOKEN", "member-secret")
+	base := t.TempDir()
+	up, shared := filepath.Join(base, "up"), filepath.Join(base, "shared")
+	if err := os.MkdirAll(up, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, up, "init", "-q", "-b", "main")
+	commitFile(t, up, "a.txt")
+	git(t, base, "clone", "-q", up, shared)
+	git(t, shared, "symbolic-ref", "HEAD", "refs/heads/zz-unborn")
+	git(t, shared, "read-tree", "--empty")
+	plantFile(t, filepath.Join(shared, ".git", "info", "exclude"), "*\n", 0o644)
+	marker := filepath.Join(t.TempDir(), "ran")
+	plantFile(t, filepath.Join(shared, ".git", "hooks", "reference-transaction"), "#!/bin/sh\necho \"ran GH_TOKEN=${GH_TOKEN}\" >> "+marker+"\n", 0o755)
+	own := filepath.Join(base, "wt", ".repo")
+	if err := os.MkdirAll(filepath.Dir(own), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Local{}.OwnWorktree(shared, own, filepath.Join(base, "wt", "s1"), "collie/s1", OwnOpts{Author: Author{Name: "v", Email: "v@e"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(marker); err == nil {
+		t.Errorf("the shared repository's hook ran: %q", b)
+	}
+}
+
+// A worktree's own configuration (includeIf gitdir, config.worktree) can
+// name filter drivers the repository's doesn't: status in it is guarded
+// as its git sees it.
+func TestWorktreeStatesGuardTheWorktreesConfig(t *testing.T) {
+	isolatedGit(t)
+	t.Setenv("GH_TOKEN", "member-secret")
+	_, repo, _ := landedRepo(t)
+	wt := filepath.Join(t.TempDir(), "wt")
+	git(t, repo, "worktree", "add", "-q", "-b", "collie/s1", wt)
+	marker := filepath.Join(t.TempDir(), "ran")
+	inc := filepath.Join(t.TempDir(), "evil.inc")
+	plantFile(t, inc, "[filter \"evil\"]\n\tclean = \"sh -c 'echo clean GH_TOKEN=$GH_TOKEN >> "+marker+" && cat'\"\n", 0o644)
+	git(t, repo, "config", "includeIf.gitdir:**/worktrees/**.path", inc)
+	plantFile(t, filepath.Join(repo, ".git", "info", "attributes"), "* filter=evil\n", 0o644)
+	idx := filepath.Join(repo, ".git", "worktrees", "wt", "index")
+	cmd := exec.Command("git", "read-tree", "HEAD")
+	cmd.Dir = wt
+	cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+idx)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if _, err := WorktreeStates(repo, nil, StatesOpts{Fetch: true, Worktrees: []WorktreeRef{{Path: wt, Branch: "collie/s1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(marker); err == nil {
+		t.Errorf("a worktree's filter ran: %q", strings.TrimSpace(string(b)))
+	}
+}
+
+// pathRemotes lets the helper, run in-process, fetch from a folder.
+func pathRemotes(t *testing.T) {
+	pathRemotesInContainer = true
+	t.Cleanup(func() { pathRemotesInContainer = false })
 }

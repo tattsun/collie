@@ -168,7 +168,11 @@ func ConfigValue(file, key string) string {
 func InitialCommit(dir, name, email string) error {
 	c, cancel := ctx(30 * time.Second)
 	defer cancel()
-	tree, err := run(c, dir, "mktree") // empty stdin: the empty tree
+	// Guarded: in a group project this is the shared repository, whose
+	// hooks a member's agent may have set (a reference-transaction hook
+	// would run on the update), and it runs with the user's tokens.
+	g := guard(c, dir)
+	tree, err := g.run(c, dir, "mktree") // empty stdin: the empty tree
 	if err != nil {
 		return err
 	}
@@ -176,12 +180,12 @@ func InitialCommit(dir, name, email string) error {
 	if name != "" && email != "" {
 		env = []string{"GIT_AUTHOR_NAME=" + name, "GIT_AUTHOR_EMAIL=" + email, "GIT_COMMITTER_NAME=" + name, "GIT_COMMITTER_EMAIL=" + email}
 	}
-	commit, err := runEnv(c, dir, env, "commit-tree", strings.TrimSpace(tree), "-m", "Initial commit")
+	commit, err := runEnv(c, dir, append(slices.Clone(g.env), env...), append(slices.Clone(g.args), "commit-tree", strings.TrimSpace(tree), "-m", "Initial commit")...)
 	if err != nil {
 		return err
 	}
 	// The empty old value: only while the branch is still unborn.
-	_, err = run(c, dir, "update-ref", "-m", "commit (initial): Initial commit", "HEAD", strings.TrimSpace(commit), "")
+	_, err = g.run(c, dir, "update-ref", "-m", "commit (initial): Initial commit", "HEAD", strings.TrimSpace(commit), "")
 	if err != nil && HasCommits(dir) {
 		return nil
 	}

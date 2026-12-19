@@ -131,7 +131,10 @@ func WorktreeStates(repo string, env []string, o StatesOpts) (States, error) {
 			if o.Ignored {
 				args = append(args, "--ignored")
 			}
-			out, err := g.run(c, w.Path, args...)
+			// Guarded as the worktree's git sees it: its configuration
+			// can add filter drivers the repository's doesn't have
+			// (includeIf gitdir, config.worktree).
+			out, err := guard(c, w.Path).run(c, w.Path, args...)
 			if err != nil {
 				st.Error = "can't tell whether its worktree has uncommitted changes: " + err.Error()
 				res.Worktrees = append(res.Worktrees, st)

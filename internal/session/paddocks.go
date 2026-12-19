@@ -15,6 +15,7 @@ import (
 
 	"github.com/tattsun/collie/internal/audit"
 	"github.com/tattsun/collie/internal/egress"
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/sandbox"
 )
@@ -652,21 +653,27 @@ func (m *Manager) removePaddock(pd model.Paddock) {
 	// made in its projects can't run any more: they are deleted too.
 	m.deleteSchedulesWhere(func(sc model.Schedule) bool { return sc.FromHome && sc.Paddock == pd.ID })
 	m.st.DeletePaddock(pd.ID)
+	var keep []string
 	for _, h := range m.paddockHomes(pd.ID) {
 		if h.Left != nil {
 			// Held for the admins (paddock_leave.go): it stays, its
-			// workspace away from what goes with the paddock.
-			m.keepHeld(h)
+			// workspace away from what goes with the paddock, or, where
+			// Collie couldn't move it, where it is.
+			if h = m.keepHeld(h); !m.kept(h) {
+				keep = append(keep, h.OwnerUser)
+			}
 			continue
 		}
 		m.deleteProject(h.ID)
-		if dir := m.paddockHomeDir(h.OwnerUser, pd.ID); dir != "" && h.Path == dir {
-			_ = os.RemoveAll(filepath.Dir(dir))
+		if dir := m.paddockHomeDir(h.OwnerUser, pd.ID); dir != "" && h.Path == dir && !slices.Contains(keep, h.OwnerUser) {
+			if err := fsutil.RemoveAll(filepath.Dir(dir)); err != nil {
+				log.Printf("delete paddock %s: %v", pd.ID, err)
+			}
 		}
 	}
 	// What its members set for it (their variables, its profile).
 	if m.sb != nil {
-		m.sb.RemovePaddock(pd.ID)
+		m.sb.RemovePaddock(pd.ID, keep...)
 	}
 	m.homeMu.Lock()
 	for k, ln := range m.toolLn {

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tattsun/collie/internal/fsutil"
 	"github.com/tattsun/collie/internal/model"
 )
 
@@ -308,21 +309,7 @@ func (m *Manager) removeOld(dir string) {
 // removeTree deletes a folder, also where tools left folders read-only
 // (Go's module cache, for one).
 func removeTree(dir string) {
-	if err := os.RemoveAll(dir); err == nil {
-		return
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return
-	}
-	_ = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() {
-			_ = root.Chmod(p, 0o700)
-		}
-		return nil
-	})
-	root.Close()
-	if err := os.RemoveAll(dir); err != nil {
+	if err := fsutil.RemoveAll(dir); err != nil {
 		log.Printf("delete %s: %v", dir, err)
 	}
 }

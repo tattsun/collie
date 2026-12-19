@@ -85,6 +85,10 @@ const ja: Record<string, string> = {
     'エージェント用イメージ {name} の作成に失敗しました。プロジェクトは今のイメージのまま動きます。ログは 管理 → コンテナ で確認できます。',
   'The update to v{to} failed before Collie restarted: {error}': 'v{to} へのアップデートが、再起動の前に失敗しました: {error}',
   'The update to v{to} failed and Collie went back to v{from}: {error}': 'v{to} へのアップデートに失敗し、v{from} に戻しました: {error}',
+  'Collie couldn’t move the files of {user}’s Home in {paddock} away from their folder after they left the group. Admin → Users → Homes kept after leaving a group shows it; the server’s log says why.':
+    '{user} がグループを抜けたあと、Collie は {paddock} の Home のファイルを本人のフォルダから移せませんでした。管理 → ユーザー → グループを抜けた人の Home に出ています。理由はサーバーのログにあります。',
+  'Collie couldn’t remove {n} sign-in file(s) of {user} from their containers in {paddock} after they left the group. The server’s log says which.':
+    '{user} がグループを抜けたあと、Collie は {paddock} のコンテナから本人のサインインのファイルを {n} 個消せませんでした。どれかはサーバーのログにあります。',
   'A process in {user}’s container for {project} ran out of memory and was killed. If it keeps happening, raise the project’s memory limit or run fewer memory-hungry jobs at once.':
     '{user} の {project} のコンテナで、メモリ不足のためプロセスが強制終了されました。繰り返すようなら、プロジェクトのメモリ上限を上げるか、メモリを多く使う処理を同時に動かさないようにしてください。',
   'Health check “{check}” fails: {error}': 'ヘルスチェック「{check}」が失敗しています: {error}',

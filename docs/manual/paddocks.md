@@ -157,7 +157,7 @@ A new project can go straight into a paddock:
 3. Tap **Create project** (or **Clone**, **Add project**).
 
 > [!NOTE]
-> **How it works:** the project is in the paddock from the start, before anything is cloned or written into it, so no other Home ever reads it. Its sessions start on an allowlist with the paddock's hosts (a cloned one also with the host it is cloned from, and GitHub's API for one from github.com); change it later in its **Settings**, under **Network**. Nothing has read it yet, so Collie doesn't ask for your passkey as it does for a move, unless you choose a GitHub connection for it other than the paddock's. In a group, any member who makes a project may put it in one of the group's paddocks; only the group's owners move it later.
+> **How it works:** the project is in the paddock from the start, before anything is cloned or written into it, so no other Home ever reads it. Its sessions start on an allowlist with the paddock's hosts (a cloned one also with the host it is cloned from, and GitHub's API for one from github.com); change it later in its **Settings**, under **Network**. Nothing has read it yet, so Collie doesn't ask for your passkey as it does for a move, unless you choose a GitHub connection for it other than the paddock's, or clone it from a host the paddock's list doesn't have (that host goes on the project's list). In a group, any member who makes a project may put it in one of the group's paddocks; only the group's owners move it later.
 
 ## Put a project in a paddock
 

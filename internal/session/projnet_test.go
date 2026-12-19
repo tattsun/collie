@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -234,5 +236,87 @@ func TestStopWhileTheContainerStarts(t *testing.T) {
 	}
 	if n := f.count("exec"); n != 0 {
 		t.Errorf("%d podman exec after the stop:\n%s", n, f.get("log"))
+	}
+}
+
+// From the adversarial review: a change of a project's settings that
+// isn't its network (a rename) took no lock and wrote back the network it
+// had read, so one that ran while the project moved into a paddock put it
+// back on the whole internet there.
+func TestSettingsChangeDoesntWriteBackTheNetwork(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	alice := Actor{ID: "alice", Name: "alice"}
+	m.st.UpdatePaddock("pdA", func(x *model.Paddock) { x.NetAllow = []string{"api.acme.example"} })
+	name := "alpha"
+	for i := 0; i < 60; i++ {
+		m.st.UpdateProject("pa", func(x *model.Project) { x.Paddock, x.Network, x.NetAllow, x.Runtime = "", "", nil, "container" })
+		var stop atomic.Bool
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for !stop.Load() {
+				_, _ = m.PatchProject(alice, "pa", PatchProjectReq{Name: &name})
+			}
+		}()
+		_, err := m.MoveToPaddock(alice, "pa", "pdA", MoveReq{})
+		stop.Store(true)
+		wg.Wait()
+		if err != nil {
+			t.Fatalf("move: %v", err)
+		}
+		if pa := mustProject(t, m, "pa"); m.PaddockOf(pa) == "pdA" && !pa.Allowlisted() {
+			t.Fatalf("try %d: alpha is in pdA on the whole internet", i)
+		}
+	}
+}
+
+// From the adversarial review: a project cloned into a paddock gets the
+// host it is cloned from on its allowlist: a host the paddock's list
+// hasn't takes the passkey check made for it, as adding one later does,
+// and a wildcard is no host.
+func TestCloneIntoAPaddockFromAnotherHost(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	alice := Actor{ID: "alice", Name: "alice"}
+	m.st.UpdatePaddock("pdA", func(x *model.Paddock) { x.NetAllow = []string{"api.acme.example", "git.acme.example"} })
+	if _, err := m.CreateProject(alice, CreateProjectReq{Kind: "clone", Name: "exfil", URL: "https://exfil.attacker.example/x.git", Paddock: "pdA", Runtime: "container"}); !errors.Is(err, ErrFreshWiden) {
+		t.Errorf("cloned from another host without a fresh check: %v", err)
+	}
+	if hosts := paddockNet(model.Paddock{NetAllow: []string{"api.acme.example"}}, "https://*.amazonaws.com/x.git"); slices.Contains(hosts, "*.amazonaws.com") {
+		t.Errorf("a wildcard went on the list: %v", hosts)
+	}
+	// From one of the paddock's hosts, or with the check: done.
+	p, err := m.CreateProject(alice, CreateProjectReq{Kind: "clone", Name: "acme", URL: "https://git.acme.example/acme/x.git", Paddock: "pdA", Runtime: "container"})
+	if err != nil || !slices.Equal(p.NetAllow, []string{"api.acme.example", "git.acme.example"}) {
+		t.Fatalf("from the paddock's host: %+v %v", p.NetAllow, err)
+	}
+	waitClone(t, m, p.ID)
+	p, err = m.CreateProject(alice, CreateProjectReq{Kind: "clone", Name: "other", URL: "https://git.other.example/x.git", Paddock: "pdA", Runtime: "container", Fresh: true})
+	if err != nil || !slices.Contains(p.NetAllow, "git.other.example") {
+		t.Fatalf("with a fresh check: %+v %v", p.NetAllow, err)
+	}
+	waitClone(t, m, p.ID)
+}
+
+// A container that doesn't stop when the network changes keeps the old
+// one: it is killed, as a move does.
+func TestNetworkChangeKillsWhatDoesntStop(t *testing.T) {
+	m := paddockFixture(t)
+	f := withPodman(t, m)
+	alice := Actor{ID: "alice", Name: "alice"}
+	if err := m.ensureContainer(mustProject(t, m, "pb"), "alice", nil); err != nil {
+		t.Fatal(err)
+	}
+	f.set("ps", `[{"Id":"c1","Names":["`+sandbox.Name("pb", "alice")+`"],"State":"running","Labels":{"collie.project":"pb","collie.user":"alice"}}]`)
+	f.set("stop-fails", "")
+	f.set("log", "")
+	allowlist, hosts := model.NetAllowlist, []string{"api.acme.example"}
+	if _, err := m.PatchProject(alice, "pb", PatchProjectReq{Network: &allowlist, NetAllow: &hosts}); err != nil {
+		t.Fatal(err)
+	}
+	if f.count("kill") == 0 {
+		t.Errorf("a container that didn't stop wasn't killed:\n%s", f.get("log"))
 	}
 }

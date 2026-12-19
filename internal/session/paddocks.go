@@ -884,7 +884,8 @@ func paddockNet(pd model.Paddock, cloneURL string) []string {
 		}
 	}
 	if u, err := url.Parse(strings.TrimSpace(cloneURL)); err == nil && u.Host != "" {
-		if h, err := egress.Normalize(u.Host); err == nil {
+		// A host, as the clone reaches it: not a wildcard or a range.
+		if h, err := egress.Normalize(u.Host); err == nil && !strings.ContainsAny(h, "*/") {
 			add(h)
 			if strings.EqualFold(u.Hostname(), "github.com") && !slices.Contains(hosts, "*.github.com") {
 				add("api.github.com")

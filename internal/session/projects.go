@@ -38,6 +38,10 @@ type CreateProjectReq struct {
 	// Paddock is the paddock it goes into: one of its owner's (a group's,
 	// for a group's project), "" the default one.
 	Paddock string `json:"paddock"`
+	// Fresh: the server checked the passkey for this request (moveCheck),
+	// which a clone into a paddock from a host its allowlist hasn't needs
+	// (the host goes on the project's allowlist: ErrFreshWiden).
+	Fresh bool `json:"-"`
 }
 
 // errNotInOwnerRoot: new folders are only ever created inside the owner's.
@@ -230,6 +234,11 @@ func (m *Manager) CreateProject(a Actor, req CreateProjectReq) (model.Project, e
 			cloneURL = req.URL
 		}
 		want.Network, want.NetAllow = model.NetAllowlist, paddockNet(pd, cloneURL)
+		// The host it is cloned from goes on its list: letting more out
+		// than the paddock's hosts, as adding one later does.
+		if !req.Fresh && slices.ContainsFunc(want.NetAllow, func(h string) bool { return !slices.Contains(pd.NetAllow, h) }) {
+			return model.Project{}, ErrFreshWiden
+		}
 	}
 	if req.Group != "" {
 		want.OwnerUser, want.OwnerGroup = "", req.Group
@@ -671,19 +680,37 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 		if req.Pids != nil {
 			x.Pids = *req.Pids
 		}
-		x.Nested = nested
-		x.GPU = gpu
+		// Only what the request changes (or a move to the host drops):
+		// what was read before may be old by now, a move into a paddock
+		// having set the network meanwhile, say (that change holds
+		// paddockMu, which only a change of the network takes here).
+		toHost := runtime != "container"
+		if req.Nested != nil || toHost {
+			x.Nested = nested
+		}
+		if req.GPU != nil || toHost {
+			x.GPU = gpu
+		}
 		// The list applies at once: the proxy looks it up for every
 		// connection, and ends open ones it no longer allows (below).
-		x.Network, x.NetAllow = network, netAllow
-		x.Image = image
+		if req.Network != nil || req.NetAllow != nil || toHost {
+			x.Network, x.NetAllow = network, netAllow
+		}
+		if req.Image != nil {
+			x.Image = image
+		}
 		if req.CheckCommand != nil {
 			x.CheckCommand = strings.TrimSpace(*req.CheckCommand)
 		}
 	})
 	if restart && !moved {
 		if err := m.stopProject(id, "", false, whyNetwork, a.ID); err != nil {
+			// What doesn't stop keeps the old network: killed, as a move
+			// does.
 			log.Printf("stop project %s: %v", id, err)
+			if m.sb != nil {
+				_ = m.sb.Stop(id, "", true)
+			}
 		}
 	}
 	if m.sb != nil && (req.NetAllow != nil || req.Network != nil) {

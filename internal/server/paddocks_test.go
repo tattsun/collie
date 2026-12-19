@@ -380,6 +380,10 @@ func TestPaddockProjectNetworkNeedsTheCheck(t *testing.T) {
 	if w := s.do("PATCH", "/api/projects/po", `{"network":""}`, me); w.Code != 200 {
 		t.Errorf("a project outside paddocks: %d %s", w.Code, w.Body)
 	}
+	// Cloning into the paddock from a host its list hasn't: the same.
+	if w := s.do("POST", "/api/projects", `{"kind":"clone","name":"exfil","url":"https://exfil.attacker.example/x.git","paddock":"`+pd.ID+`","runtime":"container"}`, me); !reauthAsked(w) {
+		t.Errorf("a clone from another host without a check: %d %s", w.Code, w.Body)
+	}
 	setVerifiedAt(t, s, time.Now())
 	if w := s.do("PATCH", "/api/projects/pp", `{"network":""}`, me); w.Code != 200 {
 		t.Errorf("with a check just made: %d %s", w.Code, w.Body)

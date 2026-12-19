@@ -300,6 +300,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 		m.AdoptOrphans(cfg.HostOwner)
 	}
 	m.migrateUnread()
+	m.ownEpicsByPaddock()
 	m.backfillCrew()
 	// Nothing is running after a restart: sessions that were at work say
 	// why they stopped.

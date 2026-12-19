@@ -160,9 +160,15 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 	if err != nil {
 		return sc, err
 	}
+	was := sc.ProjectID
 	if err := m.applySchedule(a, &sc, req, false); err != nil {
 		return model.Schedule{}, err
 	}
+	// Its runs so far were in another project: their sessions and what
+	// went wrong in them are that project's, and go nowhere it doesn't
+	// (list_schedules shows the runs to the Homes of its project's
+	// paddock, also after it moved to another one).
+	moved := sc.ProjectID != was
 	sc.UpdatedAt = m.now().UnixMilli()
 	// Keep runs noted since sc was read, and what they counted (or a pause
 	// they caused), unless the owner pauses or resumes it now.
@@ -171,6 +177,9 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 		paused, why := x.Paused, x.PausedWhy
 		*x = sc
 		x.Runs = runs
+		if moved {
+			x.Runs, failures = nil, 0
+		}
 		if req.Paused == nil {
 			x.Failures = failures
 			if paused && why != "" {
@@ -268,6 +277,10 @@ func (m *Manager) RunScheduleNow(a Actor, id string) (model.ScheduleRun, error) 
 }
 
 // applySchedule checks a request and lays it over sc.
+// errHomeScheduleWall: a schedule a Home made moves to no project of
+// another paddock.
+var errHomeScheduleWall = errors.New("a Home made this schedule in another paddock than that project's, and its instructions stay there: make a new schedule for that project")
+
 func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, create bool) error {
 	if req.ProjectID != nil {
 		p, err := m.visibleProject(a.ID, strings.TrimSpace(*req.ProjectID))
@@ -279,6 +292,11 @@ func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, cr
 		}
 		if !p.Isolated() && !a.Admin {
 			return errHostOnly
+		}
+		// A Home wrote its instructions in its paddock: they run, and are
+		// read, only there.
+		if sc.FromHome && m.PaddockOf(p) != sc.Paddock {
+			return errHomeScheduleWall
 		}
 		if sc.ProjectID != p.ID {
 			sc.ProjectID = p.ID

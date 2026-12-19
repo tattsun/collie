@@ -1029,7 +1029,7 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 		case len(others) > 0:
 			mv.Blocked = append(mv.Blocked, fmt.Sprintf("it is in the epic %q with other projects: take it out of the epic first (an epic stays within one paddock)", e.Name))
 		case m.notesElsewhere(e, p.ID):
-			mv.Blocked = append(mv.Blocked, fmt.Sprintf("the epic %q has notes on the work of other projects: take it out of the epic first (an epic stays within one paddock, and the notes would go along)", e.Name))
+			mv.Blocked = append(mv.Blocked, fmt.Sprintf("the epic %q has notes from Home, or on the work of other projects: take it out of the epic first (an epic stays within one paddock, and the notes would go along)", e.Name))
 		default:
 			mv.Epics = append(mv.Epics, e.Name)
 			mv.epics = append(mv.epics, e.ID)
@@ -1084,10 +1084,15 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 	return mv
 }
 
-// notesElsewhere: the epic has a note on the issue of a project other
-// than pid (or on an issue that is gone, which may have been one).
+// notesElsewhere: the epic has a note that may be about other projects
+// than pid: one a Home wrote (it sees all of its paddock's projects), or
+// one on the issue of another project (or on an issue that is gone, which
+// may have been one).
 func (m *Manager) notesElsewhere(e model.Epic, pid string) bool {
 	for _, n := range e.Notes {
+		if n.Via == "home" {
+			return true
+		}
 		if n.Issue == "" {
 			continue
 		}

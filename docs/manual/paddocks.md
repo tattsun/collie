@@ -167,7 +167,7 @@ A new project can go straight into a paddock:
    - your Home conversations on the side it leaves that may have read the project, all ticked. Archived ones are listed too, as **Archived · that Home still reads it**
    - whether that Home's workspace and memory may hold notes about it, and how many other members have a Home there that may have read it (tell them)
    - the schedules Home made for it there, which pause, and your answer rules for it there, which are deleted
-   - epics that move along with it
+   - epics that move along with it, with their description, contract and notes
    - whose repositories its GitHub remotes are: the paddock notes them as its own, for the [GitHub check](#choose-a-github-connection-for-a-paddock)
    - how many people chose a GitHub connection for the project alone: the move drops those choices, and the project then uses the connection each chose for the paddock it goes to, or none (in the default paddock, their default)
    - how many of the project's containers are running: the move stops their agents and terminals, and they start again with only what the paddock lets in
@@ -191,7 +191,7 @@ Only the project's owner moves it: you for your own project, the group's owners 
 When Collie says the project can't move yet:
 
 - **It is in an epic with other projects.** An epic stays within one paddock. Take this project out of the epic first (its issues, then its link with **×**), or take the other projects out. An epic that holds only this project moves along with it.
-- **Its epic has notes on the issues of other projects.** The notes would move along with the epic. Take this project out of the epic first (its issues, then its link with **×**): the epic stays where it is.
+- **Its epic has notes from Home, or on the issues of other projects.** The notes would move along with the epic. Take this project out of the epic first (its issues, then its link with **×**): the epic stays where it is.
 - **Its issues wait for, or hold up, issues of other projects.** Remove those links first ([Issues and epics](issues.md)). Once the projects are in the same paddock, you can add them again.
 - **Someone who sees the project has a Home that runs directly on the server.** That Home reads every folder on the server, so the wall wouldn't hold.
 - **It runs directly on the server.** It would get everything the server has, so a project in a paddock runs only in a container. In its **Settings**, under **Where agents run**, choose **Isolated container** first.

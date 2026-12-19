@@ -267,7 +267,7 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
           {!!mv.others && <p class="small">{t('{n} other member(s) have a Home in {from} that may have read it: tell them.', { n: mv.others, from })}</p>}
           {!!mv.schedules?.length && <p class="small">{t('These schedules your Home made in it pause, as their instructions were written in {from}: {list}', { from, list: mv.schedules.join(', ') })}</p>}
           {!!mv.rules && <p class="small">{t('{n} of your answer rules for it are deleted: they were for the Home of {from}.', { n: mv.rules, from })}</p>}
-          {!!mv.epics?.length && <p class="small">{t('These epics move along with it: {list}', { list: mv.epics.join(', ') })}</p>}
+          {!!mv.epics?.length && <p class="small">{t('These epics move along with it, with their description, contract and notes: {list}', { list: mv.epics.join(', ') })}</p>}
           {!!mv.githubOwners?.length && (
             <p class="small">{t('Its GitHub remotes are repositories of {list}. {name} notes them as its own: GitHub connections there should reach those, and no more.', { list: mv.githubOwners.join(', '), name: target })}</p>
           )}

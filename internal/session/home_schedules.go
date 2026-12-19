@@ -106,15 +106,22 @@ func (m *Manager) scheduleProject(a Actor, ref string) (model.Project, error) {
 }
 
 // homeSchedules are the user's schedules a Home agent sees: those of the
-// projects of its paddock, and of its Home there.
+// projects of its paddock, and of its Home there, but those a Home made
+// in another paddock (in a project that moved since): their instructions
+// were written there.
 func (m *Manager) homeSchedules(a Actor) []model.Schedule {
 	var out []model.Schedule
 	for _, sc := range m.Schedules(a.ID) {
-		if p, ok := m.st.Project(sc.ProjectID); ok && m.reaches(a, p) && (!p.Home || p.OwnerUser == a.ID) {
+		if m.homeSeesSchedule(a, sc) {
 			out = append(out, sc)
 		}
 	}
 	return out
+}
+
+func (m *Manager) homeSeesSchedule(a Actor, sc model.Schedule) bool {
+	p, ok := m.st.Project(sc.ProjectID)
+	return ok && m.reaches(a, p) && (!p.Home || p.OwnerUser == a.ID) && (!sc.FromHome || sc.Paddock == a.Paddock)
 }
 
 // homeSchedule is one of homeSchedules, by id.
@@ -123,7 +130,7 @@ func (m *Manager) homeSchedule(a Actor, id string) (model.Schedule, error) {
 	if err != nil {
 		return sc, err
 	}
-	if p, ok := m.st.Project(sc.ProjectID); !ok || !m.reaches(a, p) {
+	if !m.homeSeesSchedule(a, sc) {
 		return model.Schedule{}, ErrNotFound
 	}
 	return sc, nil

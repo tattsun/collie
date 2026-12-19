@@ -160,14 +160,15 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 	if err != nil {
 		return sc, err
 	}
-	was := m.schedulePaddock(sc)
+	was := sc.ProjectID
 	if err := m.applySchedule(a, &sc, req, false); err != nil {
 		return model.Schedule{}, err
 	}
-	// Its runs so far were in another paddock's project: their sessions
-	// and what went wrong in them are not for the Home of the paddock it
-	// now runs in (list_schedules).
-	moved := m.schedulePaddock(sc) != was
+	// Its runs so far were in another project: their sessions and what
+	// went wrong in them are that project's, and go nowhere it doesn't
+	// (list_schedules shows the runs to the Homes of its project's
+	// paddock, also after it moved to another one).
+	moved := sc.ProjectID != was
 	sc.UpdatedAt = m.now().UnixMilli()
 	// Keep runs noted since sc was read, and what they counted (or a pause
 	// they caused), unless the owner pauses or resumes it now.
@@ -197,16 +198,6 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 	}
 	m.record(a, audit.Entry{Action: audit.ScheduleChange, Scope: audit.ScopePersonal, Target: "schedule:" + sc.ID, Detail: detail})
 	return sc, nil
-}
-
-// schedulePaddock is the paddock of the schedule's project (noPaddock if
-// it is gone).
-func (m *Manager) schedulePaddock(sc model.Schedule) string {
-	p, ok := m.st.Project(sc.ProjectID)
-	if !ok {
-		return noPaddock
-	}
-	return m.PaddockOf(p)
 }
 
 func (m *Manager) DeleteSchedule(a Actor, id string) error {
@@ -286,6 +277,10 @@ func (m *Manager) RunScheduleNow(a Actor, id string) (model.ScheduleRun, error) 
 }
 
 // applySchedule checks a request and lays it over sc.
+// errHomeScheduleWall: a schedule a Home made moves to no project of
+// another paddock.
+var errHomeScheduleWall = errors.New("a Home made this schedule in another paddock than that project's, and its instructions stay there: make a new schedule for that project")
+
 func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, create bool) error {
 	if req.ProjectID != nil {
 		p, err := m.visibleProject(a.ID, strings.TrimSpace(*req.ProjectID))
@@ -297,6 +292,11 @@ func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, cr
 		}
 		if !p.Isolated() && !a.Admin {
 			return errHostOnly
+		}
+		// A Home wrote its instructions in its paddock: they run, and are
+		// read, only there.
+		if sc.FromHome && m.PaddockOf(p) != sc.Paddock {
+			return errHomeScheduleWall
 		}
 		if sc.ProjectID != p.ID {
 			sc.ProjectID = p.ID

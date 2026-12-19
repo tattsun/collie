@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"regexp"
 	"slices"
@@ -1587,7 +1588,30 @@ func (m *Manager) epicTakes(e model.Epic, pd, except string) bool {
 }
 
 // errEpicStays says why an epic doesn't go along with a project (epicTakes).
-const errEpicStays = "an epic stays within one paddock, and goes to another only while empty (no issues, projects, description, contract or notes) and in the default paddock"
+const errEpicStays = "an epic stays within one paddock, and goes to another only while empty (no issues, projects, description, contract or notes) and in the default paddock: make a new epic for it"
+
+// ownEpicsByPaddock gives an epic of a paddock of another group than the
+// paddock's owner to that owner: a paddock's Home could make one before
+// create_epic kept to the paddock's owner, and its group's members would
+// see it again once the paddock is gone (EpicVisible). A user's own epic
+// in a group's paddock stays theirs: they see it while they see the
+// paddock.
+func (m *Manager) ownEpicsByPaddock() {
+	for _, e := range m.st.Epics() {
+		pd, ok := m.st.Paddock(e.Paddock)
+		if e.Paddock == "" || !ok {
+			continue
+		}
+		if pd.OwnerUser != "" && e.OwnerUser == pd.OwnerUser || pd.OwnerGroup != "" && (e.OwnerGroup == pd.OwnerGroup || e.OwnerUser != "") {
+			continue
+		}
+		m.st.UpdateEpic(e.ID, func(c *model.Epic) bool {
+			c.OwnerUser, c.OwnerGroup = pd.OwnerUser, pd.OwnerGroup
+			return true
+		})
+		log.Printf("epic %s: now of the owner of its paddock %s (made by its Home for another)", e.ID, pd.ID)
+	}
+}
 
 // sameOwner: the project has the epic's owner, so its issues may join it
 // and it may be linked to it.

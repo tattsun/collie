@@ -318,3 +318,103 @@ func TestMoveListsArchivedConversations(t *testing.T) {
 		t.Errorf("archived %d", done.Archived)
 	}
 }
+
+// L-7: a schedule's runs go with any change of its project, so that none
+// of another project's reaches a paddock with a project moved there later.
+func TestScheduleRunsGoWithItsProject(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	alice := Actor{ID: "alice"}
+	m.st.PutProject(model.Project{ID: "pc", Name: "gamma", Path: t.TempDir(), OwnerUser: "alice", Runtime: "container"})
+	pa, pc := "pa", "pc"
+	sc, err := m.CreateSchedule(alice, ScheduleReq{ProjectID: &pa, Prompt: ptr("nightly"), Cron: ptr("0 2 * * *"), Title: ptr("nightly")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.addRun(sc.ID, model.ScheduleRun{ID: "r1", Trigger: "schedule", At: model.NowMs(), Status: model.RunError, Error: "alpha: ALPHA-CUSTOMER host gone"})
+	if _, err := m.PatchSchedule(alice, sc.ID, ScheduleReq{ProjectID: &pc}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.MoveToPaddock(alice, "pc", "pdA", MoveReq{}); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := callOn(t, m, acmeConn(), "list_schedules", map[string]any{}); strings.Contains(text, "ALPHA-CUSTOMER") {
+		t.Errorf("the Acme Home sees alpha's run: %s", text)
+	}
+}
+
+// L-7: what a Home made stays in its paddock: its schedule moves to no
+// project of another one, and once its project moved away, no Home lists
+// it (its instructions were written on the other side).
+func TestHomeScheduleStaysInItsPaddock(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	alice := Actor{ID: "alice"}
+	if text, isErr := callOn(t, m, acmeConn(), "create_schedule", map[string]any{"project": "beta", "prompt": "ACME-CONFIDENTIAL nightly", "cron": "0 2 * * *"}); isErr {
+		t.Fatal(text)
+	}
+	var sc model.Schedule
+	for _, s := range m.Schedules("alice") {
+		if s.FromHome {
+			sc = s
+		}
+	}
+	pa := "pa"
+	if _, err := m.PatchSchedule(alice, sc.ID, ScheduleReq{ProjectID: &pa}); err == nil {
+		t.Error("a schedule the Acme Home made moved to alpha")
+	}
+	if _, err := m.MoveToPaddock(alice, "pb", "", MoveReq{}); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := callOn(t, m, homeConn("alice", "h1"), "list_schedules", map[string]any{}); strings.Contains(text, "ACME-CONFIDENTIAL") {
+		t.Errorf("the default Home lists the Acme Home's schedule: %s", text)
+	}
+	if text, isErr := callOn(t, m, homeConn("alice", "h1"), "delete_schedule", map[string]any{"schedule": sc.ID}); !isErr {
+		t.Errorf("the default Home deleted it: %s", text)
+	}
+}
+
+// HOME-1: an epic a paddock's Home made for another group before the fix
+// becomes the paddock owner's, so that it doesn't come back to that
+// group once the paddock is gone.
+func TestOldEpicsBecomeThePaddockOwners(t *testing.T) {
+	m := paddockFixture(t)
+	m.st.PutEpic(model.Epic{ID: "ep-old", Name: "Old leak", OwnerGroup: "team", Paddock: "pdA", Contract: "ACME-CONFIDENTIAL", CreatedBy: "alice"})
+	m.st.PutEpic(model.Epic{ID: "ep-mine", Name: "Mine in team's", OwnerUser: "alice", Paddock: "pdT", CreatedBy: "alice"})
+	m.st.PutEpic(model.Epic{ID: "ep-other", Name: "Other group's", OwnerGroup: "other", Paddock: "pdT", CreatedBy: "alice"})
+	m.ownEpicsByPaddock()
+	if e, _ := m.st.Epic("ep-old"); e.OwnerUser != "alice" || e.OwnerGroup != "" {
+		t.Errorf("in alice's paddock: %+v", e)
+	}
+	if e, _ := m.st.Epic("ep-mine"); e.OwnerUser != "alice" || e.OwnerGroup != "" {
+		t.Errorf("alice's own in the team's paddock: %+v", e)
+	}
+	if e, _ := m.st.Epic("ep-other"); e.OwnerGroup != "team" || e.OwnerUser != "" {
+		t.Errorf("another group's in the team's paddock: %+v", e)
+	}
+	m.st.DeletePaddock("pdA")
+	if slices.ContainsFunc(m.ClientEpics("bob"), func(e model.Epic) bool { return e.ID == "ep-old" }) {
+		t.Error("bob sees it once the paddock is gone")
+	}
+}
+
+// L-8: notes a Home wrote keep a project from moving along with its epic:
+// that Home sees every project of its paddock.
+func TestMoveKeepsHomeNotes(t *testing.T) {
+	m := paddockFixture(t)
+	withPodman(t, m)
+	alice := Actor{ID: "alice"}
+	e, err := m.CreateEpic(alice, EpicReq{Name: ptr("Beta rollout"), Projects: &[]string{"pb"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, isErr := callOn(t, m, acmeConn(), "update_epic", map[string]any{"epic": e.ID, "note": "delta (another Acme project) uses ACME-DELTA keys"}); isErr {
+		t.Fatal(text)
+	}
+	if _, err := m.MoveToPaddock(alice, "pb", "", MoveReq{}); err == nil {
+		t.Error("moved with the Acme Home's note")
+	}
+	if text, _ := callOn(t, m, homeConn("alice", "h1"), "read_epic", map[string]any{"epic": e.ID}); strings.Contains(text, "ACME-DELTA") {
+		t.Errorf("the default Home reads it: %s", text)
+	}
+}

@@ -1,3 +1,4 @@
 - **A paddock's epics stay in it**: the epics a paddock's Home makes are the paddock owner's, yours in your own paddock and the group's in a group's, and only people who see the paddock see them. An epic goes into another paddock with its first project or issue only while it is in the default paddock and has nothing written in it but its name.
 - **Moving a project shows your archived Home conversations too**: they are listed as **Archived · that Home still reads it**, so that you can delete them with the move.
-- **An epic's notes on other projects keep a project from moving**: a project doesn't move along with its epic while the epic has notes on the issues of other projects. Take the project out of the epic first.
+- **An epic's notes keep a project from moving**: a project doesn't move along with its epic while the epic has notes a Home wrote, or notes on the issues of other projects. Take the project out of the epic first.
+- **A schedule a Home made stays in its paddock**: it can't be changed to a project of another paddock. A schedule changed to another project starts its history anew.

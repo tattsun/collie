@@ -53,7 +53,7 @@ func (m *Manager) networkArgs(p model.Project, uid string) []string {
 	}
 	proxy := "http://" + ProxyAddr
 	noProxy := "localhost,127.0.0.1,::1"
-	return []string{
+	return append([]string{
 		"--network", "none",
 		"--label", "collie.network=" + model.NetAllowlist,
 		"-v", m.netDir(p.ID, uid) + ":" + NetRunDir + ":ro",
@@ -63,7 +63,7 @@ func (m *Manager) networkArgs(p model.Project, uid string) []string {
 		// Node's own fetch and http honor the variables only when asked.
 		"-e", "NODE_USE_ENV_PROXY=1",
 		"-e", "COLLIE_NETWORK=" + model.NetAllowlist,
-	}
+	}, m.browserPolicyArgs()...)
 }
 
 // mainCommand is what the container runs: on an allowlist the bridge to
@@ -89,6 +89,9 @@ func (m *Manager) prepareNetwork(sp *Spec) error {
 	if !sp.Project.Allowlisted() {
 		return nil
 	}
+	if err := m.writeBrowserPolicy(); err != nil {
+		return err
+	}
 	if sp.CollieBin == "" {
 		exe, err := os.Executable()
 		if err != nil {
@@ -110,7 +113,7 @@ func (m *Manager) SetNetRules(lookup func(projectID string) (model.Project, bool
 		return p.NetAllow, true
 	}
 	// Like Claude's own services: Bedrock for whoever's account uses it.
-	m.egress.Extra = m.bedrockHosts
+	m.egress.Extra = m.extraHosts
 }
 
 // NetworkLog lists where a project's containers tried to connect recently.

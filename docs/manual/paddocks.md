@@ -13,7 +13,7 @@ Every project is in exactly one paddock. Until you put it in another one, a proj
 The Home of a paddock:
 
 - sees only the projects in that paddock, with their sessions, issues, epics and schedules
-- has no internet of its own: it reaches only the agents' own services (Anthropic's, OpenAI's and Google's, and Amazon Bedrock when your Claude account uses it) and the hosts you allow for the paddock, and its agent's web search and web fetch are off, unless you [put it on the whole internet](#put-a-paddocks-home-on-the-whole-internet)
+- has no internet of its own: it reaches only the agents' own services (Anthropic's and OpenAI's, Amazon Bedrock when your Claude account uses it, and Google's while you sign Antigravity in there) and the hosts you allow for the paddock, and its agent's web search and web fetch are off, unless you [put it on the whole internet](#put-a-paddocks-home-on-the-whole-internet)
 - uses only the GitHub connection you choose for the paddock, none until you do
 - gets the variables you set for the paddock instead of **My environment**, as the paddock's sessions do
 - has its own conversations, workspace, memory, schedules and answer rules

@@ -1,0 +1,13 @@
+{
+  "name": "collie-demo",
+  "private": true,
+  "type": "module",
+  "description": "Shoots the README and manual screenshots, the demo video (see shoot.mjs) and the landing page media (see lp.mjs)",
+  "scripts": {
+    "shoot": "node shoot.mjs"
+  },
+  "dependencies": {
+    "gifenc": "^1.0.3",
+    "pngjs": "^7.0.0"
+  }
+}

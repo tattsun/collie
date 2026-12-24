@@ -1,0 +1,176 @@
+# Tests a commit on our own Mac when GitHub's takes long to start: one that
+# has waited for a Mac in "Test on macOS" or "Desktop app" for 2 minutes is
+# also handed to our own, through a private repository (tools/ci/mac-mini.sh).
+# The first to start tests it, and the other is taken back:
+#
+#   GitHub's first   its own workflow says how the commit did, as ever, and
+#                    the job "Wait for a Mac" here ends the same way
+#   ours first       the job "… on our own Mac" here says how the commit did,
+#                    and the job in GitHub's workflow is cancelled. That
+#                    whole workflow then ends as "cancelled", even if another
+#                    job of it failed: for "Desktop app", "The rest of Desktop
+#                    app" here says so
+#
+# So this workflow never succeeds for a commit that no Mac has passed: when it
+# can't tell, it fails, and retry-macos.yml sees to it.
+#
+# The repository's variable MAC_MINI says for which: `test` for "Test on
+# macOS", `on` for both. Without it, or with `off`, and for a pull request
+# from a fork, every job here is skipped, and GitHub's Macs do everything.
+#
+# Read-only, and `pull_request`, never `pull_request_target`. The one secret
+# only lets it ask our own Mac.
+name: Our own Mac
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read # (to see how it goes on GitHub's Mac)
+
+# As in test-macos.yml.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
+jobs:
+  wait-test:
+    name: Wait for a Mac (Go tests)
+    if: >-
+      contains(fromJSON('["test", "on"]'), vars.MAC_MINI) &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    env:
+      JOB: test
+    # Empty unless our own Mac was first.
+    outputs: &outputs
+      first: ${{ steps.race.outputs.first }}
+      asked: ${{ steps.race.outputs.asked }}
+      attempt: ${{ steps.race.outputs.attempt }}
+      run: ${{ steps.race.outputs.run }}
+    steps: &wait
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: See which Mac starts first
+        id: race
+        env:
+          GH_TOKEN: ${{ secrets.COLLIE_CI_DISPATCH }}
+          HERE_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: tools/ci/mac-mini.sh race "$JOB"
+
+      - name: Take it back
+        if: cancelled()
+        env:
+          GH_TOKEN: ${{ secrets.COLLIE_CI_DISPATCH }}
+        run: tools/ci/mac-mini.sh cancel
+
+  # It takes the group of GitHub's job (`run` is that job's run), and that
+  # cancels it, waiting or not. Not when only this job is run again: GitHub's
+  # may be at work then, and is left alone.
+  ours-test:
+    name: Go tests on our own Mac
+    needs: wait-test
+    if: needs.wait-test.outputs.first == 'ours'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: mac-${{ needs.wait-test.outputs.attempt == github.run_attempt && needs.wait-test.outputs.run || format('{0}-test', github.run_id) }}
+      cancel-in-progress: true
+    env:
+      JOB: test
+      ASKED: ${{ needs.wait-test.outputs.asked }}
+      ASKED_IN: ${{ needs.wait-test.outputs.attempt }}
+    steps: &ours
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Fails when the commit wasn't tested after all.
+      - name: Wait for our Mac
+        id: ask
+        env:
+          GH_TOKEN: ${{ secrets.COLLIE_CI_DISPATCH }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: tools/ci/mac-mini.sh wait "$JOB"
+
+      - name: Take it back
+        if: cancelled()
+        env:
+          GH_TOKEN: ${{ secrets.COLLIE_CI_DISPATCH }}
+        run: tools/ci/mac-mini.sh cancel
+
+      - name: Fetch the app
+        id: app
+        if: env.JOB == 'desktop' && steps.ask.outputs.passed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.COLLIE_CI_DISPATCH }}
+        run: tools/ci/mac-mini.sh app
+
+      - if: steps.app.outputs.app == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Collie-macos
+          path: Collie-macos.zip
+          retention-days: 7
+
+      # Fails when the commit failed, and only then: retry-macos.yml tells by
+      # this step's name.
+      - name: Result
+        run: tools/ci/mac-mini.sh result
+
+  # The same for the Mac app.
+  wait-desktop:
+    name: Wait for a Mac (the Mac app)
+    if: >-
+      vars.MAC_MINI == 'on' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    env:
+      JOB: desktop
+    outputs: *outputs
+    steps: *wait
+
+  ours-desktop:
+    name: Build the Mac app on our own Mac
+    needs: wait-desktop
+    if: needs.wait-desktop.outputs.first == 'ours'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: mac-${{ needs.wait-desktop.outputs.attempt == github.run_attempt && needs.wait-desktop.outputs.run || format('{0}-desktop', github.run_id) }}
+      cancel-in-progress: true
+    env:
+      JOB: desktop
+      ASKED: ${{ needs.wait-desktop.outputs.asked }}
+      ASKED_IN: ${{ needs.wait-desktop.outputs.attempt }}
+    steps: *ours
+
+  rest-desktop:
+    name: The rest of Desktop app
+    needs: [wait-desktop, ours-desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: See how its other jobs end
+        env:
+          HERE_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.wait-desktop.outputs.run }}
+        run: tools/ci/mac-mini.sh rest desktop

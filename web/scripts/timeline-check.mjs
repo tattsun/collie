@@ -1,0 +1,198 @@
+// Checks where the timeline shows each item (src/timelineTree.ts): a
+// sub-agent's inside the tool call that started it, and approvals and
+// questions still open at the end, whoever asked; what stays on the page
+// when the connection was lost; and when it follows what the agent writes
+// (src/timelineScroll.ts). How it moves in a browser: scroll-check.mjs.
+// (Vite strips their types, as not every Node can.)
+//   node scripts/timeline-check.mjs   (run from web/)
+import assert from 'assert/strict'
+import fs from 'fs'
+import path from 'path'
+import { transformWithOxc } from 'vite'
+
+async function load(name) {
+  const file = path.resolve(import.meta.dirname, '../src', name)
+  const { code } = await transformWithOxc(fs.readFileSync(file, 'utf8'), file, { lang: 'ts' })
+  return import('data:text/javascript,' + encodeURIComponent(code))
+}
+const { arrange, ancestors, openAsk, rejoin } = await load('timelineTree.ts')
+const { placeAt, followsAfter } = await load('timelineScroll.ts')
+
+const tool = (id, parent, name = 'Bash') => ({ id, kind: 'tool', parent, tool: { name, status: 'running' } })
+const text = (id, parent) => ({ id, kind: 'text', parent, text: id })
+const ask = (id, parent, state = 'pending', kind = 'approval') => ({ id, kind, parent, ask: { state } })
+const ids = (l) => l.map((it) => it.id)
+const kidsOf = (t, id) => ids(t.kids.get(id) || [])
+
+const cases = []
+const check = (name, fn) => cases.push([name, fn])
+
+// Two background sub-agents; one asks, and the main
+// agent goes on taking turns (a task ended) after it.
+const report = [
+  { id: 'u1', kind: 'user', text: 'Audit the docs' },
+  tool('agent-a', undefined, 'Agent'),
+  tool('agent-b', undefined, 'Agent'),
+  text('t1'),
+  tool('a-ls', 'agent-a'),
+  tool('b-curl', 'agent-b'),
+  ask('ask-b', 'agent-b'),
+  { id: 'r1', kind: 'result' },
+  text('a-done', 'agent-a'),
+  { id: 'n1', kind: 'notice', text: 'Background task finished' },
+  text('t2'),
+  { id: 'r2', kind: 'result' },
+]
+
+check('a sub-agent’s open approval is shown at the end, not in its card', () => {
+  const t = arrange(report)
+  assert.deepEqual(ids(t.top), ['u1', 'agent-a', 'agent-b', 't1', 'r1', 'n1', 't2', 'r2'])
+  assert.deepEqual(ids(t.asks), ['ask-b'])
+  assert.deepEqual(kidsOf(t, 'agent-b'), ['b-curl'])
+  assert.deepEqual(kidsOf(t, 'agent-a'), ['a-ls', 'a-done'])
+  assert.deepEqual([...t.asking], ['agent-b'])
+})
+
+check('once answered, it goes back into its sub-agent, in place', () => {
+  const t = arrange(report.map((it) => (it.id === 'ask-b' ? ask('ask-b', 'agent-b', 'answered') : it)))
+  assert.deepEqual(t.asks, [])
+  assert.deepEqual(kidsOf(t, 'agent-b'), ['b-curl', 'ask-b'])
+  assert.equal(t.asking.size, 0)
+  const c = arrange(report.map((it) => (it.id === 'ask-b' ? ask('ask-b', 'agent-b', 'cancelled') : it)))
+  assert.deepEqual(kidsOf(c, 'agent-b'), ['b-curl', 'ask-b'])
+})
+
+check('at any depth: a sub-agent’s sub-agent’s question, and the cards it is in', () => {
+  const items = [tool('outer', undefined, 'Agent'), tool('inner', 'outer', 'Agent'), tool('x', 'inner'), ask('q', 'inner', 'pending', 'question'), text('after')]
+  const t = arrange(items)
+  assert.deepEqual(ids(t.top), ['outer', 'after'])
+  assert.deepEqual(kidsOf(t, 'outer'), ['inner'])
+  assert.deepEqual(kidsOf(t, 'inner'), ['x'])
+  assert.deepEqual(ids(t.asks), ['q'])
+  assert.deepEqual([...t.asking].sort(), ['inner', 'outer'])
+  const byId = new Map(items.map((it) => [it.id, it]))
+  assert.deepEqual(ids(ancestors(items[3], byId)), ['outer', 'inner'])
+})
+
+check('the agent’s own open requests go at the end too, in the order asked', () => {
+  const t = arrange([ask('a1'), { id: 'n', kind: 'notice', text: 'Background task finished' }, ask('a2', 'agent-b'), tool('agent-b', undefined, 'Agent')])
+  assert.deepEqual(ids(t.asks), ['a1', 'a2'])
+  assert.deepEqual(ids(t.top), ['n', 'agent-b'])
+})
+
+check('a parent not loaded (older than the page): shown in the timeline itself', () => {
+  const t = arrange([text('k', 'gone'), ask('a', 'gone')])
+  assert.deepEqual(ids(t.top), ['k'])
+  assert.deepEqual(ids(t.asks), ['a'])
+  assert.equal(t.asking.size, 0)
+  assert.deepEqual(ancestors(t.asks[0], new Map()), [])
+})
+
+check('parents in a loop: shown in the timeline itself, not lost', () => {
+  const t = arrange([text('a', 'b'), text('b', 'a'), text('self', 'self')])
+  assert.deepEqual(ids(t.top), ['a', 'b', 'self'])
+  assert.equal(t.kids.size, 0)
+})
+
+check('only unanswered approvals and questions count as open', () => {
+  assert.equal(openAsk(ask('a')), true)
+  assert.equal(openAsk(ask('q', undefined, 'pending', 'question')), true)
+  assert.equal(openAsk(ask('a', undefined, 'answered')), false)
+  assert.equal(openAsk({ id: 'd', kind: 'done_ask', doneAsk: { state: 'pending' } }), false)
+  assert.equal(openAsk({ id: 'x', kind: 'approval' }), false)
+})
+
+const done = (id) => ({ ...text(id), done: true })
+const range = (from, to) => Array.from({ length: to - from }, (_, i) => done('i' + (from + i)))
+
+check('connected again: the earlier items on the page stay above the latest', () => {
+  // 100…399 loaded, 0…99 not; meanwhile 40 more came.
+  const t = rejoin(range(100, 400), 100, range(140, 440), 140)
+  assert.deepEqual(ids(t.items), ids(range(100, 440)))
+  assert.equal(t.start, 100)
+  assert.equal(t.stale, undefined)
+})
+
+check('connected again: items are as the server has them now', () => {
+  const now = range(140, 440).map((it) => (it.id === 'i399' ? { ...it, text: 'finished' } : it))
+  assert.equal(rejoin([...range(100, 399), text('i399')], 100, now, 140).items[299].text, 'finished')
+})
+
+check('connected again: an open request from before the snapshot keeps its place', () => {
+  const cur = [...range(100, 110), ask('a'), ...range(111, 400)]
+  const t = rejoin(cur, 100, [ask('a'), ...range(140, 440)], 140)
+  assert.equal(t.items[10].id, 'a')
+  assert.equal(ids(t.items).filter((id) => id === 'a').length, 1)
+  assert.equal(t.stale, undefined)
+})
+
+check('connected again: an earlier item that wasn’t finished has to be read again', () => {
+  for (const it of [tool('x'), { ...tool('x'), done: true }, ask('x'), text('x')]) assert.equal(rejoin([...range(100, 110), it, ...range(111, 400)], 100, range(140, 440), 140).stale, 'x')
+})
+
+check('connected again, too much later or with nothing earlier: only the latest', () => {
+  assert.equal(rejoin(range(100, 400), 100, range(450, 750), 450), null)
+  assert.equal(rejoin(range(100, 400), 100, range(100, 400), 100), null)
+  assert.equal(rejoin([], 0, [], 0), null)
+})
+
+// Scrolling from y to y, in a timeline whose end is at 1000 and whose open
+// request (if any) rests at ask.
+const scrolled = (was, from, to, ask = 1000) => followsAfter(was, placeAt(from, ask, 1000), placeAt(to, ask, 1000))
+
+check('scrolled up from the end, however little: no longer followed', () => {
+  assert.equal(scrolled('end', 1000, 998), false)
+  assert.equal(scrolled('end', 1000, 960), false)
+  assert.equal(scrolled(false, 960, 955), false)
+})
+
+check('scrolled down to the end, or nearly: followed', () => {
+  assert.equal(scrolled(false, 900, 950), 'ask')
+  assert.equal(scrolled(false, 900, 930), false)
+  assert.equal(scrolled(false, 940, 1000), 'ask')
+})
+
+check('pulled past the end, as iOS lets one: still at the end', () => {
+  assert.equal(scrolled('end', 1000, 1040), 'ask')
+  assert.equal(scrolled('end', 1040, 1010), 'ask')
+})
+
+check('at an open request: let go when one reads on in it, or goes back up', () => {
+  assert.equal(scrolled('ask', 700, 700, 700), 'ask')
+  assert.equal(scrolled('ask', 700, 720, 700), false)
+  assert.equal(scrolled('ask', 700, 680, 700), false)
+  assert.equal(scrolled(false, 780, 740, 700), 'ask')
+  assert.equal(scrolled(false, 900, 960, 700), 'end')
+})
+
+check('not scrolled by the user: goes on as it was', () => {
+  // It grew by 300 since: the timeline hasn't followed yet.
+  assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(1000, 1300, 1300)), 'end')
+  assert.equal(followsAfter(false, placeAt(990, 1000, 1000), placeAt(990, 1000, 1000)), false)
+})
+
+check('kept in place by the browser as something above grew: not taken for scrolling to the end', () => {
+  assert.equal(followsAfter(false, placeAt(950, 1000, 1000), placeAt(1150, 1200, 1200)), false)
+})
+
+check('moved by the browser as it grew, before the timeline followed: goes on following', () => {
+  assert.equal(followsAfter('ask', placeAt(700, 700, 1000), placeAt(900, 1700, 2000)), 'ask')
+  assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(1200, 1900, 1900)), 'end')
+  // Up is the user, also then.
+  assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(990, 1100, 1100)), false)
+})
+
+let failed = 0
+for (const [name, fn] of cases) {
+  try {
+    fn()
+  } catch (e) {
+    failed++
+    console.error(`FAIL ${name}\n  ${e.message.split('\n').join('\n  ')}`)
+  }
+}
+if (failed) {
+  console.error(`timeline-check: ${failed} of ${cases.length} failed`)
+  process.exit(1)
+}
+console.log(`timeline-check: ${cases.length} cases ok`)

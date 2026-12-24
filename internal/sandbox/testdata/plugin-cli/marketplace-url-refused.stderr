@@ -1,0 +1,3 @@
+✘ Failed to add marketplace: Could not connect to https://example.com/marketplace.json. Please check your internet connection and verify the URL is correct.
+
+Technical details: connect ECONNREFUSED 127.0.0.1:1

@@ -1,0 +1,11 @@
+/bin/
+/web/node_modules/
+/web/dist/*
+!/web/dist/.keep
+.playwright-mcp/
+/dist/
+collie-release.key
+/tools/demo/node_modules/
+/tools/demo/.bin/
+/tools/demo/out/
+/_site/

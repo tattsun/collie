@@ -1,0 +1,1450 @@
+import { memo } from 'preact/compat'
+import { createContext, type ComponentChildren } from 'preact'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { computed } from '@preact/signals'
+import type { Item, Session, Ask, PlanStep, Note, Question } from '../types'
+import { antigravityStatusIn, clock, codexStatusIn, go, me, mine, projectById, projectPaddock, sessionById, signInsPage, timeline, toast, toastError, userName } from '../store'
+import { api } from '../api'
+import { mathReady, renderBlocks } from '../markdown'
+import { showBlocks } from '../blocks'
+import { diagramsDrawn } from '../diagram'
+import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
+import { readComments } from '../diffComments'
+import { SentComments } from './DiffComments'
+import { describeTool, riskTags } from './tools'
+import { ancestors, arrange } from '../timelineTree'
+import { followsAfter, placeAt, type Place, type Stick } from '../timelineScroll'
+import { clockTime, cls, copyText, duration, firstLine, isTouch, shortMode } from '../util'
+import { AutoMessage, LimitNotice } from './AutoContinue'
+import { t, ts } from '../i18n'
+import { ICheck, IX, IChevron, IBrain, IShield, IDown, IStop, IBell, IBot, Spinner } from './icons'
+import { MediaCard, Thumbstrip, imagesAsMedia, openMedia } from './Media'
+import { FileChips } from './attach'
+import { rich } from './ui'
+import { deniedProfile } from '../awsConfig'
+import { CommentOn, ItemThreads, commentsOn, itemLabel, jumpTo, writeComment } from './Comments'
+import { IHelp } from './icons'
+import { ReplyButton, replyTo, SelectionBar, SentReplies } from './Replies'
+import { findPassage, passage } from '../passage'
+import { ReactButton, ReactionRow } from './Reactions'
+import { AntigravitySignInButton } from './AgentSignIns'
+import { CodexSignInButton } from './Codex'
+import { DoneAskCard } from './DoneAsk'
+import { sessionUsage } from './Usage'
+
+// ---------------------------------------------------------------- shared bits
+
+function onMdClick(e: MouseEvent) {
+  const el = e.target as HTMLElement
+  if (el.dataset && 'copy' in el.dataset) {
+    const code = el.closest('.code')?.querySelector('code')?.textContent || ''
+    copyText(code).then((ok) => {
+      el.textContent = ok ? t('Copied') : t('Failed')
+      setTimeout(() => (el.textContent = t('Copy')), 1200)
+    })
+  }
+}
+
+export function Markdown({ text, class: c }: { text: string; class?: string }) {
+  // Drawn again when KaTeX has loaded, for the formulas shown as TeX till
+  // then, as diagrams are drawn (diagram.ts), and as its code gets its
+  // colors (codeColors.ts): computed notes which of them this text waits for.
+  const blocks = useMemo(() => computed(() => renderBlocks(text)), [text]).value
+  const el = useRef<HTMLDivElement>(null)
+  const was = useRef<string[] | null>(null)
+  useLayoutEffect(() => {
+    showBlocks(el.current!, blocks, was.current)
+    was.current = blocks
+  }, [blocks])
+  return <div ref={el} class={cls('md', c)} onClick={onMdClick} />
+}
+
+/** A diff. fold: in the chat, only its first lines until asked for all,
+ *  rather than a box that scrolls inside the scrolling chat. */
+export function DiffView({ lines, max = 1500, fold, flat }: { lines: DiffLine[]; max?: number; fold?: number; flat?: boolean }) {
+  const [all, setAll] = useState(false)
+  const folded = !!fold && !all && lines.length > fold + 6
+  const limit = folded ? fold! : max
+  const shown = lines.length > limit ? lines.slice(0, limit) : lines
+  return (
+    <>
+      <div class={cls('diff', (!!fold || flat) && 'flat')}>
+        {shown.map((l, i) => (
+          <div key={i} class={'dl ' + l.k}>
+            {l.t || ' '}
+          </div>
+        ))}
+        {!folded && lines.length > max && <div class="dl meta">{t('… {n} more lines', { n: lines.length - max })}</div>}
+      </div>
+      {folded && <ShowAll n={lines.length} onClick={() => setAll(true)} />}
+    </>
+  )
+}
+
+function ShowAll({ n, onClick }: { n: number; onClick: () => void }) {
+  return (
+    <button class="btn small show-all" onClick={onClick}>
+      {t('Show all ({n} lines)', { n })}
+    </button>
+  )
+}
+
+const FOLD = 14
+
+/** Long output in the chat: its last lines (or first, head) until asked for all. */
+function LongPre({ text, class: c, head }: { text: string; class?: string; head?: boolean }) {
+  const [all, setAll] = useState(false)
+  const lines = useMemo(() => text.replace(/\n$/, '').split('\n'), [text])
+  if (all || lines.length <= FOLD + 6) return <Pre class={cls('fold', c)} text={text} />
+  const part = head ? lines.slice(0, FOLD) : lines.slice(-FOLD)
+  const skipped = t('⋯ {n} lines not shown', { n: lines.length - FOLD })
+  return (
+    <>
+      <Pre class={cls('fold', c)} text={head ? part.join('\n') + '\n' + skipped : skipped + '\n' + part.join('\n')} />
+      <ShowAll n={lines.length} onClick={() => setAll(true)} />
+    </>
+  )
+}
+
+function Stats({ lines }: { lines: DiffLine[] }) {
+  const { add, del } = diffStats(lines)
+  if (!add && !del) return null
+  return (
+    <span class="stats">
+      {add > 0 && <span class="add">+{add}</span>}
+      {del > 0 && <span class="del">−{del}</span>}
+    </span>
+  )
+}
+
+function Pre({ text, class: c }: { text: string; class?: string }) {
+  return <pre class={cls('out', c)}>{text}</pre>
+}
+
+function editLines(name: string, input: any): DiffLine[] | null {
+  if (!input) return null
+  if (name === 'Edit') return snippetDiff(input.old_string ?? '', input.new_string ?? '')
+  if (name === 'MultiEdit' && Array.isArray(input.edits)) {
+    const out: DiffLine[] = []
+    input.edits.forEach((e: any, i: number) => {
+      if (i) out.push({ k: 'hunk', t: '⋯' })
+      out.push(...snippetDiff(e.old_string ?? '', e.new_string ?? ''))
+    })
+    return out
+  }
+  if (name === 'Write' && typeof input.content === 'string') {
+    return input.content.split('\n').map((t: string) => ({ k: 'add' as const, t: '+' + t }))
+  }
+  return null
+}
+
+// ---------------------------------------------------------------- items
+
+/** A question asked from a page of Help ends with a note that links the
+ *  page (NewSession's withHelpPage): "(… “title” … #/help/page?s=anchor)". */
+const HELP_NOTE = /\n\n[(（]([^\n]+?) (#\/help\/[^\s)）]*)[)）]\s*$/
+
+/** A message's text, and its note about a page of Help shown as a link. */
+export function helpNote(text: string): { text: string; note?: string; href?: string } {
+  const m = HELP_NOTE.exec(text)
+  return m ? { text: text.slice(0, m.index), note: m[1], href: m[2] } : { text }
+}
+
+function UserMsg({ item, sid }: { item: Item; sid: string }) {
+  const other = item.by && item.by !== me.value?.id
+  const { text, comments } = useMemo(() => readComments(item.text || ''), [item.text])
+  const said = helpNote(text)
+  return (
+    <div class="msg-user">
+      {item.via === 'home' ? (
+        <div class="msg-by">{other ? t('{name} · via Home', { name: userName(item.by) }) : t('Sent by your Home agent')}</div>
+      ) : item.corrects ? (
+        <div class="msg-by">{other ? t('{name} · revoked Home’s answer', { name: userName(item.by) }) : t('You revoked Home’s answer')}</div>
+      ) : item.via === 'schedule' ? (
+        <div class="msg-by">{other ? t('{name} · on a schedule', { name: userName(item.by) }) : t('Sent on your schedule')}</div>
+      ) : (
+        other && <div class="msg-by">{userName(item.by)}</div>
+      )}
+      {item.images && item.images.length > 0 && (
+        <div class="thumbs">
+          {item.images.map((id, i) => (
+            <button key={id} class="thumb-btn" onClick={() => openMedia(imagesAsMedia(item.images!), i, item.id)} aria-label={t('Open')}>
+              <img src={`/api/uploads/${id}`} loading="lazy" alt="" />
+            </button>
+          ))}
+        </div>
+      )}
+      {item.files && item.files.length > 0 && <FileChips files={item.files} />}
+      {(item.text || !!item.quotes?.length || !!item.replies?.length) && (
+        <div class="bubble">
+          {item.replies && <SentReplies sid={sid} list={item.replies} />}
+          {item.quotes?.map((q) => (
+            <button
+              key={q.comment}
+              class="bq"
+              title={t('Show the comment')}
+              onClick={() => {
+                const el = document.getElementById(`th-${q.thread}`)
+                if (el) flash(el)
+                else go(`#/s/${sid}/comments`, { replace: true })
+              }}
+            >
+              <b>{t('{name}’s comment', { name: userName(q.by) })}</b>
+              <span>{q.text}</span>
+            </button>
+          ))}
+          {said.text}
+          {said.note && (
+            <a class="msg-help" href={said.href}>
+              <IHelp size={13} />
+              <span>{said.note}</span>
+            </a>
+          )}
+          {comments.length > 0 && <SentComments list={comments} below={!!text || !!item.quotes?.length || !!item.replies?.length} />}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Marks the first place a passage appears in a reply's text (within one
+ *  run of text: a passage across paragraphs or styles isn't marked). */
+function markPassage(root: Element, quote: string, thread: string) {
+  const want = quote.replace(/\s+/g, ' ').replace(/…$/, '')
+  if (want.length < 2) return
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+    if (n.parentElement?.closest('mark, pre, .code, .katex')) continue
+    const text = n.data.replace(/\s/g, ' ')
+    const i = text.indexOf(want)
+    if (i < 0) continue
+    const r = document.createRange()
+    r.setStart(n, i)
+    r.setEnd(n, i + want.length)
+    const mark = document.createElement('mark')
+    mark.className = 'cq'
+    mark.dataset.th = thread
+    mark.title = t('Has comments')
+    mark.onclick = () => {
+      const el = document.getElementById(`th-${thread}`)
+      if (el) flash(el)
+    }
+    r.surroundContents(mark)
+    return
+  }
+}
+
+/** Scrolls to an element (to its top, where it is taller than the
+ *  timeline) and marks it a moment. */
+function flash(el: Element) {
+  const h = el.closest('.timeline')?.clientHeight ?? innerHeight
+  const r = el.getBoundingClientRect()
+  const block = r.height > h ? 'start' : 'center'
+  // Farther than the screen or so: at once, as following the end would stop a long
+  // smooth scroll on its way.
+  el.scrollIntoView({ block, behavior: Math.abs(r.top) > 2 * h ? 'auto' : 'smooth' })
+  el.classList.remove('flash')
+  void (el as HTMLElement).offsetWidth
+  el.classList.add('flash')
+}
+
+function noteLabel(n: Note) {
+  switch (n.event) {
+    case 'done':
+      return t('Finished')
+    case 'failed':
+      return t('Ended with an error')
+    case 'background':
+      return t('Finished its turn, still working in the background')
+    case 'waiting':
+      return t('Waiting for your approval')
+    case 'question':
+      return t('Has a question for you')
+    case 'error':
+      return t('Stopped with an error')
+    case 'unwatched':
+      return t('No longer watched (too many notifications)')
+    case 'issue':
+      return t('Its issue is done')
+  }
+  return n.event
+}
+
+/** What Collie told the Home agent about the sessions it watches (sid is the Home conversation). */
+function CollieNote({ item, sid }: { item: Item; sid: string }) {
+  const watching = sessionById.value.get(sid)?.watching || []
+  const unwatch = (id: string) => api('DELETE', `/api/sessions/${sid}/watching/${id}`).catch(toastError)
+  return (
+    <div class="collie-note" title={t('Collie told your Home agent how the sessions it watches are doing.')}>
+      <div class="cn-head">
+        <IBell size={12} /> {t('Notification from Collie')}
+      </div>
+      {(item.notes || []).map((n) => {
+        const s = sessionById.value.get(n.session)
+        return (
+          <div key={n.session + n.event} class={cls('cn-row', n.event)}>
+            <div class="cn-line">
+              {s ? (
+                <a class="cn-title" href={`#/s/${n.session}`}>
+                  {s.title || n.title}
+                </a>
+              ) : (
+                <span class="cn-title">{n.title}</span>
+              )}
+              {n.project && <span class="dim">{n.project}</span>}
+              <span class="cn-event">{noteLabel(n)}</span>
+            </div>
+            {n.detail && <div class="cn-detail">{n.detail}</div>}
+            {n.issue && n.event !== 'issue' && <div class="cn-detail">{t('Its issue is done')}</div>}
+            {n.event !== 'unwatched' && watching.includes(n.session) && (
+              <button class="btn ghost small cn-stop" onClick={() => unwatch(n.session)}>
+                {t('Stop watching')}
+              </button>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function Thinking({ item }: { item: Item }) {
+  const [open, setOpen] = useState(false)
+  if (!item.text) {
+    if (item.done) return null
+    return (
+      <div class="thinking">
+        <IBrain size={14} /> <span class="shimmer">{t('Thinking…')}</span>
+      </div>
+    )
+  }
+  return (
+    <div class={cls('thinking', open && 'open')}>
+      <button class="row-btn" onClick={() => setOpen(!open)}>
+        <IBrain size={14} />
+        <span class={cls(!item.done && 'shimmer')}>{item.done ? t('Thought') : t('Thinking…')}</span>
+        <IChevron size={12} class="chev" />
+      </button>
+      {open && <Markdown text={item.text} class="dim" />}
+    </div>
+  )
+}
+
+function TodoList({ todos }: { todos: { content?: string; step?: string; status: string; activeForm?: string }[] }) {
+  return (
+    <ul class="todos">
+      {todos.map((t, i) => {
+        const st = t.status === 'in_progress' ? 'inProgress' : t.status
+        return (
+          <li key={i} class={st}>
+            <span class="box">{st === 'completed' ? <ICheck size={11} /> : st === 'inProgress' ? <Spinner size={9} /> : null}</span>
+            <span>{st === 'inProgress' && t.activeForm ? t.activeForm : t.content ?? t.step}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function StatusIcon({ status }: { status: string }) {
+  if (status === 'running') return <Spinner size={12} />
+  if (status === 'error') return <IX size={13} class="err" />
+  if (status === 'denied') return <IX size={13} class="warn" />
+  if (status === 'interrupted') return <IStop size={11} class="warn" />
+  return <ICheck size={13} class="ok" />
+}
+
+/** What the timeline nests (see timelineTree.ts), for the tool calls in it
+ *  at any depth: their items, which of them an open request is inside, and
+ *  whose session it is. */
+const Nest = createContext<{ kids: Map<string, Item[]>; asking: Set<string>; sid: string; owner?: string } | null>(null)
+
+function ToolCall({ item, cwd }: { item: Item; cwd: string }) {
+  const tool = item.tool!
+  const nest = useContext(Nest)
+  const kids = nest?.kids.get(item.id)
+  const asking = !!nest?.asking.has(item.id)
+  const [open, setOpen] = useState(false)
+  const v = describeTool(tool.name, tool.input, cwd)
+  const elines = useMemo(() => (tool.diff ? parseDiff(tool.diff) : editLines(tool.name, tool.input)), [tool.diff, tool.input, tool.name])
+  const Icon = v.icon
+
+  if (tool.name === 'TodoWrite' && Array.isArray(tool.input?.todos)) {
+    return (
+      <div class="tool todo">
+        <div class="row-btn static">
+          <Icon size={14} />
+          <span class="label">{t('Plan')}</span>
+        </div>
+        <TodoList todos={tool.input.todos} />
+      </div>
+    )
+  }
+
+  const isAgent = tool.name === 'Task' || tool.name === 'Agent'
+  return (
+    <div class={cls('tool', open && 'open', tool.status)}>
+      <button class="row-btn" onClick={() => setOpen(!open)}>
+        <Icon size={14} />
+        <span class="label">{v.label}</span>
+        {v.detail && <span class={cls('detail', v.mono && 'mono')}>{v.detail}</span>}
+        {elines && <Stats lines={elines} />}
+        {kids && kids.length > 0 && <span class="count">{kids.length}</span>}
+        {/* Its request is at the end of the timeline, above the composer. */}
+        {asking && (
+          <span class="asking" title={t('Its approval or question is at the end of the conversation.')}>
+            <IShield size={11} />
+            {t('Waiting for an answer')}
+          </span>
+        )}
+        <span class="st">
+          <StatusIcon status={tool.status} />
+        </span>
+      </button>
+      {item.images && item.images.length > 0 && <Thumbstrip ids={item.images} item={item.id} class="tool-shots" />}
+      {open && (
+        <div class="tool-body">
+          {tool.name === 'Bash' && tool.input?.command && <Pre class="cmd" text={'$ ' + tool.input.command} />}
+          {elines && <DiffView lines={elines} fold={40} />}
+          {isAgent && tool.input?.prompt && <Markdown text={tool.input.prompt} class="dim small" />}
+          {kids && kids.length > 0 && (
+            <div class="kids">
+              {kids.map((k) => (
+                <ItemView key={k.id} item={k} sid={nest?.sid} cwd={cwd} owner={nest?.owner} />
+              ))}
+            </div>
+          )}
+          {!elines && tool.name !== 'Bash' && !isAgent && tool.input && Object.keys(tool.input).length > 0 && (
+            <LongPre class="json" head text={JSON.stringify(tool.input, null, 2)} />
+          )}
+          {tool.output &&
+            (isAgent ? (
+              <Markdown text={tool.output} />
+            ) : (
+              <LongPre text={tool.output} head={tool.name === 'Read'} class={tool.status === 'error' ? 'error' : ''} />
+            ))}
+          {!tool.output && tool.status === 'running' && <div class="dim small pad">{t('Running…')}</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AskDetail({ ask, cwd }: { ask: Ask; cwd: string }) {
+  const lines = useMemo(() => {
+    if (ask.bodyKind === 'diff' && ask.body) return parseDiff(ask.body)
+    return editLines(ask.tool || '', ask.input)
+  }, [ask.body, ask.bodyKind, ask.tool, ask.input])
+  if (ask.bodyKind === 'md' && ask.body) return <Markdown text={ask.body} class="plan-body" />
+  if (lines) return <DiffView lines={lines} max={400} fold={40} />
+  if (ask.bodyKind === 'code' && ask.body) return <Pre text={ask.body} />
+  if (ask.tool === 'Bash' && ask.input?.command) return <Pre class="cmd" text={'$ ' + ask.input.command} />
+  if (ask.input && Object.keys(ask.input).length) {
+    const v = describeTool(ask.tool || '', ask.input, cwd)
+    if (v.detail && Object.keys(ask.input).length <= 2) return <Pre text={v.detail} />
+    return <Pre class="json" text={JSON.stringify(ask.input, null, 2)} />
+  }
+  return null
+}
+
+/** The one line an approval leads with: why the agent wants to do it. */
+function askPurpose(ask: Ask, detail: string): string {
+  const i = ask.input && typeof ask.input === 'object' ? ask.input : {}
+  const own = typeof i.description === 'string' ? i.description.trim() : ''
+  if (own && own !== detail) return own
+  const title = (ask.title || '').trim()
+  if (title && title !== detail && !detail.endsWith(title)) return ts(title)
+  return ''
+}
+
+function useReply(sid: string, itemId: string) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const send = async (body: object, key: string) => {
+    setBusy(key)
+    try {
+      await api('POST', `/api/sessions/${sid}/asks/${itemId}`, body)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(null)
+    }
+  }
+  return [busy, send] as const
+}
+
+/** Who answered an approval or a question, when Collie knows. */
+function AnsweredBy({ by }: { by?: string }) {
+  if (!by) return null
+  return <span class="by dim small">{by === me.value?.id ? t('by you') : t('by {name}', { name: userName(by) })}</span>
+}
+
+/** In place of the buttons, in someone else's session: only its starter answers. */
+function OwnerAnswers({ owner }: { owner?: string }) {
+  return <div class="hint">{t('Waiting for {name} to answer. You can only view this session.', { name: userName(owner) })}</div>
+}
+
+/** On a request still open: the sub-agent that asks, if not the agent. */
+function AskFrom({ from }: { from?: string }) {
+  if (from === undefined) return null
+  return (
+    <div class="ask-from">
+      <IBot size={13} />
+      <span>{from ? t('From the sub-agent “{name}”', { name: from }) : t('From a sub-agent')}</span>
+    </div>
+  )
+}
+
+function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cwd: string; owner?: string; from?: string }) {
+  const ask = item.ask!
+  const [busy, send] = useReply(sid, item.id)
+  const v = describeTool(ask.tool || '', ask.input, cwd)
+  const Icon = v.icon
+  const plan = ask.tool === 'ExitPlanMode'
+  const viewOnly = !!owner && owner !== me.value?.id
+
+  if (ask.state !== 'pending') {
+    const denied = /deny|denied|keep planning|declin/i.test(ask.answer || '') || ask.state === 'cancelled'
+    return (
+      <div class={cls('ask-done', denied && 'denied')}>
+        {denied ? <IX size={13} /> : <ICheck size={13} />}
+        <span class="label">{ask.state === 'cancelled' ? t('Cancelled') : ts(ask.answer || '')}</span>
+        <span class="detail mono">{plan ? t('Plan') : `${v.label} ${v.detail}`}</span>
+        {ask.state !== 'cancelled' && <AnsweredBy by={item.by} />}
+      </div>
+    )
+  }
+  // What the agent says it is for (Bash's description, a sub-agent's task…),
+  // before the command itself.
+  const purpose = plan ? '' : askPurpose(ask, v.detail)
+  // Why it is asked (Claude's reason), when it isn't the purpose already shown.
+  const title = (ask.title || '').trim()
+  const reason = !plan && title && title !== v.detail && !v.detail.endsWith(title) && ts(title) !== purpose ? title : ''
+  const tags = plan ? [] : riskTags(ask.tool || '', ask.input, cwd)
+  const always = (ask.options || []).find((o) => o.adds?.length)
+  return (
+    <div class={cls('card ask', plan && 'plan')}>
+      <div class="card-head">
+        <IShield size={15} />
+        <span>{plan ? t('Plan ready') : t('Permission needed')}</span>
+      </div>
+      <AskFrom from={from} />
+      {purpose && <div class="ask-purpose">{purpose}</div>}
+      {tags.length > 0 && (
+        <div class="ask-tags">
+          {tags.map((x) => (
+            <span key={x} class="risk-tag">
+              {x}
+            </span>
+          ))}
+        </div>
+      )}
+      {!plan && (
+        <div class="ask-tool">
+          <Icon size={14} />
+          <b>{v.label}</b>
+          <span class={cls('detail', v.mono && 'mono')}>{v.detail}</span>
+        </div>
+      )}
+      {reason && <div class="ask-title">{ts(reason)}</div>}
+      <div class="ask-body">
+        <AskDetail ask={ask} cwd={cwd} />
+      </div>
+      {viewOnly ? (
+        <OwnerAnswers owner={owner} />
+      ) : (
+        <>
+          <div class="ask-actions">
+            {(ask.options || []).map((o) => (
+              <button key={o.id} class={cls('btn', o.style)} disabled={!!busy} onClick={() => send({ option: o.id }, o.id)}>
+                {busy === o.id ? <Spinner size={12} /> : null}
+                {ts(o.label)}
+              </button>
+            ))}
+          </div>
+          {always && (
+            <div class="hint ask-adds">
+              {t('“{option}” allows these without asking, until this session ends:', { option: ts(always.label) })}
+              <ul>
+                {always.adds!.map((a, i) => (
+                  <li key={i}>{a.kind === 'rule' ? <code>{a.value}</code> : a.kind === 'dir' ? t('Files in {dir}', { dir: a.value }) : t('Mode: {mode}', { mode: shortMode(a.value) })}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div class="hint">{t('Or type a message below to decline with instructions.')}</div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The answers to a question's questions, as the user picks and types them. */
+function QuestionForm({ qs, disabled, children }: { qs: Question[]; disabled?: boolean; children: (answers: Record<string, string[]> | null) => ComponentChildren }) {
+  const [sel, setSel] = useState<Record<string, string[]>>({})
+  const [other, setOther] = useState<Record<string, string>>({})
+  const complete = qs.every((q) => (sel[q.id]?.length || 0) > 0 || other[q.id]?.trim())
+  const answers = () => {
+    const out: Record<string, string[]> = {}
+    for (const q of qs) {
+      const v = [...(sel[q.id] || [])]
+      if (other[q.id]?.trim()) v.push(other[q.id].trim())
+      out[q.id] = v
+    }
+    return out
+  }
+  const toggle = (qid: string, label: string, multi?: boolean) => {
+    const cur = sel[qid] || []
+    const next = multi ? (cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label]) : cur[0] === label ? [] : [label]
+    setSel({ ...sel, [qid]: next })
+    if (!multi && next.length) setOther({ ...other, [qid]: '' })
+  }
+  return (
+    <>
+      {qs.map((q) => (
+        <div key={q.id} class="q">
+          {q.header && <div class="chip">{q.header}</div>}
+          <div class="q-text">{q.question}</div>
+          <div class="q-opts">
+            {(q.options || []).map((o) => {
+              const on = (sel[q.id] || []).includes(o.label)
+              return (
+                <button key={o.label} class={cls('q-opt', on && 'on', q.multi && 'multi')} disabled={disabled} onClick={() => toggle(q.id, o.label, q.multi)}>
+                  <span class="mark" />
+                  <span class="q-label">{o.label}</span>
+                  {o.description && <span class="q-desc">{o.description}</span>}
+                </button>
+              )
+            })}
+          </div>
+          {!disabled && (q.other || !q.options?.length) && (
+            <input
+              class="input"
+              type={(q.secret ? 'password' : 'text') as 'text'}
+              placeholder={q.options?.length ? t('Other…') : t('Your answer')}
+              value={other[q.id] || ''}
+              onInput={(e) => {
+                const v = (e.target as HTMLInputElement).value
+                setOther({ ...other, [q.id]: v })
+                if (v && !q.multi) setSel({ ...sel, [q.id]: [] })
+              }}
+            />
+          )}
+        </div>
+      ))}
+      {children(complete ? answers() : null)}
+    </>
+  )
+}
+
+function QuestionCard({ item, sid, owner, from }: { item: Item; sid: string; owner?: string; from?: string }) {
+  const ask = item.ask!
+  const qs = ask.questions || []
+  const [busy, send] = useReply(sid, item.id)
+  const viewOnly = !!owner && owner !== me.value?.id
+
+  if (ask.state !== 'pending') {
+    return (
+      <>
+        <div class="ask-done">
+          <ICheck size={13} />
+          <span class="label">{ask.state === 'cancelled' ? t('Cancelled') : t('Answered')}</span>
+          <span class="detail">{ask.answer === 'Declined' ? ts(ask.answer) : ask.answer}</span>
+          {ask.state !== 'cancelled' &&
+            (item.homeAnswer ? (
+              <span class="by dim small">{viewOnly ? t('by {name}’s Home agent', { name: userName(item.by) }) : t('by your Home agent')}</span>
+            ) : (
+              <AnsweredBy by={item.by} />
+            ))}
+        </div>
+        {item.homeAnswer && <HomeAnswered item={item} sid={sid} viewOnly={viewOnly} />}
+      </>
+    )
+  }
+  // My Home agent may answer it: my notification of it waits till then.
+  const held = sessionById.value.get(sid)?.homeMayAnswer || 0
+  return (
+    <div class="card ask question">
+      <div class="card-head">
+        <IChevron size={15} />
+        <span>{qs.length > 1 ? t('Questions') : t('Question')}</span>
+      </div>
+      <AskFrom from={from} />
+      <QuestionForm qs={qs} disabled={viewOnly}>
+        {(answers) =>
+          viewOnly ? (
+            <OwnerAnswers owner={owner} />
+          ) : (
+            <>
+              {held > clock.value && (
+                <div class="hint home-may">{t('Your Home agent may answer this under your rules. If it doesn’t, you’re notified at {time}. You can answer it yourself now.', { time: clockTime(held) })}</div>
+              )}
+              <div class="ask-actions">
+                <button class="btn primary" disabled={!answers || !!busy} onClick={() => answers && send({ option: 'answer', answers }, 'ok')}>
+                  {busy === 'ok' && <Spinner size={12} />}
+                  {t('Submit')}
+                </button>
+                <button class="btn" disabled={!!busy} onClick={() => send({ option: 'deny' }, 'deny')}>
+                  {t('Skip')}
+                </button>
+              </div>
+            </>
+          )
+        }
+      </QuestionForm>
+    </div>
+  )
+}
+
+/** A question my Home agent answered for me: under which rule and why,
+ *  and, until I do, a way to take its answer back and answer myself. */
+function HomeAnswered({ item, sid, viewOnly }: { item: Item; sid: string; viewOnly: boolean }) {
+  const h = item.homeAnswer!
+  const [open, setOpen] = useState(false)
+  const [stop, setStop] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const s = sessionById.value.get(sid)
+  const working = s?.status === 'running' || s?.status === 'starting'
+  const revoke = async (answers: Record<string, string[]>) => {
+    setBusy(true)
+    try {
+      await api('POST', `/api/sessions/${sid}/asks/${item.id}/revoke`, { answers, stop: working && stop })
+      setOpen(false)
+      toast(t('Sent your answer to the agent'))
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div class="home-answer">
+      <div class="small">
+        {t('Rule: “{rule}”', { rule: h.ruleText })}
+        {!viewOnly && h.conv && (
+          <>
+            {' '}
+            <a href={`#/s/${h.conv}`}>{t('Open the Home conversation')}</a>
+          </>
+        )}
+      </div>
+      {h.reason && <div class="dim small">{t('Why: {reason}', { reason: h.reason })}</div>}
+      {h.revokedAt ? (
+        <div class="small">{viewOnly ? t('{name} revoked it and answered: {answer}', { name: userName(item.by), answer: h.answer || '' }) : t('You revoked it and answered: {answer}', { answer: h.answer || '' })}</div>
+      ) : (
+        !viewOnly &&
+        (open ? (
+          <div class="card ask question">
+            <div class="hint">{t('The agent has gone on with Home’s answer: Collie sends yours as a message, which it takes up after its turn. If it waits for an approval then, the message declines it.')}</div>
+            <QuestionForm qs={item.ask?.questions || []}>
+              {(answers) => (
+                <>
+                  {working && (
+                    <label class="row gap small">
+                      <input type="checkbox" checked={stop} onChange={(e) => setStop((e.target as HTMLInputElement).checked)} />
+                      {t('Stop its current turn first')}
+                    </label>
+                  )}
+                  <div class="ask-actions">
+                    <button class="btn primary" disabled={!answers || busy} onClick={() => answers && revoke(answers)}>
+                      {busy && <Spinner size={12} />}
+                      {t('Send my answer')}
+                    </button>
+                    <button class="btn" disabled={busy} onClick={() => setOpen(false)}>
+                      {t('Cancel')}
+                    </button>
+                  </div>
+                </>
+              )}
+            </QuestionForm>
+          </div>
+        ) : (
+          <button class="btn small" onClick={() => setOpen(true)}>
+            {t('Revoke and answer again')}
+          </button>
+        ))
+      )}
+    </div>
+  )
+}
+
+function Plan({ steps, text }: { steps: PlanStep[]; text?: string }) {
+  return (
+    <div class="tool todo">
+      <div class="row-btn static">
+        <span class="label">{t('Plan')}</span>
+        {text && <span class="detail">{text}</span>}
+      </div>
+      <TodoList todos={steps} />
+    </div>
+  )
+}
+
+/** Why a turn stopped short, in words (Claude Code's result subtypes, Codex's statuses). */
+function stopReason(st: string): string {
+  switch (st) {
+    case 'error_max_turns':
+      return t('Stopped: it reached the maximum number of turns')
+    case 'error_max_budget_usd':
+      return t('Stopped: it reached its spending limit')
+    case 'error_max_structured_output_retries':
+      return t('Stopped: it could not give its answer in the required format')
+    case 'failed':
+      return t('Ended with an error')
+  }
+  return t('Ended with an error ({status})', { status: st.replace(/_/g, ' ') })
+}
+
+/** When the plan's limit lifts: as the turn reported it, else from my plan's usage. */
+function limitResets(r: { resetsAt?: number }, text: string | undefined, sid: string): number | undefined {
+  if (r.resetsAt) return r.resetsAt
+  const m = /\|(\d{10})\s*$/.exec(text || '')
+  if (m) return Number(m[1]) * 1000
+  const s = sessionById.value.get(sid)
+  if (!s || (s.owner && s.owner !== me.value?.id)) return undefined
+  const full = (sessionUsage(s)?.u.windows || []).filter((w) => w.pct >= 100 && w.resetsAt)
+  return full.length ? Math.max(...full.map((w) => w.resetsAt!)) : undefined
+}
+
+/** AWS refused the inference profile Claude Code called the model through: the role may allow only others. */
+function ProfileNotice({ profile }: { profile: string }) {
+  return (
+    <div class="notice limit-note">
+      <b>{rich(t('AWS refused the inference profile {profile}.'), { profile: <span class="mono">{profile}</span> })}</b>
+      <span>
+        {rich(t('The account’s role may only allow other inference profiles. Choose one under the account’s Inference profile, in {where}.'), {
+          where: <a href="#/account/agents">{t('Agent accounts')}</a>,
+        })}
+      </span>
+    </div>
+  )
+}
+
+function ResultLine({ item, sid, last }: { item: Item; sid: string; last?: boolean }) {
+  const r = item.result || {}
+  const st = r.status || ''
+  const interrupted = st === 'interrupted' || st === 'error_during_execution'
+  const bad = (r.isError || (st && st !== 'success' && st !== 'completed')) && !interrupted
+  // Older servers don't flag it: Claude Code's own words then.
+  const limit = r.limit || (bad && /usage limit|hit your limit|\b(5-hour|weekly|daily|session|opus|sonnet) limit reached/i.test(item.text || ''))
+  const [open, setOpen] = useState(false)
+  // No price per turn: next to every reply it reads like a bill, and on a
+  // subscription it isn't one (the meter has the session's estimate).
+  const parts = [duration(r.durationMs), r.turns && r.turns > 1 ? t('{n} turns', { n: r.turns }) : ''].filter(Boolean)
+  const head = interrupted
+    ? t('Interrupted')
+    : limit
+      ? t('Usage limit reached')
+      : bad
+        ? st && st !== 'success' && st !== 'completed'
+          ? stopReason(st)
+          : t('Ended with an error')
+        : t('Done')
+  // The agent's own words, in English: the first line, the rest on request.
+  const text = (bad && !limit && item.text) || ''
+  const profile = text && deniedProfile(text)
+  const more = text.trim().includes('\n') || text.length > 160
+  return (
+    <>
+      <div class={cls('result', bad && 'bad')}>
+        <span class="line" />
+        <span>
+          {head}
+          {parts.length > 0 && ' · ' + parts.join(' · ')}
+        </span>
+        <span class="line" />
+      </div>
+      {limit && <LimitNotice at={limitResets(r, item.text, sid)} sid={sid} last={last} />}
+      {profile && <ProfileNotice profile={profile} />}
+      {text && (
+        <div class="result-err">
+          {open ? <Pre class="error" text={text} /> : <span class="re-line">{ts(firstLine(text, 160))}</span>}
+          {more && (
+            <button class="link-btn small" onClick={() => setOpen(!open)}>
+              {open ? t('Hide details') : t('Show details')}
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Claude Code's raw text for a usage limit ("…|<unix time>"), shown as a notice by the result instead. */
+const rawLimit = (text: string) => /^Claude AI usage limit reached\|\d+$/.test(text.trim())
+
+const SHOW_MEDIA = 'mcp__collie__show_media'
+const ATTACH_FILES = 'mcp__collie__attach_files'
+const PROPOSE_DONE = 'mcp__collie__propose_done'
+/** A media item with files to show as tiles (attach_files' have only files to download). */
+const tiles = (it: Item) => it.kind === 'media' && !!it.media?.length
+
+interface ItemProps {
+  item: Item
+  sid?: string
+  cwd: string
+  /** Who started the session: only they answer its approvals and questions. */
+  owner?: string
+  /** the latest turn's result: what it offers still applies */
+  last?: boolean
+  /** media: comments on it (see Comments.tsx) */
+  action?: ComponentChildren
+  /** an open request a sub-agent asks: the sub-agents it is in ("" if not loaded) */
+  from?: string
+}
+
+export const ItemView = memo(function ItemView({ item, sid = '', cwd, owner, last, action, from }: ItemProps) {
+  switch (item.kind) {
+    case 'user':
+      if (item.via !== 'collie') return <UserMsg item={item} sid={sid} />
+      return item.code ? <AutoMessage item={item} /> : <CollieNote item={item} sid={sid} />
+    case 'text':
+      return item.text && !rawLimit(item.text) ? <Markdown text={item.text} class="msg-text" /> : null
+    case 'thinking':
+      return <Thinking item={item} />
+    case 'tool':
+      // These are shown as question / plan cards instead.
+      if (!item.tool || item.tool.name === 'AskUserQuestion' || item.tool.name === 'ExitPlanMode') return null
+      // What show_media showed (or attach_files attached) follows as a media item.
+      // … and what propose_done asked, as its card.
+      if ((item.tool.name === SHOW_MEDIA || item.tool.name === ATTACH_FILES || item.tool.name === PROPOSE_DONE) && item.tool.status === 'ok') return null
+      return <ToolCall item={item} cwd={cwd} />
+    case 'media':
+      return <MediaCard item={item} action={action} />
+    case 'approval':
+      return item.ask ? <Approval item={item} sid={sid} cwd={cwd} owner={owner} from={from} /> : null
+    case 'question':
+      return item.ask ? <QuestionCard item={item} sid={sid} owner={owner} from={from} /> : null
+    case 'done_ask':
+      return item.doneAsk ? <DoneAskCard item={item} sid={sid} owner={owner} /> : null
+    case 'plan':
+      return <Plan steps={item.plan || []} text={item.text} />
+    case 'notice':
+      return <div class="notice">{ts(item.text || '') + (item.code === 'interrupted' && item.by ? ' ' + stoppedBy(item.by) : '')}</div>
+    case 'error':
+      return (
+        <>
+          <Pre class="error-box" text={(item.text ? ts(item.text) : t('Error')) + (item.code === 'interrupted' && item.by ? '\n' + stoppedBy(item.by) : '')} />
+          {item.code === 'oom' && <MemoryLimitLink sid={sid} />}
+          {item.code === 'codex-login' && (!owner || owner === me.value?.id) && codexSignInDue(sid) && (
+            <div class="row gap wrap">
+              <CodexSignInButton primary paddock={sessionPaddock(sid)} />
+              <a class="btn small" href={signInsPage(sessionPaddock(sid))}>
+                {t('Other ways')}
+              </a>
+            </div>
+          )}
+          {item.code === 'signin' && (!owner || owner === me.value?.id) && <SignInHere sid={sid} />}
+        </>
+      )
+    case 'result':
+      return <ResultLine item={item} sid={sid} last={last} />
+  }
+  return null
+})
+
+/** The paddock whose sign-ins the session's agent gets. */
+const sessionPaddock = (sid: string) => projectPaddock(sessionById.value.get(sid)?.projectId)
+
+/** Whether my Codex login for the session's paddock is still missing, or
+ *  refused: a failed turn's "sign in" button is moot once I have signed in
+ *  again. */
+const codexSignInDue = (sid: string) => {
+  const st = codexStatusIn(sessionPaddock(sid))
+  return !!st && (!st.login || !!st.login.refused)
+}
+
+/** Where an Antigravity or OpenCode agent in a container isn't signed in:
+ *  a way to sign it in (its error says what to do). */
+function SignInHere({ sid }: { sid: string }) {
+  const s = sessionById.value.get(sid)
+  if (!s || projectById.value.get(s.projectId)?.runtime !== 'container') return null
+  const pd = projectPaddock(s.projectId)
+  if (s.agent === 'antigravity') {
+    if (antigravityStatusIn(pd)?.login) return null // (signed in since)
+    return (
+      <div class="row gap wrap">
+        <AntigravitySignInButton primary paddock={pd} label={t('Sign in with Google')} />
+        <a class="btn small" href={signInsPage(pd)}>
+          {t('Other ways')}
+        </a>
+      </div>
+    )
+  }
+  return (
+    <div class="row gap wrap">
+      <a class="btn small primary" href={signInsPage(pd)}>
+        {t('Add a provider')}
+      </a>
+    </div>
+  )
+}
+
+/** Who had Collie stop the container an agent was at work in. */
+function stoppedBy(by: string) {
+  return by === me.value?.id ? t('(You did this.)') : t('(Done by {name}.)', { name: userName(by) })
+}
+
+/** For admins, where to raise the memory limit of the project an agent ran out of memory in. */
+function MemoryLimitLink({ sid }: { sid: string }) {
+  const p = projectById.value.get(sessionById.value.get(sid)?.projectId || '')
+  if (!me.value?.admin || !p || p.home) return null
+  return (
+    <div class="notice">
+      <a href={`#/p/${p.id}/settings`}>{t('Raise the memory limit in the project’s settings')}</a>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- list
+
+function Working({ since, status, owner }: { since: number; status: string; owner?: string }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => tick((x) => x + 1), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const others = !!owner && owner !== me.value?.id
+  const label =
+    status === 'starting' ? t('Starting agent…') : status === 'waiting' ? (others ? t('Waiting for {name}…', { name: userName(owner) }) : t('Waiting for you…')) : t('Working…')
+  return (
+    <div class={cls('working', status)}>
+      <span class="pulse" />
+      <span class="shimmer">{label}</span>
+      {since > 0 && <span class="dim">{duration(Date.now() - since)}</span>}
+    </div>
+  )
+}
+
+/** Text items people can comment on (a passage of, too). */
+const commentable = (it: Item) => it.kind === 'media' || ((it.kind === 'text' || (it.kind === 'user' && it.via !== 'collie')) && !!it.text && !it.parent)
+
+/** What the session's owner can reply to: the agent's own messages. */
+const repliable = (it: Item) => it.kind === 'text' && !!it.text && !rawLimit(it.text) && !it.parent
+
+/** Whether a tap on an item is on the item itself (to show its buttons):
+ *  not on a link, a button or an image, and not ending a text selection. */
+function tapShows(e: MouseEvent): boolean {
+  const el = e.target as Element | null
+  if (el?.closest('a, button, input, textarea, select, summary, label, img, video, [role="button"]')) return false
+  return !!getSelection()?.isCollapsed
+}
+
+/** Whether the browser keeps what is on screen in place when something above
+ *  it changes its height. Safari does since 27. */
+const ANCHORS = CSS.supports('overflow-anchor', 'auto')
+
+/** The scrolling has come to rest when nothing has moved for so long (ms). */
+const REST = 150
+
+export function Timeline({ session }: { session: Session }) {
+  const tl = timeline(session.id)
+  const items = tl.items.value
+  const loaded = tl.loaded.value
+  const start = tl.start.value
+  const threads = tl.threads.value
+  const reactions = tl.reactions.value
+  const comments = commentsOn(session)
+  const own = mine(session)
+  // On touch screens (no hover), a tap on an item shows its buttons.
+  const [act, setAct] = useState<string | null>(null)
+  const byItem = useMemo(() => {
+    const m = new Map<string, typeof threads>()
+    for (const th of threads) {
+      if (!th.anchor.item) continue
+      let l = m.get(th.anchor.item)
+      if (!l) m.set(th.anchor.item, (l = []))
+      l.push(th)
+    }
+    return m
+  }, [threads])
+  const scroller = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  // Following new items: at the very end, or at the first open request
+  // (its top, where it doesn't fit above the composer: what to read first),
+  // or not (scrolled elsewhere).
+  const stick = useRef<Stick>('ask')
+  const place = useRef<Place>(placeAt(0, 0, 0))
+  // What is at the top of the screen, and how far down in it: to be kept
+  // there as earlier messages come in above (older), and, once the
+  // scrolling has come to rest, whatever changes its height (held; in
+  // browsers that don't do it themselves).
+  type Held = { el: Element; top: number; height: number }
+  const older = useRef<Held | null>(null)
+  const held = useRef<Held | null>(null)
+  // The item tapped or selected in: it stays where it is as its buttons
+  // come under it, and those of another one above go.
+  const tapped = useRef<Held | null>(null)
+  // Where the button to the end is taking it, on its way there: the end may
+  // be further by then.
+  const going = useRef<number | null>(null)
+  const scrolledAt = useRef(0)
+  const onScreen = useRef('')
+  onScreen.current = session.id
+  const touching = useRef(false)
+  const [showJump, setShowJump] = useState(false)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+
+  // A sub-agent's items go into its tool call; open requests, from
+  // anywhere, at the end (timelineTree.ts).
+  const { top, kids, asks, asking } = useMemo(() => arrange(items), [items])
+  const nest = useMemo(() => ({ kids, asking, sid: session.id, owner: session.owner }), [kids, asking, session.id, session.owner])
+  // Which sub-agent asks each open request: its tool calls, outermost first.
+  const from = useMemo(() => {
+    const byId = new Map(items.map((it) => [it.id, it]))
+    const m = new Map<string, string>()
+    for (const a of asks) {
+      if (!a.parent) continue
+      const names = ancestors(a, byId).map((x) => {
+        const v = describeTool(x.tool?.name || '', x.tool?.input, session.cwd)
+        return firstLine(v.detail || v.label, 80)
+      })
+      m.set(a.id, names.join(' › '))
+    }
+    return m
+  }, [asks, items, session.cwd])
+
+  const lastUserTs = useMemo(() => {
+    for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'user') return items[i].ts
+    return 0
+  }, [items])
+
+  const lastResult = useMemo(() => {
+    for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'result' && !items[i].parent) return items[i].id
+    return ''
+  }, [items])
+
+  // The first open request. They are the timeline's last items: looking for
+  // one in all of a long conversation, in every frame, takes too long.
+  const firstAsk = () => {
+    let ask: Element | null = null
+    for (let el = inner.current?.lastElementChild; el; el = el.previousElementSibling) {
+      if (el.matches('.open-ask')) ask = el
+      else if (el.matches('.it')) break
+    }
+    return ask
+  }
+  // Where the timeline rests when it follows: the end, or for 'ask' as far
+  // as the top of the first open request where it doesn't fit.
+  const restAt = (el: HTMLDivElement, mode: 'end' | 'ask') => {
+    const end = el.scrollHeight - el.clientHeight
+    const ask = mode === 'ask' && firstAsk()
+    if (!ask) return end
+    return Math.min(end, el.scrollTop + ask.getBoundingClientRect().top - el.getBoundingClientRect().top - 12)
+  }
+  // Notes where it is now, and whether it goes on following from there.
+  const look = (el: HTMLDivElement) => {
+    const from = place.current
+    place.current = placeAt(el.scrollTop, restAt(el, 'ask'), restAt(el, 'end'))
+    return followsAfter(stick.current, from, place.current)
+  }
+  const follow = () => {
+    const el = scroller.current
+    if (!el) return
+    // Scrolled up just now, with the scroll event still to come? (Not when
+    // the end is nearer than it was: the browser moved it then.)
+    if (el.scrollTop < place.current.y - 1 && restAt(el, 'end') >= place.current.endAt) stick.current = look(el)
+    if (stick.current) {
+      el.scrollTop = restAt(el, stick.current)
+      look(el)
+      return
+    }
+    if (held.current && !touching.current) keep(el, held.current)
+    stick.current = look(el)
+  }
+  const spot = (el: HTMLDivElement, it: Element): Held => ({ el: it, top: it.getBoundingClientRect().top - el.getBoundingClientRect().top, height: el.scrollHeight })
+  const hold = (el: HTMLDivElement): Held | null => {
+    const y = el.getBoundingClientRect().top
+    for (const it of inner.current?.querySelectorAll('.it') || []) if (it.getBoundingClientRect().bottom > y) return spot(el, it)
+    return null
+  }
+  const stay = (it: Element | null | undefined) => (tapped.current = it && scroller.current ? spot(scroller.current, it) : null)
+  const keep = (el: HTMLDivElement, h: Held) => {
+    // (Gone into its sub-agent's card, which just came: by the heights then.)
+    const moved = h.el.isConnected ? h.el.getBoundingClientRect().top - el.getBoundingClientRect().top - h.top : el.scrollHeight - h.height
+    if (Math.abs(moved) >= 1) el.scrollTop += moved
+  }
+
+  // New session opened: jump to the end, or to an open request (opened
+  // from Needs you, it is what it needs). That shows first; what is above
+  // gets its real height right after (.opening in styles.css), while the
+  // timeline still follows and nothing seems to move.
+  const opening = (on: boolean) => inner.current?.classList.toggle('opening', on)
+  useLayoutEffect(() => {
+    stick.current = 'ask'
+    place.current = placeAt(0, 0, 0)
+    older.current = held.current = tapped.current = going.current = null
+    opening(true)
+    follow()
+    let timer = 0
+    const whole = () => {
+      opening(false)
+      follow()
+    }
+    const shown = requestAnimationFrame(() => (timer = window.setTimeout(whole)))
+    return () => {
+      cancelAnimationFrame(shown)
+      clearTimeout(timer)
+    }
+  }, [session.id, loaded])
+
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    if (older.current) {
+      keep(el, older.current)
+      older.current = null
+      look(el)
+      return
+    }
+    if (stick.current) follow()
+    else setShowJump(true)
+  }, [items])
+
+  useEffect(() => {
+    const el = scroller.current
+    const box = inner.current
+    if (!el || !box) return
+    // (The timeline's own box too: banners and the keyboard change it.)
+    const ro = new ResizeObserver(follow)
+    ro.observe(box)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // A finger on it. (Passive: the browser scrolls without waiting for this.)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const on = (e: TouchEvent) => (touching.current = e.touches.length > 0)
+    const types = ['touchstart', 'touchend', 'touchcancel'] as const
+    for (const x of types) el.addEventListener(x, on, { passive: true })
+    return () => types.forEach((x) => el.removeEventListener(x, on))
+  }, [])
+
+  const settle = useRef(0)
+  useEffect(() => () => clearTimeout(settle.current), [])
+  const onScroll = () => {
+    const el = scroller.current
+    if (!el) return // (the page went on to another screen)
+    const from = place.current.y
+    stick.current = look(el)
+    if (going.current !== null) {
+      const left = (y: number) => Math.abs(y - going.current!)
+      if (left(el.scrollTop) <= 1) {
+        stick.current = 'ask'
+        follow()
+      }
+      // Arrived, or the user took over.
+      if (stick.current || left(el.scrollTop) > left(from)) going.current = null
+    }
+    if (stick.current) setShowJump(false)
+    scrolledAt.current = performance.now()
+    if (ANCHORS) return
+    held.current = null
+    clearTimeout(settle.current)
+    settle.current = window.setTimeout(() => (held.current = scroller.current && hold(scroller.current)), REST)
+  }
+  // Setting the scroll position while a finger scrolls, or it still runs on,
+  // makes iOS stop short or jump.
+  const atRest = async () => {
+    while (scroller.current && (touching.current || performance.now() - scrolledAt.current < REST)) await new Promise((r) => setTimeout(r, 50))
+  }
+
+  const loadOlder = async () => {
+    setLoadingOlder(true)
+    try {
+      const r = await api<{ items: Item[]; start: number }>('GET', `/api/sessions/${session.id}/items?before=${start}&limit=300`)
+      await atRest()
+      // (Not when another session has been opened meanwhile.)
+      if (scroller.current && onScreen.current === session.id) older.current = hold(scroller.current)
+      tl.prepend(r.items, r.start)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
+
+  const busy = session.status === 'running' || session.status === 'starting'
+
+  // "Show in chat" from the Comments tab: scroll to the item (loading
+  // earlier messages as needed) and mark it, or its thread.
+  const jump = jumpTo.value
+  useEffect(() => {
+    if (!jump || jump.sid !== session.id || !loaded) return
+    const el = inner.current?.querySelector(`[data-item="${CSS.escape(jump.item)}"]`)
+    if (el) {
+      jumpTo.value = null
+      stick.current = false
+      opening(false)
+      const md = jump.quote && el.querySelector('.msg-text')
+      requestAnimationFrame(() => {
+        held.current = null
+        flash((jump.thread && document.getElementById(`th-${jump.thread}`)) || (md && findPassage(md, jump.quote!)) || el)
+      })
+    } else if (start > 0) {
+      if (!loadingOlder) loadOlder()
+    } else {
+      jumpTo.value = null
+      toast(t('That part of the conversation isn’t there any more.'))
+    }
+  }, [jump, loaded, items, start])
+
+  // Passages comments are about, marked in the agent's replies.
+  useEffect(() => {
+    if (!comments) return
+    for (const th of threads) {
+      const q = th.anchor.quote
+      if (!q || !th.anchor.item) continue
+      const md = inner.current?.querySelector(`[data-item="${CSS.escape(th.anchor.item)}"][data-done] .md`)
+      if (md && !md.querySelector(`mark[data-th="${CSS.escape(th.id)}"]`)) markPassage(md, q, th.id)
+    }
+  }, [threads, items, comments, mathReady.value, diagramsDrawn.value])
+
+  // Select some of a reply's text to reply to it, or comment on it (quote:
+  // as comments keep it, passage: as the agent gets it).
+  const [sel, setSel] = useState<{ item: Item; quote: string; passage: string; x: number; y: number } | null>(null)
+  const noSel = () => setSel((was) => (was && stay(inner.current?.querySelector(`[data-item="${CSS.escape(was.item.id)}"]`)), null))
+  useEffect(() => {
+    if (!comments && !own) return
+    let timer = 0
+    const check = () => {
+      const s = getSelection()
+      if (!s || s.isCollapsed || !s.rangeCount) {
+        // (The keyboard is on its buttons.)
+        if (!document.activeElement?.closest('.sel-bar')) noSel()
+        return
+      }
+      const r = s.getRangeAt(0)
+      const at = (n: Node | null) => (n instanceof Element ? n : n?.parentElement)?.closest('.it.can-act[data-done]')
+      const box = at(r.startContainer)
+      if (!box || box !== at(r.endContainer) || !inner.current?.contains(box)) return noSel()
+      const id = (box as HTMLElement).dataset.item!
+      const item = tl.items.value[tl.idx.get(id) ?? -1]
+      const quote = s.toString().replace(/\s+/g, ' ').trim()
+      if (!item || item.kind === 'media' || !quote) return noSel()
+      const md = own && repliable(item) && box.querySelector('.msg-text')
+      const part = md ? passage(r, md) : ''
+      if (!comments && !part) return noSel()
+      stay(box)
+      const rect = r.getBoundingClientRect()
+      setSel({ item, quote: quote.length > 1000 ? quote.slice(0, 999) + '…' : quote, passage: part, x: rect.left + rect.width / 2, y: rect.bottom })
+    }
+    // Settle first: handles move while a finger drags them.
+    const onChange = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(check, 250)
+    }
+    document.addEventListener('selectionchange', onChange)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('selectionchange', onChange)
+    }
+  }, [comments, own, session.id])
+  const unselect = () => {
+    getSelection()?.removeAllRanges()
+    noSel()
+  }
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const it = tapped.current
+    tapped.current = null
+    if (!el || !it || stick.current) return
+    keep(el, it)
+    if (held.current) held.current = hold(el)
+  }, [act, sel])
+  const selBar = sel && (
+    <SelectionBar
+      at={isTouch ? undefined : sel}
+      onReply={sel.passage ? () => (unselect(), replyTo(session, sel.item, sel.passage)) : undefined}
+      onComment={comments ? () => (unselect(), writeComment(session, { item: sel.item.id, label: itemLabel(sel.item), quote: sel.quote })) : undefined}
+      onClose={unselect}
+    />
+  )
+
+  return (
+    <div class="timeline" ref={scroller} onScroll={onScroll}>
+      {!isTouch && selBar}
+      <div class="timeline-inner" ref={inner}>
+        {start > 0 && (
+          <button class="btn ghost small older" onClick={loadOlder} disabled={loadingOlder}>
+            {loadingOlder ? <Spinner size={12} /> : null} {t('Load earlier messages')}
+          </button>
+        )}
+        {!loaded && (
+          <div class="center dim pad">
+            <Spinner />
+          </div>
+        )}
+        {loaded && items.length === 0 && !busy && (!session.owner || session.owner === me.value?.id) && <div class="empty-chat dim">{t('Send a message to start.')}</div>}
+        <Nest.Provider value={nest}>
+        {top.map((it) => {
+          const ths = comments ? byItem.get(it.id) : undefined
+          const can = comments && commentable(it)
+          const reply = own && repliable(it)
+          const count = ths?.find((x) => !x.anchor.quote)?.comments.length
+          const rx = can ? reactions[it.id] : undefined
+          const target = { item: it.id }
+          return (
+            <div
+              key={it.id}
+              class={cls('it it-' + it.kind, (can || reply) && 'can-act', act === it.id && !sel && 'act')}
+              data-item={it.id}
+              data-done={it.done ? '1' : undefined}
+              onClick={(can || reply) && isTouch && !tiles(it) ? (e) => tapShows(e) && (stay(e.currentTarget), setAct(act === it.id ? null : it.id)) : undefined}
+            >
+              <ItemView
+                item={it}
+                sid={session.id}
+                cwd={session.cwd}
+                owner={session.owner}
+                last={it.id === lastResult}
+                action={
+                  can && tiles(it) ? (
+                    <>
+                      <ReactButton s={session} target={target} list={rx} class="media-rx" />
+                      <CommentOn s={session} item={it} count={count} label={itemLabel(it)} />
+                    </>
+                  ) : undefined
+                }
+              />
+              {(can || reply) && !tiles(it) && it.done && (
+                <span class="hover-cmt">
+                  {reply && <ReplyButton s={session} item={it} onDone={() => setAct(null)} />}
+                  {can && <ReactButton s={session} target={target} list={rx} />}
+                  {can && <CommentOn s={session} item={it} label={itemLabel(it)} />}
+                </span>
+              )}
+              {rx && <ReactionRow s={session} target={target} list={rx} />}
+              {ths && <ItemThreads s={session} list={ths} />}
+            </div>
+          )
+        })}
+        {/* Approvals and questions still open, whoever asked, however far back. */}
+        {asks.map((it) => (
+          <div key={it.id} class={cls('it it-' + it.kind, 'open-ask')} data-item={it.id}>
+            <ItemView item={it} sid={session.id} cwd={session.cwd} owner={session.owner} from={from.get(it.id)} />
+          </div>
+        ))}
+        </Nest.Provider>
+        {(busy || session.status === 'waiting') && <Working since={lastUserTs} status={session.status} owner={session.owner} />}
+      </div>
+      {isTouch && selBar}
+      {showJump && (
+        <button
+          class="jump"
+          onClick={() => {
+            setShowJump(false)
+            const el = scroller.current!
+            const y = Math.round(restAt(el, 'ask'))
+            if (Math.abs(el.scrollTop - y) <= 1) stick.current = 'ask'
+            else going.current = y
+            el.scrollTo({ top: y, behavior: 'smooth' })
+          }}
+        >
+          <IDown size={16} />
+        </button>
+      )}
+    </div>
+  )
+}

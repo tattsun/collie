@@ -1,0 +1,111 @@
+# Base of the Collie agent image: system packages, mise and Podman, i.e.
+# everything slow to build that doesn't need to be the latest. The release
+# workflow publishes it to GHCR under the hash of this file, and each
+# release pins it by digest. Builds from source pull the one published for
+# this file, or build it locally when there is none. The agents go on top
+# (../Containerfile), so they can be updated without it.
+FROM docker.io/library/ubuntu:26.04
+# Marks every layer as Collie's, so leftovers of rebuilds can be pruned.
+LABEL io.collie.agent=1
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
+    DISABLE_AUTOUPDATER=1 \
+    MISE_YES=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl wget gnupg git git-lfs openssh-client \
+      build-essential pkg-config libssl-dev python3 python3-pip python3-venv python-is-python3 \
+      ripgrep fd-find jq less nano vim-tiny unzip zip xz-utils file tree \
+      procps psmisc lsof iproute2 sqlite3 bash-completion tzdata util-linux \
+    && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
+    && rm -rf /var/lib/apt/lists/*
+
+# GitHub CLI, from GitHub's own release: Ubuntu's stays years behind, and
+# breaks as GitHub's API moves on. Pinned, with the SHA-256 of the package
+# for each architecture; `mise run update-base gh` changes these three lines
+# (tools/basepins).
+# Unlike Ubuntu's, it sends usage data to GitHub. That is off here: nobody
+# whose agents run it was asked, and projects with an allowlist would have
+# to refuse it. (GH_TELEMETRY=enabled in a user's environment turns it on.)
+ENV GH_TELEMETRY=disabled
+RUN gh=2.108.0 \
+    && amd64=76a64c047e63e296c7dc193ec56918dd852b6da8f1dbeeab5e60eb1faed01b7f \
+    && arm64=dc79baf37de1cd59e48ea51176ab2e2f86822da14fc1f7aec7a9c5f6792843ac \
+    && arch="$(dpkg --print-architecture)" \
+    && case "$arch" in amd64) sum=$amd64 ;; arm64) sum=$arm64 ;; *) echo "no gh for $arch" >&2; exit 1 ;; esac \
+    && curl -fsSL -o /tmp/gh.deb "https://github.com/cli/cli/releases/download/v$gh/gh_${gh}_linux_$arch.deb" \
+    && echo "$sum  /tmp/gh.deb" | sha256sum -c - \
+    && dpkg -i /tmp/gh.deb \
+    && rm /tmp/gh.deb
+
+# Node.js (the latest LTS) and npm, from their own releases: Ubuntu's npm
+# drops fields from package-lock.json and takes no notice of
+# min-release-age, and today's npm doesn't run on Ubuntu's Node.js. Pinned
+# like gh above; `mise run update-base node` and `… npm` change the lines
+# with versions and checksums.
+# They go to /usr/local, where `npm install -g` puts things too, and which
+# comes before an apt package's /usr/bin on PATH. The links in /usr/bin are
+# for scripts and settings that name Node.js there, where Ubuntu's was (a
+# package that has it replaces them).
+RUN node=26.15.1 \
+    && amd64=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae \
+    && arm64=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420 \
+    && npm=12.2.3 \
+    && tgz=fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897 \
+    && arch="$(dpkg --print-architecture)" \
+    && case "$arch" in amd64) arch=x64 sum=$amd64 ;; arm64) sum=$arm64 ;; *) echo "no Node.js for $arch" >&2; exit 1 ;; esac \
+    && dir="node-v$node-linux-$arch" \
+    && curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v$node/$dir.tar.xz" \
+    && curl -fsSL -o /tmp/npm.tgz "https://registry.npmjs.org/npm/-/npm-$npm.tgz" \
+    && printf '%s  %s\n' "$sum" /tmp/node.tar.xz "$tgz" /tmp/npm.tgz | sha256sum -c - \
+    && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner "$dir/bin" "$dir/include" "$dir/lib" "$dir/share" \
+    && tar -xJf /tmp/node.tar.xz -C /usr/local/share/doc/node --strip-components=1 --no-same-owner "$dir/LICENSE" \
+    && npm install -g --no-audit --no-fund /tmp/npm.tgz \
+    && [ "$(node --version) $(npm --version)" = "v$node $npm" ] \
+    && ln -s /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/bin/ \
+    && ln -s /usr/local/bin/node /usr/bin/nodejs \
+    && rm -rf /root/.npm && find /tmp -mindepth 1 -delete
+
+# mise, so each project can pin its own toolchains in its mise.toml.
+RUN curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
+
+# Podman, for projects an admin lets run containers inside (Project →
+# Settings; see internal/sandbox/nested.go). Elsewhere it has no
+# privileges to work with.
+# nftables and aardvark-dns give the networks Podman creates (compose's,
+# say) their firewall rules and container names; podman-compose and
+# podman-docker run `podman compose` and `docker compose`, the latter
+# without podman-docker's notice on every call.
+# newuidmap/newgidmap must not be setuid: as root without
+# CAP_DAC_OVERRIDE they could not open another process's uid_map. The
+# container's CAP_SETUID/CAP_SETGID (ambient there) or these file
+# capabilities do the job instead.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      podman uidmap fuse-overlayfs passt catatonit libcap2-bin \
+      nftables aardvark-dns podman-compose podman-docker \
+    && touch /etc/containers/nodocker \
+    && chmod u-s /usr/bin/newuidmap /usr/bin/newgidmap \
+    && setcap cap_setuid=ep /usr/bin/newuidmap \
+    && setcap cap_setgid=ep /usr/bin/newgidmap \
+    && rm -rf /var/lib/apt/lists/*
+
+# The libraries Chromium needs, for the Playwright MCP server that the agent
+# layer installs. That layer still checks, in case a newer Playwright needs
+# more.
+RUN npx -y playwright install-deps chromium \
+    && npm cache clean --force \
+    && rm -rf /var/lib/apt/lists/* /root/.npm /root/.cache \
+    && find /tmp -mindepth 1 -delete
+
+# Japanese fonts, for the documents, PDFs and screenshots agents make:
+# Noto CJK (Sans, Serif and Sans Mono CJK JP, Regular and Bold, with the
+# Chinese and Korean faces alongside) and Morisawa's BIZ UD Gothic and
+# Mincho, all under the SIL Open Font License 1.1. The agent layer's
+# japanese-fonts.conf puts them ahead of WenQuanYi Zen Hei, a Chinese font
+# that the line above brings.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      fonts-noto-cjk fonts-morisawa-bizud-gothic fonts-morisawa-bizud-mincho \
+    && rm -rf /var/lib/apt/lists/*

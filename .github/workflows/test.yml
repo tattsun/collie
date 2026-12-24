@@ -1,0 +1,151 @@
+# Runs the tests on every pull request and on every push to main, the way
+# the Release workflow's build and test jobs do, so a failing test shows up
+# before a tag is pushed instead of in the release run. The Go tests on a
+# Mac are a workflow of their own (test-macos.yml): Macs can take many
+# minutes to get, and these results shouldn't wait for one.
+#
+# Read-only: no secrets, nothing published. It runs on `pull_request`, never
+# `pull_request_target`, so pull requests from forks get a read-only token
+# and no secrets.
+#
+# Caches: only Go's build cache, one for each kind of build. Runs on main
+# save them, once for each go.mod and go.sum, and pull requests only read
+# them: a repository has 10 GB for all its caches, and GitHub drops the
+# least recently used ones beyond that. They save building the standard
+# library and the modules again; the tests themselves always run
+# (GOFLAGS=-count=1), also when nothing they test has changed. Go and Node
+# aren't cached: installing them takes about as long as restoring them.
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run for its previous commit.
+# Every commit pushed to main gets its own run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The release build (web UI, linux and darwin binaries), as in
+  # release.yml's build job: the tests don't need it, but a broken build for
+  # another platform also shows up before the release.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions are pinned to commits, the same ones as in release.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-build-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build
+        run: mise run dist
+
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # `mise run test`, as in release.yml's test job. The web UI is built
+  # first: its checks need its npm packages, and a Go test checks that
+  # Collie serves the UI built into it.
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: go-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-test-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build the web UI
+        run: mise run web
+
+      - name: Test
+        env:
+          GOFLAGS: -count=1
+        run: mise run test
+
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # In two parts, side by side: internal/session's tests take about as long
+  # as all the others' together. A new package is in the second part.
+  race:
+    name: Go tests with the race detector (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: internal/session
+            grep: -e
+          - part: the others
+            grep: -v
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: go-race-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-race-${{ runner.os }}-${{ runner.arch }}-
+
+      # The race detector needs cgo. mise.toml sets CGO_ENABLED=0 and mise's
+      # shim for go would set it again, so this runs the go binary itself.
+      # (`shell: bash` for pipefail: the step fails when `go list` does.)
+      - name: Test
+        shell: bash
+        env:
+          GOFLAGS: -count=1
+          GREP: ${{ matrix.grep }}
+        run: go list ./... | grep "$GREP" '/internal/session$' | CGO_ENABLED=1 xargs "$(mise which go)" test -race
+
+      # Both parts read the cache of the second, which builds nearly all of
+      # what the first does.
+      - if: github.ref == 'refs/heads/main' && matrix.part == 'the others' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.cache.outputs.cache-primary-key }}

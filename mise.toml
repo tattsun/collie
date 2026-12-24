@@ -1,0 +1,322 @@
+# Toolchain and build tasks. On a fresh server:
+#   mise trust && mise install && mise run build
+[tools]
+go = "1.27.5"
+node = "26.15.1"
+
+[env]
+CGO_ENABLED = "0"
+
+[tasks.web]
+description = "Build the web UI into web/dist"
+dir = "{{config_root}}/web"
+run = [
+  "npm ci --no-audit --no-fund",
+  "npm run build",
+  "touch dist/.keep",
+]
+
+# Every build is stamped with its version, and release builds with their
+# agent base image (tools/ldflags.sh).
+[tasks.build]
+description = "Build bin/collie (web UI embedded)"
+depends = ["web"]
+run = 'go build -trimpath -ldflags "$(./tools/ldflags.sh)" -o bin/collie .'
+
+[tasks.cross]
+description = "Cross-compile for another architecture or OS, e.g. `mise run cross arm64` (Linux) or `mise run cross darwin/arm64`"
+depends = ["web"]
+usage = 'arg "<arch>" help="GOARCH for Linux (amd64, arm64), or GOOS/GOARCH (darwin/arm64)"'
+run = """
+set -e
+os=linux arch="${usage_arch}"
+case "$arch" in */*) os="${arch%/*}" arch="${arch#*/}" ;; esac
+GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$(./tools/ldflags.sh)" -o bin/collie-$os-$arch .
+echo "built bin/collie-$os-$arch"
+"""
+
+[tasks.dist]
+description = "Build the release files into dist/: binaries for linux and darwin (amd64/arm64) and SHA256SUMS"
+depends = ["web"]
+run = """
+set -e
+v="$(./tools/version.sh)"
+flags="$(./tools/ldflags.sh)"
+rm -rf dist && mkdir dist
+for os in linux darwin; do
+  for arch in amd64 arm64; do
+    GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$flags" -o dist/collie-$os-$arch .
+  done
+done
+cd dist && sha256sum collie-*-* > SHA256SUMS
+echo "built $v into dist/"
+"""
+
+# The Mac app (desktop/, docs/desktop.md): a Tauri app that carries
+# Collie's binary for the Mac. Needs a Mac with Rust (https://rustup.rs).
+[tasks.desktop]
+description = "Build the Mac app into desktop/src-tauri/target/[TARGET/]release/bundle/macos/Collie.app (on a Mac, with Rust)"
+depends = ["web"]
+usage = '''
+flag "--target <target>" help="Rust target: universal-apple-darwin for Apple Silicon and Intel Macs in one; default: this Mac's"
+flag "--collie <file>" help="the Collie binary to carry, for that target (the release's); default: built from this checkout"
+flag "--unsigned" help="leave the app unsigned, for the release to sign (default: signed ad hoc, for this Mac)"
+flag "--only <step>" help="build in two steps, as the release does: compile (the app, before the Collie it is to carry is there), then bundle (that app with --collie)" {
+  choices "compile" "bundle"
+}
+'''
+run = '''
+set -e
+[ "$(uname -s)" = Darwin ] || { echo "the Mac app is built on a Mac" >&2; exit 1; }
+command -v cargo >/dev/null || { echo "the Mac app needs Rust: https://rustup.rs" >&2; exit 1; }
+target="${usage_target:-}"
+triple="${target:-$(rustc -vV | sed -n 's/^host: //p')}"
+# (Go's architecture:Rust's)
+case "$triple" in
+  aarch64-apple-darwin) archs=arm64:aarch64 ;;
+  x86_64-apple-darwin) archs=amd64:x86_64 ;;
+  universal-apple-darwin) archs="arm64:aarch64 amd64:x86_64" ;;
+  *) echo "not a Mac target: $triple" >&2; exit 1 ;;
+esac
+# The app carries collie-server-<target>. A universal build builds the app
+# for each architecture first, and each of those wants its own as well.
+mkdir -p desktop/src-tauri/binaries
+bin="desktop/src-tauri/binaries/collie-server"
+if [ "${usage_only:-}" = bundle ] && [ -z "${usage_collie:-}" ]; then
+  echo "--only bundle needs --collie" >&2; exit 1
+elif [ "${usage_only:-}" = compile ]; then
+  # (Tauri doesn't compile without the files.)
+  for t in $triple aarch64-apple-darwin x86_64-apple-darwin; do echo "no Collie yet" > "$bin-$t"; done
+elif [ -n "${usage_collie:-}" ]; then
+  cp "$usage_collie" "$bin-$triple"
+  if [ "$triple" = universal-apple-darwin ]; then
+    lipo "$bin-$triple" -thin arm64 -output "$bin-aarch64-apple-darwin"
+    lipo "$bin-$triple" -thin x86_64 -output "$bin-x86_64-apple-darwin"
+  fi
+else
+  flags="$(./tools/ldflags.sh)"
+  for a in $archs; do
+    GOOS=darwin GOARCH=${a%%:*} go build -trimpath -ldflags "$flags" -o "$bin-${a##*:}-apple-darwin" .
+  done
+  if [ "$triple" = universal-apple-darwin ]; then
+    lipo -create "$bin-aarch64-apple-darwin" "$bin-x86_64-apple-darwin" -output "$bin-$triple"
+  fi
+fi
+chmod +x "$bin"-*
+# The app's version is the release's (0.7.47 also for 0.7.47-3-gabc1234);
+# 0.0.0 for other builds.
+full="$(./tools/version.sh)"
+app="${full%%-*}"
+case "$app" in [0-9]*.[0-9]*.[0-9]*) ;; *) app=0.0.0 ;; esac
+# Only a build of a release itself updates itself (appupdate.rs).
+COLLIE_APP_UPDATES=
+[ "$full" = "$app" ] && [ "$app" != 0.0.0 ] && COLLIE_APP_UPDATES=1
+export COLLIE_APP_UPDATES
+config="\"version\": \"$app\""
+if [ "${usage_unsigned:-}" = true ]; then
+  config="$config, \"bundle\": {\"macOS\": {\"signingIdentity\": null}}"
+fi
+cd desktop
+if [ "${usage_only:-}" != bundle ]; then
+  npm ci --no-audit --no-fund
+  # (--locked: the Rust crates in desktop/src-tauri/Cargo.lock, no others)
+  if [ "$triple" = universal-apple-darwin ]; then
+    # Both architectures at the same time. (Tauri's own universal build has
+    # cargo build one after the other.)
+    npx tauri build --no-bundle --target aarch64-apple-darwin --config "{$config}" -- --locked --target x86_64-apple-darwin
+    out=src-tauri/target exe=release/collie-desktop
+    mkdir -p "$out/$triple/release"
+    lipo -create "$out/aarch64-apple-darwin/$exe" "$out/x86_64-apple-darwin/$exe" -output "$out/$triple/$exe"
+  else
+    npx tauri build --no-bundle ${target:+--target "$target"} --config "{$config}" -- --locked
+  fi
+fi
+[ "${usage_only:-}" != compile ] || exit 0
+npx tauri bundle --bundles app ${target:+--target "$target"} --config "{$config}"
+'''
+
+[tasks.desktop-icons]
+description = "Draw the desktop app's icons into desktop/src-tauri/icons (tools/genicon, then the sizes the Mac and Windows need)"
+run = '''
+set -e
+go run ./tools/genicon -desktop
+cd desktop
+npm ci --no-audit --no-fund
+tmp="$(mktemp -d)"
+npx tauri icon src-tauri/icons/app-1024.png -o "$tmp" >/dev/null
+cp "$tmp"/icon.icns "$tmp"/icon.ico "$tmp"/icon.png "$tmp"/32x32.png "$tmp"/128x128.png "$tmp"/128x128@2x.png src-tauri/icons/
+rm -rf "$tmp"
+'''
+
+[tasks.release-notes]
+description = "Collect the release notes of the version to come (docs/releases/next/) into docs/releases/<tag>.md and <tag>.ja.md, before tagging"
+usage = 'arg "<tag>" help="the version to tag, e.g. v0.7.68"'
+run = [
+  "go run ./tools/relnotes ${usage_tag}",
+  "go run ./tools/basepins -check",
+]
+
+[tasks.update-base]
+description = "Pin the latest GitHub CLI, Node.js (LTS) and npm in the agent image's base, or one of them (gh, node, npm), at the given version if any, with their checksums (docs/releasing.md: what to check before the pull request)"
+usage = '''
+arg "[tool]" help="gh, node or npm; default: all three"
+arg "[version]" help="e.g. 2.108.0; default: the latest"
+'''
+run = "go run ./tools/basepins ${usage_tool:-} ${usage_version:-}"
+
+[tasks.release-key]
+description = "Create the release signing key: public half into internal/update/release.pub, private half into the secret COLLIE_RELEASE_KEY of the release environment (create the environment first; gh needs permission to write its secrets)"
+usage = 'arg "[file]" help="where to also keep the private key" default="collie-release.key"'
+run = """
+set -e
+key="${usage_file}"
+go run ./tools/release keygen -out "$key"
+gh secret set COLLIE_RELEASE_KEY --env release < "$key"
+echo
+echo "Stored as the secret COLLIE_RELEASE_KEY of the release environment. Commit internal/update/release.pub and desktop/src-tauri/tauri.conf.json."
+echo "Keep $key somewhere safe and offline (or delete it); never commit it."
+"""
+
+[tasks.release-apple]
+description = "Store what signs and notarizes the Mac app in the release environment's secrets (APPLE_*): your Developer ID Application certificate with its key (.p12) and an App Store Connect API key (.p8); asks for the .p12's password"
+usage = '''
+arg "<p12>" help="the Developer ID Application certificate and its private key, exported from Keychain Access"
+arg "<p8>" help="the App Store Connect API key, as downloaded: AuthKey_<key ID>.p8"
+flag "--team <id>" required=#true help="your team ID (Apple Developer → Membership details)"
+flag "--issuer <id>" required=#true help="the API keys' issuer ID (App Store Connect → Users and Access → Integrations)"
+'''
+shell = "bash -c"
+run = '''
+set -euo pipefail
+p12="${usage_p12}" p8="${usage_p8}" team="${usage_team}" issuer="${usage_issuer}"
+key="$(basename "$p8" .p8)"
+key="${key#AuthKey_}"
+[[ "$key" =~ ^[A-Z0-9]{10}$ ]] || { echo "can't tell the key ID from $p8: keep the name it was downloaded with, AuthKey_<key ID>.p8" >&2; exit 1; }
+[[ "$team" =~ ^[A-Z0-9]{10}$ ]] || { echo "not a team ID: $team" >&2; exit 1; }
+[[ "$issuer" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "not an issuer ID: $issuer" >&2; exit 1; }
+grep -q "BEGIN PRIVATE KEY" "$p8" || { echo "$p8 is not an API key" >&2; exit 1; }
+read -rsp "Password of $p12: " APPLE_CERTIFICATE_PASSWORD
+echo
+export APPLE_CERTIFICATE_PASSWORD
+# (OpenSSL 3 opens older .p12 files only with -legacy; LibreSSL has no -legacy.)
+certs="$(openssl pkcs12 -in "$p12" -nokeys -passin env:APPLE_CERTIFICATE_PASSWORD 2>/dev/null ||
+  openssl pkcs12 -legacy -in "$p12" -nokeys -passin env:APPLE_CERTIFICATE_PASSWORD 2>/dev/null)" ||
+  { echo "can't open $p12 with that password" >&2; exit 1; }
+grep -q "Developer ID Application: .*($team)" <<<"$certs" ||
+  { echo "$p12 holds no Developer ID Application certificate of team $team" >&2; exit 1; }
+base64 < "$p12" | tr -d '\n' | gh secret set APPLE_CERTIFICATE --env release
+printf '%s' "$APPLE_CERTIFICATE_PASSWORD" | gh secret set APPLE_CERTIFICATE_PASSWORD --env release
+gh secret set APPLE_TEAM_ID --env release --body "$team"
+gh secret set APPLE_API_ISSUER --env release --body "$issuer"
+gh secret set APPLE_API_KEY_ID --env release --body "$key"
+gh secret set APPLE_API_KEY --env release < "$p8"
+echo
+echo "Stored in the secrets of the release environment: releases now carry the Mac app, signed and notarized."
+echo "Keep $p12 and $p8 somewhere safe and offline (or delete them); never commit them."
+'''
+
+[tasks.test]
+description = "Run Go tests (the docs' links included), the check that the docs' diagrams are drawn from their scripts, the frontend type check, the translation check, the color themes' contrast check, the check that buttons don't submit forms by accident, the ~/.aws/config import check, the check of when bedtime mode asks, the check of how old plan usage figures are said to be and whose plan they are, the check of how projects are found by part of their name, the check of how OpenCode's models are, the check of where the timeline shows each item (open approvals and questions at its end) and when it follows the agent, the check of when the page gives its connection up for a new one, the check of which sessions the tab's title counts, the check of which sessions a project's page lists while the archived ones are hidden or shown, the check of what a new session starts from in each project, the check of which Claude account the pages say is used where, the check that a terminal opened again doesn't answer the queries in its scrollback again, the check of the comments on a diff's lines, the check of when the phone's tab bar comes back after typing, the check of the message box's unsent text, the check of how a passage replied to is quoted, the check of when the card for signing in to MCP servers opens by itself and the check of the colors of code blocks"
+run = [
+  "go vet ./...",
+  "go test ./...",
+  "node tools/diagrams/build.mjs --check",
+  "cd web && npx tsc --noEmit -p .",
+  "cd web && node scripts/i18n-check.mjs",
+  "cd web && node scripts/theme-check.mjs",
+  "cd web && node scripts/button-check.mjs",
+  "cd web && node scripts/aws-config-check.mjs",
+  "cd web && node scripts/bedtime-check.mjs",
+  "cd web && node scripts/usage-check.mjs",
+  "cd web && node scripts/fuzzy-check.mjs",
+  "cd web && node scripts/model-search-check.mjs",
+  "cd web && node scripts/timeline-check.mjs",
+  "cd web && node scripts/socket-check.mjs",
+  "cd web && node scripts/attention-check.mjs",
+  "cd web && node scripts/archived-check.mjs",
+  "cd web && node scripts/start-choices-check.mjs",
+  "cd web && node scripts/claude-account-check.mjs",
+  "cd web && node scripts/term-replay-check.mjs",
+  "cd web && node scripts/diff-comments-check.mjs",
+  "cd web && node scripts/typing-check.mjs",
+  "cd web && node scripts/draft-check.mjs",
+  "cd web && node scripts/reply-check.mjs",
+  "cd web && node scripts/mcp-check.mjs",
+  "cd web && node scripts/code-colors-check.mjs",
+]
+
+[tasks.diagrams]
+description = "Draw the docs' diagrams into docs/manual/images (<name>.svg and <name>.ja.svg) from their scripts in tools/diagrams/manual (`node tools/diagrams/build.mjs --preview=x.html` also shows them all in light and dark)"
+run = "node tools/diagrams/build.mjs"
+
+[tasks.site]
+description = "Build the docs site (README, user manual, topic docs) into _site/, as the Pages workflow publishes it"
+run = [
+  "cd web && npm ci --no-audit --no-fund",
+  "node tools/site/build.mjs _site",
+]
+
+[tasks.firewall-check]
+description = "Load deploy/setup-host.sh's firewall into a real kernel in a throwaway container and check what it lets through, also against the previous ruleset (needs Podman and the internet)"
+run = "tools/firewall-check/run.sh"
+
+[tasks.install]
+description = "Build and install as a systemd user service (--domain NAME: HTTPS on the internet; --proxy URL, --serve, --funnel: see --help)"
+depends = ["build"]
+run = "./deploy/install.sh"
+
+[tasks.dev]
+description = "Run the API on :7878 without auth (pair with `cd web && npm run dev`)"
+run = "go run . --no-auth --addr 127.0.0.1:7878"
+
+[tasks.shots]
+description = "Re-shoot the screenshots and demo GIF in docs/images, using a scripted stand-in for claude (needs Playwright + Chromium)"
+depends = ["web"]
+dir = "{{config_root}}/tools/demo"
+run = [
+  "npm ci --no-audit --no-fund",
+  "node shoot.mjs",
+]
+
+[tasks.scroll-check]
+description = "Measure in a real browser, on a phone's screen, how far the chat moves by itself while it is scrolled (needs Playwright + Chromium, or WebKit for Safari's engine; options: web/scripts/scroll-check.mjs)"
+depends = ["web"]
+dir = "{{config_root}}/web"
+run = "node scripts/scroll-check.mjs"
+
+[tasks.manual-shots]
+description = "Re-shoot the user manual's phone screenshots in docs/manual/images, in English and Japanese, the same way as the README's (`mise run manual-shots sidebar,home` for some only)"
+depends = ["web"]
+dir = "{{config_root}}/tools/demo"
+tools = { "conda:ffmpeg" = "8.1.2", "conda:font-ttf-noto-cjk" = "2.004" }
+usage = 'arg "[shots]" help="only these screenshots, comma-separated" default=""'
+run = [
+  "npm ci --no-audit --no-fund",
+  'DEMO_FONTS="$(mise where conda:font-ttf-noto-cjk@2.004)/fonts" node shoot.mjs --only=manual ${usage_shots:+--shots=$usage_shots}',
+]
+
+[tasks.lp-media]
+description = "Shoot the landing page's screenshots and loop videos into tools/demo/out/lp (English and Japanese, light and dark), the same way as the screenshots"
+depends = ["web"]
+dir = "{{config_root}}/tools/demo"
+tools = { "conda:ffmpeg" = "8.1.2", "conda:font-ttf-noto-cjk" = "2.004" }
+usage = '''
+flag "--only <parts>" help="stills, video, team, comma-separated" default=""
+flag "--lang <langs>" help="en, ja" default=""
+flag "--scheme <schemes>" help="light, dark" default=""
+flag "--shots <names>" help="only these stills, comma-separated" default=""
+'''
+run = [
+  "npm ci --no-audit --no-fund",
+  'DEMO_FONTS="$(mise where conda:font-ttf-noto-cjk@2.004)/fonts" node lp.mjs ${usage_only:+--only=$usage_only} ${usage_lang:+--lang=$usage_lang} ${usage_scheme:+--scheme=$usage_scheme} ${usage_shots:+--shots=$usage_shots}',
+]
+
+[tasks.video]
+description = "Film the launch video into tools/demo/out (MP4, WebM, GIF and stills), the same way as the screenshots"
+depends = ["web"]
+dir = "{{config_root}}/tools/demo"
+tools = { "conda:ffmpeg" = "8.1.2" }
+run = [
+  "npm ci --no-audit --no-fund",
+  "node shoot.mjs --only=video",
+]

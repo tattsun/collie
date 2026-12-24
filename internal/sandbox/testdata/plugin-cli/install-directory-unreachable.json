@@ -1,0 +1,1 @@
+{"command":"install","outcome":"failed","plugin":"frontend-design@anthropic-plugin-directory","scope":"user","message":"Could not look up \"frontend-design\". Anthropic Directory is unavailable: it could not be reached; check your network connection","failureCode":"directory_unavailable"}

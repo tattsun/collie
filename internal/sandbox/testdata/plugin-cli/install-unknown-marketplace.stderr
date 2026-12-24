@@ -1,0 +1,1 @@
+✘ Failed to install plugin "foo@some-market": Plugin "foo" not found in marketplace "some-market". Your local copy may be out of date — try `claude plugin marketplace update some-market`.

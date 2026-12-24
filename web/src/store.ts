@@ -1,0 +1,1270 @@
+import { signal, computed, batch, effect } from '@preact/signals'
+import { t, ts } from './i18n'
+import { themeFromServer } from './theme'
+import type { Agent, AgentUsage, AnswerRule, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Paddock, Project, ProjectRuntime, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
+import { XHR, frontDoorExpired, signInAtFrontDoor } from './frontdoor'
+import { moduleMessage, moduleState, screens } from './modules'
+import { appNotify, inApp } from './desktopapp'
+import { appName, serverName } from './appname'
+import { bedtimeAt } from './bedtime'
+import { api } from './api'
+import { sockCheck } from './sockCheck'
+import { wantsMe } from './attention'
+import { rejoin, settled } from './timelineTree'
+import { clockTime } from './util'
+
+// ---------------------------------------------------------------- state
+
+export const authed = signal<boolean | null>(null)
+/** Whether this page load's or sign-in's state has arrived (applyState):
+ *  until then my preferences and the rest are the empty ones the page
+ *  starts with. A reconnect sends the state again; this stays true. */
+export const stateLoaded = signal(false)
+export const conn = signal<'connecting' | 'online' | 'offline'>('connecting')
+// Work projects; the user's Home (a project too, server-side) is kept apart.
+export const projects = signal<Project[]>([])
+/** My Home in the default paddock (Home, as it always was). */
+export const homeProject = signal<Project | null>(null)
+/** My Homes in the other paddocks I see, each made when first opened. */
+export const paddockHomes = signal<Project[]>([])
+/** The paddocks I see: mine and my groups'. */
+export const paddocks = signal<Paddock[]>([])
+export const paddockById = computed(() => new Map(paddocks.value.map((p) => [p.id, p])))
+export const sessions = signal<Session[]>([])
+/** My schedules (nobody else's are ever sent). */
+export const schedules = signal<Schedule[]>([])
+/** The issues of the projects I see, and the epics of mine and my groups. */
+export const issues = signal<Issue[]>([])
+export const epics = signal<Epic[]>([])
+export const agentCaps = signal<Record<string, Caps>>({})
+/** Counts the news about OpenCode's models: my list for the project is another ('': for all of them; openCodeModels.ts). */
+export const openCodeNews = signal<{ project: string; n: number }>({ project: '', n: 0 })
+/** My agent accounts' plan usage: by agent, Claude's by account and Codex's by paddock (see AgentUsage). */
+export const usage = signal<Record<string, AgentUsage>>({})
+/** Ticks every 30s, for "resets in…" texts and windows that have reset. */
+export const clock = signal(Date.now())
+setInterval(() => (clock.value = Date.now()), 30_000)
+export const modes = signal<Record<string, ModeInfo[]>>({})
+/** The reasoning efforts each agent takes, lowest first (OpenCode: those a model may take, for models whose own are not known yet). */
+export const efforts = signal<Record<string, string[]>>({})
+/** What the sessions I start get unless I choose otherwise. */
+export const sessionPrefs = signal<SessionPrefs>({ agents: {} })
+/** Which questions my Home agent may answer for me (null: not loaded yet; see HomeAnswers.tsx). */
+export const answerRules = signal<AnswerRule[] | null>(null)
+/** Which agents can run, by where a project's agents run: in containers
+ *  (the image has its own) or on the server (its PATH). */
+export const agentsAvail = signal<Partial<Record<'container' | 'host', Partial<Record<Agent, boolean>>>>>({})
+/** Whether the agent can run in the project's runtime; only a known "no" says no.
+ *  (Antigravity doesn't run in a paddock's Home on its allowlist: its web
+ *  search works from Google's servers, past the wall.) */
+export const agentAvail = (p: Project | null | undefined, agent: Agent) =>
+  !p ||
+  (!(p.home && p.paddock && agent === 'antigravity' && paddockById.value.get(p.paddock)?.homeNet !== 'internet') &&
+    ((p.elsewhere && farRuntime.value[p.id]?.agents) || agentsAvail.value)[p.runtime === 'container' ? 'container' : 'host']?.[agent] !== false)
+export const terms = signal<TermInfo[]>([])
+export const sandbox = signal<SandboxStatus>({ available: false })
+/** How containers and agents stand on the servers running projects shown
+ *  from elsewhere, by project (see runtime.ts). */
+export const farRuntime = signal<Record<string, ProjectRuntime>>({})
+/** The containers of the server running the project: this one's, or (a
+ *  project from elsewhere) that server's, once loadRuntime heard. */
+export const projectSandbox = (p: Project): SandboxStatus =>
+  p.elsewhere ? farRuntime.value[p.id]?.sandbox || { available: true } : sandbox.value
+export const root = signal('')
+export const rootBase = signal('')
+export const version = signal('')
+/** New releases and updating to them (admins only; null for others). */
+export const updateStatus = signal<UpdateStatus | null>(null)
+export const opsStatus = signal<OpsStatus>({ diskFull: false })
+export const me = signal<UserInfo | null>(null)
+export const users = signal<UserInfo[]>([])
+export const groups = signal<GroupInfo[]>([])
+// signed in with the legacy token (no passkey yet): prompt to add one
+export const security = signal<SecurityAlerts>({ notices: [] })
+/** Whether this user may create groups (admins can keep that to themselves). */
+export const canCreateGroups = signal(true)
+/** The room for those who haven't chosen: on, unless an admin turned it off. */
+export const roomDefault = signal(false)
+/** Everyone, not only admins, sees the server's metrics (an admin's choice). */
+export const metricsPublic = signal(false)
+/** Whether the server's metrics are mine to see. Not in the desktop app:
+ * Collie reads them from Linux, and a Mac has Activity Monitor. */
+export const canSeeMetrics = computed(() => !desktop.value && (!!me.value?.admin || metricsPublic.value))
+/** Whether the room shows: my own choice, else the server's. */
+export const roomOn = computed(() => sessionPrefs.value.room ?? roomDefault.value)
+export const legacyLogin = signal(false)
+/** Collie runs for the desktop app: one person on this machine, signed in by
+ * the app, so there are no passkeys, invitations or sign-in links. */
+export const desktop = signal(false)
+export const passkeyCount = signal(0)
+/** Projects (Home too) where my Claude Code agents would find no account to
+ *  use: sending there would only fail, so the UI asks for one first. */
+export const claudeMissing = signal<string[]>([])
+/** Of those, the ones where the account I chose, for the project or its
+ *  paddock, was deleted: Claude Code waits for me to choose another. */
+export const claudeLost = signal<string[]>([])
+
+/** Whether a Claude message in this project would fail for want of an account. */
+export const needsClaudeAccount = (projectId: string | undefined, agent: string) =>
+  agent === 'claude' && !!projectId && claudeMissing.value.includes(projectId)
+
+/** My Codex login, as Collie can tell: kind '' is one it doesn't know the form of. */
+export interface CodexLogin {
+  kind: '' | 'chatgpt' | 'apiKey'
+  email?: string
+  /** The ChatGPT plan: plus, pro, team, business… */
+  plan?: string
+  /** When it was last written: signed in, or renewed by Codex (ms). */
+  at: number
+  /** OpenAI refused it to one of my agents since. */
+  refused?: boolean
+}
+/** How my Codex login stands. elsewise: none, but my environment or Codex
+ *  config may give Codex a key of its own. Null where Codex runs with the
+ *  server's own login (no containers). */
+export interface CodexStatus {
+  login: CodexLogin | null
+  elsewise?: boolean
+}
+export const codexStatus = signal<CodexStatus | null>(null)
+
+/** Whether a Codex message in this project would fail for want of a login:
+ *  my agents there run in a container, with my login for the project's
+ *  paddock, and I have none there (or OpenAI refused it). */
+export const needsCodexLogin = (projectId: string | undefined, agent: string) => {
+  const p = projectId ? projectById.value.get(projectId) : undefined
+  const st = p && codexStatusIn(p.paddock)
+  if (agent !== 'codex' || !p || !st || p.runtime !== 'container') return false
+  return st.login ? !!st.login.refused : !st.elsewise
+}
+
+/** My Antigravity sign-in: with Google, or a Gemini API key Collie keeps. */
+export interface AntigravityLogin {
+  kind: 'google' | 'apiKey'
+  /** When I signed in (ms). */
+  at: number
+}
+/** How my Antigravity sign-in stands. elsewise: my environment gives Gemini
+ *  an API key. Null where Antigravity runs with the server's own sign-in
+ *  (no containers). */
+export interface AntigravityStatus {
+  login: AntigravityLogin | null
+  elsewise?: boolean
+}
+export const antigravityStatus = signal<AntigravityStatus | null>(null)
+
+/** Whether an Antigravity message in this project would fail for want of a
+ *  sign-in: my agents there run in a container, with my own, and I have none. */
+export const needsAntigravityLogin = (projectId: string | undefined, agent: string) => {
+  const p = projectId ? projectById.value.get(projectId) : undefined
+  const st = p && antigravityStatusIn(p.paddock)
+  if (agent !== 'antigravity' || !p || !st || p.runtime !== 'container') return false
+  return !st.login && !st.elsewise
+}
+
+/** A model provider my OpenCode has credentials for: api (a key), oauth
+ *  (signed in from a terminal) or wellknown (an organization's). */
+export interface OpenCodeProvider {
+  id: string
+  type: string
+}
+/** Which providers my OpenCode can use: its own credentials, and those my
+ *  environment gives a key to (env). Null without containers. */
+export interface OpenCodeStatus {
+  providers: OpenCodeProvider[]
+  env: string[]
+  /** What else a provider with a key takes before it works, by provider. */
+  needs?: Record<string, string[]>
+  at?: number
+}
+export const openCodeStatus = signal<OpenCodeStatus | null>(null)
+
+/** My agents' sign-ins for a paddock: each paddock has its own, none
+ *  copied from another or from mine outside paddocks (sandbox/signins.go).
+ *  Null each where the agent runs with the server's own (no containers). */
+export interface PaddockSignIns {
+  codex: CodexStatus | null
+  antigravity: AntigravityStatus | null
+  opencode: OpenCodeStatus | null
+}
+/** By paddock, for each paddock I see. */
+export const paddockSignIns = signal<Record<string, PaddockSignIns>>({})
+
+/** Where the routes for my sign-ins are: mine outside paddocks (no
+ *  paddock, or the default one's ''), or mine for a paddock. */
+/** The paddock whose sign-ins my agents in the project get ('': mine outside paddocks). */
+export const projectPaddock = (projectId?: string) => (projectId && projectById.value.get(projectId)?.paddock) || ''
+export const signInBase = (pd?: string) => (pd ? `/api/paddocks/${encodeURIComponent(pd)}` : '/api/me')
+/** The page to sign my agents in on, for a paddock or outside them. */
+export const signInsPage = (pd?: string) => (pd ? `#/account/paddocks/${pd}` : '#/account/agents')
+
+export const codexStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.codex || null : codexStatus.value)
+export const antigravityStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.antigravity || null : antigravityStatus.value)
+export const openCodeStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.opencode || null : openCodeStatus.value)
+
+/** Notes how one of my agents' sign-ins stands now, for a paddock or outside them. */
+export function setSignIn<K extends keyof PaddockSignIns>(pd: string | undefined, k: K, v: PaddockSignIns[K]) {
+  if (!pd) {
+    if (k === 'codex') codexStatus.value = v as CodexStatus | null
+    else if (k === 'antigravity') antigravityStatus.value = v as AntigravityStatus | null
+    else openCodeStatus.value = v as OpenCodeStatus | null
+    return
+  }
+  const was = paddockSignIns.value[pd] || { codex: null, antigravity: null, opencode: null }
+  paddockSignIns.value = { ...paddockSignIns.value, [pd]: { ...was, [k]: v } }
+}
+
+const signInsLoading = new Set<string>()
+/** Fetches how my sign-ins for a paddock stand (one shared with me since
+ *  the page loaded, say). */
+export function loadPaddockSignIns(pd: string) {
+  if (!pd || signInsLoading.has(pd)) return
+  signInsLoading.add(pd)
+  api<PaddockSignIns>('GET', `${signInBase(pd)}/sign-ins`)
+    .then((v) => (paddockSignIns.value = { ...paddockSignIns.value, [pd]: v }))
+    .catch(() => {})
+    .finally(() => signInsLoading.delete(pd))
+}
+
+export const userById = computed(() => new Map(users.value.map((u) => [u.id, u])))
+export const groupById = computed(() => new Map(groups.value.map((g) => [g.id, g])))
+
+export function userName(id?: string): string {
+  if (!id) return ''
+  return userById.value.get(id)?.displayName || t('(former member)')
+}
+
+/** Owner label of a project: "" for my own, else the group name. */
+/** Where a project of another server runs: that server's name, and that it
+ *  can't be reached now. */
+export function whereLabel(p: Project): string {
+  if (!p.elsewhere) return ''
+  return p.elsewhere.offline ? t('{name} (offline)', { name: p.elsewhere.name }) : p.elsewhere.name
+}
+
+export function ownerLabel(p: Project): string {
+  if (p.ownerGroup) return groupById.value.get(p.ownerGroup)?.name || 'group'
+  if (p.ownerUser && p.ownerUser !== me.value?.id) return userName(p.ownerUser)
+  return ''
+}
+
+/** Whether I manage the project: its owner, or an owner of its group. */
+export function projectManager(p: Project): boolean {
+  return p.ownerUser ? p.ownerUser === me.value?.id : groupById.value.get(p.ownerGroup || '')?.myRole === 'owner'
+}
+
+/** Whether I may stop or restart every member's containers of the project
+ *  (else only my own): I manage it, or I'm an admin. */
+export function mayStopAll(p: Project): boolean {
+  return projectManager(p) || !!me.value?.admin
+}
+
+/** Whether I started the session. Other people's sessions are view-only:
+ *  their agents run with their starters' accounts and tokens. */
+export function mine(s: Session): boolean {
+  return !s.owner || s.owner === me.value?.id
+}
+
+export const projectById = computed(() => {
+  const m = new Map(projects.value.map((p) => [p.id, p]))
+  if (homeProject.value) m.set(homeProject.value.id, homeProject.value)
+  for (const h of paddockHomes.value) m.set(h.id, h)
+  return m
+})
+/** A conversation in one of my Homes (no one else's Home is ever sent). */
+export const homeChat = (s: Session) =>
+  (!!homeProject.value && s.projectId === homeProject.value.id) || paddockHomes.value.some((h) => h.id === s.projectId)
+export const sessionById = computed(() => new Map(sessions.value.map((s) => [s.id, s])))
+export const scheduleById = computed(() => new Map(schedules.value.map((s) => [s.id, s])))
+export const issueById = computed(() => new Map(issues.value.map((x) => [x.id, x])))
+export const epicById = computed(() => new Map(epics.value.map((e) => [e.id, e])))
+
+// What waits for me, failed or has news for me: attention.ts.
+export { failed, turnFailed, waitsForAnswer } from './attention'
+
+/** The status to show: an agent's error I've seen shows as stopped. */
+export const shownStatus = (s: Session): Status => (s.status === 'error' && !s.unread ? 'stopped' : s.status)
+
+/** My sessions that need me or have news for me (other people's are theirs to answer). */
+export const attention = computed(() => sessions.value.filter((s) => mine(s) && wantsMe(s)))
+
+// ---------------------------------------------------------------- routing
+
+export interface Route {
+  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'metrics' | 'module'
+  /** A module's screen: its path (modules.ts), with the rest of the address in tab. */
+  id?: string
+  tab?: string
+  query: URLSearchParams
+}
+
+/** The screen an address opens. */
+export function parseHash(hash = location.hash): Route {
+  const h = hash.replace(/^#/, '') || '/'
+  const [path, qs] = h.split('?')
+  const parts = path.split('/').filter(Boolean)
+  const query = new URLSearchParams(qs || '')
+  if (parts[0] === 's' && parts[1]) return { name: 'session', id: parts[1], tab: parts[2] || 'chat', query }
+  if (parts[0] === 'p' && parts[1]) return { name: 'project', id: parts[1], tab: parts[2] || 'sessions', query }
+  if (parts[0] === 'projects') return { name: 'projects', query }
+  if (parts[0] === 'account') return { name: 'account', tab: parts[1], id: parts[2], query }
+  if (parts[0] === 'groups') return { name: 'groups', id: parts[1], query }
+  if (parts[0] === 'admin') return { name: 'admin', tab: parts[1] || 'users', query }
+  if (parts[0] === 'schedules') return { name: 'schedules', id: parts[1], query }
+  if (parts[0] === 'issues') return { name: 'issues', tab: parts[1] || 'mine', query }
+  if (parts[0] === 'i' && parts[1]) return { name: 'issue', id: parts[1], query }
+  if (parts[0] === 'epic' && parts[1]) return { name: 'epic', id: parts[1], query }
+  if (parts[0] === 'new') return { name: 'new', query }
+  if (parts[0] === 'room') return { name: 'room', id: parts[1], query }
+  if (parts[0] === 'help') return { name: 'help', tab: parts.slice(1).join('/'), query }
+  if (parts[0] === 'more') return { name: 'more', query }
+  if (parts[0] === 'metrics') return { name: 'metrics', query }
+  if (parts[0] && screens.value.some((s) => s.path === parts[0])) return { name: 'module', id: parts[0], tab: parts.slice(1).join('/'), query }
+  return { name: 'home', query }
+}
+
+/** Reads the address again: once the modules' screens are known, one of
+ *  theirs may be open. */
+export function reroute() {
+  route.value = parseHash()
+}
+
+export const route = signal<Route>(parseHash())
+
+/** The phone layout: one screen at a time, with the tab bar at the bottom. */
+const narrowQuery = matchMedia('(max-width: 860px)')
+export const narrow = signal(narrowQuery.matches)
+narrowQuery.addEventListener('change', () => (narrow.value = narrowQuery.matches))
+
+/** The screen a screen's Back leads to when there is no earlier screen to
+ *  go back to ('' for a screen that has none: the list, and on a phone the
+ *  first screen of each tab). */
+export function parentOf(r: Route): string {
+  const tabs = narrow.value
+  // On a phone, the screens without a tab of their own sit under More.
+  const more = tabs ? '#/more' : '#/'
+  switch (r.name) {
+    case 'home':
+      return ''
+    case 'more':
+      return tabs ? '' : '#/'
+    case 'project':
+      if (tabs && r.id === homeProject.value?.id) return ''
+      // A paddock's Home is reached from the default one's page.
+      if (homeProject.value && paddockHomes.value.some((h) => h.id === r.id)) return `#/p/${homeProject.value.id}`
+      return '#/'
+    case 'session': {
+      // A Home conversation sits in its Home.
+      const pid = sessionById.value.get(r.id || '')?.projectId
+      const h = pid ? projectById.value.get(pid) : undefined
+      return h?.home ? `#/p/${h.id}` : '#/'
+    }
+    case 'new': {
+      const p = r.query.get('project')
+      return p && projectById.value.has(p) ? `#/p/${p}` : '#/'
+    }
+    case 'schedules':
+      return r.id ? '#/schedules' : tabs ? '' : '#/'
+    case 'issues':
+      // On a phone, My issues, Board and Epics are all the Issue tab's first screen.
+      return tabs ? '' : r.tab && r.tab !== 'mine' ? '#/issues' : '#/'
+    case 'issue': {
+      // On a phone an issue is under the Issue tab, wherever it was opened from.
+      const x = issueById.value.get(r.id || '')
+      return x && !tabs ? `#/p/${x.projectId}/issues` : '#/issues'
+    }
+    case 'epic':
+      return '#/issues/epics'
+    case 'groups':
+      return r.id ? '#/groups' : more
+    case 'help':
+      return r.tab ? '#/help' : more
+    case 'account':
+      // One paddock's page sits in the list of paddocks.
+      return r.tab === 'paddocks' && r.id ? '#/account/paddocks' : more
+    case 'admin':
+    case 'room':
+    case 'metrics':
+    case 'module':
+      return more
+    default:
+      return '#/'
+  }
+}
+
+// History. Every entry Collie makes carries its depth in history.state: 0
+// for the first screen of this visit, one more for each screen opened on
+// top. With it the in-app Back can do what a back swipe (or Android's back
+// button) does, history.back(), whenever there is a screen of ours to go
+// back to: if it opened the parent screen instead, the next back swipe
+// would come back to the screen just left. Screens are opened on top only
+// when going deeper (a list → one of its items); tabs, and the screen a
+// form leads to once it is sent, take the place of the current entry.
+type NavState = { collie: number; overlay?: true }
+const depthOf = (st: unknown): number => {
+  const d = (st as NavState | null)?.collie
+  return typeof d === 'number' ? d : -1
+}
+const navState = (collie: number): NavState => ({ collie })
+let depth = Math.max(0, depthOf(history.state))
+/** Set by backTo: the screen to put in place of the one Back returns to. */
+let thenReplace: string | null = null
+/** Set by switchTo while history goes back to the first entry: the screens to lay there. */
+let relay: string[] | null = null
+/** Closes the open overlay (the media viewer), which has a history entry of its own. */
+let overlayClose: (() => void) | null = null
+
+function closeOverlay() {
+  const close = overlayClose
+  overlayClose = null
+  close?.()
+}
+
+// Back and forward, also between entries with the same address (an overlay).
+addEventListener('popstate', () => {
+  if (relay) {
+    // switchTo went back to the first entry: lay its screens from there.
+    const chain = relay
+    relay = null
+    lay(chain)
+    if (overlayClose) closeOverlay()
+    route.value = parseHash()
+    return
+  }
+  const st = history.state as NavState | null
+  if (depthOf(st) < 0) return // a new entry from a link: hashchange numbers it
+  depth = depthOf(st)
+  if (thenReplace) {
+    history.replaceState(navState(depth), '', thenReplace)
+    thenReplace = null
+  }
+  if (overlayClose && !st?.overlay) closeOverlay()
+  route.value = parseHash()
+})
+// A link, an address typed in or a tapped notification opened a screen.
+addEventListener('hashchange', () => {
+  const d = depthOf(history.state)
+  if (d < 0) history.replaceState(navState(++depth), '')
+  else depth = d
+  route.value = parseHash()
+})
+
+/** Opens a screen on top of this one. replace: in its place instead (a tab,
+ *  or what a sent form leads to), so Back doesn't return to it. */
+export function go(hash: string, opts: { replace?: boolean } = {}) {
+  // A screen opened over the viewer (a notification) takes the viewer's entry.
+  const overOverlay = !!(history.state as NavState | null)?.overlay
+  if (overlayClose) closeOverlay()
+  if ((location.hash || '#/') === hash && !overOverlay) {
+    route.value = parseHash()
+    return
+  }
+  if (opts.replace || overOverlay) history.replaceState(navState(depth), '', hash)
+  else history.pushState(navState(++depth), '', hash)
+  route.value = parseHash()
+}
+
+/** The in-app Back: to the previous screen, like a back swipe. With none (a
+ *  screen opened from a notification or a link), to parent in its place. */
+export function back(parent = parentOf(route.value)) {
+  if (depth > 0) history.back()
+  else go(parent || '#/', { replace: true })
+}
+
+/** Back to the previous screen, with hash in its place: a form opened from
+ *  another one returns to it with what it made (a new project, selected). */
+export function backTo(hash: string) {
+  if (depth > 0) {
+    thenReplace = hash
+    history.back()
+  } else go(hash, { replace: true })
+}
+
+/** Shows an overlay (the media viewer) as a history entry of its own, so a
+ *  back swipe closes it rather than leaving the screen underneath. */
+export function openOverlay(close: () => void) {
+  if (overlayClose) return
+  overlayClose = close
+  history.pushState({ collie: ++depth, overlay: true } satisfies NavState, '')
+}
+
+/** Closes the overlay as Back would (its entry goes too). */
+export function closeOverlayBack() {
+  if ((history.state as NavState | null)?.overlay) history.back()
+  else closeOverlay()
+}
+
+/** A screen with the screens above it: the list (or on a phone its tab's
+ *  first screen) first, the screen itself last. */
+function chainOf(hash: string): string[] {
+  const chain = [hash]
+  for (let p = parentOf(parseHash(hash)); p && chain.length < 4; p = parentOf(parseHash(p))) chain.unshift(p)
+  return chain
+}
+
+/** Puts chain in the history from this entry on, as if the visit had begun there. */
+function lay(chain: string[]) {
+  history.replaceState(navState(0), '', chain[0])
+  for (let i = 1; i < chain.length; i++) history.pushState(navState(i), '', chain[i])
+  depth = chain.length - 1
+}
+
+/** At start-up (data loaded): a visit that begins on a deeper screen, opened
+ *  from a notification or a link, gets the screens above it underneath, so
+ *  Back, a back swipe and Android's back button all lead to the list. */
+export function seedHistory() {
+  if (depthOf(history.state) >= 0) return // reloaded: these entries are ours already
+  lay(chainOf(location.hash || '#/'))
+}
+
+/** Opens a screen as a tab of the phone's tab bar does: with only the screens
+ *  above it underneath, as if the visit had begun there, so Back and a back
+ *  swipe stay in that tab instead of returning to the tab left. */
+export function switchTo(hash: string) {
+  const chain = chainOf(hash)
+  if (relay || depth > 0) {
+    // Back to the first entry first: the popstate handler lays the chain.
+    const pending = !!relay
+    relay = chain
+    if (!pending) history.go(-depth)
+    return
+  }
+  if (overlayClose) closeOverlay()
+  lay(chain)
+  route.value = parseHash()
+}
+
+// ---------------------------------------------------------------- toasts
+
+export interface Toast {
+  id: number
+  text: string
+  kind: 'error' | 'info'
+  /** a second, quieter line */
+  detail?: string
+  /** a button in the toast (Undo); pressing it closes the toast */
+  action?: { label: string; run: () => void }
+}
+export const toasts = signal<Toast[]>([])
+let toastSeq = 0
+export function toast(text: string, kind: Toast['kind'] = 'info', opts: { detail?: string; action?: Toast['action']; ms?: number } = {}) {
+  const id = ++toastSeq
+  toasts.value = [...toasts.value, { id, text, kind, detail: opts.detail, action: opts.action }]
+  setTimeout(() => dismissToast(id), opts.ms ?? (kind === 'error' ? 6000 : 3000))
+}
+export function dismissToast(id: number) {
+  toasts.value = toasts.value.filter((t) => t.id !== id)
+}
+export function toastError(e: unknown) {
+  toast(ts(e instanceof Error ? e.message : String(e)), 'error')
+}
+
+// ---------------------------------------------------------------- timelines
+
+export class Timeline {
+  items = signal<Item[]>([])
+  start = signal(0)
+  caps = signal<Caps>({})
+  loaded = signal(false)
+  idx = new Map<string, number>()
+  /** its comment threads, oldest first (see Comments.tsx) */
+  threads = signal<Thread[]>([])
+  /** the reactions to its items, by item id (see Reactions.tsx) */
+  reactions = signal<Record<string, Reaction[]>>({})
+
+  reset(items: Item[], start: number) {
+    this.idx.clear()
+    items.forEach((it, i) => this.idx.set(it.id, i))
+    batch(() => {
+      this.items.value = items
+      this.start.value = start
+      this.loaded.value = true
+    })
+  }
+
+  /** The latest items, as the server sends them when the session is opened,
+   *  and again when the connection was lost meanwhile. The first of the
+   *  earlier ones that may have changed since, if any. */
+  snap(items: Item[], start: number, again: boolean): string | undefined {
+    const all = again && rejoin(this.items.value, this.start.value, items, start)
+    if (!all) return void this.reset(items, start)
+    this.reset(all.items, all.start)
+    return all.stale
+  }
+
+  /** How items that weren't finished are now. */
+  settle(now: Item[]) {
+    const arr = this.items.value.slice()
+    for (const it of now) {
+      const i = this.idx.get(it.id)
+      if (i !== undefined && !settled(arr[i])) arr[i] = it
+    }
+    this.items.value = arr
+  }
+
+  prepend(older: Item[], start: number) {
+    const cur = this.items.value.filter((it) => !older.some((o) => o.id === it.id))
+    this.reset([...older, ...cur], start)
+  }
+}
+
+export function setItemReactions(sid: string, item: string, list: Reaction[] | null | undefined) {
+  const tl = timeline(sid)
+  const next = { ...tl.reactions.value }
+  if (list?.length) next[item] = list
+  else delete next[item]
+  tl.reactions.value = next
+}
+
+const timelines = new Map<string, Timeline>()
+export function timeline(sid: string): Timeline {
+  let t = timelines.get(sid)
+  if (!t) {
+    t = new Timeline()
+    timelines.set(sid, t)
+  }
+  return t
+}
+
+/** Reads again the items before number before, back to the one with the
+ *  id: they weren't finished when the connection was lost. */
+async function catchUp(sid: string, before: number, id: string) {
+  const tl = timeline(sid)
+  while (before > tl.start.value) {
+    const r = await api<{ items: Item[]; start: number }>('GET', `/api/sessions/${sid}/items?before=${before}&limit=300`)
+    tl.settle(r.items)
+    if (r.start >= before || r.items.some((it) => it.id === id)) return
+    before = r.start
+  }
+}
+
+// Live updates are queued and applied once per animation frame so a fast
+// token stream re-renders at most ~60 times a second.
+type Op = { t: 'item'; item: Item } | { t: 'delta'; id: string; f: string; d: string }
+const pending = new Map<string, Op[]>()
+let flushScheduled = false
+
+function scheduleFlush() {
+  if (flushScheduled) return
+  flushScheduled = true
+  const run = () => {
+    flushScheduled = false
+    flush()
+  }
+  if (document.hidden) setTimeout(run, 250)
+  else requestAnimationFrame(run)
+}
+
+function flush() {
+  batch(() => {
+    for (const [sid, ops] of pending) {
+      const tl = timelines.get(sid)
+      if (!tl || !tl.loaded.value) continue
+      let arr: Item[] | null = null
+      for (const op of ops) {
+        if (!arr) arr = tl.items.value.slice()
+        if (op.t === 'item') {
+          const i = tl.idx.get(op.item.id)
+          if (i === undefined) {
+            tl.idx.set(op.item.id, arr.length)
+            arr.push(op.item)
+          } else arr[i] = op.item
+        } else {
+          const i = tl.idx.get(op.id)
+          if (i === undefined) continue
+          const it = arr[i]
+          if (op.f === 'output') {
+            if (it.tool) arr[i] = { ...it, tool: { ...it.tool, output: (it.tool.output || '') + op.d } }
+          } else arr[i] = { ...it, text: (it.text || '') + op.d }
+        }
+      }
+      if (arr) tl.items.value = arr
+    }
+    pending.clear()
+  })
+}
+
+function queue(sid: string, op: Op) {
+  let ops = pending.get(sid)
+  if (!ops) pending.set(sid, (ops = []))
+  ops.push(op)
+  scheduleFlush()
+}
+
+// ---------------------------------------------------------------- websocket
+
+let ws: WebSocket | null = null
+let ready = false
+let retry = 0
+let retryTimer: number | undefined
+let subscribed: string | null = null
+/** Whether the subscribed session's items have come since it was opened. */
+let snapped = false
+// Whether the socket still works (see sockCheck.ts). Date.now(), not
+// performance.now(), which may stand still while a phone sleeps.
+const check = sockCheck()
+let checkTimer: number | undefined
+
+export function connect() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
+  clearTimeout(retryTimer)
+  conn.value = 'connecting'
+  ready = false
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const sock = new WebSocket(`${proto}//${location.host}/api/ws`)
+  ws = sock
+  check.made(Date.now())
+  watchSocket()
+  sock.onopen = () => {
+    retry = 0
+  }
+  sock.onmessage = (ev) => {
+    // One given up for a new one (reconnect) may still bring something.
+    if (ws !== sock) return
+    if (check.heard(Date.now())) clearTimeout(checkTimer)
+    onMessage(JSON.parse(ev.data))
+  }
+  sock.onclose = (ev) => {
+    if (ws !== sock) return
+    clearTimeout(checkTimer)
+    if (ev.code === 4401) {
+      // signed out elsewhere / session revoked
+      ws = null
+      authed.value = false
+      return
+    }
+    ws = null
+    ready = false
+    conn.value = 'offline'
+    retry++
+    const delay = Math.min(5000, 300 * 2 ** Math.min(retry, 4))
+    retryTimer = window.setTimeout(async () => {
+      if (retry > 2) {
+        // Maybe the cookie expired: check before hammering the socket.
+        const r = await fetch('/api/state', { credentials: 'same-origin', redirect: 'manual', headers: { [XHR]: 'XMLHttpRequest' } }).catch(() => null)
+        // Or the sign-in of a proxy in front of Collie (Cloudflare Access)
+        // did: it answers with a redirect to its login page, or a 401 of
+        // its own. Reloading lets it ask.
+        if (r && (r.type === 'opaqueredirect' || frontDoorExpired(r.status, r.headers.get('Content-Type'))) && signInAtFrontDoor()) return
+        if (r && r.status === 401) {
+          authed.value = false
+          return
+        }
+      }
+      connect()
+    }, delay)
+  }
+}
+
+export function disconnect() {
+  const s = ws
+  ws = null
+  clearTimeout(checkTimer)
+  s?.close()
+}
+
+/** Gives the socket up when it brought nothing in time (sockCheck.ts),
+ *  for a new one whose init brings everything again. */
+function watchSocket() {
+  clearTimeout(checkTimer)
+  const sock = ws
+  const at = check.due()
+  if (!sock || at === null) return
+  checkTimer = window.setTimeout(
+    () => {
+      if (ws !== sock) return
+      if (check.dead(Date.now())) reconnect()
+      else watchSocket()
+    },
+    Math.max(0, at - Date.now()),
+  )
+}
+
+function reconnect() {
+  const old = ws
+  ws = null
+  ready = false
+  clearTimeout(checkTimer)
+  old?.close()
+  connect()
+}
+
+/** Back in front of the user, or online: a phone may have dropped the
+ *  socket without a word, or left it connecting for ever. Ask the server
+ *  whether it still hears us; connect again if not. */
+function backAgain() {
+  if (!authed.value) return
+  if (!ws) return connect()
+  const ms = Date.now()
+  // What a timer would have said, had it run while the page was stopped.
+  if (check.dead(ms)) return reconnect()
+  if (check.front(ms) === 'ping') {
+    send({ t: 'ping' })
+    watchSocket()
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && authed.value) {
+    backAgain()
+    if (pending.size) scheduleFlush()
+  }
+})
+addEventListener('online', backAgain)
+
+function send(msg: object) {
+  if (ws && ready) ws.send(JSON.stringify(msg))
+}
+
+export function subscribe(sid: string | null) {
+  if (subscribed === sid) return
+  if (subscribed) send({ t: 'unsub', sid: subscribed })
+  subscribed = sid
+  snapped = false
+  if (sid) send({ t: 'sub', sid })
+}
+
+export function markSeen(sid: string) {
+  send({ t: 'seen', sid })
+}
+
+/** I caught up with the session's comments. */
+export function markCommentsSeen(sid: string) {
+  send({ t: 'comments_seen', sid })
+}
+
+let loadedBuild: string | null = null
+
+export function applyState(d: any) {
+  // The server was upgraded since this page loaded: pick up the new UI.
+  if (d.build) {
+    if (loadedBuild && loadedBuild !== d.build) {
+      location.reload()
+      return
+    }
+    loadedBuild = d.build
+  }
+  batch(() => {
+    const all: Project[] = d.projects || []
+    homeProject.value = all.find((p) => p.home && !p.paddock) || null
+    paddockHomes.value = all.filter((p) => p.home && p.paddock)
+    paddocks.value = d.paddocks || []
+    projects.value = all.filter((p) => !p.home)
+    sessions.value = d.sessions || []
+    schedules.value = d.schedules || []
+    issues.value = d.issues || []
+    epics.value = d.epics || []
+    agentCaps.value = d.agentCaps || {}
+    usage.value = d.usage || {}
+    modes.value = d.modes || {}
+    efforts.value = d.efforts || {}
+    sessionPrefs.value = d.prefs || { agents: {} }
+    themeFromServer(d.prefs?.theme)
+    agentsAvail.value = d.agents || {}
+    terms.value = d.terms || []
+    sandbox.value = d.sandbox || { available: false }
+    me.value = d.me || null
+    users.value = d.users || []
+    groups.value = d.groups || []
+    legacyLogin.value = !!d.legacy
+    desktop.value = !!d.desktop
+    passkeyCount.value = d.passkeys || 0
+    claudeMissing.value = d.claudeMissing || []
+    claudeLost.value = d.claudeLost || []
+    codexStatus.value = d.codex || null
+    antigravityStatus.value = d.antigravity || null
+    openCodeStatus.value = d.opencode || null
+    paddockSignIns.value = d.paddockSignIns || {}
+    root.value = d.root || ''
+    rootBase.value = d.rootBase || ''
+    version.value = d.version || ''
+    updateStatus.value = d.update || null
+    opsStatus.value = d.ops || { diskFull: false }
+    security.value = d.security || { notices: [] }
+    canCreateGroups.value = d.canCreateGroups !== false
+    roomDefault.value = d.roomDefault !== false
+    metricsPublic.value = !!d.metricsPublic
+    serverName.value = d.serverName || ''
+    stateLoaded.value = true
+  })
+  moduleState(d)
+}
+
+function upsertSession(s: Session) {
+  const prev = sessionById.value.get(s.id)
+  const list = sessions.value.slice()
+  const i = list.findIndex((x) => x.id === s.id)
+  if (i >= 0) list[i] = s
+  else list.unshift(s)
+  sessions.value = list
+  maybeNotify(prev, s)
+}
+
+function onMessage(m: any) {
+  if (m.t === 'init') {
+    ready = true
+    conn.value = 'online'
+    applyState(m)
+    if (subscribed) send({ t: 'sub', sid: subscribed })
+    reportVisibility()
+    return
+  }
+  if (!ready) return
+  switch (m.t) {
+    case 'state':
+      // users / groups changed: a fresh view
+      applyState(m)
+      if (subscribed && !sessionById.value.has(subscribed)) subscribed = null
+      break
+    case 'session':
+      upsertSession(m.session)
+      break
+    case 'session_del':
+      sessions.value = sessions.value.filter((s) => s.id !== m.id)
+      break
+    case 'schedule': {
+      const list = schedules.value.slice()
+      const i = list.findIndex((x) => x.id === m.schedule.id)
+      if (i >= 0) list[i] = m.schedule
+      else list.push(m.schedule)
+      schedules.value = list
+      break
+    }
+    case 'schedule_del':
+      schedules.value = schedules.value.filter((s) => s.id !== m.id)
+      break
+    case 'issue':
+      issues.value = upsert(issues.value, m.issue)
+      break
+    case 'issue_del':
+      issues.value = issues.value.filter((x) => x.id !== m.id)
+      break
+    case 'epic':
+      epics.value = upsert(epics.value, m.epic)
+      break
+    case 'epic_del':
+      epics.value = epics.value.filter((x) => x.id !== m.id)
+      break
+    case 'project': {
+      if (m.project.home && m.project.paddock) {
+        paddockHomes.value = upsert(paddockHomes.value, m.project)
+        break
+      }
+      if (m.project.home) {
+        homeProject.value = m.project
+        break
+      }
+      const list = projects.value.slice()
+      const i = list.findIndex((x) => x.id === m.project.id)
+      if (i >= 0) list[i] = m.project
+      else list.unshift(m.project)
+      projects.value = list
+      break
+    }
+    case 'paddock':
+      paddocks.value = upsert(paddocks.value, m.paddock)
+      if (sandbox.value.available && !paddockSignIns.value[m.paddock.id]) loadPaddockSignIns(m.paddock.id)
+      break
+    case 'paddock_del':
+      paddocks.value = paddocks.value.filter((x) => x.id !== m.id)
+      break
+    case 'project_del':
+      if (homeProject.value?.id === m.id) homeProject.value = null
+      paddockHomes.value = paddockHomes.value.filter((p) => p.id !== m.id)
+      projects.value = projects.value.filter((p) => p.id !== m.id)
+      issues.value = issues.value.filter((x) => x.projectId !== m.id)
+      break
+    case 'agentcaps':
+      agentCaps.value = { ...agentCaps.value, [m.agent]: m.caps }
+      break
+    case 'models':
+      openCodeNews.value = { project: m.project || '', n: openCodeNews.value.n + 1 }
+      break
+    case 'usage':
+      usage.value = { ...usage.value, [m.key || m.agent]: m.usage }
+      break
+    case 'usages':
+      usage.value = m.usage || {}
+      break
+    case 'claudeMissing':
+      claudeMissing.value = m.projects || []
+      claudeLost.value = m.lost || []
+      break
+    case 'codex':
+      codexStatus.value = m.codex || null
+      break
+    case 'agentAccounts':
+      antigravityStatus.value = m.antigravity || null
+      openCodeStatus.value = m.opencode || null
+      break
+    case 'paddockSignIns':
+      paddockSignIns.value = { ...paddockSignIns.value, ...(m.signIns || {}) }
+      break
+    case 'roomDefault':
+      roomDefault.value = m.on !== false
+      break
+    case 'metricsPublic':
+      metricsPublic.value = !!m.on
+      break
+    case 'serverName':
+      serverName.value = m.name || ''
+      break
+    case 'users':
+      users.value = m.users || []
+      break
+    case 'sessionPrefs':
+      sessionPrefs.value = m.prefs || { agents: {} }
+      themeFromServer(m.prefs?.theme)
+      break
+    case 'homeAnswers':
+      answerRules.value = m.rules || []
+      break
+    case 'terms':
+      terms.value = m.terms || []
+      break
+    case 'sandbox':
+      sandbox.value = m.sandbox || { available: false }
+      break
+    case 'update':
+      updateStatus.value = m.update || null
+      break
+    case 'ops':
+      opsStatus.value = m.ops || { diskFull: false }
+      break
+    case 'security':
+      security.value = m.security || { notices: [] }
+      break
+    case 'snap': {
+      pending.delete(m.sid)
+      const tl = timeline(m.sid)
+      const stale = tl.snap(m.items || [], m.start || 0, snapped && m.sid === subscribed)
+      snapped ||= m.sid === subscribed
+      tl.caps.value = m.caps || {}
+      // (Failed, they stay as they were until the session is opened again.)
+      if (stale) catchUp(m.sid, m.start, stale).catch(() => {})
+      break
+    }
+    case 'caps':
+      timeline(m.sid).caps.value = m.caps || {}
+      break
+    case 'item':
+      queue(m.sid, { t: 'item', item: m.item })
+      break
+    case 'delta':
+      queue(m.sid, { t: 'delta', id: m.id, f: m.f, d: m.d })
+      break
+    case 'suberr':
+      toast(ts(m.error), 'error')
+      break
+    case 'threads':
+      timeline(m.sid).threads.value = m.threads || []
+      break
+    case 'thread': {
+      const tl = timeline(m.sid)
+      const list = tl.threads.value.slice()
+      const i = list.findIndex((x) => x.id === m.thread.id)
+      if (i >= 0) list[i] = m.thread
+      else list.push(m.thread)
+      tl.threads.value = list
+      break
+    }
+    case 'thread_del': {
+      const tl = timeline(m.sid)
+      tl.threads.value = tl.threads.value.filter((x) => x.id !== m.id)
+      break
+    }
+    case 'reactions':
+      timeline(m.sid).reactions.value = m.items || {}
+      break
+    case 'reaction':
+      setItemReactions(m.sid, m.item, m.reactions)
+      break
+    case 'comment_note':
+      maybeNotifyComment(m.sid, m.by, m.kind)
+      break
+    case 'pong': // the socket works (backAgain)
+      break
+    default:
+      moduleMessage(m)
+  }
+}
+
+// ---------------------------------------------------------------- notifications
+
+// Turned on and off in notify.ts. In the desktop app they are on until
+// turned off: macOS asks whether Collie may notify at the first one.
+const notifySaved = localStorage.getItem('collie.notify')
+export const notifyEnabled = signal(notifySaved === '1' || (notifySaved === null && inApp))
+/** This browser's Web Push registration on the server ('' = none). */
+export const pushID = signal('')
+
+/** Whether this page shows notifications itself (maybeNotify). */
+function showsNotifications(): boolean {
+  return notifyEnabled.value && (inApp || ('Notification' in window && Notification.permission === 'granted'))
+}
+
+/** Whether I'm looking at this page. In the desktop app, a window behind other
+ *  apps' isn't looked at, and nothing else tells me what happens there. */
+function inView(): boolean {
+  return !document.hidden && (!inApp || document.hasFocus())
+}
+
+// ---------------------------------------------------------------- presence
+
+// performance.now() of the person's last input on this page, and its value
+// in the last report. A page that just loaded (Collie reloads itself after
+// an update) has none yet.
+let lastInput = -Infinity
+let reportedInput = -Infinity
+
+/** Tells the server whether this page is in front of the user and in use
+ *  (focused, with their input lately), which session it shows, and
+ *  whether it shows notifications itself. While they use Collie on some
+ *  device, Web Push to their other devices holds back; and browsers where
+ *  a page is in front don't get it either. Repeated while visible, since a
+ *  phone may freeze the page without a word. */
+function reportVisibility() {
+  const r = route.value
+  reportedInput = lastInput
+  send({
+    t: 'vis',
+    v: !document.hidden,
+    f: document.hasFocus(),
+    idle: Math.round(Math.min(performance.now() - lastInput, 86_400_000)),
+    sid: r.name === 'session' && r.id ? r.id : '',
+    n: showsNotifications(),
+    push: pushID.value,
+  })
+}
+setInterval(() => !document.hidden && reportVisibility(), 20_000)
+
+function touched() {
+  lastInput = performance.now()
+  // Back after a pause: say so now, not at the next report.
+  if (lastInput - reportedInput > 30_000) reportVisibility()
+}
+// Not 'scroll': the chat scrolls itself as a reply comes in (the person's
+// scrolling starts with one of these). Nor a pointer that doesn't move.
+for (const ev of ['pointerdown', 'keydown', 'touchstart', 'wheel']) addEventListener(ev, touched, { capture: true, passive: true })
+addEventListener(
+  'pointermove',
+  (e) => {
+    if (e.movementX || e.movementY) touched()
+  },
+  { capture: true, passive: true },
+)
+// Bringing Collie to the front is the person's doing too.
+const toFront = () => {
+  if (!document.hidden && document.hasFocus()) lastInput = performance.now()
+  reportVisibility()
+}
+document.addEventListener('visibilitychange', toFront)
+addEventListener('focus', toFront)
+addEventListener('blur', () => reportVisibility())
+pushID.subscribe(() => reportVisibility())
+notifyEnabled.subscribe(() => reportVisibility())
+route.subscribe(() => reportVisibility())
+
+function maybeNotify(prev: Session | undefined, s: Session) {
+  if (!prev || !mine(s)) return
+  // A question my Home agent may answer: I hear of it once its time is up
+  // (the server then clears homeMayAnswer), if it still waits for me.
+  const heldEnded = prev.status === 'waiting' && s.status === 'waiting' && !!prev.homeMayAnswer && !s.homeMayAnswer
+  if ((prev.status === s.status && !heldEnded) || (s.status === 'waiting' && s.homeMayAnswer)) return
+  // Bedtime: no notifications at all (the list and the title still say).
+  if (bedtimeAt(sessionPrefs.value)) return
+  const viewing = route.value.name === 'session' && route.value.id === s.id && inView()
+  if (viewing) return
+  // In the background, Web Push brings them (with the same tag, so even a
+  // race shows them once).
+  if (document.hidden && pushID.value) return
+  let body = ''
+  // (In the words of Web Push: public/sw.js.)
+  if (s.status === 'waiting') body = s.waits === 'question' ? t('Has a question for you') : t('Needs your approval')
+  else if (s.status === 'idle' && (prev.status === 'running' || prev.status === 'waiting'))
+    body = s.failed === 'limit' ? (s.autoContinue ? t('Hit your plan’s usage limit · continues automatically around {time}', { time: clockTime(s.resetsAt || s.autoContinue.at) }) : t('Hit your plan’s usage limit')) : s.failed ? t('Ended with an error') : s.preview || t('Finished')
+  else if (s.status === 'error') body = t('Stopped with an error')
+  // Home tells me about it, or the code that started a quiet session does
+  // (as Web Push leaves it out).
+  if (!body || s.homeTells || (s.quiet && s.status !== 'waiting')) return
+  if (showsNotifications() && inApp) appNotify(s.title, body, s.id, `#/s/${s.id}`).catch(() => {})
+  else if (showsNotifications()) {
+    const opts: NotificationOptions = { body, tag: s.id, icon: '/icon-192.png', data: { url: `/#/s/${s.id}` } }
+    const fallback = () => {
+      try {
+        const n = new Notification(s.title, opts)
+        n.onclick = () => {
+          window.focus()
+          go(`#/s/${s.id}`)
+          n.close()
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    // Android/installed PWAs only allow notifications via the service worker.
+    if (navigator.serviceWorker?.controller) {
+      navigator.serviceWorker.ready.then((r) => r.showNotification(s.title, opts)).catch(fallback)
+    } else fallback()
+  }
+}
+
+/** A comment for me (in my session, a thread I wrote in, or naming me):
+ *  this page shows it, as Web Push holds back while I use Collie. */
+function maybeNotifyComment(sid: string, by: string, kind: string) {
+  const s = sessionById.value.get(sid)
+  if (!s || sessionPrefs.value.noCommentPush || bedtimeAt(sessionPrefs.value)) return
+  const r = route.value
+  if (r.name === 'session' && r.id === sid && inView()) return
+  if (document.hidden && pushID.value) return
+  if (!showsNotifications()) return
+  const who = userName(by)
+  const body = kind === 'mention' ? t('{name} mentioned you in a comment', { name: who }) : kind === 'reply' ? t('{name} replied in a thread', { name: who }) : t('{name} commented', { name: who })
+  if (inApp) {
+    appNotify(s.title, body, 'collie-comment-' + sid, `#/s/${sid}/comments`).catch(() => {})
+    return
+  }
+  const url = `/#/s/${sid}/comments`
+  const opts: NotificationOptions = { body, tag: 'collie-comment-' + sid, icon: '/icon-192.png', data: { url } }
+  const fallback = () => {
+    try {
+      const n = new Notification(s.title, opts)
+      n.onclick = () => {
+        window.focus()
+        go(`#/s/${sid}/comments`)
+        n.close()
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  if (navigator.serviceWorker?.controller) {
+    navigator.serviceWorker.ready.then((reg) => reg.showNotification(s.title, opts)).catch(fallback)
+  } else fallback()
+}
+
+// The tab's title: the server's name, with the number of sessions needing
+// attention. The desktop app's window has the same title.
+effect(() => {
+  const n = attention.value.length
+  document.title = n ? `(${n}) ${appName.value}` : appName.value
+})
+
+/** list with x in place of the item with its id, or added. */
+function upsert<T extends { id: string }>(list: T[], x: T): T[] {
+  const out = list.slice()
+  const i = out.findIndex((o) => o.id === x.id)
+  if (i >= 0) out[i] = x
+  else out.push(x)
+  return out
+}
+
+/** Puts what the server answered in place at once (its push follows). */
+export function putIssue(x: Issue) {
+  const had = issueById.value.get(x.id)
+  if (had && had.updatedAt > x.updatedAt) return
+  issues.value = upsert(issues.value, x)
+}
+export function putEpic(e: Epic) {
+  epics.value = upsert(epics.value, e)
+}

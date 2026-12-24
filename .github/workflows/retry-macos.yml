@@ -1,0 +1,121 @@
+# Runs "Test on macOS" and "Desktop app" again when GitHub found no Mac to
+# run them on, so nobody has to watch for that: up to 4 times, about 15
+# minutes each. Only the job that got no Mac runs again. A test or a build
+# that fails, a run that was cancelled and one that timed out stay as they
+# are.
+#
+# With our own Mac (our-mac.yml), `again` also has GitHub's Mac test a commit
+# that ours took and then couldn't test, and has "Our own Mac" look again once
+# GitHub's Mac has passed a commit after all.
+#
+# `workflow_run` runs this file as it is on main, with a token that may
+# start runs again, also after a pull request from a fork. So it must never
+# check out, download or run anything of the run it looks at, nor put its
+# texts (branch, title) into a script: it takes the run's numbers only, and
+# asks GitHub about the rest.
+name: Retry macOS
+
+on:
+  workflow_run:
+    workflows: [Test on macOS, Desktop app, Our own Mac]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    name: Run again when no Mac was found
+    if: >-
+      github.event.workflow_run.name != 'Our own Mac' &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # (to run the job again)
+      checks: read # (to see why it ended)
+    steps:
+      - name: Run again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          # A job that never got a runner is "cancelled", as one cancelled by
+          # hand or by a newer push is. Only its annotation tells why.
+          jobs="$(gh api "$repo/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion != "success") | "\(.id) \(.conclusion) \(.runner_id)"')"
+          [ -n "$jobs" ] || { echo "no job to run again"; exit 0; }
+          while read -r id conclusion runner; do
+            [ "$conclusion/$runner" = cancelled/0 ] || { echo "job $id: $conclusion, on runner $runner: not run again"; exit 0; }
+            why="$(gh api "$repo/check-runs/$id/annotations" --jq '.[].message')"
+            grep -qF "The job was not acquired by Runner" <<<"$why" || { echo "job $id: $why: not run again"; exit 0; }
+          done <<<"$jobs"
+          gh api -X POST "$repo/actions/runs/$RUN/rerun-failed-jobs"
+          echo "::notice::No Mac for attempt $ATTEMPT: running it again"
+
+  # Whichever of the two workflows ends last sees to it: nothing happens while
+  # "Our own Mac" still runs, nor when a commit was tested and failed.
+  again:
+    name: Look again when our own Mac couldn't tell
+    if: >-
+      contains(fromJSON('["test", "on"]'), vars.MAC_MINI) &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.name == 'Our own Mac') != (github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # (to run the jobs again)
+      checks: read # (to see why one ended)
+    steps:
+      - name: Look again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          # The latest run of a workflow for this commit: "<id> <status> <attempt>".
+          run_of() {
+            gh api "$repo/actions/workflows/$1/runs?event=$EVENT&head_sha=$COMMIT&per_page=20" --jq \
+              "[.workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\")] | max_by(.id) // empty | \"\(.id) \(.status) \(.run_attempt)\""
+          }
+          # One of its jobs: "<id> <conclusion> <runner> <how its step Result went>".
+          # (A job's name is the pull request's text: it is only compared.)
+          job_of() {
+            gh api "$repo/actions/runs/$1/jobs?per_page=100" --jq \
+              "[.jobs[] | select(.name == \"$2\")][0] // empty | \"\(.id) \(.conclusion) \(.runner_id // 0) \([.steps[]? | select(.name == \"Result\").conclusion][0])\""
+          }
+          read -r ours status attempt <<<"$(run_of our-mac.yml)"
+          [ "$status" = completed ] || { echo "Our own Mac: ${status:-no run}"; exit 0; }
+          [ "$attempt" -lt 5 ] || { echo "Our own Mac: attempt $attempt, the last"; exit 0; }
+          while IFS='|' read -r file theirs waits tests; do
+            read -r wait waited _ <<<"$(job_of "$ours" "$waits")"
+            read -r job ended runner result <<<"$(job_of "$ours" "$tests")"
+            # What it couldn't tell: `wait` ends as GitHub's job does, and that may
+            # have passed since; ours failed, but not because the commit did, or
+            # there was no machine to wait for our Mac on.
+            lost=
+            case "$ended/$runner" in
+              failure/* | timed_out/*) [ "$result" = failure ] || lost=yes ;;
+              cancelled/0)
+                why="$(gh api "$repo/check-runs/$job/annotations" --jq '.[].message')"
+                if grep -qF "The job was not acquired by Runner" <<<"$why"; then lost=yes; fi ;;
+            esac
+            case "$waited" in failure | timed_out) ;; *) [ -n "$lost" ] || continue ;; esac
+            read -r run status attempt <<<"$(run_of "$file")"
+            read -r job ended _ <<<"$(job_of "$run" "$theirs")"
+            echo "$file: $status, attempt $attempt, its job: $ended"
+            if [ "$ended" = success ]; then
+              gh api -X POST "$repo/actions/jobs/$wait/rerun"
+              echo "::notice::$file has passed: looking again"
+              exit 0 # (The other one, when that has ended.)
+            elif [ "$ended" = cancelled ] && [ "$status" = completed ] && [ -n "$lost" ] && [ "$attempt" -lt 5 ]; then
+              gh api -X POST "$repo/actions/jobs/$job/rerun"
+              echo "::notice::Our own Mac couldn't test it: $file runs again"
+            fi
+          done <<'JOBS'
+          test-macos.yml|Go tests on macOS|Wait for a Mac (Go tests)|Go tests on our own Mac
+          desktop.yml|Build the Mac app|Wait for a Mac (the Mac app)|Build the Mac app on our own Mac
+          JOBS

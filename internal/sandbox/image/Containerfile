@@ -1,0 +1,58 @@
+# Collie agent image: the toolbox every isolated project runs in. Built by
+# `collie --build-image` (or from the UI) on top of the base image
+# (base/Containerfile, usually pulled from GHCR); rebuild to update the
+# agents.
+ARG BASE
+FROM ${BASE}
+
+# The agents and the Playwright MCP server (with Chromium). AGENTS_REV is
+# bumped by "rebuild" to pull the latest versions without a full rebuild.
+# Antigravity CLI comes from Google's installer (it checks the download's
+# SHA-512 against Google's manifest), into /usr/local/bin.
+# npm runs packages' install scripts only for those it is told to, and
+# otherwise goes on without them. Claude Code and OpenCode don't start then,
+# so each agent is started here once; what that leaves in /tmp would be
+# root's, in the agents' way. (An ARG, because in the image's environment
+# npm would refuse it in projects.)
+ARG npm_config_allow_scripts=@anthropic-ai/claude-code,@opencode/cli
+ARG AGENTS_REV=0
+RUN echo "agents rev ${AGENTS_REV}" \
+    && npm install -g --no-audit --no-fund @anthropic-ai/claude-code @openai/codex @opencode/cli @playwright/mcp \
+    && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin \
+    && mkdir /root/try \
+    && for c in claude codex opencode agy playwright-mcp; do HOME=/root/try "$c" --version || exit 1; done \
+    && pw="$(npm root -g)/@playwright/mcp/node_modules/playwright/cli.js" \
+    && { [ -f "$pw" ] || pw="$(npm root -g)/playwright/cli.js"; } \
+    && node "$pw" install --with-deps chromium \
+    && chmod -R a+rX /opt/ms-playwright \
+    && npm cache clean --force && rm -rf /var/lib/apt/lists/* /root/.cache /root/try \
+    && find /tmp -mindepth 1 -delete
+
+COPY collie-exec collie-kill /usr/local/bin/
+# Japanese glyphs for CJK text, and Japanese fonts for the Windows and Mac
+# names documents ask for (the fonts are in the base). The same for
+# LibreOffice, in an image that installs it.
+COPY japanese-fonts.conf /etc/fonts/conf.d/62-collie-japanese.conf
+COPY japanese-libreoffice.xcd /usr/lib/libreoffice/share/registry/collie-japanese.xcd
+RUN chmod 755 /usr/local/bin/collie-exec /usr/local/bin/collie-kill \
+    && chmod 644 /etc/fonts/conf.d/62-collie-japanese.conf /usr/lib/libreoffice/share/registry/collie-japanese.xcd \
+    && mkdir -p /home/agent && chmod 777 /home/agent
+
+# No setuid or setgid programs (su, passwd, mount …): agents have no use
+# for them, and no-new-privileges, which makes them powerless, is off in
+# projects with containers inside. Last, after everything that installs
+# packages. newuidmap/newgidmap work through file capabilities instead
+# (base/Containerfile), which this keeps.
+RUN find / -xdev -type f -perm /6000 -exec chmod ug-s {} +
+
+# Toolchains a project installs with mise (`mise install` from its
+# mise.toml or .tool-versions) work by name: mise's shims are on PATH. They
+# come last, so what the image has (node, python) stays the image's: Codex
+# and the Playwright MCP server run on that node, and a project's own
+# version of those is `mise exec -- node`. (MISE_YES, set in the base, also
+# answers mise's trust prompt, so a project's config needs no `mise trust`
+# here.)
+ENV HOME=/home/agent \
+    PATH=$PATH:/home/agent/.local/share/mise/shims
+WORKDIR /home/agent
+CMD ["sleep", "infinity"]

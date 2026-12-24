@@ -1,0 +1,1 @@
+{"command":"install","outcome":"failed","plugin":"frontend-design@anthropic-plugin-directory","scope":"user","message":"Could not look up \"frontend-design\". Anthropic Directory is unavailable: it is temporarily unavailable; try again shortly","failureCode":"directory_unavailable"}

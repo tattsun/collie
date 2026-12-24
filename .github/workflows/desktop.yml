@@ -1,0 +1,212 @@
+# Builds the Mac app (desktop/, docs/desktop.md) for Apple Silicon and Intel
+# in one, unsigned, as the Release workflow does before it signs, and the
+# Windows app around the Linux build of Collie, for pull requests that
+# change them and for main, and runs their tests. The builds (the Mac one
+# signed ad hoc) are kept for a week, to try them.
+#
+# Read-only: no secrets, nothing published. It runs on `pull_request`, never
+# `pull_request_target`.
+name: Desktop app
+
+on:
+  pull_request:
+    paths:
+      - desktop/**
+      - internal/desktop/**
+      - internal/update/**
+      - tools/genicon/**
+      - tools/desktop-windows.sh
+      - tools/ci/macos-desktop.sh
+      - mise.toml
+      - .github/workflows/desktop.yml
+  push:
+    branches: [main]
+    paths:
+      - desktop/**
+      - internal/desktop/**
+      - internal/update/**
+      - tools/genicon/**
+      - tools/desktop-windows.sh
+      - tools/ci/macos-desktop.sh
+      - mise.toml
+      - .github/workflows/desktop.yml
+
+permissions:
+  contents: read
+
+# A run that is run again (run_attempt), as retry-macos.yml does when there
+# was no Mac, waits for the one of a newer commit instead of cancelling it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
+jobs:
+  build:
+    name: Build the Mac app
+    runs-on: macos-latest
+    timeout-minutes: 45
+    # So that our-mac.yml can take this job back when our own Mac starts first.
+    # No other job has this group: the number is this run's.
+    concurrency:
+      group: mac-${{ github.run_id }}
+      cancel-in-progress: false
+    steps:
+      # Actions are pinned to commits, the same ones as in release.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+
+      # Rust's downloads and builds, to build again faster. Only runs on main
+      # save them, as in test.yml: they are large. (And only here: a release
+      # builds from nothing.)
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+          key: desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/rust-toolchain.toml', 'desktop/src-tauri/Cargo.toml', 'desktop/src-tauri/Cargo.lock') }}
+          restore-keys: desktop-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build
+        run: tools/ci/macos-desktop.sh build
+
+      - name: Test
+        run: tools/ci/macos-desktop.sh test
+
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Pack
+        run: tools/ci/macos-desktop.sh pack
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Collie-macos
+          path: Collie-macos.zip
+          retention-days: 7
+
+  # The Collie the Windows app carries: Linux, amd64, with the web UI.
+  linux-collie:
+    name: Build Collie for Linux (amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+
+      - name: Build
+        run: |
+          mise run cross amd64
+          ./tools/version.sh > bin/collie-linux-amd64.version
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: collie-linux-amd64
+          path: |
+            bin/collie-linux-amd64
+            bin/collie-linux-amd64.version
+          retention-days: 1
+
+  windows:
+    name: Build the Windows app
+    needs: linux-collie
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: collie-linux-amd64
+          path: collie-linux
+
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+          key: desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/rust-toolchain.toml', 'desktop/src-tauri/Cargo.toml', 'desktop/src-tauri/Cargo.lock') }}
+          restore-keys: desktop-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build
+        run: |
+          tools/desktop-windows.sh collie-linux/collie-linux-amd64
+          # The installer carries Collie as it was handed to the build.
+          cmp collie-linux/collie-linux-amd64 desktop/src-tauri/target/release/collie-linux
+
+      - name: Test
+        working-directory: desktop/src-tauri
+        run: cargo test --locked
+
+      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Pack
+        run: |
+          set -- desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          [ $# = 1 ] && [ -f "$1" ] || { echo "expected one installer: $*" >&2; exit 1; }
+          cp "$1" Collie-Setup.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Collie-windows
+          path: Collie-Setup.exe
+          retention-days: 7
+
+  windows-check:
+    # The release's check before it adds the installer, where the release
+    # runs it: the installer carries the Linux Collie it was handed.
+    name: Check the Windows app's Collie
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: collie-linux-amd64
+          path: dist
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Collie-windows
+          path: windows
+
+      - name: Check
+        run: |
+          # 7-Zip reads NSIS installers.
+          7z e -y -o"$RUNNER_TEMP/windows" windows/Collie-Setup.exe collie-linux -r >/dev/null
+          cmp "$RUNNER_TEMP/windows/collie-linux" dist/collie-linux-amd64 || { echo "the Windows app's Collie is not the one it was handed"; exit 1; }

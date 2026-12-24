@@ -1,0 +1,50 @@
+# Runs the Go tests on a Mac, on every pull request and on every push to
+# main: Collie also runs there. Apart from the Test workflow, because
+# GitHub's Macs can take many minutes to get. When it finds none in about
+# 15 minutes it gives the job up, and retry-macos.yml runs it again.
+#
+# Read-only, as test.yml: no secrets, and `pull_request`, never
+# `pull_request_target`.
+name: Test on macOS
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# As in test.yml. A run that is run again (run_attempt) doesn't cancel the
+# one of a newer commit, which may have started meanwhile: it waits for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
+jobs:
+  # On Apple Silicon. The checks of the docs and the web UI don't depend on
+  # the platform: test.yml runs those.
+  macos:
+    name: Go tests on macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    # So that our-mac.yml can take this job back when our own Mac starts first.
+    # No other job has this group: the number is this run's.
+    concurrency:
+      group: mac-${{ github.run_id }}
+      cancel-in-progress: false
+    steps:
+      # Actions are pinned to commits, the same ones as in release.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+
+      - name: Build
+        run: tools/ci/macos-test.sh build
+
+      - name: Test
+        run: tools/ci/macos-test.sh test

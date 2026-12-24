@@ -1,0 +1,13 @@
+✘ Failed to add marketplace: Fetching the marketplace from GitHub failed on both attempts. HTTPS (https://github.com/anthropics/claude-code.git): Failed to clone marketplace repository: HTTPS authentication failed. Please ensure your credential helper is configured (e.g., gh auth login). Claude Code runs this clone with terminal prompts and askpass programs turned off and tells credential helpers not to prompt, so git needs a credential it can get without asking you, such as one a credential helper already holds.
+
+Original error: Cloning into '/home/user/.claude/plugins/marketplaces/anthropics-claude-code..~vwbjgh'...
+fatal: unable to access 'https://github.com/anthropics/claude-code.git/': CONNECT tunnel failed, response 403
+
+SSH (git@github.com:anthropics/claude-code.git): Failed to clone marketplace repository: SSH authentication failed. Please ensure your SSH keys are configured for GitHub, or use an HTTPS URL instead.
+
+Original error: Cloning into '/home/user/.claude/plugins/marketplaces/anthropics-claude-code..~cqhmgb'...
+ssh: Could not resolve hostname github.com: Temporary failure in name resolution 
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.

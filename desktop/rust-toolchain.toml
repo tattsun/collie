@@ -1,0 +1,7 @@
+# The Rust that builds the desktop apps, here, in CI and in the release:
+# rustup installs it the first time it is needed. Raise it by hand.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+# (The Mac app is for Apple Silicon and Intel in one.)
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]

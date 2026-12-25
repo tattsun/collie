@@ -3,12 +3,34 @@
 // at any depth. Approvals and questions still waiting on an answer don't:
 // a sub-agent's could be far back, folded into its card, with the agent at
 // work since. They go at the end, above the composer, whoever asked; once
-// answered they go back in place.
+// answered they go back in place. A Home agent's requests to mark issues
+// Done stay in place, as it goes on without an answer: a bar above the
+// composer has those still open (components/DoneAsk.tsx).
 // No imports but types: scripts/timeline-check.mjs loads it on its own.
 import type { Item } from './types'
 
 /** An approval or question no one has answered yet. */
 export const openAsk = (it: Item) => (it.kind === 'approval' || it.kind === 'question') && it.ask?.state === 'pending'
+
+/** A Home agent's request to mark issues Done no one has answered yet. */
+const openDoneAsk = (it: Item) => it.kind === 'done_ask' && it.doneAsk?.state === 'pending'
+
+/** Those requests, oldest first: what the bar above the composer has. was:
+ *  the ones it had, given back as they are while nothing about them changed
+ *  (the items change with every word the agent writes). */
+export function openDoneAsks(items: Item[], was: Item[] = []): Item[] {
+  const now = items.filter(openDoneAsk)
+  return now.length === was.length && now.every((it, i) => it === was[i]) ? was : now
+}
+
+/** What the page has of a conversation: its items from number start on.
+ *  Before them (the first `early` ones) come those from further back that
+ *  were still open as it was opened: the messages around them aren't here. */
+export interface Loaded {
+  items: Item[]
+  start: number
+  early: number
+}
 
 export interface Tree {
   /** the items shown in the timeline itself, in order */
@@ -50,16 +72,20 @@ function nests(it: Item, byId: Map<string, Item>): boolean {
   return true
 }
 
-export function arrange(items: Item[]): Tree {
+/** early: as in Loaded. Those aren't in the timeline itself, answered or
+ *  not, until the messages around them are. */
+export function arrange(items: Item[], early = 0): Tree {
   const byId = new Map(items.map((it) => [it.id, it]))
   const top: Item[] = []
   const kids = new Map<string, Item[]>()
   const asks: Item[] = []
   const asking = new Set<string>()
-  for (const it of items) {
+  for (const [i, it] of items.entries()) {
     if (openAsk(it)) {
       asks.push(it)
       for (const a of ancestors(it, byId)) asking.add(a.id)
+    } else if (i < early) {
+      continue
     } else if (nests(it, byId)) {
       let k = kids.get(it.parent!)
       if (!k) kids.set(it.parent!, (k = []))
@@ -69,27 +95,45 @@ export function arrange(items: Item[]): Tree {
   return { top, kids, asks, asking }
 }
 
-/** The timeline once the server sends its latest items again (snap, from
- *  number start on), as it does when the connection was lost: the earlier
- *  ones already on the page (cur, from curStart on) stay above them, so that
- *  what one reads doesn't go or move. stale: the first of those that wasn't
- *  finished, whose state now the snapshot doesn't say. Null when they don't
- *  join up (more happened meanwhile than a snapshot holds). */
-export function rejoin(cur: Item[], curStart: number, snap: Item[], start: number): { items: Item[]; start: number; stale?: string } | null {
-  if (curStart >= start) return null
-  // (Open requests from before the snapshot's start come first in it.)
-  const first = snap.find((it) => !openAsk(it))
-  const at = first ? cur.findIndex((it) => it.id === first.id) : -1
-  if (at <= 0) return null
-  const fresh = new Map(snap.map((it) => [it.id, it]))
-  const kept = cur.slice(0, at)
+/** What the page has once the server sends the latest items again (snap),
+ *  as it does when the connection was lost: the earlier ones already on the
+ *  page (cur) stay above them, so that what one reads doesn't go or move.
+ *  stale: the first of those that wasn't finished, whose state now the
+ *  snapshot doesn't say. Null when they don't join up (more happened
+ *  meanwhile than a snapshot holds). */
+export function rejoin(cur: Loaded, snap: Loaded): (Loaded & { stale?: string }) | null {
+  if (cur.start >= snap.start) return null
+  // (A server from before `early` sends open requests first all the same.)
+  const first = snap.items.slice(snap.early).find((it) => !openAsk(it))
+  const at = first ? cur.items.findIndex((it) => it.id === first.id) : -1
+  if (at <= cur.early) return null
+  const fresh = new Map(snap.items.map((it) => [it.id, it]))
+  const kept = cur.items.slice(cur.early, at)
   const have = new Set(kept.map((it) => it.id))
+  // (Those from further back than the page that aren't in the snapshot have
+  // been answered meanwhile.)
+  const early = snap.items.slice(0, snap.early).filter((it) => !have.has(it.id))
   return {
-    items: [...kept.map((it) => fresh.get(it.id) ?? it), ...snap.filter((it) => !have.has(it.id))],
-    start: curStart,
+    items: [...early, ...kept.map((it) => fresh.get(it.id) ?? it), ...snap.items.slice(snap.early).filter((it) => !have.has(it.id))],
+    start: cur.start,
+    early: early.length,
     stale: kept.find((it) => !fresh.has(it.id) && !settled(it))?.id,
   }
 }
 
+/** What the page has once earlier messages come (older, from number start
+ *  on). A request from further back that is among them goes in its place,
+ *  as the page has it: it may have been answered since they were asked for. */
+export function prepend(cur: Loaded, older: Item[], start: number): Loaded {
+  const now = new Map(cur.items.map((it) => [it.id, it]))
+  const came = new Set(older.map((it) => it.id))
+  const early = cur.items.slice(0, cur.early).filter((it) => !came.has(it.id))
+  return {
+    items: [...early, ...older.map((it) => now.get(it.id) ?? it), ...cur.items.slice(cur.early).filter((it) => !came.has(it.id))],
+    start,
+    early: early.length,
+  }
+}
+
 /** Whether an item won't change by itself any more. */
-export const settled = (it: Item) => !!it.done && it.tool?.status !== 'running' && it.ask?.state !== 'pending'
+export const settled = (it: Item) => !!it.done && it.tool?.status !== 'running' && it.ask?.state !== 'pending' && !openDoneAsk(it)

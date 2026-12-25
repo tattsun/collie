@@ -204,7 +204,9 @@ async function open(browser, { items, others = {}, delays, status = 'idle' }) {
       p.before = await p.work()
       await page.evaluate(() => (T.asked = performance.now()))
       const all = others[sid] || items
-      p.tell({ t: 'snap', sid, items: all.slice(-PAGE), start: Math.max(0, all.length - PAGE), caps: {} })
+      const start = Math.max(0, all.length - PAGE)
+      const early = all.slice(0, start).filter((it) => it.doneAsk?.state === 'pending')
+      p.tell({ t: 'snap', sid, items: [...early, ...all.slice(start)], start, early: early.length, caps: {} })
       p.sent = 1
     })
   })
@@ -301,6 +303,9 @@ function inPage({ anchoring }) {
 
 /** A question taller than the screen. */
 const question = { id: 'ask', kind: 'question', ts: 1, ask: { state: 'pending', questions: [{ id: 'q', question: 'Which one?', options: Array.from({ length: 24 }, (_, i) => ({ label: `Option ${i}`, description: 'What it means' })) }] } }
+
+/** A Home agent's request to mark n issues Done. */
+const doneAsk = (id, n) => ({ id, kind: 'done_ask', ts: 1, done: true, doneAsk: { state: 'pending', reason: 'Their work is merged.', issues: Array.from({ length: n }, (_, i) => ({ id: `${id}-${i}`, key: `API-${i + 1}`, title: `What ${id} is about, part ${i + 1}`, project: 'app', status: 'in_review' })) } })
 
 const checks = {
   /** Opens at the end, then all the way up and down again. */
@@ -564,6 +569,120 @@ const checks = {
     const later = await p.page.evaluate(`(${at})()`)
     await p.close()
     return { 'opens at the question (px off its top)': [Math.abs(top - 12), 2], 'reading on in it: worst jump': [read.worst, 2, read], '… keeps its place (not back at the top)': [later > top - 20 ? 1 : 0, 0, { top, later }] }
+  },
+
+  /** The bar with the requests to mark issues Done, above the composer: what
+   *  one reads stays as it comes, opens, closes and goes, and so does the
+   *  end. One of them is from before the messages the page has. */
+  async done(browser) {
+    const items = conversation(900)
+    items.splice(200, 0, doneAsk('old', 40))
+    items.splice(880, 0, doneAsk('new', 2))
+    const p = await open(browser, { items })
+    const answers = []
+    let news
+    await p.page.exposeFunction('news', () => news())
+    await p.page.route('**/done-asks/*', async (r) => {
+      const at = items.findIndex((it) => it.id === r.request().url().split('/').pop())
+      const { decline, confirm } = r.request().postDataJSON()
+      answers.push([items[at].id, decline ? 'declined' : confirm.length])
+      items[at] = { ...items[at], by: 'u1', doneAsk: { ...items[at].doneAsk, state: decline ? 'declined' : 'confirmed', done: confirm || [], at: 1 } }
+      p.tell({ t: 'item', sid: SID, item: items[at] })
+      await r.fulfill({ json: items[at].doneAsk })
+    })
+    await p.page.waitForTimeout(400)
+    await p.page.evaluate(() => {
+      const bar = () => document.querySelector('.done-bar')
+      window.D = {
+        bar,
+        head: () => bar().querySelector('.done-bar-head').click(),
+        // The buttons of its nth card: to confirm, to decline.
+        answer: (n, i) => bar().querySelectorAll('li.done-ask')[n].querySelectorAll('.ask-actions button')[i].click(),
+        cards: () => bar()?.querySelectorAll('li.done-ask').length || 0,
+        // The message box, all of it on screen.
+        composer: () => {
+          const r = document.querySelector('.composer').getBoundingClientRect()
+          return r.bottom <= innerHeight && r.height > 60
+        },
+      }
+    })
+    const out = {}
+    for (const at of ['at the end', 'further up']) {
+      const px = at === 'at the end' ? 'px from it' : 'moves by'
+      const live = doneAsk(at === 'at the end' ? 'live-end' : 'live-up', 3)
+      await p.page.evaluate((up) => T.scroll(() => (up ? -150 : 4000), (i) => (up ? i > 15 : T.toEnd() <= 1)), at === 'further up')
+      await p.page.waitForTimeout(300)
+      news = () => (items.push(live), p.tell({ t: 'item', sid: SID, item: live }))
+      const r = await p.page.evaluate(async (end) => {
+        const out = {}
+        const moved = async (act) => {
+          const it = end ? T.el().querySelector('.timeline-inner').lastElementChild : T.middle()
+          const m = await T.watch(it, act, 600)
+          return end ? T.toEnd() : m.worst
+        }
+        out.open = await moved(D.head)
+        out.shown = D.cards()
+        out.composer = D.composer()
+        out.comes = await moved(() => news())
+        out.more = D.cards()
+        out.answer = await moved(() => D.answer(D.cards() - 1, 0))
+        out.close = await moved(D.head)
+        return out
+      }, at === 'at the end')
+      out[`${at}, the bar opens: ${px}`] = [r.open, 1]
+      out[`${at}, one more comes: ${px}`] = [r.comes, 1]
+      out[`${at}, one is answered in it: ${px}`] = [r.answer, 1]
+      out[`${at}, the bar closes: ${px}`] = [r.close, 1]
+      out[`${at}, what it has (or the rest means nothing)`] = [r.shown === 2 && r.more === 3 && r.composer ? 0 : 1, 0, r]
+    }
+    // Ticks and answers are the same in the bar and where Home asked.
+    const same = await p.page.evaluate(async () => {
+      const card = () => T.el().querySelector('[data-item="new"]')
+      const ticks = (el) => [...el.querySelectorAll('input')].map((x) => x.checked).join()
+      D.head()
+      await T.sleep(500)
+      const inBar = () => D.bar().querySelectorAll('li.done-ask')[1]
+      inBar().querySelector('input').click()
+      await T.frame()
+      const one = [ticks(card()), ticks(inBar())]
+      card().querySelectorAll('input')[1].click()
+      await T.frame()
+      const two = [ticks(card()), ticks(inBar())]
+      card().querySelectorAll('input')[1].click()
+      await T.frame()
+      // A double tap answers one, not the next one too, which is there by then.
+      D.answer(1, 0)
+      await T.sleep(150)
+      D.answer(0, 0)
+      await T.sleep(500)
+      return { one, two, left: D.cards(), line: !!card().querySelector('.ask-done'), old: !!T.el().querySelector('[data-item="old"]') }
+    })
+    out['ticks are the same in the bar and the chat'] = [String(same.one) === 'false,true,false,true' && String(same.two) === 'false,false,false,false' ? 0 : 1, 0, same]
+    out['answered in the bar, it is in the chat, and a double tap answers one'] = [same.line && same.left === 1 && answers.at(-1)[0] === 'new' && answers.at(-1)[1] === 1 ? 0 : 1, 0, { answers }]
+    // The other: not in the chat until the messages around it come, once then.
+    const older = await p.page.evaluate(async () => {
+      let n = 0
+      while (T.el().querySelector('.older')) {
+        const was = T.el().querySelectorAll('.it').length
+        T.el().querySelector('.older').click()
+        while (T.el().querySelectorAll('.it').length === was) await T.sleep(50)
+        n++
+      }
+      const all = [...T.el().querySelectorAll('.it')].map((x) => x.dataset.item)
+      const at = all.indexOf('old')
+      return { n, once: all.filter((x) => x === 'old').length, before: all[at - 1], after: all[at + 1], twice: all.length - new Set(all).size }
+    })
+    out['one from further back: in its place once that is loaded'] = [!same.old && older.once === 1 && !older.twice && older.before === items[199].id && older.after === items[201].id ? 0 : 1, 0, older]
+    const last = await p.page.evaluate(async () => {
+      await T.scroll(() => -150, (i) => i > 15)
+      await T.sleep(300)
+      const m = await T.watch(T.middle(), () => D.answer(0, 1), 600)
+      return { moves: m.worst, bar: !!D.bar() }
+    })
+    out['the last one answered, the bar goes: moves by'] = [last.moves, 1]
+    out['… and it is gone'] = [last.bar || String(answers.at(-1)) !== 'old,declined' ? 1 : 0, 0]
+    await p.close()
+    return out
   },
 
   /** From one session to another and back: each opens at its end, or at its question. */

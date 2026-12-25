@@ -41,7 +41,7 @@ func TestTurnEndLeavesBackgroundWorkRunning(t *testing.T) {
 }
 
 // A request still open from before the last items a session opens with
-// comes along with them, first (the web app shows it at the end).
+// comes along with them, first (the web app shows it by the composer).
 func TestSnapshotBringsOpenAsks(t *testing.T) {
 	m, _ := newTestManager(t)
 	m.st.PutProject(model.Project{ID: "p", Name: "p", Path: t.TempDir(), OwnerUser: "alice"})
@@ -50,6 +50,9 @@ func TestSnapshotBringsOpenAsks(t *testing.T) {
 	s.Put(&model.Item{ID: "agent-1", Kind: model.KindTool, Done: true, Tool: &model.Tool{Name: "Agent", Status: "ok"}})
 	s.Put(&model.Item{ID: "ask-old", Kind: model.KindApproval, Parent: "agent-1", Ask: &model.Ask{Tool: "Bash", State: "pending"}})
 	s.Put(&model.Item{ID: "ask-done", Kind: model.KindApproval, Ask: &model.Ask{Tool: "Bash", State: "answered"}, Done: true})
+	s.Put(&model.Item{ID: "done-old", Kind: model.KindDoneAsk, DoneAsk: &model.DoneAsk{State: model.DoneAskPending}, Done: true})
+	s.Put(&model.Item{ID: "done-confirmed", Kind: model.KindDoneAsk, DoneAsk: &model.DoneAsk{State: model.DoneAskConfirmed}, Done: true})
+	s.Put(&model.Item{ID: "done-declined", Kind: model.KindDoneAsk, DoneAsk: &model.DoneAsk{State: model.DoneAskDeclined}, Done: true})
 	for i := range 5 {
 		s.Put(&model.Item{ID: fmt.Sprintf("t%d", i), Kind: model.KindText, Text: "x", Done: true})
 	}
@@ -60,7 +63,7 @@ func TestSnapshotBringsOpenAsks(t *testing.T) {
 	for _, it := range snap["items"].([]*model.Item) {
 		ids = append(ids, it.ID)
 	}
-	if want := []string{"ask-old", "t2", "t3", "t4"}; !slices.Equal(ids, want) || snap["start"] != 5 {
-		t.Errorf("snapshot %v from %v, want %v from 5", ids, snap["start"], want)
+	if want := []string{"ask-old", "done-old", "t2", "t3", "t4"}; !slices.Equal(ids, want) || snap["start"] != 8 || snap["early"] != 2 {
+		t.Errorf("snapshot %v from %v, %v early, want %v from 8, 2 early", ids, snap["start"], snap["early"], want)
 	}
 }

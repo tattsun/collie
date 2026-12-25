@@ -223,6 +223,15 @@ h2 {
 .mono {
   font-family: var(--mono);
 }
+/* Only for screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .b {
   font-weight: 600;
 }
@@ -2997,6 +3006,12 @@ pre.out.error-box {
 .ask-done .detail + .detail {
   flex: 0 1 auto;
 }
+@media (pointer: coarse) {
+  .done-ask-row,
+  .done-ask .ask-actions .btn {
+    min-height: 44px;
+  }
+}
 /* A question the owner's Home agent answered (HomeAnswered). */
 .home-answer {
   display: flex;
@@ -3134,18 +3149,27 @@ pre.out.error-box {
 
 /* ---------------------------------------------------------------- composer */
 /* ---------------------------------------------------------------- background tasks */
+/* (open, it gives way before the message box does) */
 .tasks {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
   padding: 6px 12px 0;
 }
 .tasks-card {
+  flex: 1;
+  min-width: 0;
   max-width: var(--content);
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
   background: var(--bg2);
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
 }
 .tasks-head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3194,6 +3218,7 @@ pre.out.error-box {
   list-style: none;
   margin: 0;
   padding: 0 6px 6px;
+  min-height: 0;
   max-height: 40vh;
   overflow-y: auto;
 }
@@ -3298,6 +3323,119 @@ pre.out.error-box {
   padding: 5px 2px 0;
   font-size: 11.5px;
   color: var(--faint);
+}
+/* Requests to mark issues Done not answered yet (DoneAsksBar). At most half
+   of the chat, which the on-screen keyboard makes smaller, and it gives way
+   before the message box does: the cards scroll under the heading. */
+.done-bar {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: min(50%, 380px);
+  display: flex;
+  padding: 6px 12px 0;
+}
+.done-bar-card {
+  flex: 1;
+  min-width: 0;
+  max-width: var(--content);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  --card: color-mix(in srgb, var(--amber) 7%, var(--bg2));
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--border));
+  border-radius: 12px;
+}
+.done-bar-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 12px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  cursor: pointer;
+}
+.done-bar-head:focus-visible {
+  outline-offset: -2px;
+  border-radius: 11px;
+}
+.done-bar-head > svg {
+  flex: none;
+  color: var(--amber);
+}
+.done-bar-n {
+  min-width: 0;
+  color: var(--amber);
+  font-weight: 600;
+}
+.done-bar-keys {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.done-bar-head .chev {
+  transition: transform 0.15s;
+}
+.done-bar.open .done-bar-head .chev {
+  transform: rotate(90deg);
+}
+.done-bar-list {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.done-bar-list > li {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+/* One thing scrolls, all of it. */
+.done-bar-list .done-ask-list {
+  max-height: none;
+  overflow: visible;
+}
+.done-bar-list .ask-actions {
+  margin-top: 6px;
+  padding-block: 10px;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+}
+/* The answer is at hand however long the list; not where there is no room to
+   show issues above it (over the on-screen keyboard, a phone on its side). */
+@media (min-height: 600px) {
+  .done-bar-list {
+    /* (what gets the focus isn't left under the buttons) */
+    scroll-padding-block: 8px 64px;
+  }
+  .done-bar-list .ask-actions {
+    position: sticky;
+    bottom: 0;
+  }
+}
+.done-bar-list .hint {
+  margin-top: 0;
+  color: var(--dim);
+}
+/* (the bar's own heading has it) */
+.done-bar-list .card-head > svg {
+  display: none;
+}
+@media (pointer: coarse) {
+  .done-bar-head {
+    min-height: 44px;
+  }
 }
 .srow-bg {
   color: var(--blue);

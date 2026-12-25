@@ -1041,6 +1041,7 @@ export function Timeline({ session }: { session: Session }) {
   const items = tl.items.value
   const loaded = tl.loaded.value
   const start = tl.start.value
+  const early = tl.early.value
   const threads = tl.threads.value
   const reactions = tl.reactions.value
   const comments = commentsOn(session)
@@ -1086,7 +1087,7 @@ export function Timeline({ session }: { session: Session }) {
 
   // A sub-agent's items go into its tool call; open requests, from
   // anywhere, at the end (timelineTree.ts).
-  const { top, kids, asks, asking } = useMemo(() => arrange(items), [items])
+  const { top, kids, asks, asking } = useMemo(() => arrange(items, early), [items, early])
   const nest = useMemo(() => ({ kids, asking, sid: session.id, owner: session.owner }), [kids, asking, session.id, session.owner])
   // Which sub-agent asks each open request: its tool calls, outermost first.
   const from = useMemo(() => {

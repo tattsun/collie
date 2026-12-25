@@ -181,24 +181,37 @@ func (r *Runtime) snapshot(limit int) map[string]any {
 		start = len(r.items) - limit
 	}
 	items := r.items[start:]
-	// Requests still open from before those come too, first: the web app
-	// shows them at the end of the timeline however far back they are (a
-	// background sub-agent's, say, with the agent at work since).
-	if early := openAsks(r.items[:start]); len(early) > 0 {
+	// Requests still open from before those come too, first (early says how
+	// many): the web app shows them by the composer however far back they
+	// are, as the agent may have gone on since (a background sub-agent's
+	// approval, or a Home agent's request to mark issues Done).
+	early := openAsks(r.items[:start])
+	if len(early) > 0 {
 		items = append(early, items...)
 	}
-	return map[string]any{"t": "snap", "sid": r.id, "items": items, "start": start, "caps": r.caps}
+	return map[string]any{"t": "snap", "sid": r.id, "items": items, "start": start, "early": len(early), "caps": r.caps}
 }
 
-// openAsks are the approvals and questions among items not answered yet.
+// openAsks are the approvals, questions and requests to mark issues Done
+// among items not answered yet.
 func openAsks(items []*model.Item) []*model.Item {
 	var out []*model.Item
 	for _, it := range items {
-		if (it.Kind == model.KindApproval || it.Kind == model.KindQuestion) && it.Ask != nil && it.Ask.State == "pending" {
+		if openAsk(it) {
 			out = append(out, it)
 		}
 	}
 	return out
+}
+
+func openAsk(it *model.Item) bool {
+	switch it.Kind {
+	case model.KindApproval, model.KindQuestion:
+		return it.Ask != nil && it.Ask.State == "pending"
+	case model.KindDoneAsk:
+		return it.DoneAsk != nil && it.DoneAsk.State == model.DoneAskPending
+	}
+	return false
 }
 
 func (r *Runtime) page(before, limit int) ([]*model.Item, int) {

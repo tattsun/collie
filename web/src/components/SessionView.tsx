@@ -8,6 +8,7 @@ import { ReactionLayer } from './Reactions'
 import { Timeline } from './Timeline'
 import { Composer } from './Composer'
 import { TasksBar } from './Tasks'
+import { DoneAsksBar } from './DoneAsk'
 import { McpSignInBar } from './McpSignIn'
 import { ChangesView } from './Changes'
 import { CheckPanel } from './Checks'
@@ -670,6 +671,7 @@ export function SessionView({ id }: { id: string }) {
         <BesideChat sid={id}>
           <Timeline session={s} />
           <TasksBar s={s} />
+          <DoneAsksBar s={s} />
           <McpSignInBar s={s} plugHere={comments && ownerCommenting(id)} />
           {own ? (
             comments && ownerCommenting(id) ? (

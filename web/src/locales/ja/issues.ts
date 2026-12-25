@@ -191,6 +191,8 @@ const ja: Record<string, string> = {
   '{who} marked {key} Done, confirming their Home’s proposal': '{who}が Home の提案を確定し、{key} を Done にしました',
 
   // ---- Home's requests to mark issues Done (DoneAsk.tsx, the list's row)
+  '1 request to mark Done is waiting': 'Done の確認が 1 件待っています',
+  '{n} requests to mark Done are waiting': 'Done の確認が {n} 件待っています',
   'Home asks to mark {n} issues Done': 'Home が {n} 件の Issue を Done にしてよいか尋ねています',
   'Home asks to mark this issue Done': 'Home がこの Issue を Done にしてよいか尋ねています',
   'Home asks to mark these {n} issues Done': 'Home がこの {n} 件の Issue を Done にしてよいか尋ねています',

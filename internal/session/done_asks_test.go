@@ -2,6 +2,7 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -164,6 +165,45 @@ func TestHomeAsksTheUserConfirms(t *testing.T) {
 	}
 	if text, _ := callOn(t, m, home, "read_session", map[string]any{"session": "h1"}); !strings.Contains(text, "the user declined") || !strings.Contains(text, "left as they were") {
 		t.Errorf("Home reads the answers: %s", text)
+	}
+}
+
+// However much Home goes on after it asked, the request comes with what the
+// conversation opens with, so that it can be answered; once answered, it
+// stays in its place only.
+func TestDoneAskFarBack(t *testing.T) {
+	m := homeFixture(t)
+	alice, pa := Actor{ID: "alice"}, "pa"
+	x, err := m.CreateIssue(alice, IssueReq{ProjectID: &pa, Title: ptr("one")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, isErr := callOn(t, m, homeConn("alice", "h1"), "propose_done", map[string]any{"issues": []string{x.Key}}); isErr {
+		t.Fatal(text)
+	}
+	ask := doneAskItems(t, m, "h1")[0]
+	r, err := m.runtime("h1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 400 {
+		r.sinkPut(&model.Item{ID: fmt.Sprintf("later-%d", i), Kind: model.KindText, Text: "x", Done: true})
+	}
+	opens := func() (first *model.Item, n, early int) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		snap := r.snapshot(300)
+		items := snap["items"].([]*model.Item)
+		return items[0], len(items), snap["early"].(int)
+	}
+	if first, n, early := opens(); first.ID != ask.ID || n != 301 || early != 1 {
+		t.Errorf("opens with %s first, %d items, %d early", first.ID, n, early)
+	}
+	if da, err := m.AnswerDoneAsk(alice, "h1", ask.ID, DoneAskReply{Confirm: []string{x.ID}}); err != nil || !slices.Equal(da.Done, []string{x.ID}) {
+		t.Fatalf("%+v %v", da, err)
+	}
+	if first, n, early := opens(); first.ID == ask.ID || n != 300 || early != 0 {
+		t.Errorf("answered, it opens with %s first, %d items, %d early", first.ID, n, early)
 	}
 }
 

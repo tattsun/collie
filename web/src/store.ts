@@ -1,4 +1,4 @@
-import { signal, computed, batch, effect } from '@preact/signals'
+import { signal, computed, batch, effect, type ReadonlySignal } from '@preact/signals'
 import { t, ts } from './i18n'
 import { themeFromServer } from './theme'
 import type { Agent, AgentUsage, AnswerRule, SecurityAlerts, Caps, Epic, GroupInfo, Issue, Item, ModeInfo, OpsStatus, Paddock, Project, ProjectRuntime, Reaction, SandboxStatus, Schedule, Session, SessionPrefs, Status, TermInfo, Thread, UpdateStatus, UserInfo } from './types'
@@ -10,7 +10,7 @@ import { bedtimeAt } from './bedtime'
 import { api } from './api'
 import { sockCheck } from './sockCheck'
 import { wantsMe } from './attention'
-import { rejoin, settled } from './timelineTree'
+import { openDoneAsks, prepend, rejoin, settled, type Loaded } from './timelineTree'
 import { clockTime } from './util'
 
 // ---------------------------------------------------------------- state
@@ -564,6 +564,11 @@ export function toastError(e: unknown) {
 export class Timeline {
   items = signal<Item[]>([])
   start = signal(0)
+  /** how many of the items, the first ones, are from before start (see Loaded) */
+  early = signal(0)
+  /** the requests to mark issues Done waiting for an answer, oldest first */
+  doneAsks: ReadonlySignal<Item[]> = computed(() => (this.asked = openDoneAsks(this.items.value, this.asked)))
+  private asked: Item[] = []
   caps = signal<Caps>({})
   loaded = signal(false)
   idx = new Map<string, number>()
@@ -572,12 +577,17 @@ export class Timeline {
   /** the reactions to its items, by item id (see Reactions.tsx) */
   reactions = signal<Record<string, Reaction[]>>({})
 
-  reset(items: Item[], start: number) {
+  private get now(): Loaded {
+    return { items: this.items.value, start: this.start.value, early: this.early.value }
+  }
+
+  private reset({ items, start, early }: Loaded) {
     this.idx.clear()
     items.forEach((it, i) => this.idx.set(it.id, i))
     batch(() => {
       this.items.value = items
       this.start.value = start
+      this.early.value = early
       this.loaded.value = true
     })
   }
@@ -585,10 +595,10 @@ export class Timeline {
   /** The latest items, as the server sends them when the session is opened,
    *  and again when the connection was lost meanwhile. The first of the
    *  earlier ones that may have changed since, if any. */
-  snap(items: Item[], start: number, again: boolean): string | undefined {
-    const all = again && rejoin(this.items.value, this.start.value, items, start)
-    if (!all) return void this.reset(items, start)
-    this.reset(all.items, all.start)
+  snap(latest: Loaded, again: boolean): string | undefined {
+    const all = again && rejoin(this.now, latest)
+    if (!all) return void this.reset(latest)
+    this.reset(all)
     return all.stale
   }
 
@@ -603,8 +613,7 @@ export class Timeline {
   }
 
   prepend(older: Item[], start: number) {
-    const cur = this.items.value.filter((it) => !older.some((o) => o.id === it.id))
-    this.reset([...older, ...cur], start)
+    this.reset(prepend(this.now, older, start))
   }
 }
 
@@ -1037,7 +1046,7 @@ function onMessage(m: any) {
     case 'snap': {
       pending.delete(m.sid)
       const tl = timeline(m.sid)
-      const stale = tl.snap(m.items || [], m.start || 0, snapped && m.sid === subscribed)
+      const stale = tl.snap({ items: m.items || [], start: m.start || 0, early: m.early || 0 }, snapped && m.sid === subscribed)
       snapped ||= m.sid === subscribed
       tl.caps.value = m.caps || {}
       // (Failed, they stay as they were until the session is opened again.)

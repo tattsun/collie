@@ -1,0 +1,3 @@
+- **Home's requests to mark issues Done stay within reach**: Home goes on working while its card waits for your answer, so the card soon scrolled far up the conversation. Until you answer, a line above the message box now says how many requests are waiting, such as **2 requests to mark Done are waiting**.
+  - Tap the line to answer right there, without scrolling: untick issues, then **Mark Done** or **Keep them open**. It works however far back Home asked.
+  - The cards are still in the conversation, where Home asked. What you untick or answer in one place shows in the other.

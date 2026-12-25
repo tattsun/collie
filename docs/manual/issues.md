@@ -146,6 +146,8 @@ Like the agents, Home can't mark issues **Done**. It can ask you to, for work th
 2. Untick the issues that aren't finished. Tap an issue's key to open it first.
 3. Tap **Mark Done** (or **Mark 2 Done**, with some unticked). **Keep them open** declines, and nothing changes.
 
+Home goes on working while the card waits, so the card may soon be far up the conversation. Until you answer, a line above the message box says so, such as **2 requests to mark Done are waiting**. Tap it to answer right there, however far back the cards are. Ticks and answers are the same in both places.
+
 The issues' history says you marked them Done, confirming your Home's proposal.
 
 > [!NOTE]

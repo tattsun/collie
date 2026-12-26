@@ -8,6 +8,7 @@ import { api } from './api'
 import { lang, t, ts } from './i18n'
 import { appNotify, appOnWindows, inApp } from './desktopapp'
 import { go, notifyEnabled, pushID, toast } from './store'
+import { installed } from './util'
 
 /** Why this device can't get notifications while Collie is closed ('' = it can). */
 export type PushBlock = '' | 'insecure' | 'ios-install' | 'ios-old' | 'unsupported'
@@ -15,10 +16,6 @@ export type PushBlock = '' | 'insecure' | 'ios-install' | 'ios-old' | 'unsupport
 function isIOS(): boolean {
   // iPadOS presents itself as a Mac, but Macs have no touch screen.
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-}
-
-function installed(): boolean {
-  return matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true
 }
 
 export function pushBlock(): PushBlock {

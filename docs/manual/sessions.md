@@ -171,6 +171,7 @@ From gentlest to strongest:
 Agents can put files right in the chat: screenshots, screen recordings and HTML pages. Ask for them in plain words: "make three design options and show me screenshots", "record the sign-in flow and show me", "write it up as an HTML page and show me".
 
 - On a computer, a file you open shows beside the chat, so you can talk it over with the agent while you look at it. While the file beside the chat is the latest the agent showed, the next one it shows (a new version of a report, say) takes its place; an earlier one you went back to stays. Drag the line between them to change the width, and press **Full screen** to see the file on its own. On a phone or in a narrow window, files open full screen.
+- Full screen, pinch an image to zoom in, or double-tap the part you want to see (on a computer, hold Ctrl and turn the wheel, or pinch on the trackpad). While it is zoomed, a swipe moves about in it; double-tap again to go back. When it isn't, a swipe goes to the next image. Images in the **Files** tab open the same way when you tap them.
 - HTML pages open in a sandbox without network access. Their scripts run only after you tap **Run scripts**.
 - If a video won't play on your iPhone, ask for MP4.
 - Ask for other files too, such as results or logs: the agent attaches them to the conversation, and you download them from the chat.

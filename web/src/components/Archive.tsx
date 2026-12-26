@@ -7,7 +7,7 @@ import type { Session } from '../types'
 import { api } from '../api'
 import { mine, sessionById, sessions, toast, toastError } from '../store'
 import { t } from '../i18n'
-import { cls } from '../util'
+import { cls, installed } from '../util'
 import { IArchive, IUnarchive } from './icons'
 
 /** Whether the server lets me archive s: only the person who started it
@@ -55,7 +55,6 @@ const SLOP = 10
 // are left to the browser: Safari's back and forward swipes start there.
 // The Home Screen app has no such swipes, and a thumb often starts there.
 const EDGE = 24
-const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 
 /** The row swiped open, showing its button (one at a time). */
 const openRow = signal<object | null>(null)
@@ -155,7 +154,7 @@ export function Archivable({ s, card, keep, children }: { s: Session; card?: boo
 
   const down = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' || !e.isPrimary || leaving || closing) return
-    if ((e.clientX < EDGE || e.clientX > innerWidth - EDGE) && !standalone()) return
+    if ((e.clientX < EDGE || e.clientX > innerWidth - EDGE) && !installed()) return
     g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, base: open ? -ACT : 0, h: false, cur: 0 }
   }
   const move = (e: PointerEvent) => {

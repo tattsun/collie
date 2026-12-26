@@ -105,6 +105,8 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 export const isTouch = matchMedia('(pointer: coarse)').matches
+/** Opened from its icon (the phone's Home Screen, say), not in a browser's tab. */
+export const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
 /** A Mac, an iPhone or an iPad: shortcuts take ⌘ there, not Ctrl. */
 export const isApple = /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 

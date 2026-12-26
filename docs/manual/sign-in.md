@@ -80,6 +80,9 @@ On Android (Chrome):
 
 Then turn notifications on from the icon you added: [Notifications and your phone](notifications.md).
 
+> [!NOTE]
+> **How it works:** Opened from the icon, the page as a whole doesn't zoom, so a finger that slips doesn't push half of it off the screen. Images and diagrams still do, full screen: pinch, or double-tap an image. To zoom the page itself, to read small text for example, open Collie in the browser.
+
 ## Sign in on another device
 
 Each device you use needs a passkey for Collie, or a way to reach one.

@@ -11,6 +11,8 @@
 //     --anchoring=off     as in browsers that don't keep the scroll position
 //                         when something above the screen changes its height
 //                         (Safari before 27): the default, being the harder case
+//     --app               as opened from the Home Screen, where fingers don't
+//                         zoom the page (pageZoom.ts)
 //     --only=up,older     only these checks
 //     --dist=<folder>     another build, to compare with
 //     --cpu=4             slow the CPU down (Chromium), for --only=speed
@@ -26,6 +28,7 @@ const { values: opt } = parseArgs({
   options: {
     browser: { type: 'string', default: 'chromium' },
     anchoring: { type: 'string', default: 'off' },
+    app: { type: 'boolean', default: false },
     only: { type: 'string', default: '' },
     dist: { type: 'string', default: path.resolve(import.meta.dirname, '../dist') },
     cpu: { type: 'string', default: '1' },
@@ -167,6 +170,7 @@ async function open(browser, { items, others = {}, delays, status = 'idle' }) {
   page.setDefaultTimeout(15000)
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
+  if (opt.app) await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
   await page.addInitScript(inPage, { anchoring: opt.anchoring !== 'off' })
   const cdp = opt.browser === 'chromium' ? await ctx.newCDPSession(page) : null
   // (The CPU's time, not the clock's: other work on the computer doesn't count.)

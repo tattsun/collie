@@ -13,6 +13,7 @@ import { lang, t, type Lang } from '../i18n'
 import { back, go, homeProject } from '../store'
 import { copyText } from '../util'
 import { IBack, IChevron, IHome, IList, Spinner } from './icons'
+import { openImageOf } from './Media'
 import { NOTES_PAGE } from '../relnotes'
 import { NotesRow, ReleaseNotes } from './ReleaseNotes'
 
@@ -201,7 +202,7 @@ function onDocClick(e: MouseEvent) {
       el.textContent = ok ? t('Copied') : t('Failed')
       setTimeout(() => (el.textContent = t('Copy')), 1200)
     })
-  }
+  } else openImageOf(e)
 }
 
 export function HelpPage({ page, section }: { page: string; section: string | null }) {

@@ -1,0 +1,3 @@
+- **The Home Screen app stays put**: when you open Collie from its icon on your phone's Home Screen, a pinch or a double tap no longer zooms the whole page and pushes parts of it off the screen. In a browser's tab, the page zooms as before.
+- **Images zoom by themselves**: open an image full screen, then pinch it or double-tap the part you want to see. While it is zoomed, a swipe moves about in it; double-tap again to go back. On a computer, hold Ctrl and turn the wheel, or pinch on the trackpad.
+  - Images in the **Files** tab, in Markdown files and in **Help** now open full screen when you tap them.

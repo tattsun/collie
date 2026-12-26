@@ -149,6 +149,15 @@ body {
 #app {
   height: 100%;
 }
+/* On a phone's Home Screen the page as a whole doesn't zoom (pageZoom.ts):
+   fingers scroll, both ways, and nothing else. On every element, as WebKit
+   starts over with auto in each one that scrolls: on the root alone, a pinch
+   on the chat would still zoom. Without specificity, so that what allows less
+   (a row's swipe, a handle) keeps doing so. Don't allow more in a part of the
+   page: a pinch there would zoom all of it. */
+:where(.app-zoom-off, .app-zoom-off *) {
+  touch-action: pan-x pan-y;
+}
 /* iOS 26 and later blur the top of a Home Screen app, from under the status
    bar to a few tens of points below it, which smudges the first row of every
    header. No meta tag or CSS property turns it off. WebKit leaves the blur out and
@@ -4334,7 +4343,13 @@ pre.out.error-box {
   max-height: 75vh;
   object-fit: contain;
 }
-.file-media.checker {
+button.file-media {
+  width: 100%;
+  padding: 0;
+  cursor: zoom-in;
+}
+/* seen through what is transparent in an image */
+.checker {
   background: repeating-conic-gradient(var(--elev) 0 25%, var(--panel) 0 50%) 0 0 / 16px 16px;
 }
 .file-none {
@@ -4393,6 +4408,10 @@ pre.out.error-box {
 }
 .file-md img {
   max-width: 100%;
+}
+.file-md img:not(a *),
+.help-page .doc img:not(a *) {
+  cursor: zoom-in;
 }
 /* a diagram full screen (DiagramView.tsx), on the colors it was drawn for */
 .viewer.diagram-viewer {
@@ -5765,11 +5784,39 @@ a.cn-title:hover {
   justify-content: center;
   padding: 0 0 max(8px, env(safe-area-inset-bottom));
 }
-.viewer-stage > img,
+.viewer-canvas img,
 .viewer-stage > video {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+/* an image: as large as fits, until it is zoomed (ZoomImage); then this scrolls */
+.viewer-zoom {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+.viewer-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+.viewer-zoom[data-zoomed] .viewer-canvas {
+  width: max-content;
+  height: max-content;
+  min-width: 100%;
+  min-height: 100%;
+}
+.viewer-zoom[data-zoomed] img {
+  flex: none;
+  max-width: none;
+  max-height: none;
 }
 .viewer.html .viewer-stage {
   padding: 0;

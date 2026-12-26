@@ -17,12 +17,19 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import type { Item, Media } from '../types'
 import { cls } from '../util'
+import { doubleTaps, fits, fitScale, imageMax, imageTap, swipe } from '../zoom'
 import { closeOverlayBack, openOverlay, route, timeline } from '../store'
 import { t } from '../i18n'
 import { IBack, IChevron, ICode, IExpand, IExternal, ISide, IX } from './icons'
 import { FileChips } from './attach'
+import { useZoom } from './useZoom'
 
 const url = (id: string, js = false) => `/api/uploads/${encodeURIComponent(id)}${js ? '?js=1' : ''}`
+
+/** What the viewer shows: a file of the chat's, or an image at an address of
+ *  its own (src), such as a project's file. */
+export type Viewed = Media & { src?: string }
+const srcOf = (m: Viewed) => m.src ?? url(m.id)
 
 type View = 'image' | 'video' | 'html'
 const viewOf = (m: Media): View => (m.mime.startsWith('video/') ? 'video' : m.mime.startsWith('text/html') ? 'html' : 'image')
@@ -33,12 +40,25 @@ export const imagesAsMedia = (ids: string[]): Media[] => ids.map((id) => ({ id, 
 /** Where files were opened from: a session's chat, and the item in it. */
 type From = { sid: string; item: string }
 
-const viewer = signal<{ list: Media[]; index: number; from?: From } | null>(null)
+const viewer = signal<{ list: Viewed[]; index: number; from?: From } | null>(null)
 
-export function openViewer(list: Media[], index: number, from?: From) {
+export function openViewer(list: Viewed[], index: number, from?: From) {
   viewer.value = { list, index, from }
   // A history entry of its own: a back swipe closes the viewer, not the screen under it.
   openOverlay(() => (viewer.value = null))
+}
+
+/** A tap in a page of Markdown (a file, the manual): opens the image under it,
+ *  with the page's others next to it. Not one that is a link or a button. */
+export function openImageOf(e: MouseEvent) {
+  const own = (i: Element) => !i.closest('a, button')
+  const img = e.target as HTMLImageElement
+  if (img.tagName !== 'IMG' || !img.naturalWidth || !own(img)) return
+  const all = Array.from((e.currentTarget as HTMLElement).querySelectorAll('img')).filter(own)
+  openViewer(
+    all.map((i) => ({ id: i.src, src: i.src, mime: 'image/*', caption: i.alt })),
+    all.indexOf(img),
+  )
 }
 
 // ---------------------------------------------------------------- beside the chat
@@ -187,11 +207,104 @@ export function Thumbstrip({ ids, item, class: c }: { ids: string[]; item: strin
   )
 }
 
+/** Safari's own events for a trackpad's pinch (iOS sends them for fingers too). */
+type GestureEvent = UIEvent & { scale: number; clientX: number; clientY: number }
+
+/** An image in the viewer: fits the screen, and zooms by itself, with a
+ *  pinch or a double tap where the fingers are. Zoomed, it is moved about
+ *  by scrolling. onZoom: whether it is zoomed; onAside: a click next to it. */
+function ZoomImage({ m, onZoom, onAside }: { m: Viewed; onZoom: (on: boolean) => void; onAside: () => void }) {
+  const taps = useRef(doubleTaps())
+  const wasZoomed = useRef(false)
+  /** The scale that fits it to the stage, as the CSS does until it is zoomed. */
+  const fit = () => {
+    const [el, im] = [z.stage.current, z.img.current]
+    return el && im?.naturalWidth ? fitScale({ w: el.offsetWidth, h: el.offsetHeight }, im.naturalWidth, im.naturalHeight, 1) : 0
+  }
+  const zoomed = () => !!z.stage.current?.hasAttribute('data-zoomed')
+  const z = useZoom({
+    limits: () => [fit(), imageMax(fit())],
+    // (As it is on screen: until it is zoomed, that follows the screen as it turns.)
+    scale: () => (z.img.current?.naturalWidth ? z.img.current.getBoundingClientRect().width / z.img.current.naturalWidth : 0),
+    show(im, scale) {
+      const on = !fits(scale, fit())
+      z.stage.current!.toggleAttribute('data-zoomed', on)
+      im.style.width = on ? `${im.naturalWidth * scale}px` : ''
+      im.style.height = on ? `${im.naturalHeight * scale}px` : ''
+      onZoom(on)
+    },
+    follow: true,
+  })
+
+  useEffect(() => {
+    onZoom(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey) z.key(e, fit())
+    }
+    window.addEventListener('keydown', onKey)
+    // Safari on a Mac sends these for a trackpad's pinch, and no wheel. On
+    // iOS they come along with the touches, which do the work there.
+    let from = 0
+    const onGesture = (e: Event) => {
+      const g = e as GestureEvent
+      g.preventDefault()
+      if (z.pinching()) return
+      if (g.type === 'gesturestart') {
+        from = z.scale()
+        return
+      }
+      const r = z.stage.current!.getBoundingClientRect()
+      z.zoom(from * g.scale, g.clientX - r.left, g.clientY - r.top)
+    }
+    const el = z.stage.current!
+    el.addEventListener('gesturestart', onGesture)
+    el.addEventListener('gesturechange', onGesture)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      el.removeEventListener('gesturestart', onGesture)
+      el.removeEventListener('gesturechange', onGesture)
+    }
+  }, [])
+
+  return (
+    <div
+      class="viewer-zoom"
+      ref={z.stage}
+      {...z.touch}
+      onTouchStart={(e) => {
+        if (e.touches.length > 1) taps.current.drop()
+        z.touch.onTouchStart(e)
+      }}
+      onPointerDown={(e) => {
+        wasZoomed.current = zoomed()
+        // (Not on the stage's own scrollbars.)
+        if (e.isPrimary && e.button === 0 && e.target !== e.currentTarget) taps.current.down(e.clientX, e.clientY, e.timeStamp)
+        else taps.current.drop()
+      }}
+      onPointerCancel={() => taps.current.drop()}
+      onPointerUp={(e) => {
+        if (!e.isPrimary || !taps.current.up(e.clientX, e.clientY, e.timeStamp)) return
+        const r = z.stage.current!.getBoundingClientRect()
+        z.zoom(zoomed() ? fit() : imageTap(fit()), e.clientX - r.left, e.clientY - r.top)
+      }}
+      // (A double click would select the image. A long press still offers to save it.)
+      onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
+      onClick={(e) => e.target !== z.img.current && !wasZoomed.current && onAside()}
+    >
+      <div class="viewer-canvas">
+        <img ref={z.img} class={m.src && 'checker'} src={srcOf(m)} alt={m.caption || m.name || ''} />
+      </div>
+    </div>
+  )
+}
+
 /** Full-screen viewer; mounted once at the app's root. */
 export function Viewer() {
   const v = viewer.value
   const [js, setJs] = useState(false)
+  /** Where a finger went down, for a swipe: one finger, on what isn't zoomed. */
   const touch = useRef<{ x: number; y: number } | null>(null)
+  const zoomed = useRef(false)
   const cur = v ? v.list[v.index] : null
   const n = v ? v.list.length : 0
 
@@ -243,7 +356,7 @@ export function Viewer() {
           </button>
         )}
         {/* Never with scripts: a page of its own could navigate away with what it read. */}
-        <a class="icon-btn" href={url(cur.id)} target="_blank" rel="noopener noreferrer" title={t('Open in a new tab')} aria-label={t('Open in a new tab')}>
+        <a class="icon-btn" href={srcOf(cur)} target="_blank" rel="noopener noreferrer" title={t('Open in a new tab')} aria-label={t('Open in a new tab')}>
           <IExternal size={17} />
         </a>
         <button class="icon-btn" onClick={close} title={t('Close')} aria-label={t('Close')}>
@@ -253,17 +366,19 @@ export function Viewer() {
       <div
         class="viewer-stage"
         onClick={(e) => e.target === e.currentTarget && close()}
-        onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+        onTouchStart={(e) => {
+          const [a, b] = [e.touches[0], e.touches[1]]
+          touch.current = b || (view === 'image' && zoomed.current) ? null : { x: a.clientX, y: a.clientY }
+        }}
         onTouchEnd={(e) => {
           const s = touch.current
           touch.current = null
           if (!s || view === 'html') return
-          const dx = e.changedTouches[0].clientX - s.x
-          const dy = e.changedTouches[0].clientY - s.y
-          if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) go(dx < 0 ? 1 : -1)
+          const to = swipe(e.changedTouches[0].clientX - s.x, e.changedTouches[0].clientY - s.y)
+          if (to) go(to)
         }}
       >
-        {view === 'image' && <img key={cur.id} src={url(cur.id)} alt={cur.caption || cur.name || ''} />}
+        {view === 'image' && <ZoomImage key={`${v.index} ${cur.id}`} m={cur} onZoom={(on) => (zoomed.current = on)} onAside={close} />}
         {view === 'video' && <video key={cur.id} src={url(cur.id)} controls autoPlay playsInline />}
         {view === 'html' && <PageFrame m={cur} js={js} class="viewer-page" />}
         {n > 1 && (

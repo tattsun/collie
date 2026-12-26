@@ -14,6 +14,7 @@ import { diagramBlock, diagramsDrawn } from '../diagram'
 import { coloredCode } from '../codeColors'
 import { shownTheme } from '../theme'
 import { Menu, type MenuItem } from './ui'
+import { openImageOf, openViewer } from './Media'
 import { PdfView } from './PdfView'
 import {
   IBack,
@@ -1065,9 +1066,9 @@ function FilePreview({ base, hash, path, onBack }: { base: string; hash: string;
         broken ? (
           none
         ) : (
-          <div class="file-media checker">
+          <button class="file-media checker" onClick={() => openViewer([{ id: path, src: `${url}&inline=1`, mime: 'image/*', name }], 0)} aria-label={t('Full screen')} title={t('Full screen')}>
             <img src={`${url}&inline=1`} alt={name} onError={() => setBroken(true)} />
-          </div>
+          </button>
         )
       ) : kind === 'video' ? (
         broken ? (
@@ -1276,6 +1277,7 @@ function MarkdownView({ base, hash, path, text }: { base: string; hash: string; 
       })
       return
     }
+    openImageOf(e)
     // A section of the page: scrolled to, as the address is the app's.
     const a = el.closest('a')
     const href = a?.getAttribute('href') || ''

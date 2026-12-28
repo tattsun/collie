@@ -714,15 +714,24 @@ let snapped = false
 const check = sockCheck()
 let checkTimer: number | undefined
 
+/** A second socket, beside one that hasn't answered yet (sockCheck.ts): the
+ *  first of the two to bring something is ws from then on, the other goes. */
+let spare: { sock: WebSocket; at: number } | null = null
+
+const newSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/ws`)
+
 export function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
   clearTimeout(retryTimer)
   conn.value = 'connecting'
-  ready = false
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const sock = new WebSocket(`${proto}//${location.host}/api/ws`)
+  use(newSocket(), Date.now())
+}
+
+/** Goes on with a socket, made at a time: its init is still to come. */
+function use(sock: WebSocket, at: number) {
   ws = sock
-  check.made(Date.now())
+  ready = false
+  check.made(at)
   watchSocket()
   sock.onopen = () => {
     retry = 0
@@ -730,7 +739,10 @@ export function connect() {
   sock.onmessage = (ev) => {
     // One given up for a new one (reconnect) may still bring something.
     if (ws !== sock) return
-    if (check.heard(Date.now())) clearTimeout(checkTimer)
+    if (check.heard(Date.now())) {
+      clearTimeout(checkTimer)
+      dropSpare()
+    }
     onMessage(JSON.parse(ev.data))
   }
   sock.onclose = (ev) => {
@@ -739,11 +751,13 @@ export function connect() {
     if (ev.code === 4401) {
       // signed out elsewhere / session revoked
       ws = null
+      dropSpare()
       authed.value = false
       return
     }
     ws = null
     ready = false
+    if (useSpare()) return
     conn.value = 'offline'
     retry++
     const delay = Math.min(5000, 300 * 2 ** Math.min(retry, 4))
@@ -769,11 +783,55 @@ export function disconnect() {
   const s = ws
   ws = null
   clearTimeout(checkTimer)
+  dropSpare()
   s?.close()
 }
 
-/** Gives the socket up when it brought nothing in time (sockCheck.ts),
- *  for a new one whose init brings everything again. */
+/** Makes the second socket. It says nothing (which page shows what, say)
+ *  and brings nothing to the page unless it wins. */
+function addSpare() {
+  const sock = newSocket()
+  spare = { sock, at: Date.now() }
+  check.spared()
+  sock.onmessage = (ev) => {
+    if (spare?.sock !== sock) return
+    const old = ws
+    spare = null
+    use(sock, Date.now())
+    check.swapped(Date.now())
+    clearTimeout(checkTimer)
+    retry = 0
+    old?.close()
+    onMessage(JSON.parse(ev.data))
+  }
+  sock.onclose = () => {
+    if (spare?.sock !== sock) return
+    spare = null
+    check.spareFailed(Date.now())
+    watchSocket()
+  }
+}
+
+function dropSpare() {
+  const s = spare
+  spare = null
+  s?.sock.close()
+}
+
+/** Goes on with the second socket, which has brought nothing yet either,
+ *  as the first is gone. */
+function useSpare(): boolean {
+  if (!spare) return false
+  const s = spare
+  spare = null
+  conn.value = 'connecting'
+  use(s.sock, s.at)
+  return true
+}
+
+/** Makes a second socket when this one doesn't answer soon, and gives it up
+ *  when it brought nothing in time (sockCheck.ts), for a new one whose init
+ *  brings everything again. */
 function watchSocket() {
   clearTimeout(checkTimer)
   const sock = ws
@@ -782,8 +840,10 @@ function watchSocket() {
   checkTimer = window.setTimeout(
     () => {
       if (ws !== sock) return
-      if (check.dead(Date.now())) reconnect()
-      else watchSocket()
+      const ms = Date.now()
+      if (check.dead(ms)) return reconnect()
+      if (check.spare(ms)) addSpare()
+      watchSocket()
     },
     Math.max(0, at - Date.now()),
   )
@@ -795,7 +855,7 @@ function reconnect() {
   ready = false
   clearTimeout(checkTimer)
   old?.close()
-  connect()
+  if (!useSpare()) connect()
 }
 
 /** Back in front of the user, or online: a phone may have dropped the

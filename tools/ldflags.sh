@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prints the -ldflags for building collie: the version (tools/version.sh)
 # and, when $COLLIE_BASE_IMAGE is set (the release workflow sets it to the
-# agent base image it published, pinned by digest), that base image.
+# agent base image recorded in internal/sandbox/base.pin), that base image.
 set -e
 dir=$(dirname "$0")
 flags="-s -w -X github.com/tattsun/collie/internal/version.Version=$("$dir/version.sh")"

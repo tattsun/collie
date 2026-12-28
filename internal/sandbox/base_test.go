@@ -6,11 +6,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
 
-// The release workflow names the published base after
+// base.pin and the workflows name a base after
 // `sha256sum internal/sandbox/image/base/Containerfile | cut -c1-12`, so
 // BaseHash must be exactly that, and base/ must hold nothing else that
 // could change the image without changing the hash.
@@ -38,15 +39,37 @@ func TestBaseHashIsSha256sumOfTheContainerfile(t *testing.T) {
 func TestBaseRefs(t *testing.T) {
 	defer func(v string) { BaseImage = v }(BaseImage)
 
+	defer func(v string) { basePin = v }(basePin)
+
 	BaseImage = ""
+	local := localBaseRepo + ":" + BaseHash()
+	digest := "sha256:" + strings.Repeat("b", 64)
+	basePin = "# a comment\n" + BaseHash() + " " + digest + "\n"
 	refs := baseRefs()
-	if len(refs) != 2 || refs[0] != BaseRepo+":"+BaseHash() || refs[1] != localBaseRepo+":"+BaseHash() {
+	if len(refs) != 2 || refs[0] != BaseRepo+"@"+digest || refs[1] != local {
 		t.Fatalf("from source: %v", refs)
+	}
+	// Recorded for another Containerfile: only the one built here.
+	basePin = "0123456789ab " + digest + "\n"
+	if refs := baseRefs(); len(refs) != 1 || refs[0] != local {
+		t.Fatalf("from source, with a changed Containerfile: %v", refs)
 	}
 
 	BaseImage = BaseRepo + "@sha256:" + strings.Repeat("a", 64)
 	if refs := baseRefs(); len(refs) != 1 || refs[0] != BaseImage {
 		t.Fatalf("release: %v", refs)
+	}
+}
+
+// base.pin records the base of today's Containerfile: releases stop without
+// it (tools/release/base.sh).
+func TestBasePinIsForTheContainerfile(t *testing.T) {
+	ref, digest, _ := strings.Cut(pinnedBase(), "@")
+	if ref != BaseRepo {
+		t.Fatalf("base.pin isn't for today's image/base/Containerfile (%s): run the workflow \"Agent base\" on this branch and put the line it prints there (docs/releasing.md, \"A new base\")", BaseHash())
+	}
+	if !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(digest) {
+		t.Fatalf("base.pin: not a digest: %q", digest)
 	}
 }
 
@@ -61,6 +84,11 @@ func TestImageHashFollowsBaseImage(t *testing.T) {
 	b := imageHash()
 	if src == a || a == b {
 		t.Fatalf("image hash ignores the base: %s %s %s", src, a, b)
+	}
+	defer func(v string) { basePin = v }(basePin)
+	BaseImage, basePin = "", BaseHash()+" sha256:"+strings.Repeat("c", 64)+"\n"
+	if imageHash() == src {
+		t.Fatal("image hash ignores base.pin")
 	}
 }
 

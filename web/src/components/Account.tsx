@@ -11,9 +11,7 @@ import { AntigravityCard, DesktopSignInsCard, OpenCodeCard } from './AgentSignIn
 import { CodexCard } from './Codex'
 import { NotificationsCard } from './Notifications'
 import { BedtimeCard } from './Bedtime'
-import { SessionPrefsCard } from './SessionPrefs'
 import { AutoContinueCard } from './AutoContinue'
-import { HomeAnswersCard } from './HomeAnswers'
 import { PaddocksTab } from './Paddocks'
 import { PaddockPage } from './PaddockPage'
 import { ActivityList, RecentChangesCard } from './Activity'
@@ -254,9 +252,7 @@ function AccountTabs() {
               <OpenCodeCard />
             </>
           )}
-          <SessionPrefsCard />
           <AutoContinueCard />
-          <HomeAnswersCard />
         </div>
       )}
 

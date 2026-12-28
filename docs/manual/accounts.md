@@ -26,8 +26,7 @@ The page has, from top to bottom:
 - **Codex**: your Codex login.
 - **Antigravity**: your Antigravity sign-in.
 - **OpenCode**: your OpenCode providers.
-- **New sessions**: your defaults for new sessions ([Making the agents yours](customize.md)).
-- **Questions Home may answer for you**: the rules for questions your Home agent may answer instead of you ([Home](home.md#let-home-answer-some-questions-for-you)).
+- **Usage limits**: whether your sessions go on by themselves once it resets ([When you reach the usage limit](#when-you-reach-the-usage-limit)).
 
 In the [desktop app](../desktop.md), agents use their own sign-ins on your computer, as in a terminal (on Windows, in the WSL distribution Collie runs in). So in place of Claude Code, Codex, Antigravity and OpenCode, the page has **Agents’ sign-ins**, with the command that signs each one in there. The sign-ins in the rest of this chapter are for Collie on a server.
 

@@ -75,12 +75,14 @@ Any of these:
 When you leave a kind of decision to Home, you can also let it answer the questions sessions ask about it, instead of passing them on to you. You do this with rules, such as "Assigning protocol numbers: take the next free one" or "CI: rerun a flaky job once before asking me".
 
 1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
-2. Tap **How agents work**, then **Questions Home may answer for you** marked **By default**, and tap **Add a rule**.
+2. Tap **How agents work**, and under **Questions Home may answer for you** tap **Add a rule**.
 3. Write which questions it covers, and how Home should answer them if that matters.
-4. Under it, choose **All my projects**, or the one project it is for.
+4. Under **Where it applies**, choose the one project it is for, or **All my projects** (with paddocks: **All projects outside paddocks**). Collie leaves this choice to you.
 5. Tap **Save**. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
-A project's **Settings** shows the same card with the rules that cover that project, and adds new ones for it.
+Each rule has a row, which says what it covers. Tap it to change or delete the rule. To let a rule for one project cover all of them, Collie asks first.
+
+A project's **Settings** lists the rules that cover that project, and adds new ones for it. A [paddock](paddocks.md)'s Home has rules of its own: tap the paddock under **Inside a paddock**.
 
 When a session Home watches asks a question a rule covers, Home may answer it in the session. In its reply it tells you what it answered and under which rule. In the session, the answer is marked **by your Home agent**, with the rule and Home's reason below it.
 

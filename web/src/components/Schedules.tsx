@@ -550,7 +550,7 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
           <EffortHint agent={agent} models={from.models} model={runs(model)} effort={effort === 'default' ? '' : effort} />
         </div>
         <span class="field-h sched-me-h">
-          {t('Your default follows what you set for new sessions, at each run.')} <a href="#/account/agents">{t('Change defaults')}</a>
+          {t('Your default follows what you set for new sessions, at each run.')} <a href="#/settings/behavior?at=new-sessions">{t('Change defaults')}</a>
         </span>
       </div>
 

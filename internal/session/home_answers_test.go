@@ -2,8 +2,11 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -479,5 +482,223 @@ func TestMarkUnreadForOneUser(t *testing.T) {
 	markUnreadFor(&s, "alice")
 	if !s.UnreadFor("alice") || s.UnreadFor("bob") || !s.UnreadFor("carol") || !s.UnreadFor("dave") {
 		t.Errorf("%+v", s)
+	}
+}
+
+// One rule saved on its own does what saving the whole list with it does,
+// and asks for a passkey check when that does; every other rule, those of
+// other paddocks and what covers which project stay as they were, whatever
+// another device changed meanwhile.
+func TestOneAnswerRuleAtATime(t *testing.T) {
+	type rule struct{ ID, Text, Project, Paddock string }
+	const id, client = "pd1", "pc"
+	fixture := func(t *testing.T) *Manager {
+		m := homeFixture(t)
+		m.st.PutPaddock(model.Paddock{ID: id, Name: "Client A", OwnerUser: "alice"})
+		m.st.PutProject(model.Project{ID: client, Name: "client", Path: t.TempDir(), OwnerUser: "alice", Runtime: "container", Paddock: id})
+		for pd, list := range map[string][]AnswerRuleIn{
+			"": {{Text: "Port numbers"}, {Text: "Names of test files", Project: "pa"}, {Text: "Which branch", Project: "pt"}},
+			id: {{Text: "Wording of messages"}, {Text: "Protocol numbers", Project: client}},
+		} {
+			if _, err := m.SetAnswerRules("alice", pd, list, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return m
+	}
+	all := func(m *Manager) (out []rule) {
+		for _, r := range m.AnswerRules("alice") {
+			out = append(out, rule{r.ID, r.Text, r.Project, r.Paddock})
+		}
+		return out
+	}
+	find := func(m *Manager, text string) rule {
+		for _, r := range all(m) {
+			if r.Text == text {
+				return r
+			}
+		}
+		t.Fatalf("no rule %q", text)
+		return rule{}
+	}
+	covers := func(m *Manager) map[string][]string {
+		out := map[string][]string{}
+		for _, p := range []string{"pa", "pt", client} {
+			for _, r := range m.rulesFor("alice", p) {
+				out[p] = append(out[p], r.Text)
+			}
+			slices.Sort(out[p])
+		}
+		return out
+	}
+	const every, one, other = "Port numbers", "Names of test files", "Which branch"
+	for _, c := range []struct {
+		why, rule string // the rule changed ("" a new one, in paddock)
+		paddock   string
+		to        *AnswerRuleIn // nil: deleted
+		check     bool
+		covers    map[string][]string
+	}{
+		{why: "new words", rule: one, to: &AnswerRuleIn{Text: "Names of files", Project: "pa"}, check: true,
+			covers: map[string][]string{"pa": {"Names of files", every}, "pt": {every, other}, client: {"Protocol numbers", "Wording of messages"}}},
+		{why: "one project to all", rule: one, to: &AnswerRuleIn{Text: one}, check: true,
+			covers: map[string][]string{"pa": {one, every}, "pt": {one, every, other}, client: {"Protocol numbers", "Wording of messages"}}},
+		{why: "one project to another", rule: one, to: &AnswerRuleIn{Text: one, Project: "pt"}, check: true,
+			covers: map[string][]string{"pa": {every}, "pt": {one, every, other}, client: {"Protocol numbers", "Wording of messages"}}},
+		{why: "all projects to one", rule: every, to: &AnswerRuleIn{Text: every, Project: "pa"},
+			covers: map[string][]string{"pa": {one, every}, "pt": {other}, client: {"Protocol numbers", "Wording of messages"}}},
+		{why: "nothing changed", rule: every, to: &AnswerRuleIn{Text: "  " + every + " "},
+			covers: map[string][]string{"pa": {one, every}, "pt": {every, other}, client: {"Protocol numbers", "Wording of messages"}}},
+		{why: "deleted", rule: every,
+			covers: map[string][]string{"pa": {one}, "pt": {other}, client: {"Protocol numbers", "Wording of messages"}}},
+		{why: "a new one", to: &AnswerRuleIn{Text: "Colors"}, check: true,
+			covers: map[string][]string{"pa": {"Colors", one, every}, "pt": {"Colors", every, other}, client: {"Protocol numbers", "Wording of messages"}}},
+		{why: "a new one for a project", to: &AnswerRuleIn{Text: "Colors", Project: "pt"}, check: true,
+			covers: map[string][]string{"pa": {one, every}, "pt": {"Colors", every, other}, client: {"Protocol numbers", "Wording of messages"}}},
+		{why: "a paddock's, one project to all", rule: "Protocol numbers", to: &AnswerRuleIn{Text: "Protocol numbers"}, check: true,
+			covers: map[string][]string{"pa": {one, every}, "pt": {every, other}, client: {"Protocol numbers", "Wording of messages"}}},
+		{why: "a paddock's, deleted", rule: "Wording of messages",
+			covers: map[string][]string{"pa": {one, every}, "pt": {every, other}, client: {"Protocol numbers"}}},
+		{why: "a new one in a paddock", paddock: id, to: &AnswerRuleIn{Text: "Colors"}, check: true,
+			covers: map[string][]string{"pa": {one, every}, "pt": {every, other}, client: {"Colors", "Protocol numbers", "Wording of messages"}}},
+	} {
+		t.Run(c.why, func(t *testing.T) {
+			m := fixture(t)
+			before := all(m)
+			var was rule
+			if c.rule != "" {
+				was = find(m, c.rule)
+			}
+			save := func(checked bool) (AnswerRules, error) {
+				switch {
+				case c.to == nil:
+					return m.DeleteAnswerRule("alice", was.ID)
+				case c.rule == "":
+					return m.AddAnswerRule("alice", c.paddock, *c.to, checked)
+				}
+				in := *c.to
+				in.ID = was.ID
+				return m.ChangeAnswerRule("alice", in, AnswerRuleIn{Text: was.Text, Project: was.Project}, checked)
+			}
+			// As the whole list with it, saved without a check.
+			var list []AnswerRuleIn
+			for _, r := range before {
+				switch {
+				case r.Paddock != c.paddock && c.rule == "" || c.rule != "" && r.Paddock != was.Paddock:
+				case r.ID == was.ID && c.to == nil:
+				case r.ID == was.ID:
+					list = append(list, AnswerRuleIn{ID: r.ID, Text: c.to.Text, Project: c.to.Project})
+				default:
+					list = append(list, AnswerRuleIn{ID: r.ID, Text: r.Text, Project: r.Project})
+				}
+			}
+			if c.rule == "" {
+				list = append(list, *c.to)
+			}
+			if c.check {
+				if _, err := m.SetAnswerRules("alice", was.Paddock+c.paddock, list, false); !errors.Is(err, ErrRulesNeedCheck) {
+					t.Fatalf("the whole list takes no check: %v", err)
+				}
+				if _, err := save(false); !errors.Is(err, ErrRulesNeedCheck) {
+					t.Fatalf("without a check: %v", err)
+				}
+				if !reflect.DeepEqual(all(m), before) {
+					t.Fatalf("changed without a check: %+v", all(m))
+				}
+			}
+			got, err := save(c.check)
+			if err != nil || got.Widened != c.check || got.Paddock != was.Paddock+c.paddock {
+				t.Fatalf("%+v %v", got, err)
+			}
+			// Only that one is another.
+			after := all(m)
+			for _, r := range before {
+				if r.ID != was.ID && !slices.Contains(after, r) {
+					t.Errorf("another rule isn't as it was: %+v in %+v", r, after)
+				}
+			}
+			want := len(before)
+			switch {
+			case c.to == nil:
+				want--
+			case c.rule == "":
+				want++
+			}
+			if len(after) != want {
+				t.Errorf("%d rules, not %d: %+v", len(after), want, after)
+			}
+			if got := covers(m); !reflect.DeepEqual(got, c.covers) {
+				t.Errorf("it covers\n%v, not\n%v", got, c.covers)
+			}
+			// And the whole list is the same.
+			twin := fixture(t)
+			ids := map[string]string{}
+			for i, r := range all(twin) {
+				for _, b := range before {
+					if b.Text == r.Text {
+						ids[b.ID] = all(twin)[i].ID
+					}
+				}
+			}
+			for i := range list {
+				list[i].ID = ids[list[i].ID]
+			}
+			if _, err := twin.SetAnswerRules("alice", was.Paddock+c.paddock, list, c.check); err != nil {
+				t.Fatal(err)
+			}
+			plain := func(m *Manager) (out []rule) {
+				for _, pd := range []string{"", id} {
+					for _, r := range all(m) {
+						if r.Paddock == pd {
+							out = append(out, rule{"", r.Text, r.Project, r.Paddock})
+						}
+					}
+				}
+				return out
+			}
+			if a, b := plain(m), plain(twin); !reflect.DeepEqual(a, b) {
+				t.Errorf("one:\n%+v\nthe whole list:\n%+v", a, b)
+			}
+		})
+	}
+
+	// Changed on another device since the page had it: not saved over.
+	m := fixture(t)
+	r := find(m, one)
+	asTyped := AnswerRuleIn{ID: r.ID, Text: "Names of files", Project: "pa"}
+	if _, err := m.ChangeAnswerRule("alice", AnswerRuleIn{ID: r.ID, Text: r.Text, Project: "pt"}, AnswerRuleIn{Text: r.Text, Project: "pa"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ChangeAnswerRule("alice", asTyped, AnswerRuleIn{Text: r.Text, Project: "pa"}, true); !errors.Is(err, ErrRuleChanged) {
+		t.Errorf("saved over another device's: %v", err)
+	}
+	if got := find(m, one); got.Project != "pt" {
+		t.Errorf("saved over another device's: %+v", got)
+	}
+	// Gone, somebody else's, or in a paddock I don't see.
+	if _, err := m.DeleteAnswerRule("alice", r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ChangeAnswerRule("alice", asTyped, AnswerRuleIn{Text: r.Text, Project: "pt"}, true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a deleted rule: %v", err)
+	}
+	mine := find(m, every)
+	if _, err := m.DeleteAnswerRule("bob", mine.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("bob deletes alice's: %v", err)
+	}
+	if _, err := m.ChangeAnswerRule("bob", AnswerRuleIn{ID: mine.ID, Text: "x"}, AnswerRuleIn{Text: mine.Text}, true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("bob changes alice's: %v", err)
+	}
+	if _, err := m.AddAnswerRule("bob", id, AnswerRuleIn{Text: "x"}, true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("bob adds one in alice's paddock: %v", err)
+	}
+	// No more than there may be.
+	for i := len(rulesIn(m.AnswerRules("alice"), "")); i < maxAnswerRules; i++ {
+		if _, err := m.AddAnswerRule("alice", "", AnswerRuleIn{Text: fmt.Sprint("rule ", i)}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := m.AddAnswerRule("alice", "", AnswerRuleIn{Text: "one more"}, true); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Errorf("one more than there may be: %v", err)
 	}
 }

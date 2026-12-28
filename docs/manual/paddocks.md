@@ -237,7 +237,7 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 - **Sessions.** A paddock's Home reads, starts, instructs, watches, stops and archives only sessions of the paddock's projects. Your other Homes can't reach them.
 - **Issues and epics.** An epic holds the projects of one paddock only, and an issue waits only for issues of its own paddock. Collie refuses links across the wall. An epic in a paddock is seen only by those who see the paddock, and stays in it. An epic of the default paddock goes into a paddock with its first project or issue only while nothing is written in it but its name.
 - **Files.** Home passes files only to sessions in its paddock, and gets attachments only from them. The files it gives you in its conversations stay in the paddock too: your other Homes can't read them.
-- **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules on its page in **Paddocks**, or in the **Settings** of one of its projects. The rules in **Agent accounts** are for your Home in the default paddock.
+- **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules on its page in **Paddocks**, or in the **Settings** of one of its projects. The other rules in **Settings** → **How agents work** are for your Home in the default paddock.
 - **Notification from Collie.** A session in a paddock wakes only that paddock's Home.
 - **Claude account.** Claude Code runs on the account you [choose for the paddock](#choose-the-claude-account-for-a-paddock), and on your default until you choose one.
 - **Agents' sign-ins.** Codex, Antigravity and OpenCode use your [sign-ins for the paddock](#sign-your-agents-in-for-a-paddock), and one made in the paddock isn't used in any other.

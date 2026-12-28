@@ -95,6 +95,8 @@ type AnswerRules struct {
 	// What changed, for the audit log.
 	Added, Changed, Removed int  `json:"-"`
 	Widened                 bool `json:"-"`
+	// Paddock is the one whose Home they are for.
+	Paddock string `json:"-"`
 }
 
 // RuleWarning is a word in a rule that Home's answers are refused on.
@@ -106,6 +108,9 @@ type RuleWarning struct {
 // ErrRulesNeedCheck: the change adds or widens a rule, which takes a
 // recent passkey check (the server asks for one).
 var ErrRulesNeedCheck = errors.New("adding a rule or changing what one covers takes a recent passkey check")
+
+// ErrRuleChanged: the rule isn't any more what the user changed it from.
+var ErrRuleChanged = errors.New("this rule was changed on another device meanwhile")
 
 var errHomeAnswersHost = errors.New("Home runs directly on the server here, not in a container, so it can't answer questions for the user (it could change its own rules): leave them to the user")
 
@@ -156,18 +161,84 @@ func ruleText(s string) string {
 // user passed a recent passkey check, or it fails with ErrRulesNeedCheck.
 // Deleting a rule, or narrowing it from all projects to one, needs none.
 func (m *Manager) SetAnswerRules(uid, paddock string, list []AnswerRuleIn, checked bool) (AnswerRules, error) {
+	return m.changeAnswerRules(uid, checked, func([]AnswerRule) (string, []AnswerRuleIn, error) { return paddock, list, nil })
+}
+
+// AddAnswerRule adds one rule for the user's Home in paddock, after those
+// there are. Like each of these three it leaves every other rule as it is,
+// whatever the page it was typed in knew of them, and takes a passkey check
+// where SetAnswerRules does.
+func (m *Manager) AddAnswerRule(uid, paddock string, in AnswerRuleIn, checked bool) (AnswerRules, error) {
+	in.ID = ""
+	return m.changeAnswerRules(uid, checked, func(now []AnswerRule) (string, []AnswerRuleIn, error) {
+		return paddock, append(rulesIn(now, paddock), in), nil
+	})
+}
+
+// ChangeAnswerRule changes the words or the project of one of the user's
+// rules, which was as was says when they began to (else ErrRuleChanged).
+func (m *Manager) ChangeAnswerRule(uid string, in, was AnswerRuleIn, checked bool) (AnswerRules, error) {
+	return m.changeAnswerRules(uid, checked, func(now []AnswerRule) (string, []AnswerRuleIn, error) {
+		i := slices.IndexFunc(now, func(r AnswerRule) bool { return r.ID == in.ID })
+		if i < 0 {
+			return "", nil, ErrNotFound
+		}
+		if now[i].Text != ruleText(was.Text) || now[i].Project != strings.TrimSpace(was.Project) {
+			return "", nil, ErrRuleChanged
+		}
+		pd := now[i].Paddock
+		list := rulesIn(now, pd)
+		list[slices.IndexFunc(list, func(r AnswerRuleIn) bool { return r.ID == in.ID })] = in
+		return pd, list, nil
+	})
+}
+
+// DeleteAnswerRule deletes one of the user's rules.
+func (m *Manager) DeleteAnswerRule(uid, id string) (AnswerRules, error) {
+	return m.changeAnswerRules(uid, false, func(now []AnswerRule) (string, []AnswerRuleIn, error) {
+		i := slices.IndexFunc(now, func(r AnswerRule) bool { return r.ID == id })
+		if i < 0 {
+			return "", nil, ErrNotFound
+		}
+		pd := now[i].Paddock
+		return pd, slices.DeleteFunc(rulesIn(now, pd), func(r AnswerRuleIn) bool { return r.ID == id }), nil
+	})
+}
+
+// rulesIn are the rules of one paddock, as they would be saved again.
+func rulesIn(rules []AnswerRule, paddock string) []AnswerRuleIn {
+	list := []AnswerRuleIn{}
+	for _, r := range rules {
+		if r.Paddock == paddock {
+			list = append(list, AnswerRuleIn{ID: r.ID, Text: r.Text, Project: r.Project})
+		}
+	}
+	return list
+}
+
+// changeAnswerRules saves the rules of one paddock as change says, given all
+// of the user's as they are now.
+func (m *Manager) changeAnswerRules(uid string, checked bool, change func(now []AnswerRule) (paddock string, list []AnswerRuleIn, err error)) (AnswerRules, error) {
 	path := m.answerRulesPath(uid)
-	if path == "" || !m.paddockSeen(uid, paddock) {
+	if path == "" {
+		return AnswerRules{}, ErrNotFound
+	}
+	prefsMu.Lock()
+	defer prefsMu.Unlock()
+	now := m.ownAnswerRules(uid)
+	paddock, list, err := change(now)
+	if err != nil {
+		return AnswerRules{}, err
+	}
+	if !m.paddockSeen(uid, paddock) {
 		return AnswerRules{}, ErrNotFound
 	}
 	if len(list) > maxAnswerRules {
 		return AnswerRules{}, fmt.Errorf("at most %d rules", maxAnswerRules)
 	}
-	prefsMu.Lock()
-	defer prefsMu.Unlock()
 	old := map[string]AnswerRule{}
 	var others []AnswerRule // of the user's other paddocks
-	for _, r := range m.ownAnswerRules(uid) {
+	for _, r := range now {
 		if r.Paddock == paddock {
 			old[r.ID] = r
 		} else {
@@ -180,10 +251,9 @@ func (m *Manager) SetAnswerRules(uid, paddock string, list []AnswerRuleIn, check
 			projects[p.ID] = true
 		}
 	}
-	var out AnswerRules
-	out.Rules = []AnswerRule{}
+	out := AnswerRules{Rules: []AnswerRule{}, Paddock: paddock}
 	seen := map[string]bool{}
-	now := model.NowMs()
+	at := model.NowMs()
 	for _, in := range list {
 		text := ruleText(in.Text)
 		switch {
@@ -198,7 +268,7 @@ func (m *Manager) SetAnswerRules(uid, paddock string, list []AnswerRuleIn, check
 		r, was := old[in.ID]
 		switch {
 		case in.ID == "":
-			r = AnswerRule{ID: model.NewID(), Paddock: paddock, CreatedAt: now, UpdatedAt: now}
+			r = AnswerRule{ID: model.NewID(), Paddock: paddock, CreatedAt: at, UpdatedAt: at}
 			out.Added++
 			out.Widened = true
 		case !was:
@@ -208,7 +278,7 @@ func (m *Manager) SetAnswerRules(uid, paddock string, list []AnswerRuleIn, check
 		default:
 			if r.Text != text || r.Project != project {
 				out.Changed++
-				r.UpdatedAt = now
+				r.UpdatedAt = at
 			}
 			// Narrowing from all projects to one is the only change
 			// that needs no check.
@@ -254,16 +324,9 @@ func (m *Manager) SetAnswerRules(uid, paddock string, list []AnswerRuleIn, check
 // dropProjectRules deletes the user's rules for a project in a paddock (it
 // moved out of it): a narrowing, which takes no passkey check.
 func (m *Manager) dropProjectRules(uid, projectID, paddock string) error {
-	var keep []AnswerRuleIn
-	for _, r := range m.ownAnswerRules(uid) {
-		if r.Paddock == paddock && r.Project != projectID {
-			keep = append(keep, AnswerRuleIn{ID: r.ID, Text: r.Text, Project: r.Project})
-		}
-	}
-	if keep == nil {
-		keep = []AnswerRuleIn{}
-	}
-	_, err := m.SetAnswerRules(uid, paddock, keep, false)
+	_, err := m.changeAnswerRules(uid, false, func(now []AnswerRule) (string, []AnswerRuleIn, error) {
+		return paddock, slices.DeleteFunc(rulesIn(now, paddock), func(r AnswerRuleIn) bool { return r.Project == projectID }), nil
+	})
 	return err
 }
 

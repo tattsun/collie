@@ -447,7 +447,7 @@ export function NewSession() {
                     {t('Make these my defaults')}
                   </button>
                 ) : (
-                  <a href="#/account/agents">{t('Change defaults')}</a>
+                  <a href="#/settings/behavior?at=new-sessions">{t('Change defaults')}</a>
                 )}
               </span>
             </div>

@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Agent, AgentDefaults, ModelOpt, ProjectPrefs, SessionPrefs } from '../types'
 import { api } from '../api'
-import { efforts, sessionPrefs, toast, toastError } from '../store'
-import { useModels, type AgentModels } from '../openCodeModels'
+import { efforts, sessionPrefs } from '../store'
+import type { AgentModels } from '../openCodeModels'
 import { t } from '../i18n'
-import { AGENTS, agentName } from '../util'
+import { agentName } from '../util'
 import { ModelPicker, type Lead } from './ModelPicker'
-import { Spinner } from './icons'
 
 /** Changes my preferences for new sessions (the server tells my other devices). */
 export async function patchSessionPrefs(patch: {
   agents?: Partial<Record<Agent, AgentDefaults>>
   instructions?: string
+  /** What they were when I began to change them. */
+  instructionsWas?: string
   theme?: string
   timezone?: string
   noCommentPush?: boolean
@@ -183,71 +184,5 @@ export function ModelEffortFields(p: { agent: Agent; from: AgentModels; model: s
       </label>
       <EffortHint agent={p.agent} models={models} model={p.model} effort={p.effort} />
     </div>
-  )
-}
-
-/** An agent's default model and effort. */
-function AgentDefaultFields({ agent, d, onChange }: { agent: Agent; d: AgentDefaults; onChange: (d: AgentDefaults) => void }) {
-  const from = useModels(agent)
-  return (
-    <div class="col gap">
-      <b class="small">{agentName(agent)}</b>
-      <ModelEffortFields agent={agent} from={from} model={d.model || ''} effort={d.effort || ''} lazy onChange={(model, effort) => onChange({ model, effort })} />
-    </div>
-  )
-}
-
-/** Settings: what the sessions I start get unless I choose otherwise. */
-export function SessionPrefsCard() {
-  const prefs = sessionPrefs.value
-  const saved = prefs.instructions || ''
-  const [text, setText] = useState(saved)
-  const [busy, setBusy] = useState(false)
-  // Saved on another device: show it, unless this one has unsaved edits.
-  const [base, setBase] = useState(saved)
-  useEffect(() => {
-    if (text === base) setText(saved)
-    setBase(saved)
-  }, [saved])
-
-  const run = async (fn: () => Promise<void>, done: string) => {
-    setBusy(true)
-    try {
-      await fn()
-      toast(done)
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const setDefaults = (agent: Agent, d: AgentDefaults) => run(() => patchSessionPrefs({ agents: { [agent]: d } }), t('Saved'))
-
-  return (
-    <section class="card col gap" data-at="new-sessions">
-      <h3>{t('New sessions')}</h3>
-      <p class="dim small">{t('What the sessions you start get unless you choose otherwise, from New session or through your Home agent. Default leaves the choice to the agent.')}</p>
-      {AGENTS.map((a) => (
-        <AgentDefaultFields key={a} agent={a} d={prefs.agents[a] || {}} onChange={(d) => setDefaults(a, d)} />
-      ))}
-      <label class="field" data-at="instructions">
-        <span class="field-l">{t('Instructions for all sessions')}</span>
-        <textarea
-          class="input env-edit"
-          rows={5}
-          value={text}
-          placeholder={t('e.g. Write pull request titles in English and descriptions in Japanese.')}
-          onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
-        />
-        <span class="field-h">
-          {t('Given to every agent you start, in all of your projects and Home, as an addition to its system prompt. Your messages and the repository’s files (CLAUDE.md, AGENTS.md) are left as they are. Applies to sessions started from now on.')}
-        </span>
-      </label>
-      <div class="modal-actions">
-        <button class="btn" disabled={busy || text.trim() === saved} onClick={() => run(() => patchSessionPrefs({ instructions: text }), t('Saved — applies to sessions started from now on'))}>
-          {busy && <Spinner size={12} />} {t('Save')}
-        </button>
-      </div>
-    </section>
   )
 }

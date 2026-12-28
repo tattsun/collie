@@ -16,7 +16,7 @@ import { wantsMe } from './attention'
 import { lastOf, openDoneAsks, prepend, rejoin, settled, type Loaded } from './timelineTree'
 import { clockTime } from './util'
 import { dropPending } from './githubPending'
-import { dropDrafts } from './settingsDrafts'
+import { draftsOf } from './settingsDrafts'
 import { movedTo } from './settingsMoved'
 
 // ---------------------------------------------------------------- state
@@ -1122,7 +1122,8 @@ export function applyState(d: any) {
   batch(() => {
     // Somebody else has signed in: nothing of what I had open is theirs to see.
     const same = !me.peek() || me.peek()?.id === d.me?.id
-    if (!same) dropDrafts()
+    draftsOf(d.me?.id || '')
+    if (!same) answerRules.value = null
     dropPending(d.me?.id)
     const all: Project[] = d.projects || []
     put(homeProject, all.find((p) => p.home && !p.paddock) || null)

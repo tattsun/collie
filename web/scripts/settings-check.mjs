@@ -49,6 +49,7 @@ const screens = {
   '#/settings/tools': { of: 'Tools' },
   '#/settings/env': { of: 'Env' },
   '#/settings/github': { of: 'GitHubRows' },
+  '#/settings/behavior': { of: 'BehaviorTopic' },
   '#/account': account('account'),
   '#/account/agents': account('agents'),
   '#/account/paddocks': account('paddocks'),

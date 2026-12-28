@@ -819,8 +819,9 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 	// it waits for their Home agent first (see home_answers.go).
 	var homeMay int64
 	var waits string
+	var asking *model.Asking
 	if status == model.StatusWaiting {
-		waits = m.waitKind(sid)
+		waits, asking = m.asking(sid)
 	}
 	// Whether Collie goes on by itself after a usage limit.
 	var goOn *model.AutoContinue
@@ -849,7 +850,7 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 	s, ok := m.updateSession(sid, func(s *model.Session) {
 		prev = s.Status
 		s.Status = status
-		s.Waits = waits
+		s.Waits, s.Asking = waits, asking
 		if newCrew {
 			s.Crew = crew
 		}
@@ -962,22 +963,9 @@ func statusEvent(prev, status string) string {
 
 func (m *Manager) notifyStatus(s model.Session, ev string) {
 	if ev == "waiting" {
-		ev = m.waitKind(s.ID)
+		ev, _ = m.asking(s.ID)
 	}
 	m.Notify(s, ev)
-}
-
-// waitKind is what a waiting session waits for (Session.Waits): an
-// answer to a question when its latest open request is one, else an
-// approval.
-func (m *Manager) waitKind(sid string) string {
-	m.mu.Lock()
-	r := m.rts[sid]
-	m.mu.Unlock()
-	if r != nil && r.pendingQuestion() {
-		return model.WaitsQuestion
-	}
-	return model.WaitsApproval
 }
 
 // ---- sessions ----

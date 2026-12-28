@@ -399,6 +399,10 @@ export interface Session {
   status: Status
   /** while waiting: for an approval or an answer to a question (its latest open request) */
   waits?: 'approval' | 'question'
+  /** while waiting: what that request asks, in a line (masked and cut by the server); mine only, and not for notifications.
+   *  text: the first question, or what an approval is for; else tool and detail: what it is to run or change.
+   *  more: how many other questions and approvals wait with it */
+  asking?: { text?: string; tool?: string; detail?: string; more?: number }
   /** unread for me (each member has their own) */
   unread?: boolean
   /** its last turn ended with an error ('limit': the plan's usage limit) */

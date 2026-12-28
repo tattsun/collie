@@ -136,7 +136,9 @@ func TestRestartLeavesARecord(t *testing.T) {
 		t.Fatalf("status after the shutdown: %s", st)
 	}
 	m.st.UpdateSession("a2", func(s *model.Session) { s.Tasks = []model.Task{{ID: "t", Title: "build"}} })
-	m.st.UpdateSession("t-alice", func(s *model.Session) { s.Status = model.StatusWaiting })
+	m.st.UpdateSession("t-alice", func(s *model.Session) {
+		s.Status, s.Waits, s.Asking = model.StatusWaiting, model.WaitsQuestion, &model.Asking{Text: "Which port?"}
+	})
 
 	// The next start.
 	m.shutdown.Store(false)
@@ -148,7 +150,7 @@ func TestRestartLeavesARecord(t *testing.T) {
 	}
 	for _, sid := range m.restarted {
 		s, _ := m.st.Session(sid)
-		if it := lastItem(t, m, sid); s.Status != model.StatusError || len(s.Tasks) != 0 || !s.UnreadFor("alice") || it.Text != interruptedText(whyRestart) || it.Code != "interrupted" {
+		if it := lastItem(t, m, sid); s.Status != model.StatusError || len(s.Tasks) != 0 || s.Waits != "" || s.Asking != nil || !s.UnreadFor("alice") || it.Text != interruptedText(whyRestart) || it.Code != "interrupted" {
 			t.Errorf("%s: %+v, last item %+v", sid, s, it)
 		}
 	}

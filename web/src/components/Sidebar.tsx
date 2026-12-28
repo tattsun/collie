@@ -29,6 +29,7 @@ import { HomeChip, HomeMark, sharedByMe, WhoMark } from './Marks'
 import { hasHome, HomePart, PersonRow } from './SessionGroups'
 import { useSteady } from './useSteady'
 import { screens } from '../modules'
+import { describeTool } from './tools'
 import { PaddockMark } from './Paddocks'
 import { PullMark } from './PullRequest'
 import { HomeBox } from './HomeRows'
@@ -53,6 +54,31 @@ const showArchived = signal(false)
 const asksMe = (s: Session) => mine(s) && (s.doneAsk || 0) > 0 && (s.status === 'idle' || s.status === 'stopped')
 /** What the list says of a session in a word. */
 const stateOf = (s: Session) => listState(s, mine(s))
+
+/** What my waiting session asks: the question, or what its agent wants to
+ *  do, as the card in the conversation is headed. */
+function Asks({ s }: { s: Session }) {
+  const a = s.asking
+  const homeMay = (s.homeMayAnswer || 0) > clock.value
+  if (!a) return <div class="srow-preview warn">{homeMay ? t('Needs your input · Home may answer') : t('Needs your input')}</div>
+  const plan = a.tool === 'ExitPlanMode'
+  return (
+    <div class="srow-preview warn asked">
+      <b>
+        {plan ? t('Plan ready') : s.waits === 'question' ? t('Question') : t('Approval')}
+        {!!a.more && ` 1/${a.more + 1}`}
+        {homeMay && ' · ' + t('Home may answer')}
+      </b>
+      {a.text ? ' ' + ts(a.text) : a.tool && !plan && ' ' + describeTool(a.tool, {}).label}
+      {!a.text && a.detail && (
+        <>
+          {' '}
+          <span class="mono">{a.detail}</span>
+        </>
+      )}
+    </div>
+  )
+}
 
 /** from: among the sessions of a list that has them by Home conversation, it says which one started it. */
 const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj, from }: { s: Session; active: boolean; project?: string; home?: boolean; keep: boolean; pj?: Project; from?: boolean }) {
@@ -99,7 +125,7 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj
             )}
           </div>
           {s.status === 'waiting' && mine(s) ? (
-            <div class="srow-preview warn">{(s.homeMayAnswer || 0) > clock.value ? t('Needs your input · Home may answer') : t('Needs your input')}</div>
+            <Asks s={s} />
           ) : (s.doneAsk || 0) > 0 && mine(s) ? (
             <div class="srow-preview warn">{t('Home asks to mark {n} issues Done', { n: s.doneAsk || 0 })}</div>
           ) : s.status === 'waiting' ? (

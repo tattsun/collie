@@ -242,6 +242,9 @@ const ja: Record<string, string> = {
   'Show the sidebar ({key})': 'サイドバーを開く（{key}）',
   'Needs your input': '入力待ち',
   'Needs you · {n}': '要対応 · {n}',
+  // (what a waiting session asks, in its row: "Approval Run the test suite")
+  Approval: '承認',
+  'Home may answer': 'Home が答えるかも',
   // (the rows Home's conversations and other people have: SessionGroups.tsx)
   Background: '裏で実行中',
   'New reply': '新しい返事',

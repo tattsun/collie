@@ -380,6 +380,16 @@ func TestPushPayloadCarriesNoContent(t *testing.T) {
 	if fmt.Sprint(m) != fmt.Sprint(want) {
 		t.Fatalf("payload %v", m)
 	}
+	// Waiting: for what, never what is asked (Asking, for the list).
+	sess.Status, sess.Waits, sess.Asking = model.StatusWaiting, model.WaitsApproval, &model.Asking{Tool: "Bash", Text: "secret purpose", Detail: "secret command"}
+	m = nil
+	if err := json.Unmarshal(sessionPayload(sess, "webapp", "approval", "en"), &m); err != nil {
+		t.Fatal(err)
+	}
+	want["status"] = "approval"
+	if fmt.Sprint(m) != fmt.Sprint(want) {
+		t.Fatalf("approval payload %v", m)
+	}
 	// Stopped at the plan's usage limit: whether, and when, it goes on by itself.
 	sess.Status, sess.Failed, sess.ResetsAt = model.StatusIdle, "limit", 1798000000000
 	for _, c := range []*model.AutoContinue{nil, {At: 1798000060000, Account: "fingerprint"}} {

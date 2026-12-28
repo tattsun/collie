@@ -10,7 +10,7 @@ import { groupSessions, inPlace, orderOf, usesHome, type GroupInput, type Groups
 import { setNotify } from '../notify'
 import { showSide, SIDE, SIDE_ARIA_KEY, SIDE_CLOSE, SIDE_KEY, SIDE_OPEN, sideKey, slashForFilter, toggleSide } from '../side'
 import { ago, cls, home, isTouch } from '../util'
-import { IArchive, IBell, IBox, IChevron, IClock, IComment, IFolder, IGrid, IHelp, IIssues, IPlus, IBranch, IRoom, ISearch, ISidebar, ITrash, IUsers, IX, Spinner } from './icons'
+import { IArchive, IBell, IBellOff, IBox, IChevron, IClock, IComment, IFolder, IGrid, IHelp, IIssues, IPlus, IBranch, IRoom, ISearch, ISidebar, ITrash, IUsers, IX, Spinner } from './icons'
 import { issuesForMe } from './Issues'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
@@ -608,14 +608,14 @@ export function Sidebar() {
     localStorage.setItem('collie.tab', t)
   }
   const n = attention.value.filter(waitsForAnswer).length
+  const bell = notifyEnabled.value ? t('Notifications on') : t('Notifications off')
   return (
     <aside class="sidebar" id={SIDE}>
       <header class="side-head">
         <a href="#/" class="brand">
           <Brand where="list" />
+          <ConnDot />
         </a>
-        <ConnDot />
-        <span class="grow" />
         {/* What the list below lists, made new: up here, it's there however
             long the list is. */}
         {tab === 'projects' ? (
@@ -683,15 +683,16 @@ export function Sidebar() {
             ...(desktop.value ? [] : [{ label: t('Sign out'), onClick: signOut, danger: true }]),
           ]}
         />
-        <button class={cls('foot-btn', notifyEnabled.value && 'on')} onClick={() => setNotify(!notifyEnabled.value)} title={t('Notifications')}>
-          <IBell size={14} /> {notifyEnabled.value ? t('Notifications on') : t('Notifications off')}
+        <button class={cls('foot-btn foot-icon', notifyEnabled.value && 'on')} onClick={() => setNotify(!notifyEnabled.value)} title={bell} aria-label={bell}>
+          {notifyEnabled.value ? <IBell size={14} /> : <IBellOff size={14} />}
         </button>
+        <span class="foot-end">
+          <a href="#/help" class={cls('foot-btn foot-icon', route.value.name === 'help' && 'on')} title={t('Help')} aria-label={t('Help')}>
+            <IHelp size={14} />
+          </a>
+          <VersionBadge version={version.value} />
+        </span>
         <ImageIndicator />
-        <span class="grow" />
-        <a href="#/help" class={cls('foot-btn help-btn', route.value.name === 'help' && 'on')} title={t('Help')} aria-label={t('Help')}>
-          <IHelp size={14} />
-        </a>
-        <VersionBadge version={version.value} />
       </footer>
     </aside>
   )

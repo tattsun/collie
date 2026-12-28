@@ -42,7 +42,7 @@ Do this on each device you want notifications on.
 
 ![Account page with the Notifications section](images/notifications.webp)
 
-The section then says **on for this device**. The **Notifications** switch under **More** on a phone, and the bell button at the bottom of the sidebar on a computer (**Notifications on** / **Notifications off**), turn them on or off for this device too.
+The section then says **on for this device**. The **Notifications** switch under **More** on a phone, and the bell at the bottom of the sidebar on a computer (crossed out while they are off), turn them on or off for this device too.
 
 ## Turn notifications on (iPhone and iPad)
 

@@ -425,6 +425,49 @@ check('after so long without a connection that none of it is left: as when it op
   assert.equal(ids()[0], 'n0')
 })
 
+/** The timeline in a screen of 400 px, its rows 20 high, and 30 more for each
+ *  time one gets longer. keeps: the browser keeps what is on screen in place
+ *  itself, as rows above go or come (all do, but Safari before 27). */
+const onScreen = (keeps) => {
+  const el = page.body.querySelectorAll('.timeline')[0]
+  const top = () => page.body.querySelectorAll('.timeline-inner')[0].children.filter((x) => x.matches('.it'))
+  const high = (it) => 20 + 30 * it.textContent.split('More.').length - 30
+  const total = () => top().reduce((n, it) => n + high(it), 0)
+  const topOf = (l, it) => l.slice(0, l.indexOf(it)).reduce((n, x) => n + high(x), 0)
+  let [y, told, was, anchor, at] = [0, 0, 0, null, 0]
+  // (As soon as anybody asks.)
+  const place = () => {
+    const l = top()
+    if (keeps && anchor?.isConnected) y += topOf(l, anchor) - at
+    // With less in it than was scrolled, the browser moves it, too.
+    y = Math.max(0, Math.min(y, total() - 400))
+    let n = 0
+    anchor = l.find((it) => (n += high(it)) > y) ?? null
+    at = anchor && topOf(l, anchor)
+    return y
+  }
+  const scrollTo = (v) => (place(), (y = v), (anchor = null), place())
+  Object.defineProperties(el, { clientHeight: { get: () => 400 }, scrollHeight: { get: () => (place(), total()) }, scrollTop: { get: place, set: scrollTo } })
+  const real = Element.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function () {
+    const it = this.closest('.it')
+    if (!it) return real.call(this)
+    const at = topOf(top(), it) - place()
+    return { top: at, bottom: at + high(it), left: 0, right: 0, width: 0, height: high(it) }
+  }
+  return {
+    el, top, total, scrollTo,
+    /** A frame as a browser has it: what scrolled, what waits for it, whose height is another. */
+    frame: async () => {
+      await new Promise((r) => setTimeout(r)) // (what the server sent is drawn before it)
+      if (place() !== told) (told = y), el.dispatch('scroll')
+      await nextFrame()
+      if (total() !== was) (was = total()), resized.forEach((fn) => fn())
+    },
+    done: () => (Element.prototype.getBoundingClientRect = real),
+  }
+}
+
 check('scrolled up a bit while the rows above come in, and the server changes some of them: what is on screen stays', async () => {
   render(null, page.body)
   const say3 = (items, start) => say({ t: 'snap', sid: 's3', items: copy(items), start })
@@ -434,33 +477,9 @@ check('scrolled up a bit while the rows above come in, and the server changes so
   store.subscribe('s3')
   say3(all.slice(0, 300), 0)
   render(h(Timeline, { session: store.sessionById.value.get('s3') }), page.body)
-  // A screen of 400 px, rows of 20, and 30 more for each time one gets longer.
-  const el = page.body.querySelectorAll('.timeline')[0]
-  const top = () => page.body.querySelectorAll('.timeline-inner')[0].children.filter((x) => x.matches('.it'))
-  const high = (it) => 20 + 30 * it.textContent.split('More.').length - 30
-  const total = () => top().reduce((n, it) => n + high(it), 0)
-  let [y, told] = [0, 0]
-  // (With less in it than was scrolled, the browser moves it, as soon as anybody asks.)
-  const place = () => (y = Math.max(0, Math.min(y, total() - 400)))
-  Object.defineProperties(el, { clientHeight: { get: () => 400 }, scrollHeight: { get: () => (place(), total()) }, scrollTop: { get: place, set: (v) => ((y = v), place()) } })
-  const real = Element.prototype.getBoundingClientRect
-  Element.prototype.getBoundingClientRect = function () {
-    const it = this.closest('.it')
-    if (!it) return real.call(this)
-    const l = top()
-    const at = l.slice(0, l.indexOf(it)).reduce((n, x) => n + high(x), 0) - place()
-    return { top: at, bottom: at + high(it), left: 0, right: 0, width: 0, height: high(it) }
-  }
-  let was = 0
-  /** A frame as a browser has it: what scrolled, what waits for it, whose height is another. */
-  const browser = async () => {
-    await new Promise((r) => setTimeout(r)) // (what the server sent is drawn before it)
-    if (place() !== told) (told = y), el.dispatch('scroll')
-    await nextFrame()
-    if (total() !== was) (was = total()), resized.forEach((fn) => fn())
-  }
+  const { el, top, total, scrollTo, frame: browser, done } = onScreen(false)
   await browser()
-  y -= 150
+  scrollTo(el.scrollTop - 150)
   await browser()
   clock += 200
   await new Promise((r) => setTimeout(r, 200)) // (at rest, by its own timer)
@@ -496,8 +515,39 @@ check('scrolled up a bit while the rows above come in, and the server changes so
   await look([seen[1]])
   assert.ok(!seen[0].isConnected)
   for (const n of [30, 31, 32]) longer(n), await look([seen[1]])
-  Element.prototype.getBoundingClientRect = real
+  done()
   assert.deepEqual(moved.filter((x) => x), [], 'the first row goes')
+})
+
+check('at its end, more comes there and rows above go: it follows, however the browser moves it meanwhile', async () => {
+  for (const keeps of [true, false]) {
+    render(null, page.body)
+    const more = (i) => ({ text: 'Long. ' + 'More. '.repeat(i % 7) })
+    const all = Array.from({ length: 500 }, (_, i) => text('e' + i, more(i)))
+    // As when one opens it again, with what is there from the last time.
+    const anew = (from) => (store.subscribe(null), store.subscribe('s4'), say({ t: 'snap', sid: 's4', items: copy(all.slice(from, from + 300)), start: from }))
+    say({ t: 'session', session: { ...session, id: 's4', status: 'idle' } })
+    store.subscribe('s4')
+    anew(0)
+    render(h(Timeline, { session: store.sessionById.value.get('s4') }), page.body)
+    const { el, top, total, scrollTo, frame, done } = onScreen(keeps)
+    for (let n = 0; n < 60; n++) await frame()
+    assert.equal(top().length, 300)
+    const toEnd = () => total() - 400 - el.scrollTop
+    assert.equal(toEnd(), 0, 'opens at its end')
+    // (More at the end than what goes above, by the heights, and less.)
+    for (const from of [30, 34, 60, 63, 65]) {
+      anew(from)
+      await frame()
+      assert.equal(toEnd(), 0, `from ${from}, ${keeps ? 'kept in place by the browser' : 'left where it was'}`)
+    }
+    // Scrolled up just now by a person, in the very same moment: left alone.
+    scrollTo(el.scrollTop - 90)
+    anew(100)
+    await frame()
+    assert.ok(toEnd() >= 90, 'not pulled back')
+    done()
+  }
 })
 
 let failed = 0

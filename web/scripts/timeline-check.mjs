@@ -267,6 +267,14 @@ check('moved by the browser as it grew, before the timeline followed: goes on fo
   assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(1200, 1900, 1900)), 'end')
   // Up is the user, also then.
   assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(990, 1100, 1100)), false)
+  // Rows above went, and more came at the end: the browser scrolled up by as
+  // much, and what is on screen stayed.
+  assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(700, 1100, 1100), 0), 'end')
+  assert.equal(followsAfter('ask', placeAt(700, 700, 1000), placeAt(400, 500, 1100), -0.6), 'ask')
+  // The same as a finger pulled it down by 20: that moved with it.
+  assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(680, 1100, 1100), 20), false)
+  // However slowly: a pixel at a time.
+  assert.equal(followsAfter('end', placeAt(999, 1000, 1000), placeAt(998, 1000, 1000), 1), false)
 })
 
 check('a mark that turns stands still off screen, and turns again back on it', async () => {

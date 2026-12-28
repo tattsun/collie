@@ -742,7 +742,7 @@ export function GitHubCard() {
     reload()
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="github">
       <h3>
         GitHub{' '}
         {working.length > 0 ? (
@@ -897,7 +897,7 @@ export function ProjectGitHub({ projectId, isolated, paddock }: { projectId: str
     }
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="github">
       <h3>GitHub</h3>
       <p class="dim small">
         {t('Which of your GitHub connections agents use in this project. Other members of a group project choose their own.')}
@@ -1070,7 +1070,7 @@ export function GitHubAdmin() {
     .join(', ')
   const a = d.app
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="github-app">
       <h3>{t('GitHub App')}</h3>
       {a ? (
         <>

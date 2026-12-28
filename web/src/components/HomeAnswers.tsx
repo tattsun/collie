@@ -76,7 +76,7 @@ export function HomeAnswersCard({ project, paddock = '' }: { project?: Project; 
   }
 
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="home-answers">
       <h3>{t('Questions Home may answer for you')}</h3>
       <p class="dim small">
         {t('When a session your Home agent watches asks a question one of these rules covers, Home may answer it for you, and tells you what it answered and under which rule. You can revoke its answer in the session and answer again.')}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { ContainerUsage, Modal, Segmented, TabLink } from './ui'
+import { ContainerUsage, Modal, Segmented, TabLink, ToSettings } from './ui'
 import { api } from '../api'
 import { t } from '../i18n'
 import { back, desktop, groups, me, route, security, toast, toastError } from '../store'
@@ -11,6 +11,7 @@ import { AgentImages } from './Images'
 import { UpdatesPanel } from './Updates'
 import { ActivityList } from './Activity'
 import { adminTabs } from '../modules'
+import { addedMark } from '../settingsIndex'
 import { GitHubAdmin } from './GitHub'
 import { ContainerDefaults, ContainerLimit, StoragePanel } from './Ops'
 import { MetricsView } from './Metrics'
@@ -101,7 +102,7 @@ function RecoveryRequests({ run, setLink }: { run: (key: string, fn: () => Promi
   const list = security.value.recoveries || []
   if (list.length === 0) return null
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="recoveries">
       <h3>{t('Recovery links waiting for approval')}</h3>
       <p class="dim small">{t('A recovery link lets whoever opens it sign in as that person. Approve only if they asked for it, for example by phone.')}</p>
       {list.map((x) => {
@@ -147,7 +148,7 @@ function ServerName({ saved, busy, save }: { saved: string; busy: boolean; save:
   const [name, setName] = useState(saved)
   useEffect(() => setName(saved), [saved])
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="server-name">
       <h3>{t('Server name')}</h3>
       <form
         class="row gap"
@@ -199,6 +200,7 @@ export function AdminPage() {
 
   return (
     <div class="page page-pad admin">
+      <ToSettings />
       <div class="page-head">
         <button class="icon-btn back" onClick={() => back()} aria-label={t('Back')}>
           <IBack size={20} />
@@ -235,11 +237,11 @@ export function AdminPage() {
       {d && tab === 'users' && (
         <div class="col gap-l">
           <ServerName saved={d.settings?.name || ''} busy={!!busy} save={(name) => run('name', () => api('PATCH', '/api/admin/settings', { name }))()} />
-          <section class="card col gap">
+          <section class="card col gap" data-at="users">
             <div class="row gap wrap">
               <h3 class="grow">{t('Users')}</h3>
               {!desktop.value && (
-                <button class="btn primary small" onClick={() => setInviting(true)} disabled={!!busy}>
+                <button class="btn primary small" data-at="invite" onClick={() => setInviting(true)} disabled={!!busy}>
                   <IPlus size={14} /> {t('Invite…')}
                 </button>
               )}
@@ -315,7 +317,7 @@ export function AdminPage() {
           {moving && <TransferDialog user={moving} users={d.users} onClose={() => setMoving(null)} onDone={load} />}
           <RecoveryRequests run={run} setLink={setLink} />
           <HeldHomes names={Object.fromEntries(d.users.map(u => [u.id, u.displayName || u.name]))} />
-          <section class="card col gap">
+          <section class="card col gap" data-at="admin-groups">
             <h3>{t('Groups')}</h3>
             <label class="row gap">
               <input
@@ -328,7 +330,7 @@ export function AdminPage() {
             </label>
             <p class="dim small">{t('A group’s owners can add anyone to it. Its plugins and its projects’ repository hooks run in every member’s containers with that member’s accounts and tokens, so make only people you trust owners.')}</p>
           </section>
-          <section class="card col gap">
+          <section class="card col gap" data-at="room-for-all">
             <h3>{t('Room')}</h3>
             <label class="row gap">
               <input
@@ -342,7 +344,7 @@ export function AdminPage() {
             <p class="dim small">{t('On by default: everyone gets the Room, unless they turn it off in Account → Appearance. Turned off here, it shows only to those who turned it on themselves.')}</p>
           </section>
           {d.invites.length > 0 && (
-            <section class="card col gap">
+            <section class="card col gap" data-at="open-invites">
               <h3>{t('Open invitations & links')}</h3>
               {d.invites.map((i) => (
                 <div key={i.hash} class="row gap list-row">
@@ -376,7 +378,7 @@ export function AdminPage() {
           <AgentImages />
           <ContainerLimit />
           <ContainerDefaults />
-          <section class="card col gap">
+          <section class="card col gap" data-at="containers">
             <h3>{t('Containers')}</h3>
             <p class="dim small">{t('Every (project, user) pair has its own container. Admins see usage, not content.')}</p>
             {d.containers.length === 0 && <div class="dim small">{t('No containers.')}</div>}
@@ -413,19 +415,19 @@ export function AdminPage() {
       )}
 
       {tab === 'profile' && (
-        <section class="card">
+        <section class="card" data-at="skills">
           <ProfileEditor scope="global" />
         </section>
       )}
       {tab === 'plugins' && (
-        <section class="card col gap">
+        <section class="card col gap" data-at="plugins">
           <h3>{t('Global plugins')}</h3>
           <p class="dim small">{t('Claude Code plugins installed for every user’s agents in isolated projects. Groups, users and projects can add more, or turn these off for themselves.')}</p>
           <PluginsEditor url="/api/shared/plugins" />
         </section>
       )}
       {tab === 'env' && (
-        <section class="card col gap">
+        <section class="card col gap" data-at="env">
           <h3>{t('Global environment')}</h3>
           <p class="dim small">{t('KEY=VALUE lines exported to every user’s agents and shells, in containers and host-run projects. Personal and project environments override these.')}</p>
           <EnvEditor url="/api/shared/env" note={t('Saved — applies to agents and shells started from now on')} />
@@ -436,7 +438,11 @@ export function AdminPage() {
       {tab === 'metrics' && <MetricsView admin />}
       {tab === 'updates' && <UpdatesPanel />}
       {tab === 'activity' && <ActivityList admin />}
-      {extra && <extra.view />}
+      {extra && (
+        <div data-at={addedMark(extra.id)}>
+          <extra.view />
+        </div>
+      )}
     </div>
   )
 }

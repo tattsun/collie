@@ -436,7 +436,7 @@ export function ProjectPage({ id }: { id: string }) {
           )}
           {/* Only its owner (a group's owners) can remove it. */}
           {!p.home && projectManager(p) && (
-            <div class="danger-zone">
+            <div class="danger-zone" data-at="remove-project">
               <button class="btn ghost danger small" onClick={remove}>
                 <ITrash size={14} /> {t('Remove project')}
               </button>

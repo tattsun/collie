@@ -5,6 +5,7 @@ import { back, canCreateGroups, go, groupById, groups, me, projects, route, sand
 import { cls } from '../util'
 import { IBack, IPlus, ITrash, IUsers, Spinner } from './icons'
 import { PluginsEditor } from './Plugins'
+import { ToSettings } from './ui'
 
 /** Display label of a group role (the value sent to the API stays 'member'/'owner'). */
 function roleLabel(role: string) {
@@ -31,6 +32,7 @@ export function GroupsPage() {
   }
   return (
     <div class="page page-pad narrow">
+      <ToSettings />
       <div class="page-head">
         <button class="icon-btn back" onClick={() => back()} aria-label={t('Back')}>
           <IBack size={20} />
@@ -39,7 +41,7 @@ export function GroupsPage() {
       </div>
       <p class="dim small">{t('Members of a group share its projects and the sessions started in them (unless made private). Each member’s agents still run with their own accounts.')}</p>
       {canCreateGroups.value ? (
-        <form class="row gap form-inline" onSubmit={create}>
+        <form class="row gap form-inline" data-at="new-group" onSubmit={create}>
           <input class="input mono" value={name} placeholder={t('new group name (a-z, 0-9, -)')} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
           <button type="submit" class="btn primary" disabled={!name.trim() || busy}>
             {busy ? <Spinner size={12} /> : <IPlus size={14} />} {t('Create')}
@@ -48,7 +50,7 @@ export function GroupsPage() {
       ) : (
         <p class="dim small">{t('On this server, only admins create groups.')}</p>
       )}
-      <div class="plist">
+      <div class="plist" data-at="groups">
         {groups.value.map((g) => (
           <a key={g.id} href={`#/groups/${g.id}`} class="card prow-card">
             <IUsers size={18} />
@@ -96,6 +98,7 @@ function GroupDetail({ id }: { id: string }) {
   const gprojects = projects.value.filter((p) => p.ownerGroup === id)
   return (
     <div class="page page-pad narrow">
+      <ToSettings />
       <div class="page-head">
         <button class="icon-btn back" onClick={() => back()} aria-label={t('Back')}>
           <IBack size={20} />
@@ -106,7 +109,7 @@ function GroupDetail({ id }: { id: string }) {
           <IPlus size={14} /> {t('Group project')}
         </button>
       </div>
-      <section class="card col gap">
+      <section class="card col gap" data-at="members">
         <h3>{t('Members')}</h3>
         {Object.entries(g.members).map(([uid, role]) => (
           <div key={uid} class="row gap list-row">
@@ -150,13 +153,13 @@ function GroupDetail({ id }: { id: string }) {
         )}
       </section>
       {sandbox.value.available && (
-        <section class="card col gap">
+        <section class="card col gap" data-at="plugins">
           <h3>{t('Plugins')}</h3>
           <p class="dim small">{t('Claude Code plugins installed for every member’s agents in this group’s projects.')}</p>
           <PluginsEditor url={`/api/groups/${id}/plugins`} readOnlyNote={t('Group owners can change these.')} />
         </section>
       )}
-      <section class="card col gap">
+      <section class="card col gap" data-at="projects">
         <h3>{t('Projects')}</h3>
         {gprojects.length === 0 && <div class="dim small">{t('No group projects yet.')}</div>}
         {gprojects.map((p) => (
@@ -166,7 +169,7 @@ function GroupDetail({ id }: { id: string }) {
         ))}
       </section>
       {manage && (
-        <div class="danger-zone">
+        <div class="danger-zone" data-at="delete">
           <button class="btn ghost danger small" disabled={busy || gprojects.length > 0} title={gprojects.length ? t('Delete its projects first') : ''} onClick={() => confirm(t('Delete group {name}?', { name: g.name })) && run(async () => (await api('DELETE', `/api/groups/${id}`), back()))}>
             <ITrash size={14} /> {t('Delete group')}
           </button>

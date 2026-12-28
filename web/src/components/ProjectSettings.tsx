@@ -16,7 +16,7 @@ import { hasIssues } from './Issues'
 import { HomeAnswersCard } from './HomeAnswers'
 import { cls, copyText } from '../util'
 import { IAlert, IBox, Spinner } from './icons'
-import { Segmented, Toggle, rich, ContainerUsage } from './ui'
+import { Segmented, Toggle, ToSettings, rich, ContainerUsage } from './ui'
 import { t } from '../i18n'
 
 /** What a member's agents get from the project's secrets: the names only. */
@@ -29,7 +29,7 @@ function SecretNames({ p }: { p: Project }) {
   }, [p.id])
   if (!keys) return null
   return (
-    <section class="card">
+    <section class="card" data-at="secrets">
       <h3>{t('Project secrets')}</h3>
       {keys.length ? (
         <p class="small">
@@ -74,7 +74,7 @@ function OldMemory({ p }: { p: Project }) {
     }
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="old-memory">
       <h3>{t('Old shared auto memory')}</h3>
       <p class="dim small">
         {rich(
@@ -143,7 +143,7 @@ function IssueKey({ p }: { p: Project }) {
     }
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="issue-key">
       <h3>{t('Issues')}</h3>
       {manager ? (
         <form class="row gap ikey-form" onSubmit={save}>
@@ -246,8 +246,9 @@ export function ProjectSettings({ p }: { p: Project }) {
 
   return (
     <div class="page-pad narrow psettings">
+      <ToSettings />
       {isolated && <PendingBanner p={p} />}
-      <section class="card">
+      <section class="card" data-at="runtime">
         <h3>
           <IBox size={16} /> {t('Where agents run')}
         </h3>
@@ -272,7 +273,7 @@ export function ProjectSettings({ p }: { p: Project }) {
               </p>
             )}
             {runtime === 'container' && (
-              <div class="limits">
+              <div class="limits" data-at="limits">
                 <label class="field">
                   <span class="field-l">{t('Memory')}</span>
                   <input class="input" value={memory} placeholder={t('{value} (default)', { value: sb.memory || t('none') })} onInput={(e) => setMemory((e.target as HTMLInputElement).value)} />
@@ -289,6 +290,7 @@ export function ProjectSettings({ p }: { p: Project }) {
             )}
             {runtime === 'container' && !p.home && (
               <Toggle
+                at="nested"
                 checked={nested}
                 onChange={setNested}
                 label={t('Allow containers inside (Podman)')}
@@ -296,7 +298,7 @@ export function ProjectSettings({ p }: { p: Project }) {
               />
             )}
             {runtime === 'container' && !p.home && (gpus.length > 0 || p.gpu) && (
-              <label class="field">
+              <label class="field" data-at="gpu">
                 <span class="field-l">{t('GPU')}</span>
                 <select class="select" value={gpu} onChange={(e) => setGpu((e.target as HTMLSelectElement).value)}>
                   <option value="">{t('None')}</option>
@@ -317,7 +319,7 @@ export function ProjectSettings({ p }: { p: Project }) {
             </div>
           </>
         ) : (
-          <p class="dim small">
+          <p class="dim small" data-at={isolated ? 'limits' : undefined}>
             {isolated
               ? t('Isolated: your agents run in your own container for this project (limits {memory} memory, {cpus} CPUs).', { memory: p.memory || sb.memory || '—', cpus: p.cpus || sb.cpus || '—' })
               : t('Runs directly on the server.')}{' '}
@@ -336,7 +338,7 @@ export function ProjectSettings({ p }: { p: Project }) {
       <ProjectCheck p={p} />
 
       {isolated && (
-        <section class="card">
+        <section class="card" data-at="containers">
           <h3>{t('Containers')}</h3>
           {!ctrs && <Spinner />}
           {ctrs && ctrs.length === 0 && <p class="dim small">{t('None yet — they start with the first agent or terminal.')}</p>}
@@ -407,7 +409,7 @@ export function ProjectSettings({ p }: { p: Project }) {
       {!manager && <SecretNames p={p} />}
 
       {manager && (
-        <section class="card">
+        <section class="card" data-at="secrets">
           <h3>{t('Project secrets')}</h3>
           <p class="dim small">
             {rich(
@@ -427,7 +429,7 @@ export function ProjectSettings({ p }: { p: Project }) {
       {manager && p.ownerGroup && <OldMemory p={p} />}
 
       {isolated && (
-        <section class="card col gap">
+        <section class="card col gap" data-at="plugins">
           <h3>{t('Plugins')}</h3>
           <p class="dim small">
             {rich(
@@ -445,7 +447,7 @@ export function ProjectSettings({ p }: { p: Project }) {
       )}
 
       {isolated && (
-        <section class="card">
+        <section class="card" data-at="skills">
           <h3>{t('Skills & MCP')}</h3>
           <p class="dim small">
             {rich(

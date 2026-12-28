@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api'
 import { sections } from '../modules'
+import { addedMark } from '../settingsIndex'
 import { t, ts } from '../i18n'
 import { renderMarkdown } from '../markdown'
 import { go, toastError, updateStatus } from '../store'
@@ -71,9 +72,11 @@ export function UpdatesPanel() {
       {sections.value
         .filter((s) => s.where === 'admin-updates')
         .map((s) => (
-          <s.view key={s.id} />
+          <div key={s.id} class="col gap-l added" data-at={addedMark(s.id)}>
+            <s.view />
+          </div>
         ))}
-      <section class="card col gap">
+      <section class="card col gap" data-at="version">
         <div class="row gap wrap">
           <h3 class="grow">{t('Version')}</h3>
           <button class="btn small" onClick={check} disabled={!!busy || !u.enabled}>
@@ -126,7 +129,7 @@ export function UpdatesPanel() {
       </section>
 
       {u.available && (
-        <section class="card col gap">
+        <section class="card col gap" data-at="update-now">
           <div class="row gap wrap">
             <h3 class="grow">{t('v{version} is available', { version: u.latest })}</h3>
             {(inFlight || u.phase === 'waiting' || u.phase === 'scheduled') && (
@@ -203,7 +206,7 @@ export function UpdatesPanel() {
         </section>
       )}
 
-      <section class="card col gap">
+      <section class="card col gap" data-at="auto-update">
         <h3>{t('Settings')}</h3>
         <Toggle
           checked={u.auto}

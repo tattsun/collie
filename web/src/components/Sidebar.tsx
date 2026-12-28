@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Session } from '../types'
 import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessions, shownStatus, turnFailed, userName, users, version, waitsForAnswer, whereLabel } from '../store'
 import { setNotify } from '../notify'
-import { dialogOpen, showSide, SIDE, SIDE_ARIA_KEY, SIDE_CLOSE, SIDE_KEY, SIDE_OPEN, sideKey, toggleSide } from '../side'
+import { showSide, SIDE, SIDE_ARIA_KEY, SIDE_CLOSE, SIDE_KEY, SIDE_OPEN, sideKey, slashForFilter, toggleSide } from '../side'
 import { ago, cls, home, clockTime, isTouch } from '../util'
 import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IIssues, IPlus, IBranch, IRoom, ISearch, ISidebar, ITrash, IUsers, IX, Spinner } from './icons'
 import { issuesForMe } from './Issues'
@@ -253,14 +253,6 @@ function SessionList() {
 const projectQuery = signal('')
 /** From this many projects, the list has a filter box at its top. */
 const FILTER_FROM = 6
-
-/** Whether the "/" typed is the shortcut to the filter: not while typing somewhere, nor with a dialog open. */
-function slashForFilter(e: KeyboardEvent): boolean {
-  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false
-  const el = e.target as HTMLElement | null
-  if (el?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .xterm')) return false
-  return !dialogOpen()
-}
 
 function ProjectList() {
   const r = route.value
@@ -581,13 +573,10 @@ export function Sidebar() {
             </span>
           }
           items={[
-            { label: t('{name} — account', { name: me.value?.displayName || '' }), onClick: () => go('#/account') },
-            { label: t('Agent accounts'), onClick: () => go('#/account/agents') },
-            ...(desktop.value ? [] : [{ label: t('Groups'), onClick: () => go('#/groups') }]),
+            { label: t('Settings'), onClick: () => go('#/settings') },
             { label: t('Help'), onClick: () => go('#/help') },
             { label: t('Getting started'), onClick: showChecklist },
             ...(canSeeMetrics.value ? [{ label: t('Server metrics'), onClick: () => go('#/metrics') }] : []),
-            ...(me.value?.admin ? [{ label: t('Admin'), onClick: () => go('#/admin') }] : []),
             ...(desktop.value ? [] : [{ label: t('Sign out'), onClick: signOut, danger: true }]),
           ]}
         />

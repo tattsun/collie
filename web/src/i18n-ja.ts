@@ -10,6 +10,7 @@ import room from './locales/ja/room'
 import issues, { patterns as issuePatterns } from './locales/ja/issues'
 import paddocks, { patterns as paddockPatterns } from './locales/ja/paddocks'
 import relnotes from './locales/ja/relnotes'
+import settings from './locales/ja/settings'
 
-export const ja: Record<string, string> = { ...account, ...projects, ...session, ...schedules, ...team, ...opsJa, ...room, ...issues, ...paddocks, ...relnotes, ...core }
+export const ja: Record<string, string> = { ...account, ...projects, ...session, ...schedules, ...team, ...opsJa, ...room, ...issues, ...paddocks, ...relnotes, ...settings, ...core }
 export const jaPatterns = [...patterns, ...schedulePatterns, ...opsPatterns, ...accountPatterns, ...issuePatterns, ...paddockPatterns]

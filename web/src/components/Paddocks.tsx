@@ -110,6 +110,9 @@ function choicesFor(p: Project): Paddock[] {
   return paddocks.value.filter((pd) => (p.ownerGroup ? pd.ownerGroup === p.ownerGroup : !pd.ownerGroup && pd.ownerUser === p.ownerUser))
 }
 
+/** Whether the project is in a paddock, or could be put into one. */
+export const mayHavePaddock = (p: Project) => !p.home && !p.elsewhere && (!!p.paddock || (sandbox.value.available && (projectManager(p) || choicesFor(p).length > 0)))
+
 /** Project → Settings: its paddock, moved by those who manage it. */
 export function PaddockCard({ p }: { p: Project }) {
   const [to, setTo] = useState<string | null>(null)
@@ -119,7 +122,7 @@ export function PaddockCard({ p }: { p: Project }) {
   const cur = p.paddock || ''
   if (!cur && !choices.length && !manager) return null
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="paddock">
       <h3>
         <ILock size={16} /> {t('Paddock')}
       </h3>
@@ -496,7 +499,7 @@ export function PaddocksTab() {
   const sorted = [...paddocks.value].sort((a, b) => (a.ownerGroup || '').localeCompare(b.ownerGroup || '') || a.name.localeCompare(b.name))
   return (
     <div class="col gap-l">
-      <section class="card col gap">
+      <section class="card col gap" data-at="paddocks">
         <h3>
           <ILock size={16} /> {t('Paddocks')}
         </h3>
@@ -508,7 +511,7 @@ export function PaddocksTab() {
         <PaddockRow key={pd.id} pd={pd} />
       ))}
       {sandbox.value.available && (
-        <section class="card col gap">
+        <section class="card col gap" data-at="new-paddock">
           <h3>{t('New paddock')}</h3>
           <input class="input" maxLength={60} placeholder={t('e.g. Acme')} aria-label={t('Name')} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
           {owned.length > 0 && (

@@ -225,7 +225,7 @@ export function ProjectCheck({ p }: { p: Project }) {
     }
   }
   return (
-    <section class="card">
+    <section class="card" data-at="clean-check">
       <h3>{t('Clean check')}</h3>
       <p class="dim small">
         {t('A shell command that checks a session’s committed work, such as its tests. Run it from a session’s Changes tab. It runs in a new container: a fresh clone of the session’s branch, with the project’s image and limits, without the agents’ files, anyone’s accounts or the project’s secrets.')}{' '}

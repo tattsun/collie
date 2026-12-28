@@ -189,7 +189,7 @@ export function BedtimeCard() {
     if (x && x !== v) save({ [key]: x })
   }
   return (
-    <section class="card col gap bedtime-card">
+    <section class="card col gap bedtime-card" data-at="bedtime">
       <h3>
         <IMoon size={15} /> {t('Bedtime mode')}
         {now && <span class="chip">{t('now, until {time}', { time: clock(b?.end) })}</span>}

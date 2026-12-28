@@ -11,7 +11,22 @@ function span(s: number): string {
   return ''
 }
 
-const date = (ms: number) => new Date(ms).toLocaleDateString(ja() ? 'ja-JP' : undefined, { month: 'short', day: 'numeric' })
+// What writes dates and times, by language and form. Making one takes a
+// phone about half a millisecond, and a list needs one for each row. (Not kept
+// for long: the device's time zone and language can change.)
+const formats = new Map<string, Intl.DateTimeFormat>()
+let made = 0
+function format(d: Date, o: Intl.DateTimeFormatOptions): string {
+  const now = Date.now()
+  if (Math.abs(now - made) > 10_000) formats.clear(), (made = now)
+  const loc = ja() ? 'ja-JP' : undefined
+  const key = `${loc} ${Object.entries(o)}`
+  let f = formats.get(key)
+  if (!f) formats.set(key, (f = new Intl.DateTimeFormat(loc, o)))
+  return f.format(d)
+}
+
+const date = (ms: number) => format(new Date(ms), { month: 'short', day: 'numeric' })
 
 /** How long ago: "now" / "5m" (en), "たった今" / "5分前" (ja), or a date. */
 export function ago(ms: number): string {
@@ -35,10 +50,9 @@ export const spanOf = (ms: number) => span(Math.max(60, ms / 1000))
 /** A time of day ("15:00"), with the date when it is not today ("12/3 15:00"). */
 export function clockTime(ms: number): string {
   const d = new Date(ms)
-  const loc = ja() ? 'ja-JP' : undefined
-  const time = d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })
+  const time = format(d, { hour: '2-digit', minute: '2-digit' })
   if (d.toDateString() === new Date().toDateString()) return time
-  return `${d.toLocaleDateString(loc, { month: 'numeric', day: 'numeric' })} ${time}`
+  return `${format(d, { month: 'numeric', day: 'numeric' })} ${time}`
 }
 
 export function duration(ms?: number): string {

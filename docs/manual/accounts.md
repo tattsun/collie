@@ -16,7 +16,7 @@ Claude Code, Codex and Antigravity are programs that need an account with their 
 ## Open Agent accounts
 
 1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
-2. Tap **Agent accounts**, then what you want to connect, such as **Claude Code**. The page opens at that part. (**GitHub** and **My environment** are on the same page; in Settings they are under **GitHub** and **Environment and secrets**.)
+2. Tap **Agent accounts**, then what you want to connect, such as **Claude Code**. The page opens at that part. (**GitHub** is on the same page; in Settings it is a topic of its own.)
 
 ![Agent accounts: the Claude Code accounts, then Codex and Antigravity, not signed in yet](images/agent-accounts.webp)
 
@@ -29,7 +29,6 @@ The page has, from top to bottom:
 - **GitHub**: your GitHub connections.
 - **New sessions**: your defaults for new sessions ([Making the agents yours](customize.md)).
 - **Questions Home may answer for you**: the rules for questions your Home agent may answer instead of you ([Home](home.md#let-home-answer-some-questions-for-you)).
-- **My environment**: variables for all of your agents.
 
 In the [desktop app](../desktop.md), agents use their own sign-ins on your computer, as in a terminal (on Windows, in the WSL distribution Collie runs in). So in place of Claude Code, Codex, Antigravity and OpenCode, the page has **Agents’ sign-ins**, with the command that signs each one in there. The sign-ins in the rest of this chapter are for Collie on a server.
 
@@ -234,11 +233,11 @@ You can connect more than one GitHub account and choose one per project:
 
 **My environment** holds `KEY=VALUE` lines that go to all of your agents and terminals, in every project: a `GH_TOKEN`, say, or a token for another service your agents should use.
 
-1. In **Agent accounts**, go to **My environment**.
+1. Open **Settings** → **Environment and secrets**, and under **Environment variables** tap **You**.
 2. Write one `KEY=VALUE` per line.
 3. Tap **Save**. Collie may ask for your passkey.
 
-They reach agents and terminals started from then on. When the same name is set in several places, the later one wins in this order: the global environment (set by admins), My environment, the project's secrets, then the Claude account used in the project ([Making the agents yours](customize.md)). Inside a [paddock](paddocks.md#set-variables-for-a-paddock), only your agents' own sign-in and model settings from it come in: set the rest on each paddock's page.
+They reach agents and terminals started from then on. When the same name is set in several places, the later one wins in this order: those for the whole server (set by admins), My environment, the project's secrets, then the Claude account used in the project ([Making the agents yours](customize.md)). Inside a [paddock](paddocks.md#set-variables-for-a-paddock), only your agents' own sign-in and model settings from it come in: set the rest on each paddock's page.
 
 > [!NOTE]
 > **How it works:** Collie hides these values, except short or plain ones, when they show up in a session's conversation. But your agents can read them, and so can whatever they run. Put only what your agents need here, and prefer tokens limited to what they are for.

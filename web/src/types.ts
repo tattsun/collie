@@ -1118,6 +1118,32 @@ export interface ProfileFile {
   dir?: boolean
 }
 
+/** What things are called, and how many more there are whose name isn't told (what looks like an address or a key). */
+export interface Names {
+  names: string[]
+  others: number
+}
+
+/** What each level gives the agents, by name and number (GET /api/settings/tools). */
+export interface PluginNames {
+  on: Names
+  off: Names
+}
+export interface ProfileLevel {
+  skills: Names
+  mcp: Names
+  /** null: they can't be read. */
+  plugins: PluginNames | null
+  env: number
+}
+export interface ToolLevels {
+  server: ProfileLevel
+  me: ProfileLevel
+  groups: Record<string, PluginNames | null>
+  projects: Record<string, { plugins: PluginNames | null; env: number }>
+  paddocks: Record<string, { env: number; secrets: number }>
+}
+
 /** Claude Code plugins of one level (Claude Code's own settings keys). */
 export interface MarketplaceSource {
   source: string // github | git | url (directory: from a repository)

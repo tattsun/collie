@@ -30,7 +30,7 @@ Collie then opens the New session screen for the project, so you can start worki
 For a clone:
 
 - Use the repository's `https://` address. An isolated project takes no other kind: there are no SSH keys in its container.
-- A private GitHub repository needs your GitHub connection (**Settings** → **GitHub**) or a `GH_TOKEN` in **Settings** → **Environment and secrets** → **My environment** ([Connecting your accounts](accounts.md)). If you have a GitHub connection, **GitHub account** chooses which one the clone uses (or **Don't use GitHub**), and the project's agents go on using it. In a paddock, the clone uses the GitHub connection and variables you set for the paddock instead ([Paddocks](paddocks.md#choose-a-github-connection-for-a-paddock)).
+- A private GitHub repository needs your GitHub connection (**Settings** → **GitHub**) or a `GH_TOKEN` in **Settings** → **Environment and secrets** → **Environment variables** → **You** ([Connecting your accounts](accounts.md)). If you have a GitHub connection, **GitHub account** chooses which one the clone uses (or **Don't use GitHub**), and the project's agents go on using it. In a paddock, the clone uses the GitHub connection and variables you set for the paddock instead ([Paddocks](paddocks.md#choose-a-github-connection-for-a-paddock)).
 - The clone runs in the background. The project shows **cloning** until it ends, and no session can start in it before then.
 
 Adding an existing folder, or a project whose agents run on the server, reaches beyond any container, so Collie asks the admin for their passkey again if they haven't used it in the last 15 minutes.
@@ -98,7 +98,7 @@ The project stays, its page shows **The clone failed** with the reason, and no s
 
 1. Open the project from **Projects** above the session list. Its row there also shows the reason.
 2. Read the message. The usual causes are a private repository with no GitHub connection or `GH_TOKEN` that can read it, a mistyped URL, an address that isn't `https://`, or a project whose network allowlist doesn't include the repository's host.
-3. Fix the cause: connect GitHub in **Settings** → **GitHub**, or put a `GH_TOKEN` in **Settings** → **Environment and secrets** → **My environment**.
+3. Fix the cause: connect GitHub in **Settings** → **GitHub**, or put a `GH_TOKEN` in **Settings** → **Environment and secrets** → **Environment variables** → **You**.
 4. Correct **Repository URL** if needed, and choose the **GitHub account** if the form offers one.
 5. Tap **Clone again**.
 

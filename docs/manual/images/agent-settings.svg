@@ -2,8 +2,8 @@
 <rect x="44" y="52" width="300" height="45" rx="8" class="dg-box"/>
 <circle cx="60" cy="69" r="9" class="dg-num"/>
 <text x="60" y="73.2" text-anchor="middle" class="dg-num-t">1</text>
-<text x="76" y="72.7" class="dg-b">Global</text>
-<text x="121.8" y="72.4" class="dg-s dg-dim">admins</text>
+<text x="76" y="72.7" class="dg-b">The whole server</text>
+<text x="194.8" y="72.4" class="dg-s dg-dim">admins</text>
 <text x="76" y="90.4" class="dg-s dg-dim">skills &amp; MCP, plugins, environment</text>
 <rect x="44" y="103" width="300" height="45" rx="8" class="dg-box"/>
 <circle cx="60" cy="120" r="9" class="dg-num"/>

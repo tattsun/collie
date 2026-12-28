@@ -5700,7 +5700,17 @@ a.cn-title:hover {
   line-height: 1.5;
   resize: vertical;
 }
-@media (max-width: 760px) {
+.pe-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+.pe-unsaved {
+  display: inline-flex;
+  color: var(--amber);
+}
+@container (max-width: 620px) {
   .profile-editor {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -7387,6 +7397,32 @@ a.cl-label {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Set for this one alone: told by its frame and its words, not by a color. */
+.sr-own {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  color: var(--text);
+  line-height: 18px;
+}
+.sr-names {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.sr-names dt {
+  color: var(--dim);
+  font-size: 12.5px;
+}
+.sr-names dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
 .sr-unsaved {
   flex: none;
   color: var(--amber);
@@ -7405,6 +7441,7 @@ a.cl-label {
   outline-offset: -2px;
 }
 .sr-body {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;

@@ -10,10 +10,8 @@ import { ClaudeAccountsCard } from './ClaudeAccounts'
 import { AntigravityCard, DesktopSignInsCard, OpenCodeCard } from './AgentSignIns'
 import { CodexCard } from './Codex'
 import { GitHubCard } from './GitHub'
-import { EnvEditor, ProfileEditor } from './Editors'
 import { NotificationsCard } from './Notifications'
 import { BedtimeCard } from './Bedtime'
-import { PluginsEditor } from './Plugins'
 import { SessionPrefsCard } from './SessionPrefs'
 import { AutoContinueCard } from './AutoContinue'
 import { HomeAnswersCard } from './HomeAnswers'
@@ -58,9 +56,7 @@ export function AccountPage() {
 function AccountTabs() {
   // (Plugins, skills and MCP are for agents in containers, which the
   // desktop app on a Mac has none of.)
-  const noProfile = desktop.value && !sandbox.value.available
-  const asked = route.value.tab || 'account'
-  const tab = (desktop.value && asked === 'plugins') || (noProfile && asked === 'profile') ? 'account' : asked
+  const tab = route.value.tab || 'account'
   const [info, setInfo] = useState<MeInfo | null>(null)
   const [busy, setBusy] = useState('')
   const [link, setLink] = useState('')
@@ -121,11 +117,6 @@ function AccountTabs() {
         <TabLink href="#/account/agents" on={tab === 'agents'}>
           {t('Agent accounts')}
         </TabLink>
-        {!noProfile && (
-          <TabLink href="#/account/profile" on={tab === 'profile'}>
-            {t('My skills & MCP')}
-          </TabLink>
-        )}
         {sandbox.value.available || paddocks.value.length > 0 ? (
           <TabLink href="#/account/paddocks" on={tab === 'paddocks'}>
             {t('Paddocks')}
@@ -134,11 +125,6 @@ function AccountTabs() {
         <TabLink href="#/account/activity" on={tab === 'activity'}>
           {t('Activity')}
         </TabLink>
-        {!desktop.value && (
-          <TabLink href="#/account/plugins" on={tab === 'plugins'}>
-            {t('My plugins')}
-          </TabLink>
-        )}
       </nav>
 
       {!info && <Spinner />}
@@ -273,43 +259,11 @@ function AccountTabs() {
           <SessionPrefsCard />
           <AutoContinueCard />
           <HomeAnswersCard />
-          <section class="card col gap" data-at="env">
-            <h3>{t('My environment')}</h3>
-            <p class="dim small">
-              {rich(t('KEY=VALUE lines exported to all of your agents and shells, in containers and host-run projects (e.g. {var} for pushing, which also lets you clone private GitHub repositories). Applies to agents and shells started from now on.'), { var: <code>GH_TOKEN</code> })}
-            </p>
-            {paddocks.value.length > 0 && <p class="dim small">{t('Inside paddocks, only your agents’ own sign-in and model settings from it come in: set the rest on each paddock’s page.')}</p>}
-            <EnvEditor url="/api/me/env" placeholder={'GH_TOKEN=github_pat_…'} />
-          </section>
         </div>
       )}
 
       {tab === 'activity' && <ActivityList />}
       {tab === 'paddocks' && <PaddocksTab />}
-
-      {tab === 'plugins' && (
-        <section class="card col gap" data-at="plugins">
-          <h3>{t('My plugins')}</h3>
-          {sandbox.value.available ? (
-            <>
-              <p class="dim small">{t('Claude Code plugins for your agents in all of your isolated projects, added to the global ones (and a group project’s). Turning one off here keeps a global or group plugin out of your containers.')}</p>
-              {paddocks.value.length > 0 && <p class="dim small">{t('They don’t reach inside paddocks.')}</p>}
-              <PluginsEditor url="/api/me/plugins" />
-            </>
-          ) : (
-            <p class="dim">{t('Isolation is not available on this server.')}</p>
-          )}
-        </section>
-      )}
-
-      {tab === 'profile' && (
-        <section class="card col gap" data-at="skills">
-          {sandbox.value.available && paddocks.value.length > 0 && (
-            <p class="dim small">{t('Inside paddocks, your agents get your instructions and skills. Of your settings, Codex config and gitconfig only a few come in, such as the model, permissions, and your name and email: no MCP servers, hooks, commands or credentials.')}</p>
-          )}
-          {sandbox.value.available ? <ProfileEditor scope="me" /> : <p class="dim">{t('Isolation is not available on this server.')}</p>}
-        </section>
-      )}
     </div>
   )
 }

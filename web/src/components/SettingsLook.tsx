@@ -19,9 +19,10 @@ function NameForm({ label, draft, max, placeholder, note, save }: { label: strin
       onSubmit={(e) => {
         e.preventDefault()
         setBusy(true)
-        save(draft.value)
+        const name = draft.value
+        save(name)
           .then(() => {
-            draft.drop()
+            draft.done(name)
             toast(t('Saved'))
           })
           .catch(toastError)

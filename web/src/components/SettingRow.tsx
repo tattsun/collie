@@ -7,9 +7,9 @@
 // server or knows the settings. `at` is the mark ?at= leads to (jump.ts),
 // one in settingsIndex.ts: settings-check.mjs fails for a row without.
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { t } from '../i18n'
-import { jumpTo } from '../store'
+import { jumpTo, keepHere, keptHere } from '../store'
 import { cls } from '../util'
 import { IChevron, IEdit, Spinner } from './icons'
 
@@ -126,27 +126,53 @@ export function SettingFixed(p: Said & { value: ComponentChildren }) {
   )
 }
 
-/** Leads elsewhere. */
-export function SettingLink(p: Said & { href: string; onClick?: () => void }) {
+/** Leads elsewhere, where it is changed: another screen, or with onClick a
+ *  question first. */
+export function SettingLink(p: Omit<Said, 'at'> & { value?: ComponentChildren } & ({ href: string } | { onClick: () => void })) {
+  const link = useRef<HTMLAnchorElement>(null)
+  // Coming back from there: on the row it was opened from.
+  useLayoutEffect(() => {
+    if ('href' in p && (keptHere() as { link?: string } | undefined)?.link === p.href) link.current?.focus()
+  }, [])
+  const inside = (
+    <>
+      <Head {...p} />
+      <span class="sr-value">
+        <span class="sr-text">{p.value}</span>
+      </span>
+      <IChevron size={15} />
+    </>
+  )
   return (
-    <div class="sr" data-at={p.at}>
-      <a class="sr-btn sr-go" href={p.href} onClick={p.onClick}>
-        <Head {...p} />
-        <span />
-        <IChevron size={15} />
-      </a>
+    <div class="sr">
+      {'href' in p ? (
+        <a ref={link} class="sr-btn sr-go" href={p.href} onClick={() => keepHere({ link: p.href })}>
+          {inside}
+        </a>
+      ) : (
+        <button type="button" class="sr-btn sr-go" aria-haspopup="dialog" onClick={p.onClick}>
+          {inside}
+        </button>
+      )}
     </div>
   )
 }
 
-/** Under what is typed in an open row: back to what is saved, or save it. */
-export function SaveBar({ dirty, busy, onDrop }: { dirty: boolean; busy: boolean; onDrop: () => void }) {
+/** Marks a row as set for this one alone, and not as the rows above: in
+ *  words, in a frame, and in no color. */
+export function OwnChip({ children }: { children: ComponentChildren }) {
+  return <span class="sr-own">{children}</span>
+}
+
+/** Under what is typed in an open row: back to what is saved, or save it.
+ *  Without onSave it submits the form it is in. */
+export function SaveBar({ dirty, busy, onDrop, onSave }: { dirty: boolean; busy: boolean; onDrop: () => void; onSave?: () => void }) {
   return (
     <div class="sr-save">
       <button type="button" class="btn ghost" disabled={!dirty || busy} onClick={onDrop}>
         {t('Undo')}
       </button>
-      <button type="submit" class="btn primary" disabled={!dirty || busy}>
+      <button type={onSave ? 'button' : 'submit'} class="btn primary" disabled={!dirty || busy} onClick={onSave}>
         {busy && <Spinner size={12} />} {t('Save')}
       </button>
     </div>

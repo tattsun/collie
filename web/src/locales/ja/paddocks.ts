@@ -315,7 +315,7 @@ const ja: Record<string, string> = {
   'MCP server (local)': 'MCP サーバー（ローカル）',
   'Of your own, only those you turn on come into this paddock’s Home and sessions, as they are when you turn them on. Those an admin set for everyone, and a project’s own, come in too.':
     'あなたのもののうち、オンにしたものだけが、オンにしたときのまま、このパドックの Home とセッションに入ります。管理者が全員向けに設定したものと、プロジェクト自身のものも入ります。',
-  'You have none of your own (Settings → Skills, MCP and plugins → My skills & MCP, My plugins).': 'あなたのものはありません（設定 → skill・MCP・プラグイン → 自分の skill・MCP、自分のプラグイン）。',
+  'You have none of your own (Settings → Skills, MCP and plugins).': '自分のものはありません（設定 → skill・MCP・プラグイン）。',
   'Changed in your profile since you turned it on: it stays out until you turn it on again.': 'オンにしたあとで、プロフィールの中身が変わりました。もう一度オンにするまでは入りません。',
   'Can’t come in': '持ち込めません',
   'The paddock’s owners don’t let members bring their own in.': 'このパドックでは、オーナーが持ち込みを許していません。',

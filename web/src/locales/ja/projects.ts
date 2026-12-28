@@ -96,10 +96,8 @@ const ja: Record<string, string> = {
     'このプロジェクトのサーバ上のエージェント・シェル・clone で export される KEY=VALUE 形式の行です。例: このリポジトリ専用の {code}。',
   'Saved — applies to agents and shells started from now on': '保存しました。これから起動するエージェントとシェルに反映されます',
   'Skills & MCP': 'skill・MCP',
-  'Agents get the global profile (Settings → Skills, MCP and plugins → Global skills & MCP) plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).':
-    'エージェントには、グローバルプロファイル（設定 → skill・MCP・プラグイン → 全体共通の skill・MCP）と自分のプロファイル（{link}）、さらにリポジトリ自体に含まれる設定（{dir}、{mcp}、{agents}）が適用されます。',
-  'Agents get the global profile plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).':
-    'エージェントには、グローバルプロファイルと自分のプロファイル（{link}）、さらにリポジトリ自体に含まれる設定（{dir}、{mcp}、{agents}）が適用されます。',
+  'Agents get what is set for the whole server and for you ({link}), and what is in the repository itself ({dir}, {mcp}, {agents}).':
+    'エージェントには、サーバー全体のものと自分のもの（{link}）、それにリポジトリにあるもの（{dir}、{mcp}、{agents}）が入ります。',
 
   // ---- Projects: new project form
   'New folder': '新規フォルダ',

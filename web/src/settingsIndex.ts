@@ -137,8 +137,6 @@ export const GROUPS: { id: string; name: string; topics: Topic[] }[] = [
 /** What the screens are called, for where a setting is: the first one its address starts with. */
 export const SCREENS: [string, string[]][] = [
   ['#/account/agents', [tr('Account'), tr('Agent accounts')]],
-  ['#/account/profile', [tr('Account'), tr('My skills & MCP')]],
-  ['#/account/plugins', [tr('Account'), tr('My plugins')]],
   ['#/account/activity', [tr('Account'), tr('Activity')]],
   ['#/account/paddocks/{paddock}', [tr('Account'), tr('Paddocks'), '{paddock}']],
   ['#/account/paddocks', [tr('Account'), tr('Paddocks')]],
@@ -149,9 +147,6 @@ export const SCREENS: [string, string[]][] = [
   ['#/p/{project}', ['{project}', tr('Sessions')]],
   ['#/admin/users', [tr('Admin'), tr('Users')]],
   ['#/admin/containers', [tr('Admin'), tr('Containers')]],
-  ['#/admin/profile', [tr('Admin'), tr('Global skills & MCP')]],
-  ['#/admin/plugins', [tr('Admin'), tr('Global plugins')]],
-  ['#/admin/env', [tr('Admin'), tr('Global environment')]],
   ['#/admin/github', [tr('Admin'), 'GitHub']],
   ['#/admin/storage', [tr('Admin'), tr('Storage')]],
   ['#/admin/metrics', [tr('Admin'), tr('Metrics')]],
@@ -526,15 +521,15 @@ export const SETTINGS: Setting[] = [
     paddock: () => true,
   },
 
-  // ---- Skills, MCP and plugins
+  // ---- Skills, MCP and plugins (SettingsTools.tsx)
   {
     id: 'global-skills',
     topic: 'tools',
     name: tr('Global skills & MCP'),
     hint: tr('For everyone’s agents in isolated projects'),
-    words: 'skill mcp server claude.md agents.md settings.json config.toml hooks gitconfig スキル サーバー 全員 共通 指示 フック',
+    words: 'the whole server skill mcp server claude.md agents.md settings.json config.toml hooks gitconfig スキル サーバー 全員 共通 指示 フック サーバー全体',
     scope: 'server',
-    to: '#/admin/profile?at=skills',
+    to: '#/settings/tools?at=global-skills',
     when: serverIsolated,
   },
   {
@@ -544,7 +539,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('For your agents in all of your isolated projects'),
     words: 'skill mcp server claude.md agents.md settings.json config.toml hooks gitconfig スキル サーバー 指示 フック 自分のskill',
     scope: 'me',
-    to: '#/account/profile?at=skills',
+    to: '#/settings/tools?at=my-skills',
     when: isolated,
   },
   {
@@ -552,7 +547,7 @@ export const SETTINGS: Setting[] = [
     topic: 'tools',
     name: tr('What may come into a paddock'),
     hint: tr('Members’ own MCP servers and plugins, and connectors'),
-    words: 'what members may bring in what may come in here allow own group plugins メンバーに許すこと このパドックで許すこと 許可 持ち込み グループのプラグイン コネクタ 顧客 the group’s plugins グループのプラグイン',
+    words: 'inside a paddock what members may bring in what may come in here allow own group plugins メンバーに許すこと このパドックで許すこと 許可 持ち込み グループのプラグイン コネクタ 顧客 the group’s plugins グループのプラグイン パドックの中',
     scope: 'paddock',
     to: '#/account/paddocks/{paddock}?at=allow',
     paddock: (_, c) => c.isolation,
@@ -592,9 +587,9 @@ export const SETTINGS: Setting[] = [
     topic: 'tools',
     name: tr('Global plugins'),
     hint: tr('For everyone’s Claude Code in isolated projects'),
-    words: 'plugin claude code marketplace プラグイン マーケットプレイス 全員 共通',
+    words: 'the whole server plugin claude code marketplace プラグイン マーケットプレイス 全員 共通 サーバー全体',
     scope: 'server',
-    to: '#/admin/plugins?at=plugins',
+    to: '#/settings/tools?at=global-plugins',
     when: serverIsolated,
   },
   {
@@ -614,7 +609,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('For your Claude Code in all of your isolated projects'),
     words: 'plugin claude code marketplace プラグイン マーケットプレイス',
     scope: 'me',
-    to: '#/account/plugins?at=plugins',
+    to: '#/settings/tools?at=my-plugins',
     when: (c) => c.isolation && !c.desktop,
   },
   {
@@ -628,15 +623,15 @@ export const SETTINGS: Setting[] = [
     project: (p) => p.isolated,
   },
 
-  // ---- Environment and secrets
+  // ---- Environment and secrets (SettingsTools.tsx)
   {
     id: 'global-env',
     topic: 'env',
     name: tr('Global environment'),
     hint: tr('Variables for everyone’s agents and shells'),
-    words: 'environment variables env secret token api key 環境変数 シークレット 秘密 トークン 鍵 APIキー 全員 共通',
+    words: 'the whole server environment variables env secret token api key 環境変数 シークレット 秘密 トークン 鍵 APIキー 全員 共通 サーバー全体',
     scope: 'server',
-    to: '#/admin/env?at=env',
+    to: '#/settings/env?at=global-env',
     when: server,
   },
   {
@@ -646,7 +641,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Variables for all of your agents and shells'),
     words: 'environment variables env secret token gh_token api key 環境変数 シークレット 秘密 トークン 鍵 APIキー',
     scope: 'usual',
-    to: '#/account/agents?at=env',
+    to: '#/settings/env?at=my-env',
   },
   {
     id: 'project-secrets',
@@ -673,7 +668,7 @@ export const SETTINGS: Setting[] = [
     topic: 'env',
     name: tr('Environment variables (this paddock)'),
     hint: tr('Your own, instead of My environment'),
-    words: 'env secret token api key customer シークレット 秘密 トークン 鍵 APIキー 顧客',
+    words: 'inside a paddock env secret token api key customer シークレット 秘密 トークン 鍵 APIキー 顧客 パドックの中',
     scope: 'paddock',
     to: '#/account/paddocks/{paddock}?at=env',
     paddock: () => true,

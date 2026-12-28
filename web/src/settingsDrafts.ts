@@ -21,13 +21,16 @@ export interface Draft<T> {
   set: (v: T) => void
   /** Something is typed that isn't saved. */
   dirty: boolean
-  /** Back to what is saved; also once it has been. */
+  /** Back to what is saved. */
   drop: () => void
+  /** It has been saved as this. What was typed since then stays. */
+  done: (v: T) => void
 }
 
-const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+export const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
-/** The draft of a setting, by its key: "<topic>/<setting>". saved is what
+/** The draft of a setting, by its key: "<topic>/<setting>", with more parts
+ *  where there is more than one text in it. saved is what
  *  the server has; typed back to that, there is no draft. */
 export function draftOf<T>(key: string, saved: T): Draft<T> {
   const now = drafts.value
@@ -46,11 +49,18 @@ export function draftOf<T>(key: string, saved: T): Draft<T> {
     set: (v) => (same(v, saved) ? drop() : put(new Map(drafts.peek()).set(key, v))),
     dirty,
     drop,
+    done: (v) => {
+      if (same(drafts.peek().get(key), v)) drop()
+    },
   }
 }
 
-/** Whether something of this topic isn't saved, or without one anything. */
-export const hasDraft = (topic?: string) => [...drafts.value.keys()].some((k) => !topic || k.startsWith(topic + '/'))
+const isOf = (key: string, of?: string) => !of || key === of || key.startsWith(of + '/')
 
-/** Somebody else has signed in, or I am signing out. */
-export const dropDrafts = () => put(new Map())
+/** Whether something of this topic, or of this setting, isn't saved; or
+ *  without one anything. */
+export const hasDraft = (of?: string) => [...drafts.value.keys()].some((k) => isOf(k, of))
+
+/** What it was typed for is gone. Without `of` all of it: somebody else has
+ *  signed in, or I am signing out. */
+export const dropDrafts = (of?: string) => put(new Map([...drafts.peek()].filter(([k]) => !isOf(k, of))))

@@ -51,6 +51,8 @@ func (s *Server) authRoutes() {
 	s.codexRoutes(mx)
 	s.agentSignInRoutes(mx)
 
+	mx.HandleFunc("GET /api/settings/tools", s.toolLevels)
+
 	// profiles: "global" (admins) or "me"
 	mx.HandleFunc("GET /api/profile/{scope}/files", s.profileFiles)
 	mx.HandleFunc("GET /api/profile/{scope}/file", s.profileRead)

@@ -249,6 +249,10 @@ func (s *Server) patchProject(w http.ResponseWriter, r *http.Request) {
 	if s.widenRefused(w, err) {
 		return
 	}
+	if errors.Is(err, session.ErrProjectChanged) {
+		changedSince(w, err, p)
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -351,6 +355,11 @@ func (s *Server) getProjectEnv(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// ?names=1: only what they are called, for a page that says how many
+	// there are.
+	if r.URL.Query().Get("names") == "1" {
+		env.Env = ""
+	}
 	writeJSON(w, env)
 }
 
@@ -359,6 +368,8 @@ func (s *Server) getProjectEnv(w http.ResponseWriter, r *http.Request) {
 func (s *Server) putProjectEnv(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Env string `json:"env"`
+		// Was: the secrets as the page had them.
+		Was *string `json:"was"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
@@ -367,7 +378,13 @@ func (s *Server) putProjectEnv(w http.ResponseWriter, r *http.Request) {
 	if !s.verified(w, r) {
 		return
 	}
-	if err := s.m.SetProjectEnv(actor(r), r.PathValue("id"), req.Env); err != nil {
+	err := s.m.SetProjectEnv(actor(r), r.PathValue("id"), req.Env, req.Was)
+	if errors.Is(err, session.ErrProjectChanged) {
+		now, _ := s.m.ProjectEnv(actor(r), r.PathValue("id"))
+		changedSince(w, err, now)
+		return
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}

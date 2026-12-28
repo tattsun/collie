@@ -480,6 +480,7 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
     await p.go(`#/p/${ids.shop}/settings?at=github`)
     await p.at('github').locator('select').waitFor()
     const secrets = p.at('secrets')
+    await p.opened(secrets)
     await p.page.waitForFunction(() => document.querySelector('[data-at="secrets"] textarea')?.disabled === false)
     await secrets.locator('textarea').fill('GH_TOKEN=example')
     await secrets.getByRole('button', { name: 'Save', exact: true }).click()

@@ -10,7 +10,7 @@ import { claudeMissing, paddockById, projectById, projects, toast, toastError, v
 import type { Project } from '../types'
 import { cls } from '../util'
 import { Spinner } from './icons'
-import { Needs } from './SettingRow'
+import { Levels, Needs } from './SettingRow'
 import { awsReasonText, type SignInSettings } from './SignInSteps'
 import { Modal, Segmented, rich, useSomebodyElse } from './ui'
 
@@ -540,22 +540,26 @@ export function claudeUseText(u: ClaudeUse | undefined, accounts: ClaudeAccount[
   }
 }
 
-/** What my Claude agents run on in a project or a paddock, for its page;
- *  asked for again when what is chosen, my accounts or variables change. */
-function useClaudeUse(of: 'projects' | 'paddocks', id: string): ClaudeUse | null {
-  const [u, setU] = useState<ClaudeUse | null>(null)
+/** What my Claude agents run on in a project or a paddock, for its page: null
+ *  is none, or that it can't be read, undefined that it isn't known yet. It
+ *  is asked for once my accounts are known, and again when they, what is
+ *  chosen, variables or set (where the project is) change. */
+export function useClaudeUse(of: 'projects' | 'paddocks', id: string, set = ''): ClaudeUse | null | undefined {
+  const [u, setU] = useState<ClaudeUse | null>()
   useEffect(() => {
+    if (!myClaude.value) return
     let alive = true
     askClaudeUsed()
       .then((x) => alive && setU(x[of][id] || null))
       .catch(() => alive && setU(null))
     return () => void (alive = false)
-  }, [of, id, myClaude.value, varsSaved.value])
+    // (A key among my variables that comes or goes, on any device, is told as a new claudeMissing.)
+  }, [of, id, set, myClaude.value, claudeMissing.value, varsSaved.value])
   return u
 }
 
 /** Says what is used there instead of an account of mine. */
-function InsteadOfAccount({ u, accounts }: { u: ClaudeUse | null; accounts: ClaudeAccount[] }) {
+function InsteadOfAccount({ u, accounts }: { u: ClaudeUse | null | undefined; accounts: ClaudeAccount[] }) {
   if (!u || u.lost || !u.from || u.from === 'account') return null
   return <p class="gh-note small">{t('Now: {what}', { what: claudeUseText(u, accounts).why || '' })}</p>
 }
@@ -716,40 +720,58 @@ export function MoveClaudeAccount({ p, to, name }: { p: Project; to: string; nam
   )
 }
 
-/** Per-project account choice (Project → Settings). */
-export function ProjectClaudeAccount({ projectId }: { projectId: string }) {
-  const data = useMyClaude()
-  const used = useClaudeUse('projects', projectId)
+/** The choices of an account that count in a project, for its page: its
+ *  own, its paddock's and the default, and which of them is used. */
+export function claudeLevels(data: ClaudeAccounts, p: Project) {
+  const pd = p.elsewhere ? '' : p.paddock || ''
+  const name = (id: string | undefined) => (id ? (data.accounts.find((a) => a.id === id)?.name ?? t('(deleted account)')) : undefined)
+  const { account, by } = accountIn(data, pd, p.id)
+  return {
+    account,
+    by,
+    list: [
+      { name: t('This project only'), value: name(data.projects[p.id]), used: by === 'project' },
+      ...(pd ? [{ name: t('For the paddock {name}', { name: paddockLabel(pd) }), value: name(data.paddocks[pd]), used: by === 'paddock' }] : []),
+      { name: t('By default'), value: name(data.default), used: by === 'default' && !!account },
+    ],
+  }
+}
+
+/** On a project's Settings: which of my accounts my agents use there. used: what they get. */
+export function ProjectClaudeAccount({ p, data, used }: { p: Project; data: ClaudeAccounts; used: ClaudeUse | null | undefined }) {
   const [forPaddock, setForPaddock] = useState(false)
-  if (!data) return null
-  const p = projectById.value.get(projectId)
-  const paddock = p?.elsewhere ? '' : p?.paddock || ''
+  const paddock = p.elsewhere ? '' : p.paddock || ''
   const name = paddockLabel(paddock)
-  const chosen = data.projects[projectId] || ''
+  const chosen = data.projects[p.id] || ''
   // What applies without a choice for this project.
   const up = accountIn(data, paddock)
   const none = up.by === 'paddock' ? t('The paddock’s ({name})', { name: up.account!.name }) : up.by === 'lost' ? t('The paddock’s ({name})', { name: t('deleted account') }) : defaultLabel(data)
   const pick = async (id: string) => {
     try {
-      await api('PUT', `/api/me/claude/projects/${projectId}`, { id })
+      await api('PUT', `/api/me/claude/projects/${p.id}`, { id })
       toast(t('Saved — applies to agents and shells started from now on'))
     } catch (e) {
       toastError(e)
     }
     void askMyClaude().catch(() => {})
   }
+  const { by, list } = claudeLevels(data, p)
+  // (A key somewhere is used instead of all of these.)
+  const instead = !!used && used.from !== '' && used.from !== 'account'
   return (
-    <section class="card col gap" data-at="claude">
-      <h3>{t('Claude account')}</h3>
+    <>
       <p class="dim small">{t('Which of your Claude accounts agents use in this project. Other members of a group project use their own.')}</p>
       {data.accounts.length === 0 && !chosen && up.by !== 'lost' ? (
         <p class="warn small">
           {t('No Claude account yet.')} <a href="#/settings/accounts?at=claude">{t('Add one')}</a>
         </p>
       ) : (
-        <AccountSelect data={data} value={chosen} none={none} onPick={pick} />
+        <>
+          <AccountSelect data={data} value={chosen} none={none} onPick={pick} />
+          <Levels list={list.map((l) => ({ ...l, used: l.used && !instead }))} />
+        </>
       )}
-      {accountIn(data, paddock, projectId).by === 'lost' && (
+      {by === 'lost' && (
         <p class="warn small">
           {chosen
             ? t('The Claude account you chose here was deleted: Claude Code doesn’t start until you choose another.')
@@ -766,6 +788,6 @@ export function ProjectClaudeAccount({ projectId }: { projectId: string }) {
         </p>
       )}
       {forPaddock && <PaddockClaudeModal paddock={paddock} onClose={() => setForPaddock(false)} />}
-    </section>
+    </>
   )
 }

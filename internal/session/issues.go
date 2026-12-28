@@ -327,8 +327,10 @@ var issueKeyRe = regexp.MustCompile(`^[A-Z][A-Z0-9]*$`)
 // SetIssueKey changes the key of the project's issues (API in API-41), for
 // whoever manages the project; it returns the key as kept (upper case).
 // Every issue of the project takes the new key at once. Their numbers stay;
-// what names the old keys (text, branch names) stays as it was.
-func (m *Manager) SetIssueKey(a Actor, pid, key string) (string, error) {
+// what names the old keys (text, branch names) stays as it was. With was,
+// what the user changed it from, another one by now stays, and is returned
+// (ErrProjectChanged).
+func (m *Manager) SetIssueKey(a Actor, pid, key, was string) (string, error) {
 	p, err := m.visibleIssueProject(a, pid)
 	if err != nil || p.Home {
 		return "", ErrNotFound
@@ -342,9 +344,12 @@ func (m *Manager) SetIssueKey(a Actor, pid, key string) (string, error) {
 	}
 	m.issueMu.Lock()
 	defer m.issueMu.Unlock()
-	was := m.st.IssueKey(p.ID)
-	if was == key {
+	now := m.st.IssueKey(p.ID)
+	if now == key {
 		return key, nil
+	}
+	if was != "" && was != now {
+		return now, ErrProjectChanged
 	}
 	if err := m.st.SetIssueKey(p.ID, key); err != nil {
 		if errors.Is(err, store.ErrIssueKeyTaken) {
@@ -357,7 +362,7 @@ func (m *Manager) SetIssueKey(a Actor, pid, key string) (string, error) {
 			m.pushIssue(x)
 		}
 	}
-	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectSettings, Detail: map[string]any{"changed": []string{"issueKey"}, "issueKey": key, "was": was}}))
+	m.record(a, m.projectEntry(p, audit.Entry{Action: audit.ProjectSettings, Detail: map[string]any{"changed": []string{"issueKey"}, "issueKey": key, "was": now}}))
 	return key, nil
 }
 

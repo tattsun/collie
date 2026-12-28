@@ -52,13 +52,12 @@ const screens = {
   '#/settings/env': { of: 'Env' },
   '#/settings/github': { of: 'GitHubRows' },
   '#/settings/behavior': { of: 'BehaviorTopic' },
+  '#/settings/projects': { of: 'ProjectsTopic' },
   '#/account': account('account'),
   '#/account/paddocks': account('paddocks'),
   '#/account/activity': account('activity'),
   '#/account/paddocks/{paddock}': { of: 'PaddockPageOf' },
   '#/p/{project}/settings': { of: 'ProjectSettings' },
-  // (A project's list of sessions: only the places in it, not all that it shows.)
-  '#/p/{project}': { of: 'ProjectPage', tab: 'sessions', only: 'marks' },
   '#/groups': { of: 'GroupsPage', not: ['GroupDetail'] },
   '#/groups/{group}': { of: 'GroupDetail' },
   '#/admin/users': admin('users'),
@@ -200,7 +199,6 @@ for (const [to, screen] of Object.entries(screens)) {
   // (What is over a screen's tabs is in the contents once.)
   const over = new Set(Object.entries(screens).flatMap(([x, y]) => (y.of === screen.of ? (byScreen.get(x) || []).flatMap((s) => at(s)[1]?.split(',') || []) : [])))
   for (const [m, where] of places) if (!known.has(m) && !over.has(m) && !m.startsWith('added-')) bad(`${where}: "${m}" on ${to} is not in settingsIndex.ts`)
-  if (screen.only === 'marks') continue
   if (to.startsWith('#/settings/')) onPage.set(to.split('/')[2], things.filter((x) => x.kind !== 'card').flatMap((x) => x.texts))
   for (const x of things) {
     nThings++

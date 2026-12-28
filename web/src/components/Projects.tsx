@@ -4,14 +4,14 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Project, Session } from '../types'
 import { api } from '../api'
 import { projectSessions, toggled } from '../archived'
-import { back, backTo, desktop, go, groupById, groups, issues, me, narrow, ownerLabel, whereLabel, paddocks, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
+import { back, backTo, desktop, go, groupById, groups, me, narrow, ownerLabel, whereLabel, paddocks, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
 import { ago, cls, home } from '../util'
 import { ChangesView } from './Changes'
 import { FilesView } from './Files'
 import { AgentBadge, Segmented, StatusDot, TabLink, Toggle } from './ui'
 import { Archivable } from './Archive'
 import { HomeMark, WhoMark } from './Marks'
-import { IBack, IBox, IClock, IDiff, IFolder, IHome, IIssues, IList, ILock, IPlus, ISettings, ITerminal, ITrash, Spinner } from './icons'
+import { IBack, IBox, IClock, IDiff, IFolder, IHome, IIssues, IList, ILock, IPlus, ISettings, ITerminal, Spinner } from './icons'
 import { IssueBoard, NewIssueModal, hasIssues } from './Issues'
 import { ProjectSettings } from './ProjectSettings'
 import { ConnSelect, loadMyGitHub, type MyGitHub } from './GitHub'
@@ -286,16 +286,6 @@ export function ProjectPage({ id }: { id: string }) {
       </div>
     )
   }
-  const remove = async () => {
-    const m = issues.value.filter((x) => x.projectId === id).length
-    if (!confirm(t('Remove project “{name}” from Collie?\n\nIts {n} session(s), its {m} issue(s) and its schedules are deleted, for everyone. Files in {path} are NOT touched.', { name: p.name, n: count, m, path: p.path }))) return
-    try {
-      await api('DELETE', `/api/projects/${id}`)
-      back()
-    } catch (e) {
-      toastError(e)
-    }
-  }
   return (
     <div class="session">
       <header class="sess-head">
@@ -434,14 +424,6 @@ export function ProjectPage({ id }: { id: string }) {
               ))}
             </div>
           )}
-          {/* Only its owner (a group's owners) can remove it. */}
-          {!p.home && projectManager(p) && (
-            <div class="danger-zone" data-at="remove-project">
-              <button class="btn ghost danger small" onClick={remove}>
-                <ITrash size={14} /> {t('Remove project')}
-              </button>
-            </div>
-          )}
         </div>
       )}
       {tab === 'issues' && hasIssues(p) && (
@@ -466,7 +448,7 @@ export function ProjectPage({ id }: { id: string }) {
       )}
       {tab === 'settings' && !p.home && (
         <div class="tab-body">
-          <ProjectSettings p={p} />
+          <ProjectSettings key={p.id} p={p} />
         </div>
       )}
     </div>

@@ -122,7 +122,7 @@ const ja: Record<string, string> = {
   'What runs now, and stopping it': 'いま動いているものと、その止め方',
   'The letters before the numbers of a project’s issues': 'プロジェクトの Issue の番号の前につく文字',
   'Notes that Claude used to keep for a whole group': '以前の Claude が、グループ全員のものとして残したメモ',
-  'With its sessions, issues and schedules; its files stay': 'セッション、Issue、スケジュールごと。ファイルは残る',
+  'With its sessions, issues and schedules; its files stay': 'セッション、Issue、定期実行も消えます。ファイルは残ります',
 
   // paddocks
   'Your paddocks': '自分のパドック',

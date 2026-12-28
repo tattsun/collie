@@ -64,10 +64,37 @@ const ja: Record<string, string> = {
   '{value} (default)': '{value}（デフォルト）',
   none: 'なし',
   Save: '保存',
-  'Isolated: your agents run in your own container for this project (limits {memory} memory, {cpus} CPUs).':
-    '隔離: あなたのエージェントは、このプロジェクト用の自分専用コンテナで動きます（リソース上限: メモリ {memory}、CPU {cpus}）。',
-  'Runs directly on the server.': 'サーバ上で直接動きます。',
-  'Admins manage this setting.': 'この設定は管理者が管理します。',
+
+  // ---- ProjectSettings: its rows
+  'As usual': 'ふだんと同じ',
+  'As in {name}': '「{name}」と同じ',
+  'For the paddock {name}': 'パドック「{name}」で',
+  'Not set': '未設定',
+  '{n} for this project only': 'うち {n} 個はこのプロジェクトだけ',
+  'The server’s, yours, and what is in the repository': 'サーバー全体、自分、リポジトリのもの',
+  Where: '実行場所',
+  'Admins change this': '変えられるのは管理者だけです',
+  'An owner of its group who is an admin changes this': '変えられるのは、管理者でもあるグループのオーナーだけです',
+  'A group’s projects always run in containers.': 'グループのプロジェクトは、必ずコンテナで動きます。',
+  'Projects in a paddock always run in containers.': 'パドックの中のプロジェクトは、必ずコンテナで動きます。',
+  'No limits': '上限なし',
+  'For each member’s container here. Empty: as for the others.': 'このプロジェクトの、メンバーそれぞれのコンテナの上限です。空ならデフォルトを使います。',
+  'Containers inside (Podman)': 'コンテナの中のコンテナ（Podman）',
+  'None running': '動いていない',
+  'Whole internet': 'インターネット全体',
+  'Allowlist, 1 host': '許可リスト（1 件）',
+  'Allowlist, {n} hosts': '許可リスト（{n} 件）',
+  'Hosts agents may reach': 'エージェントが接続できるホスト',
+  'Code and issues': 'コードと Issue',
+  'No longer read by agents': 'エージェントはもう読みません',
+  '1 file': '1 ファイル',
+  '{n} files': '{n} ファイル',
+  'This was changed on another device meanwhile. Here is what it is now.': 'その間に、ほかの端末で変更されました。いまの内容を表示しています。',
+  // ---- SettingsProjects.tsx: Settings → Projects
+  'Your projects': '自分のプロジェクト',
+  'What each is set to, and a new one': 'それぞれの設定と、新しいプロジェクト',
+  'No projects yet': 'プロジェクトはまだありません',
+  'A new folder, a repository to clone, or a folder on the server': '新しいフォルダ、clone するリポジトリ、サーバーにあるフォルダから',
 
   // ---- ProjectSettings: containers
   Containers: 'コンテナ',
@@ -96,8 +123,6 @@ const ja: Record<string, string> = {
     'このプロジェクトのサーバ上のエージェント・シェル・clone で export される KEY=VALUE 形式の行です。例: このリポジトリ専用の {code}。',
   'Saved — applies to agents and shells started from now on': '保存しました。これから起動するエージェントとシェルに反映されます',
   'Skills & MCP': 'skill・MCP',
-  'Agents get what is set for the whole server and for you ({link}), and what is in the repository itself ({dir}, {mcp}, {agents}).':
-    'エージェントには、サーバー全体のものと自分のもの（{link}）、それにリポジトリにあるもの（{dir}、{mcp}、{agents}）が入ります。',
 
   // ---- Projects: new project form
   'New folder': '新規フォルダ',
@@ -185,15 +210,11 @@ const ja: Record<string, string> = {
   'Allow containers inside (Podman)': 'コンテナの中でコンテナを動かせるようにする（Podman）',
   'For projects that run containers, such as a docker compose setup, or that develop container tooling such as Collie itself. The containers keep running as the server user’s ids, but can switch between their own ids and reach more of the kernel (FUSE, tun devices, nested namespaces with their own /proc). Only for projects whose agents and images you trust.':
     'docker compose の構成のようにコンテナを動かすプロジェクトや、Collie 自体などコンテナを扱うものの開発用です。コンテナは引き続きサーバユーザーの ID で動きますが、コンテナ内の ID を切り替えられるようになり、カーネルの機能（FUSE、tun デバイス、独自の /proc を持つ入れ子の名前空間）にも触れられるようになります。エージェントとイメージを信頼できるプロジェクトだけに使ってください。',
-  'Podman works inside the containers.': 'コンテナの中で Podman を使えます。',
 
   // ---- ProjectSettings: network
   Network: 'ネットワーク',
   Internet: 'インターネット',
   'Allowlist only': '許可リストのみ',
-  'Only the hosts on this project’s allowlist ({n}) and the agents’ own services.':
-    'このプロジェクトの許可リストにあるホスト（{n} 件）と、エージェント自身のサービスだけに接続できます。',
-  'The internet, but not your LAN, tailnet or this server.': 'インターネットに接続できます（LAN・tailnet・このサーバには接続できません）。',
   'The project’s owner manages this setting.': 'この設定はプロジェクトのオーナーが管理します。',
   'Agents and terminals reach only the hosts below and the agents’ own services, through Collie’s proxy. Tools that use the HTTPS_PROXY variable work (curl, git over https, npm, pip, Go, browsers); SSH and other direct connections can’t get out.':
     'エージェントとターミナルは、Collie のプロキシを通して、下のホストとエージェント自身のサービスにだけ接続できます。HTTPS_PROXY 変数を使うツール（curl、https の git、npm、pip、Go、ブラウザなど）は動きますが、SSH などの直接の接続は外に出られません。',
@@ -335,7 +356,6 @@ const ja: Record<string, string> = {
   '{name} (offline)': '{name}（オフライン）',
   'The containers get this GPU of the server’s, shared with every project that has it. Agents then reach the GPU’s kernel driver, so give it only to projects whose agents and images you trust.':
     'コンテナにサーバーのこの GPU を渡します。同じ GPU を持つほかのプロジェクトと共有します。エージェントが GPU のカーネルドライバに触れるようになるので、エージェントとイメージを信頼できるプロジェクトにだけ渡してください。',
-  'The containers get the GPU {gpu}.': 'コンテナには GPU {gpu} が渡されます。',
   'GPUs are for isolated projects': 'GPU はコンテナで動くプロジェクト用です',
 }
 export default ja

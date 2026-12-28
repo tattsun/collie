@@ -182,7 +182,7 @@ They apply to agents and shells started afterwards, in all of your projects. Whe
 
 1. **The whole server** (admins). Everyone else sees how many there are, and not their names or values
 2. **You**. The rest of this manual calls these My environment
-3. The project's own: its **Project secrets** (its owners, [Project settings](project-settings.md#keep-tokens-in-project-secrets))
+3. The project's own: its **Environment and secrets** (its owners, [Project settings](project-settings.md#keep-tokens-in-project-secrets))
 4. The Claude account you chose for the project
 
 Inside a paddock, your variables for that paddock take the place of My environment, of which only your agents' own sign-in and model settings come in ([Paddocks](paddocks.md#set-variables-for-a-paddock)).

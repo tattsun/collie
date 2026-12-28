@@ -103,6 +103,9 @@ export interface DraftOver<T> extends Draft<T> {
   changed: boolean
   /** It has been saved as v, and is kept as now. */
   done: (v: T, now?: T) => void
+  /** What is saved has become now by something else done on this page: what
+   *  is typed goes on from that, with the same done to it. */
+  over: (now: T, same: (v: T) => T) => void
 }
 
 /** A draft, as draftOf's, of what may be changed on another device
@@ -125,6 +128,13 @@ export function draftOver<T>(key: string, saved: T): DraftOver<T> {
       if (same(typed.v, x)) d.drop()
       // (Typed since then: over what is saved now.)
       else put(new Map(drafts.peek()).set(key, { v: typed.v, was: now }))
+    },
+    over: (now, f) => {
+      const typed = drafts.peek().get(key) as { v: T; was: T } | undefined
+      if (!typed) return
+      const x = f(typed.v)
+      if (same(x, now)) d.drop()
+      else put(new Map(drafts.peek()).set(key, { v: x, was: now }))
     },
     changed: dirty && !same(was, saved),
   }

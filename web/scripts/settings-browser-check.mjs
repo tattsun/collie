@@ -7,7 +7,8 @@
 // lead to them too, what is typed and not saved has to stay, and to be kept
 // nowhere, and what comes in late has to move nothing. Going to GitHub and
 // coming back is in github-rounds.mjs, How agents work in behavior-rounds.mjs,
-// signing the agents in in accounts-rounds.mjs.
+// signing the agents in in accounts-rounds.mjs, a
+// project's in project-rounds.mjs.
 //
 // Not part of `mise run test`: it needs Playwright and a browser (Linux).
 //   mise run settings-check   (or node scripts/settings-browser-check.mjs, run from web/)
@@ -29,6 +30,8 @@ import { buildCollie } from '../../tools/demo/stage.mjs'
 import { accountsRounds } from './accounts-rounds.mjs'
 import { behaviorRounds } from './behavior-rounds.mjs'
 import { gitHubRounds } from './github-rounds.mjs'
+import { projectPageRounds } from './project-page-rounds.mjs'
+import { projectRounds } from './project-rounds.mjs'
 import { makePasskey } from './settings-rounds.mjs'
 
 const { values: opt } = parseArgs({ options: { only: { type: 'string', default: '' }, shots: { type: 'string', default: '' }, keep: { type: 'boolean', default: false }, bin: { type: 'string', default: '' }, browser: { type: 'string', default: 'chromium' } } })
@@ -696,7 +699,8 @@ for (const r of rounds) for (const size of Object.keys(sizes)) {
   const lang = size === 'phone' ? 'ja' : 'en'
   if (wanted(`${r.name}, ${size}, ${lang}`)) jobs.push(() => round(browser, servers[r.on], r, size, lang))
 }
-if (!opt.only) jobs.push(() => keys(browser, servers.team), () => onPhone(browser, servers.team))
+if (wanted('keyboard')) jobs.push(() => keys(browser, servers.team))
+if (wanted('touch')) jobs.push(() => onPhone(browser, servers.team))
 for (const size of Object.keys(sizes)) {
   if (wanted(`unsaved, ${size}`)) jobs.push(() => unsaved(browser, servers.team, size))
   if (wanted(`late, ${size}`)) jobs.push(() => steady(browser, servers.team, size))
@@ -705,7 +709,7 @@ for (const size of Object.keys(sizes)) {
   if (wanted(`secret, ${size}`)) jobs.push(() => secret(browser, servers.team, size))
   // (Each on a server of its own, and with a GitHub of its own.)
   const own = { opt, sizes, fail, standsOut, inList, server, bin, podman, work, whereKept }
-  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
+  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own), ...projectRounds(own), ...projectPageRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
 }
 const next = async () => {
   for (let j; (j = jobs.shift()); ) await j().catch((e) => fail('a round', e.stack || e))

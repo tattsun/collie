@@ -7,6 +7,7 @@ import { t, ts } from '../i18n'
 import { HomeClaudeAccount, MoveClaudeAccount } from './ClaudeAccounts'
 import { connName, GitHubFit, loadMyGitHub, type MyGitHub } from './GitHub'
 import { IChevron, IGlobe, IHome, ILock, Spinner } from './icons'
+import { openInPaddock, OpenInPaddock } from './NetworkSettings'
 import { Modal } from './ui'
 
 // Paddocks (session/paddocks.go): walls between my Homes. A project is in
@@ -113,21 +114,15 @@ function choicesFor(p: Project): Paddock[] {
 /** Whether the project is in a paddock, or could be put into one. */
 export const mayHavePaddock = (p: Project) => !p.home && !p.elsewhere && (!!p.paddock || (sandbox.value.available && (projectManager(p) || choicesFor(p).length > 0)))
 
-/** Project → Settings: its paddock, moved by those who manage it. */
-export function PaddockCard({ p }: { p: Project }) {
+/** On a project's Settings: its paddock, moved by those who manage it. */
+export function ProjectPaddock({ p }: { p: Project }) {
   const [to, setTo] = useState<string | null>(null)
-  if (p.home || p.elsewhere) return null
-  const manager = projectManager(p)
   const choices = choicesFor(p)
   const cur = p.paddock || ''
-  if (!cur && !choices.length && !manager) return null
   return (
-    <section class="card col gap" data-at="paddock">
-      <h3>
-        <ILock size={16} /> {t('Paddock')}
-      </h3>
+    <>
       <p class="dim small">{t('Which of your Homes sees this project. The Home of a paddock sees only its projects and, unless its owner put it on the whole internet, reaches only your agents’ services and the hosts allowed for it; the default paddock’s Home sees all the rest. In a paddock, agents get the GitHub connection each member chose for it, none until they do. People see everything as before.')}</p>
-      {manager ? (
+      {projectManager(p) ? (
         <div class="row gap wrap">
           <select class="select grow" value={cur} aria-label={t('Paddock')} onChange={(e) => setTo((e.target as HTMLSelectElement).value)} disabled={!sandbox.value.available && !cur}>
             <option value="">{t('The default paddock')}</option>
@@ -154,11 +149,9 @@ export function PaddockCard({ p }: { p: Project }) {
           </button>
         </div>
       )}
-      {cur && p.runtime === 'container' && p.network !== 'allowlist' && (
-        <div class="warn small">{t('Sessions in this project can still reach the whole internet: the paddock walls off Home, not them. For a customer’s work, put the project on an allowlist (Network, below).')}</div>
-      )}
+      {openInPaddock(p) && <OpenInPaddock />}
       {to !== null && to !== cur && <MoveDialog p={p} to={to} onClose={() => setTo(null)} />}
-    </section>
+    </>
   )
 }
 

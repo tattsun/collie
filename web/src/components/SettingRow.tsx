@@ -9,9 +9,10 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { t } from '../i18n'
+import type { Choice } from '../projectSave'
 import { jumpTo, keepHere, keptHere } from '../store'
 import { cls } from '../util'
-import { IAlert, IChevron, IEdit, Spinner } from './icons'
+import { IAlert, ICheck, IChevron, IEdit, Spinner } from './icons'
 
 /** A few rows that belong together, under a heading. */
 export function SettingBlock({ at, title, lead, children }: { at?: string; title: string; lead?: ComponentChildren; children: ComponentChildren }) {
@@ -77,8 +78,8 @@ export function SettingSwitch(p: Said & { checked: boolean; disabled?: boolean; 
 
 /** Opens under itself, also when an address leads to it, and once `open`
  *  says there is something to do in it. What is in it is drawn once it is first opened, and stays
- *  when it is closed again. */
-export function SettingRow(p: Said & { value?: ComponentChildren; unsaved?: boolean; open?: boolean; children: () => ComponentChildren }) {
+ *  when it is closed again: it hears whether it is open. */
+export function SettingRow(p: Said & { value?: ComponentChildren; unsaved?: boolean; open?: boolean; children: (open: boolean) => ComponentChildren }) {
   const marks = jumpTo.value
   const wanted = !!marks?.some((m) => p.at?.split(' ').includes(m))
   const [open, setOpen] = useState(wanted || !!p.open)
@@ -110,7 +111,7 @@ export function SettingRow(p: Said & { value?: ComponentChildren; unsaved?: bool
         <IChevron size={15} />
       </button>
       <div id={id} class="sr-body" hidden={!open}>
-        {drawn && p.children()}
+        {drawn && p.children(open)}
       </div>
     </div>
   )
@@ -129,8 +130,8 @@ export function SettingFixed(p: Said & { value: ComponentChildren }) {
 }
 
 /** Leads elsewhere, where it is changed: another screen, or with onClick a
- *  question first. */
-export function SettingLink(p: Omit<Said, 'at'> & { value?: ComponentChildren } & ({ href: string } | { onClick: () => void })) {
+ *  question first. danger: that is about what is gone then. */
+export function SettingLink(p: Said & { value?: ComponentChildren; unsaved?: boolean; danger?: boolean } & ({ href: string } | { onClick: () => void })) {
   const link = useRef<HTMLAnchorElement>(null)
   // Coming back from there: on the row it was opened from.
   useLayoutEffect(() => {
@@ -140,13 +141,14 @@ export function SettingLink(p: Omit<Said, 'at'> & { value?: ComponentChildren } 
     <>
       <Head {...p} />
       <span class="sr-value">
+        {p.unsaved && <Unsaved />}
         <span class="sr-text">{p.value}</span>
       </span>
       <IChevron size={15} />
     </>
   )
   return (
-    <div class="sr">
+    <div class={cls('sr', p.danger && 'sr-danger')} data-at={p.at}>
       {'href' in p ? (
         <a ref={link} class="sr-btn sr-go" href={p.href} onClick={() => keepHere({ link: p.href })}>
           {inside}
@@ -197,6 +199,26 @@ export function OwnChip({ children }: { children: ComponentChildren }) {
   return <span class="sr-own">{children}</span>
 }
 
+/** In an open row, where it can be set, the narrowest first, what it is
+ *  there, and which of them is used. */
+export function Levels({ list }: { list: { name: string; value?: ComponentChildren; used?: boolean }[] }) {
+  return (
+    <ul class="sr-levels small">
+      {list.map((l) => (
+        <li key={l.name} class={cls(l.used && 'used')}>
+          <span>{l.name}</span>
+          <span class="sr-level">{l.value ?? t('Not set')}</span>
+          {l.used && (
+            <span class="sr-used">
+              <ICheck size={12} /> {t('In use')}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** Under what is typed, in the place of SaveBar, once another device has
  *  saved something else there: what that is, and which of the two it is to be. */
 export function ChangedElsewhere({ now, busy, onTake, onSave }: { now: ComponentChildren; busy: boolean; onTake: () => void; onSave: () => void }) {
@@ -231,4 +253,11 @@ export function SaveBar({ dirty, ready = true, busy, onDrop, onSave }: { dirty: 
       </button>
     </div>
   )
+}
+
+/** Under a choice (projectSave.ts), once it takes a tap on Save. now: what is saved, in words. */
+export function ChoiceSave<T>({ c, now }: { c: Choice<T>; now: ComponentChildren }) {
+  if (c.changed) return <ChangedElsewhere now={now} busy={c.busy} onTake={c.drop} onSave={c.saveOver} />
+  if (!c.waits) return null
+  return <SaveBar dirty busy={c.busy} onDrop={c.drop} onSave={c.save} />
 }

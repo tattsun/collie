@@ -97,8 +97,7 @@ export async function signOut() {
   // What was begun on GitHub or for an agent ends with the sign-in it was begun in.
   const cli = cliRunning()
   dropPending()
-  await endOnServer(dropSignIns())
-  if (cli) await fetch(`/api/me/github/cli/${cli}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {})
+  await endOnServer(dropSignIns(), cli ? [`/api/me/github/cli/${cli}`] : [])
   await post('/api/auth/logout').catch(() => {})
   location.href = '/'
 }

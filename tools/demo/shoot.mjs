@@ -628,11 +628,13 @@ const manualShots = [
   },
   {
     name: 'project-settings',
-    height: 1400,
-    clip: (page) => page.locator('.card', { has: page.locator('.net-h') }),
+    height: 1700,
+    clip: (page) => page.locator('.sb', { has: page.locator('[data-at="network"]') }),
     async ready({ page, show, demo }) {
       await show(`#/p/${demo.projects.recipe.id}/settings`)
+      await page.locator('[data-at="network"] .sr-btn').click()
       await page.locator('.net-h + * .list-row').first().waitFor()
+      await page.evaluate(() => document.activeElement?.blur())
       await scrollToTop(this.clip(page))
     },
   },

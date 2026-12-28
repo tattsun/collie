@@ -122,12 +122,21 @@ const checks = {
     const asked = []
     const { fetch } = globalThis
     globalThis.fetch = async (url, o) => (asked.push(o.method + ' ' + url), Promise.reject(new Error('no answer')))
-    await endOnServer(list)
+    await endOnServer(list, ['/api/me/github/cli/g1'])
     globalThis.fetch = fetch
-    assert.deepEqual(asked, ['DELETE /api/paddocks/p%201/codex/login/l1', 'DELETE /api/me/claude/aws-login/l3'])
+    assert.deepEqual(asked, ['DELETE /api/paddocks/p%201/codex/login/l1', 'DELETE /api/me/claude/aws-login/l3', 'DELETE /api/me/github/cli/g1'])
     kept.set(KEY, '{"uid":"alice"}') // (what a page can't read)
     ;(await load()).dropSignIns()
     assert.equal(kept.size, 0)
+  },
+  async 'signing out on a connection that hangs: a few seconds, and then on'() {
+    const { fetch, setTimeout } = globalThis
+    const waits = []
+    globalThis.setTimeout = (f, ms) => (waits.push(ms), setTimeout(f, ms / 100))
+    globalThis.fetch = (_, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))
+    const went = await Promise.race([endOnServer([some('codex'), some('claude')], ['/x']).then(() => true), new Promise((ok) => setTimeout(() => ok(false), 2000))])
+    Object.assign(globalThis, { fetch, setTimeout })
+    assert.deepEqual([went, waits], [true, [3000]])
   },
   'where the server has them'() {
     assert.deepEqual(

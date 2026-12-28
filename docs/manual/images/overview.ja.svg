@@ -37,7 +37,7 @@
 <text x="124.2" y="520" text-anchor="middle" class="dg-s dg-b dg-claude dg-ink dg-s">Claude (Anthropic)</text>
 <rect x="192.8" y="506" width="101.7" height="20" rx="10" class="dg-pill dg-codex"/>
 <text x="243.7" y="520" text-anchor="middle" class="dg-s dg-b dg-codex dg-ink dg-s">Codex (OpenAI)</text>
-<rect x="32.4" y="534" width="126.5" height="20" rx="10" class="dg-pill dg-antigravity"/>
-<text x="95.7" y="548" text-anchor="middle" class="dg-s dg-b dg-antigravity dg-ink dg-s">Antigravity (Google)</text>
-<rect x="169" y="534" width="158.6" height="20" rx="10" class="dg-pill dg-opencode"/>
-<text x="248.3" y="548" text-anchor="middle" class="dg-s dg-b dg-opencode dg-ink dg-s">OpenCode（提供元を選ぶ）</text></svg>
+<rect x="20.8" y="534" width="126.5" height="20" rx="10" class="dg-pill dg-antigravity"/>
+<text x="84" y="548" text-anchor="middle" class="dg-s dg-b dg-antigravity dg-ink dg-s">Antigravity (Google)</text>
+<rect x="157.3" y="534" width="181.9" height="20" rx="10" class="dg-pill dg-opencode"/>
+<text x="248.3" y="548" text-anchor="middle" class="dg-s dg-b dg-opencode dg-ink dg-s">OpenCode（プロバイダを選ぶ）</text></svg>

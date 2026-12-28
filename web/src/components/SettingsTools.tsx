@@ -2,13 +2,14 @@
 // secrets: what the agents are given, from what is for the most to what is
 // for one project. The whole server's and mine are changed here. A group's,
 // a paddock's and a project's are on its own page with what else it has, and
-// the rows here say what they are set to and lead there.
+// the rows here say what they are set to and lead there, to that row.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
+import { draftKey } from '../projectSave'
 import { hasDraft } from '../settingsDrafts'
-import { desktop, go, groups, me, paddocks, projectManager, projects, sandbox } from '../store'
+import { desktop, go, groups, keepHere, me, paddocks, projectManager, projects, sandbox } from '../store'
 import type { Names, PluginNames, ProfileLevel, ToolLevels } from '../types'
 import { EnvEditor, ProfileEditor } from './Editors'
 import { IAlert, Spinner } from './icons'
@@ -62,16 +63,18 @@ const skillsText = (l: ProfileLevel | undefined) => (!l ? undefined : !count(l.s
 
 /** The rows of the projects (groups) that have something of their own, the
  *  one I come from first, and the choice of another one that I may set it
- *  for. why: how what a row says it is set to comes about. */
-export function PlaceRows<P extends Place>({ kind, places, mine, own, value, why, href, chip }: { kind: 'project' | 'group'; places: P[]; mine: (p: P) => boolean; own: (p: P) => boolean; value: (p: P) => ComponentChildren; why?: (p: P) => string | undefined; href: (p: Place) => string; chip: string }) {
+ *  for: each leads to where it is set, and Back leads here again. why: how
+ *  what a row says it is set to comes about; unsaved: something is typed
+ *  there. */
+export function PlaceRows<P extends Place>({ kind, places, mine, own, value, why, href, chip, unsaved }: { kind: 'project' | 'group'; places: P[]; mine: (p: P) => boolean; own: (p: P) => boolean; value: (p: P) => ComponentChildren; why?: (p: P) => string | undefined; href: (p: Place) => string; chip: string; unsaved?: (p: P) => boolean }) {
   const [asking, setAsking] = useState(false)
   const here = from.value[kind]
-  const shown = places.filter((p) => own(p) || p.id === here).sort((a, b) => Number(b.id === here) - Number(a.id === here) || a.name.localeCompare(b.name))
+  const shown = places.filter((p) => own(p) || p.id === here || unsaved?.(p)).sort((a, b) => Number(b.id === here) - Number(a.id === here) || a.name.localeCompare(b.name))
   const others = places.filter((p) => mine(p) && !shown.includes(p))
   return (
     <>
       {shown.map((p) => (
-        <SettingLink key={p.id} name={p.name} sub={own(p) ? <><OwnChip>{chip}</OwnChip>{why?.(p) && <><br />{why(p)}</>}</> : value(p) === undefined ? undefined : t('Nothing of its own')} value={value(p)} href={href(p)} />
+        <SettingLink key={p.id} name={p.name} sub={own(p) ? <><OwnChip>{chip}</OwnChip>{why?.(p) && <><br />{why(p)}</>}</> : value(p) === undefined ? undefined : t('Nothing of its own')} value={value(p)} unsaved={unsaved?.(p)} href={href(p)} />
       ))}
       {others.length > 0 && <SettingLink name={kind === 'group' ? t('Set for one group') : t('Set for one project')} sub={t('You choose which')} onClick={() => setAsking(true)} />}
       {asking && (
@@ -82,6 +85,8 @@ export function PlaceRows<P extends Place>({ kind, places, mine, own, value, why
           onClose={() => setAsking(false)}
           onPick={(p) => {
             setAsking(false)
+            // (Back here, it is on its row, if it has one then.)
+            keepHere({ link: href(p) })
             go(href(p))
           }}
         />
@@ -201,6 +206,7 @@ function Tools({ levels, load }: Shown) {
             own={(p) => hasPlugins(levels?.projects[p.id]?.plugins)}
             value={(p) => pluginsText(levels?.projects[p.id]?.plugins)}
             href={(p) => `#/p/${p.id}/settings?at=plugins`}
+            unsaved={(p) => hasDraft(draftKey(p, 'plugins'))}
             chip={t('This project only')}
           />
         </SettingBlock>
@@ -251,6 +257,7 @@ function Env({ levels, load }: Shown) {
           own={(p) => !!levels?.projects[p.id]?.env}
           value={(p) => envText(levels?.projects[p.id]?.env)}
           href={(p) => `#/p/${p.id}/settings?at=secrets`}
+          unsaved={(p) => hasDraft(draftKey(p, 'secrets'))}
           chip={t('This project only')}
         />
       </SettingBlock>

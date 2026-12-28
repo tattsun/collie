@@ -350,11 +350,13 @@ export function accountsRounds({ opt, sizes, fail, inList, server, bin, podman, 
       if (await page.locator('.set-main').getByText(/Signing in…|WXYZ|alice@|Work|Console/).count()) fail(where, 'somebody else sees one’s sign-in or accounts')
       if (await kept()) fail(where, 'somebody else signed in, one’s sign-in is still kept')
     } else {
-      // Signing out ends them.
+      // Signing out ends them, and doesn't wait for an answer that never comes.
+      await page.route((u) => u.pathname.endsWith('/' + id), (r) => (r.request().method() === 'DELETE' ? undefined : r.continue()))
       const out = page.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith('/' + id))
       await page.locator('.acct-trigger').click()
       await page.getByRole('menuitem', { name: 'Sign out' }).click()
       await out.catch(() => fail(where, 'signing out doesn’t end the sign-in on the server'))
+      await page.waitForFunction(() => !document.querySelector('.main') && document.body.innerText.trim(), null, { timeout: 6000 }).catch(() => fail(where, 'signing out waits for the server to end the sign-in'))
       if (!(await soon(() => page.evaluate((k) => !localStorage.getItem(k), KEPT).catch(() => false)))) fail(where, 'signed out, it is still kept that one is signing in')
     }
     await over()

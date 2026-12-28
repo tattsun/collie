@@ -178,6 +178,8 @@ type Manager struct {
 	// Changes to a project's plugin level, one at a time (see plugins.go,
 	// mcpoff.go).
 	projPluginsMu sync.Mutex
+	// projEnvMu guards changes to projects' secrets.
+	projEnvMu sync.Mutex
 
 	// Plan usage by user, then agent (see usage.go).
 	umu   sync.Mutex

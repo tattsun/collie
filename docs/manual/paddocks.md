@@ -214,7 +214,7 @@ When Collie says the project can't move yet:
 - **Its epic has notes from Home, or on the issues of other projects.** The notes would move along with the epic. Take this project out of the epic first (its issues, then its link with **×**): the epic stays where it is.
 - **Its issues wait for, or hold up, issues of other projects.** Remove those links first ([Issues and epics](issues.md)). Once the projects are in the same paddock, you can add them again.
 - **Someone who sees the project has a Home that runs directly on the server.** That Home reads every folder on the server, so the wall wouldn't hold.
-- **It runs directly on the server.** It would get everything the server has, so a project in a paddock runs only in a container. In its **Settings**, under **Where agents run**, choose **Isolated container** first.
+- **It runs directly on the server.** It would get everything the server has, so a project in a paddock runs only in a container. In its **Settings** → **Where**, choose **Isolated container** first.
 
 A project that moves into a paddock starts on an allowlist with the paddock's hosts, whatever it had: the move shows the hosts first. Under **Paddock**, Collie warns when the project's sessions reach the whole internet again, because someone changed its network later. Adding a host to its list, or choosing **Internet**, asks for your passkey, as adding a host for the paddock's Home does. For a customer's work, keep the project on an allowlist ([Project settings](project-settings.md#choose-what-the-agents-can-reach)).
 

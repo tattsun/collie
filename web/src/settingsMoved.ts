@@ -6,7 +6,8 @@
 // (testdata/settings-addresses.json) and fails when one leads elsewhere.
 
 /** From a screen and the place on it (?at=) to where that is now; from a
- *  screen alone when all of it has moved, whatever place on it is asked for. */
+ *  screen alone when all of it has moved, whatever place on it is asked for.
+ *  {project}: any one's. */
 const MOVED: Record<string, string> = {
   '#/account?at=theme': '#/settings/look?at=theme',
   '#/account?at=language': '#/settings/look?at=language',
@@ -32,11 +33,16 @@ const MOVED: Record<string, string> = {
   '#/account/agents?at=auto-continue': '#/settings/accounts?at=auto-continue',
   '#/account/agents': '#/settings/accounts',
   '#/admin/github': '#/settings/github?at=github-app',
+  '#/p/{project}?at=remove-project': '#/p/{project}/settings?at=remove-project',
 }
 
 /** The address that takes an old one's place, or the same one. */
 export function movedTo(hash: string): string {
-  const [path, query] = hash.split('?')
+  const [here, query] = hash.split('?')
   const at = new URLSearchParams(query || '').get('at')
-  return (at && MOVED[`${path}?at=${at}`]) || MOVED[path] || hash
+  // (A project's own: the same for each of them.)
+  const project = /^#\/p\/([^/]+)$/.exec(here)?.[1]
+  const path = project ? '#/p/{project}' : here
+  const to = (at && MOVED[`${path}?at=${at}`]) || MOVED[path]
+  return to ? to.replace('{project}', project || '') : hash
 }

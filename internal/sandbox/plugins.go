@@ -64,6 +64,11 @@ type PluginSet struct {
 	ExtraKnownMarketplaces map[string]Marketplace `json:"extraKnownMarketplaces,omitempty"`
 }
 
+// Same reports whether both say the same.
+func (s PluginSet) Same(o PluginSet) bool {
+	return maps.Equal(s.EnabledPlugins, o.EnabledPlugins) && maps.Equal(s.ExtraKnownMarketplaces, o.ExtraKnownMarketplaces)
+}
+
 type Marketplace struct {
 	Source MarketplaceSource `json:"source"`
 }

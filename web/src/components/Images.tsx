@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t, ts } from '../i18n'
-import { go, groupById, me, projectSandbox, sandbox, toast, toastError } from '../store'
+import { RESTARTS, useChoice } from '../projectSave'
+import { go, me, projectSandbox, sandbox, toast, toastError } from '../store'
 import type { CustomImageDef, CustomImageStatus, Project, SandboxStatus } from '../types'
 import { cls } from '../util'
-import { IAlert, IBox, IPlus, IRefresh, ITrash, Spinner } from './icons'
+import { IAlert, IPlus, IRefresh, ITrash, Spinner } from './icons'
+import { ChoiceSave } from './SettingRow'
 import { Modal, rich } from './ui'
 
 const EXAMPLE = `RUN apt-get update && apt-get install -y --no-install-recommends \\
@@ -281,61 +283,42 @@ function ImageEditor({ id, onClose }: { id: string; onClose: () => void }) {
   )
 }
 
-/** Project → Settings: which image the project's containers run. */
+/** What a project's containers run, as its row says it: which one, and how it stands. */
+export function projectImageText(p: Project, image = p.image || ''): { name: string; run: string; state: { label: string; warn?: boolean } } {
+  const sb = projectSandbox(p)
+  const run = projectImage({ ...p, image }, sb)
+  return { name: imageName(sb, image), run: run?.name || t('Collie standard'), state: run ? customImageState(run) : { label: standardState(sb), warn: !!sb.error } }
+}
+const imageName = (sb: SandboxStatus, c: string) =>
+  c === '' ? t('Default ({name})', { name: sb.images?.find((x) => x.id === sb.defaultImage)?.name || t('Collie standard') }) : c === 'standard' ? t('Collie standard') : sb.images?.find((x) => x.id === c)?.name || c
+
+/** On a project's Settings, for those who manage it: which image its
+ *  containers run. A container switches when it next restarts, once nothing is
+ *  at work in it (see PendingBanner): agents at work aren't stopped. */
 export function ProjectImage({ p }: { p: Project }) {
   const sb = projectSandbox(p)
-  const imgs = sb.images || []
-  const manager = p.ownerUser ? p.ownerUser === me.value?.id : groupById.value.get(p.ownerGroup || '')?.myRole === 'owner'
-  const [choice, setChoice] = useState(p.image || '')
-  const [busy, setBusy] = useState(false)
-  useEffect(() => setChoice(p.image || ''), [p.image])
-  if (!imgs.length && !p.image) return null
-  const defName = imgs.find((x) => x.id === sb.defaultImage)?.name || t('Collie standard')
-  const label = (c: string) => (c === '' ? t('Default ({name})', { name: defName }) : c === 'standard' ? t('Collie standard') : imgs.find((x) => x.id === c)?.name || c)
-  // A container switches images when it next restarts, once nothing is at
-  // work in it (see PendingBanner): agents at work aren't stopped.
-  const save = async () => {
-    setBusy(true)
-    try {
-      await api('PATCH', `/api/projects/${p.id}`, { image: choice })
-      toast(t('Saved — each container applies it when it next restarts'))
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const run = projectImage({ ...p, image: choice }, sb)
-  const state = run ? customImageState(run) : { label: standardState(sb), warn: !!sb.error }
+  const c = useChoice(p, 'image', p.image || '', { said: RESTARTS() })
+  const { run, state } = projectImageText(p, c.value)
+  const list = ['', 'standard', ...(sb.images || []).map((x) => x.id)]
+  if (!list.includes(c.value)) list.push(c.value)
   return (
-    <section class="card" data-at="image">
-      <h3>
-        <IBox size={16} /> {t('Agent image')}
-      </h3>
-      {manager ? (
-        <div class="row gap">
-          <select class="select" value={choice} disabled={busy} onChange={(e) => setChoice((e.target as HTMLSelectElement).value)}>
-            {['', 'standard', ...imgs.map((x) => x.id)].map((c) => (
-              <option key={c} value={c}>
-                {label(c)}
-              </option>
-            ))}
-          </select>
-          <button class="btn primary" disabled={choice === (p.image || '') || busy} onClick={save}>
-            {busy && <Spinner size={12} />} {t('Save')}
-          </button>
-        </div>
-      ) : (
-        <p class="small">{label(choice)}</p>
-      )}
+    <>
+      <select class="select" value={c.value} aria-label={t('Agent image')} onChange={(e) => c.pick((e.target as HTMLSelectElement).value)}>
+        {list.map((x) => (
+          <option key={x} value={x}>
+            {imageName(sb, x)}
+          </option>
+        ))}
+      </select>
       <p class={cls('small', state.warn ? 'warn' : 'dim')}>
-        {run?.name || t('Collie standard')} · {state.label}
+        {run} · {state.label}
       </p>
+      <ChoiceSave c={c} now={imageName(sb, p.image || '')} />
       <p class="dim small">
         {me.value?.admin
           ? rich(t('Images are defined in {link}.'), { link: <a href="#/admin/containers?at=agent-images">{t('Settings → Containers and storage → Agent images')}</a> })
           : t('Admins define the images; whoever manages the project picks one.')}
       </p>
-    </section>
+    </>
   )
 }

@@ -514,11 +514,63 @@ type PatchProjectReq struct {
 	// CheckCommand checks sessions' committed work (checks.go); the
 	// project's managers set it.
 	CheckCommand *string `json:"checkCommand"`
+	// Was is what the page had when the user began to change it, of what
+	// the request changes: anything else there now was saved meanwhile, on
+	// another device or by another owner (ErrProjectChanged).
+	Was *ProjectWas `json:"was"`
 	// Fresh: the server checked the passkey for this request (moveCheck),
 	// which letting more out of a project in a paddock needs (its
 	// network on the whole internet, a host its allowlist hadn't:
 	// ErrFreshWiden).
 	Fresh bool `json:"-"`
+}
+
+// ProjectWas is some of a project's settings as a page had them (see
+// PatchProjectReq.Was).
+type ProjectWas struct {
+	Runtime      *string   `json:"runtime"`
+	Memory       *string   `json:"memory"`
+	CPUs         *string   `json:"cpus"`
+	Pids         *int      `json:"pids"`
+	Nested       *bool     `json:"nested"`
+	GPU          *string   `json:"gpu"`
+	Network      *string   `json:"network"`
+	NetAllow     *[]string `json:"netAllow"`
+	Image        *string   `json:"image"`
+	CheckCommand *string   `json:"checkCommand"`
+}
+
+// ErrProjectChanged: what the user changed isn't any more what they changed
+// it from. Nothing is saved.
+var ErrProjectChanged = errors.New("this was changed on another device meanwhile")
+
+// overwrites reports whether the request would take the place of something
+// in p that its page hadn't seen. What is there already as it is to be is
+// no loss.
+func (req PatchProjectReq) overwrites(p model.Project) bool {
+	w := req.Was
+	if w == nil {
+		return false
+	}
+	place := func(isolated bool) string {
+		if isolated {
+			return "container"
+		}
+		return "host"
+	}
+	text := func(was, to *string, now string) bool {
+		return was != nil && strings.TrimSpace(*was) != now && !(to != nil && strings.TrimSpace(*to) == now)
+	}
+	return text(w.Runtime, req.Runtime, place(p.Isolated())) ||
+		text(w.Memory, req.Memory, p.Memory) ||
+		text(w.CPUs, req.CPUs, p.CPUs) ||
+		text(w.GPU, req.GPU, p.GPU) ||
+		text(w.Network, req.Network, p.Network) ||
+		text(w.Image, req.Image, p.Image) ||
+		text(w.CheckCommand, req.CheckCommand, p.CheckCommand) ||
+		w.Pids != nil && *w.Pids != p.Pids && !(req.Pids != nil && *req.Pids == p.Pids) ||
+		w.Nested != nil && *w.Nested != p.Nested && !(req.Nested != nil && *req.Nested == p.Nested) ||
+		w.NetAllow != nil && !slices.Equal(*w.NetAllow, p.NetAllow) && !(req.NetAllow != nil && slices.Equal(*req.NetAllow, p.NetAllow))
 }
 
 var limitRe = regexp.MustCompile(`^(|[0-9]+(\.[0-9]+)?[kmgKMG]?)$`)
@@ -553,6 +605,9 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	envReq := req.Runtime != nil || req.Memory != nil || req.CPUs != nil || req.Pids != nil || req.Nested != nil || req.GPU != nil
 	if envReq && !a.Admin {
 		return p, errors.New("only admins can change where agents run and their limits")
+	}
+	if req.overwrites(p) {
+		return p, ErrProjectChanged
 	}
 	runtime, nested := p.Runtime, p.Nested
 	if req.Runtime != nil {
@@ -675,7 +730,12 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	if req.Runtime != nil && p.Isolated() && *req.Runtime != "container" {
 		m.pauseProjectSchedules(id)
 	}
+	late := false
 	np, _ := m.st.UpdateProject(id, func(x *model.Project) {
+		// (Saved by somebody else since the check above.)
+		if late = req.overwrites(*x); late {
+			return
+		}
 		if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
 			x.Name = strings.TrimSpace(*req.Name)
 		}
@@ -714,6 +774,9 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 			x.CheckCommand = strings.TrimSpace(*req.CheckCommand)
 		}
 	})
+	if late {
+		return np, ErrProjectChanged
+	}
 	if restart && !moved {
 		if err := m.stopProject(id, "", false, whyNetwork, a.ID); err != nil {
 			// What doesn't stop keeps the old network: killed, as a move
@@ -854,8 +917,9 @@ type ProjectSecrets struct {
 // SetProjectEnv replaces the project's container environment file. It
 // applies to agents and shells started afterwards. Keys that would steer
 // every member's agent (its account, its traffic, code it loads) are
-// refused.
-func (m *Manager) SetProjectEnv(a Actor, id, content string) error {
+// refused. was, if not nil, is what the user changed it from: with
+// something else there by now it stays (ErrProjectChanged).
+func (m *Manager) SetProjectEnv(a Actor, id, content string, was *string) error {
 	p, err := m.visibleProject(a.ID, id)
 	if err != nil || m.sb == nil {
 		return ErrNotFound
@@ -868,6 +932,17 @@ func (m *Manager) SetProjectEnv(a Actor, id, content string) error {
 	}
 	if keys := sandbox.ReservedProjectKeys(content); len(keys) > 0 {
 		return fmt.Errorf("project secrets can't set %s: they change which account an agent uses, where its traffic goes or what it runs, for every member. Each member sets those in their own account settings", strings.Join(keys, ", "))
+	}
+	m.projEnvMu.Lock()
+	defer m.projEnvMu.Unlock()
+	if was != nil {
+		b, err := os.ReadFile(m.sb.ProjectEnvPath(id))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if now := string(b); now != *was && now != content {
+			return ErrProjectChanged
+		}
 	}
 	if err := writeEnvFile(m.sb.ProjectEnvPath(id), content); err != nil {
 		return err

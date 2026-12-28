@@ -4,7 +4,10 @@ import { api } from '../api'
 import { projectManager, sandbox, toast, toastError } from '../store'
 import { ago, cls, duration } from '../util'
 import { t, ts } from '../i18n'
+import { draftKey, useProjectSave } from '../projectSave'
+import { draftOver } from '../settingsDrafts'
 import { ICheck, IDownload, IPlay, IX, Spinner } from './icons'
+import { ChangedElsewhere, SaveBar } from './SettingRow'
 
 // Clean check: the project's check command, run on a session's committed
 // work in a new container (server: session/checks.go). Shown on the
@@ -206,50 +209,44 @@ export function CheckPanel({ s, p, own }: { s: Session; p?: Project; own: boolea
   )
 }
 
-/** The project's check command (Settings), set by those who manage it. */
+/** On a project's Settings: the command that checks a session's committed
+ *  work, set by those who manage it. */
 export function ProjectCheck({ p }: { p: Project }) {
-  const manager = projectManager(p)
-  const [cmd, setCmd] = useState(p.checkCommand || '')
-  const [busy, setBusy] = useState(false)
-  useEffect(() => setCmd(p.checkCommand || ''), [p.checkCommand])
-  if (!p.git || p.home || !sandbox.value.available) return null
-  const save = async () => {
-    setBusy(true)
-    try {
-      await api('PATCH', `/api/projects/${p.id}`, { checkCommand: cmd })
-      toast(t('Saved'))
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy(false)
-    }
+  const saved = p.checkCommand || ''
+  const d = draftOver(draftKey(p, 'check'), saved)
+  const { busy, save } = useProjectSave(p)
+  const dirty = d.value.trim() !== saved
+  const put = async (was: string) => {
+    const typed = d.value
+    if ((await save({ checkCommand: typed.trim() }, { checkCommand: was }, t('Saved'))) === 'saved') d.done(typed, typed.trim())
   }
   return (
-    <section class="card" data-at="clean-check">
-      <h3>{t('Clean check')}</h3>
+    <>
       <p class="dim small">
         {t('A shell command that checks a session’s committed work, such as its tests. Run it from a session’s Changes tab. It runs in a new container: a fresh clone of the session’s branch, with the project’s image and limits, without the agents’ files, anyone’s accounts or the project’s secrets.')}{' '}
         {p.network === 'allowlist' ? t('This project’s containers reach only allowed hosts, so the check has no network.') : t('It can reach the internet, as the project’s containers do.')}
       </p>
-      {manager ? (
-        <>
+      {projectManager(p) ? (
+        <form
+          class="col gap"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (dirty) void put(d.was)
+          }}
+        >
           <label class="field">
             <span class="field-l">{t('Check command')}</span>
-            <input class="input mono" value={cmd} placeholder="npm ci && npm test" maxLength={2000} onInput={(e) => setCmd((e.target as HTMLInputElement).value)} />
+            <input class="input mono" value={d.value} placeholder="npm ci && npm test" maxLength={2000} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} onInput={(e) => d.set((e.target as HTMLInputElement).value)} />
           </label>
-          <div class="modal-actions">
-            <button class="btn primary" disabled={busy || cmd.trim() === (p.checkCommand || '')} onClick={save}>
-              {busy && <Spinner size={12} />} {t('Save')}
-            </button>
-          </div>
-        </>
-      ) : p.checkCommand ? (
+          {d.changed && !busy ? <ChangedElsewhere now={saved || t('Empty')} busy={busy} onTake={d.drop} onSave={() => void put(saved)} /> : <SaveBar dirty={dirty} busy={busy} onDrop={d.drop} />}
+        </form>
+      ) : saved ? (
         <p class="small">
-          <code>{p.checkCommand}</code>
+          <code>{saved}</code>
         </p>
       ) : (
         <p class="dim small">{t('None set. The project’s owner can set one.')}</p>
       )}
-    </section>
+    </>
   )
 }

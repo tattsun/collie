@@ -90,5 +90,14 @@ export function dropSignIns(uid?: string): Begun[] {
   return list.filter((b) => !b.ended)
 }
 
-/** As I sign out: those that were going on end on the server too. */
-export const endOnServer = (list: Begun[]) => Promise.all(list.map((b) => fetch(`${signInsAt(b.what, b.of)}/${b.id}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {})))
+/** How long signing out waits for the server to end what was going on. */
+const PATIENCE = 3000
+/** As I sign out: those that were going on end on the server too, and what
+ *  else is at these addresses. It takes a few seconds at most: on a
+ *  connection that hangs, they are left to end by themselves. */
+export async function endOnServer(list: Begun[], others: string[] = []) {
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), PATIENCE)
+  await Promise.all([...list.map((b) => `${signInsAt(b.what, b.of)}/${b.id}`), ...others].map((at) => fetch(at, { method: 'DELETE', credentials: 'same-origin', signal: stop.signal }).catch(() => {})))
+  clearTimeout(timer)
+}

@@ -42,20 +42,28 @@ export function roundTools({ opt, sizes, fail }) {
   /** What is asked first, for each of these changes: a question (says), and a
    *  passkey check of the last 15 or the last 2 minutes, as the server wants
    *  it (passkey; 0: none). on: the address; run: does it on that page; now:
-   *  what it changes, compared before and after. */
-  async function asking({ where, browser, srv, size, base, who, all, before }) {
+   *  what it changes, compared before and after; sends: what the server gets
+   *  for it, [method, path, body]; stays: what the page says it is set to,
+   *  which is that again when the question or the check is left; keeps: what
+   *  was typed, which stays then. init: run on each page before
+   *  anything else. */
+  async function asking({ where, browser, srv, size, base, who, all, before, init }) {
     let done = 0
+    const of = (x) => (typeof x === 'function' ? x() : x)
     for (const op of all) {
       /** One time, by a sign-in checked so long ago: what was asked, and whether it changed. */
       const time = async (as, { yes = true, passkey = false } = {}) => {
         await before(op)
-        const p = await open(browser, srv, size, as, { base, headers: { 'X-Forwarded-For': `198.51.100.${1 + done}` } })
+        const p = await open(browser, srv, size, as, { base, init, workers: false, headers: { 'X-Forwarded-For': `198.51.100.${1 + done}` } })
+        const got = []
+        p.page.on('request', (r) => r.method() !== 'GET' && /\/api\/(?!auth\/)/.test(r.url()) && !('timezone' in (r.postDataJSON() || {})) && got.push([r.method(), new URL(r.url()).pathname, r.postDataJSON()]))
         if (passkey) await withPasskey(p, srv.passkeys[who])
         const said = []
         p.page.on('dialog', async (d) => (said.push(d.message()), yes ? await d.accept() : await d.dismiss()))
-        await p.go(op.on)
+        await p.go(of(op.on))
         const was = await op.now(p)
         const changed = async () => (await op.now(p)) !== was
+        const stood = await op.stays?.(p)
         await op.run(p)
         const verify = p.page.getByText('Confirm it’s you')
         await soon(async () => (await verify.count()) || (await changed()), yes ? 8000 : 700)
@@ -65,16 +73,23 @@ export function roundTools({ opt, sizes, fail }) {
         if (asked) await verify.waitFor({ state: 'detached' })
         const did = await soon(changed, asked && !passkey ? 500 : 5000)
         const toasts = await p.page.locator('.toast').allInnerTexts()
+        if (!did && op.stays) {
+          const stands = await op.stays(p)
+          if (stands !== stood) fail(where, `${op.what}, ${yes ? 'without the check' : 'having said no'}: the page says ${stands}, not ${stood} as before`)
+          if (op.keeps && !(await p.page.locator('.main :is(input, textarea)').evaluateAll((l, x) => l.some((e) => e.value === x), op.keeps))) fail(where, `${op.what}, ${yes ? 'without the check' : 'having said no'}: what was typed is gone`)
+        }
         await p.ctx.close()
-        return { said: said.join(' | '), asked, did, toasts }
+        // (After a passkey check it is sent again.)
+        return { said: said.join(' | '), asked, did, toasts, sends: [...new Set(got.map((x) => JSON.stringify(x)))].join('\n') }
       }
       const check = (what, got, wanted) => {
-        for (const k of Object.keys(wanted)) if (got[k] !== wanted[k]) fail(where, `${op.what}, ${what}: ${{ said: 'the question before is', asked: 'a passkey is asked for:', did: 'it is changed:' }[k]} ${JSON.stringify(got[k])}, not ${JSON.stringify(wanted[k])} (it says: ${got.toasts.join(' | ')})`)
+        for (const k of Object.keys(wanted)) if (got[k] !== wanted[k]) fail(where, `${op.what}, ${what}: ${{ said: 'the question before is', asked: 'a passkey is asked for:', did: 'it is changed:', sends: 'it sends' }[k]} ${JSON.stringify(got[k])}, not ${JSON.stringify(wanted[k])} (it says: ${got.toasts.join(' | ')})`)
       }
       const said = op.says || ''
-      if (op.says) check('having said no', await time(`${who} 60`, { yes: false }), { said, asked: false, did: false })
+      const sends = op.sends && { sends: of(op.sends).map((x) => JSON.stringify(x)).join('\n') }
+      if (op.says) check('having said no', await time(`${who} 60`, { yes: false }), { said, asked: false, did: false, ...(sends && { sends: '' }) })
       const old = !!op.passkey
-      check('an hour after the last check', await time(`${who} 60`), { said, asked: old, did: !old })
+      check('an hour after the last check', await time(`${who} 60`), { said, asked: old, did: !old, ...sends })
       const soonAfter = op.passkey === 2
       check('5 minutes after the last check', await time(`${who} 5`), { said, asked: soonAfter, did: !soonAfter })
       // (Only Chromium lets a script have a passkey.)

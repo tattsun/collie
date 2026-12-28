@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { t, ts } from '../i18n'
 import { toast, toastError } from '../store'
 import type { CatalogPlugin, EffectivePlugin, MarketplaceSource, PluginLevel, PluginSet } from '../types'
 import { cls } from '../util'
 import { useDraft } from './Editors'
 import { IPlus, ITrash, Spinner } from './icons'
-import { SaveBar } from './SettingRow'
+import { ChangedElsewhere, SaveBar } from './SettingRow'
 
 // Claude Code plugins: each level (global, group, personal, project) is a
 // PluginSet edited here; the server installs the merged result into the
@@ -16,7 +16,9 @@ const BUILTIN = 'anthropic-plugin-directory'
 
 type FullSet = { enabledPlugins: Record<string, boolean>; extraKnownMarketplaces: Record<string, { source: MarketplaceSource }> }
 
-const full = (s: PluginSet | undefined): FullSet => ({ enabledPlugins: { ...(s?.enabledPlugins || {}) }, extraKnownMarketplaces: { ...(s?.extraKnownMarketplaces || {}) } })
+const inOrder = <T,>(o: Record<string, T> | undefined): Record<string, T> => Object.fromEntries(Object.entries(o || {}).sort(([a], [b]) => (a < b ? -1 : 1)))
+/** (In one order: the same set is the same text.) */
+const full = (s: PluginSet | undefined): FullSet => ({ enabledPlugins: inOrder(s?.enabledPlugins), extraKnownMarketplaces: inOrder(s?.extraKnownMarketplaces) })
 
 /** "owner/repo" → GitHub; an http(s) URL ending in .json → that file; other URLs → git. */
 function parseSource(s: string): MarketplaceSource | null {
@@ -126,11 +128,16 @@ function PluginPicker({ onPick }: { onPick: (id: string) => void }) {
 }
 
 const EMPTY = full(undefined)
+/** What a level has, a line for each. */
+const saidOf = (s: FullSet) =>
+  [...Object.entries(s.enabledPlugins).map(([id, on]) => `${id}: ${on ? t('Install') : t('Turn off')}`), ...Object.entries(s.extraKnownMarketplaces).map(([name, m]) => `${name}: ${showSource(m.source)}`)].sort().join('\n') || t('None')
 const NEW_MARKETPLACE = { name: '', src: '' }
 
 /** Edits one level's plugins: GET {url} → {plugins, canEdit}, PUT {plugins}.
- *  draft: the key of what is changed and typed among Settings' drafts. */
-export function PluginsEditor({ url, draft: key, readOnlyNote, onSaved }: { url: string; draft?: string; readOnlyNote?: string; onSaved?: () => void }) {
+ *  draft: the key of what is changed and typed among Settings' drafts. was:
+ *  the server is told what it was changed from, and saves nothing over
+ *  anything else. */
+export function PluginsEditor({ url, draft: key, was: told, readOnlyNote, onSaved }: { url: string; draft?: string; was?: boolean; readOnlyNote?: string; onSaved?: () => void }) {
   const [saved, setSaved] = useState<FullSet | null>(null)
   const [canEdit, setCanEdit] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -152,18 +159,19 @@ export function PluginsEditor({ url, draft: key, readOnlyNote, onSaved }: { url:
   const update = (f: (s: FullSet) => void) => {
     const s = full(set)
     f(s)
-    draft.set(s)
+    draft.set(full(s))
   }
-  const save = async () => {
+  const save = async (was = draft.was) => {
     setBusy(true)
     try {
-      await api('PUT', url, { plugins: set })
+      await api('PUT', url, told ? { plugins: set, was } : { plugins: set })
       setSaved(set)
       draft.done(set)
       toast(t('Saved — applies the next time an agent starts'))
       onSaved?.()
     } catch (e) {
-      toastError(e)
+      if (e instanceof ApiError && e.status === 409 && e.data?.now) setSaved(full(e.data.now))
+      else toastError(e)
     } finally {
       setBusy(false)
     }
@@ -268,7 +276,11 @@ export function PluginsEditor({ url, draft: key, readOnlyNote, onSaved }: { url:
         </details>
       )}
       {canEdit ? (
-        <SaveBar dirty={draft.dirty} busy={busy} onDrop={draft.drop} onSave={save} />
+        draft.changed && !busy ? (
+          <ChangedElsewhere now={saidOf(saved)} busy={busy} onTake={draft.drop} onSave={() => void save(saved)} />
+        ) : (
+          <SaveBar dirty={draft.dirty} busy={busy} onDrop={draft.drop} onSave={() => void save()} />
+        )
       ) : (
         readOnlyNote && <p class="dim small">{readOnlyNote}</p>
       )}
@@ -294,7 +306,7 @@ function problem(x: string) {
 }
 
 /** The merged plugins a user's agents get in a project, with where each comes from. */
-export function EffectivePlugins({ projectId, reload }: { projectId: string; reload?: number }) {
+export function EffectivePlugins({ projectId, reload }: { projectId: string; reload?: unknown }) {
   const [d, setD] = useState<{ plugins: EffectivePlugin[]; problems: string[] } | null>(null)
   useEffect(() => {
     api<{ plugins: EffectivePlugin[]; problems: string[] }>('GET', `/api/projects/${projectId}/plugins/effective`)

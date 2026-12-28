@@ -50,7 +50,9 @@ func (m *Manager) ProjectPlugins(a Actor, id string) (sandbox.PluginSet, bool, e
 	return s, m.ProjectManageable(a.ID, p), err
 }
 
-func (m *Manager) SetProjectPlugins(a Actor, id string, s sandbox.PluginSet) error {
+// SetProjectPlugins replaces it. was, if not nil, is what the user changed
+// it from: with something else there by now it stays (ErrProjectChanged).
+func (m *Manager) SetProjectPlugins(a Actor, id string, s sandbox.PluginSet, was *sandbox.PluginSet) error {
 	p, err := m.visibleProject(a.ID, id)
 	if err != nil {
 		return err
@@ -61,8 +63,17 @@ func (m *Manager) SetProjectPlugins(a Actor, id string, s sandbox.PluginSet) err
 	if !m.ProjectManageable(a.ID, p) {
 		return ErrForbidden
 	}
+	path := m.sb.ProjectPluginsPath(p.ID)
 	m.projPluginsMu.Lock()
-	err = sandbox.WritePluginSet(m.sb.ProjectPluginsPath(p.ID), s)
+	if was != nil {
+		var now sandbox.PluginSet
+		if now, err = sandbox.ReadPluginSet(path); err == nil && !now.Same(*was) && !now.Same(s) {
+			err = ErrProjectChanged
+		}
+	}
+	if err == nil {
+		err = sandbox.WritePluginSet(path, s)
+	}
 	m.projPluginsMu.Unlock()
 	if err != nil {
 		return err

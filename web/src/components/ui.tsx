@@ -16,14 +16,15 @@ export interface MenuItem {
   hint?: string
 }
 
-/** Text that a light runs over, while an agent is at work. (The light is
- *  the same text once more, in styles.css: only what screen readers, search
- *  and copying find is in the page itself.) */
+/** Text that a light runs over, while an agent is at work. (What is seen are
+ *  two copies of it, in styles.css: screen readers, search and copying find
+ *  only the text itself.) */
 export function Shimmer({ text }: { text: string }) {
   return (
     <span class="shimmer">
       {text}
-      <i data-text={text} aria-hidden="true" />
+      <i class="dim-part" data-text={text} aria-hidden="true" />
+      <i class="lit-part" data-text={text} aria-hidden="true" />
     </span>
   )
 }

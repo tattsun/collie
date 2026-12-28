@@ -39,7 +39,7 @@ export default {
     // Two rows of pills, each centered.
     const rows = [
       [['Claude (Anthropic)', 'claude'], ['Codex (OpenAI)', 'codex']],
-      [['Antigravity (Google)', 'antigravity'], [L('OpenCode (any provider)', 'OpenCode（提供元を選ぶ）'), 'opencode']],
+      [['Antigravity (Google)', 'antigravity'], [L('OpenCode (any provider)', 'OpenCode（プロバイダを選ぶ）'), 'opencode']],
     ]
     rows.forEach((row, i) => {
       const gap = 10

@@ -11549,6 +11549,7 @@ a.ichip:hover {
 /* ---------------------------------------------------------------- release notes */
 /* What's new: a card above the page (on a phone, above the list) until read. */
 .whatsnew {
+  flex: none; /* (a conversation's page is as high as the screen, and would squeeze it) */
   display: flex;
   align-items: flex-start;
   margin: 10px 12px 4px;

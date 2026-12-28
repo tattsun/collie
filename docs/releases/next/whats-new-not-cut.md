@@ -1,0 +1,1 @@
+- **The "What's new in Collie" card is no longer cut off**: in a conversation, on the issue screens and under **Changes**, it was squeezed and its text cut off at the top and bottom, most of all on a phone.

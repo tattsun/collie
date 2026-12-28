@@ -1,0 +1,1 @@
+- **Smoother when the connection comes back**: after a lost connection, Collie now draws only what changed meanwhile, not the whole list and conversation again, so a phone stutters less at that moment.

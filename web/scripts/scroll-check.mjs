@@ -233,15 +233,14 @@ function inPage({ anchoring }) {
   const frame = () => new Promise((ok) => requestAnimationFrame(ok))
   const el = () => document.querySelector('.timeline')
   const top = (it) => it.getBoundingClientRect().top - el().getBoundingClientRect().top
-  /** The item in the middle of the screen. */
-  const middle = () => {
-    const box = el().getBoundingClientRect()
-    const y = box.top + box.height / 2
+  /** The item in the middle of the screen; of those whose places are known, if given. */
+  const middle = (at) => {
+    const y = el().getBoundingClientRect().height / 2
     let last = null
-    for (const it of el().querySelectorAll('.it')) {
-      const r = it.getBoundingClientRect()
-      if (!r.height) continue
-      if (r.top > y) return r.top - y > 100 ? last || it : it
+    for (const it of at ? [...at.keys()].filter((it) => it.isConnected && it !== el()) : el().querySelectorAll('.it')) {
+      if (!it.getBoundingClientRect().height) continue
+      const from = at ? at.get(it) : top(it)
+      if (from > y) return from - y > 100 ? last || it : it
       last = it
     }
     return last
@@ -255,21 +254,38 @@ function inPage({ anchoring }) {
     const m = moves.map(Math.abs)
     return { total: Math.round(m.reduce((a, b) => a + b, 0)), worst: Math.round(Math.max(0, ...m)), jumps: m.filter((x) => x > 4).length }
   }
+  /** Where these are in the timeline as the next frame shows them. (Read by
+   *  oneself between two frames, they may be where the page hasn't put them
+   *  yet: it draws what the server sends at once, and what that moved goes
+   *  back in the frame, before it shows.) */
+  const shows = (its) =>
+    new Promise((ok) => {
+      const see = new IntersectionObserver((l) => {
+        see.disconnect()
+        const box = l.find((e) => e.target === el())?.boundingClientRect.top ?? 0
+        ok(new Map(l.map((e) => [e.target, e.boundingClientRect.top - box]).sort((a, b) => a[1] - b[1])))
+      })
+      for (const it of [el(), ...its]) see.observe(it)
+    })
+  /** The items on screen or almost. */
+  const near = () => {
+    const box = el().getBoundingClientRect()
+    return [...el().querySelectorAll('.it')].filter((it) => it.getBoundingClientRect().bottom > box.top - 300 && it.getBoundingClientRect().top < box.bottom + 300)
+  }
   /** Scrolls by step(i) pixels a frame until done(i), and tells how far what
-   *  is on screen moved besides. Between frames, as the browser does for a
+   *  was on screen moved besides. Between frames, as the browser does for a
    *  finger: the page hears of it at the start of the next one. */
   const scroll = async (step, done) => {
     const moves = []
-    await frame()
-    await sleep(0)
+    let was = await shows(near())
     for (let i = 0; !done(i); i++) {
-      const it = middle()
-      const [y, before] = [el().scrollTop, top(it)]
+      const it = middle(was)
+      const y = el().scrollTop
       const want = Math.max(0, Math.min(el().scrollHeight - el().clientHeight, y + step(i))) - y
       el().scrollTop = y + want
-      await frame()
-      await sleep(0)
-      if (it.isConnected) moves.push(top(it) - before + want)
+      const now = await shows(new Set([it, ...near()].filter(Boolean)))
+      if (it?.isConnected) moves.push(now.get(it) - was.get(it) + want)
+      was = now
     }
     return summary(moves)
   }

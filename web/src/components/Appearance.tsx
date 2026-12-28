@@ -31,7 +31,7 @@ function Preview({ id }: { id: Exclude<ThemeId, 'system'> }) {
 export function AppearanceCard() {
   const pick = (id: ThemeId) => chooseTheme(id, (v) => patchSessionPrefs({ theme: v })).catch(toastError)
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="theme">
       <h3>{t('Appearance')}</h3>
       <div class="theme-grid" role="group" aria-label={t('Theme')}>
         {THEMES.map(({ id }) => {
@@ -58,6 +58,7 @@ export function AppearanceCard() {
       </div>
       <p class="dim small">{t('Saved to your account: your other devices follow. System matches each device’s light or dark mode.')}</p>
       <Toggle
+        at="room"
         checked={roomOn.value}
         onChange={(v) => patchSessionPrefs({ room: v }).catch(toastError)}
         label={t('Room')}

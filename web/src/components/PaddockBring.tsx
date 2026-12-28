@@ -143,7 +143,7 @@ export function PaddockAllowCard({
     </p>
   )
   return (
-    <section class={mine ? 'card col gap' : 'card col gap pd-ro'}>
+    <section class={mine ? 'card col gap' : 'card col gap pd-ro'} data-at="allow">
       <h3>{group ? t('What members may bring in') : t('What may come in here')}</h3>
       {mine ? (
         <>
@@ -248,13 +248,13 @@ export function PaddockBringCard({
     setOn(next)
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="bring">
       <h3>{t('MCP servers and plugins')}</h3>
       <p class="dim small">{t('Of your own, only those you turn on come into this paddock’s Home and sessions, as they are when you turn them on. Those an admin set for everyone, and a project’s own, come in too.')}</p>
       {!view ? (
         <Spinner />
       ) : view.items.length === 0 ? (
-        <p class="dim small">{t('You have none of your own (Account → My skills & MCP, My plugins).')}</p>
+        <p class="dim small">{t('You have none of your own (Settings → My skills & MCP, My plugins).')}</p>
       ) : (
         <div class="pd-secrets">
           {view.items.map((it) => {
@@ -287,7 +287,7 @@ export function PaddockBringCard({
 /** My claude.ai connectors and Codex apps here. */
 export function PaddockConnectorsCard({ view, on, setOn, others }: { view: PaddockBring | null; on: boolean; setOn: (v: boolean) => void; others: boolean }) {
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="connectors">
       <h3>{t('claude.ai connectors')}</h3>
       {!view ? (
         <Spinner />

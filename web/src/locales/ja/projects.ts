@@ -100,20 +100,19 @@ const ja: Record<string, string> = {
     'エージェントには、グローバルプロファイル（管理 → グローバル skill・MCP）と自分のプロファイル（{link}）、さらにリポジトリ自体に含まれる設定（{dir}、{mcp}、{agents}）が適用されます。',
   'Agents get the global profile plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).':
     'エージェントには、グローバルプロファイルと自分のプロファイル（{link}）、さらにリポジトリ自体に含まれる設定（{dir}、{mcp}、{agents}）が適用されます。',
-  'Account → My skills & MCP': 'アカウント → 自分の skill・MCP',
 
   // ---- Projects: new project form
   'New folder': '新規フォルダ',
   'Clone repo': 'リポジトリをclone',
   'Existing folder': '既存フォルダ',
   'Repository URL': 'リポジトリの URL',
-  "Cloned on the server with the server user's git setup and your environment, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.":
-    'サーバ上で、サーバのユーザーの git の設定と自分の環境変数を使って clone します。private な GitHub リポジトリには、自分の GitHub の接続（アカウント → エージェントのアカウント）か GH_TOKEN が使われます。',
+  "Cloned on the server with the server user's git setup and your environment, where private GitHub repositories use your GitHub connection (Settings → GitHub) or a GH_TOKEN.":
+    'サーバ上で、サーバのユーザーの git の設定と自分の環境変数を使って clone します。private な GitHub リポジトリには、自分の GitHub の接続（設定 → GitHub）か GH_TOKEN が使われます。',
   'GitHub account': 'GitHub アカウント',
   'Clones with this account, which your agents then use in the project. Change it later in the project’s Settings.':
     'このアカウントで clone し、このプロジェクトのエージェントもこのアカウントを使います。あとからプロジェクトの設定で変えられます。',
-  'https:// only. Cloned inside your container for the project, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.':
-    'https:// のみ対応です。clone はこのプロジェクトの自分のコンテナの中で行い、private な GitHub リポジトリには、自分の GitHub の接続（アカウント → エージェントのアカウント）か GH_TOKEN が使われます。',
+  'https:// only. Cloned inside your container for the project, where private GitHub repositories use your GitHub connection (Settings → GitHub) or a GH_TOKEN.':
+    'https:// のみ対応です。clone はこのプロジェクトの自分のコンテナの中で行い、private な GitHub リポジトリには、自分の GitHub の接続（設定 → GitHub）か GH_TOKEN が使われます。',
   'Path on the server': 'サーバ上のパス',
   '{home}/my-app or /srv/code/app': '{home}/my-app または /srv/code/app',
   Name: '名前',
@@ -155,10 +154,10 @@ const ja: Record<string, string> = {
   cloning: 'clone 中',
   'clone failed': 'clone 失敗',
   'The clone failed': 'clone に失敗しました',
-  'The clone runs inside the container of whoever clones it, with their environment: a private GitHub repository needs their GitHub connection to reach it (Account → Agent accounts), or a GH_TOKEN that can read it in Account → My environment or in this project’s secrets (Settings).':
-    'clone は、clone する人のコンテナの中で、その人の環境変数を使って行います。private な GitHub リポジトリには、そのリポジトリを使える GitHub の接続（アカウント → エージェントのアカウント）か、読み取れる GH_TOKEN を「アカウント → 自分の環境変数」かこのプロジェクトのシークレット（設定）に入れておく必要があります。',
-  "The clone runs on the server with the server user's git setup and the environment of whoever clones it: a private GitHub repository needs their GitHub connection to reach it (Account → Agent accounts), or a GH_TOKEN that can read it in Account → My environment or in this project’s secrets (Settings).":
-    'clone は、サーバ上で、サーバのユーザーの git の設定と clone する人の環境変数を使って行います。private な GitHub リポジトリには、そのリポジトリを使える GitHub の接続（アカウント → エージェントのアカウント）か、読み取れる GH_TOKEN を「アカウント → 自分の環境変数」かこのプロジェクトのシークレット（設定）に入れておく必要があります。',
+  'The clone runs inside the container of whoever clones it, with their environment: a private GitHub repository needs their GitHub connection to reach it (Settings → GitHub), or a GH_TOKEN that can read it in Settings → Environment and secrets or in this project’s secrets (Settings).':
+    'clone は、clone する人のコンテナの中で、その人の環境変数を使って行います。private な GitHub リポジトリには、そのリポジトリを使える GitHub の接続（設定 → GitHub）か、読み取れる GH_TOKEN を「設定 → 環境変数とシークレット」かこのプロジェクトのシークレット（設定）に入れておく必要があります。',
+  "The clone runs on the server with the server user's git setup and the environment of whoever clones it: a private GitHub repository needs their GitHub connection to reach it (Settings → GitHub), or a GH_TOKEN that can read it in Settings → Environment and secrets or in this project’s secrets (Settings).":
+    'clone は、サーバ上で、サーバのユーザーの git の設定と clone する人の環境変数を使って行います。private な GitHub リポジトリには、そのリポジトリを使える GitHub の接続（設定 → GitHub）か、読み取れる GH_TOKEN を「設定 → 環境変数とシークレット」かこのプロジェクトのシークレット（設定）に入れておく必要があります。',
   'Clone again': 'もう一度 clone',
   'Its owner can clone it again.': 'もう一度 clone できるのは、このプロジェクトのオーナーです。',
   Session: 'セッション',
@@ -301,8 +300,8 @@ const ja: Record<string, string> = {
     'これらが止めるのは、あなた自身のエージェント、シェル、コンテナだけです。全員の分を止められるのは、プロジェクトのオーナーか管理者です。',
   'Kill everything running in your container for “{name}” right now?\n\nYour agents and shells are terminated immediately. Conversations can be resumed afterwards.':
     '「{name}」のあなたのコンテナで実行中のものをすべて今すぐ強制停止しますか？\n\nあなたのエージェントとシェルは即座に終了します。会話は後から再開できます。',
-  '{names} looks like a personal credential. Every member’s agents in this project would use it, in place of their own, and could reveal it. Each member can set their own in Account → My environment instead.':
-    '{names} は個人の認証情報のようです。このプロジェクトでは全メンバーのエージェントが、各自のものの代わりにこれを使い、内容を漏らすこともありえます。各メンバーが「アカウント → 自分の環境変数」に自分のものを設定するほうが安全です。',
+  '{names} looks like a personal credential. Every member’s agents in this project would use it, in place of their own, and could reveal it. Each member can set their own in Settings → Environment and secrets instead.':
+    '{names} は個人の認証情報のようです。このプロジェクトでは全メンバーのエージェントが、各自のものの代わりにこれを使い、内容を漏らすこともありえます。各メンバーが「設定 → 環境変数とシークレット」に自分のものを設定するほうが安全です。',
   'Saved — every member’s agents in this project now use {names}': '保存しました。このプロジェクトでは全メンバーのエージェントが {names} を使います',
   'They can’t set what decides an agent’s account or traffic or what it runs (ANTHROPIC_*, CLAUDE_*, OPENAI_*, CODEX_*, proxies, certificates, NODE_OPTIONS, LD_*, PATH, git’s ssh and config…): each member’s own account settings win.':
     'エージェントのアカウント、通信先、実行するものを左右する変数（ANTHROPIC_*、CLAUDE_*、OPENAI_*、CODEX_*、プロキシ、証明書、NODE_OPTIONS、LD_*、PATH、git の ssh や設定など）は設定できません。各メンバー自身のアカウント設定が優先されます。',

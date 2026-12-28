@@ -54,7 +54,7 @@ export function PaddockSecretsCard({ pd, mine, group }: { pd: Paddock; mine: boo
     put({ remove: [k] }, k)
   }
   return (
-    <section class={mine ? 'card col gap' : 'card col gap pd-ro'}>
+    <section class={mine ? 'card col gap' : 'card col gap pd-ro'} data-at="secrets">
       <h3>{t('Paddock secrets (shared)')}</h3>
       <p class="dim small">
         {mine
@@ -147,7 +147,7 @@ export function PaddockGitHubRule({ pd, mine, group, fitOnly, setFitOnly }: { pd
       .catch(() => setList(null))
   }, [pd.id, showMembers, !!pd.githubFitOnly, (pd.githubOwners || []).join(','), (pd.secrets || []).join(',')])
   return (
-    <section class={mine ? 'card col gap' : 'card col gap pd-ro'}>
+    <section class={mine ? 'card col gap' : 'card col gap pd-ro'} data-at="github-rule">
       <h3>{t('GitHub connections used here')}</h3>
       {mine ? (
         <label class="row gap-s pd-check">

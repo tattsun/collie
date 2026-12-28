@@ -35,7 +35,7 @@ Tapping a notification opens Collie on that session (or on the page it is about)
 
 Do this on each device you want notifications on.
 
-1. Open your account page: on a phone, tap **More**, then your name; on a computer, tap **Account** at the bottom of the sidebar, then your name at the top of the menu.
+1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
 2. Find **Notifications** and tap **Turn on on this device**.
 3. The browser asks whether Collie may show notifications. Allow it.
 4. Tap **Send a test notification**. It should arrive within a few seconds.
@@ -51,7 +51,7 @@ On iPhone and iPad, web pages get notifications only when they are added to the 
 1. Open Collie in Safari.
 2. Tap Share → **Add to Home Screen**, then **Add**.
 3. Open Collie from its new icon on the Home Screen. Sign in with your passkey if it asks: the Home Screen app has a sign-in of its own, separate from Safari's.
-4. Tap **More**, then your name. (Where Collie shows a sidebar instead of a tab bar, as on a large iPad held sideways, tap **Account** at the bottom of the sidebar, then your name.) Under **Notifications**, tap **Turn on on this device**.
+4. Tap **More**, then **Settings** → **Notifications** → **Notifications on this device**. (Where Collie shows a sidebar instead of a tab bar, as on a large iPad held sideways, tap **Account** at the bottom of the sidebar, then **Settings**.) Tap **Turn on on this device**.
 5. Allow notifications when iOS asks.
 6. Tap **Send a test notification**.
 
@@ -65,7 +65,7 @@ From now on, open Collie from the Home Screen icon. The **Getting started** list
 The [desktop app](../desktop.md) shows notifications while it runs, also with its window closed: in the macOS notification center on a Mac, as Windows' notifications on Windows. They are on from the start.
 
 1. On a Mac, macOS asks at the first one whether Collie may send you notifications. Allow it. Windows doesn't ask.
-2. To try it, open your account page (**Account** at the bottom of the sidebar, then your name) and tap **Send a test notification** under **Notifications**.
+2. To try it, open **Settings** (under **Account** at the bottom of the sidebar) → **Notifications** → **Notifications on this device**, and tap **Send a test notification**.
 
 The app tells you about your sessions and comments, as listed above, and about an update of the app itself that waits for you to install it. Collie's updates and problems show in its window instead, and the app doesn't notify you about your schedules, AWS sign-ins or your account's security. Clicking a notification opens the app at its session. To turn them off, tap **Turn off on this device**. To change how they look, or to allow them after saying no, open System Settings → **Notifications** → **Collie** on a Mac, or Settings → **System** → **Notifications** → **Collie** on Windows.
 
@@ -97,7 +97,7 @@ A question that one of your rules lets Home answer waits 3 minutes before it not
 
 Collie makes it easy to keep working late into the night. Bedtime mode gives you a moment to stop, and a quiet night. Your agents don't stop: they keep working, and so do your schedules and Home.
 
-1. Open your account page: on a phone, tap **More**, then your name; on a computer, tap **Account** at the bottom of the sidebar, then your name.
+1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
 2. Under **Bedtime mode**, turn on **Every night**.
 3. Set **From** and **Until**, for example 23:00 and 06:00. Bedtime can cross midnight.
 
@@ -116,7 +116,7 @@ Every night between those times:
 
 ## Turn notifications off
 
-- On one device: **Account** → your name → **Notifications** → **Turn off on this device**, or the **Notifications** switch under **More** (on a computer, the bell button at the bottom of the sidebar).
+- On one device: **Settings** → **Notifications** → **Notifications on this device** → **Turn off on this device**, or the **Notifications** switch under **More** (on a computer, the bell button at the bottom of the sidebar).
 - Comments only, on every device: the **Comments** switch.
 - At night, on every device: [Bedtime mode](#bedtime-mode).
 - Signing a device out also stops its notifications.
@@ -132,7 +132,7 @@ If you reach Collie through Tailscale, notifications arrive even while the phone
    - On iPhone: add Collie to the Home Screen and turn notifications on from there.
    - "Notifications for Collie are blocked in this browser's settings": allow them in the browser's or the phone's settings, then turn them on in Collie.
 2. Tap **Turn off on this device**, then **Turn on on this device** again. Browsers sometimes drop a registration.
-3. Check **Bedtime mode** on your account page: during bedtime, Collie sends nothing but the test.
+3. Check **Bedtime mode** in **Settings** → **Notifications**: during bedtime, Collie sends nothing but the test.
 4. Check the phone's own settings: Focus or Do Not Disturb, and notifications allowed for the browser or the Home Screen app.
 5. If Collie moved to a new address, turn notifications on again there, and add the Home Screen icon again.
 6. If the test fails with an error from a push service, ask an admin: the server has to reach the browsers' push services over HTTPS ([Notifications](../how-it-works.md#notifications)).

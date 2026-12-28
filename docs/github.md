@@ -15,7 +15,7 @@ In an iPhone Home Screen app, GitHub opens in Safari, which isn't signed in to C
 
 ## 2. Connect your account (each person)
 
-1. Account → **Agent accounts** → **GitHub** → **Connect GitHub**, then **Continue on GitHub**, and authorize the app.
+1. **Settings** → **GitHub** → **GitHub connections** → **Connect GitHub**, then **Continue on GitHub**, and authorize the app.
 2. Press **Choose repositories** and install the app on your account, or on an organization you own, for all or some of its repositories. An organization's owner can install it once for the whole organization; its members then only connect.
 3. Check it works: in a project's **Terminal**, `gh api user --jq .login` prints your GitHub account.
 
@@ -29,7 +29,7 @@ In an iPhone Home Screen app, GitHub opens in Safari, which isn't signed in to C
 
 A connection doesn't need Collie's GitHub App: nobody has to create anything on GitHub. Use it on a Collie without the app, or for an account the app doesn't suit.
 
-1. Account → **Agent accounts** → **GitHub** → **Sign in with GitHub CLI**. Collie runs `gh auth login` for you and shows a one-time code. The first time can take a minute.
+1. **Settings** → **GitHub** → **GitHub connections** → **Sign in with GitHub CLI**. Collie runs `gh auth login` for you and shows a one-time code. The first time can take a minute.
 2. Press **Open GitHub** (github.com/login/device), enter the code and authorize GitHub CLI. GitHub connects the account signed in on github.com there; to connect another, switch to it first.
 3. Collie says which account it connected. Check it works as above, with `gh api user --jq .login`.
 
@@ -51,7 +51,7 @@ Each project's agents use one of your connections, or none. Only that connection
 
 1. Connect your first account as above. It becomes your **Default**: every project without a choice of its own uses it, and so does Home.
 2. On github.com, switch to the other account (your profile picture → **Switch account**), or sign out and sign in as it. GitHub connects whichever account is signed in there.
-3. In Account → **Agent accounts** → **GitHub**, press **Connect another account**, then **Continue on GitHub**. Collie then says which account it connected. If it says that account was already connected, GitHub was still signed in as the first one: switch there and connect again.
+3. In **Settings** → **GitHub** → **GitHub connections**, press **Connect another account**, then **Continue on GitHub**. Collie then says which account it connected. If it says that account was already connected, GitHub was still signed in as the first one: switch there and connect again.
 4. Name each connection with ✎ (e.g. "Personal" and "Work"), and use **Choose repositories** under each. That too applies to the account signed in on github.com, so switch there first.
 5. In each project's Settings → **GitHub**, choose the connection, or **Don't use GitHub**. When you clone a new project, choose it in the form under **GitHub account**: the clone runs with it and the project keeps it. To clone a private repository of your work account, choose that account there.
 

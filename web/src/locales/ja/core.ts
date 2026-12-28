@@ -189,7 +189,7 @@ const ja: Record<string, string> = {
   'this is your last passkey: add another one first, then remove this one': '最後のパスキーです。先に別のパスキーを追加してから削除してください',
   'only admins can create groups on this server': 'このサーバーでは、グループを作れるのは管理者だけです',
   'another admin has to approve this': '別の管理者の承認が必要です',
-  'for yourself, use Account → Add another device, or run `collie link` on the server': '自分の分は、アカウント画面の「別の端末を追加」か、サーバー上の `collie link` で作ってください',
+  'for yourself, use Settings → Add another device, or run `collie link` on the server': '自分の分は、設定の「別の端末を追加」か、サーバー上の `collie link` で作ってください',
   'passkeys need HTTPS: open Collie at its https:// address (served with --domain, tailscale serve or a reverse proxy), or at http://localhost on the machine it runs on':
     'パスキーには HTTPS が必要です。Collie を https:// のアドレス（--domain・tailscale serve・リバースプロキシのいずれかで公開）か、Collie が動いているマシンの http://localhost で開いてください',
   "confirm it's you with your passkey to make this change": 'この変更にはパスキーでの本人確認が必要です',

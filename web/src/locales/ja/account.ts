@@ -666,8 +666,8 @@ const ja: Record<string, string> = {
   read: '読み取り',
   'GitHub App': 'GitHub App',
   'Connected users': '接続しているユーザー',
-  'Everyone connects their GitHub account in Account → Agent accounts, and chooses there which repositories it reaches. An organization’s owner can install the app for all of its repositories at once.':
-    '各自が「アカウント → エージェントのアカウント」で GitHub アカウントを接続し、使わせるリポジトリをそこで選びます。Organization のオーナーは、その Organization の全リポジトリにまとめてインストールすることもできます。',
+  'Everyone connects their GitHub account in Settings → GitHub, and chooses there which repositories it reaches. An organization’s owner can install the app for all of its repositories at once.':
+    '各自が「設定 → GitHub」で GitHub アカウントを接続し、使わせるリポジトリをそこで選びます。Organization のオーナーは、その Organization の全リポジトリにまとめてインストールすることもできます。',
   'Install on GitHub': 'GitHub でインストール',
   'Settings on GitHub': 'GitHub での設定',
   'Create a GitHub App for this Collie, so that everyone here can connect their GitHub account instead of pasting a token. Collie fills in the form on GitHub; you only confirm it there.':
@@ -678,8 +678,8 @@ const ja: Record<string, string> = {
   'A GitHub organization you own, to own the app. Empty: your own account.': 'アプリの持ち主にする、あなたがオーナーの GitHub Organization です。空なら自分のアカウントになります。',
   'Create GitHub App': 'GitHub App を作成',
   'On GitHub, check the name (it must be unique on GitHub) and press Create.': 'GitHub で名前を確認して（GitHub 全体で重複できません）、Create を押してください。',
-  'Without an app, everyone can still connect their account with GitHub CLI’s sign-in or a token, in Account → Agent accounts. Those reach every repository the account can, not only the ones chosen for the app.':
-    'アプリがなくても、各自が「アカウント → エージェントのアカウント」で、GitHub CLI でのサインインかトークンで自分のアカウントを接続できます。その場合は、アプリで選んだリポジトリだけでなく、そのアカウントが扱えるすべてのリポジトリを扱えます。',
+  'Without an app, everyone can still connect their account with GitHub CLI’s sign-in or a token, in Settings → GitHub. Those reach every repository the account can, not only the ones chosen for the app.':
+    'アプリがなくても、各自が「設定 → GitHub」で、GitHub CLI でのサインインかトークンで自分のアカウントを接続できます。その場合は、アプリで選んだリポジトリだけでなく、そのアカウントが扱えるすべてのリポジトリを扱えます。',
   // GitHub CLI's sign-in and pasted tokens (GitHub.tsx)
   'Personal access token': '個人用アクセストークン',
   Token: 'トークン',
@@ -1026,8 +1026,8 @@ const ja: Record<string, string> = {
   'Sessions and approvals': 'セッションと承認',
   'Containers and images': 'コンテナとイメージ',
   'Firewall check': 'ファイアウォールの確認',
-  'Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs in Account → Activity.':
-    '全員のログイン、ユーザー、グループ、サーバーの設定です。各自のプロジェクト・セッション・設定はここには出ません。それぞれが アカウント → アクティビティ で見られます。',
+  'Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs in Settings → Devices and sign-in → Your activity.':
+    '全員のログイン、ユーザー、グループ、サーバーの設定です。各自のプロジェクト・セッション・設定はここには出ません。それぞれが 設定 → 端末とサインイン → 自分のアクティビティ で見られます。',
   'What you did, and what admins did to your account. Names of keys and files are kept, never their values or what was said in a session.':
     'あなたがしたことと、管理者があなたのアカウントにしたことです。キーやファイルの名前は残りますが、その値やセッションでのやりとりは残りません。',
   Type: '種類',

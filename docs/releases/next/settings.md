@@ -1,0 +1,7 @@
+- **All settings in one place**: **Settings**, under **More** on a phone and in the **Account** menu on a computer, now has every setting: yours, your agents', your projects', paddocks' and groups', and, for admins, the server's. It takes the place of the separate rows for your account, **Agent accounts**, **Groups** and **Admin**.
+  - Tap a topic, such as **GitHub** or **Skills, MCP and plugins**. Where the same thing can be set for more than one, each is listed with whom it is for: **By default**, **This project only**, **This paddock only** or **The whole server**.
+  - The screens themselves are where they were, and links and bookmarks to them still work. **Settings** at the top of each returns to the list.
+- **Find a setting**: type what you are looking for at the top of **Settings**, by its name or in your own words, in English or Japanese: "dark" finds the theme, "out of memory" the memory limit. Tap a result, and Collie opens the screen, goes to the setting and marks it.
+  - A project's setting asks which project first, unless you came to **Settings** from one.
+  - On a computer, **/** goes to the search, the arrow keys choose a result and Enter opens it.
+  - Only the names of settings and what they do are searched, never what you put in them, such as variables and secrets.

@@ -40,7 +40,7 @@ These need a passkey check from the last 15 minutes. Signing in counts. If yours
 - server settings in Admin, such as who can create groups or **Install updates automatically**, and deleting leftover folders in Admin → Storage
 - downloading, giving back or deleting a Home that Collie kept when someone left a group (an admin's, under Admin → Users), which takes a check from the last 2 minutes
 
-So someone using a stolen or left-open session can't lock you out, let themselves back in later, leave behind something that keeps running with your accounts after that session is signed out, or reach beyond your own projects through these. They can still do everything else you can do until that session is signed out, including schedules that keep running your agents afterwards. After signing out a device you don't trust, check Account → **Recent changes to your account** and **Schedules**.
+So someone using a stolen or left-open session can't lock you out, let themselves back in later, leave behind something that keeps running with your accounts after that session is signed out, or reach beyond your own projects through these. They can still do everything else you can do until that session is signed out, including schedules that keep running your agents afterwards. After signing out a device you don't trust, check **Settings** → **Devices and sign-in** → **Recent changes to your account** and **Schedules**.
 
 The 15 and 2 minutes are windows, not a check of one change: within them, every such change made in that browser goes through without asking again. Someone using that session within 2 minutes of your check (signing in counts) could make the changes that take one from the last 2 minutes too.
 
@@ -50,9 +50,9 @@ When someone loses admin rights, is removed from a group or is disabled, Collie 
 
 ## Signed-in devices
 
-Account → **Signed-in devices** lists each device with the address it was last used from. Sign out anything you don't recognize, and check your passkeys. A sign-in stays valid while you use it: it ends after 30 days without use.
+**Settings** → **Devices and sign-in** → **Signed-in devices** lists each device with the address it was last used from. Sign out anything you don't recognize, and check your passkeys. A sign-in stays valid while you use it: it ends after 30 days without use.
 
-Account → **Recent changes to your account** lists what changed in the last 7 days that keeps working after a device is signed out: passkeys, links that add one, your environment, skills & MCP, instructions for all sessions, plugins, Claude accounts and their AWS sign-ins, Codex's, Antigravity's and OpenCode's sign-ins and API keys, GitHub connections and the one chosen for a project in a paddock, schedules, the questions Home may answer for you, and paddocks (making, changing and deleting them, their secrets and what members may bring in, moving projects between them, your variables, Claude account, GitHub connection and what of yours comes into one, and having Collie note again who owns its repositories), each with the device and address it came from. Undo anything you didn't do there, and sign out the device it came from.
+**Settings** → **Devices and sign-in** → **Recent changes to your account** lists what changed in the last 7 days that keeps working after a device is signed out: passkeys, links that add one, your environment, skills & MCP, instructions for all sessions, plugins, Claude accounts and their AWS sign-ins, Codex's, Antigravity's and OpenCode's sign-ins and API keys, GitHub connections and the one chosen for a project in a paddock, schedules, the questions Home may answer for you, and paddocks (making, changing and deleting them, their secrets and what members may bring in, moving projects between them, your variables, Claude account, GitHub connection and what of yours comes into one, and having Collie note again who owns its repositories), each with the device and address it came from. Undo anything you didn't do there, and sign out the device it came from.
 
 Invite links work for 7 days and device or recovery links for 30 minutes, for anyone who has them, until they are used. Revoke the ones you no longer need in Admin → Users.
 
@@ -310,7 +310,7 @@ Collie records who did what in `audit/audit.jsonl` under its data folder (`~/.co
 
 - Only the `collie` user can read the file. Collie appends to it and keeps about 80 MB, the oldest part going first. Nobody can flood it to push older entries out: each person (and failed sign-ins, all together) gets a share a minute, past which entries are only counted, and a later entry says how many were left out. No entry is longer than 16 KB, whatever was sent.
 - Admin → **Activity** shows sign-ins, users, groups, group projects and server settings for everyone, filtered by person or kind. People's own projects, sessions and settings aren't shown there, as admins can't see those either.
-- Account → **Activity** shows each person what they did and what admins did to their account. Account also lists the last 7 days' changes that outlast signing a device out (above).
+- **Settings** → **Devices and sign-in** → **Your activity** shows each person what they did and what admins did to their account. Account also lists the last 7 days' changes that outlast signing a device out (above).
 - An admin who manages a group they don't own, or makes themselves its owner, shows up as such.
 
 ## Other things worth knowing

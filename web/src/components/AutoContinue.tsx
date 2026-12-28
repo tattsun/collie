@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks'
 import type { Item, Session } from '../types'
 import { api } from '../api'
-import { clock, me, mine, sessionById, sessionPrefs, toastError, userName } from '../store'
+import { clock, me, mine, sessionById, sessionPrefs, toastError, turnFailed, userName } from '../store'
 import { t, ts } from '../i18n'
 import { clockTime, cls } from '../util'
 import { IClock, Spinner } from './icons'
@@ -16,6 +16,12 @@ const MAX_SENT = 3
 
 /** When a session of which that is booked goes on, in words. */
 export const continuesText = (s: Session) => t('Continues automatically around {time}', { time: clockTime(s.resetsAt || s.autoContinue!.at) })
+
+/** What a failed last turn says in the list. */
+export function failedText(s: Session): string {
+  if (turnFailed(s) !== 'limit') return t('Ended with an error')
+  return s.resetsAt && s.resetsAt > Date.now() ? t('Usage limit reached · resets around {time}', { time: clockTime(s.resetsAt) }) : t('Usage limit reached')
+}
 
 /** Asks for it, or takes it back; the session comes back with it (a message to every page). */
 function useContinue(s: Session) {

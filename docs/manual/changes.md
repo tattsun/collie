@@ -121,7 +121,7 @@ The line shows up soon after the agent's turn ends. If it doesn't, the project p
 
 ## Archive the finished sessions
 
-**Archive sessions…**, at the bottom of the session list, archives several of your sessions at once, in the project the list is filtered to.
+**Archive sessions…**, at the bottom of the session list, archives several of your sessions at once, in the project the list is filtered to. To choose among the sessions that one conversation with Home started, unfold its row, then its line of finished sessions, and tap **Archive…** there ([When you use Home](sessions.md#when-you-use-home)).
 
 1. Tap **Archive sessions…**. Collie fetches each project's remote and looks at your sessions.
 2. Finished sessions are already ticked: the agent is idle or stopped, the default branch has every commit of the session's branch, and nothing is uncommitted.

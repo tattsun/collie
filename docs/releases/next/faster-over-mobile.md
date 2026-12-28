@@ -1,0 +1,1 @@
+- **Faster on a phone's connection**: opening Collie, loading earlier messages and opening **Changes** now transfer a fraction of the data, about a third to a sixth of what they did. With a lot of sessions and issues, the list appears about half a second sooner over a mobile connection.

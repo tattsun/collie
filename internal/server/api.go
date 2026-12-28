@@ -394,7 +394,7 @@ func (s *Server) projectChanges(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, ch)
+	writeZipJSON(w, r, ch)
 }
 
 func (s *Server) dirs(w http.ResponseWriter, r *http.Request) {
@@ -792,7 +792,7 @@ func (s *Server) items(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"items": items, "start": start})
+	writeZipJSON(w, r, map[string]any{"items": items, "start": start})
 }
 
 func (s *Server) sessionChanges(w http.ResponseWriter, r *http.Request) {
@@ -801,7 +801,7 @@ func (s *Server) sessionChanges(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, ch)
+	writeZipJSON(w, r, ch)
 }
 
 // startCheck runs the project's check command on the session's committed

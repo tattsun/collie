@@ -71,7 +71,7 @@ const SETTLE = 300 // ms they are safe from a stray press after that
 function holdRows(ms: number) {
   const hold = (e: MouseEvent) => {
     // (detail is 0 from the keyboard: its focus doesn't move with the rows.)
-    if (!e.detail || !(e.target as Element).closest?.('.sw, .srow, .prow-card, .list-foot')) return
+    if (!e.detail || !(e.target as Element).closest?.('.sw, .srow, .lrow, .prow-card, .list-foot')) return
     e.preventDefault()
     e.stopPropagation()
   }

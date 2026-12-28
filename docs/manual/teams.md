@@ -61,7 +61,9 @@ The line under the choice says what the chosen one means.
 
 To change it later, open the session's menu (⋯ at the top right) and choose **Make private**, or **Let members of … view it**. Only the person who started the session can change this.
 
-In the session list, your sessions that the members can view are marked **Shared**, and other people's sessions show the name of the person who started them.
+In the session list, your sessions that the members can view are marked **Shared**, and other people's sessions show the name of the person who started them. Once you [use Home](sessions.md#when-you-use-home), other people's sessions are under **Other members**, in one row for each person: tap it to see that person's sessions. The row says how many are at work, how many have news for you, and how many comments you haven't read.
+
+What you do with Home stays yours: other members see neither that Home started a session nor the names of your conversations with it.
 
 A private session stays private from everyone, admins included. Making a session private keeps its comments; only you see them until you share it again.
 

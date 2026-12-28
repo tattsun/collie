@@ -22,6 +22,30 @@ The sidebar's **Sessions** tab lists your sessions, the ones at work first, then
 - Above the list, you can filter by project, and in a group, by whose sessions to show. The project filter finds a project the same way as the New session screen, by typing a few letters of its name.
 - Inside a session, the label at the top right gives its state: **Starting**, **Working**, **Needs you**, **Ready** (its turn is over) or **In background** (its turn is over, and work it started still runs). When a turn ends in an error, the conversation says what went wrong, and the label says **Ready** once you have opened the session. When your plan's usage limit stopped it, the row says **Usage limit reached** until you open it ([The cost meter](#the-cost-meter)).
 
+### When you use Home
+
+Once you have a conversation with [Home](home.md), the list sorts your sessions by who started them, so that the many Home starts don't bury the ones you opened yourself.
+
+![The session list of someone who works through Home: Needs you at the top; under Home, a row for each conversation, one of them unfolded with the sessions it started; then your own sessions, and a row for each other member](images/session-list.webp)
+
+- **Needs you** still has every session that waits for you, also those of a row that is folded. A session that Home started shows the conversation's name.
+- **Home** has a row for each of your conversations with Home, with the sessions it started folded under it.
+  - Tap the arrow to unfold the row, and the name to open the conversation. Each device remembers which rows you unfolded.
+  - The end of the row sums up the sessions under it: the most pressing state, and how many are in it. Those that need you come first, then errors, then the ones at work, then new results.
+  - The finished ones, with nothing running and nothing left for you to read, are one line, such as **8 finished**. Unfold it, and **Archive…** archives several of that conversation's sessions at once ([Archive the finished sessions](changes.md#archive-the-finished-sessions)).
+  - When a [schedule](schedules.md) starts conversations with Home, its runs share one row. The row opens the latest run, and the earlier ones are under it.
+  - Conversations where nothing has happened for 3 days are together under **Not used lately**.
+  - **Other sessions Home started** has those whose conversation you archived or deleted, and the runs of the schedules Home made.
+- **Sessions** are the ones you opened yourself, with the same rows as before.
+- **Other members**, in a group, has a row for each person whose sessions you can see ([Teams](teams.md#share-a-session-or-keep-it-private)).
+
+The session on your screen stays in the list also when its row is folded.
+
+> [!NOTE]
+> **How it works:** Agents start and finish all the time, and each time the list would change under your hand. So the rows stay where they are while your finger or your pointer is on the list, and move once you are done. What a row says is always up to date.
+
+### A session's states
+
 What moves a session from one state to the next:
 
 ![Diagram: a session's states. A new session is Starting, then Working. When the agent asks something, the session is Needs you until you answer, then Working again. When the turn ends, it is Ready, or In background while tasks it started still run, and Ready when they end. A message from you makes it Working again. After 30 idle minutes, the agent's process stops to free memory: the label stays Ready, nothing is lost, and your next message starts the agent again (Starting). A turn that ends in an error shows Error, under Needs you, until you open the session; then it shows Ready.](images/session-states.svg)

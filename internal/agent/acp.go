@@ -1401,7 +1401,7 @@ func (c *ACP) reply(askID string, r Reply, cancel bool) error {
 		for i, q := range a.questions {
 			v := r.Answers[q.ID]
 			f := a.fields[i]
-			shown := strings.Join(v, ", ")
+			shown := r.shown(q.ID, v)
 			if q.Secret && shown != "" {
 				shown = secretAnswer
 			}

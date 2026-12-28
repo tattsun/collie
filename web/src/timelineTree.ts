@@ -20,7 +20,7 @@ const openDoneAsk = (it: Item) => it.kind === 'done_ask' && it.doneAsk?.state ==
  *  (the items change with every word the agent writes). */
 export function openDoneAsks(items: Item[], was: Item[] = []): Item[] {
   const now = items.filter(openDoneAsk)
-  return now.length === was.length && now.every((it, i) => it === was[i]) ? was : now
+  return same(now, was) ? was : now
 }
 
 /** What the page has of a conversation: its items from number start on.
@@ -72,9 +72,14 @@ function nests(it: Item, byId: Map<string, Item>): boolean {
   return true
 }
 
+const same = (a: Item[], b: Item[]) => a.length === b.length && a.every((it, i) => it === b[i])
+
 /** early: as in Loaded. Those aren't in the timeline itself, answered or
- *  not, until the messages around them are. */
-export function arrange(items: Item[], early = 0): Tree {
+ *  not, until the messages around them are. was: the tree before the items
+ *  changed, whose lists are given back as they are while nothing in them
+ *  changed (the items change with every word the agent writes; what shows
+ *  one of these lists needn't be drawn again for that). */
+export function arrange(items: Item[], early = 0, was?: Tree): Tree {
   const byId = new Map(items.map((it) => [it.id, it]))
   const top: Item[] = []
   const kids = new Map<string, Item[]>()
@@ -92,7 +97,13 @@ export function arrange(items: Item[], early = 0): Tree {
       k.push(it)
     } else top.push(it)
   }
-  return { top, kids, asks, asking }
+  if (was) {
+    for (const [id, l] of kids) {
+      const w = was.kids.get(id)
+      if (w && same(w, l)) kids.set(id, w)
+    }
+  }
+  return { top, kids, asks: was && same(was.asks, asks) ? was.asks : asks, asking }
 }
 
 /** What the page has once the server sends the latest items again (snap),

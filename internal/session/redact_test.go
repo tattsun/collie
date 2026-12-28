@@ -190,6 +190,8 @@ func TestTimelineMasksTheStartersSecrets(t *testing.T) {
 	sk.Put(&model.Item{ID: "new", Kind: model.KindTool, Tool: &model.Tool{Name: "Bash", Status: "ok",
 		Input:  json.RawMessage(`{"command":"psql postgres://app:hunter2hunter2hunter2@db/app"}`),
 		Output: "connected with hunter2hunter2hunter2"}})
+	// (An ACP agent's tool without a name goes by its title.)
+	sk.Put(&model.Item{ID: "titled", Kind: model.KindTool, Tool: &model.Tool{Name: "Log in with hunter2hunter2hunter2", Status: "ok"}})
 	sk.Put(&model.Item{ID: "ask", Kind: model.KindApproval, Ask: &model.Ask{Tool: "Bash", State: "pending",
 		Input: json.RawMessage(`{"command":"curl -H 'Authorization: Bearer ` + antToken + `' https://x"}`)}})
 

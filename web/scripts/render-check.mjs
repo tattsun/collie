@@ -2,7 +2,8 @@
 // written and what shows it, not every row of a long conversation, which kept
 // phones busy for as long as an agent was at work. And checks that what does
 // change (a sub-agent's items, its open requests, reactions, comments, what a
-// reply is written with) still shows while other text streams in.
+// reply is written with) still shows while other text streams in. The same
+// when the state and the conversation come again after a lost connection.
 // In Node, with the web UI's own connection fed by a stand-in for the socket,
 // and with the little of a page that Preact and the timeline ask for.
 //   node scripts/render-check.mjs   (run from web/)
@@ -303,15 +304,35 @@ check('a turn that ends: its reply gets its buttons', async () => {
   assert.match(row('last').textContent, /All done\./)
 })
 
+const state = (more) => ({ ...init, sessions: [store.sessionById.value.get('s1')], ...more })
+const snap = (items) => ({ t: 'snap', sid: 's1', items, start: 0 })
+
 check('the connection was lost, and nothing happened meanwhile: nothing is drawn', async () => {
   await nextFrame()
   count()
-  const row0 = row('m0')
-  say(copy({ ...init, sessions: [store.sessionById.value.get('s1')] }))
-  say({ t: 'snap', sid: 's1', items: copy(now()), start: 0 })
+  say(copy(state()))
+  say(copy(snap(now())))
   await nextFrame()
-  console.log(count())
-  assert.equal(row('m0'), row0)
+  assert.deepEqual(count(), {})
+})
+
+check('… and something did: only that', async () => {
+  say(copy(state({ issues: [{ id: 'i1', projectId: 'p1', title: 'Another' }] })))
+  say(copy(snap(now().map((it) => (it.id === 'm3' ? { ...it, text: 'Reply m3, corrected' } : it)))))
+  await nextFrame()
+  assert.match(row('m3').textContent, /Reply m3, corrected/)
+  const n = count()
+  assert.equal(n.Row, 1)
+  assert.equal(n.Markdown, 1)
+  assert.equal(n.ToolCall, undefined)
+})
+
+check('… and more was written: the new rows, at the end', async () => {
+  say(copy(snap([...now(), text('late1'), tool('late2')])))
+  await nextFrame()
+  assert.match(page.body.textContent, /Reply late1/)
+  assert.ok(row('late2'))
+  assert.ok(count().Row <= 3)
 })
 
 let failed = 0

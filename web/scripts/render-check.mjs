@@ -416,7 +416,7 @@ check('scrolled up a bit while the rows above come in, and the server changes so
   }
   await further(() => resized.forEach((fn) => fn()))
   // (The last time, more goes above it than there is below.)
-  for (const [n, by] of [[40], [80], [77], [10, 400]]) await further(() => ((all[all.findIndex((it) => it.id === above)] = text(above, more(n))), anew(60)), by)
+  for (const [n, by] of [[40], [80], [77], [27, 400]]) await further(() => ((all[all.findIndex((it) => it.id === above)] = text(above, more(n))), anew(60)), by)
   scrollTo(el.scrollTop + 412)
   await look()
   assert.deepEqual(moved, [3, 3, 6, 6, 9, 9, 12, 12, 412, 412, 0, 0], 'scrolled meanwhile')

@@ -455,8 +455,43 @@ async function manualContext(b, demo, lang) {
   // Notifications are allowed in the browser, not turned on in Collie yet.
   await ctx.grantPermissions(['notifications'], { origin: demo.base })
   await hideStart(ctx, demo)
-  await asOnServer(ctx, serverLike)
+  // (demo.like: what the shot at hand adds to it, see sessionList)
+  await asOnServer(ctx, (o) => (demo.like ? demo.like(serverLike(o)) : serverLike(o)))
   return ctx
+}
+
+// The demo's sessions among those of someone who works through Home: three
+// conversations with it, what two of them started, and a teammate.
+function sessionList(demo, x) {
+  const H = 3600_000
+  const now = Date.now()
+  const mark = (s) => (s?.id === demo.sessions.dark.id ? { ...s, startedByHome: 'h-0' } : s)
+  return (o) => {
+    if (o?.session) o.session = mark(o.session)
+    if (Array.isArray(o?.users)) o.users = [...o.users, { id: 'ken', name: 'ken', displayName: x.teammate }]
+    if (!Array.isArray(o?.sessions) || !Array.isArray(o.projects)) return o
+    const home = o.projects.find((p) => p.home)
+    const { shop, recipe, blog } = demo.projects
+    const { webhook } = demo.sessions
+    const add = (id, projectId, title, ago, more) => {
+      const at = now - ago * H
+      return { ...webhook, id, projectId, title, status: 'idle', tasks: undefined, branch: undefined, preview: '', createdAt: at, updatedAt: at, ...more }
+    }
+    const [lead, shopLead, talk] = x.home
+    const work = { status: 'running' }
+    o.sessions = [
+      ...o.sessions.map(mark),
+      add('h-0', home.id, lead, 1),
+      add('h-1', home.id, shopLead, 1.5),
+      add('h-2', home.id, talk, 2),
+      add('k-0', recipe.id, x.working, 0.3, { ...work, startedByHome: 'h-0' }),
+      add('k-1', recipe.id, x.done, 0.5, { unread: true, startedByHome: 'h-0' }),
+      ...Array.from({ length: 8 }, (_, i) => add(`d-${i}`, recipe.id, x.done, 5 + i, { startedByHome: 'h-0' })),
+      ...[shop.id, blog.id].map((p, i) => add(`s-${i}`, p, x.working, 0.4, { ...work, startedByHome: 'h-1' })),
+      ...[work, {}].map((st, i) => add(`t-${i}`, shop.id, x.working, 1 + i, { ...st, owner: 'ken', shared: true })),
+    ]
+    return o
+  }
 }
 
 // What the demo's user types into the forms, and the UI labels the script
@@ -471,6 +506,7 @@ const manualText = {
     comment: 'Search as soon as the page opens, too, if the box has text in it',
     tz: 'UTC', // the browser's (manualContext)
     weekly: 'Weekly',
+    list: { home: ['Recipe Box lead', 'Shop lead', 'Ideas for dinner'], working: 'Load photos faster', done: 'Print view for a recipe', teammate: 'Ken' },
     // recipe-box's issues; the first is the one the search session works on.
     issues: [
       { title: 'Find recipes by ingredient', status: 'todo', priority: 2, labels: ['search'], mine: true },
@@ -490,6 +526,7 @@ const manualText = {
     comment: 'ボックスに文字が入っていたら、ページを開いたときにも検索して',
     tz: 'Asia/Tokyo',
     weekly: '毎週',
+    list: { home: ['レシピ担当', 'ショップ担当', '夕飯の相談'], working: '写真の読み込みを速くする', done: 'レシピの印刷用の表示を作る', teammate: 'Ken' },
     issues: [
       { title: '材料からレシピを探せるようにする', status: 'todo', priority: 2, labels: ['検索'], mine: true },
       { title: 'スマホでレシピの写真の表示が遅い', status: 'todo', priority: 1, labels: ['バグ', 'スマホ'], mine: true },
@@ -512,6 +549,17 @@ const manualShots = [
     async ready({ page, show }) {
       await show('#/')
       await page.locator('.srow').nth(3).waitFor()
+    },
+  },
+  {
+    // The list of someone who works through Home, one conversation open.
+    name: 'session-list',
+    height: 1050,
+    async ready({ page, show, demo, text }) {
+      demo.like = sessionList(demo, text.list)
+      await show('#/')
+      await page.locator('.lrow.conv', { hasText: text.list.home[0] }).locator('button.lrow-tog').click()
+      await page.locator('.lrow.kid').nth(2).waitFor()
     },
   },
   {
@@ -760,6 +808,7 @@ async function manualIn(b, lang, shots) {
     }
     let answered = false
     for (const s of shots) {
+      demo.like = null
       if (s.after && !answered) {
         // Allow its npm test, then have it commit what it made.
         await show(`#/s/${demo.search.id}`)

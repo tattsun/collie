@@ -10,7 +10,7 @@ import { transformWithOxc } from 'vite'
 
 const file = path.resolve(import.meta.dirname, '../src/attention.ts')
 const { code } = await transformWithOxc(fs.readFileSync(file, 'utf8'), file, { lang: 'ts' })
-const { wantsMe, failed, waitsForAnswer } = await import('data:text/javascript,' + encodeURIComponent(code))
+const { wantsMe, failed, waitsForAnswer, listState } = await import('data:text/javascript,' + encodeURIComponent(code))
 
 const cases = []
 const check = (name, fn) => cases.push([name, fn])
@@ -74,6 +74,22 @@ check('nothing the list has under Needs you is left out', () => {
 check('archived sessions never count', () => {
   left({ status: 'idle', unread: true, archived: true })
   left({ status: 'waiting', archived: true })
+})
+
+check('in a word: what the lists say of a session', () => {
+  const says = (word, s, mine = true) => assert.equal(listState(s, mine), word, JSON.stringify(s))
+  says('needs', { status: 'waiting' })
+  says('waiting', { status: 'waiting' }, false) // someone else's: theirs to answer
+  says('needs', { status: 'running', doneAsk: 1 })
+  says('failed', { status: 'idle', unread: true, failed: 'error', homeTells: true })
+  says('done', { status: 'idle', failed: 'error' }) // seen
+  says('working', { status: 'starting' })
+  says('working', { status: 'idle', unread: true, tasks: [{ id: 't' }] })
+  says('later', { status: 'idle', failed: 'limit', autoContinue: { at: 1 } })
+  says('new', { status: 'idle', unread: true })
+  says('done', { status: 'idle', unread: true, homeTells: true }) // new in my Home conversation
+  says('done', { status: 'idle', unread: true, archived: true })
+  says('done', { status: 'stopped' })
 })
 
 let bad = 0

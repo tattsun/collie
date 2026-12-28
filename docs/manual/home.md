@@ -17,7 +17,7 @@ If you work on several customers' projects, a [paddock](paddocks.md) gives a cus
 
 ## Talk to Home
 
-1. Tap **Home**: the tab at the bottom on a phone, or the row at the top of the sidebar on a computer. Your conversations with Home are listed there. Those you archived are under **Show archived (n)**, below the list ([Archive a session](sessions.md#archive-a-session)).
+1. Tap **Home**: the tab at the bottom on a phone; on a computer, the row at the top of the sidebar, or, once you have talked to Home, the **Home** heading in the session list. Your conversations with Home are listed there. Those you archived are under **Show archived (n)**, below the list ([Archive a session](sessions.md#archive-a-session)).
 2. Tap **New chat**.
 3. Write what you want, as you would to a colleague, and send it. **Advanced settings** has the agent and model, as for any session.
 
@@ -25,7 +25,7 @@ If you work on several customers' projects, a [paddock](paddocks.md) gives a cus
 
 To answer one particular thing Home said, reply to that message or passage ([Reply to a message or a passage](sessions.md#reply-to-a-message-or-a-passage)).
 
-You can keep several conversations with Home, one per topic. They show in the session list with a **Home** chip where other sessions show their project. You can also start one from **New** by choosing **Home** in place of a project. In the project filter above the session list, **Home** shows only these conversations, and **All except Home** leaves them out.
+You can keep several conversations with Home, one per topic. In the session list they are under **Home**, and each has the sessions it started folded under it ([When you use Home](sessions.md#when-you-use-home)). To start another, you can also tap the **+** beside that heading on a computer, or **New**, and choose **Home** in place of a project. In the project filter above the session list, **Home** shows only these conversations, and **All except Home** leaves them out, apart from those with sessions under them.
 
 ## What you can ask
 

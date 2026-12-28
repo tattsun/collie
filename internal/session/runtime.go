@@ -676,19 +676,6 @@ func (r *Runtime) sinkPut(it *model.Item) {
 	r.put(it)
 }
 
-// pendingQuestion reports whether the latest open ask is a question (not
-// an approval).
-func (r *Runtime) pendingQuestion() bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for i := len(r.items) - 1; i >= 0 && i >= len(r.items)-200; i-- {
-		if it := r.items[i]; it.Ask != nil && it.Ask.State == "pending" {
-			return it.Kind == model.KindQuestion
-		}
-	}
-	return false
-}
-
 func (r *Runtime) fail(err error) {
 	it := &model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: err.Error()}
 	if se := (*agent.SignInError)(nil); errors.As(err, &se) {
@@ -884,6 +871,12 @@ func (s *sink) Put(it *model.Item) {
 // Update changes an item this run made. For any other id it reports false,
 // so that the driver puts a new item (which gets an id of its own).
 func (s *sink) Update(id string, fn func(*model.Item)) bool {
+	answered := false
+	defer func() { // (with r.mu free again)
+		if answered {
+			s.r.m.nextAsking(s.r.id)
+		}
+	}()
 	if !s.lock() {
 		return true
 	}
@@ -893,6 +886,7 @@ func (s *sink) Update(id string, fn func(*model.Item)) bool {
 		return false
 	}
 	it := s.r.items[s.r.idx[id]].Clone()
+	wasOpen := openAsk(it)
 	s.flushStreams(id, it)
 	if it.Kind == model.KindTool && it.Tool == nil {
 		it.Tool = &model.Tool{Status: "running"}
@@ -908,6 +902,7 @@ func (s *sink) Update(id string, fn func(*model.Item)) bool {
 	it.ID, it.Kind, it.Code = id, kind, ""
 	s.red.item(it)
 	s.r.put(it)
+	answered = wasOpen && !openAsk(it)
 	return true
 }
 

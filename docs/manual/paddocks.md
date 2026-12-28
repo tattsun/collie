@@ -221,12 +221,12 @@ A project that moves into a paddock starts on an allowlist with the paddock's ho
 ## Talk to a paddock's Home
 
 1. Open the paddock's Home:
-   - On a computer, tap **Paddocks** under **Home** at the top of the sidebar, then the paddock's name.
+   - On a computer, tap **Paddocks** under **Home** in the sidebar, then the paddock's name.
    - On a phone, tap **Home**, then **Paddocks** and the paddock's name.
    - From a project in the paddock, tap the lock with the paddock's name in its header, or **Open Home · Acme** (with the paddock's name) in its **Settings**.
 2. Tap **New chat** and write, as in any Home ([Home](home.md#talk-to-home)).
 
-The list of paddocks starts folded, so that many customers don't push the rest of the sidebar down. Folded, it still shows the paddocks whose Home waits for your answer, with a dot, and the one you are in. Each device remembers whether you left it open.
+The list of paddocks starts folded, so that many customers don't push the rest of the sidebar down. Folded, it still shows the paddocks whose Home waits for your answer, with a dot, and the one you are in. Each device remembers whether you left it open. In the session list, a conversation with a paddock's Home has the lock and the paddock's name beside its own.
 
 Collie makes your Home in a paddock the first time you open it. Its agent can be Claude Code, Codex or OpenCode. Antigravity runs there only when the paddock's Home is on the [whole internet](#put-a-paddocks-home-on-the-whole-internet), because its web search works from Google's servers, past the wall. Signing Antigravity in for the paddock runs in your Home there; on the allowlist, Collie takes the sign-in out of that Home once signing in ends, so that its agent can't run Antigravity itself.
 

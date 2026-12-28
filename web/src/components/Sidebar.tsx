@@ -1,12 +1,15 @@
 import { signal } from '@preact/signals'
 import { Brand } from '@collie/brand'
+import type { ComponentChildren } from 'preact'
 import { memo } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessions, shownStatus, turnFailed, userName, users, version, waitsForAnswer, whereLabel } from '../store'
+import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, waitsForAnswer, whereLabel } from '../store'
+import { busy, listState } from '../attention'
+import { groupSessions, inPlace, usesHome, type GroupInput, type Groups } from '../sessionGroups'
 import { setNotify } from '../notify'
 import { dialogOpen, showSide, SIDE, SIDE_ARIA_KEY, SIDE_CLOSE, SIDE_KEY, SIDE_OPEN, sideKey, toggleSide } from '../side'
-import { ago, cls, home, clockTime, isTouch } from '../util'
+import { ago, cls, home, isTouch } from '../util'
 import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IIssues, IPlus, IBranch, IRoom, ISearch, ISidebar, ITrash, IUsers, IX, Spinner } from './icons'
 import { issuesForMe } from './Issues'
 import { AgentBadge, Menu, StatusDot } from './ui'
@@ -23,11 +26,14 @@ import { AlertBanners } from './Alerts'
 import { PasskeyBanner } from './Auth'
 import { OpsBanner } from './Ops'
 import { HomeChip, HomeMark, sharedByMe, WhoMark } from './Marks'
+import { hasHome, HomePart, PersonRow } from './SessionGroups'
+import { useSteady } from './useSteady'
 import { screens } from '../modules'
+import { describeTool } from './tools'
 import { PaddockMark } from './Paddocks'
 import { PullMark } from './PullRequest'
 import { HomeBox } from './HomeRows'
-import { CancelContinue, continuesText } from './AutoContinue'
+import { CancelContinue, continuesText, failedText } from './AutoContinue'
 import { rank as fuzzyRank, type Match } from '../fuzzy'
 import { Highlighted, ProjectPicker, projectItems, type PickItem } from './ProjectPicker'
 import { projectGroups } from './NewSession'
@@ -44,20 +50,43 @@ const NOT_HOME = '!home'
 export const whoFilter = signal<string>(localStorage.getItem('collie.who') || '')
 const showArchived = signal(false)
 
-// Busy: its agent is working, in a turn or in the background.
-const busy = (s: Session) => s.status === 'running' || s.status === 'starting' || !!s.tasks?.length
-/** Needs me: my session waits for me or failed (other people's are theirs). */
-const needsMe = (s: Session) => mine(s) && (waitsForAnswer(s) || failed(s))
 /** My Home conversation, between turns, with a request to mark issues Done for me to answer. */
 const asksMe = (s: Session) => mine(s) && (s.doneAsk || 0) > 0 && (s.status === 'idle' || s.status === 'stopped')
-const rank = (s: Session) => (needsMe(s) ? (waitsForAnswer(s) ? 0 : 1) : busy(s) ? 2 : 3)
+/** What the list says of a session in a word. */
+const stateOf = (s: Session) => listState(s, mine(s))
 
-const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj }: { s: Session; active: boolean; project?: string; home?: boolean; keep: boolean; pj?: Project }) {
+/** What my waiting session asks: the question, or what its agent wants to
+ *  do, as the card in the conversation is headed. */
+function Asks({ s }: { s: Session }) {
+  const a = s.asking
+  const homeMay = (s.homeMayAnswer || 0) > clock.value
+  if (!a) return <div class="srow-preview warn">{homeMay ? t('Needs your input · Home may answer') : t('Needs your input')}</div>
+  const plan = a.tool === 'ExitPlanMode'
+  return (
+    <div class="srow-preview warn asked">
+      <b>
+        {plan ? t('Plan ready') : s.waits === 'question' ? t('Question') : t('Approval')}
+        {!!a.more && ` 1/${a.more + 1}`}
+        {homeMay && ' · ' + t('Home may answer')}
+      </b>
+      {a.text ? ' ' + ts(a.text) : a.tool && !plan && ' ' + describeTool(a.tool, {}).label}
+      {!a.text && a.detail && (
+        <>
+          {' '}
+          <span class="mono">{a.detail}</span>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** from: among the sessions of a list that has them by Home conversation, it says which one started it. */
+const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj, from }: { s: Session; active: boolean; project?: string; home?: boolean; keep: boolean; pj?: Project; from?: boolean }) {
   // Unread for me: each person has their own read state.
   const unread = s.unread
   return (
     <Archivable s={s} keep={keep}>
-      <a href={`#/s/${s.id}`} class={cls('srow', active && 'active', unread && 'unread', s.archived && 'archived')}>
+      <a href={`#/s/${s.id}`} class={cls('srow', active && 'active', unread && 'unread', s.archived && 'archived', from && 'asks')} aria-current={active ? 'page' : undefined}>
         <StatusDot status={asksMe(s) ? 'waiting' : shownStatus(s)} unread={unread} bg={!!s.tasks?.length} failed={turnFailed(s)} />
         <div class="srow-main">
           <div class="srow-top">
@@ -67,7 +96,7 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj
           <div class="srow-meta">
             {home && <HomeChip />}
             <AgentBadge agent={s.agent} small />
-            <HomeMark s={s} />
+            <HomeMark s={s} named={from} />
             {s.schedule && (
               <span class="srow-sched" title={t('Started by a schedule')}>
                 <IClock size={11} />
@@ -96,7 +125,7 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj
             )}
           </div>
           {s.status === 'waiting' && mine(s) ? (
-            <div class="srow-preview warn">{(s.homeMayAnswer || 0) > clock.value ? t('Needs your input · Home may answer') : t('Needs your input')}</div>
+            <Asks s={s} />
           ) : (s.doneAsk || 0) > 0 && mine(s) ? (
             <div class="srow-preview warn">{t('Home asks to mark {n} issues Done', { n: s.doneAsk || 0 })}</div>
           ) : s.status === 'waiting' ? (
@@ -116,12 +145,6 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj
   )
 })
 
-/** What a failed last turn says in the list. */
-export function failedText(s: Session): string {
-  if (turnFailed(s) !== 'limit') return t('Ended with an error')
-  return s.resetsAt && s.resetsAt > Date.now() ? t('Usage limit reached · resets around {time}', { time: clockTime(s.resetsAt) }) : t('Usage limit reached')
-}
-
 function SessionList() {
   const r = route.value
   const pmap = projectById.value
@@ -137,22 +160,33 @@ function SessionList() {
   }, [sessions.value, users.value])
   // A person who has no session in view any more: everyone's.
   const who = whoFilter.value === 'mine' || whoFilter.value === 'shared' || others.some((u) => u.id === whoFilter.value) ? whoFilter.value : ''
-  const { needs, rest, archivedCount } = useMemo(() => {
-    let list = sessions.value
-    if (filter) list = list.filter(shown)
-    if (who === 'mine') list = list.filter(mine)
-    else if (who === 'shared') list = list.filter(sharedByMe)
-    else if (who) list = list.filter((s) => s.owner === who)
-    const archivedCount = list.filter((s) => s.archived).length
-    if (!showArchived.value) list = list.filter((s) => !s.archived)
-    const sorted = [...list].sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
-    return {
-      needs: sorted.filter(needsMe),
-      rest: sorted.filter((s) => !needsMe(s)),
-      archivedCount,
-    }
-  }, [sessions.value, pmap, h, filter, who, showArchived.value])
   const activeId = r.name === 'session' ? r.id : undefined
+  const match = (s: Session) => (!filter || shown(s)) && (who === 'mine' ? mine(s) : who === 'shared' ? sharedByMe(s) : !who || s.owner === who)
+  const archivedCount = sessions.value.filter((s) => s.archived && match(s)).length
+
+  // The rows, by what they are to me once I use Home. One person's sessions
+  // alone are a plain list, as everything is without Home.
+  const plain = (!!who && who !== 'mine' && who !== 'shared') || !usesHome({ sessions: sessions.value, mine, homeChat })
+  const input: GroupInput = { sessions: sessions.value, match, showArchived: showArchived.value, mine, homeChat, state: stateOf, busy, name: userName, active: activeId, plain, now: Date.now() }
+  const box = useRef<HTMLDivElement>(null)
+  const steady = useSteady(box, '.srow, .lrow')
+  const last = useRef<{ asked: string; g: Groups; pinned?: string } | null>(null)
+  const asked = JSON.stringify([filter, who, showArchived.value, plain])
+  const same = last.current?.asked === asked
+  if (same && steady.held()) {
+    const get = (id: string) => {
+      const s = sessionById.value.get(id)
+      return s && (showArchived.value || !s.archived) ? s : undefined
+    }
+    last.current = { ...last.current!, g: inPlace(last.current!.g, get, stateOf) }
+  } else {
+    if (same) steady.news()
+    last.current = { asked, g: groupSessions(input), pinned: activeId }
+  }
+  const { g, pinned } = last.current
+  const view = { active: activeId, pinned, keep: showArchived.value }
+  const homePart = hasHome(g)
+  const above = g.needs.length > 0 || homePart
   const [tidy, setTidy] = useState<'' | 'archive' | 'worktrees'>('')
   // Archiving many at once: my own sessions, when the list shows them.
   const archivable = (who === '' || who === 'mine') && sessions.value.some((s) => mine(s) && !s.archived && shown(s) && !homeChat(s))
@@ -167,84 +201,111 @@ function SessionList() {
   // one; and always while one is chosen, so the choice can be undone.
   const byProject = projects.value.length > 1 || (projects.value.length > 0 && sessions.value.some(homeChat)) || !!filter
 
+  const row = (s: Session, from?: boolean) => (
+    <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} home={homeChat(s)} keep={showArchived.value} pj={pmap.get(s.projectId)} from={from} />
+  )
   return (
-    <div class="slist">
-      {(byProject || others.length > 0) && (
-        <div class="filters">
-          {others.length > 0 && (
-            <select
-              class="select filter"
-              value={who}
-              aria-label={t('Whose sessions')}
-              onChange={(e) => {
-                whoFilter.value = (e.target as HTMLSelectElement).value
-                localStorage.setItem('collie.who', whoFilter.value)
-              }}
-            >
-              <option value="">{t('Whole team')}</option>
-              <option value="mine">{t('Mine')}</option>
-              <option value="shared">{t('Mine · shared')}</option>
-              {others.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.displayName}
-                </option>
-              ))}
-            </select>
-          )}
-          {byProject && (
-            <ProjectPicker
-              small
-              items={[
-                { id: '', name: t('All projects'), group: '', kind: 'all' } as PickItem,
-                ...(h ? [{ id: NOT_HOME, name: t('All except Home'), group: '', kind: 'all' } as PickItem] : []),
-                ...projectItems({ home: h, groups: projectGroups(projects.value) }),
-              ]}
-              value={filter}
-              onChange={(id) => {
-                projectFilter.value = id
-                localStorage.setItem('collie.project', id)
-              }}
-            />
-          )}
-        </div>
-      )}
-      {needs.length > 0 && <div class="group-h warn">{t('Needs you · {n}', { n: needs.length })}</div>}
-      {needs.map((s) => (
-        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} home={homeChat(s)} keep={showArchived.value} pj={pmap.get(s.projectId)} />
-      ))}
-      {needs.length > 0 && rest.length > 0 && <div class="group-h">{t('Sessions')}</div>}
-      {rest.map((s) => (
-        <SessionRow key={s.id} s={s} active={s.id === activeId} project={pmap.get(s.projectId)?.name} home={homeChat(s)} keep={showArchived.value} pj={pmap.get(s.projectId)} />
-      ))}
-      {needs.length + rest.length === 0 && (
-        <div class="empty dim">
-          {projects.value.length === 0 ? t('Create a project to get started.') : who || filter ? t('No sessions here.') : t('No sessions yet.')}
-          <button class="btn primary" onClick={() => go(projects.value.length ? '#/new' : '#/projects?new=1')}>
-            <IPlus size={15} /> {projects.value.length ? t('New session') : t('New project')}
-          </button>
-        </div>
-      )}
-      {(archivable || archivedCount > 0) && (
-        <div class="list-foot">
-          {archivable && (
-            <button type="button" class="btn ghost small" onClick={() => setTidy('archive')}>
-              <IArchive size={14} /> {t('Archive sessions…')}
+    <>
+      <SideNav home={!homePart} />
+      <div class="slist" ref={box}>
+        {(byProject || others.length > 0) && (
+          <div class="filters">
+            {others.length > 0 && (
+              <select
+                class="select filter"
+                value={who}
+                aria-label={t('Whose sessions')}
+                onChange={(e) => {
+                  whoFilter.value = (e.target as HTMLSelectElement).value
+                  localStorage.setItem('collie.who', whoFilter.value)
+                }}
+              >
+                <option value="">{t('Whole team')}</option>
+                <option value="mine">{t('Mine')}</option>
+                <option value="shared">{t('Mine · shared')}</option>
+                {others.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.displayName}
+                  </option>
+                ))}
+              </select>
+            )}
+            {byProject && (
+              <ProjectPicker
+                small
+                items={[
+                  { id: '', name: t('All projects'), group: '', kind: 'all' } as PickItem,
+                  ...(h ? [{ id: NOT_HOME, name: t('All except Home'), group: '', kind: 'all' } as PickItem] : []),
+                  ...projectItems({ home: h, groups: projectGroups(projects.value) }),
+                ]}
+                value={filter}
+                onChange={(id) => {
+                  projectFilter.value = id
+                  localStorage.setItem('collie.project', id)
+                }}
+              />
+            )}
+          </div>
+        )}
+        {g.needs.length > 0 && <GroupHead warn>{t('Needs you · {n}', { n: g.needs.length })}</GroupHead>}
+        {g.needs.map((s) => row(s, !plain))}
+        {homePart && <HomePart g={g} view={view} />}
+        {above && g.own.length > 0 && <GroupHead>{t('Sessions')}</GroupHead>}
+        {g.own.map((s) => row(s))}
+        {g.people.length > 0 && <GroupHead>{t('Other members')}</GroupHead>}
+        {g.people.map((p) => (
+          <PersonRow key={p.id} p={p} view={view} />
+        ))}
+        {!above && g.own.length + g.people.length === 0 && (
+          <div class="empty dim">
+            {projects.value.length === 0 ? t('Create a project to get started.') : who || filter ? t('No sessions here.') : t('No sessions yet.')}
+            <button class="btn primary" onClick={() => go(projects.value.length ? '#/new' : '#/projects?new=1')}>
+              <IPlus size={15} /> {projects.value.length ? t('New session') : t('New project')}
             </button>
-          )}
-          {parked && (
-            <button type="button" class="btn ghost small" onClick={() => setTidy('worktrees')}>
-              <ITrash size={14} /> {t('Remove worktrees…')}
-            </button>
-          )}
-          {archivedCount > 0 && (
-            <button type="button" class="btn ghost small" onClick={() => (showArchived.value = !showArchived.value)}>
-              {showArchived.value ? t('Hide archived ({n})', { n: archivedCount }) : t('Show archived ({n})', { n: archivedCount })}
-            </button>
-          )}
-        </div>
-      )}
-      {tidy === 'archive' && <ArchiveSessionsModal projectId={tidyProject} onClose={() => setTidy('')} />}
-      {tidy === 'worktrees' && <RemoveWorktreesModal projectId={tidyProject} onClose={() => setTidy('')} />}
+          </div>
+        )}
+        {(archivable || archivedCount > 0) && (
+          <div class="list-foot">
+            {archivable && (
+              <button type="button" class="btn ghost small" onClick={() => setTidy('archive')}>
+                <IArchive size={14} /> {t('Archive sessions…')}
+              </button>
+            )}
+            {parked && (
+              <button type="button" class="btn ghost small" onClick={() => setTidy('worktrees')}>
+                <ITrash size={14} /> {t('Remove worktrees…')}
+              </button>
+            )}
+            {archivedCount > 0 && (
+              <button type="button" class="btn ghost small" onClick={() => (showArchived.value = !showArchived.value)}>
+                {showArchived.value ? t('Hide archived ({n})', { n: archivedCount }) : t('Show archived ({n})', { n: archivedCount })}
+              </button>
+            )}
+          </div>
+        )}
+        {tidy === 'archive' && <ArchiveSessionsModal projectId={tidyProject} onClose={() => setTidy('')} />}
+        {tidy === 'worktrees' && <RemoveWorktreesModal projectId={tidyProject} onClose={() => setTidy('')} />}
+      </div>
+    </>
+  )
+}
+
+const GroupHead = ({ warn, children }: { warn?: boolean; children: ComponentChildren }) => (
+  <div class={cls('group-h', warn && 'warn')} role="heading" aria-level={2}>
+    {children}
+  </div>
+)
+
+/** Above the list: on a phone, these are tabs of the tab bar, or under its
+ *  More. home: false where the list has a part for Home itself. */
+function SideNav({ home }: { home: boolean }) {
+  return (
+    <div class="side-nav">
+      {home && <HomeBox />}
+      <IssuesRow />
+      <SchedulesRow />
+      <RoomRow />
+      <ModuleRows />
     </div>
   )
 }
@@ -557,14 +618,7 @@ export function Sidebar() {
       </div>
       <div class="side-scroll">
         <Checklist />
-        {/* On a phone these are tabs of the tab bar, or under its More. */}
-        <div class="side-nav">
-          <HomeBox />
-          <IssuesRow />
-          <SchedulesRow />
-          <RoomRow />
-          <ModuleRows />
-        </div>
+        {tab === 'projects' && <SideNav home />}
         {tab === 'sessions' ? <SessionList /> : <ProjectList />}
       </div>
       <div class="wide-only">

@@ -122,9 +122,13 @@ function Row({ s, st, def, project, on, toggle }: { s: Session; st: SessionState
   )
 }
 
-/** The list of my sessions (in one project if projectId is set), the
- *  finished ones ticked, to archive at once. */
-export function ArchiveSessionsModal({ projectId, onClose }: { projectId?: string; onClose: () => void }) {
+/** The list of my sessions (in one project if projectId is set; only these
+ *  if ids are given, of: what they have in common), the finished ones
+ *  ticked, to archive at once. */
+export function ArchiveSessionsModal({ projectId: inProject, ids, of, onClose }: { projectId?: string; ids?: string[]; of?: string; onClose: () => void }) {
+  // Only their project is checked when they are all in one.
+  const pids = ids && [...new Set(ids.map((id) => sessionById.value.get(id)?.projectId))]
+  const [projectId] = useState(pids?.length === 1 ? pids[0] : inProject)
   const [rep, setRep] = useState<FinishedReport | null>(null)
   const [failed, setFailed] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -155,7 +159,7 @@ export function ArchiveSessionsModal({ projectId, onClose }: { projectId?: strin
     const out: { s: Session; st: SessionState }[] = []
     for (const st of rep?.sessions || []) {
       const s = sessionById.value.get(st.id)
-      if (s && !s.archived) out.push({ s, st })
+      if (s && !s.archived && (!ids || ids.includes(s.id))) out.push({ s, st })
     }
     return out.sort((a, b) => Number(b.st.state === 'finished') - Number(a.st.state === 'finished') || b.s.updatedAt - a.s.updatedAt)
   }, [rep, sessionById.value])
@@ -190,6 +194,7 @@ export function ArchiveSessionsModal({ projectId, onClose }: { projectId?: strin
   if (next) return <RemoveWorktreesModal ids={next} onClose={onClose} />
 
   const notes = (rep?.projects || []).flatMap((p) => {
+    if (pids && !pids.includes(p.id)) return []
     if (p.notRunning) return [t('Your container for {name} isn’t running, so its sessions weren’t checked. Collie doesn’t start it just for this.', { name: name(p.id) })]
     if (p.error) return [t('Couldn’t check the sessions in {name}: {error}', { name: name(p.id), error: ts(p.error) })]
     if (p.fetchError) return [t('Couldn’t fetch {name} from its remote, so merges since the last fetch aren’t seen.', { name: name(p.id) })]
@@ -198,6 +203,7 @@ export function ArchiveSessionsModal({ projectId, onClose }: { projectId?: strin
 
   return (
     <Modal title={t('Archive sessions')} onClose={onClose} kind="tidy">
+      {of && <p class="small">{of}</p>}
       <p class="small dim">
         {alsoRemove && withWorktree
           ? t('Finished sessions are ticked: the agent is idle or stopped, the default branch has every commit of the branch, and nothing is uncommitted. Tick others to archive them too. The conversations and branches stay.')

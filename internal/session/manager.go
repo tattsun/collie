@@ -1746,6 +1746,12 @@ func (m *Manager) subscribe(c *Client, sid string) error {
 	c.mu.Lock()
 	c.subs[sid] = true
 	c.mu.Unlock()
+	// Access is checked again once the subscription is on the list, where
+	// losing it (pushSession, Revalidate) takes it off.
+	if _, err := m.visibleSession(c.UserID, sid); err != nil {
+		c.unsubscribe(sid)
+		return err
+	}
 	c.enqueue(b)
 	return nil
 }

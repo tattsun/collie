@@ -30,6 +30,7 @@ Once you have a conversation with [Home](home.md), the list sorts your sessions 
 
 - **Needs you** still has every session that waits for you, also those of a row that is folded. A session that Home started shows the conversation's name.
 - **Home** has a row for each of your conversations with Home, with the sessions it started folded under it.
+  - The conversation where something happened last is at the top, whether in the conversation itself or in a session under it. The sessions under a row are in the same order. What counts is a message, a question or an approval, and the end of a turn: while an agent works on, its row stays where it is.
   - Tap the arrow to unfold the row, and the name to open the conversation. Each device remembers which rows you unfolded.
   - The end of the row sums up the sessions under it: the most pressing state, and how many are in it. Those that need you come first, then errors, then the ones at work, then new results.
   - The finished ones, with nothing running and nothing left for you to read, are one line, such as **8 finished**. Unfold it, and **Archive…** archives several of that conversation's sessions at once ([Archive the finished sessions](changes.md#archive-the-finished-sessions)).
@@ -42,7 +43,7 @@ Once you have a conversation with [Home](home.md), the list sorts your sessions 
 The session on your screen stays in the list also when its row is folded.
 
 > [!NOTE]
-> **How it works:** Agents start and finish all the time, and each time the list would change under your hand. So the rows stay where they are while your finger or your pointer is on the list, and move once you are done. What a row says is always up to date.
+> **How it works:** Agents start and finish all the time, and each time the list would change under your hand. So the rows stay where they are while your finger or your pointer is on the list, and move once you are done. When the row of the session on your screen moves out of sight, the list scrolls to it. What a row says is always up to date.
 
 ### A session's states
 

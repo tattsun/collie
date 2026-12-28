@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Session } from '../types'
 import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, waitsForAnswer, whereLabel } from '../store'
 import { busy, listState } from '../attention'
-import { groupSessions, inPlace, usesHome, type GroupInput, type Groups } from '../sessionGroups'
+import { groupSessions, inPlace, orderOf, usesHome, type GroupInput, type Groups } from '../sessionGroups'
 import { setNotify } from '../notify'
 import { showSide, SIDE, SIDE_ARIA_KEY, SIDE_CLOSE, SIDE_KEY, SIDE_OPEN, sideKey, slashForFilter, toggleSide } from '../side'
 import { ago, cls, home, isTouch } from '../util'
@@ -27,6 +27,7 @@ import { PasskeyBanner } from './Auth'
 import { OpsBanner } from './Ops'
 import { HomeChip, HomeMark, sharedByMe, WhoMark } from './Marks'
 import { hasHome, HomePart, PersonRow } from './SessionGroups'
+import { useInSight } from './useInSight'
 import { useSteady } from './useSteady'
 import { screens } from '../modules'
 import { describeTool } from './tools'
@@ -184,6 +185,7 @@ function SessionList() {
     last.current = { asked, g: groupSessions(input), pinned: activeId }
   }
   const { g, pinned } = last.current
+  useInSight(box, activeId, asked, orderOf(g))
   const view = { active: activeId, pinned, keep: showArchived.value }
   const homePart = hasHome(g)
   const above = g.needs.length > 0 || homePart

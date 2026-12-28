@@ -202,8 +202,10 @@ func (m *Manager) fitNow(g GitHubPaddocks, uid string, pd model.Paddock, conn st
 // see (conn; github.None or "" for none), which their Home there and the
 // paddock's projects without a choice of their own use from now on. The
 // server has checked a fresh passkey for a connection: it widens what
-// leaves the paddock. It says how the connection fits.
-func (m *Manager) SetPaddockGitHub(a Actor, id, conn string) (PaddockGitHub, error) {
+// leaves the paddock. It says how the connection fits. was, if not nil, is
+// the one they changed it from: with another one chosen by now that one
+// stays (ErrPaddockChanged, with it in Conn).
+func (m *Manager) SetPaddockGitHub(a Actor, id, conn string, was *string) (PaddockGitHub, error) {
 	pd, err := m.visiblePaddock(a.ID, id)
 	if err != nil {
 		return PaddockGitHub{}, err
@@ -215,7 +217,14 @@ func (m *Manager) SetPaddockGitHub(a Actor, id, conn string) (PaddockGitHub, err
 	if conn == github.None {
 		conn = ""
 	}
-	if err := g.SetPaddock(a.ID, pd.ID, conn); err != nil {
+	m.paddockGitHubMu.Lock()
+	if now := g.PaddockChoice(a.ID, pd.ID); meanwhile(was, &conn, now) {
+		m.paddockGitHubMu.Unlock()
+		return PaddockGitHub{Conn: now}, ErrPaddockChanged
+	}
+	err = g.SetPaddock(a.ID, pd.ID, conn)
+	m.paddockGitHubMu.Unlock()
+	if err != nil {
 		return PaddockGitHub{}, err
 	}
 	f := m.fitNow(g, a.ID, pd, conn, true)

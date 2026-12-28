@@ -52,16 +52,46 @@ type PaddockBringView struct {
 	Connectors      bool        `json:"connectors"`
 }
 
-// PaddockBringReq is what the user turns on in a paddock (all the rest is
-// off): their MCP servers by name, their plugins by name@marketplace,
-// and connectors.
+// PaddockBringReq is what the user turns on in a paddock: their MCP
+// servers by name (all the others are off), their plugins by
+// name@marketplace (likewise), and connectors. What is nil stays as it is.
 type PaddockBringReq struct {
-	MCP        []string `json:"mcp"`
-	Plugins    []string `json:"plugins"`
-	Connectors bool     `json:"connectors"`
+	MCP        *[]string `json:"mcp"`
+	Plugins    *[]string `json:"plugins"`
+	Connectors *bool     `json:"connectors"`
+	// Was is what of these was on where the user began to change it:
+	// anything else on now was turned on or off meanwhile, on another
+	// device (ErrPaddockChanged).
+	Was *PaddockBringWas `json:"was"`
 	// Fresh: the request's session made a recent passkey check, which
 	// turning something on needs (ErrFreshWiden).
 	Fresh bool `json:"-"`
+}
+
+// PaddockBringWas is some of what a page had on (see PaddockBringReq.Was).
+type PaddockBringWas struct {
+	MCP        *[]string `json:"mcp"`
+	Plugins    *[]string `json:"plugins"`
+	Connectors *bool     `json:"connectors"`
+}
+
+// overwrites reports whether the request would undo what the user turned
+// on or off in the paddock on another device: v is what is on there now.
+func (req PaddockBringReq) overwrites(v PaddockBringView) bool {
+	w := req.Was
+	if w == nil {
+		return false
+	}
+	on := func(kind string) []string {
+		out := []string{}
+		for _, it := range v.Items {
+			if it.Kind == kind && it.On {
+				out = append(out, it.Name)
+			}
+		}
+		return out
+	}
+	return meanwhileList(w.MCP, req.MCP, on("mcp")) || meanwhileList(w.Plugins, req.Plugins, on("plugin")) || meanwhile(w.Connectors, req.Connectors, v.Connectors)
 }
 
 // PaddockBring is what the user brings into a paddock they see.
@@ -96,14 +126,20 @@ func (m *Manager) bringView(uid string, pd model.Paddock) (PaddockBringView, err
 	return v, nil
 }
 
-// SetPaddockBring sets what the user brings into a paddock they see: what
-// the request names is on, the rest off. It takes only what is theirs now
-// (as it is now: what changes since stays out), and only what the
-// paddock's owner allows; turning on what wasn't takes req.Fresh. The
+// SetPaddockBring sets what the user brings into a paddock they see: of
+// the MCP servers, of the plugins or for the connectors, whichever the
+// request has, what it names is on and the rest off. It takes only what is
+// theirs now (as it is now: what changes since stays out), and only what
+// the paddock's owner allows; turning on what wasn't takes req.Fresh. The
 // containers of theirs that run in the paddock stop, with their agents,
-// when what comes in changed.
+// when what comes in changed. With ErrPaddockChanged it answers with what
+// is on now.
 func (m *Manager) SetPaddockBring(a Actor, id string, req PaddockBringReq) (PaddockBringView, error) {
 	pins, err := m.prePinOwn(a, id, req)
+	if errors.Is(err, ErrPaddockChanged) {
+		now, _ := m.PaddockBring(a, id)
+		return now, err
+	}
 	if err != nil {
 		return PaddockBringView{}, err
 	}
@@ -120,14 +156,32 @@ func (m *Manager) SetPaddockBring(a Actor, id string, req PaddockBringReq) (Padd
 	if err != nil {
 		was = sandbox.Bring{}
 	}
+	if req.Was != nil {
+		if v, err := m.bringView(a.ID, pd); err == nil && req.overwrites(v) {
+			return v, ErrPaddockChanged
+		}
+	}
 	own := map[string]sandbox.OwnItem{}
 	for _, it := range m.sb.OwnItems(a.ID) {
 		own[it.Kind+"\x00"+it.Name] = it
 	}
-	next := sandbox.Bring{Connectors: req.Connectors}
-	take := func(kind string, names []string) (map[string]string, error) {
+	// What was on is what came in: of what the owner allows.
+	if !pd.AllowOwn {
+		was.MCP, was.Plugins = nil, nil
+	}
+	if !pd.AllowConnectors {
+		was.Connectors = false
+	}
+	next := sandbox.Bring{Connectors: was.Connectors}
+	if req.Connectors != nil {
+		next.Connectors = *req.Connectors
+	}
+	take := func(kind string, names *[]string, was map[string]string) (map[string]string, error) {
+		if names == nil {
+			return was, nil // (as they were turned on)
+		}
 		var out map[string]string
-		for _, n := range names {
+		for _, n := range *names {
 			it, ok := own[kind+"\x00"+n]
 			if !ok {
 				if kind == "mcp" {
@@ -142,10 +196,10 @@ func (m *Manager) SetPaddockBring(a Actor, id string, req PaddockBringReq) (Padd
 		}
 		return out, nil
 	}
-	if next.MCP, err = take("mcp", req.MCP); err != nil {
+	if next.MCP, err = take("mcp", req.MCP, was.MCP); err != nil {
 		return PaddockBringView{}, err
 	}
-	if next.Plugins, err = take("plugin", req.Plugins); err != nil {
+	if next.Plugins, err = take("plugin", req.Plugins, was.Plugins); err != nil {
 		return PaddockBringView{}, err
 	}
 	if (len(next.MCP) > 0 || len(next.Plugins) > 0) && !pd.AllowOwn {
@@ -153,13 +207,6 @@ func (m *Manager) SetPaddockBring(a Actor, id string, req PaddockBringReq) (Padd
 	}
 	if next.Connectors && !pd.AllowConnectors {
 		return PaddockBringView{}, fmt.Errorf("%w: %v", ErrForbidden, errBringConnectors)
-	}
-	// What was on is what came in: of what the owner allows.
-	if !pd.AllowOwn {
-		was.MCP, was.Plugins = nil, nil
-	}
-	if !pd.AllowConnectors {
-		was.Connectors = false
 	}
 	added := addedTo(was.MCP, next.MCP)
 	addedPlugins := addedTo(was.Plugins, next.Plugins)

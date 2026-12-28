@@ -304,6 +304,9 @@ type Manager struct {
 	// paddockEnvMu: one write at a time of users' variables for
 	// paddocks (SetPaddockEnv, CopyPaddockEnv).
 	paddockEnvMu sync.Mutex
+	// paddockGitHubMu: one choice at a time of users' GitHub connections
+	// for paddocks, each made knowing the one there is.
+	paddockGitHubMu sync.Mutex
 }
 
 func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Manager {

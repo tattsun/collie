@@ -155,7 +155,8 @@ func ruleText(s string) string {
 
 // SetAnswerRules replaces the user's rules for their Home in paddock ("" the
 // default one) with list (in its order); those of their other paddocks
-// stay as they are.
+// stay as they are. The API doesn't offer it: a page would take away again
+// what another device added meanwhile. It is what the three below come to.
 // Adding a rule, changing its words, or moving it to another project or
 // to all projects widens what Home may answer: then checked must say the
 // user passed a recent passkey check, or it fails with ErrRulesNeedCheck.

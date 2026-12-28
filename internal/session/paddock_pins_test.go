@@ -266,10 +266,10 @@ func TestPaddockOwnPluginsPinned(t *testing.T) {
 	if _, err := m.PatchPaddock(alice, "pdA", PaddockReq{AllowOwn: &on, Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: []string{"mine@m1"}}); !errors.Is(err, ErrFreshWiden) || pins.n() != 0 {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: new([]string{"mine@m1"})}); !errors.Is(err, ErrFreshWiden) || pins.n() != 0 {
 		t.Errorf("without a fresh check: %v (pinned %d times)", err, pins.n())
 	}
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: []string{"mine@m1"}, Fresh: true}); err != nil {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: new([]string{"mine@m1"}), Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
 	pb := mustProject(t, m, "pb")
@@ -278,7 +278,7 @@ func TestPaddockOwnPluginsPinned(t *testing.T) {
 	}
 	// The same again pins nothing more.
 	n := pins.n()
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: []string{"mine@m1"}}); err != nil || pins.n() != n {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: new([]string{"mine@m1"})}); err != nil || pins.n() != n {
 		t.Errorf("the same again: %v, pinned %d more times", err, pins.n()-n)
 	}
 	pins.set("mine", "3")
@@ -325,7 +325,7 @@ func TestPaddockOwnPluginsPinned(t *testing.T) {
 	}
 	// On again: pinned anew. Then members' own not allowed: her pins go.
 	delete(pins.missing, "mine")
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: []string{"mine@m1"}, Fresh: true}); err != nil {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: new([]string{"mine@m1"}), Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
 	off := false
@@ -353,7 +353,7 @@ func TestPaddockPinsViewOnlyOwn(t *testing.T) {
 	if _, err := m.PatchPaddock(alice, "pdT", PaddockReq{AllowOwn: &on, Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPaddockBring(bob, "pdT", PaddockBringReq{Plugins: []string{"secret-tool@m1"}, Fresh: true}); err != nil {
+	if _, err := m.SetPaddockBring(bob, "pdT", PaddockBringReq{Plugins: new([]string{"secret-tool@m1"}), Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
 	v, err := m.PaddockPins(alice, "pdT")
@@ -419,7 +419,7 @@ func TestPaddockPinsChosenMeanwhile(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: []string{"mine@m1"}, Fresh: true}); !errors.Is(err, errPinMeanwhile) {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: new([]string{"mine@m1"}), Fresh: true}); !errors.Is(err, errPinMeanwhile) {
 		t.Errorf("her own, changed meanwhile: %v", err)
 	}
 	if b, _ := m.sb.PaddockBring("alice", "pdA"); len(b.Plugins) != 0 {

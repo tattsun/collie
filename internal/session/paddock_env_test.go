@@ -23,7 +23,7 @@ func TestPaddockEnv(t *testing.T) {
 	if err := m.SetUserEnv("alice", "OPENAI_API_KEY=sk-1\nBETA_TOKEN=b\n"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetPaddockEnv(alice, "pdA", "ACME_TOKEN=a\n"); err != nil {
+	if err := m.SetPaddockEnv(alice, "pdA", "ACME_TOKEN=a\n", nil); err != nil {
 		t.Fatal(err)
 	}
 	v, err := m.PaddockEnv(alice, "pdA")
@@ -43,25 +43,25 @@ func TestPaddockEnv(t *testing.T) {
 		t.Errorf("left out of alice's account: %v", v.AccountLeft)
 	}
 	// Bob doesn't see alice's paddock; in the group's, his are his own.
-	if err := m.SetPaddockEnv(bob, "pdA", "X=1\n"); !errors.Is(err, ErrNotFound) {
+	if err := m.SetPaddockEnv(bob, "pdA", "X=1\n", nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("bob set variables for alice's paddock: %v", err)
 	}
 	if _, err := m.PaddockEnv(bob, "pdA"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("bob read alice's paddock's: %v", err)
 	}
-	if err := m.SetPaddockEnv(bob, "pdT", "TEAM_X=1\n"); err != nil {
+	if err := m.SetPaddockEnv(bob, "pdT", "TEAM_X=1\n", nil); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := m.PaddockEnv(alice, "pdT"); v.Env != "" {
 		t.Errorf("alice sees bob's variables for the group's paddock: %q", v.Env)
 	}
-	if err := m.SetPaddockEnv(alice, "pdA", "not a line\n"); err == nil {
+	if err := m.SetPaddockEnv(alice, "pdA", "not a line\n", nil); err == nil {
 		t.Error("a line without =")
 	}
 	// Nor what would point the agents elsewhere on disk, past what the
 	// paddock lets in (its policy, say).
 	for _, k := range []string{"CLAUDE_CODE_MANAGED_SETTINGS_PATH", "CLAUDE_CODE_PLUGIN_DIRS", "ENABLE_CLAUDEAI_MCP_SERVERS", "OPENCODE_CONFIG"} {
-		if err := m.SetPaddockEnv(alice, "pdA", "ACME_TOKEN=a\n"+k+"=/tmp/x\n"); err == nil || !strings.Contains(err.Error(), k) {
+		if err := m.SetPaddockEnv(alice, "pdA", "ACME_TOKEN=a\n"+k+"=/tmp/x\n", nil); err == nil || !strings.Contains(err.Error(), k) {
 			t.Errorf("%s: %v", k, err)
 		}
 	}
@@ -77,7 +77,7 @@ func TestPaddockEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetPaddockEnv(alice, pd.ID, "G=1\n"); err != nil {
+	if err := m.SetPaddockEnv(alice, pd.ID, "G=1\n", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.DeletePaddock(alice, pd.ID); err != nil {

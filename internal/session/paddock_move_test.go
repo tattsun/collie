@@ -142,7 +142,7 @@ func TestPaddockMoveMine(t *testing.T) {
 	if err := m.SetUserEnv("alice", "ANTHROPIC_API_KEY=sk-a\nNPM_TOKEN=npm-a\nSENTRY_DSN=dsn-a\n"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetPaddockEnv(alice, "pdA", "SENTRY_DSN=acme-dsn\nACME_KEY=k\n"); err != nil {
+	if err := m.SetPaddockEnv(alice, "pdA", "SENTRY_DSN=acme-dsn\nACME_KEY=k\n", nil); err != nil {
 		t.Fatal(err)
 	}
 	writeProfile(t, m, "alice", map[string]string{"claude/mcp.json": c4MCP})
@@ -203,7 +203,7 @@ func TestCopyPaddockEnv(t *testing.T) {
 	if err := m.SetUserEnv("alice", "NPM_TOKEN=npm a=b\nSENTRY_DSN=dsn-a\nOTHER=x\n"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetPaddockEnv(alice, "pdA", "SENTRY_DSN=acme-dsn"); err != nil {
+	if err := m.SetPaddockEnv(alice, "pdA", "SENTRY_DSN=acme-dsn", nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := m.CopyPaddockEnv(alice, "pdA", "", []string{"NPM_TOKEN", "SENTRY_DSN", "MISSING", "NPM_TOKEN"})

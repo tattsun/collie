@@ -33,6 +33,10 @@ const (
 type PaddockSecretsReq struct {
 	Set    map[string]string `json:"set"`
 	Remove []string          `json:"remove"`
+	// Was tells, for some of these, the values the page had seen there
+	// apart from any others (PaddockSecretsView.Revs; "" for none): with
+	// another one there by now nothing is changed (ErrPaddockChanged).
+	Was map[string]string `json:"was"`
 	// Fresh: the request's session made a recent passkey check; setting a
 	// value needs it (ErrFreshWiden), taking one away doesn't.
 	Fresh bool `json:"-"`
@@ -47,6 +51,9 @@ type PaddockSecretsView struct {
 	Keys      []string `json:"keys"`
 	Ignored   []string `json:"ignored"`
 	NotInHome []string `json:"notInHome"`
+	// Revs: for those who may change them, which value each has now, in a
+	// word that says nothing of it (sandbox.PaddockSecretRevs).
+	Revs map[string]string `json:"revs,omitempty"`
 }
 
 var errNoSandbox = errors.New("isolation is not available")
@@ -62,7 +69,11 @@ func (m *Manager) PaddockSecrets(a Actor, id string) (PaddockSecretsView, error)
 	}
 	keys, ignored := m.sb.PaddockSecretKeys(pd.ID)
 	notInHome := slices.DeleteFunc(slices.Clone(keys), sandbox.PaddockSecretInHome)
-	return PaddockSecretsView{Keys: noNil(keys), Ignored: noNil(ignored), NotInHome: noNil(notInHome)}, nil
+	v := PaddockSecretsView{Keys: noNil(keys), Ignored: noNil(ignored), NotInHome: noNil(notInHome)}
+	if m.PaddockManageable(a.ID, pd) {
+		v.Revs = m.sb.PaddockSecretRevs(pd.ID)
+	}
+	return v, nil
 }
 
 func noNil(s []string) []string {
@@ -106,6 +117,16 @@ func (m *Manager) SetPaddockSecrets(a Actor, id string, req PaddockSecretsReq) (
 	if len(reserved) > 0 {
 		slices.Sort(reserved)
 		return pd, fmt.Errorf("a paddock's secrets can't set %s: for every member, they would change which account an agent uses, where its traffic goes, or what their tools run. Each member sets those for themselves, in their variables for the paddock", strings.Join(reserved, ", "))
+	}
+	if len(req.Was) > 0 {
+		now := m.sb.PaddockSecretRevs(pd.ID)
+		for k, was := range req.Was {
+			_, there := now[k]
+			// (Removed there as it is to be here: nothing is lost.)
+			if _, set := req.Set[k]; now[k] != was && (set || there) {
+				return pd, ErrPaddockChanged
+			}
+		}
 	}
 	have, ignored := m.sb.PaddockSecretKeys(pd.ID)
 	var set, changed, removed []string

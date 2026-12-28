@@ -235,3 +235,44 @@ func TestFenceAntigravitySignInFlow(t *testing.T) {
 		t.Errorf("a fresh one outside signing in stays: %v", err)
 	}
 }
+
+// Which value a secret has can be told from another one without saying what
+// it is; what is set anew is another one even as it was, and what an older
+// Collie wrote can be told apart too.
+func TestPaddockSecretRevs(t *testing.T) {
+	m := New(Config{DataDir: t.TempDir()})
+	path := m.PaddockSecretsPath("pdA")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("OLD_KEY=one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set := func(set map[string]string, drop ...string) map[string]string {
+		t.Helper()
+		if _, err := m.SetPaddockSecrets("pdA", set, drop); err != nil {
+			t.Fatal(err)
+		}
+		return m.PaddockSecretRevs("pdA")
+	}
+	if v := m.PaddockSecretRevs("pdA"); len(v) != 1 || v["OLD_KEY"] != "0" {
+		t.Errorf("an older file: %v", v)
+	}
+	a := set(map[string]string{"NEW_KEY": "two"})
+	b := set(map[string]string{"NEW_KEY": "two"})
+	if len(a) != 2 || a["OLD_KEY"] != "0" || len(a["NEW_KEY"]) < 10 || a["NEW_KEY"] == b["NEW_KEY"] || b["OLD_KEY"] != "0" {
+		t.Errorf("%v became %v", a, b)
+	}
+	if v := set(nil, "NEW_KEY"); len(v) != 1 {
+		t.Errorf("one is removed: %v", v)
+	}
+	if v := set(nil, "OLD_KEY"); len(v) != 0 {
+		t.Errorf("all are: %v", v)
+	}
+	if v := set(map[string]string{"NEW_KEY": "two"}); v["NEW_KEY"] == b["NEW_KEY"] {
+		t.Errorf("there again, it is as it was: %v", v)
+	}
+	if v := m.PaddockSecretRevs("../pdA"); len(v) != 0 {
+		t.Errorf("no such paddock: %v", v)
+	}
+}

@@ -118,35 +118,35 @@ func TestPaddockBringAPI(t *testing.T) {
 	if b, _ := json.Marshal(v); strings.Contains(string(b), "sentry_acme_tok") || strings.Contains(string(b), "linear-mcp") {
 		t.Errorf("the view shows what a server holds: %s", b)
 	}
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: []string{"sentry"}, Fresh: true}); !errors.Is(err, ErrForbidden) {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: new([]string{"sentry"}), Fresh: true}); !errors.Is(err, ErrForbidden) {
 		t.Errorf("brought in without the owner's allowing it: %v", err)
 	}
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Connectors: true, Fresh: true}); !errors.Is(err, ErrForbidden) {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Connectors: new(true), Fresh: true}); !errors.Is(err, ErrForbidden) {
 		t.Errorf("connectors without the owner's allowing them: %v", err)
 	}
 	on := true
 	if _, err := m.PatchPaddock(alice, "pdA", PaddockReq{AllowOwn: &on, AllowConnectors: &on, Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, req := range []PaddockBringReq{{MCP: []string{"nope"}}, {Plugins: []string{"off@m1"}}, {Plugins: []string{"sentry"}}, {MCP: []string{"mine@m1"}}} {
+	for _, req := range []PaddockBringReq{{MCP: new([]string{"nope"})}, {Plugins: new([]string{"off@m1"})}, {Plugins: new([]string{"sentry"})}, {MCP: new([]string{"mine@m1"})}} {
 		req.Fresh = true
 		if _, err := m.SetPaddockBring(alice, "pdA", req); err == nil {
 			t.Errorf("brought in what isn't hers: %+v", req)
 		}
 	}
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: []string{"sentry"}}); !errors.Is(err, ErrFreshWiden) {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: new([]string{"sentry"})}); !errors.Is(err, ErrFreshWiden) {
 		t.Errorf("turned on without a fresh check: %v", err)
 	}
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Connectors: true}); !errors.Is(err, ErrFreshWiden) {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Connectors: new(true)}); !errors.Is(err, ErrFreshWiden) {
 		t.Errorf("connectors on without a fresh check: %v", err)
 	}
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Connectors: true, Fresh: true}); err != nil {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Connectors: new(true), Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
 	if !m.sb.ConnectorsOn("hA", "alice") || !m.sb.ConnectorsOn("pb", "alice") || m.sb.ConnectorsOn("pa", "alice") || m.sb.ConnectorsOn("hA", "bob") {
 		t.Error("where her connectors are on")
 	}
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{}); err != nil || m.sb.ConnectorsOn("hA", "alice") {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Connectors: new(false)}); err != nil || m.sb.ConnectorsOn("hA", "alice") {
 		t.Errorf("connectors off: %v", err)
 	}
 	// Her containers there run, and bob's of the team's project.
@@ -155,7 +155,7 @@ func TestPaddockBringAPI(t *testing.T) {
 		`{"Id":"c3","Names":["z"],"State":"running","Labels":{"collie.project":"pa","collie.user":"alice"}},`+
 		`{"Id":"c4","Names":["w"],"State":"running","Labels":{"collie.project":"pt","collie.user":"bob"}}]`)
 	f.set("log", "")
-	v, err = m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: []string{"sentry"}, Plugins: []string{"mine@m1"}, Fresh: true})
+	v, err = m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: new([]string{"sentry"}), Plugins: new([]string{"mine@m1"}), Fresh: true})
 	if err != nil || !slices.Equal(onItems(v), []string{"mcp:sentry", "plugin:mine@m1"}) {
 		t.Fatalf("turned on: %+v %v", v, err)
 	}
@@ -181,15 +181,15 @@ func TestPaddockBringAPI(t *testing.T) {
 	}
 	// The same again: nothing stops.
 	f.set("log", "")
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: []string{"sentry"}, Plugins: []string{"mine@m1"}}); err != nil {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: new([]string{"sentry"}), Plugins: new([]string{"mine@m1"})}); err != nil {
 		t.Errorf("the same again: %v", err)
 	}
 	if strings.Contains(f.get("log"), "stop") {
 		t.Errorf("stopped for nothing:\n%s", f.get("log"))
 	}
-	// Off needs no fresh check.
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: []string{"sentry"}}); err != nil {
-		t.Errorf("a plugin off: %v", err)
+	// Off needs no fresh check, and what isn't named at all stays on.
+	if v, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{Plugins: new([]string{})}); err != nil || !slices.Equal(onItems(v), []string{"mcp:sentry"}) {
+		t.Errorf("a plugin off: %+v %v", v, err)
 	}
 	// Changed in her profile: out, and on again only with a fresh check.
 	writeProfile(t, m, "alice", map[string]string{"claude/mcp.json": strings.Replace(c4MCP, "sentry_acme_tok", "sentry_beta_tok", 1)})
@@ -199,7 +199,7 @@ func TestPaddockBringAPI(t *testing.T) {
 			t.Errorf("a changed server: %+v", it)
 		}
 	}
-	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: []string{"sentry"}}); !errors.Is(err, ErrFreshWiden) {
+	if _, err := m.SetPaddockBring(alice, "pdA", PaddockBringReq{MCP: new([]string{"sentry"})}); !errors.Is(err, ErrFreshWiden) {
 		t.Errorf("a changed server on again without a fresh check: %v", err)
 	}
 	got, _ := m.Audit.Query(audit.Filter{Actions: []string{audit.PaddockBring}})
@@ -244,7 +244,7 @@ func TestPaddockBringRevoked(t *testing.T) {
 		b, _ := os.ReadFile(filepath.Join(m.sb.HomeDir("ptT", "bob"), ".codex", "config.toml"))
 		return string(b)
 	}
-	if _, err := m.SetPaddockBring(bob, "pdT", PaddockBringReq{MCP: []string{"linear"}, Connectors: true, Fresh: true}); err != nil {
+	if _, err := m.SetPaddockBring(bob, "pdT", PaddockBringReq{MCP: new([]string{"linear"}), Connectors: new(true), Fresh: true}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(codexIn(), "linear-mcp") {

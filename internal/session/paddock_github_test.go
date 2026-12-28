@@ -155,7 +155,7 @@ func TestPaddockGitHub(t *testing.T) {
 	}
 
 	// Choosing one for Acme: beta and the Acme Home get it, nothing else.
-	if f, err := m.SetPaddockGitHub(alice, "pdA", ac.ID); err != nil || f.State != FitOK {
+	if f, err := m.SetPaddockGitHub(alice, "pdA", ac.ID, nil); err != nil || f.State != FitOK {
 		t.Fatalf("SetPaddockGitHub: %+v %v", f, err)
 	}
 	if tokenIn(t, m, "pb", "alice") != acmeTok || tokenIn(t, m, "hA", "alice") != acmeTok || tokenIn(t, m, "pa", "alice") != personal {
@@ -169,11 +169,11 @@ func TestPaddockGitHub(t *testing.T) {
 	}
 
 	// Bob can't choose for alice's paddock, nor alice for one she doesn't see.
-	if _, err := m.SetPaddockGitHub(Actor{ID: "bob"}, "pdA", ac.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := m.SetPaddockGitHub(Actor{ID: "bob"}, "pdA", ac.ID, nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("bob chose for Acme: %v", err)
 	}
 	m.st.PutPaddock(model.Paddock{ID: "pdX", Name: "Other", OwnerUser: "carol"})
-	if _, err := m.SetPaddockGitHub(alice, "pdX", ac.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := m.SetPaddockGitHub(alice, "pdX", ac.ID, nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("alice chose for carol's paddock: %v", err)
 	}
 	if _, err := m.PaddockGitHubFit(alice, "pdA", "token-999", false); !errors.Is(err, github.ErrUnknownConn) {
@@ -284,7 +284,7 @@ func TestPaddockGitHubNoWayRound(t *testing.T) {
 	if got := tokenIn(t, m, "hA", "alice"); got != "" {
 		t.Errorf("an old choice of the Home's own reached it: %q", got)
 	}
-	if _, err := m.SetPaddockGitHub(alice, "pdA", ac.ID); err != nil {
+	if _, err := m.SetPaddockGitHub(alice, "pdA", ac.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if tokenIn(t, m, "hA", "alice") != acmeTok || tokenIn(t, m, "pb", "alice") != acmeTok {
@@ -327,7 +327,7 @@ func TestPaddockGitHubNoWayRound(t *testing.T) {
 	if gh, ent := blanked("pb"); !gh || !ent {
 		t.Errorf("the global GitHub tokens in Acme's project: GH_TOKEN blanked %v, GITHUB_ENTERPRISE_TOKEN %v", gh, ent)
 	}
-	if _, err := m.SetPaddockGitHub(alice, "pdA", github.None); err != nil {
+	if _, err := m.SetPaddockGitHub(alice, "pdA", github.None, nil); err != nil {
 		t.Fatal(err)
 	}
 	if gh, ent := blanked("pb"); !gh || !ent {
@@ -340,7 +340,7 @@ func TestPaddockGitHubNoWayRound(t *testing.T) {
 	// GitHub CLI's sign-in (or an unnamed token) for the same account
 	// doesn't renew a connection that a paddock uses: the new token can
 	// reach more. It becomes a connection of its own.
-	_, _ = m.SetPaddockGitHub(alice, "pdA", pc.ID)
+	_, _ = m.SetPaddockGitHub(alice, "pdA", pc.ID, nil)
 	c2, updated, err := g.AddToken(ctx, "alice", wide, github.KindGH)
 	if err != nil {
 		t.Fatal(err)
@@ -420,10 +420,10 @@ func TestPaddockMoveDropsProjectGitHub(t *testing.T) {
 	for _, d := range [][2]string{{"pa", "alice"}, {"pt", "alice"}, {"pt", "bob"}} {
 		_ = os.MkdirAll(m.sb.GitHubDir(d[0], d[1]), 0o700)
 	}
-	if _, err := m.SetPaddockGitHub(alice, "pdA", ac.ID); err != nil {
+	if _, err := m.SetPaddockGitHub(alice, "pdA", ac.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPaddockGitHub(alice, "pdT", ac.ID); err != nil {
+	if _, err := m.SetPaddockGitHub(alice, "pdT", ac.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 

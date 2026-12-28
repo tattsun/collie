@@ -53,7 +53,7 @@ func TestPaddockGitHubFitOnly(t *testing.T) {
 		}
 	}
 	tokens := func() (string, string) { return tokenIn(t, m, "pb", "alice"), tokenIn(t, m, "hA", "alice") }
-	if _, err := m.SetPaddockGitHub(alice, "pdA", wc.ID); err != nil {
+	if _, err := m.SetPaddockGitHub(alice, "pdA", wc.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if pbT, hT := tokens(); pbT != wide || hT != wide {
@@ -72,7 +72,7 @@ func TestPaddockGitHubFitOnly(t *testing.T) {
 		t.Errorf("its fit: %+v", f)
 	}
 	// The one that fits is.
-	if _, err := m.SetPaddockGitHub(alice, "pdA", ac.ID); err != nil {
+	if _, err := m.SetPaddockGitHub(alice, "pdA", ac.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if pbT, hT := tokens(); pbT != acmeTok || hT != acmeTok {
@@ -165,7 +165,7 @@ func TestPaddockMembersGitHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	alice, bob := Actor{ID: "alice", Name: "alice"}, Actor{ID: "bob", Name: "bob"}
-	if _, err := m.SetPaddockGitHub(bob, "pdT", wc.ID); err != nil {
+	if _, err := m.SetPaddockGitHub(bob, "pdT", wc.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	members := func(gid string) []string { return []string{"alice", "bob", "mallory"} }
@@ -203,7 +203,7 @@ func TestPaddockMembersGitHub(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPaddockGitHub(alice, "pdT", nc.ID); err != nil {
+	if _, err := m.SetPaddockGitHub(alice, "pdT", nc.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	m.st.UpdatePaddock("pdT", func(x *model.Paddock) { x.GitHubOwners = nil })
@@ -334,7 +334,7 @@ func TestPaddockFitOnlyOwnersGrowByItsOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPaddockGitHub(bob, "pdT", wc.ID); err != nil {
+	if _, err := m.SetPaddockGitHub(bob, "pdT", wc.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	owners := func() []string { pd, _ := m.st.Paddock("pdT"); return pd.GitHubOwners }

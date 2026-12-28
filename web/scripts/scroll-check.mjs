@@ -886,6 +886,39 @@ const checks = {
     return { 'under a finger: off it by': [Math.round(Math.abs(b - a - 90)), 2], '… resting there: moves by': [Math.round(Math.abs(c - b)), 2] }
   },
 
+  /** Marks that turn for ever (the step each earlier plan was at) stand still
+   *  off screen: the browser would work out all of them for every frame. */
+  async still(browser) {
+    const items = conversation(400)
+    for (const it of items) if (it.tool?.name === 'TodoWrite') it.tool.input.todos[1].status = 'in_progress'
+    const p = await open(browser, { items, status: 'running' })
+    await p.page.waitForTimeout(500)
+    const marks = () =>
+      p.page.evaluate(() => {
+        const out = { on: { turn: 0, still: 0 }, off: { turn: 0, still: 0 } }
+        const box = T.el().getBoundingClientRect()
+        for (const a of document.getAnimations()) {
+          const r = a.effect.target.getBoundingClientRect()
+          if (!a.effect.target.matches('.timeline .spinner')) continue
+          out[r.bottom > box.top && r.top < box.bottom ? 'on' : 'off'][a.playState === 'running' ? 'turn' : 'still']++
+        }
+        return out
+      })
+    const end = await marks()
+    await p.page.evaluate(async () => {
+      const it = [...T.el().querySelectorAll('.it:has(.todos .spinner)')].at(-3)
+      T.el().scrollTop += T.top(it) - 200
+      await T.sleep(300)
+    })
+    const up = await marks()
+    await p.close()
+    return {
+      'marks off screen (or the rest means nothing)': [end.off.still > 3 && up.on.turn > 0 ? 0 : 1, 0, { end, up }],
+      '… that turn all the same': [end.off.turn + up.off.turn, 0],
+      'marks on screen that stand still': [end.on.still + up.on.still, 0],
+    }
+  },
+
   /** What opening, scrolling and the agent's writing cost (try --cpu=4): ms
    *  from the conversation's arrival until it shows, and ms of work a frame. */
   async speed(browser) {

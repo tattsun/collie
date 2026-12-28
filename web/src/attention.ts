@@ -22,3 +22,25 @@ export const waitsForAnswer = (s: Session) => s.status === 'waiting' || (s.doneA
  *  A failure counts even so, as the list has it under Needs you.
  *  (NeedsYou in internal/session/bedtime.go goes by the same rule.) */
 export const wantsMe = (s: Session) => !s.archived && (waitsForAnswer(s) || failed(s) || (!!s.unread && !s.homeTells))
+
+/** At work, in a turn or in the background. */
+export const busy = (s: Session) => s.status === 'running' || s.status === 'starting' || !!s.tasks?.length
+
+/** What the list says of a session in a word:
+ *  needs    it waits for me
+ *  waiting  someone else's: it waits for them
+ *  failed   it failed, and I haven't seen it
+ *  working  its agent is at work, in a turn or in the background
+ *  later    Collie goes on with it by itself, after a usage limit
+ *  new      it has news I haven't read (not news my Home tells me: that
+ *           is new in the Home conversation it arrives in)
+ *  done     none of these: nothing goes on, and I have read what there is */
+export type ListState = 'needs' | 'waiting' | 'failed' | 'working' | 'later' | 'new' | 'done'
+
+export function listState(s: Session, mine: boolean): ListState {
+  if (waitsForAnswer(s)) return mine ? 'needs' : 'waiting'
+  if (failed(s)) return 'failed'
+  if (busy(s)) return 'working'
+  if (s.autoContinue) return 'later'
+  return s.unread && !s.homeTells && !s.archived ? 'new' : 'done'
+}

@@ -28,10 +28,18 @@ export function startedByHomeTitle(s: Session): string {
   return s.schedule ? t('Started by a schedule your Home agent made') : t('Started by your Home agent')
 }
 
-/** In a list row: my Home agent started it. */
-export function HomeMark({ s, size = 11 }: { s: Session; size?: number }) {
+/** In a list row: my Home agent started it; named: from which conversation, in words. */
+export function HomeMark({ s, size = 11, named }: { s: Session; size?: number; named?: boolean }) {
   if (!s.startedByHome) return null
   const title = startedByHomeTitle(s)
+  const from = named && homeConversation(s)
+  if (from)
+    return (
+      <span class="srow-home named" title={title}>
+        <IFromHome size={size} />
+        <span>{from.title}</span>
+      </span>
+    )
   return (
     <span class="srow-home" role="img" title={title} aria-label={title}>
       <IFromHome size={size} />

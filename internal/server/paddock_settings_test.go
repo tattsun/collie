@@ -261,6 +261,15 @@ func TestPaddockSettingsTellNobody(t *testing.T) {
 		for _, p := range []string{"/api/state", "/api/paddocks", "/api/me/github", "/api/me/github/used", "/api/me/claude", "/api/me/claude/used", "/api/me/home-answers", "/api/me/env"} {
 			ask("GET", p, "")
 		}
+		// (A group's own plugins are the group's, for admins to read too.
+		// Which of them come into the paddock isn't.)
+		var levels map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(ask("GET", "/api/settings/tools", "")), &levels); err != nil || len(levels["paddocks"]) == 0 {
+			t.Fatalf("%s gets %v (%v)", who, levels, err)
+		}
+		delete(levels, "groups")
+		rest, _ := json.Marshal(levels)
+		got[len(got)-1].text = strings.ToLower(string(rest))
 		var secrets []string
 		for _, id := range []string{"team", "bobs"} {
 			at := "/api/paddocks/" + id

@@ -422,13 +422,22 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
       await api('PUT', `/api/paddocks/${pd}/github`, { id: await id('Acme') })
     }
     let pastes = 10
-    const paste = (label) => async (p) => {
-      await p.opened(p.row(label))
-      await p.button('Paste a new token').click()
-      await p.page.getByRole('dialog').getByLabel('Token', { exact: true }).fill(token(label.toLowerCase(), pastes++))
-      await p.page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+    /** The dialog for a token. (WebKit puts the cursor into its field a moment
+     *  after it opens, whoever has begun to type in another one.) */
+    const tokenDialog = async (p) => {
+      if (opt.browser === 'webkit') await p.page.waitForFunction(() => document.activeElement?.closest('[role=dialog]') && document.activeElement.getAttribute('aria-label') === 'Token')
+      return p.page.getByRole('dialog')
     }
     const since = async (label) => (await named(label)).connectedAt
+    const paste = (label) => async (p) => {
+      // (Told in whole seconds: not in the one the token before was pasted in.)
+      for (const last = await since(label); Date.now() < (last + 1) * 1000; ) await sleep(50)
+      await p.opened(p.row(label))
+      await p.button('Paste a new token').click()
+      const d = await tokenDialog(p)
+      await d.getByLabel('Token', { exact: true }).fill(token(label.toLowerCase(), pastes++))
+      await d.getByRole('button', { name: 'Save' }).click()
+    }
     const settings = '#/settings/github'
     const inProject = (name, value) => ({
       on: `#/p/${ids[name]}/settings?at=github`,
@@ -451,7 +460,7 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
       { what: 'a token', passkey: 15, on: settings, run: async (p) => {
         await p.opened(connectRow(p))
         await p.button('Paste a token').click()
-        const d = p.page.getByRole('dialog')
+        const d = await tokenDialog(p)
         await d.getByLabel('Name').fill('Other')
         await d.getByLabel('Token', { exact: true }).fill(token('client', 8))
         await d.getByRole('button', { name: 'Save' }).click()

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -76,5 +77,39 @@ func TestHubWatching(t *testing.T) {
 	slices.Sort(got["alice"])
 	if _, ok := got["bob"]; len(got) != 3 || !slices.Equal(got["alice"], []string{"s1", "s2"}) || !ok || !slices.Equal(got["erin"], []string{"s6"}) {
 		t.Errorf("watching: %v", got)
+	}
+}
+
+// Back from the background, a page has a second connection for a moment,
+// which says nothing until the page goes on with it: until then what the
+// page said on the first one counts, and only that.
+func TestSecondConnectionChangesNoPresence(t *testing.T) {
+	h := NewHub()
+	first := NewClient("alice", "h", func() {})
+	h.Add(first)
+	for _, page := range []Page{
+		{Visible: true, Focused: true, Session: "s1", Notifies: true, PushID: "phone"},
+		{Session: "s1", PushID: "phone"}, // put away
+	} {
+		first.SetPresence(page)
+		presence, front, watching := h.Presence("alice"), h.Foreground("alice", "phone"), h.Watching(time.Minute)
+		second := NewClient("alice", "h", func() {})
+		h.Add(second)
+		if got := h.Presence("alice"); !reflect.DeepEqual(got, presence) {
+			t.Errorf("visible %v: presence %+v with a second connection, %+v without", page.Visible, got, presence)
+		}
+		if got := h.Foreground("alice", "phone"); got != front {
+			t.Errorf("visible %v: foreground %v with a second connection", page.Visible, got)
+		}
+		if got := h.Watching(time.Minute); !reflect.DeepEqual(got, watching) {
+			t.Errorf("visible %v: watching %v with a second connection, %v without", page.Visible, got, watching)
+		}
+		// The page goes on with it: as before, on the one it has now.
+		second.SetPresence(page)
+		h.Remove(first)
+		if got := h.Presence("alice"); !reflect.DeepEqual(got, presence) {
+			t.Errorf("visible %v: presence %+v on the second connection, %+v on the first", page.Visible, got, presence)
+		}
+		first = second
 	}
 }

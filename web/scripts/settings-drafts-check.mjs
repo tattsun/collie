@@ -43,6 +43,19 @@ const checks = {
     name().drop()
     assert.deepEqual([name().value, draftOf('look/server-name', 'Collie').value, asks()], ['Alice', 'Acme', true])
   },
+  'it has been saved: nothing is left, but what was typed meanwhile is'() {
+    name().set('Alice M.')
+    name().done('Alice M.')
+    assert.deepEqual([hasDraft(), asks()], [false, false])
+    name().set('Alice M.')
+    const { done } = name()
+    name().set('Alice Mo')
+    done('Alice M.')
+    assert.deepEqual([name('Alice M.').value, name('Alice M.').dirty, asks()], ['Alice Mo', true, true])
+    dropDrafts()
+    done('Alice M.')
+    assert.equal(hasDraft(), false)
+  },
   'typed back to what is saved: no draft any more'() {
     name().set('Alice M.')
     name().set('Alice')
@@ -69,10 +82,37 @@ const checks = {
     hosts().set(['a.example.com'])
     assert.equal(hosts().dirty, false)
   },
+  'more than one text in a setting: its row knows of all of them, and of no other’s'() {
+    draftOf('tools/skills-me/claude/CLAUDE.md', '').set('Be brief.')
+    draftOf('tools/skills-me/claude/mcp.json', '{}').set('{"mcpServers":{}}')
+    assert.deepEqual([hasDraft('tools/skills-me'), hasDraft('tools/skills'), hasDraft('tools/skills-global'), hasDraft('tools')], [true, false, false, true])
+  },
+  'a file is deleted: what was typed into it goes, and nothing else'() {
+    draftOf('tools/skills-me/claude/CLAUDE.md', '').set('Be brief.')
+    draftOf('tools/skills-me/claude/mcp.json', '{}').set('{"mcpServers":{}}')
+    dropDrafts('tools/skills-me/claude/CLAUDE.md')
+    assert.deepEqual([hasDraft('tools/skills-me/claude/CLAUDE.md'), hasDraft('tools/skills-me/claude/mcp.json'), asks()], [false, true, true])
+  },
+  'a secret: kept nowhere but here'() {
+    const kept = []
+    const store = () => new Proxy({}, { get: (_, what) => (...a) => void kept.push([what, ...a]), set: (_, ...a) => !!kept.push(a) })
+    for (const s of ['localStorage', 'sessionStorage', 'indexedDB', 'caches', 'history']) Object.defineProperty(globalThis, s, { value: store(), configurable: true })
+    const said = ['log', 'info', 'warn', 'error', 'debug'].map((how) => [how, console[how]])
+    for (const [how] of said) console[how] = (...a) => kept.push([how, ...a])
+    try {
+      draftOf('env/me', '').set('ACME_TOKEN=123')
+      draftOf('env/me', '').set('ACME_TOKEN=1234')
+      dropDrafts()
+    } finally {
+      for (const [how, f] of said) console[how] = f
+    }
+    assert.deepEqual(kept, [])
+  },
   'signing out: all of it goes'() {
     name().set('Alice M.')
+    draftOf('env/me', '').set('ACME_TOKEN=123')
     dropDrafts()
-    assert.deepEqual([name().value, hasDraft(), asks()], ['Alice', false, false])
+    assert.deepEqual([name().value, draftOf('env/me', '').value, hasDraft(), asks()], ['Alice', '', false, false])
   },
 }
 for (const [what, check] of Object.entries(checks)) {

@@ -145,7 +145,7 @@ Your own MCP servers, plugins and claude.ai connectors stay out of a paddock: on
 
 Then each member turns on their own, on the same page:
 
-1. Under **Your settings**, in **MCP servers and plugins**, tick those of yours that the paddock's work needs. The list holds the MCP servers on **My skills & MCP** and the plugins on **My plugins**, in your account.
+1. Under **Your settings**, in **MCP servers and plugins**, tick those of yours that the paddock's work needs. The list holds the MCP servers and plugins you have in the rows **You** of **Settings** → **Skills, MCP and plugins**.
 2. If you need your connectors there, tick **Use my connectors and Codex apps in this paddock** under **claude.ai connectors**.
 3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes. Your agents at work in the paddock stop, and start again with them on your next message.
 

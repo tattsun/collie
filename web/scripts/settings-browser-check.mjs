@@ -4,7 +4,8 @@
 // desktop app, on a phone and on a computer. Each setting it lists is
 // searched for and opened, and has to come into view and stand out; what one
 // may not open must not be listed. The addresses settings had before have to
-// lead to them too, and what is typed and not saved has to stay.
+// lead to them too, what is typed and not saved has to stay, and to be kept
+// nowhere, and what comes in late has to move nothing.
 //
 // Not part of `mise run test`: it needs Playwright and a browser (Linux).
 //   mise run settings-check   (or node scripts/settings-browser-check.mjs, run from web/)
@@ -128,7 +129,7 @@ async function server(name, bin, { names, args = [], projects, setup }) {
   }
   const project = (as, name, runtime, extra = {}) => api(as, 'POST', '/api/projects', { kind: 'existing', path: path.join(dir, 'projects', name), runtime, ...extra })
   await setup?.({ api, project })
-  return { base, cookies: auth.cookies, api }
+  return { base, cookies: auth.cookies, api, log: () => fs.readFileSync(path.join(dir, 'log'), 'utf8') }
 }
 
 // ---------------------------------------------------------------- who sees what
@@ -289,8 +290,10 @@ async function round(browser, srv, r, size, lang) {
 /** What is typed and not saved: nothing but saving it or undoing it takes it away. */
 async function unsaved(browser, srv, size) {
   const where = `unsaved, ${size}`
+  const who = size === 'phone' ? 'bob' : 'ivan'
+  const name = size === 'phone' ? 'Bob' : 'Ivan'
   const ctx = await browser.newContext({ ...sizes[size], locale: 'en-US' })
-  await ctx.addCookies([{ name: 'collie_sess', value: srv.cookies.bob, url: srv.base }])
+  await ctx.addCookies([{ name: 'collie_sess', value: srv.cookies[who], url: srv.base }])
   await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'en'))
   const page = await ctx.newPage()
   page.setDefaultTimeout(8000)
@@ -342,12 +345,12 @@ async function unsaved(browser, srv, size) {
   await typed('not signed out')
   // Undone, and saved.
   await at('display-name').getByRole('button', { name: 'Undo' }).click()
-  if ((await field.inputValue()) !== 'Bob' || (await page.locator('.sr-unsaved').count())) fail(where, 'it can’t be undone')
+  if ((await field.inputValue()) !== name || (await page.locator('.sr-unsaved').count())) fail(where, 'it can’t be undone')
   await field.fill('Bobby')
   await field.press('Enter')
   await page.waitForFunction(() => document.querySelector('[data-at="display-name"] .sr-text')?.textContent === 'Bobby').catch(() => fail(where, 'saved, its row doesn’t say so'))
   if (await page.locator('.sr-unsaved').count()) fail(where, 'saved, it still says that it isn’t')
-  await srv.api('bob', 'PATCH', '/api/me', { displayName: 'Bob' })
+  await srv.api(who, 'PATCH', '/api/me', { displayName: name })
   await ctx.close()
   console.log(where + ': done')
 }
@@ -380,8 +383,185 @@ async function steady(browser, srv, size) {
   answer()
   await inList(page, 'github').getByText('For everything').waitFor().catch(() => fail(where, 'the value that came late doesn’t show'))
   if ((await places()) !== before) fail(where, `what comes in late moves the rows:\n${before}\n→\n${await places()}`)
-  const more = [...asked].filter((p) => /admin|metrics|storage|containers|\/p\/|projects\//.test(p))
+  const more = [...asked].filter((p) => /admin|metrics|storage|containers|\/p\/|projects\/|settings\/|profile|plugins/.test(p))
   if (more.length) fail(where, `the first screen asks for ${more.join(', ')}`)
+  await ctx.close()
+  console.log(where + ': done')
+}
+
+/** A topic whose rows depend on what is set: they come all at once, and stay where they are. */
+async function together(browser, srv, size) {
+  const where = `rows, ${size}`
+  const ctx = await browser.newContext({ ...sizes[size], locale: 'en-US', serviceWorkers: 'block' })
+  await ctx.addCookies([{ name: 'collie_sess', value: srv.cookies.alice, url: srv.base }])
+  await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'en'))
+  const page = await ctx.newPage()
+  let answer
+  await page.route('**/api/settings/tools', async (route) => {
+    await new Promise((ok) => (answer = ok))
+    return route.continue()
+  })
+  const rows = page.locator('.set-main .sr')
+  const places = () => rows.evaluateAll((els) => els.map((x) => { const b = x.getBoundingClientRect(); return [x.querySelector('.sr-name').textContent, b.top, b.height].join(' ') }).join('\n'))
+  for (const [topic, wanted] of [['tools', ['The whole server', 'acme', 'You', 'shop', 'Set for one project', 'Client A']], ['env', ['The whole server', 'You', 'shop', 'Acme']]]) {
+    await page.goto(`${srv.base}/?${topic}#/settings/${topic}`)
+    await page.locator('.set-main h1').waitFor()
+    await sleep(500)
+    if (await rows.count()) fail(where, `${topic}: some rows are there before it is known which there are`)
+    answer()
+    await rows.first().waitFor()
+    const [first, names] = [await places(), await rows.locator('.sr-name').allTextContents()]
+    for (const n of wanted) if (!names.includes(n)) fail(where, `${topic}: no row for ${n} (${names.join(', ')})`)
+    await sleep(700)
+    if ((await places()) !== first) fail(where, `${topic}: the rows move:\n${first}\n→\n${await places()}`)
+  }
+  // Typed on while it is being saved: that isn't, and stays.
+  const mine = page.locator('[data-at="my-env"]')
+  let saved
+  await page.route('**/api/me/env', async (route) => {
+    if (route.request().method() === 'PUT') await new Promise((ok) => (saved = ok))
+    return route.continue()
+  })
+  await mine.locator('.sr-btn').click()
+  await page.waitForFunction(() => document.querySelector('[data-at="my-env"] textarea')?.disabled === false)
+  await mine.locator('textarea').fill('ACME_MODE=a')
+  await mine.getByRole('button', { name: 'Save', exact: true }).click()
+  for (let i = 0; !saved && i < 50; i++) await sleep(100)
+  await mine.locator('textarea').fill('ACME_MODE=ab')
+  saved()
+  await page.getByText('Saved — applies to').waitFor()
+  await sleep(200)
+  if ((await mine.locator('textarea').inputValue()) !== 'ACME_MODE=ab' || !(await mine.locator('.sr-btn .sr-unsaved').count())) fail(where, 'what is typed while it is being saved goes away')
+  await ctx.close()
+  console.log(where + ': done')
+}
+
+/** What the server gives everyone, to a member: by name and number, and
+ *  only that. What is set elsewhere is one tap away, and Back is on its row. */
+async function named(browser, srv, size) {
+  const where = `named, ${size}`
+  const ctx = await browser.newContext({ ...sizes[size], locale: 'en-US' })
+  await ctx.addCookies([{ name: 'collie_sess', value: srv.cookies.bob, url: srv.base }])
+  await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'en'))
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(8000)
+  const at = (mark) => page.locator(`[data-at="${mark}"]`)
+  await page.goto(srv.base + '/#/settings/tools')
+  for (const [mark, names] of [['global-skills', ['release-notes', 'playwright', 'and 1 not named here']], ['global-plugins', ['lint@acme-tools', 'loud@acme-tools']]]) {
+    await at(mark).locator('.sr-btn').click()
+    const text = await at(mark).locator('.sr-body').innerText()
+    for (const n of names) if (!text.includes(n)) fail(where, `${mark} doesn't name ${n}: ${text}`)
+    if (await at(mark).locator('input, textarea, select').count()) fail(where, `${mark} can be changed`)
+  }
+  const row = page.locator('.sr-go[href*="at=plugins"]', { hasText: 'acme-app' })
+  await row.click()
+  if (!(await standsOut(page, ['plugins']))) fail(where, 'the row of a project doesn’t lead to its plugins')
+  await page.goBack()
+  await row.waitFor()
+  if (!(await row.evaluate((el) => el === document.activeElement))) fail(where, 'back from a project, the focus isn’t on its row')
+  await page.goto(srv.base + '/?env#/settings/env')
+  await at('global-env').waitFor()
+  if (!/2 variables/.test(await at('global-env').innerText()) || (await at('global-env').locator('button').count())) fail(where, `the server’s variables: ${await at('global-env').innerText()}`)
+  // (Bob owns no project: there is none to choose.)
+  if (await page.getByText('Set for one project').count()) fail(where, 'it offers to set something for a project one can’t change')
+  const all = await page.content()
+  for (const x of ['mcp.example.com', 'ACME_PROXY']) if (all.includes(x)) fail(where, `the page has ${x}`)
+  await ctx.close()
+  console.log(where + ': done')
+}
+
+/** A secret that is typed: it is on the page only. Not in what the browser
+ *  keeps, nor in a log, and somebody else who signs in doesn't get it. */
+async function secret(browser, srv, size) {
+  const where = `secret, ${size}`
+  const [who, next] = size === 'phone' ? ['erin', 'frank'] : ['grace', 'heidi']
+  const ctx = await browser.newContext({ ...sizes[size], locale: 'en-US' })
+  await ctx.addCookies([{ name: 'collie_sess', value: srv.cookies[who], url: srv.base }])
+  await ctx.addInitScript(() => {
+    localStorage.setItem('collie.lang', 'en')
+    window.__socks = []
+    window.WebSocket = class extends WebSocket {
+      constructor(...a) {
+        super(...a)
+        window.__socks.push(this)
+      }
+    }
+  })
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(8000)
+  const heard = []
+  page.on('console', (m) => heard.push('the console: ' + m.text()))
+  page.on('request', (r) => heard.push('a request: ' + r.url() + ' ' + (r.postData() || '')))
+  const at = (mark) => page.locator(`[data-at="${mark}"]`)
+  const open = async (mark) => {
+    if ((await at(mark).locator('.sr-btn').getAttribute('aria-expanded')) !== 'true') await at(mark).locator('.sr-btn').click()
+  }
+  const field = at('my-env').locator('textarea')
+  const HUSH = 'typed-and-not-saved'
+  const nowhere = async (when, what = HUSH) => {
+    const kept = await page.evaluate(async () => {
+      const out = [['localStorage', JSON.stringify({ ...localStorage })], ['sessionStorage', JSON.stringify({ ...sessionStorage })], ['the history', JSON.stringify(history.state) + location.href], ['the title', document.title], ['a cookie', document.cookie]]
+      for (const { name } of (await indexedDB.databases?.()) || []) {
+        const db = await new Promise((ok, no) => Object.assign(indexedDB.open(name), { onsuccess: (e) => ok(e.target.result), onerror: no }))
+        for (const s of db.objectStoreNames) out.push([`IndexedDB ${name}/${s}`, JSON.stringify(await new Promise((ok) => (db.transaction(s).objectStore(s).getAll().onsuccess = (e) => ok(e.target.result))))])
+        db.close()
+      }
+      for (const name of await caches.keys()) for (const r of await (await caches.open(name)).keys()) out.push([`the cache ${name}`, r.url + (await (await caches.match(r))?.text())])
+      return out
+    })
+    for (const [place, text] of [...kept, ['the server’s log', srv.log()], ...heard.map((x) => [x.split(':')[0], x])]) if (text?.includes(what)) fail(where, `${when}, ${place} has what was typed`)
+  }
+  /** On the page, in a field or not. */
+  const onPage = () => page.evaluate((x) => document.documentElement.outerHTML.includes(x) || [...document.querySelectorAll('input, textarea')].some((e) => e.value.includes(x)), HUSH)
+  const type = async () => {
+    await page.goto(`${srv.base}/?${Date.now()}#/settings/env?at=my-env`)
+    await field.waitFor()
+    await page.waitForFunction(() => !document.querySelector('[data-at="my-env"] textarea').disabled)
+    await field.fill('ACME_TOKEN=' + HUSH)
+    // A file of the profile, and another one looked at in between.
+    await page.evaluate(() => (location.hash = '#/settings/tools?at=my-skills'))
+    const files = at('my-skills')
+    await files.getByRole('button', { name: 'Claude MCP servers' }).click()
+    await files.locator('textarea').fill(`{"mcpServers":{"tracker":{"env":{"KEY":"${HUSH}"}}}}`)
+    await files.getByRole('button', { name: 'Claude settings' }).click()
+    await page.waitForFunction((x) => !document.querySelector('[data-at="my-skills"] textarea').value.includes(x), HUSH)
+    await files.getByRole('button', { name: 'Claude MCP servers' }).click()
+    await page.waitForFunction((x) => document.querySelector('[data-at="my-skills"] textarea').value.includes(x), HUSH).catch(() => fail(where, 'a file looked at in between takes away what was typed'))
+    await at('my-skills').locator('.sr-btn').click()
+    if (!(await at('my-skills').locator('.sr-btn .sr-unsaved').count())) fail(where, 'the closed row doesn’t say that a file isn’t saved')
+    await page.evaluate(() => (location.hash = '#/settings/env'))
+    await at('my-env').waitFor()
+    if (!(await at('my-env').locator('.sr-btn .sr-unsaved').count())) fail(where, 'back on the topic, the row doesn’t say that it isn’t saved')
+    await open('my-env')
+    await page.waitForFunction((x) => document.querySelector('[data-at="my-env"] textarea').value.includes(x), HUSH).catch(() => fail(where, 'back on the topic, what was typed is gone'))
+  }
+  await type()
+  await nowhere('typed')
+  // Somebody else signs in, in another tab: this page hears of it when it connects again.
+  await ctx.addCookies([{ name: 'collie_sess', value: srv.cookies[next], url: srv.base }])
+  await page.evaluate(() => window.__socks.forEach((s) => s.close()))
+  await page.waitForFunction(() => !document.querySelector('.sr-unsaved'), null, { timeout: 15_000 }).catch(() => fail(where, 'somebody else signed in, and it still says that something isn’t saved'))
+  await open('my-env')
+  await page.waitForFunction(() => document.querySelector('[data-at="my-env"] textarea')?.disabled === false)
+  if (await onPage()) fail(where, 'somebody else signed in, and the page has what was typed before')
+  await nowhere('somebody else having signed in')
+  // Signing out, having said yes to losing it.
+  await type()
+  const asked = page.waitForEvent('dialog').then(async (d) => (await d.accept(), d.message()))
+  if (size === 'phone') {
+    await page.evaluate(() => (location.hash = '#/more'))
+    await page.locator('.more-foot .danger').click()
+  } else {
+    await page.locator('.acct-trigger').click()
+    await page.getByText('Sign out', { exact: true }).click()
+  }
+  if (!/isn’t saved/.test(await asked)) fail(where, 'signing out doesn’t ask')
+  await page.waitForFunction(() => !document.querySelector('.main') && document.body.innerText.trim(), null, { timeout: 8000 }).catch(() => fail(where, 'signing out doesn’t get out'))
+  if (await onPage()) fail(where, 'signed out, the page has what was typed')
+  await nowhere('signed out')
+  await page.goBack().catch(() => {})
+  await sleep(500)
+  if (await onPage()) fail(where, 'signed out, Back brings back what was typed')
   await ctx.close()
   console.log(where + ': done')
 }
@@ -464,15 +644,23 @@ const bin = opt.bin || buildCollie()
 const engine = (await loadPlaywright())[opt.browser]
 const servers = {}
 servers.team = await server('team', bin, {
-  names: ['alice', 'bob'],
+  names: ['alice', 'bob', 'erin', 'frank', 'grace', 'heidi', 'ivan'],
   args: ['--podman', podman],
   projects: ['shop', 'site', 'acme-app', 'acme-docs', 'client-web'],
   async setup({ api, project }) {
     const g = await api('alice', 'POST', '/api/groups', { name: 'acme' })
     await api('alice', 'POST', `/api/groups/${g.id}/members`, { user: 'bob', role: 'member' })
-    await project('alice', 'shop', 'container')
+    const shop = await project('alice', 'shop', 'container')
     await project('alice', 'site', 'host')
-    for (const p of ['acme-app', 'acme-docs']) await project('alice', p, 'container', { group: g.id })
+    const [app] = [await project('alice', 'acme-app', 'container', { group: g.id }), await project('alice', 'acme-docs', 'container', { group: g.id })]
+    // Something at each level.
+    const plugins = { plugins: { enabledPlugins: { 'lint@acme-tools': true, 'loud@acme-tools': false } } }
+    for (const at of ['shared', `groups/${g.id}`, `projects/${shop.id}`, `projects/${app.id}`]) await api('alice', 'PUT', `/api/${at}/plugins`, plugins)
+    await api('alice', 'PUT', '/api/shared/env', { env: 'ACME_PROXY=http://proxy.example.com\nACME_REGION=eu' })
+    await api('alice', 'PUT', `/api/projects/${shop.id}/env`, { env: 'SHOP_KEY=123' })
+    const file = (p, content) => api('alice', 'PUT', '/api/profile/global/file?path=' + encodeURIComponent(p), { content })
+    await file('claude/skills/release-notes/SKILL.md', '# release-notes')
+    await file('claude/mcp.json', JSON.stringify({ mcpServers: { playwright: { command: 'playwright-mcp' }, 'https://mcp.example.com/sse?key=123': { url: 'https://mcp.example.com/sse?key=123' } } }))
     await api('alice', 'POST', '/api/paddocks', { name: 'Client A', group: '', netAllow: [] })
     await api('alice', 'POST', '/api/paddocks', { name: 'Acme', group: g.id, netAllow: [] })
     await api('alice', 'POST', '/api/me/claude/token', { token: 'sk-ant-oat01-example', name: 'Personal' })
@@ -493,6 +681,9 @@ if (!opt.only) jobs.push(() => keys(browser, servers.team), () => onPhone(browse
 for (const size of Object.keys(sizes)) {
   if (wanted(`unsaved, ${size}`)) jobs.push(() => unsaved(browser, servers.team, size))
   if (wanted(`late, ${size}`)) jobs.push(() => steady(browser, servers.team, size))
+  if (wanted(`rows, ${size}`)) jobs.push(() => together(browser, servers.team, size))
+  if (wanted(`named, ${size}`)) jobs.push(() => named(browser, servers.team, size))
+  if (wanted(`secret, ${size}`)) jobs.push(() => secret(browser, servers.team, size))
 }
 const next = async () => {
   for (let j; (j = jobs.shift()); ) await j().catch((e) => fail('a round', e.stack || e))

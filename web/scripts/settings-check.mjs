@@ -46,10 +46,10 @@ const account = (tab) => ({ of: 'AccountTabs', tab })
 const admin = (tab) => ({ of: 'AdminPage', tab })
 const screens = {
   '#/settings/look': { of: 'LookTopic' },
+  '#/settings/tools': { of: 'Tools' },
+  '#/settings/env': { of: 'Env' },
   '#/account': account('account'),
   '#/account/agents': account('agents'),
-  '#/account/profile': account('profile'),
-  '#/account/plugins': account('plugins'),
   '#/account/paddocks': account('paddocks'),
   '#/account/activity': account('activity'),
   '#/account/paddocks/{paddock}': { of: 'PaddockPageOf' },
@@ -60,9 +60,6 @@ const screens = {
   '#/groups/{group}': { of: 'GroupDetail' },
   '#/admin/users': admin('users'),
   '#/admin/containers': admin('containers'),
-  '#/admin/profile': admin('profile'),
-  '#/admin/plugins': admin('plugins'),
-  '#/admin/env': admin('env'),
   '#/admin/github': admin('github'),
   '#/admin/storage': admin('storage'),
   '#/admin/metrics': admin('metrics'),
@@ -73,9 +70,10 @@ const screens = {
  *  put into a card, and what is shown for a moment. */
 const inside = new Set(['Modal', 'LinkBox', 'PendingBanner', 'ToSettings', 'TabLink'])
 /** What a topic's page is made of (SettingRow.tsx): what is put into them is
- *  read, and not they themselves. One that only says something needs no place. */
-const rows = new Set(['SettingRow', 'SettingField', 'SettingSwitch', 'SettingLink'])
-const parts = new Set([...rows, 'SettingBlock', 'SettingFixed', 'SaveBar', 'Unsaved'])
+ *  read, and not they themselves. One that only says something, or leads to
+ *  where it is set, needs no place. */
+const rows = new Set(['SettingRow', 'SettingField', 'SettingSwitch'])
+const parts = new Set([...rows, 'SettingBlock', 'SettingFixed', 'SettingLink', 'OwnChip', 'SaveBar', 'Unsaved'])
 
 const walk = (n, f) => {
   if (!n || typeof n !== 'object') return
@@ -151,7 +149,10 @@ function read(screen) {
         // A card, and its heading, are in the contents too by the places in it.
         let within = inCard
         if (kind === 'card' || tag === 'SettingBlock') walk(n.children, (x) => void (x.type === 'JSXElement' && (within = [...within, ...strings(attr(x, parts.has(x.openingElement.name.name) ? 'at' : 'data-at'))])))
-        if (kind) {
+        // (Rows that only lead to where a thing is set are for the contents to have by that place.)
+        let leads = tag === 'SettingBlock' && !within.length
+        if (leads) walk(n.children, (x) => void (x.type === 'JSXElement' && rows.has(x.openingElement.name.name) && (leads = false)))
+        if (kind && !leads) {
           things.push({ kind, at: lineOf(c, n), marks: here, within, texts: tag === 'SettingBlock' ? textsOf(attr(n, 'title')) : kind === 'row' ? textsOf(attr(n, 'name')) : kind === 'heading' ? textsOf(n.children) : kind === 'switch' ? textsOf(attr(n, 'label')) : [] })
         }
         if (components.has(tag)) go(tag, here, within)
@@ -180,6 +181,8 @@ const all = SETTINGS.map((s) => ({ id: s.id, s, names: inBoth(s.name), words: s.
 const idsFor = (q, list = all) => searchSettings(list, q).found.map((x) => x.id)
 
 const headings = []
+/** What a topic's own page calls its blocks and rows. */
+const onPage = new Map()
 let nThings = 0
 for (const [to, screen] of Object.entries(screens)) {
   const { places, things } = read(screen)
@@ -195,6 +198,7 @@ for (const [to, screen] of Object.entries(screens)) {
   const over = new Set(Object.entries(screens).flatMap(([x, y]) => (y.of === screen.of ? (byScreen.get(x) || []).flatMap((s) => at(s)[1]?.split(',') || []) : [])))
   for (const [m, where] of places) if (!known.has(m) && !over.has(m) && !m.startsWith('added-')) bad(`${where}: "${m}" on ${to} is not in settingsIndex.ts`)
   if (screen.only === 'marks') continue
+  if (to.startsWith('#/settings/')) onPage.set(to.split('/')[2], things.filter((x) => x.kind !== 'card').flatMap((x) => x.texts))
   for (const x of things) {
     nThings++
     const its = [...x.marks, ...x.within].filter((m) => known.has(m))
@@ -282,7 +286,11 @@ for (const f of told) {
       const next = topic && rest.slice(name(topic).length)
       if (!next?.startsWith(' → ')) continue
       nWays++
-      if (!startOf(SETTINGS.filter((s) => s.topic === topic.id), next.slice(3), name)) bad(`${f}:${i + 1}: "${m[0]}${rest.slice(0, 60)}…": ${topic.name} has no setting called that`)
+      // (One with a page: what is on it, a block's name first where there is one. The others: what is in the contents.)
+      const names = onPage.has(topic.id) ? onPage.get(topic.id).map((x) => ({ name: x })) : SETTINGS.filter((s) => s.topic === topic.id)
+      const first = startOf(names, next.slice(3), name)
+      const more = first && next.slice(3 + name(first).length)
+      if (!first || (onPage.has(topic.id) && more.startsWith(' → ') && !startOf(names, more.slice(3), name))) bad(`${f}:${i + 1}: "${m[0]}${rest.slice(0, 60)}…": ${topic.name} has nothing called that`)
     }
   }
 }

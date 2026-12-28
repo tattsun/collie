@@ -5,7 +5,8 @@
 // scripts/settings-check.mjs has every address a setting ever had
 // (testdata/settings-addresses.json) and fails when one leads elsewhere.
 
-/** From a screen and the place on it (?at=) to where that is now. */
+/** From a screen and the place on it (?at=) to where that is now; from a
+ *  screen alone when all of it has moved, whatever place on it is asked for. */
 const MOVED: Record<string, string> = {
   '#/account?at=theme': '#/settings/look?at=theme',
   '#/account?at=language': '#/settings/look?at=language',
@@ -13,11 +14,17 @@ const MOVED: Record<string, string> = {
   '#/account?at=room': '#/settings/look?at=room',
   '#/admin/users?at=room-for-all': '#/settings/look?at=room-for-all',
   '#/admin/users?at=server-name': '#/settings/look?at=server-name',
+  '#/account/profile': '#/settings/tools?at=my-skills',
+  '#/account/plugins': '#/settings/tools?at=my-plugins',
+  '#/admin/profile': '#/settings/tools?at=global-skills',
+  '#/admin/plugins': '#/settings/tools?at=global-plugins',
+  '#/account/agents?at=env': '#/settings/env?at=my-env',
+  '#/admin/env': '#/settings/env?at=global-env',
 }
 
 /** The address that takes an old one's place, or the same one. */
 export function movedTo(hash: string): string {
   const [path, query] = hash.split('?')
   const at = new URLSearchParams(query || '').get('at')
-  return (at && MOVED[`${path}?at=${at}`]) || hash
+  return (at && MOVED[`${path}?at=${at}`]) || MOVED[path] || hash
 }

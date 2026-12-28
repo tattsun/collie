@@ -18,7 +18,7 @@ Admins manage people, groups and the server. They don't get to read other people
 
 ## Open the Admin screen
 
-Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)**, and what is marked **The whole server** in the other topics, open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Metrics**, **Updates** and **Activity**. In [the desktop app](../desktop.md), only **GitHub**, **Storage** and **Updates**: it has no other people or containers.
+Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)** open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **GitHub**, **Storage**, **Metrics**, **Updates** and **Activity**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **GitHub**, **Storage** and **Updates**: it has no other people or containers.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
@@ -78,14 +78,16 @@ When someone leaves a group, or is removed from it, Collie keeps their Home in e
 
 ## Settings for every agent
 
-Three tabs set what everyone's agents get. Each person's own settings come on top ([Making the agents yours](customize.md)).
+What everyone's agents get is in the rows **The whole server** of two topics in **Settings**. Each person's own settings come on top ([Making the agents yours](customize.md)).
 
-- **Global skills & MCP**: skills, MCP servers, instructions and settings for every user's isolated projects. Personal ones win when names clash.
-- **Global plugins**: Claude Code plugins for every user's agents in isolated projects. Groups, people and projects can add more or turn these off.
-- **Global environment**: `KEY=VALUE` lines for every user's agents and shells, in containers and host-run projects. Personal and project values override them.
+- **Skills, MCP and plugins** → **Skills & MCP**: skills, MCP servers, instructions and settings for every user's isolated projects. Personal ones win when names clash.
+- **Skills, MCP and plugins** → **Plugins**: Claude Code plugins for every user's agents in isolated projects. Groups, people and projects can add more or turn these off.
+- **Environment and secrets** → **Environment variables**: `KEY=VALUE` lines for every user's agents and shells, in containers and host-run projects. Personal and project values override them.
+
+Only admins see and change what is in them. In those rows, everyone else sees the names of the skills, MCP servers and plugins, and how many variables there are. A name that looks like an address, a command or a key is counted, and not shown.
 
 > [!WARNING]
-> Every agent can read what is in the global environment. Don't put a personal token there: it would work for everyone, and stay usable after its owner leaves. A `GH_TOKEN` there isn't used for people who connected GitHub. Put a project's tokens in its own project secrets instead.
+> Every agent can read the variables you set for everyone. Don't put a personal token there: it would work for everyone, and stay usable after its owner leaves. A `GH_TOKEN` there isn't used for people who connected GitHub. Put a project's tokens in its own project secrets instead.
 
 ## Set up GitHub for everyone
 

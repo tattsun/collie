@@ -13,7 +13,7 @@ export default {
     })
     const X = 44, W = 344 - X
     const layers = [
-      { name: L('Global', '全体共通'), who: L('admins', '管理者'), what: L('skills & MCP, plugins, environment', 'skill と MCP・プラグイン・環境変数') },
+      { name: L('The whole server', 'サーバー全体'), who: L('admins', '管理者'), what: L('skills & MCP, plugins, environment', 'skill と MCP・プラグイン・環境変数') },
       { name: L('Group', 'グループ'), who: L('the group’s owners', 'グループのオーナー'), what: L('plugins', 'プラグイン') },
       {
         name: L('You', 'あなた'),

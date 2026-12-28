@@ -35,13 +35,7 @@ const ja: Record<string, string> = {
   Plugins: 'プラグイン',
   'Global plugins': '全体共通のプラグイン',
   'My plugins': '自分のプラグイン',
-  'Claude Code plugins installed for every user’s agents in isolated projects. Groups, users and projects can add more, or turn these off for themselves.':
-    '隔離実行のプロジェクトで、全ユーザーのエージェントに入れる Claude Code のプラグインです。グループ・ユーザー・プロジェクトの単位で追加したり、その範囲だけオフにしたりできます。',
-  'Claude Code plugins for your agents in all of your isolated projects, added to the global ones (and a group project’s). Turning one off here keeps a global or group plugin out of your containers.':
-    '隔離実行の自分の全プロジェクトで、エージェントに入れる Claude Code のプラグインです。全体の設定（グループのプロジェクトではグループの設定も）に追加されます。ここでオフにすると、全体やグループで入れているプラグインを自分のコンテナには入れません。',
   'They don’t reach inside paddocks.': 'パドックの中には入りません。',
-  'Inside paddocks, only your agents’ own sign-in and model settings from it come in: set the rest on each paddock’s page.':
-    'パドックの中に渡るのは、このうちエージェント自身のサインインとモデルの設定だけです。ほかは、それぞれのパドックのページで設定してください。',
   'Inside paddocks, your agents get your instructions and skills. Of your settings, Codex config and gitconfig only a few come in, such as the model, permissions, and your name and email: no MCP servers, hooks, commands or credentials.':
     'パドックの中のエージェントには、指示と skill は渡ります。設定、Codex の設定、gitconfig からは、モデル、権限、名前とメールアドレスのような一部だけが渡り、MCP サーバー、フック、コマンド、認証情報は渡りません。',
   'Claude Code plugins installed for every member’s agents in this group’s projects.': 'このグループのプロジェクトで、メンバー全員のエージェントに入れる Claude Code のプラグインです。',
@@ -229,9 +223,6 @@ const ja: Record<string, string> = {
   'For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open any of your isolated projects → Terminal and run {cmd}.':
     'キーではなくサインインで使うプロバイダ（GitHub Copilot、ChatGPT のプランなど）は、自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行してください。',
   'My environment': '自分の環境変数',
-  'KEY=VALUE lines exported to all of your agents and shells, in containers and host-run projects (e.g. {var} for pushing, which also lets you clone private GitHub repositories). Applies to agents and shells started from now on.':
-    '自分のすべてのエージェントとシェル（コンテナとホスト実行のプロジェクト）で export される KEY=VALUE 形式の行です（例: push 用の {var}。非公開の GitHub リポジトリの clone にも使えます）。これから起動するエージェントとシェルに反映されます。',
-  'Isolation is not available on this server.': 'このサーバでは隔離実行を使えません。',
 
   // ---- my agents' sign-ins for a paddock (Codex.tsx, AgentSignIns.tsx with a paddock)
   'The sign-ins for Codex, Antigravity and OpenCode below are for your projects outside paddocks and your Home. Each paddock has its own, on its page under {where}.':
@@ -327,8 +318,6 @@ const ja: Record<string, string> = {
   "Kill {user}'s container for {project}?": '{user} の {project} 用コンテナを強制停止しますか？',
   Killed: '強制停止しました',
   Kill: '強制停止',
-  'KEY=VALUE lines exported to every user’s agents and shells, in containers and host-run projects. Personal and project environments override these.':
-    'すべてのユーザーのエージェントとシェル（コンテナとホスト実行のプロジェクト）で export される KEY=VALUE 形式の行です。個人やプロジェクトの環境変数があれば、そちらが優先されます。',
   'Saved — applies to agents and shells started from now on': '保存しました。これから起動するエージェントとシェルに反映されます',
 
   // ---- groups (Groups.tsx)
@@ -377,10 +366,9 @@ const ja: Record<string, string> = {
   'Delete skill': 'skill を削除',
   'Other files': 'その他のファイル',
   File: 'ファイル',
-  'The global profile applies to every user’s isolated projects. Users can add personal skills and settings on top.':
-    '全体共通のプロファイルは、すべてのユーザーの隔離プロジェクトに適用されます。各ユーザーはその上に個人の skill や設定を追加できます。',
-  'Your personal profile is merged over the global one for all of your projects: your skills win on name clashes, MCP servers and settings are merged, instructions are appended.':
-    '個人プロファイルは、あなたのすべてのプロジェクトで全体共通のプロファイルに重ねて適用されます。skill は名前が重なると個人のものが優先され、MCP サーバと設定はマージされ、指示は末尾に追加されます。',
+  'Choose a file to read or change it.': 'ファイルを選ぶと、中身を見て変えられます。',
+  'MCP servers and settings are put together with the server’s, and your instructions come after its.':
+    'MCP サーバーと設定はサーバー全体のものと合わさり、指示はその後ろに付きます。',
   // ---- updates (Updates.tsx)
   Updates: 'アップデート',
   'Updates are not available on this server.': 'このサーバではアップデート機能を使えません。',

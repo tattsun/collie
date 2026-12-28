@@ -6,7 +6,7 @@
 import type { ComponentType } from 'preact'
 import { computed, signal } from '@preact/signals'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, issueById, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, paddockById, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, route, sandbox, sessionById, stateLoaded, updateStatus, users, version } from '../store'
+import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, route, sandbox, stateLoaded, updateStatus, users, version } from '../store'
 import { hasDraft } from '../settingsDrafts'
 import { theme, themeName } from '../theme'
 import { lang, t } from '../i18n'
@@ -14,26 +14,25 @@ import { ja } from '../i18n-ja'
 import { adminTabs, screens, sections } from '../modules'
 import { addedSettings, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS, type Can, type ProjectCan, type Setting } from '../settingsIndex'
 import { hitsIn, searchSettings, type Findable } from '../settingsSearch'
-import { highlightParts, rank, type Match } from '../fuzzy'
+import { highlightParts } from '../fuzzy'
 import { slashForFilter } from '../side'
 import { cls, isTouch } from '../util'
 import type { Project } from '../types'
-import { Finder, type FinderRow } from './Finder'
 import { loadMyGitHub, type MyGitHub } from './GitHub'
 import { IAlert, IBack, IChevron, ISearch, IX, Spinner } from './icons'
 import { hasIssues } from './Issues'
-import { projectGroups } from './NewSession'
 import { paddockMine } from './PaddockPage'
-import { mayHavePaddock, PaddockMark } from './Paddocks'
-import { Highlighted } from './ProjectPicker'
+import { mayHavePaddock } from './Paddocks'
+import { from, PICK, PickPlace, type Kind, type Place } from './PickPlace'
 import { SettingLink, Unsaved } from './SettingRow'
 import { LookTopic } from './SettingsLook'
+import { EnvTopic, ToolsTopic } from './SettingsTools'
 import { ToSettings } from './ui'
 
 // ---------------------------------------------------------------- what is there for me
 
 /** The topics that are pages here. */
-const PAGES: Record<string, ComponentType> = { look: LookTopic }
+const PAGES: Record<string, ComponentType> = { look: LookTopic, tools: ToolsTopic, env: EnvTopic }
 
 const gitHub = signal<MyGitHub | null>(null)
 const askGitHub = () =>
@@ -65,11 +64,6 @@ function projectCan(p: Project): ProjectCan {
   }
 }
 
-type Kind = 'project' | 'paddock' | 'group'
-interface Place {
-  id: string
-  name: string
-}
 const kindOf = (s: Setting): Kind | null => (s.project ? 'project' : s.paddock ? 'paddock' : s.group ? 'group' : null)
 
 /** The projects (paddocks, groups) of mine that have the setting. */
@@ -80,15 +74,6 @@ function placesOf(s: Setting): Place[] {
   if (s.group) return groups.value.filter((g) => s.group!({ manage: g.myRole === 'owner' || c.admin }, c))
   return []
 }
-
-/** The project, paddock and group I come from: a session's and an issue's are its project's. */
-const from = computed<Partial<Record<Kind, string>>>(() => {
-  const at = lookedAt.value
-  const pid = at.project || (at.session && sessionById.value.get(at.session)?.projectId) || (at.issue && issueById.value.get(at.issue)?.projectId) || ''
-  const p = projectById.value.get(pid)
-  const paddock = at.paddock || p?.paddock || undefined
-  return { project: p && !p.home ? p.id : undefined, paddock, group: at.group || p?.ownerGroup || (paddock && paddockById.value.get(paddock)?.ownerGroup) || undefined }
-})
 
 /** A setting as listed: what it is called here, and where it leads. */
 interface Entry extends Findable {
@@ -233,62 +218,7 @@ function Row({ e, words, topic, onOpen, onPick }: { e: Entry; words: string[]; t
   )
 }
 
-// ---------------------------------------------------------------- for which project
-
-const PICK: Record<Kind, { ask: () => string; find: () => string; none: () => string; opens: (name: string) => string; other: () => string }> = {
-  project: {
-    ask: () => t('Which project?'),
-    find: () => t('Find a project'),
-    none: () => t('No project is called that.'),
-    opens: (name) => t('A project’s settings open for {name}.', { name }),
-    other: () => t('Another project'),
-  },
-  paddock: {
-    ask: () => t('Which paddock?'),
-    find: () => t('Find a paddock'),
-    none: () => t('No paddock is called that.'),
-    opens: (name) => t('A paddock’s settings open for {name}.', { name }),
-    other: () => t('Another paddock'),
-  },
-  group: {
-    ask: () => t('Which group?'),
-    find: () => t('Find a group'),
-    none: () => t('No group is called that.'),
-    opens: (name) => t('A group’s settings open for {name}.', { name }),
-    other: () => t('Another group'),
-  },
-}
-
-/** Choosing the project (paddock, group) to open a setting for. */
-function PickPlace({ kind, places, title, onPick, onClose }: { kind: Kind; places: Place[]; title: string; onPick: (p: Place) => void; onClose: () => void }) {
-  const [q, setQ] = useState('')
-  const rows = useMemo(() => {
-    const row = (p: Place, match?: Match): FinderRow => ({
-      key: p.id,
-      on: p.id === from.value[kind],
-      act: () => onPick(p),
-      content: (
-        <>
-          <span class="grow ellipsis">
-            <Highlighted text={p.name} match={match} />
-          </span>
-          {kind === 'project' && <PaddockMark project={p as Project} />}
-        </>
-      ),
-    })
-    if (q.trim())
-      return rank(
-        places,
-        q,
-        (p) => p.name,
-        (p) => p.id,
-      ).map(({ item, match }) => row(item, match))
-    if (kind !== 'project') return places.map((p) => row(p))
-    const groups = projectGroups(places as Project[])
-    return groups.flatMap(([label, list]) => [...(groups.length > 1 ? [{ key: 'h:' + label, head: label }] : []), ...list.map((p) => row(p))])
-  }, [q, places, kind])
-  return <Finder label={title} placeholder={PICK[kind].find()} q={q} onQ={setQ} rows={rows} start={from.value[kind]} none={PICK[kind].none()} onClose={onClose} />
-}
+// ---------------------------------------------------------------- the rows
 
 const NONE: string[] = []
 /** The rows of some settings, with the project they open for and the
@@ -398,7 +328,8 @@ export function SettingsPage({ topic }: { topic?: string }) {
     <div class={cls('page set-page', x && 'set-in-topic')}>
       <div class={cls('set-panes', !narrow.value && 'two')}>
         {(!narrow.value || !x) && <Contents at={beside} />}
-        {beside && <TopicPage key={beside.id} x={beside} />}
+        {/* (Someone else signed in: nothing of the page I had is theirs.) */}
+        {beside && <TopicPage key={`${beside.id} ${me.value?.id}`} x={beside} />}
       </div>
     </div>
   )

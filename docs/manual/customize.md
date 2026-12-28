@@ -27,15 +27,15 @@ On a computer, the keyboard is enough: **/** goes to the box, ↓ and ↑ choose
 | What | Where | Set by | Reaches |
 |---|---|---|---|
 | Model, effort and instructions for new sessions | **Settings** → **How agents work** → **Model and effort of new sessions** | You | Sessions you start, also through Home |
-| Skills and MCP servers | **Settings** → **Skills, MCP and plugins** → **Global skills & MCP**, then **My skills & MCP** there | Admins, then you | Agents in isolated projects |
-| Claude Code plugins | Five levels, from **Settings** → **Skills, MCP and plugins** → **Global plugins** to the repository | Admins, group owners, you, project owners, the repository | Claude Code in isolated projects |
-| Environment variables | **Settings** → **Environment and secrets** → **Global environment** and **My environment**, Project → **Settings** → **Project secrets** | Admins, you, project owners | Agents and terminals |
+| Skills and MCP servers | **Settings** → **Skills, MCP and plugins** → **Skills & MCP**: **The whole server**, then **You** | Admins, then you | Agents in isolated projects |
+| Claude Code plugins | Five levels, from **Settings** → **Skills, MCP and plugins** → **Plugins** → **The whole server** to the repository | Admins, group owners, you, project owners, the repository | Claude Code in isolated projects |
+| Environment variables | **Settings** → **Environment and secrets** → **Environment variables**: **The whole server**, then **You**, then the project's own | Admins, you, project owners | Agents and terminals |
 | Repository files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`) | The repository | Whoever commits them | Everyone working in the repository |
 
 > [!NOTE]
-> **How it works:** an agent in an isolated project runs in a container that sees nothing of the server's own agent setup (Claude, Codex, Antigravity or OpenCode). Each time an agent starts, Collie puts together its settings from the layers above: the global ones first, then yours, then the project's and the repository's. So a change reaches agents that start after it, not the ones already running.
+> **How it works:** an agent in an isolated project runs in a container that sees nothing of the server's own agent setup (Claude, Codex, Antigravity or OpenCode). Each time an agent starts, Collie puts together its settings from the layers above: what is for the whole server first, then yours, then the project's and the repository's. So a change reaches agents that start after it, not the ones already running.
 
-![Diagram: where an agent's settings come from. Each time an agent starts, Collie puts its settings together from five layers, in this order; when two set the same thing, the later one wins. 1. Global, set by admins: skills and MCP, plugins, environment. 2. Group, set by the group's owners: plugins. 3. You: defaults, instructions for all sessions, skills and MCP, plugins, My environment. 4. Project, set by the project's owners: plugins, project secrets. 5. Repository, set by whoever commits: CLAUDE.md, AGENTS.md, .claude/, .mcp.json. The result goes to your agent in its container.](images/agent-settings.svg)
+![Diagram: where an agent's settings come from. Each time an agent starts, Collie puts its settings together from five layers, in this order; when two set the same thing, the later one wins. 1. The whole server, set by admins: skills and MCP, plugins, environment. 2. Group, set by the group's owners: plugins. 3. You: defaults, instructions for all sessions, skills and MCP, plugins, My environment. 4. Project, set by the project's owners: plugins, project secrets. 5. Repository, set by whoever commits: CLAUDE.md, AGENTS.md, .claude/, .mcp.json. The result goes to your agent in its container.](images/agent-settings.svg)
 
 Inside a [paddock](paddocks.md), what you and your groups set for all of your projects stays out unless chosen for it: your MCP servers, your plugins and your groups' plugins come in only once chosen for the paddock, as they were then ([Paddocks](paddocks.md#bring-your-own-mcp-servers-and-plugins-into-a-paddock)), and your [variables for the paddock](paddocks.md#set-variables-for-a-paddock) take the place of My environment.
 
@@ -70,7 +70,7 @@ A **skill** is a short guide, in a file named `SKILL.md`, on how to do one kind 
 
 To add a skill:
 
-1. Open **Settings** → **Skills, MCP and plugins** → **My skills & MCP**.
+1. Open **Settings** → **Skills, MCP and plugins**, and under **Skills & MCP** tap **You**.
 2. Next to **Skills**, tap **+ Claude** (or **+ Codex**).
 3. Type a name (lowercase letters, digits and `-`).
 4. Collie opens a `SKILL.md` with a template. Fill in its `description` (what the skill is for and when to use it) and the instructions below it.
@@ -78,13 +78,14 @@ To add a skill:
 
 To add an MCP server for Claude Code:
 
-1. In **My skills & MCP**, under **Settings**, open **Claude MCP servers**.
+1. Open the same place, and under **Settings** tap **Claude MCP servers**.
 2. Add your server under `mcpServers`, in the same JSON format Claude Code uses.
 3. Press **Save**.
 
 For Codex, MCP servers go in **Codex config (MCP…)**. The other files there are **Claude instructions**, **Codex instructions**, **Claude settings** (Claude Code's settings: permissions, hooks…) and **gitconfig**. **Other files** → **+ File** adds anything else, such as a sub-agent in `claude/agents/`.
 
-- Your files are merged over the global ones, which admins edit in **Settings** → **Skills, MCP and plugins** → **Global skills & MCP**: your skills win when names clash, MCP servers and settings are merged, and instructions are added after the global ones.
+- Your files are merged over those of **The whole server**, the row above, which admins set: your skills win when names clash, MCP servers and settings are merged, and your instructions come after the server's. If you aren't an admin, you see the names of its skills and MCP servers there, and not what is in them.
+- A file you changed and didn't save keeps what you typed while you look at others, with a pencil beside its name. **Undo** brings back what is saved.
 - They apply the next time an agent starts.
 - They reach agents in isolated projects only. A host-run project uses the server user's own setup, which Collie leaves alone.
 - These files are for Claude Code and Codex. Antigravity and OpenCode get only Collie's own tools from Collie (showing you files, issues), not Playwright: give them other MCP servers and skills in their own settings, such as OpenCode's `opencode.json`.
@@ -99,15 +100,17 @@ A plugin is a package of skills, commands, sub-agents, hooks or MCP servers for 
 
 Plugins can be turned on at five levels. A later level wins, and **Turn off** keeps a plugin that a broader level turned on out of that scope:
 
-1. **Global**: admins, in **Settings** → **Skills, MCP and plugins** → **Global plugins**
+1. **The whole server**: admins, in **Settings** → **Skills, MCP and plugins** → **Plugins** → **The whole server**
 2. **Group**: the group's owners, on the group's page. Applies to the group's projects
-3. **Personal**: you, in **Settings** → **Skills, MCP and plugins** → **My plugins**
+3. **You**: in **Settings** → **Skills, MCP and plugins** → **Plugins** → **You**
 4. **Project**: the project's owners, in Project → **Settings** → **Plugins**
 5. **Repository**: `enabledPlugins` in the repository's `.claude/settings.json`
 
+That page also lists your groups and projects that have plugins of their own: tap one to go to its settings, or **Set for one project** to choose another.
+
 To add one for all of your projects:
 
-1. Open **Settings** → **Skills, MCP and plugins** → **My plugins**.
+1. Open **Settings** → **Skills, MCP and plugins**, and under **Plugins** tap **You**.
 2. Search the directory, or type `name@marketplace`, and press **Add**.
 3. Leave it on **Install** (or choose **Turn off** to keep out one that a broader level turned on).
 4. Press **Save**. Collie asks for your passkey again.
@@ -151,7 +154,7 @@ If the project doesn't need a server at all (one from a plugin you turned on for
 The session stops showing the server, and the agents you start in the project from then on go without its plugin. To undo it, set the plugin back to **Install**, or remove it, in Project → **Settings** → **Plugins**.
 
 > [!NOTE]
-> **How it works:** **Don't use in this project** turns off the plugin the server comes from, at the project's level ([Turn on Claude Code plugins](#turn-on-claude-code-plugins)). In a group project that is every member's, so only the people who change the project's plugins see it. A server that doesn't come from a plugin, such as one in **My skills & MCP** or the repository's `.mcp.json`, has no setting of the project's to turn it off: use **Later** there ([details](../how-it-works.md#skills-mcp-and-instructions)).
+> **How it works:** **Don't use in this project** turns off the plugin the server comes from, at the project's level ([Turn on Claude Code plugins](#turn-on-claude-code-plugins)). In a group project that is every member's, so only the people who change the project's plugins see it. A server that doesn't come from a plugin, such as one of your own or in the repository's `.mcp.json`, has no setting of the project's to turn it off: use **Later** there ([details](../how-it-works.md#skills-mcp-and-instructions)).
 
 ### Connect a claude.ai connector
 
@@ -169,15 +172,15 @@ An agent that uses your claude.ai sign-in also has the connectors of your claude
 
 Environment variables give agents and terminals tokens and settings, such as a `GH_TOKEN`.
 
-1. Open **Settings** → **Environment and secrets** → **My environment**.
+1. Open **Settings** → **Environment and secrets**, and under **Environment variables** tap **You**.
 2. Write one `KEY=VALUE` per line.
 3. Press **Save**. Collie asks for your passkey again.
 
 They apply to agents and shells started afterwards, in all of your projects. When the same name is set in several places, the later one wins:
 
-1. **Global environment** (admins)
-2. **My environment** (you)
-3. **Project secrets** (the project's owners, [Project settings](project-settings.md#keep-tokens-in-project-secrets))
+1. **The whole server** (admins). Everyone else sees how many there are, and not their names or values
+2. **You**. The rest of this manual calls these My environment
+3. The project's own: its **Project secrets** (its owners, [Project settings](project-settings.md#keep-tokens-in-project-secrets))
 4. The Claude account you chose for the project
 
 Inside a paddock, your variables for that paddock take the place of My environment, of which only your agents' own sign-in and model settings come in ([Paddocks](paddocks.md#set-variables-for-a-paddock)).

@@ -4,7 +4,9 @@ import { t, ts } from '../i18n'
 import { toast, toastError } from '../store'
 import type { CatalogPlugin, EffectivePlugin, MarketplaceSource, PluginLevel, PluginSet } from '../types'
 import { cls } from '../util'
+import { useDraft } from './Editors'
 import { IPlus, ITrash, Spinner } from './icons'
+import { SaveBar } from './SettingRow'
 
 // Claude Code plugins: each level (global, group, personal, project) is a
 // PluginSet edited here; the server installs the merged result into the
@@ -123,37 +125,41 @@ function PluginPicker({ onPick }: { onPick: (id: string) => void }) {
   )
 }
 
-/** Edits one level's plugins: GET {url} → {plugins, canEdit}, PUT {plugins}. */
-export function PluginsEditor({ url, readOnlyNote, onSaved }: { url: string; readOnlyNote?: string; onSaved?: () => void }) {
-  const [set, setSet] = useState<FullSet | null>(null)
-  const [orig, setOrig] = useState('')
+const EMPTY = full(undefined)
+const NEW_MARKETPLACE = { name: '', src: '' }
+
+/** Edits one level's plugins: GET {url} → {plugins, canEdit}, PUT {plugins}.
+ *  draft: the key of what is changed and typed among Settings' drafts. */
+export function PluginsEditor({ url, draft: key, readOnlyNote, onSaved }: { url: string; draft?: string; readOnlyNote?: string; onSaved?: () => void }) {
+  const [saved, setSaved] = useState<FullSet | null>(null)
   const [canEdit, setCanEdit] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [mkName, setMkName] = useState('')
-  const [mkSrc, setMkSrc] = useState('')
+  const draft = useDraft(saved ? key : undefined, saved ?? EMPTY)
+  const added = useDraft(key && key + '/marketplace', NEW_MARKETPLACE)
   useEffect(() => {
-    setSet(null)
+    setSaved(null)
     api<{ plugins: PluginSet; canEdit: boolean }>('GET', url)
       .then((r) => {
-        const s = full(r.plugins)
-        setSet(s)
-        setOrig(JSON.stringify(s))
+        setSaved(full(r.plugins))
         setCanEdit(r.canEdit)
       })
       .catch(toastError)
   }, [url])
-  if (!set) return <Spinner />
+  if (!saved) return <Spinner />
+  const set = draft.value
+  const { name: mkName, src: mkSrc } = added.value
 
   const update = (f: (s: FullSet) => void) => {
     const s = full(set)
     f(s)
-    setSet(s)
+    draft.set(s)
   }
   const save = async () => {
     setBusy(true)
     try {
       await api('PUT', url, { plugins: set })
-      setOrig(JSON.stringify(set))
+      setSaved(set)
+      draft.done(set)
       toast(t('Saved — applies the next time an agent starts'))
       onSaved?.()
     } catch (e) {
@@ -170,12 +176,10 @@ export function PluginsEditor({ url, readOnlyNote, onSaved }: { url: string; rea
     update((s) => {
       s.extraKnownMarketplaces[name] = { source: src }
     })
-    setMkName('')
-    setMkSrc('')
+    added.drop()
   }
   const ids = Object.keys(set.enabledPlugins).sort()
   const mkts = Object.keys(set.extraKnownMarketplaces).sort()
-  const dirty = JSON.stringify(set) !== orig
 
   return (
     <div class="col gap">
@@ -230,7 +234,7 @@ export function PluginsEditor({ url, readOnlyNote, onSaved }: { url: string; rea
       )}
       <p class="dim small">{t('“Turn off” stops a plugin turned on at a broader level from being installed here.')}</p>
       {(canEdit || mkts.length > 0) && (
-        <details class="plugin-mkts" open={mkts.length > 0}>
+        <details class="plugin-mkts" open={mkts.length > 0 || added.dirty}>
           <summary class="small">{t('Other marketplaces ({n})', { n: mkts.length })}</summary>
           <p class="dim small">{t('Anthropic’s directory is always available. Add a marketplace to install plugins from it as name@marketplace.')}</p>
           {mkts.map((name) => (
@@ -254,8 +258,8 @@ export function PluginsEditor({ url, readOnlyNote, onSaved }: { url: string; rea
           ))}
           {canEdit && (
             <div class="row gap wrap mkt-add">
-              <input class="input mono" value={mkName} placeholder={t('name')} onInput={(e) => setMkName((e.target as HTMLInputElement).value)} />
-              <input class="input mono grow" value={mkSrc} placeholder="owner/repo · https://…" onInput={(e) => setMkSrc((e.target as HTMLInputElement).value)} />
+              <input class="input mono" value={mkName} placeholder={t('name')} onInput={(e) => added.set({ name: (e.target as HTMLInputElement).value, src: mkSrc })} />
+              <input class="input mono grow" value={mkSrc} placeholder="owner/repo · https://…" onInput={(e) => added.set({ name: mkName, src: (e.target as HTMLInputElement).value })} />
               <button class="btn" disabled={!mkName.trim() || !mkSrc.trim()} onClick={addMarketplace}>
                 <IPlus size={14} /> {t('Add')}
               </button>
@@ -264,11 +268,7 @@ export function PluginsEditor({ url, readOnlyNote, onSaved }: { url: string; rea
         </details>
       )}
       {canEdit ? (
-        <div class="modal-actions">
-          <button class="btn primary" disabled={!dirty || busy} onClick={save}>
-            {busy && <Spinner size={12} />} {t('Save')}
-          </button>
-        </div>
+        <SaveBar dirty={draft.dirty} busy={busy} onDrop={draft.drop} onSave={save} />
       ) : (
         readOnlyNote && <p class="dim small">{readOnlyNote}</p>
       )}
@@ -278,14 +278,14 @@ export function PluginsEditor({ url, readOnlyNote, onSaved }: { url: string; rea
 
 // Labels stay in English here and are translated where rendered.
 const LEVEL: Record<PluginLevel, string> = {
-  global: 'Global',
+  global: 'The whole server',
   group: 'Group',
-  personal: 'Personal',
+  personal: 'You',
   project: 'Project',
   repo: 'Repository',
 }
 
-const PROBLEM_LEVEL: Record<string, string> = { global: 'Global', group: 'Group', personal: 'Personal', project: 'Project', repository: 'Repository' }
+const PROBLEM_LEVEL: Record<string, string> = { global: 'The whole server', group: 'Group', personal: 'You', project: 'Project', repository: 'Repository' }
 
 /** "<level> plugins: <message>" from the server, translated part by part. */
 function problem(x: string) {

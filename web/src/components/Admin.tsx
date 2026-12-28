@@ -5,8 +5,6 @@ import { t } from '../i18n'
 import { back, desktop, groups, me, route, security, toast, toastError } from '../store'
 import { ago, cls, until } from '../util'
 import { LinkBox } from './Account'
-import { EnvEditor, ProfileEditor } from './Editors'
-import { PluginsEditor } from './Plugins'
 import { AgentImages } from './Images'
 import { UpdatesPanel } from './Updates'
 import { ActivityList } from './Activity'
@@ -134,13 +132,12 @@ function RecoveryRequests({ run, setLink }: { run: (key: string, fn: () => Promi
   )
 }
 
+// (profile, plugins and env are in Settings now, and their addresses lead there.)
 const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github', 'storage', 'metrics', 'updates', 'activity']
 // Not in the desktop app, for one person on a Mac: the other people (and
-// everyone's activity, which is yours in Account), the containers and what
-// only agents in containers get, the environment for everyone, which is
-// yours in Account, and the metrics, which Collie reads from Linux (a Mac
-// has Activity Monitor).
-const notOnDesktop = ['users', 'containers', 'profile', 'plugins', 'env', 'metrics', 'activity']
+// everyone's activity, which is yours in Account), the containers, and the
+// metrics, which Collie reads from Linux (a Mac has Activity Monitor).
+const notOnDesktop = ['users', 'containers', 'metrics', 'activity']
 
 export function AdminPage() {
   const shown = (k: string) => !desktop.value || !notOnDesktop.includes(k)
@@ -190,9 +187,6 @@ export function AdminPage() {
         {[
           ['users', t('Users')],
           ['containers', t('Containers')],
-          ['profile', t('Global skills & MCP')],
-          ['plugins', t('Global plugins')],
-          ['env', t('Global environment')],
           ['github', 'GitHub'],
           ['storage', t('Storage')],
           ['metrics', t('Metrics')],
@@ -207,7 +201,7 @@ export function AdminPage() {
             </TabLink>
           ))}
       </nav>
-      {!d && !extra && tab !== 'profile' && tab !== 'plugins' && tab !== 'env' && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && tab !== 'metrics' && tab !== 'activity' && <Spinner />}
+      {!d && !extra && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && tab !== 'metrics' && tab !== 'activity' && <Spinner />}
 
       {d && tab === 'users' && (
         <div class="col gap-l">
@@ -375,25 +369,6 @@ export function AdminPage() {
         </div>
       )}
 
-      {tab === 'profile' && (
-        <section class="card" data-at="skills">
-          <ProfileEditor scope="global" />
-        </section>
-      )}
-      {tab === 'plugins' && (
-        <section class="card col gap" data-at="plugins">
-          <h3>{t('Global plugins')}</h3>
-          <p class="dim small">{t('Claude Code plugins installed for every user’s agents in isolated projects. Groups, users and projects can add more, or turn these off for themselves.')}</p>
-          <PluginsEditor url="/api/shared/plugins" />
-        </section>
-      )}
-      {tab === 'env' && (
-        <section class="card col gap" data-at="env">
-          <h3>{t('Global environment')}</h3>
-          <p class="dim small">{t('KEY=VALUE lines exported to every user’s agents and shells, in containers and host-run projects. Personal and project environments override these.')}</p>
-          <EnvEditor url="/api/shared/env" note={t('Saved — applies to agents and shells started from now on')} />
-        </section>
-      )}
       {tab === 'github' && <GitHubAdmin />}
       {tab === 'storage' && <StoragePanel />}
       {tab === 'metrics' && <MetricsView admin />}

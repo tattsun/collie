@@ -233,7 +233,7 @@ Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigrav
 - Anyone who can see a session can comment on it: on the whole session, on a passage of an agent reply (select it), or on a file the agent showed. Comments stay beside the conversation, in the **Comments** tab, and never reach the agent. The session's owner can use **Quote in message** to send a comment to the agent as part of their own message. Authors edit and delete their own comments, and the owner can delete any comment in their session. A session made private keeps its comments, visible only to its owner until it is shared again.
 - They can also react with an emoji to messages, agent replies, files the agent showed and comments (on a phone, tap a message to show its buttons). Reactions don't reach the agent either, and they send no notifications.
 - To take over someone else's work, use **Continue as my own session** in their session. It starts a session of yours in the same project, on a new branch from their branch (or from the commit the project folder is at, for a session without a branch of its own), with your accounts and in your container. Your agent gets their conversation, with the comments in threads that aren't resolved, as a file to refer to, not as instructions. Changes they haven't committed aren't carried over.
-- A group project's secrets (Project → Settings) go to every member's agents and take the place of their own variables of the same name. Every member sees their names in Project → Settings, and only the group's owners see and change the values (with a fresh passkey check). Keep personal tokens in your [GitHub connection](github.md) or **Settings** → **Environment and secrets** → **My environment**. Collie warns when a project secret looks like a personal token.
+- A group project's secrets (Project → Settings) go to every member's agents and take the place of their own variables of the same name. Every member sees their names in Project → Settings, and only the group's owners see and change the values (with a fresh passkey check). Keep personal tokens in your [GitHub connection](github.md) or **Settings** → **Environment and secrets** → **Environment variables** → **You**. Collie warns when a project secret looks like a personal token.
 - Project secrets can't decide which account an agent uses or where its traffic goes (see [Security](security.md#who-can-see-what)). The Claude account each member chose always wins over them, and a member who reaches Claude through Bedrock doesn't get the project's `AWS_*` variables.
 - A terminal is visible only to the person who opened it.
 - Admins invite and manage users, edit the global skills, MCP and environment variables, and manage host-run projects, existing folders and resource limits.
@@ -244,8 +244,8 @@ Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigrav
 
 There are two layers, and they are combined when an agent starts:
 
-- **Global**, edited by admins in Settings → Skills, MCP and plugins → Global skills & MCP
-- **Personal**, edited by each user in **Settings** → **Skills, MCP and plugins** → **My skills & MCP**
+- **The whole server**, edited by admins in **Settings** → **Skills, MCP and plugins** → **Skills & MCP** → **The whole server**
+- **Personal**, edited by each user in the row **You** below it
 
 Personal settings win when names clash. The repository's own `.claude/`, `.mcp.json` and `AGENTS.md` apply on top. Environment variables override in the order global < personal < project < the Claude account used in the project (the one you chose for it, else for its paddock, else your default). Playwright MCP is enabled from the start. These layers are Claude Code's and Codex's: Antigravity and OpenCode get only Collie's own tools (show_media, issues, Home's tools) from Collie, and read their own settings and the repository's `AGENTS.md`.
 
@@ -275,9 +275,9 @@ Earlier versions shared the auto memory of a group project among all its members
 
 Plugins can be turned on at five levels. A later level wins, and **Turn off** keeps a plugin turned on at a broader level out of that scope:
 
-- **Global**: admins, in Settings → Skills, MCP and plugins → Global plugins
+- **The whole server**: admins, in **Settings** → **Skills, MCP and plugins** → **Plugins** → **The whole server**
 - **Group**: the group's owners, on the group's page. Applies to the group's projects
-- **Personal**: each user, in **Settings** → **Skills, MCP and plugins** → **My plugins**
+- **You**: each user, in **Settings** → **Skills, MCP and plugins** → **Plugins** → **You**
 - **Project**: the project's managers, in Project → Settings
 - **Repository**: `enabledPlugins` in the repository's `.claude/settings.json` (and `settings.local.json`)
 

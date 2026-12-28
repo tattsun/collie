@@ -83,7 +83,18 @@ type MarketplaceSource struct {
 // Summary names what a set turns on and off and its marketplaces (for the
 // audit log).
 func (s PluginSet) Summary() map[string]any {
-	on, off, markets := []string{}, []string{}, []string{}
+	on, off := s.Names()
+	markets := []string{}
+	for k := range s.ExtraKnownMarketplaces {
+		markets = append(markets, k)
+	}
+	sort.Strings(markets)
+	return map[string]any{"on": on, "off": off, "marketplaces": markets}
+}
+
+// Names are the plugins a set turns on, and those it turns off, sorted.
+func (s PluginSet) Names() (on, off []string) {
+	on, off = []string{}, []string{}
 	for k, v := range s.EnabledPlugins {
 		if v {
 			on = append(on, k)
@@ -91,13 +102,9 @@ func (s PluginSet) Summary() map[string]any {
 			off = append(off, k)
 		}
 	}
-	for k := range s.ExtraKnownMarketplaces {
-		markets = append(markets, k)
-	}
 	sort.Strings(on)
 	sort.Strings(off)
-	sort.Strings(markets)
-	return map[string]any{"on": on, "off": off, "marketplaces": markets}
+	return on, off
 }
 
 // Level is one level's definition.

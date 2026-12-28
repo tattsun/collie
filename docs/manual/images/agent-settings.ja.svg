@@ -2,8 +2,8 @@
 <rect x="44" y="52" width="300" height="45" rx="8" class="dg-box"/>
 <circle cx="60" cy="69" r="9" class="dg-num"/>
 <text x="60" y="73.2" text-anchor="middle" class="dg-num-t">1</text>
-<text x="76" y="72.7" class="dg-b">全体共通</text>
-<text x="139.1" y="72.4" class="dg-s dg-dim">管理者</text>
+<text x="76" y="72.7" class="dg-b">サーバー全体</text>
+<text x="166.7" y="72.4" class="dg-s dg-dim">管理者</text>
 <text x="76" y="90.4" class="dg-s dg-dim">skill と MCP・プラグイン・環境変数</text>
 <rect x="44" y="103" width="300" height="45" rx="8" class="dg-box"/>
 <circle cx="60" cy="120" r="9" class="dg-num"/>

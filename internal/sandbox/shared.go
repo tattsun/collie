@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -38,9 +40,9 @@ const ProfileDir = "/opt/collie/profile"
 const sharedReadme = `# Collie global profile
 
 Shared by every user's isolated projects; each user can add their own
-personal profile on top (My skills & MCP). Edit here, or in the UI under
-Settings → Skills, MCP and plugins → Global skills & MCP; changes apply the
-next time an agent starts.
+personal profile on top. Edit here, or in the UI under Settings → Skills,
+MCP and plugins → Skills & MCP → The whole server; changes apply the next
+time an agent starts.
 
   claude/CLAUDE.md      instructions for Claude Code
   claude/skills/        skills (one folder per skill, with SKILL.md)
@@ -48,8 +50,8 @@ next time an agent starts.
   claude/commands/      slash commands
   claude/mcp.json       MCP servers for Claude Code (Playwright is on by default)
   claude/settings.json  extra Claude Code settings (permissions, hooks, env…)
-  claude/plugins.json   Claude Code plugins (edit under Settings →
-                        Skills, MCP and plugins → Global plugins)
+  claude/plugins.json   Claude Code plugins (edit under Settings → Skills,
+                        MCP and plugins → Plugins → The whole server)
   codex/AGENTS.md       instructions for Codex
   codex/skills/         Codex skills
   codex/config.toml     Codex config (MCP servers…)
@@ -751,6 +753,38 @@ func ListProfile(dir string) ([]ProfileFile, error) {
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, err
+}
+
+// ProfileNames are the skills and the MCP servers of a profile, Claude
+// Code's and Codex's together, by name: what those it is for may know of
+// it. How a server is started or reached may hold a token, and is not told.
+func ProfileNames(dir string) (skills, mcp []string) {
+	names := map[string]bool{}
+	for _, agent := range []string{"claude", "codex"} {
+		list, _ := os.ReadDir(filepath.Join(dir, agent, "skills"))
+		for _, d := range list {
+			if d.IsDir() {
+				names[d.Name()] = true
+			}
+		}
+	}
+	servers := map[string]bool{}
+	if b, err := os.ReadFile(filepath.Join(dir, "claude", "mcp.json")); err == nil {
+		var v struct {
+			Servers map[string]json.RawMessage `json:"mcpServers"`
+		}
+		if json.Unmarshal(b, &v) == nil {
+			for name := range v.Servers {
+				servers[name] = true
+			}
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "codex", "config.toml")); err == nil {
+		for name := range codexMCPTables(string(b)) {
+			servers[name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(names)), slices.Sorted(maps.Keys(servers))
 }
 
 func ReadProfileFile(dir, rel string) (string, error) {

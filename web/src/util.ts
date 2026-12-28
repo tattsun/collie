@@ -17,6 +17,7 @@ function span(s: number): string {
 const formats = new Map<string, Intl.DateTimeFormat>()
 let made = 0
 function format(d: Date, o: Intl.DateTimeFormatOptions): string {
+  if (isNaN(+d)) return String(d) // (a formatter throws; toLocaleDateString said "Invalid Date", too)
   const now = Date.now()
   if (Math.abs(now - made) > 10_000) formats.clear(), (made = now)
   const loc = ja() ? 'ja-JP' : undefined

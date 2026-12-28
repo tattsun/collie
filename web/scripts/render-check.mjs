@@ -224,6 +224,13 @@ check('dates in a long list: the same as ever, without a new formatter for each'
     assert.deepEqual(got, want)
   }
   lang.value = mine
+  // Without a time, as from an old server: what the browser says of such a date, and the list still shows.
+  for (const none of [undefined, NaN, null, 'soon', -9e15]) {
+    const d = new Date(none)
+    const date = d.toLocaleDateString('en', { month: 'short', day: 'numeric' })
+    assert.equal(ago(none), date, String(none))
+    assert.equal(clockTime(none), `${d.toLocaleDateString('en', { month: 'numeric', day: 'numeric' })} ${d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' })}`)
+  }
   assert.ok(made <= 12, `${made} made for 1,200 dates`)
 })
 

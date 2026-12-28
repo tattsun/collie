@@ -2,9 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
 import { type AntigravityLogin, type AntigravityStatus, type OpenCodeStatus, antigravityStatusIn, openCodeStatusIn, setSignIn, signInBase, signInsPage, toast, toastError } from '../store'
-import { ago, cls } from '../util'
 import { ProviderPicker, providerName, useProviders } from './ProviderPicker'
-import { IAlert, ICheck, Spinner } from './icons'
+import { IAlert, Spinner } from './icons'
 import { SignInButton } from './SignInSteps'
 import { Modal, rich, useSomebodyElse } from './ui'
 
@@ -84,70 +83,6 @@ export async function signAntigravityOut(paddock?: string) {
   } catch (e) {
     toastError(e)
   }
-}
-
-/** My Antigravity sign-in for a paddock (its page). */
-export function AntigravityCard({ paddock }: { paddock: string }) {
-  const st = antigravityStatusIn(paddock)
-  const login = st?.login
-  const [key, setKey] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const signOut = () => {
-    setBusy(true)
-    void signAntigravityOut(paddock).finally(() => setBusy(false))
-  }
-  if (!st) {
-    return (
-      <section class="card col gap" data-at="antigravity">
-        <h3>Antigravity</h3>
-        <p class="dim small">{rich(t('Antigravity runs on this server with the server user’s own sign-in: run {cmd} there.'), { cmd: <code>agy acp --login</code> })}</p>
-      </section>
-    )
-  }
-  return (
-    <section class="card col gap" data-at="antigravity">
-      <h3>
-        Antigravity{' '}
-        {login ? (
-          <span class="chip ok-chip">
-            <ICheck size={11} /> {t('signed in')}
-          </span>
-        ) : (
-          <span class="chip">{t('not signed in')}</span>
-        )}
-      </h3>
-      {login && (
-        <div class="row gap list-row">
-          <span class="grow">
-            <b>{antigravityLoginLabel(login)}</b>
-            {login.at > 0 && <span class="dim small"> · {t('updated {ago}', { ago: ago(login.at) })}</span>}
-          </span>
-          <button class="btn small" disabled={busy} onClick={signOut}>
-            {t('Sign out of Antigravity')}
-          </button>
-        </div>
-      )}
-      {!login && st.elsewise && <p class="dim small">{rich(t('Not signed in, but your environment gives Gemini an API key ({var}): your Antigravity agents use that.'), { var: <code>GEMINI_API_KEY</code> })}</p>}
-      <div class="row gap wrap">
-        <SignInButton what="antigravity" of={paddock} primary={!login} label={login ? t('Sign in again with Google') : t('Sign in with Google')} title={t('Sign in to Antigravity with Google')} />
-        <button class="btn" onClick={() => setKey(true)}>
-          {t('Use an API key')}
-        </button>
-      </div>
-      <p class="dim small">
-        {t('For this paddock’s projects and its Home only: your Google account, or a Gemini API key.')}
-      </p>
-      <details class="small">
-        <summary class="dim">{t('Sign in from a terminal instead')}</summary>
-        <p class="dim">
-          {rich(t('Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. While you have no sign-in for this paddock, Collie takes that one for it.'), {
-            cmd: <code>agy acp --login</code>,
-          })}
-        </p>
-      </details>
-      {key && <AntigravityKeyModal paddock={paddock} onClose={() => setKey(false)} />}
-    </section>
-  )
 }
 
 /** A button that signs Antigravity in with Google right here. */
@@ -343,80 +278,4 @@ export async function removeProvider(id: string, name: string, paddock?: string)
   } catch (e) {
     toastError(e)
   }
-}
-
-/** My OpenCode providers for a paddock (its page). */
-export function OpenCodeCard({ paddock }: { paddock: string }) {
-  const st = openCodeStatusIn(paddock)
-  const providers = useProviders(!!st)
-  // The provider to give a key ('': one to choose).
-  const [adding, setAdding] = useState<string | null>(null)
-  const [busy, setBusy] = useState('')
-  useOpenCodeNow(paddock)
-  const remove = (id: string) => {
-    setBusy(id)
-    void removeProvider(id, providerName(id, providers), paddock).finally(() => setBusy(''))
-  }
-  if (!st) {
-    return (
-      <section class="card col gap" data-at="opencode">
-        <h3>OpenCode</h3>
-        <p class="dim small">{rich(t('OpenCode runs on this server with the server user’s own providers: run {cmd} there.'), { cmd: <code>opencode auth login</code> })}</p>
-      </section>
-    )
-  }
-  const n = st.providers.length
-  // (What it takes with the key, or in my environment.)
-  const give = (id: string) => (providers.find((p) => p.id === id)?.fields?.length ? () => setAdding(id) : undefined)
-  return (
-    <section class="card col gap" data-at="opencode">
-      <h3>
-        OpenCode{' '}
-        {n > 0 ? (
-          <span class="chip ok-chip">
-            <ICheck size={11} /> {n === 1 ? t('1 provider') : t('{n} providers', { n })}
-          </span>
-        ) : (
-          <span class="chip">{t('no provider')}</span>
-        )}
-      </h3>
-      {st.providers.map((p) => (
-        <div key={p.id} class="row gap list-row">
-          <span class="grow">
-            <b>{providerName(p.id, providers)}</b>
-            <span class="dim small"> · {providerHow(p.type)}</span>
-            <ProviderNeeds needs={st.needs?.[p.id]} onGive={give(p.id)} paddock={paddock} />
-          </span>
-          <button class="btn small" disabled={busy === p.id} onClick={() => remove(p.id)}>
-            {t('Remove')}
-          </button>
-        </div>
-      ))}
-      {st.env.length > 0 && <p class="dim small">{t('Your environment also gives keys for: {list}.', { list: st.env.map((id) => providerName(id, providers)).join(', ') })}</p>}
-      {st.env
-        .filter((id) => st.needs?.[id] && !st.providers.some((p) => p.id === id))
-        .map((id) => (
-          <p key={id} class="small">
-            <b>{providerName(id, providers)}</b> <ProviderNeeds needs={st.needs![id]} paddock={paddock} />
-          </p>
-        ))}
-      <div class="row gap wrap">
-        <button class={cls('btn', n === 0 && st.env.length === 0 && 'primary')} onClick={() => setAdding('')}>
-          {t('Add an API key')}
-        </button>
-      </div>
-      <p class="dim small">
-        {t('OpenCode works with many model providers. Keys added here, and providers you sign in to from a terminal in this paddock, are kept for this paddock’s projects and its Home only.')}
-      </p>
-      <details class="small">
-        <summary class="dim">{t('Sign in to a provider from a terminal')}</summary>
-        <p class="dim">
-          {rich(t('For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open one of this paddock’s projects → Terminal and run {cmd}.'), {
-            cmd: <code>opencode auth login</code>,
-          })}
-        </p>
-      </details>
-      {adding !== null && <OpenCodeKeyModal paddock={paddock} first={adding} has={st.providers.map((p) => p.id)} onClose={() => setAdding(null)} />}
-    </section>
-  )
 }

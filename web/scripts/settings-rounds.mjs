@@ -10,6 +10,13 @@ const N = 20
  *  sets needs none, however long it takes. */
 export const oldSignIns = (who) => ({ [`${who} sets`]: [who, -60], [`${who} 5`]: [who, 5], [`${who} 60`]: [who, 60], ...Object.fromEntries(Array.from({ length: N }, (_, i) => [`${who} yes ${i}`, [who, 60]])) })
 
+/** My rules for that Home are these, and no others: each a text, and the
+ *  project it is for, if only one. */
+export async function setRules(api, paddock, rules) {
+  for (const r of (await api('GET', '/api/me/home-answers')).rules) if ((r.paddock || '') === paddock) await api('DELETE', `/api/me/home-answers/${r.id}`)
+  for (const [text, project = ''] of rules) await api('POST', '/api/me/home-answers', { paddock, text, project })
+}
+
 export function roundTools({ opt, sizes, fail }) {
   /** A page of that sign-in's, in English. */
   async function open(browser, srv, size, who, { base = srv.base, init, headers = {}, workers = !!init } = {}) {
@@ -28,7 +35,9 @@ export function roundTools({ opt, sizes, fail }) {
       await page.locator('.main').waitFor()
     }
     const opened = async (r) => {
-      if ((await r.locator('.sr-btn').getAttribute('aria-expanded')) !== 'true') await r.locator('.sr-btn').click()
+      // (Its own: there may be rows in it.)
+      const b = r.locator('.sr-btn').first()
+      if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click()
     }
     return { ctx, page, at, row, button, go, opened, base }
   }

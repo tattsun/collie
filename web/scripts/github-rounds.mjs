@@ -436,11 +436,11 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
       now: async () => (await mine()).projects?.[ids[name]] || '',
     })
     const paddock = (value) => ({
-      on: `#/account/paddocks/${pd}?at=github`,
+      on: `#/settings/paddocks/${pd}?at=github`,
       run: async (p) => {
         await p.page.waitForFunction(() => document.querySelector('[data-at="github"] select')?.value)
         await p.at('github').locator('select').selectOption(value ? { value: (await named(value)).id } : '')
-        await p.page.locator('.pd-save').click()
+        if (value) await p.at('github').getByRole('button', { name: 'Save', exact: true }).click()
       },
       now: async () => (await mine()).paddocks?.[pd] || '',
     })

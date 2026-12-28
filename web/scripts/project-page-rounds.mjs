@@ -5,7 +5,7 @@
 import path from 'node:path'
 import { sleep } from '../../tools/demo/common.mjs'
 import { hear, sockets } from './project-rounds.mjs'
-import { roundTools } from './settings-rounds.mjs'
+import { roundTools, setRules } from './settings-rounds.mjs'
 
 export function projectPageRounds({ opt, sizes, fail, standsOut, server, bin, podman, work }) {
   const { open, soon, shows } = roundTools({ opt, sizes, fail })
@@ -452,8 +452,8 @@ export function projectPageRounds({ opt, sizes, fail, standsOut, server, bin, po
   async function rules(browser, size) {
     const where = `project-rules, ${size}`
     const { srv, api, ids, pd } = await stage(`prul${size[0]}`)
-    await api('PUT', '/api/me/home-answers', { paddock: '', rules: [{ id: '', text: 'Everywhere.', project: '' }, { id: '', text: 'In shop.', project: ids.shop }, { id: '', text: 'In site.', project: ids.site }] })
-    await api('PUT', '/api/me/home-answers', { paddock: pd, rules: [{ id: '', text: 'In the paddock.', project: '' }] })
+    await setRules(api, '', [['Everywhere.'], ['In shop.', ids.shop], ['In site.', ids.site]])
+    await setRules(api, pd, [['In the paddock.']])
     const all = async () => (await api('GET', '/api/me/home-answers')).rules
     const now = async () => (await all()).map((r) => `${r.text}|${r.project || 'all'}|${r.paddock || 'out'}`).sort().join('\n')
     const p = await open(browser, srv, size, 'alice', { init: sockets, workers: false })

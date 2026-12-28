@@ -1,12 +1,14 @@
 // Settings: the one way in to every setting, by topic or by typing what one
 // calls it. A topic is a page here (PAGES), or for now leads to the screens
-// its settings are on (Account, Admin, a project's, a group's and a
-// paddock's page), each with the way back up (ToSettings in ui.tsx).
+// its settings are on (Account, Admin, a project's and a group's page),
+// each with the way back up (ToSettings in ui.tsx). A paddock's page is in
+// the topic of the paddocks.
 // What there is, and where, is in settingsIndex.ts.
 import type { ComponentType } from 'preact'
 import { computed } from '@preact/signals'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, route, sandbox, stateLoaded, updateStatus, users, version } from '../store'
+import { paddockMine } from '../paddockSave'
 import { hasDraft } from '../settingsDrafts'
 import { signingIn } from '../signIns'
 import { theme, themeName } from '../theme'
@@ -22,13 +24,13 @@ import type { Project } from '../types'
 import { askMyGitHub, GitHubTopic, myGitHub, shortName, useGitHubChanges, waitingForGitHub } from './GitHub'
 import { IAlert, IBack, IChevron, ISearch, IX, Spinner } from './icons'
 import { hasIssues } from './Issues'
-import { paddockMine } from './PaddockPage'
 import { mayHavePaddock } from './Paddocks'
 import { from, PICK, PickPlace, type Kind, type Place } from './PickPlace'
 import { SettingLink, Unsaved } from './SettingRow'
 import { AccountsTopic } from './SettingsAccounts'
 import { BehaviorTopic } from './SettingsBehavior'
 import { LookTopic } from './SettingsLook'
+import { PaddockIn, PaddocksTopic } from './SettingsPaddocks'
 import { ProjectsTopic } from './SettingsProjects'
 import { EnvTopic, ToolsTopic } from './SettingsTools'
 import { ToSettings } from './ui'
@@ -36,7 +38,7 @@ import { ToSettings } from './ui'
 // ---------------------------------------------------------------- what is there for me
 
 /** The topics that are pages here. */
-const PAGES: Record<string, ComponentType> = { look: LookTopic, accounts: AccountsTopic, github: GitHubTopic, behavior: BehaviorTopic, tools: ToolsTopic, env: EnvTopic, projects: ProjectsTopic }
+const PAGES: Record<string, ComponentType> = { look: LookTopic, accounts: AccountsTopic, github: GitHubTopic, behavior: BehaviorTopic, tools: ToolsTopic, env: EnvTopic, projects: ProjectsTopic, paddocks: PaddocksTopic }
 
 const can = computed<Can>(() => ({
   admin: !!me.value?.admin,
@@ -303,7 +305,8 @@ function useKeptRow(ref: { current: HTMLElement | null }, inTopic = false) {
 /** The topic opened last: on a computer, Settings opens with it. */
 const LAST = 'collie.settings.topic'
 
-export function SettingsPage({ topic }: { topic?: string }) {
+/** id: the one of them whose own page is open, in the topic of the paddocks. */
+export function SettingsPage({ topic, id }: { topic?: string; id?: string }) {
   const uid = me.value?.id
   useEffect(() => void (uid && askMyGitHub().catch(() => {})), [uid])
   // (An account may get connected in GitHub's window while the list is here.)
@@ -330,7 +333,7 @@ export function SettingsPage({ topic }: { topic?: string }) {
       <div class={cls('set-panes', !narrow.value && 'two')}>
         {(!narrow.value || !x) && <Contents at={beside} />}
         {/* (Someone else signed in: nothing of the page I had is theirs.) */}
-        {beside && <TopicPage key={`${beside.id} ${me.value?.id}`} x={beside} />}
+        {beside && <TopicPage key={`${beside.id} ${(x && id) || ''} ${me.value?.id}`} x={beside} id={x && id} />}
       </div>
     </div>
   )
@@ -348,12 +351,19 @@ function Head({ title }: { title: string }) {
 }
 
 /** One topic: its settings, or for now the ways to them, each with whom it is for. */
-function TopicPage({ x }: { x: TopicShown }) {
+function TopicPage({ x, id }: { x: TopicShown; id?: string }) {
   const Page = PAGES[x.id]
   const rows = useRef<HTMLDivElement>(null)
   useKeptRow(rows, true)
   // "/" goes to the search, which is on Settings.
   useEffect(() => (narrow.value ? onSlash(() => go('#/settings')) : undefined), [])
+  if (id && x.id === 'paddocks')
+    return (
+      <div class="set-main">
+        <ToSettings />
+        <PaddockIn id={id} onBack={() => back()} />
+      </div>
+    )
   return (
     <div class="set-main">
       <ToSettings />

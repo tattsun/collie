@@ -157,6 +157,18 @@ func TestToolLevels(t *testing.T) {
 		t.Errorf("the paddock's, to its owner: %+v", got)
 	}
 
+	// What I bring in of my own is told by number too, and to me alone.
+	s.m.Store().UpdatePaddock(pd.ID, func(x *model.Paddock) { x.AllowOwn = true })
+	if w := s.do("PUT", "/api/paddocks/"+pd.ID+"/bring", `{"mcp":["carol-tracker"]}`, s.signIn(t, member.ID)); w.Code != http.StatusOK {
+		t.Fatalf("bring: %d %s", w.Code, w.Body.String())
+	}
+	if got := get(member.ID).Paddocks[pd.ID]; got != (session.PaddockLevel{Env: 2, Secrets: 1, Own: 1}) {
+		t.Errorf("the paddock's, one brought in: %+v", got)
+	}
+	if got := get(owner.ID).Paddocks[pd.ID]; got != (session.PaddockLevel{Env: 0, Secrets: 1}) {
+		t.Errorf("the paddock's, to its owner, one of a member's brought in: %+v", got)
+	}
+
 	// The levels themselves stay as closed as they were.
 	for _, path := range []string{"/api/profile/global/files", "/api/profile/global/file?path=claude/mcp.json", "/api/shared/plugins", "/api/shared/env"} {
 		for _, uid := range []string{owner.ID, member.ID, stranger.ID} {

@@ -206,7 +206,7 @@ export const paddockSignIns = signal<Record<string, PaddockSignIns>>({})
 export const projectPaddock = (projectId?: string) => (projectId && projectById.value.get(projectId)?.paddock) || ''
 export const signInBase = (pd?: string) => (pd ? `/api/paddocks/${encodeURIComponent(pd)}` : '/api/me')
 /** Where to sign that agent of mine in, for a paddock or outside them. */
-export const signInsPage = (agent: 'codex' | 'antigravity' | 'opencode', pd?: string) => `${pd ? `#/account/paddocks/${pd}` : '#/settings/accounts'}?at=${agent}`
+export const signInsPage = (agent: 'codex' | 'antigravity' | 'opencode', pd?: string) => `#/settings/${pd ? `paddocks/${pd}` : 'accounts'}?at=${agent}`
 
 export const codexStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.codex || null : codexStatus.value)
 export const antigravityStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.antigravity || null : antigravityStatus.value)
@@ -224,16 +224,18 @@ export function setSignIn<K extends keyof PaddockSignIns>(pd: string | undefined
   paddockSignIns.value = { ...paddockSignIns.value, [pd]: { ...was, [k]: v } }
 }
 
-const signInsLoading = new Set<string>()
+const signInsLoading = new Map<string, Promise<unknown>>()
 /** Fetches how my sign-ins for a paddock stand (one shared with me since
  *  the page loaded, say). */
-export function loadPaddockSignIns(pd: string) {
-  if (!pd || signInsLoading.has(pd)) return
-  signInsLoading.add(pd)
-  api<PaddockSignIns>('GET', `${signInBase(pd)}/sign-ins`)
+export function loadPaddockSignIns(pd: string): Promise<unknown> {
+  const going = signInsLoading.get(pd)
+  if (!pd || going) return going || Promise.resolve()
+  const asked = api<PaddockSignIns>('GET', `${signInBase(pd)}/sign-ins`)
     .then((v) => (paddockSignIns.value = { ...paddockSignIns.value, [pd]: v }))
     .catch(() => {})
     .finally(() => signInsLoading.delete(pd))
+  signInsLoading.set(pd, asked)
+  return asked
 }
 
 export const userById = computed(() => new Map(users.value.map((u) => [u.id, u])))
@@ -302,7 +304,8 @@ export const attention = computed(() => sessions.value.filter((s) => mine(s) && 
 
 export interface Route {
   name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'settings' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'metrics' | 'module'
-  /** A module's screen: its path (modules.ts), with the rest of the address in tab. */
+  /** In Settings, whose page of the topic in tab it is. A module's screen:
+   *  its path (modules.ts), with the rest of the address in tab. */
   id?: string
   tab?: string
   query: URLSearchParams
@@ -317,7 +320,7 @@ export function parseHash(hash = location.hash): Route {
   if (parts[0] === 's' && parts[1]) return { name: 'session', id: parts[1], tab: parts[2] || 'chat', query }
   if (parts[0] === 'p' && parts[1]) return { name: 'project', id: parts[1], tab: parts[2] || 'sessions', query }
   if (parts[0] === 'projects') return { name: 'projects', query }
-  if (parts[0] === 'settings') return { name: 'settings', tab: parts[1], query }
+  if (parts[0] === 'settings') return { name: 'settings', tab: parts[1], id: parts[2], query }
   if (parts[0] === 'account') return { name: 'account', tab: parts[1], id: parts[2], query }
   if (parts[0] === 'groups') return { name: 'groups', id: parts[1], query }
   if (parts[0] === 'admin') return { name: 'admin', tab: parts[1] || 'users', query }
@@ -375,7 +378,7 @@ effect(() => {
   else if (r.name === 'project') lookedAt.value = { project: r.id }
   else if (r.name === 'new') lookedAt.value = { project: r.query.get('project') || undefined }
   else if (r.name === 'groups' && r.id) lookedAt.value = { ...was, group: r.id }
-  else if (r.name === 'account' && r.tab === 'paddocks' && r.id) lookedAt.value = { ...was, paddock: r.id }
+  else if (r.name === 'settings' && r.tab === 'paddocks' && r.id) lookedAt.value = { ...was, paddock: r.id }
   // (On a phone, More is on the way to Settings.)
   else if (!isSettings(r) && r.name !== 'more') lookedAt.value = {}
 })
@@ -426,14 +429,13 @@ export function parentOf(r: Route): string {
     case 'epic':
       return '#/issues/epics'
     case 'settings':
-      return r.tab ? settings : more
+      // (One paddock's page sits in the list of paddocks.)
+      return r.id ? `${settings}/${r.tab}` : r.tab ? settings : more
     case 'groups':
       return r.id ? '#/groups' : settings
     case 'help':
       return r.tab ? '#/help' : more
     case 'account':
-      // One paddock's page sits in the list of paddocks.
-      return r.tab === 'paddocks' && r.id ? '#/account/paddocks' : settings
     case 'admin':
       return settings
     case 'room':

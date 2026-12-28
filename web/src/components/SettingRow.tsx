@@ -9,7 +9,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { t } from '../i18n'
-import type { Choice } from '../projectSave'
+import type { Choice, Switches } from '../settingsSave'
 import { jumpTo, keepHere, keptHere } from '../store'
 import { cls } from '../util'
 import { IAlert, ICheck, IChevron, IEdit, Spinner } from './icons'
@@ -242,22 +242,25 @@ export function ChangedElsewhere({ now, busy, onTake, onSave }: { now: Component
 
 /** Under what is typed in an open row: back to what is saved, or save it.
  *  Without onSave it submits the form it is in. */
-export function SaveBar({ dirty, ready = true, busy, onDrop, onSave }: { dirty: boolean; /** all it takes is there */ ready?: boolean; busy: boolean; onDrop: () => void; onSave?: () => void }) {
+export function SaveBar({ dirty, ready = true, busy, label, onDrop, onSave }: { dirty: boolean; /** all it takes is there */ ready?: boolean; busy: boolean; label?: string; onDrop: () => void; onSave?: () => void }) {
   return (
     <div class="sr-save">
       <button type="button" class="btn ghost" disabled={!dirty || busy} onClick={onDrop}>
         {t('Undo')}
       </button>
       <button type={onSave ? 'button' : 'submit'} class="btn primary" disabled={!dirty || !ready || busy} onClick={onSave}>
-        {busy && <Spinner size={12} />} {t('Save')}
+        {busy && <Spinner size={12} />} {label || t('Save')}
       </button>
     </div>
   )
 }
 
-/** Under a choice (projectSave.ts), once it takes a tap on Save. now: what is saved, in words. */
+/** Under a choice (settingsSave.ts), once it takes a tap on Save. now: what is saved, in words. */
 export function ChoiceSave<T>({ c, now }: { c: Choice<T>; now: ComponentChildren }) {
   if (c.changed) return <ChangedElsewhere now={now} busy={c.busy} onTake={c.drop} onSave={c.saveOver} />
   if (!c.waits) return null
   return <SaveBar dirty busy={c.busy} onDrop={c.drop} onSave={c.save} />
 }
+
+/** Under things to turn on and off, once some take a tap on Save. */
+export const SwitchesSave = ({ s }: { s: Switches }) => (s.waits ? <SaveBar dirty busy={s.busy} onDrop={s.drop} onSave={s.save} /> : null)

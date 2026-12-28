@@ -3,16 +3,18 @@
 // for one project. The whole server's and mine are changed here. A group's,
 // a paddock's and a project's are on its own page with what else it has, and
 // the rows here say what they are set to and lead there, to that row.
-import type { ComponentChildren } from 'preact'
+import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
+import { paddockKey } from '../paddockSave'
 import { draftKey } from '../projectSave'
 import { hasDraft } from '../settingsDrafts'
 import { desktop, go, groups, keepHere, me, paddocks, projectManager, projects, sandbox } from '../store'
 import type { Names, PluginNames, ProfileLevel, ToolLevels } from '../types'
 import { EnvEditor, ProfileEditor } from './Editors'
 import { IAlert, Spinner } from './icons'
+import { secretsUnsaved } from './PaddockShared'
 import { from, PICK, PickPlace, type Place } from './PickPlace'
 import { PluginsEditor } from './Plugins'
 import { OwnChip, SettingBlock, SettingFixed, SettingLink, SettingRow } from './SettingRow'
@@ -213,10 +215,20 @@ function Tools({ levels, load }: Shown) {
       )}
 
       {sandbox.value.available && paddocks.value.length > 0 && (
-        <SettingBlock title={t('Inside a paddock')} lead={t('Your MCP servers and plugins stay out, but for those chosen on the paddock’s page.')}>
-          {paddocks.value.map((pd) => (
-            <SettingLink key={pd.id} name={pd.name} sub={t('What may come in, and what you bring')} value={pd.allowOwn || pd.allowConnectors || pd.groupPlugins?.length ? t('Those chosen') : t('None')} href={`#/account/paddocks/${pd.id}?at=allow`} />
-          ))}
+        <SettingBlock title={t('Inside a paddock')} lead={t('Of your own MCP servers and plugins, only those you turn on for a paddock come in, where its owners allow it.')}>
+          {paddocks.value.map((pd) => {
+            const n = levels?.paddocks[pd.id]?.own
+            return (
+              <SettingLink
+                key={pd.id}
+                name={pd.name}
+                sub={t('Those of yours that come in')}
+                value={!pd.allowOwn ? t('Not allowed') : n === undefined ? undefined : n ? t('{n} on', { n }) : t('None')}
+                unsaved={hasDraft(paddockKey(pd, 'bring'))}
+                href={`#/settings/paddocks/${pd.id}?at=bring`}
+              />
+            )
+          })}
         </SettingBlock>
       )}
     </>
@@ -266,7 +278,13 @@ function Env({ levels, load }: Shown) {
         <SettingBlock title={t('Inside a paddock')} lead={t('Of yours, only your agents’ own sign-in and model settings come in: the rest is set on the paddock’s page.')}>
           {paddocks.value.map((pd) => {
             const l = levels?.paddocks[pd.id]
-            return <SettingLink key={pd.id} name={pd.name} sub={t('For everyone in it, and just for you')} value={l && t('{n} shared · {m} yours', { n: l.secrets, m: l.env })} href={`#/account/paddocks/${pd.id}?at=${sandbox.value.available ? 'secrets' : 'env'}`} />
+            const [secrets, env] = [`#/settings/paddocks/${pd.id}?at=secrets`, `#/settings/paddocks/${pd.id}?at=env`]
+            return (
+              <Fragment key={pd.id}>
+                {sandbox.value.available && <SettingLink name={pd.name} sub={t('For everyone in it')} value={envText(l?.secrets)} unsaved={secretsUnsaved(pd)} href={secrets} />}
+                <SettingLink name={pd.name} sub={t('Just for you')} value={envText(l?.env)} unsaved={hasDraft(paddockKey(pd, 'env'))} href={env} />
+              </Fragment>
+            )
           })}
         </SettingBlock>
       )}

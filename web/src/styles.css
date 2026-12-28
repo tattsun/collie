@@ -3480,10 +3480,6 @@ pre.out.error-box {
   align-self: stretch;
   margin-top: 4px;
 }
-.rule-row + .rule-row {
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
 .q {
   overflow-wrap: anywhere;
 }
@@ -8701,20 +8697,6 @@ button.pd-mark:hover {
 .pd-intro .icon {
   vertical-align: -2px;
 }
-.pd-row {
-  align-items: center;
-  color: var(--text);
-  text-decoration: none;
-}
-.pd-row:hover {
-  border-color: var(--accent);
-}
-.pd-row > .icon:first-child {
-  color: var(--accent);
-}
-.pd-row > .icon:last-child {
-  color: var(--faint);
-}
 .pd-move h4 {
   margin: 4px 0 0;
   font-size: 13px;
@@ -8735,86 +8717,46 @@ button.pd-mark:hover {
 .pd-owners p {
   margin: 0;
 }
-/* PaddockPage.tsx: one paddock's page, in two parts: what holds for the
-   whole paddock (its owner's) and each member's own settings there. */
-.pd-page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.pd-page .page-head {
-  padding-bottom: 2px;
-}
-.pd-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.pd-title .icon {
-  color: var(--accent);
-}
+/* PaddockPage.tsx: a paddock's page in Settings. */
 .pd-open-home {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.pd-projects {
+.pd-hosts {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+/* Things of one's own (or the group's) to turn on, each with what there is
+   to know of it under it. */
+.pd-list {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
 }
-.pd-proj {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 8px 10px;
-  color: var(--text);
-  text-decoration: none;
-  font-size: 13.5px;
+.pd-list > div {
+  padding: 4px 0;
 }
-.pd-proj + .pd-proj {
+.pd-list > div + div {
   border-top: 1px solid var(--border);
 }
-.pd-proj:hover {
-  background: var(--hover);
+.pd-list .toggle {
+  align-items: center;
+  min-height: 44px;
 }
-.pd-badge {
-  flex: none;
-  font-size: 11px;
-  font-weight: 650;
-  padding: 0 7px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  white-space: nowrap;
+.pd-list .toggle-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.pd-badge.ok-badge {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--green) 45%, transparent);
-}
-.pd-badge.warn-badge {
-  color: var(--amber);
-  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
-}
-.pd-sec {
+.pd-pin {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-top: 10px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--border);
-}
-.pd-sec h2 {
-  font-size: 15px;
-}
-.pd-ro {
-  background: var(--bg);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  /* (Under the words, not under the switch.) */
+  padding: 0 0 8px 46px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .pd-fit {
   display: flex;
@@ -8845,58 +8787,6 @@ button.pd-mark:hover {
   border-color: color-mix(in srgb, var(--amber) 55%, transparent);
   background: color-mix(in srgb, var(--amber) 10%, transparent);
 }
-.pd-secrets,
-.pd-members {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-.pd-secret,
-.pd-member {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 7px 10px;
-  font-size: 13.5px;
-}
-.pd-secret + .pd-secret,
-.pd-member + .pd-member {
-  border-top: 1px solid var(--border);
-}
-.pd-secret code {
-  font-size: 12.5px;
-}
-.pd-secret-name {
-  min-width: 0;
-  gap: 1px;
-}
-.pd-secret .link-btn {
-  font-size: 12.5px;
-}
-.pd-secret .link-btn.danger {
-  color: var(--red);
-}
-.pd-secret-add {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.pd-secret-add .input {
-  flex: 1 1 140px;
-  min-width: 0;
-}
-.pd-check {
-  align-items: flex-start;
-  font-size: 13.5px;
-  line-height: 1.4;
-}
-.pd-check input {
-  margin-top: 2px;
-  flex: none;
-}
 .pd-add {
   display: inline-flex;
   align-items: center;
@@ -8904,16 +8794,6 @@ button.pd-mark:hover {
   text-align: left;
   font-size: 13px;
   line-height: 1.4;
-}
-.pd-save {
-  align-self: stretch;
-  justify-content: center;
-}
-.pd-note {
-  margin: 0;
-}
-.pd-delete {
-  align-self: flex-start;
 }
 .gap-s {
   gap: 4px;
@@ -12242,31 +12122,4 @@ a.ichip:hover {
 .doc h3.notes-admin {
   font-size: 0.95em;
   color: var(--dim);
-}
-.pd-bring {
-  align-items: flex-start;
-  cursor: pointer;
-}
-.pd-bring input {
-  margin-top: 3px;
-  flex: none;
-}
-.pd-bring.dim {
-  cursor: default;
-}
-/* A pinned plugin's version, and an update to take in. */
-.pd-pin {
-  gap: 2px;
-  margin-top: 2px;
-  min-width: 0;
-}
-.pd-pin-update {
-  align-items: center;
-}
-.pd-dropped {
-  border-left: 3px solid var(--amber);
-  padding-left: 8px;
-}
-.pd-dropped p {
-  margin: 0;
 }

@@ -43,6 +43,8 @@ export function movedTo(hash: string): string {
   // (A project's own: the same for each of them.)
   const project = /^#\/p\/([^/]+)$/.exec(here)?.[1]
   const path = project ? '#/p/{project}' : here
+  const paddocks = /^#\/account(\/paddocks(?:\/[^/]+)?)$/.exec(here)?.[1]
+  if (paddocks) return '#/settings' + paddocks + hash.slice(here.length) // (whatever place on it is asked for)
   const to = (at && MOVED[`${path}?at=${at}`]) || MOVED[path]
   return to ? to.replace('{project}', project || '') : hash
 }

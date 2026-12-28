@@ -145,6 +145,9 @@ export interface PaddockSecrets {
   /** Names that reach the paddock's projects only, not its Homes (not
    *  a credential's). */
   notInHome: string[]
+  /** Which one each is now, for those who manage them: another once it is
+   *  replaced, and nothing of its value. */
+  revs?: Record<string, string>
 }
 
 /** How each member's GitHub connection fits a paddock, for its owners:
@@ -217,7 +220,10 @@ export interface PaddockPins {
 
 /** My own variables for a paddock (session/paddock_env.go). */
 export interface PaddockEnv {
+  /** Not with ?names=1. */
   env: string
+  /** The names in it. */
+  keys: string[]
   /** The agents' keys of My environment, which reach inside all the same. */
   fromMine: string[]
   /** The keys of my default Claude account that don't reach inside. */
@@ -1141,7 +1147,7 @@ export interface ToolLevels {
   me: ProfileLevel
   groups: Record<string, PluginNames | null>
   projects: Record<string, { plugins: PluginNames | null; env: number }>
-  paddocks: Record<string, { env: number; secrets: number }>
+  paddocks: Record<string, { env: number; secrets: number; own: number }>
 }
 
 /** Claude Code plugins of one level (Claude Code's own settings keys). */

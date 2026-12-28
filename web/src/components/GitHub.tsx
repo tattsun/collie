@@ -820,7 +820,7 @@ function GitHubRows({ d, used, load }: { d: MyGitHub; used: GitHubUsed; load: ()
         )}
         {paddocks.value.map((pd) => {
           const u = useText(used.paddocks[pd.id], conns)
-          return <SettingLink key={pd.id} name={pd.name} sub={u.why || t('The paddock’s projects, and your Home there')} value={u.value} href={`#/account/paddocks/${pd.id}?at=github`} />
+          return <SettingLink key={pd.id} name={pd.name} sub={u.why || t('The paddock’s projects, and your Home there')} value={u.value} href={`#/settings/paddocks/${pd.id}?at=github`} />
         })}
         {(d.app || d.cli || conns.length > 0) && (
           <PlaceRows
@@ -1086,7 +1086,7 @@ export function ProjectGitHub({ p, d, used }: { p: Project; d: MyGitHub; used: G
           {f && <GitHubFit f={f} />}
           {paddock && (
             <p class="dim small">
-              <a href={`#/account/paddocks/${paddock}?at=github`}>{t('The paddock’s GitHub connection')}</a>
+              <a href={`#/settings/paddocks/${paddock}?at=github`}>{t('The paddock’s GitHub connection')}</a>
             </p>
           )}
         </>

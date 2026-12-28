@@ -43,7 +43,7 @@ const bad = (s) => {
 
 /** Each settings screen: its address in the contents, and where its content
  *  starts: a component, or the part of one shown for a tab. */
-const account = (tab) => ({ of: 'AccountTabs', tab })
+const account = (tab) => ({ of: 'AccountPage', tab })
 const admin = (tab) => ({ of: 'AdminPage', tab })
 const screens = {
   '#/settings/look': { of: 'LookTopic' },
@@ -53,10 +53,10 @@ const screens = {
   '#/settings/github': { of: 'GitHubRows' },
   '#/settings/behavior': { of: 'BehaviorTopic' },
   '#/settings/projects': { of: 'ProjectsTopic' },
+  '#/settings/paddocks': { of: 'PaddocksTopic' },
+  '#/settings/paddocks/{paddock}': { of: 'PaddockPageOf' },
   '#/account': account('account'),
-  '#/account/paddocks': account('paddocks'),
   '#/account/activity': account('activity'),
-  '#/account/paddocks/{paddock}': { of: 'PaddockPageOf' },
   '#/p/{project}/settings': { of: 'ProjectSettings' },
   '#/groups': { of: 'GroupsPage', not: ['GroupDetail'] },
   '#/groups/{group}': { of: 'GroupDetail' },
@@ -124,6 +124,23 @@ function textsOf(n) {
   return out
 }
 
+/** The rows in a block, also those a component in it is made of: their places, and how many there are. */
+function rowsIn(root, seen = new Set()) {
+  const out = { marks: [], rows: 0 }
+  walk(root, (x) => {
+    if (x.type !== 'JSXElement') return
+    const tag = x.openingElement.name.name
+    out.marks.push(...strings(attr(x, parts.has(tag) ? 'at' : 'data-at')))
+    if (rows.has(tag)) out.rows++
+    if (!components.has(tag) || parts.has(tag) || inside.has(tag) || seen.has(tag)) return
+    seen.add(tag)
+    const its = rowsIn(components.get(tag).body, seen)
+    out.marks.push(...its.marks)
+    out.rows += its.rows
+  })
+  return out
+}
+
 /** All that a screen has: its places, and its cards, headings and switches
  *  with the places they are in. */
 function read(screen) {
@@ -150,10 +167,14 @@ function read(screen) {
         const kind = tag === 'Toggle' ? 'switch' : rows.has(tag) ? 'row' : tag === 'SettingBlock' ? 'heading' : /^h[23]$/.test(tag) ? 'heading' : tag === 'section' && /\bcard\b/.test(cls) ? 'card' : ''
         // A card, and its heading, are in the contents too by the places in it.
         let within = inCard
-        if (kind === 'card' || tag === 'SettingBlock') walk(n.children, (x) => void (x.type === 'JSXElement' && (within = [...within, ...strings(attr(x, parts.has(x.openingElement.name.name) ? 'at' : 'data-at'))])))
+        if (kind === 'card') walk(n.children, (x) => void (x.type === 'JSXElement' && (within = [...within, ...strings(attr(x, parts.has(x.openingElement.name.name) ? 'at' : 'data-at'))])))
         // (Rows that only lead to where a thing is set are for the contents to have by that place.)
-        let leads = tag === 'SettingBlock' && !within.length && !own.length
-        if (leads) walk(n.children, (x) => void (x.type === 'JSXElement' && rows.has(x.openingElement.name.name) && (leads = false)))
+        let leads = tag === 'SettingBlock' && !own.length
+        if (tag === 'SettingBlock') {
+          const its = rowsIn(n.children)
+          within = [...within, ...its.marks]
+          leads &&= !its.marks.length && !its.rows
+        }
         if (kind && !leads) {
           things.push({ kind, at: lineOf(c, n), marks: here, within, texts: tag === 'SettingBlock' ? textsOf(attr(n, 'title')) : kind === 'row' ? textsOf(attr(n, 'name')) : kind === 'heading' ? textsOf(n.children) : kind === 'switch' ? textsOf(attr(n, 'label')) : [] })
         }
@@ -177,7 +198,7 @@ for (const s of SETTINGS) {
 for (const to of byScreen.keys()) if (!screens[to]) bad(`settingsIndex.ts: ${byScreen.get(to)[0].id} leads to ${to}, which is no settings screen (in this script's list)`)
 
 /** Headings that say nothing of their own: over several cards, or of a card with only a switch. */
-const plain = new Set(['The whole paddock', 'Your settings', 'Agent sign-ins', 'Settings'])
+const plain = new Set(['The whole paddock', 'Just for you', 'Settings'])
 const inBoth = (k) => [...new Set([k, ja[k] ?? k])]
 const all = SETTINGS.map((s) => ({ id: s.id, s, names: inBoth(s.name), words: s.words, hints: inBoth(s.hint) }))
 const idsFor = (q, list = all) => searchSettings(list, q).found.map((x) => x.id)
@@ -199,7 +220,9 @@ for (const [to, screen] of Object.entries(screens)) {
   // (What is over a screen's tabs is in the contents once.)
   const over = new Set(Object.entries(screens).flatMap(([x, y]) => (y.of === screen.of ? (byScreen.get(x) || []).flatMap((s) => at(s)[1]?.split(',') || []) : [])))
   for (const [m, where] of places) if (!known.has(m) && !over.has(m) && !m.startsWith('added-')) bad(`${where}: "${m}" on ${to} is not in settingsIndex.ts`)
-  if (to.startsWith('#/settings/')) onPage.set(to.split('/')[2], things.filter((x) => x.kind !== 'card').flatMap((x) => x.texts))
+  // (With what a paddock's own page has: a way to it may leave out which one.)
+  const [, , topic] = to.split('/')
+  if (to.startsWith('#/settings/')) onPage.set(topic, [...(onPage.get(topic) || []), ...things.filter((x) => x.kind !== 'card').flatMap((x) => x.texts)])
   for (const x of things) {
     nThings++
     const its = [...x.marks, ...x.within].filter((m) => known.has(m))
@@ -226,7 +249,7 @@ for (const s of SETTINGS) {
   ids.add(s.id)
   if (!topics.some((x) => x.id === s.topic)) bad(`settingsIndex.ts: ${s.id} is of no topic (${s.topic})`)
   if (!SCOPES[s.scope]) bad(`settingsIndex.ts: ${s.id} says for whom it is by a word there isn't (${s.scope})`)
-  const page = /^#\/settings\/(\w+)$/.exec(at(s)[0])?.[1]
+  const page = /^#\/settings\/(\w+)$/.exec(at(s)[0])?.[1] // (not a paddock's own)
   if (page && page !== s.topic) bad(`settingsIndex.ts: ${s.id} is of the topic ${s.topic}, and on the page of ${page}`)
   if (!page && !SCREENS.some(([to]) => at(s)[0] === to)) bad(`settingsIndex.ts: SCREENS doesn't say what ${at(s)[0]} is called`)
   const own = { '{project}': s.project, '{paddock}': s.paddock, '{group}': s.group }

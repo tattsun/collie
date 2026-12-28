@@ -128,7 +128,7 @@ export function Limits({ p }: { p: Project }) {
   )
 }
 
-export const nestedText = (p: Project) => (p.nested ? t('Allowed') : t('Off'))
+export const nestedText = (p: Project) => (p.nested ? t('On') : t('Off'))
 
 export function Nested({ p }: { p: Project }) {
   const c = useChoice(p, 'nested', !!p.nested, { less: (v) => !v, said: RESTARTS() })

@@ -262,7 +262,7 @@ function WhichClaude({ d, used, load }: { d: ClaudeAccounts; used: ClaudeUsed; l
       )}
       {paddocks.value.map((pd) => {
         const u = claudeUseText(used.paddocks[pd.id], d.accounts)
-        return <SettingLink key={pd.id} name={pd.name} sub={u.why || (d.paddocks[pd.id] ? t('Chosen for the paddock’s projects, and your Home there') : t('The paddock’s projects, and your Home there: as by default'))} value={u.value} href={`#/account/paddocks/${pd.id}?at=claude`} />
+        return <SettingLink key={pd.id} name={pd.name} sub={u.why || (d.paddocks[pd.id] ? t('Chosen for the paddock’s projects, and your Home there') : t('The paddock’s projects, and your Home there: as by default'))} value={u.value} href={`#/settings/paddocks/${pd.id}?at=claude`} />
       })}
       <PlaceRows
         kind="project"
@@ -295,7 +295,7 @@ function PaddockRows({ at, what, value }: { at: 'codex' | 'antigravity' | 'openc
 }
 function PaddockRow({ pd, at, what, value }: { pd: Paddock; at: string; what?: What; value: ComponentChildren }) {
   const s = useSignIn(what || 'codex', pd.id)
-  return <SettingLink name={pd.name} sub={t('The paddock’s projects, and your Home there')} value={(what && signInValue(s)) || value} href={`#/account/paddocks/${pd.id}?at=${at}`} />
+  return <SettingLink name={pd.name} sub={t('The paddock’s projects, and your Home there')} value={(what && signInValue(s)) || value} href={`#/settings/paddocks/${pd.id}?at=${at}`} />
 }
 
 /** In an open row, one way more: in a terminal. */
@@ -314,46 +314,50 @@ function codexText(pd?: string): ComponentChildren {
 }
 
 function CodexRows() {
-  const s = useSignIn('codex', '')
-  const [key, setKey] = useState(false)
-  if (!codexStatusIn())
-    return (
-      <SettingBlock title="Codex">
-        <SettingFixed at="codex" name={t('The server’s own sign-in')} sub={rich(t('Codex runs on this server with the server user’s own login: run {cmd} there.'), { cmd: <code>codex login --device-auth</code> })} value="" />
-      </SettingBlock>
-    )
   return (
     <SettingBlock title="Codex">
-      <SettingRow at="codex" name={t('Your sign-in')} sub={outside()} value={signInValue(s) || codexText()} open={!!s.begun}>
-        {() => (
-          <SignInRow what="codex">
-            <CodexBody onKey={() => setKey(true)} />
-          </SignInRow>
-        )}
-      </SettingRow>
-      <SignedInSaid what="codex" />
+      <CodexRow name={codexStatusIn() ? t('Your sign-in') : t('The server’s own sign-in')} />
       <PaddockRows at="codex" what="codex" value={codexText} />
-      {key && <CodexKeyModal onClose={() => setKey(false)} />}
     </SettingBlock>
   )
 }
 
+/** My Codex sign-in outside paddocks, or for one of them. */
+function CodexRow({ pd = '', name }: { pd?: string; name: string }) {
+  const s = useSignIn('codex', pd)
+  const [key, setKey] = useState(false)
+  if (!codexStatusIn(pd)) return <SettingFixed at="codex" name={name} sub={rich(t('Codex runs on this server with the server user’s own login: run {cmd} there.'), { cmd: <code>codex login --device-auth</code> })} value="" />
+  return (
+    <>
+      <SettingRow at="codex" name={name} sub={pd ? undefined : outside()} value={signInValue(s) || codexText(pd)} open={!!s.begun}>
+        {() => (
+          <SignInRow what="codex" of={pd}>
+            <CodexBody pd={pd} onKey={() => setKey(true)} />
+          </SignInRow>
+        )}
+      </SettingRow>
+      <SignedInSaid what="codex" of={pd} />
+      {key && <CodexKeyModal paddock={pd} onClose={() => setKey(false)} />}
+    </>
+  )
+}
+
 /** Begins a sign-in, for its button. */
-function useBegin(what: 'codex' | 'antigravity') {
+function useBegin(what: 'codex' | 'antigravity', pd: string) {
   const [busy, setBusy] = useState(false)
   const begin = () => {
     setBusy(true)
-    beginSignIn(what, '')
+    beginSignIn(what, pd)
       .catch(toastError)
       .finally(() => setBusy(false))
   }
   return { busy, begin }
 }
 
-function CodexBody({ onKey }: { onKey: () => void }) {
-  const st = codexStatusIn()
+function CodexBody({ pd, onKey }: { pd: string; onKey: () => void }) {
+  const st = codexStatusIn(pd)
   const login = st?.login
-  const { busy, begin } = useBegin('codex')
+  const { busy, begin } = useBegin('codex', pd)
   return (
     <>
       {login && (login.email || login.at > 0) && <p class="dim small">{[login.email, login.at > 0 && t('updated {ago}', { ago: ago(login.at) })].filter(Boolean).join(' · ')}</p>}
@@ -370,13 +374,16 @@ function CodexBody({ onKey }: { onKey: () => void }) {
       <SettingWay label={t('Use an API key')} hint={t('You pay OpenAI for what your agents use, instead of using a ChatGPT plan.')} onClick={onKey} />
       {login && (
         <div>
-          <button type="button" class="btn small danger" onClick={() => signCodexOut()}>
+          <button type="button" class="btn small danger" onClick={() => signCodexOut(pd)}>
             {t('Sign out of Codex')}
           </button>
         </div>
       )}
       <InTerminal title={t('Sign in from a terminal instead')}>
-        {rich(t('Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.'), { cmd: <code>codex login --device-auth</code> })}
+        {rich(
+          pd ? t('Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. The login is kept for this paddock.') : t('Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.'),
+          { cmd: <code>codex login --device-auth</code> },
+        )}
       </InTerminal>
     </>
   )
@@ -389,34 +396,37 @@ function antigravityText(pd?: string): ComponentChildren {
 }
 
 function AntigravityRows() {
-  const s = useSignIn('antigravity', '')
-  const [key, setKey] = useState(false)
-  if (!antigravityStatusIn())
-    return (
-      <SettingBlock title="Antigravity">
-        <SettingFixed at="antigravity" name={t('The server’s own sign-in')} sub={rich(t('Antigravity runs on this server with the server user’s own sign-in: run {cmd} there.'), { cmd: <code>agy acp --login</code> })} value="" />
-      </SettingBlock>
-    )
   return (
     <SettingBlock title="Antigravity">
-      <SettingRow at="antigravity" name={t('Your sign-in')} sub={outside()} value={signInValue(s) || antigravityText()} open={!!s.begun}>
-        {() => (
-          <SignInRow what="antigravity">
-            <AntigravityBody onKey={() => setKey(true)} />
-          </SignInRow>
-        )}
-      </SettingRow>
-      <SignedInSaid what="antigravity" />
+      <AntigravityRow name={antigravityStatusIn() ? t('Your sign-in') : t('The server’s own sign-in')} />
       <PaddockRows at="antigravity" what="antigravity" value={antigravityText} />
-      {key && <AntigravityKeyModal onClose={() => setKey(false)} />}
     </SettingBlock>
   )
 }
 
-function AntigravityBody({ onKey }: { onKey: () => void }) {
-  const st = antigravityStatusIn()
+function AntigravityRow({ pd = '', name }: { pd?: string; name: string }) {
+  const s = useSignIn('antigravity', pd)
+  const [key, setKey] = useState(false)
+  if (!antigravityStatusIn(pd)) return <SettingFixed at="antigravity" name={name} sub={rich(t('Antigravity runs on this server with the server user’s own sign-in: run {cmd} there.'), { cmd: <code>agy acp --login</code> })} value="" />
+  return (
+    <>
+      <SettingRow at="antigravity" name={name} sub={pd ? undefined : outside()} value={signInValue(s) || antigravityText(pd)} open={!!s.begun}>
+        {() => (
+          <SignInRow what="antigravity" of={pd}>
+            <AntigravityBody pd={pd} onKey={() => setKey(true)} />
+          </SignInRow>
+        )}
+      </SettingRow>
+      <SignedInSaid what="antigravity" of={pd} />
+      {key && <AntigravityKeyModal paddock={pd} onClose={() => setKey(false)} />}
+    </>
+  )
+}
+
+function AntigravityBody({ pd, onKey }: { pd: string; onKey: () => void }) {
+  const st = antigravityStatusIn(pd)
   const login = st?.login
-  const { busy, begin } = useBegin('antigravity')
+  const { busy, begin } = useBegin('antigravity', pd)
   return (
     <>
       {!!login?.at && <p class="dim small">{t('updated {ago}', { ago: ago(login.at) })}</p>}
@@ -432,13 +442,18 @@ function AntigravityBody({ onKey }: { onKey: () => void }) {
       <SettingWay label={t('Use an API key')} hint={t('You pay Google for what your agents use, through the Gemini API key’s project.')} onClick={onKey} />
       {login && (
         <div>
-          <button type="button" class="btn small danger" onClick={() => signAntigravityOut()}>
+          <button type="button" class="btn small danger" onClick={() => signAntigravityOut(pd)}>
             {t('Sign out of Antigravity')}
           </button>
         </div>
       )}
       <InTerminal title={t('Sign in from a terminal instead')}>
-        {rich(t('Open any of your isolated projects → Terminal, run {cmd} and follow the link. While you have no sign-in here, Collie takes that one for all of your projects.'), { cmd: <code>agy acp --login</code> })}
+        {rich(
+          pd
+            ? t('Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. While you have no sign-in for this paddock, Collie takes that one for it.')
+            : t('Open any of your isolated projects → Terminal, run {cmd} and follow the link. While you have no sign-in here, Collie takes that one for all of your projects.'),
+          { cmd: <code>agy acp --login</code> },
+        )}
       </InTerminal>
     </>
   )
@@ -450,23 +465,39 @@ function providersText(st: OpenCodeStatus | null): ComponentChildren {
   return !n ? t('no provider') : n === 1 ? t('1 provider') : t('{n} providers', { n })
 }
 
+const ServersOpenCode = ({ at, name }: { at?: string; name: string }) => (
+  <SettingFixed at={at} name={name} sub={rich(t('OpenCode runs on this server with the server user’s own providers: run {cmd} there.'), { cmd: <code>opencode auth login</code> })} value="" />
+)
+
 function OpenCodeRows() {
-  const st = openCodeStatusIn()
+  if (!openCodeStatusIn())
+    return (
+      <SettingBlock at="opencode" title="OpenCode">
+        <ServersOpenCode name={t('The server’s own providers')} />
+      </SettingBlock>
+    )
+  return (
+    <SettingBlock at="opencode" title="OpenCode" lead={paddocks.value.length ? t('A key for each model provider you use, for your projects outside paddocks and your Home.') : t('A key for each model provider you use, for all of your projects and your Home.')}>
+      <Providers />
+      <PaddockRows at="opencode" value={(pd) => providersText(openCodeStatusIn(pd))} />
+    </SettingBlock>
+  )
+}
+
+/** A row for each of my OpenCode's providers, outside paddocks or for one
+ *  of them, and one to add another. */
+function Providers({ pd = '' }: { pd?: string }) {
+  const st = openCodeStatusIn(pd)
   const providers = useProviders(!!st)
   // The provider to give a key ('': one to choose).
   const [adding, setAdding] = useState<string | null>(null)
-  useOpenCodeNow()
-  if (!st)
-    return (
-      <SettingBlock title="OpenCode">
-        <SettingFixed at="opencode" name={t('The server’s own providers')} sub={rich(t('OpenCode runs on this server with the server user’s own providers: run {cmd} there.'), { cmd: <code>opencode auth login</code> })} value="" />
-      </SettingBlock>
-    )
+  useOpenCodeNow(pd)
+  if (!st) return null
   const has = st.providers.map((p) => p.id)
   const env = st.env.filter((id) => !has.includes(id))
   const none = !has.length && !env.length
   return (
-    <SettingBlock at="opencode" title="OpenCode" lead={paddocks.value.length ? t('A key for each model provider you use, for your projects outside paddocks and your Home.') : t('A key for each model provider you use, for all of your projects and your Home.')}>
+    <>
       {st.providers.map((p) => {
         const name = providerName(p.id, providers)
         const needs = st.needs?.[p.id]
@@ -476,14 +507,14 @@ function OpenCodeRows() {
             {() => (
               <>
                 {/* (What it takes with the key, or in my environment.) */}
-                <ProviderNeeds needs={needs} onGive={info?.fields?.length ? () => setAdding(p.id) : undefined} />
+                <ProviderNeeds needs={needs} onGive={info?.fields?.length ? () => setAdding(p.id) : undefined} paddock={pd} />
                 <div class="row gap wrap">
                   {p.type === 'api' && (
                     <button type="button" class="btn small" aria-haspopup="dialog" onClick={() => setAdding(p.id)}>
                       {t('Replace the key')}
                     </button>
                   )}
-                  <button type="button" class="btn small danger" onClick={() => removeProvider(p.id, name)}>
+                  <button type="button" class="btn small danger" onClick={() => removeProvider(p.id, name, pd)}>
                     {t('Remove')}
                   </button>
                 </div>
@@ -493,21 +524,51 @@ function OpenCodeRows() {
         )
       })}
       {env.map((id) => (
-        <SettingFixed key={id} name={providerName(id, providers)} sub={st.needs?.[id]?.length ? <ProviderNeeds needs={st.needs[id]} /> : t('With the key in your variables')} value={t('A variable’s key')} />
+        <SettingFixed key={id} name={providerName(id, providers)} sub={st.needs?.[id]?.length ? <ProviderNeeds needs={st.needs[id]} paddock={pd} /> : t('With the key in your variables')} value={t('A variable’s key')} />
       ))}
       <SettingRow key={none ? 'first' : 'more'} name={none ? t('Add a provider') : t('Add another provider')} value={none && t('no provider')} open={none}>
         {() => (
           <>
             <SettingWay primary={none} label={t('Add an API key')} hint={t('You pay the provider for what your agents use.')} onClick={() => setAdding('')} />
             <InTerminal title={t('Sign in to a provider from a terminal')}>
-              {rich(t('For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open any of your isolated projects → Terminal and run {cmd}.'), { cmd: <code>opencode auth login</code> })}
+              {rich(
+                pd
+                  ? t('For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open one of this paddock’s projects → Terminal and run {cmd}.')
+                  : t('For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open any of your isolated projects → Terminal and run {cmd}.'),
+                { cmd: <code>opencode auth login</code> },
+              )}
             </InTerminal>
           </>
         )}
       </SettingRow>
-      <PaddockRows at="opencode" value={(pd) => providersText(openCodeStatusIn(pd))} />
-      {adding !== null && <OpenCodeKeyModal first={adding} has={has} onClose={() => setAdding(null)} />}
-    </SettingBlock>
+      {adding !== null && <OpenCodeKeyModal paddock={pd} first={adding} has={has} onClose={() => setAdding(null)} />}
+    </>
+  )
+}
+
+/** On a paddock's page: my sign-ins for it, which are used nowhere else. */
+export function PaddockSignInRows({ pd }: { pd: string }) {
+  const opencode = openCodeStatusIn(pd)
+  const n = opencode?.providers.length || 0
+  return (
+    <>
+      <CodexRow pd={pd} name="Codex" />
+      <AntigravityRow pd={pd} name="Antigravity" />
+      {opencode ? (
+        <SettingRow at="opencode" name="OpenCode" value={opencode.providers.some((p) => opencode.needs?.[p.id]?.length) ? <Needs>{t('Needs more')}</Needs> : providersText(opencode)}>
+          {() => (
+            <>
+              <p class="dim small">{n ? t('Used in this paddock only.') : t('A key for each model provider you use, for this paddock only.')}</p>
+              <div class="sb-rows">
+                <Providers pd={pd} />
+              </div>
+            </>
+          )}
+        </SettingRow>
+      ) : (
+        <ServersOpenCode at="opencode" name="OpenCode" />
+      )}
+    </>
   )
 }
 

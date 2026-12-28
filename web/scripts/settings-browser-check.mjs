@@ -148,6 +148,8 @@ const sizes = { phone: { ...phone, deviceScaleFactor: 2 }, computer: { viewport:
 // ---------------------------------------------------------------- the round
 
 const box = (page) => page.locator('.set-input')
+/** A text to look for as it is in a regular expression. */
+const escaped = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
 
 async function round(browser, srv, r, size, lang) {
   const where = `${r.name}, ${size}, ${lang}`
@@ -197,7 +199,8 @@ async function round(browser, srv, r, size, lang) {
     }
     const [to, at] = s.to.split('?at=')
     const marks = at.split(',')
-    const wanted = new RegExp('^' + to.replace(/\{\w+\}/g, '[^/]+').replace(/[?.]/g, '\\$&') + '$')
+    // (Its address, with whichever project's id where it has {project}.)
+    const wanted = new RegExp('^' + to.split(/\{\w+\}/).map(escaped).join('[^/]+') + '$')
     const ok = await page
       .waitForFunction(
         (marks) => {

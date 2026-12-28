@@ -106,7 +106,7 @@ export const GROUPS: { id: string; name: string; topics: Topic[] }[] = [
     id: 'agents',
     name: tr('Agents'),
     topics: [
-      { id: 'accounts', name: tr('Accounts'), lead: tr('Your own plans and keys, which your agents use.') },
+      { id: 'accounts', name: tr('Agent accounts'), lead: tr('Your own plans and keys, which your agents use.') },
       { id: 'github', name: 'GitHub', lead: tr('What agents get code, push it and open pull requests with.') },
       { id: 'behavior', name: tr('How agents work'), lead: tr('How new sessions start, and what you leave to Home.') },
       { id: 'tools', name: tr('Skills, MCP and plugins'), lead: tr('The tools you give your agents. What is for more comes first.') },

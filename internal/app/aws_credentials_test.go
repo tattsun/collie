@@ -71,7 +71,7 @@ func TestAWSCredentialsHelper(t *testing.T) {
 
 	// Collie refuses: the message goes to stderr, nothing to stdout.
 	sock = fakeToolsSocket(t, func(req map[string]any) map[string]any {
-		return map[string]any{"jsonrpc": "2.0", "id": req["id"], "error": map[string]any{"code": -32000, "message": "sign in again under Settings → Accounts"}}
+		return map[string]any{"jsonrpc": "2.0", "id": req["id"], "error": map[string]any{"code": -32000, "message": "sign in again under Settings → Agent accounts"}}
 	})
 	out.Reset()
 	errOut.Reset()

@@ -19,8 +19,8 @@ import (
 // What an Antigravity or OpenCode agent in a container says when it isn't
 // signed in, or has no model it can use; "In" ones, in a paddock.
 const (
-	signInAntigravity   = "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity, with Google or a Gemini API key: it is kept for all of your projects. Then send your message again."
-	signInOpenCode      = "OpenCode has no model provider it can use, or the provider refused its key. Add or replace it under Settings → Accounts → OpenCode (an API key), or run `opencode auth login` in a terminal: either is kept for all of your projects. Then send your message again."
+	signInAntigravity   = "Antigravity isn't signed in. Sign in under Settings → Agent accounts → Antigravity, with Google or a Gemini API key: it is kept for all of your projects. Then send your message again."
+	signInOpenCode      = "OpenCode has no model provider it can use, or the provider refused its key. Add or replace it under Settings → Agent accounts → OpenCode (an API key), or run `opencode auth login` in a terminal: either is kept for all of your projects. Then send your message again."
 	signInAntigravityIn = "Antigravity isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Settings → Paddocks), under Agent sign-ins, with Google or a Gemini API key. Then send your message again."
 	signInOpenCodeIn    = "OpenCode has no model provider it can use in this paddock, or the provider refused its key: each paddock has its own sign-ins. Add or replace it on the paddock's page (Settings → Paddocks), under Agent sign-ins, or run `opencode auth login` in a terminal of a project there. Then send your message again."
 )

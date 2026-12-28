@@ -118,7 +118,7 @@ func TestAWSCredentialsOverTheToolsSocket(t *testing.T) {
 	m.aws.Forget("alice", id)
 	out = rpcOn(t, m, &toolConn{scope: toolScope{uid: "alice", project: "pa"}}, awsCredentialsMethod, nil)
 	msg, _ := out["error"].(map[string]any)["message"].(string)
-	if !strings.Contains(msg, "Settings → Accounts") || strings.Contains(msg, ssotest.Leak) {
+	if !strings.Contains(msg, "Settings → Agent accounts") || strings.Contains(msg, ssotest.Leak) {
 		t.Fatalf("ended: %v", out)
 	}
 	if got := m.awsSignInNotice("pa", "alice"); got != noticeAWSSignInEnded {

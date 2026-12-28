@@ -122,7 +122,7 @@ func TestAccountNoticeOnFailedTurn(t *testing.T) {
 	if r := s.items[len(s.items)-1]; r.Kind != model.KindResult || r.Text == "" || len(s.notices) != 0 {
 		t.Fatalf("account fine: %+v %v", r, s.notices)
 	}
-	note = "Sign in again under Settings → Accounts."
+	note = "Sign in again under Settings → Agent accounts."
 	s.items = nil
 	c.onLine([]byte(fail))
 	if len(s.items) != 2 || s.items[0].Kind != model.KindResult || s.items[0].Text != "" || !s.items[0].Result.IsError ||

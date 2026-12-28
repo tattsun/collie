@@ -16,6 +16,6 @@ export const ja: Record<string, string> = { ...account, ...projects, ...session,
 // What sessions and schedules said before Settings was the one way in to
 // every setting: they keep those words, so they are read as today's.
 for (const [k, v] of Object.entries({ ...session, ...schedules })) {
-  ja[k.replace('Settings → Accounts', 'Account → Agent accounts').replace('Settings → Paddocks', 'Account → Paddocks')] ??= v
+  ja[k.replace('Settings → Agent accounts', 'Account → Agent accounts').replace('Settings → Paddocks', 'Account → Paddocks')] ??= v
 }
 export const jaPatterns = [...patterns, ...schedulePatterns, ...opsPatterns, ...accountPatterns, ...issuePatterns, ...paddockPatterns]

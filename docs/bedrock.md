@@ -46,7 +46,7 @@ Which way to use:
 
 ### In Collie
 
-1. **Settings** → **Accounts** → **Claude Code** → **Add account** → **Bedrock** → **AWS SSO**.
+1. **Settings** → **Agent accounts** → **Claude Code** → **Add account** → **Bedrock** → **AWS SSO**.
 2. Fill in the SSO start URL, the SSO region, the AWS account ID and the role (permission set) name, and the AWS region Claude Code calls Bedrock in. If you have a profile for this in `~/.aws/config`, paste it (with its `[sso-session]` block) under **Fill in from ~/.aws/config**.
 3. Press **Sign in with AWS**, open the AWS sign-in page, check that it shows the same code as Collie, and allow access. Collie checks the account and role right after, and says so if AWS refuses them.
 4. Pick the account for your projects as usual: make it the default, or choose it in Project → Settings → **Claude account**, or for a whole paddock on the paddock's page.
@@ -86,7 +86,7 @@ Collie signs in the way `aws login --remote` does, then assumes a role for Bedro
 
 ### In Collie
 
-1. **Settings** → **Accounts** → **Claude Code** → **Add account** → **Bedrock** → **aws login**.
+1. **Settings** → **Agent accounts** → **Claude Code** → **Add account** → **Bedrock** → **aws login**.
 2. Fill in the role ARN, the sign-in region (the region of the profile you run `aws login` with) and the AWS region Claude Code calls Bedrock in. Add an external ID or a role session name if the role needs them. Without a session name, Collie names the role session after the IAM user you sign in as (what `${aws:username}` is in a trust policy), or `collie-` and your Collie login name when you sign in as a role. Or paste the profiles from `~/.aws/config` under **Fill in from ~/.aws/config**: the role's profile and each one on the way to the profile with `login_session`, whether through `source_profile` or a `credential_process` that runs `aws configure export-credentials --profile …`.
 3. Press **Sign in with AWS**, open the AWS sign-in page and sign in as usual. AWS then shows a long code: copy all of it, go back to Collie, paste it and press **Finish sign-in**. Collie checks the role right after, and shows what AWS said if it refuses it (see [below](#when-aws-refuses-the-role)).
 4. Pick the account and check it works as in steps 4 and 5 [for AWS SSO](#in-collie).
@@ -104,7 +104,7 @@ The server log gets a line for each new refusal with the identity, the sign-in r
 
 While a sign-in lasts, Collie renews it by itself. AWS doesn't tell Collie when a sign-in will end, so Collie expects it to last as long as the account's previous sign-in did. The account list then shows about when it ends, and you get a notification an hour before, so you can sign in again before agents stop. A first sign-in has no expected end, so there's no notification before it ends. The same goes for a sign-in that is still going after its expected end.
 
-When the sign-in ends, Collie marks the account **Sign-in needed**, and you get a notification on the devices where you turned notifications on. Sessions that need Bedrock then stop with a message saying to sign in again, and scheduled runs that use the account are skipped (not counted as failures) until you do. Press **Sign in again** on the account under **Settings** → **Accounts**. Your next message continues the conversation.
+When the sign-in ends, Collie marks the account **Sign-in needed**, and you get a notification on the devices where you turned notifications on. Sessions that need Bedrock then stop with a message saying to sign in again, and scheduled runs that use the account are skipped (not counted as failures) until you do. Press **Sign in again** on the account under **Settings** → **Agent accounts**. Your next message continues the conversation.
 
 ## Models and inference profiles
 

@@ -1263,7 +1263,7 @@ main() {
       say "  1. Open the link above on your phone or computer and create a passkey."
       say "     You become the admin." ;;
   esac
-  say "  2. Under Settings → Accounts, connect Claude Code or Codex."
+  say "  2. Under Settings → Agent accounts, connect Claude Code or Codex."
   if [[ $mode == http ]]; then
     if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
       say "  ufw is on: let the link through with 'sudo ufw allow 7878:7882/tcp'."

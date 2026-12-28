@@ -1189,7 +1189,7 @@ func fromOpenAI(text string) bool {
 // Config.CodexRefused doesn't give one: in a container, the user's own
 // Codex login; on the host, the server user's.
 const (
-	noticeCodexRefused     = "OpenAI refused your Codex sign-in: it may have ended or been signed out, or the API key may be wrong. Sign in again under Settings → Accounts → Codex."
+	noticeCodexRefused     = "OpenAI refused your Codex sign-in: it may have ended or been signed out, or the API key may be wrong. Sign in again under Settings → Agent accounts → Codex."
 	noticeCodexRefusedHost = "OpenAI refused Codex's sign-in on the server. Sign in again as the server user (codex login)."
 )
 

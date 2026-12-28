@@ -373,7 +373,7 @@ Mac では、Collie はあなた自身のユーザーの LaunchAgent として�
 
 ## インストールのあと
 
-1. **Claude のアカウントをつなぐ**: **設定** → **アカウント**。Claude のサブスクリプションは有料プラン（Pro・Max・Ultra・Team・Enterprise）のことで、無料プランでは Claude Code を使えません。Amazon Bedrock はキーか [AWS へのサインイン](bedrock.ja.md)（AWS SSO か `aws login`）で使え、Anthropic の API キーも使えます。Codex、Antigravity（Google のアカウントか Gemini の API キー）、OpenCode（モデルの提供元の API キー）も、使うなら同じ画面でつなぎます（[アカウントをつなぐ](manual/accounts.ja.md#antigravity-にサインインする)）。Claude のアカウントが複数あるときは、プロジェクト → 設定 → **Claude アカウント** でプロジェクトごとに選びます。
+1. **Claude のアカウントをつなぐ**: **設定** → **エージェントのアカウント**。Claude のサブスクリプションは有料プラン（Pro・Max・Ultra・Team・Enterprise）のことで、無料プランでは Claude Code を使えません。Amazon Bedrock はキーか [AWS へのサインイン](bedrock.ja.md)（AWS SSO か `aws login`）で使え、Anthropic の API キーも使えます。Codex、Antigravity（Google のアカウントか Gemini の API キー）、OpenCode（モデルの提供元の API キー）も、使うなら同じ画面でつなぎます（[アカウントをつなぐ](manual/accounts.ja.md#antigravity-にサインインする)）。Claude のアカウントが複数あるときは、プロジェクト → 設定 → **Claude アカウント** でプロジェクトごとに選びます。
 2. **GitHub**（エージェントに GitHub を使わせないなら不要）: [GitHub をつなぐ](github.ja.md)
 3. **通知**: 各端末で **設定** → **通知** を開き、**テスト通知を送る** で確かめます。iPhone では、先に Collie をホーム画面に追加して（共有 → ホーム画面に追加）、そこから開いてください（[通知](how-it-works.ja.md#通知)）。
 4. **人を招待する**（Mac と HTTP では不要）: 管理 → ユーザー → **招待…**。入るグループも選べます。リンクを送り、Safari か Chrome で開くよう伝えてください。LINE や Slack などのアプリ内ブラウザでは、パスキーを作れないことがよくあります。エージェントは各自のアカウント（Claude、Codex、Google、各自が選んだ OpenCode の提供元）で動くので、利用料もそれぞれの負担です。手順 1〜3 は各自で行います。Cloudflare Access の後ろなら、先にその人のアドレスが Access のポリシーで許可されているか確かめてください。
@@ -579,6 +579,6 @@ codex login --device-auth
 
 Antigravity と OpenCode を使うときは、Google と OpenCode の案内に従って `collie` ユーザーで `agy` と `opencode` を入れ（npm なら、OpenCode は以前の `opencode-ai` ではなく `@opencode/cli` です）、そこで `agy acp --login` と `opencode auth login` でサインインします。Collie はサービスの `PATH` からこれらを起動します。別の実行ファイルを使うときは `--agy` と `--opencode`（または `COLLIE_AGY`、`COLLIE_OPENCODE`）で指定します。
 
-コンテナと同じく、そこでのエージェント・ターミナル・clone には、Collie から起動した人の Claude のアカウントと環境変数が渡ります。**設定** → **アカウント**（またはプロジェクト → 設定）で選んだアカウント、全体共通の環境変数、自分の環境変数、プロジェクトのシークレットです。エージェントのアカウントがなければ、Claude Code は `collie` ユーザー自身のログインを使います（`claude` を一度起動してログイン）。そこに `GH_TOKEN` があれば（なければその人の [GitHub の接続](github.ja.md)が）、`https://github.com` への git の認証にも使われます（`collie` ユーザーが credential helper を設定していれば、そちらが先です）。ほかのホストや SSH の URL は、`collie` ユーザーで git を設定してください。
+コンテナと同じく、そこでのエージェント・ターミナル・clone には、Collie から起動した人の Claude のアカウントと環境変数が渡ります。**設定** → **エージェントのアカウント**（またはプロジェクト → 設定）で選んだアカウント、全体共通の環境変数、自分の環境変数、プロジェクトのシークレットです。エージェントのアカウントがなければ、Claude Code は `collie` ユーザー自身のログインを使います（`claude` を一度起動してログイン）。そこに `GH_TOKEN` があれば（なければその人の [GitHub の接続](github.ja.md)が）、`https://github.com` への git の認証にも使われます（`collie` ユーザーが credential helper を設定していれば、そちらが先です）。ほかのホストや SSH の URL は、`collie` ユーザーで git を設定してください。
 
 Collie は `~/.bashrc` を読みません。そこで export したトークンは、ターミナルでは使えてもエージェントには渡りません。Collie の側に入れてください。サービスはインストール時の `PATH` を使います（mise の shims が先頭）。`PATH` を変えたら、[セットアップをやり直して](#セットアップをやり直す)ください。

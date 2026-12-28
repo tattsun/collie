@@ -206,7 +206,8 @@ function Row({ e, words, topic, onOpen, onPick }: { e: Entry; words: string[]; t
           <Hit text={e.hint} words={words} />
         </span>
       )}
-      <span class="set-where">{[topic, at].filter(Boolean).join(' · ')}</span>
+      {/* (The topic is left out where the screen is called the same.) */}
+      <span class="set-where">{[topic, at].filter((x, i) => x && (i > 0 || !(' › ' + at).endsWith(' › ' + topic))).join(' · ')}</span>
     </>
   )
   return (

@@ -16,7 +16,7 @@ Claude Code, Codex and Antigravity are programs that need an account with their 
 ## Open Agent accounts
 
 1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
-2. Tap **Accounts**, then what you want to connect, such as **Claude Code**. **Agent accounts** opens at that part. (**GitHub** and **My environment** are on the same page; in Settings they are under **GitHub** and **Environment and secrets**.)
+2. Tap **Agent accounts**, then what you want to connect, such as **Claude Code**. The page opens at that part. (**GitHub** and **My environment** are on the same page; in Settings they are under **GitHub** and **Environment and secrets**.)
 
 ![Agent accounts: the Claude Code accounts, then Codex and Antigravity, not signed in yet](images/agent-accounts.webp)
 
@@ -283,7 +283,7 @@ When your plan's limit is reached in the middle of a task, the agent's turn ends
 Collie can send that message for you, so that the work goes on while you are away:
 
 - **For one session**: open it and tap **Continue automatically at 15:00** below the turn that stopped. The session and the session list then say **Continues automatically around 15:00**, with **Cancel** beside it.
-- **For all your sessions**: turn on **Continue automatically once the limit resets** in **Settings** → **Accounts**. It is off at first. It is for limits that reset within a few hours, such as the five-hour one. For the weekly limit, use the button on the session.
+- **For all your sessions**: turn on **Continue automatically once the limit resets** in **Settings** → **Agent accounts**. It is off at first. It is for limits that reset within a few hours, such as the five-hour one. For the weekly limit, use the button on the session.
 
 A minute or so after the limit resets, Collie asks the agent to go on. That message shows as **Sent automatically by Collie**, so you can tell it from your own.
 

@@ -30,25 +30,118 @@ type redactor struct {
 	escaped bool
 }
 
-var (
+// A mask is something that is a secret wherever it appears. Nearly no text
+// has any, and a regexp takes long over one that doesn't: opening a long
+// conversation for the first time after Collie started took seconds. So may
+// is asked first, which looks for what the regexp can't match without. It
+// may say yes for nothing, but never no for something the regexp finds
+// (TestMasksAskFirst).
+type mask struct {
+	re   *regexp.Regexp
+	with string
+	may  func(string) bool
+}
+
+var masks = []mask{
 	// Tokens by their shape: GitHub, Anthropic, OpenAI project keys, Slack,
 	// AWS access key ids, private keys.
-	tokenRes = []*regexp.Regexp{
-		regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{30,}`),
-		regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{30,}`),
-		regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_\-]{20,}`),
-		regexp.MustCompile(`\bsk-proj-[A-Za-z0-9_\-]{20,}`),
-		regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9\-]{10,}`),
-		regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`),
-		regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----`),
-	}
+	{regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{30,}`), redacted, mayGitHub},
+	{regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{30,}`), redacted, has("github_pat_")},
+	{regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_\-]{20,}`), redacted, has("sk-ant-")},
+	{regexp.MustCompile(`\bsk-proj-[A-Za-z0-9_\-]{20,}`), redacted, has("sk-proj-")},
+	{regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9\-]{10,}`), redacted, has("xox")},
+	{regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), redacted, has("AKIA", "ASIA")},
+	{regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----`), redacted, has("PRIVATE KEY-----")},
 	// Secrets by what precedes them, which stays: an Authorization header,
 	// an AWS secret key or session token next to its name.
-	labelledRes = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)(\bbearer\s+)([A-Za-z0-9\-._~+/]{12,}=*)`),
-		regexp.MustCompile(`(?i)(\bauthorization["']?\s*[:=]\s*["']?(?:token|basic)\s+)([A-Za-z0-9\-._~+/]{12,}=*)`),
-		regexp.MustCompile(`(?i)((?:aws_?secret_?access_?key|secret_?access_?key|aws_?session_?token|session_?token)["']?\s*[:=]\s*["']?)([A-Za-z0-9/+=]{16,})`),
+	{regexp.MustCompile(`(?i)(\bbearer\s+)([A-Za-z0-9\-._~+/]{12,}=*)`), "${1}" + redacted, mayBearer},
+	{regexp.MustCompile(`(?i)(\bauthorization["']?\s*[:=]\s*["']?(?:token|basic)\s+)([A-Za-z0-9\-._~+/]{12,}=*)`), "${1}" + redacted, mayAuthorization},
+	{regexp.MustCompile(`(?i)((?:aws_?secret_?access_?key|secret_?access_?key|aws_?session_?token|session_?token)["']?\s*[:=]\s*["']?)([A-Za-z0-9/+=]{16,})`), "${1}" + redacted, mayAWSName},
+}
+
+// has says whether any of the parts is in a text.
+func has(parts ...string) func(string) bool {
+	return func(s string) bool {
+		return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(s, p) })
 	}
+}
+
+// each calls at with where c, a lower case letter, is in s, in either case,
+// until it says yes.
+func each(s string, c byte, at func(i int) bool) bool {
+	for _, c := range [2]byte{c, c - 'a' + 'A'} {
+		for i := 0; ; i++ {
+			j := strings.IndexByte(s[i:], c)
+			if j < 0 {
+				break
+			}
+			if i += j; at(i) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// foldAt says whether s has word, in lower case, at i, in any case.
+func foldAt(s string, i int, word string) bool {
+	if i < 0 || i+len(word) > len(s) {
+		return false
+	}
+	for j := range len(word) {
+		if s[i+j]|0x20 != word[j] {
+			return false
+		}
+	}
+	return true
+}
+
+// ghp_, gho_, ghu_, ghs_, ghr_
+func mayGitHub(s string) bool {
+	for i := 0; ; i++ {
+		j := strings.Index(s[i:], "gh")
+		if j < 0 {
+			return false
+		}
+		if i += j; i+3 < len(s) && s[i+3] == '_' && strings.IndexByte("pousr", s[i+2]) >= 0 {
+			return true
+		}
+	}
+}
+
+// "bearer" and a space
+func mayBearer(s string) bool {
+	return each(s, 'b', func(i int) bool {
+		return foldAt(s, i, "bearer") && i+6 < len(s) && strings.IndexByte(" \t\n\f\r", s[i+6]) >= 0
+	})
+}
+
+// "authorization"
+func mayAuthorization(s string) bool {
+	return each(s, 'z', func(i int) bool { return foldAt(s, i-len("authori"), "authorization") })
+}
+
+// "access_key" or "session_token", with the _ or without
+func mayAWSName(s string) bool {
+	// The regexp also takes these two for an s and a k.
+	if strings.Contains(s, "\u017f") || strings.Contains(s, "\u212a") {
+		return true
+	}
+	return each(s, 'k', func(i int) bool {
+		word, from := "access", i
+		if !foldAt(s, i, "key") {
+			if word, from = "session", i-2; !foldAt(s, from, "token") {
+				return false
+			}
+		}
+		if from > 0 && s[from-1] == '_' {
+			from--
+		}
+		return foldAt(s, from-len(word), word)
+	})
+}
+
+var (
 	// Credentials in a URL: scheme://user:password@host.
 	urlCredRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]*://[^/\s:@]*:[^/\s@]+@`)
 	// Names of variables that hold secrets, and of those that don't.
@@ -128,11 +221,10 @@ func (rd *redactor) text(s string) string {
 	if rd != nil && rd.values != nil {
 		s = rd.values.Replace(s)
 	}
-	for _, re := range tokenRes {
-		s = re.ReplaceAllLiteralString(s, redacted)
-	}
-	for _, re := range labelledRes {
-		s = re.ReplaceAllString(s, "${1}"+redacted)
+	for _, m := range masks {
+		if m.may(s) {
+			s = m.re.ReplaceAllString(s, m.with)
+		}
 	}
 	return s
 }

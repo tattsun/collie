@@ -118,6 +118,7 @@ Object.assign(globalThis, {
   removeEventListener: noop,
   CSS: { supports: () => true, escape: (s) => s },
   ResizeObserver: class { observe() {} disconnect() {} },
+  IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
   requestAnimationFrame: (fn) => frame.push(fn),
   cancelAnimationFrame: noop,
 })

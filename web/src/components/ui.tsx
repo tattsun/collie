@@ -16,6 +16,18 @@ export interface MenuItem {
   hint?: string
 }
 
+/** Text that a light runs over, while an agent is at work. (The light is
+ *  the same text once more, in styles.css: only what screen readers, search
+ *  and copying find is in the page itself.) */
+export function Shimmer({ text }: { text: string }) {
+  return (
+    <span class="shimmer">
+      {text}
+      <i data-text={text} aria-hidden="true" />
+    </span>
+  )
+}
+
 /** Open state of a dropdown that closes on an outside tap or Escape. */
 function useDropdown() {
   const [open, setOpen] = useState(false)

@@ -902,12 +902,45 @@ button.chip {
   flex: none;
 }
 .shimmer {
-  background: linear-gradient(90deg, var(--dim) 30%, var(--text) 50%, var(--dim) 70%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: shimmer 1.8s linear infinite;
+  position: relative;
+  color: var(--dim);
+  overflow: clip;
+}
+/* The light: the text again, brighter, seen through two soft windows that go
+   by from left to right. The windows move, and the text in them moves back by
+   as much, so it stays where it is. Only transforms change, which browsers
+   leave to the graphics card: a gradient moving behind the text had the page
+   drawn again 60 times a second for as long as an agent was at work.
+   (3.08 times the text's width, for two windows 0.88 wide, 2.2 apart.) */
+.shimmer > i,
+.shimmer > i::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 308%;
+  animation: light 1.8s linear infinite;
+}
+.shimmer > i {
+  bottom: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-style: normal;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14.2857%, transparent 28.5714%, transparent 71.4286%, #000 85.7143%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14.2857%, transparent 28.5714%, transparent 71.4286%, #000 85.7143%, transparent);
+  --from: -92.8571%;
+  --to: -7.1429%;
+  transform: translateX(-50%);
+}
+.shimmer > i::before {
+  content: attr(data-text);
+  box-sizing: border-box;
+  width: 100%;
+  /* (A pixel more than the text needs, or rounding could wrap it.) */
+  padding-right: calc(67.5325% - 1px);
+  --from: 92.8571%;
+  --to: 7.1429%;
+  transform: translateX(50%);
 }
 @keyframes spin {
   to {
@@ -923,12 +956,12 @@ button.chip {
     opacity: 0.35;
   }
 }
-@keyframes shimmer {
+@keyframes light {
   from {
-    background-position: 110% 0;
+    transform: translateX(var(--from));
   }
   to {
-    background-position: -110% 0;
+    transform: translateX(var(--to));
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -214,7 +214,7 @@ page('brought back, the socket is dead: the page goes on with a second one, with
   sock.say(init('second'))
   assert.equal(title(), 'second')
   assert.deepEqual(live(), [sock], 'the old one is closed')
-  assert.ok(kinds(sock).includes('sub'), 'the session it shows comes again')
+  assert.equal(kinds(sock).filter((k) => k === 'sub').length, 1, 'the session it shows comes again, once')
   assert.ok(kinds(sock).includes('vis'), 'and the server hears what it shows')
   // What the old one still brings counts for nothing.
   old.say({ t: 'session', session: { id: 's1', projectId: 'p1', title: 'late', status: 'idle' } })
@@ -222,6 +222,13 @@ page('brought back, the socket is dead: the page goes on with a second one, with
   assert.equal(title(), 'second')
   mock.timers.tick(600 * S)
   assert.equal(socks().length, 2, 'and no more are made')
+  // Its first message was heard like any other: the next ping is timed anew.
+  away()
+  mock.timers.tick(SPARE_WAIT - 1)
+  assert.equal(socks().length, 2)
+  sock.say({ t: 'pong' })
+  mock.timers.tick(60 * S)
+  assert.deepEqual(live(), [sock])
   assert.equal(store.conn.value, 'online')
 })
 

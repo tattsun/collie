@@ -875,11 +875,10 @@ function addSpare() {
     const old = ws
     spare = null
     use(sock, Date.now())
-    check.swapped(Date.now())
-    clearTimeout(checkTimer)
+    check.swapped()
     retry = 0
     old?.close()
-    onMessage(JSON.parse(ev.data))
+    sock.onmessage?.(ev) // now the one use() gave it
   }
   sock.onclose = () => {
     if (spare?.sock !== sock) return

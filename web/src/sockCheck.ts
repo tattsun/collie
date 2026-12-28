@@ -33,8 +33,9 @@ export interface SockCheck {
   spared(): void
   /** The second socket failed: another may be made after as long again. */
   spareFailed(ms: number): void
-  /** The second socket brought something first: it is the socket now. */
-  swapped(ms: number): void
+  /** The second socket is the one now (made(), too): how slow the first was
+   *  says nothing about it. */
+  swapped(): void
   /** Whether the socket is to be given up for a new one. Timers may not run
    *  while the page is stopped, so this is asked again when it comes back. */
   dead(ms: number): boolean
@@ -80,9 +81,7 @@ export function sockCheck(): SockCheck {
     spareFailed(ms) {
       if (askedAt !== null) spareAt = ms + SPARE_WAIT
     },
-    swapped(ms) {
-      madeAt = heardAt = ms
-      askedAt = spareAt = null
+    swapped() {
       patience = SPARE_WAIT
     },
     dead(ms) {

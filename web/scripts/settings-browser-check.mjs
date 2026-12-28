@@ -51,11 +51,12 @@ esac
 )
 const children = []
 const stopAll = () => {
-  for (const c of children) c.kill()
-  fs.rmSync(work, { recursive: true, force: true })
+  // (At once: one that ends in its own time writes its data again.)
+  for (const c of children) c.kill('SIGKILL')
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 })
 }
 process.on('exit', stopAll)
-process.on('SIGINT', () => process.exit(130))
+for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(sig, () => process.exit(code))
 
 const now = Date.now()
 /** auth.json for these people, each signed in with a cookie. */

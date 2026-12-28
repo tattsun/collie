@@ -1494,6 +1494,18 @@ button.lrow,
 .srow-preview.warn {
   color: var(--amber);
 }
+/* What a waiting session asks: two lines of it. */
+.srow-preview.asked {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.srow-preview.asked .mono {
+  font-size: 0.94em;
+}
 /* Archive from the list (Archive.tsx): a phone swipes the row left to
    uncover .sw-act; a mouse or keyboard gets .sw-btn on the row. */
 .sw {

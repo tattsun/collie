@@ -17,7 +17,7 @@ The sidebar's **Sessions** tab lists your sessions, the ones at work first, then
 
 ![The session list on a phone, with Needs you at the top](images/sidebar.webp)
 
-- **Needs you** at the top gathers your sessions that wait for you (a permission request, a question, a plan to approve) and those whose last turn ended in an error, until you open them.
+- **Needs you** at the top gathers your sessions that wait for you (a permission request, a question, a plan to approve) and those whose last turn ended in an error, until you open them. A waiting session's row says what it asks ([The Needs you list](approvals.md#the-needs-you-list)).
 - Each row shows a dot for the session's state, its title, the agent, the project, the branch, and the start of the latest reply. A clock marks a session started by a schedule, and a small pull request sign one whose branch has a [pull request](changes.md#follow-the-pull-request).
 - Above the list, you can filter by project, and in a group, by whose sessions to show. The project filter finds a project the same way as the New session screen, by typing a few letters of its name.
 - Inside a session, the label at the top right gives its state: **Starting**, **Working**, **Needs you**, **Ready** (its turn is over) or **In background** (its turn is over, and work it started still runs). When a turn ends in an error, the conversation says what went wrong, and the label says **Ready** once you have opened the session. When your plan's usage limit stopped it, the row says **Usage limit reached** until you open it ([The cost meter](#the-cost-meter)).

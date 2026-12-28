@@ -200,6 +200,20 @@ const (
 	WaitsQuestion = "question"
 )
 
+// Asking is what a waiting session's latest open request asks.
+type Asking struct {
+	// Text is the (first) question; or what an approval is for, in the
+	// agent's words, as the request's card is headed.
+	Text string `json:"text,omitempty"`
+	// Tool and Detail stand for an approval that doesn't say what it is
+	// for: the tool, and what it is to work on (a command, a file, an
+	// address).
+	Tool   string `json:"tool,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	// More is how many other questions and approvals wait with it.
+	More int `json:"more,omitempty"`
+}
+
 type Session struct {
 	ID        string `json:"id"`
 	ProjectID string `json:"projectId"`
@@ -236,6 +250,11 @@ type Session struct {
 	// latest open request is: WaitsApproval or WaitsQuestion. The page's
 	// notifications say it as Web Push does.
 	Waits string `json:"waits,omitempty"`
+	// Asking is what it asks while waiting, in a line, for the session
+	// list: masked as in the conversation, and cut short. Not for
+	// notifications, which show on lock screens. Sent only to the owner,
+	// who is the one to answer. Replaced as a whole.
+	Asking *Asking `json:"asking,omitempty"`
 	// Unread is whether the user it is sent to has not seen the session
 	// since it last finished a turn, started waiting or stopped with an
 	// error (see ForUser). The web app shows a failure only until then. Read
@@ -497,6 +516,7 @@ func (s Session) ForUser(uid string) Session {
 		s.HomeTells = false
 		s.StartedByHome = ""
 		s.HomeMayAnswer = 0
+		s.Asking = nil
 		s.DoneAsk = 0
 		s.UsageKey = ""
 		s.PR = nil

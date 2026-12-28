@@ -1,0 +1,1 @@
+- **Long conversations open sooner, and the screen doesn't freeze**: the newest messages show first, and what is above them follows right after. **Load earlier messages** shows the first of them in about half the time on a phone, and you can go on scrolling and tapping while the rest comes in.

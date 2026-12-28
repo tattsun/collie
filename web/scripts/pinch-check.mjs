@@ -160,7 +160,7 @@ async function open(app) {
   page.setDefaultTimeout(10000)
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
-  await page.routeWebSocket('**/api/ws', (ws) => {
+  await page.routeWebSocket('**/api/ws*', (ws) => {
     const tell = (m) => ws.send(JSON.stringify(m))
     tell({ ...STATE, t: 'init' })
     ws.onMessage((m) => {

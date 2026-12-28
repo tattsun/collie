@@ -247,7 +247,7 @@ async function lpContext(b, demo, lang, scheme, device) {
       await route.fulfill({ response: res, json: serverLike4(JSON.parse(serverPaths(await res.text(), serverHome))) })
     },
   )
-  await ctx.routeWebSocket(/\/api\/ws$/, (ws) => {
+  await ctx.routeWebSocket(/\/api\/ws(\?|$)/, (ws) => {
     const server = ws.connectToServer()
     ws.onMessage((m) => server.send(m))
     server.onMessage((m) => {

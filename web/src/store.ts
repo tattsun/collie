@@ -7,6 +7,7 @@ import { moduleMessage, moduleState, screens } from './modules'
 import { appNotify, inApp } from './desktopapp'
 import { appName, serverName } from './appname'
 import { bedtimeAt } from './bedtime'
+import { newer, withDetails } from './issueDetails'
 import { api } from './api'
 import { keep } from './keep'
 import { sockCheck } from './sockCheck'
@@ -797,7 +798,10 @@ let checkTimer: number | undefined
  *  first of the two to bring something is ws from then on, the other goes. */
 let spare: { sock: WebSocket; at: number } | null = null
 
-const newSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/ws`)
+/** Where the state is, with the issues in brief (issueDetails.ts). */
+export const STATE = '/api/state?issues=brief'
+
+const newSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/ws?issues=brief`)
 
 export function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
@@ -843,7 +847,7 @@ function use(sock: WebSocket, at: number) {
     retryTimer = window.setTimeout(async () => {
       if (retry > 2) {
         // Maybe the cookie expired: check before hammering the socket.
-        const r = await fetch('/api/state', { credentials: 'same-origin', redirect: 'manual', headers: { [XHR]: 'XMLHttpRequest' } }).catch(() => null)
+        const r = await fetch(STATE, { credentials: 'same-origin', redirect: 'manual', headers: { [XHR]: 'XMLHttpRequest' } }).catch(() => null)
         // Or the sign-in of a proxy in front of Collie (Cloudflare Access)
         // did: it answers with a redirect to its login page, or a 401 of
         // its own. Reloading lets it ask.
@@ -1005,7 +1009,7 @@ export function applyState(d: any) {
     put(projects, all.filter((p) => !p.home))
     put(sessions, d.sessions || [])
     put(schedules, d.schedules || [])
-    put(issues, d.issues || [])
+    put(issues, withDetails(issueById.peek(), d.issues || []))
     put(epics, d.epics || [])
     put(agentCaps, d.agentCaps || {})
     put(usage, d.usage || {})
@@ -1417,6 +1421,13 @@ export function putIssue(x: Issue) {
   const had = issueById.value.get(x.id)
   if (had && had.updatedAt > x.updatedAt) return
   issues.value = upsert(issues.value, x)
+}
+
+/** Gets an issue's description and events, which the state leaves out
+ *  (issueDetails.ts). */
+export async function getDetails(id: string) {
+  const x = await api<Issue>('GET', `/api/issues/${id}`)
+  if (newer(issueById.value.get(id), x)) issues.value = upsert(issues.value, x)
 }
 export function putEpic(e: Epic) {
   epics.value = upsert(epics.value, e)

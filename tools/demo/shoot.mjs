@@ -94,7 +94,7 @@ async function asOnServer(ctx, like) {
       await route.fulfill({ response: res, json: like(JSON.parse(serverPaths(await res.text()))) })
     },
   )
-  await ctx.routeWebSocket(/\/api\/ws$/, (ws) => {
+  await ctx.routeWebSocket(/\/api\/ws(\?|$)/, (ws) => {
     const server = ws.connectToServer()
     ws.onMessage((m) => server.send(m))
     server.onMessage((m) => {
@@ -264,7 +264,7 @@ async function video(out) {
       await route.fulfill({ response: res, json: isolated(await res.json()) })
     },
   )
-  await ctx.routeWebSocket(/\/api\/ws$/, (ws) => {
+  await ctx.routeWebSocket(/\/api\/ws(\?|$)/, (ws) => {
     const server = ws.connectToServer()
     ws.onMessage((m) => server.send(m))
     server.onMessage((m) => {

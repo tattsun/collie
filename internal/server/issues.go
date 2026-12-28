@@ -11,6 +11,7 @@ import (
 func (s *Server) issueRoutes() {
 	mx := s.mux
 	mx.HandleFunc("GET /api/issues", s.listIssues)
+	mx.HandleFunc("GET /api/issues/{id}", s.getIssue)
 	mx.HandleFunc("POST /api/issues", s.createIssue)
 	mx.HandleFunc("PATCH /api/issues/{id}", s.patchIssue)
 	mx.HandleFunc("DELETE /api/issues/{id}", s.deleteIssue)
@@ -26,6 +27,21 @@ func (s *Server) issueRoutes() {
 
 func (s *Server) listIssues(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.m.ClientIssues(actor(r).ID))
+}
+
+// briefIssues: the page asks for its state with the issues in brief
+// (session.BriefIssue). One from before that doesn't, and gets them whole.
+func briefIssues(r *http.Request) bool {
+	return r.URL.Query().Get("issues") == "brief"
+}
+
+func (s *Server) getIssue(w http.ResponseWriter, r *http.Request) {
+	x, err := s.m.IssueFor(actor(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeZipJSON(w, r, x)
 }
 
 func (s *Server) createIssue(w http.ResponseWriter, r *http.Request) {

@@ -143,6 +143,7 @@ Up to v0.7.10 the key was the repository secret `COLLIE_SIGNING_KEY`. The workfl
   - If it wasn't, choose **Re-run failed jobs**. It builds the app and then signs and adds it. Don't re-run `mac-app` alone: `mac-sign` doesn't run again with it.
   - If the app itself doesn't build, fix it on main and release again.
 - Notarization fails while an updated agreement of the Apple Developer Program waits for the Account Holder to accept it at [developer.apple.com](https://developer.apple.com/account). Accept it, then re-run `mac-sign`.
+- When the connection to Apple breaks off during notarization, `mac-sign` asks again a few times by itself. If it still fails with "no answer", re-run it once Apple can be reached.
 - The Developer ID certificate is valid for five years. Before it expires, create a new one and run `mise run release-apple` again. Apps signed with the old one keep opening.
 - Approve within 7 days. The build's files are kept that long, and after that the signing job fails: start a new run.
 - Servers trust every key in the `release.pub` of the version they run. Those that miss the release of step 2 can't verify the ones after step 3: install a newer build on them by hand. The same goes for the desktop apps: install a newer `Collie.dmg` or `Collie-Setup.exe`.

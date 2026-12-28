@@ -1,4 +1,4 @@
-import { rich, TabLink } from './ui'
+import { rich, TabLink, ToSettings } from './ui'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { addPasskey, deviceName, lastVerified, signOut } from '../authflow'
@@ -106,6 +106,7 @@ function AccountTabs() {
   }
   return (
     <div class="page page-pad narrow account">
+      <ToSettings />
       <div class="page-head">
         <button class="icon-btn back" onClick={() => back()} aria-label={t('Back')}>
           <IBack size={20} />
@@ -113,7 +114,7 @@ function AccountTabs() {
         <h1>{me.value?.displayName || t('Account')}</h1>
         <span class="grow" />
         {!desktop.value && (
-          <button class="btn small" onClick={signOut}>
+          <button class="btn small" data-at="sign-out" onClick={signOut}>
             {t('Sign out')}
           </button>
         )}
@@ -157,7 +158,7 @@ function AccountTabs() {
               <span>{t('Role')}</span>
               <span>{info.user.admin ? t('Administrator') : t('Member')}</span>
             </div>
-            <label class="field">
+            <label class="field" data-at="display-name">
               <span class="field-l">{t('Display name')}</span>
               <div class="row gap">
                 <input class="input" value={display} onInput={(e) => setDisplay((e.target as HTMLInputElement).value)} />
@@ -166,7 +167,7 @@ function AccountTabs() {
                 </button>
               </div>
             </label>
-            <label class="field">
+            <label class="field" data-at="language">
               <span class="field-l">{t('Language')}</span>
               <select class="select" value={lang.value} onChange={(e) => setLang((e.target as HTMLSelectElement).value as Lang)}>
                 <option value="en">English</option>
@@ -183,7 +184,7 @@ function AccountTabs() {
 
           {!desktop.value && (
             <>
-              <section class="card col gap">
+              <section class="card col gap" data-at="passkeys">
                 <h3>
                   <IShield size={15} /> {t('Passkeys')}
                 </h3>
@@ -233,6 +234,7 @@ function AccountTabs() {
                   </button>
                   <button
                     class="btn"
+                    data-at="add-device"
                     disabled={!!busy}
                     onClick={act('link', async () => {
                       const r = await api<{ url: string }>('POST', '/api/me/link')
@@ -245,7 +247,7 @@ function AccountTabs() {
                 {link && <LinkBox url={link} onClose={() => setLink('')} />}
               </section>
 
-              <section class="card col gap">
+              <section class="card col gap" data-at="devices">
                 <h3>{t('Signed-in devices')}</h3>
                 {info.sessions.map((s) => (
                   <div key={s.id} class="row gap list-row">
@@ -304,7 +306,7 @@ function AccountTabs() {
           <SessionPrefsCard />
           <AutoContinueCard />
           <HomeAnswersCard />
-          <section class="card col gap">
+          <section class="card col gap" data-at="env">
             <h3>{t('My environment')}</h3>
             <p class="dim small">
               {rich(t('KEY=VALUE lines exported to all of your agents and shells, in containers and host-run projects (e.g. {var} for pushing, which also lets you clone private GitHub repositories). Applies to agents and shells started from now on.'), { var: <code>GH_TOKEN</code> })}
@@ -319,7 +321,7 @@ function AccountTabs() {
       {tab === 'paddocks' && <PaddocksTab />}
 
       {tab === 'plugins' && (
-        <section class="card col gap">
+        <section class="card col gap" data-at="plugins">
           <h3>{t('My plugins')}</h3>
           {sandbox.value.available ? (
             <>
@@ -334,7 +336,7 @@ function AccountTabs() {
       )}
 
       {tab === 'profile' && (
-        <section class="card col gap">
+        <section class="card col gap" data-at="skills">
           {sandbox.value.available && paddocks.value.length > 0 && (
             <p class="dim small">{t('Inside paddocks, your agents get your instructions and skills. Of your settings, Codex config and gitconfig only a few come in, such as the model, permissions, and your name and email: no MCP servers, hooks, commands or credentials.')}</p>
           )}

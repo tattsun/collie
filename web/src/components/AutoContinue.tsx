@@ -109,7 +109,7 @@ export function AutoMessage({ item }: { item: Item }) {
 /** Account → Agent accounts: go on by itself after every usage limit. */
 export function AutoContinueCard() {
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="auto-continue">
       <h3>{t('Usage limits')}</h3>
       <Toggle
         checked={!!sessionPrefs.value.autoContinue}

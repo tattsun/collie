@@ -61,3 +61,11 @@ export function sideKey(e: KeyboardEvent) {
   e.preventDefault() // Firefox has its bookmarks on this key
   if (!e.repeat) toggleSide()
 }
+
+/** Whether the "/" typed is the shortcut to the filter: not while typing somewhere, nor with a dialog open. */
+export function slashForFilter(e: KeyboardEvent): boolean {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false
+  const el = e.target as HTMLElement | null
+  if (el?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .xterm')) return false
+  return !dialogOpen()
+}

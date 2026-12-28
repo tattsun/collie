@@ -38,7 +38,7 @@ const ProfileDir = "/opt/collie/profile"
 const sharedReadme = `# Collie global profile
 
 Shared by every user's isolated projects; each user can add their own
-personal profile on top (Account → Profile in the UI). Edit here or in the UI
+personal profile on top (Settings → Skills, MCP and plugins in the UI). Edit here or in the UI
 (Admin → Global profile); changes apply the next time an agent starts.
 
   claude/CLAUDE.md      instructions for Claude Code

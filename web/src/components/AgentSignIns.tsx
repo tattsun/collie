@@ -261,14 +261,14 @@ export function AntigravityCard({ paddock }: { paddock?: string }) {
   }
   if (!st) {
     return (
-      <section class="card col gap">
+      <section class="card col gap" data-at="antigravity">
         <h3>Antigravity</h3>
         <p class="dim small">{rich(t('Antigravity runs on this server with the server user’s own sign-in: run {cmd} there.'), { cmd: <code>agy acp --login</code> })}</p>
       </section>
     )
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="antigravity">
       <h3>
         Antigravity{' '}
         {login ? (
@@ -526,7 +526,7 @@ export function OpenCodeCard({ paddock }: { paddock?: string }) {
   }
   if (!st) {
     return (
-      <section class="card col gap">
+      <section class="card col gap" data-at="opencode">
         <h3>OpenCode</h3>
         <p class="dim small">{rich(t('OpenCode runs on this server with the server user’s own providers: run {cmd} there.'), { cmd: <code>opencode auth login</code> })}</p>
       </section>
@@ -536,7 +536,7 @@ export function OpenCodeCard({ paddock }: { paddock?: string }) {
   // (What it takes with the key, or in my environment.)
   const give = (id: string) => (providers.find((p) => p.id === id)?.fields?.length ? () => setAdding(id) : undefined)
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="opencode">
       <h3>
         OpenCode{' '}
         {n > 0 ? (
@@ -606,7 +606,7 @@ export function DesktopSignInsCard() {
     ['OpenCode', 'opencode auth login'],
   ]
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="desktop-sign-ins">
       <h3>{t('Agents’ sign-ins')}</h3>
       <p class="dim small">
         {appOnWindows

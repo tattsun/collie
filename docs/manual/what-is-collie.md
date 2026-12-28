@@ -37,7 +37,7 @@ For your own projects on a laptop, there is also [the desktop app](../desktop.md
 
 Collie doesn't include an AI model. The agents are Claude Code, made by Anthropic, Codex, made by OpenAI, Antigravity, made by Google, and OpenCode, an open-source agent that works with the model provider you choose. Each is a program that sends what it reads to a model's service and gets back what to do next.
 
-So each person connects their own accounts, in Account → **Agent accounts**: a Claude plan, an Anthropic API key or Amazon Bedrock for Claude Code, a login for Codex, a Google account or Gemini API key for Antigravity, and model providers' keys for OpenCode. Your agents run on your account, and their usage counts against your plan or your bill, not anyone else's. [Connecting your accounts](accounts.md) shows how.
+So each person connects their own accounts, in **Settings** → **Agent accounts**: a Claude plan, an Anthropic API key or Amazon Bedrock for Claude Code, a login for Codex, a Google account or Gemini API key for Antigravity, and model providers' keys for OpenCode. Your agents run on your account, and their usage counts against your plan or your bill, not anyone else's. [Connecting your accounts](accounts.md) shows how.
 
 > [!NOTE]
 > **How it works:** An agent always works with the accounts of the person who started its session: their Claude account, their GitHub connection, their settings. That is why only you can instruct your sessions. Others in your group can read a session you share, but can't drive it, because it would act with your accounts.
@@ -137,18 +137,18 @@ The tab bar on a phone:
 - **Home**: your conversations with Home ([Home](home.md)).
 - **Issues**: the boards of your projects' work ([Issues and epics](issues.md)).
 - **Schedules**: tasks that run at set times ([Schedules](schedules.md)).
-- **More**: the **Room** (the agents drawn at work in a pixel-art office), your plan's usage, your account, **Agent accounts**, **Groups**, **Server metrics** (for admins, or for everyone when an admin allows it), **Admin** for admins, a switch for notifications on this device, **Help** (this manual), **Release notes**, **Getting started**, and Collie's version.
+- **More**: the **Room** (the agents drawn at work in a pixel-art office), your plan's usage, **Settings**, **Server metrics** (for admins, or for everyone when an admin allows it), a switch for notifications on this device, **Help** (this manual), **Release notes**, **Getting started**, **Sign out**, and Collie's version.
 
 The tab bar stays at the bottom inside a session too, under the message box. It steps aside while the keyboard is up.
 
 > [!NOTE]
 > **How it works:** Each tab keeps the screen you left it on. Reading a session, you can tap **Home**, ask something, then tap **Sessions** to be back in the session. Tap the tab you are on to go to its first screen, or to the top of it if you are there already. Back, and a back swipe, stay inside the tab you are on.
 
-On a computer, the sidebar has the same places: **Home**, **Issues**, **Schedules** and **Room** as rows above the list (**Home** moves into the list once you have talked to it), and at the bottom your plan's usage, the **Account** menu (your settings, **Agent accounts**, **Groups**, **Help**, **Getting started**, **Server metrics** when you may see them, and **Admin** for admins), a switch for notifications on this device, **?**, which opens this manual (**Help**), and Collie's version, which opens the **Release notes**.
+On a computer, the sidebar has the same places: **Home**, **Issues**, **Schedules** and **Room** as rows above the list (**Home** moves into the list once you have talked to it), and at the bottom your plan's usage, the **Account** menu (**Settings**, **Help**, **Getting started**, **Server metrics** when you may see them, and **Sign out**), a switch for notifications on this device, **?**, which opens this manual (**Help**), and Collie's version, which opens the **Release notes**.
 
 To give what you are reading the whole width of the window, hide the sidebar with the button next to **Projects**, or with Ctrl+B (⌘B on a Mac). The button at the top left brings it back, and shows meanwhile how many of your sessions are under **Needs you**. Each browser remembers how you left it. In a terminal, Ctrl+B goes to the terminal, so use the button there.
 
-Where this manual writes **Account** → …, start from **More** on a phone. Your name there opens your account page.
+**Settings** has every setting in one place, with a search: yours, your agents', your projects', and for admins the server's. Where this manual writes **Settings** → …, open it under **More** on a phone, or from the **Account** menu on a computer ([Find a setting](customize.md#find-a-setting)).
 
 An open session has tabs: **Chat** (the conversation), **Changes**, **Files**, **Terminal** and **Preview**, and **Comments** in a shared session of a group project.
 

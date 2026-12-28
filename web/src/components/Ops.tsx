@@ -300,7 +300,7 @@ export function StoragePanel() {
 
   return (
     <div class="col gap-l">
-      <section class="card col gap">
+      <section class="card col gap" data-at="disks">
         <div class="row gap wrap">
           <h3 class="grow">{t('Disks')}</h3>
           <button class="btn small" onClick={load} disabled={!!busy}>
@@ -313,7 +313,7 @@ export function StoragePanel() {
         <p class="dim small">{t('Admins are warned at 85% full. At 95%, new sessions and containers don’t start until space is freed.')}</p>
       </section>
 
-      <section class="card col gap">
+      <section class="card col gap" data-at="clean-up">
         <h3>{t('Clean-up')}</h3>
         <label class="row gap wrap small">
           <span class="grow">{t('Sessions kept per schedule (the latest runs)')}</span>
@@ -357,7 +357,7 @@ export function StoragePanel() {
         <p class="dim small">{t('Counted from a session’s last activity. Worktrees with uncommitted changes are kept. A branch is deleted only when the default branch has all its commits.')}</p>
       </section>
 
-      <section class="card col gap">
+      <section class="card col gap" data-at="disk-usage">
         <div class="row gap wrap">
           <h3 class="grow">{t('Usage')}</h3>
           <button class="btn small primary" onClick={scan} disabled={!!busy || v.running}>
@@ -524,7 +524,7 @@ export function ContainerLimit() {
     }
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="container-limit">
       <label class="row gap wrap small">
         <span class="grow">{t('Running containers per person')}</span>
         <select class="select tiny" value={String(n)} disabled={busy} onChange={(e) => save(Number((e.target as HTMLSelectElement).value))}>
@@ -598,7 +598,7 @@ export function ContainerDefaults() {
     }
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="default-limits">
       <h3>{t('Default limits per container')}</h3>
       <div class="limits">
         <label class="field">

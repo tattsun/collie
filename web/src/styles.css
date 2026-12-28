@@ -901,6 +901,10 @@ button.chip {
   opacity: 0.75;
   flex: none;
 }
+/* (offScreen.ts) */
+.spinner.off-screen {
+  animation-play-state: paused;
+}
 .shimmer {
   background: linear-gradient(90deg, var(--dim) 30%, var(--text) 50%, var(--dim) 70%);
   background-size: 220% 100%;

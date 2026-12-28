@@ -1,4 +1,6 @@
 import type { JSX } from 'preact'
+import { useEffect, useRef } from 'preact/hooks'
+import { stillOffScreen } from '../offScreen'
 
 type P = { size?: number; class?: string }
 
@@ -158,7 +160,9 @@ export const IUnarchive = (p: P) => svg(<path d="M21 8v13H3V8M1 3h22v5H1zM12 18v
 export const ISpark = (p: P) => svg(<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" />, p)
 
 export function Spinner({ size = 14 }: { size?: number }) {
-  return <span class="spinner" style={{ width: size, height: size }} />
+  const el = useRef<HTMLSpanElement>(null)
+  useEffect(() => stillOffScreen(el.current!), [])
+  return <span ref={el} class="spinner" style={{ width: size, height: size }} />
 }
 export const IBox = (p: P) =>
   svg(

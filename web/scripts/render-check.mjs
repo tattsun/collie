@@ -3,7 +3,9 @@
 // phones busy for as long as an agent was at work. And checks that what does
 // change (a sub-agent's items, its open requests, reactions, comments, what a
 // reply is written with) still shows while other text streams in. The same
-// when the state and the conversation come again after a lost connection.
+// when the state and the conversation come again after a lost connection. And
+// that a conversation, and earlier messages, are drawn some rows at a time,
+// but all of them in the end, also when one goes to a message not drawn yet.
 // In Node, with the web UI's own connection fed by a stand-in for the socket,
 // and with the little of a page that Preact and the timeline ask for.
 //   node scripts/render-check.mjs   (run from web/)
@@ -134,11 +136,16 @@ const { h, render, options } = await import('preact')
 
 /** How often each component was drawn since the last look. */
 let drawn = {}
+/** The page's clock: only drawing a row takes time here, so long (ms). */
+let clock = 10000
+let takes = 2
+performance.now = () => clock
 const was = options.__r
 assert.ok('__r' in options, 'Preact tells when it draws a component')
 options.__r = (vnode) => {
   const name = vnode.type.displayName || vnode.type.name
   drawn[name] = (drawn[name] || 0) + 1
+  if (name === 'Row') clock += takes
   was?.(vnode)
 }
 const count = () => {
@@ -171,8 +178,20 @@ say({ t: 'snap', sid: 's1', items, start: 0 })
 /** As the page has it: drawn anew whenever the session changes. */
 const Page = () => h(Timeline, { session: store.sessionById.value.get('s1') })
 render(h(Page), page.body)
-for (let i = 0; i < 3; i++) await nextFrame()
 const row = (id) => page.body.all((el) => el.dataset.item === id)[0]
+const rows = () => page.body.querySelectorAll('.it').length
+/** Frames until n rows are there: how many more each brought. */
+const pieces = async (n) => {
+  const out = []
+  for (let was = rows(), i = 0; was < n && i < 200; i++) {
+    await nextFrame()
+    if (rows() !== was) out.push(rows() - was)
+    was = rows()
+  }
+  return out
+}
+const opened = await pieces(ROWS)
+await nextFrame()
 const delta = (id, d) => say({ t: 'delta', sid: 's1', id, f: 'text', d })
 
 const cases = []
@@ -181,7 +200,12 @@ const check = (name, fn) => cases.push([name, fn])
 check('opened, every row is drawn once', () => {
   const n = count()
   assert.equal(n.Row, ROWS)
-  assert.equal(page.body.querySelectorAll('.it').length, ROWS)
+  assert.equal(rows(), ROWS)
+})
+
+check('… some rows at a time: as many as take 40 ms', () => {
+  assert.deepEqual(opened.slice(0, 3), [30, 20, 20])
+  assert.ok(opened.slice(3).every((n) => n <= 20), `rows at a time: ${opened}`)
 })
 
 check('text streams in: only its own row is drawn again', async () => {
@@ -333,6 +357,69 @@ check('… and more was written: the new rows, at the end', async () => {
   assert.match(page.body.textContent, /Reply late1/)
   assert.ok(row('late2'))
   assert.ok(count().Row <= 3)
+})
+
+// Another conversation, longer than what comes at first, and what the page asks for.
+const long = [agent('b0', { done: true }), ...Array.from({ length: 599 }, (_, i) => (i % 3 ? tool('l' + i, i === 299 ? { parent: 'b0' } : {}) : text('l' + i)))]
+const asked = []
+globalThis.fetch = async (url) => {
+  asked.push(url)
+  const before = Number(new URL(url, 'http://collie.example.com').searchParams.get('before'))
+  const start = Math.max(0, before - 300)
+  return new Response(JSON.stringify({ items: long.slice(start, before), start }), { headers: { 'content-type': 'application/json' } })
+}
+const ids = () => page.body.querySelectorAll('.it').map((el) => el.dataset.item)
+
+check('another conversation, and at once to a message further up that isn’t drawn yet', async () => {
+  render(null, page.body)
+  say({ t: 'session', session: { ...session, id: 's2', status: 'idle' } })
+  store.subscribe('s2')
+  say({ t: 'snap', sid: 's2', items: long.slice(300), start: 300 })
+  const { jumpTo } = await vite.ssrLoadModule('/src/components/Comments.tsx')
+  // (The page's own way to find an item is beyond this stand-in.)
+  Element.prototype.querySelector = function (sel) {
+    const id = /^\[data-item="(.*)"\]$/.exec(sel)?.[1]
+    return (id && this.all((el) => el.dataset.item === id)[0]) || null
+  }
+  const went = []
+  Element.prototype.scrollIntoView = function () { went.push(this.dataset.item) }
+  render(h(Timeline, { session: store.sessionById.value.get('s2') }), page.body)
+  jumpTo.value = { sid: 's2', item: 'l305', at: 1 }
+  assert.equal(rows(), 30)
+  await nextFrame()
+  assert.ok(jumpTo.value && !row('l305'), 'it isn’t there yet')
+  await pieces(300)
+  for (let i = 0; i < 3; i++) await nextFrame()
+  assert.equal(jumpTo.value, null)
+  assert.deepEqual(went, ['l305'])
+  assert.deepEqual(asked, [], 'without loading earlier messages')
+  assert.deepEqual(ids(), long.slice(300).map((it) => it.id))
+})
+
+check('earlier messages: some rows at a time, none of those that are there', async () => {
+  // (The first row goes into its sub-agent's card, which comes with them.)
+  assert.equal(ids()[0], 'l299')
+  count()
+  takes = 0.5 // on a faster computer
+  const button = () => page.body.querySelectorAll('.older')[0]
+  button().dispatch('click')
+  for (let i = 0; !asked.length && i < 20; i++) await nextFrame()
+  assert.deepEqual(asked, ['/api/sessions/s2/items?before=300&limit=300'])
+  // (At most twice as many as the time before.)
+  assert.deepEqual((await pieces(599)).slice(-5), [20, 40, 80, 80, 80])
+  await nextFrame()
+  assert.equal(count().Row, 300)
+  assert.equal(button(), undefined, 'nothing more to load')
+  assert.deepEqual(ids(), long.filter((it) => !it.parent).map((it) => it.id))
+})
+
+check('after so long without a connection that none of it is left: as when it opens', async () => {
+  takes = 2
+  say({ t: 'snap', sid: 's2', items: Array.from({ length: 300 }, (_, i) => text('n' + i)), start: 2000 })
+  await nextFrame()
+  assert.equal(rows(), 30)
+  await pieces(300)
+  assert.equal(ids()[0], 'n0')
 })
 
 let failed = 0

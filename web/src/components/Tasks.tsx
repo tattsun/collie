@@ -4,6 +4,7 @@ import { api } from '../api'
 import { mine, timeline, toastError } from '../store'
 import { cls, duration, firstLine } from '../util'
 import { t, ts } from '../i18n'
+import { jumpTo } from './Comments'
 import { IBolt, IBot, IChevron, IList, ITerminal, IX } from './icons'
 
 // What the agent left running in the background (commands, sub-agents...):
@@ -23,9 +24,12 @@ function source(sid: string, task: BgTask): string {
 }
 
 /** Scroll the timeline to the tool call that started the task. */
-function reveal(task: BgTask) {
+function reveal(sid: string, task: BgTask) {
   if (!task.toolId) return
-  document.querySelector(`[data-item="${CSS.escape(task.toolId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  const el = document.querySelector(`[data-item="${CSS.escape(task.toolId)}"]`)
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  // (Perhaps not drawn yet: the timeline draws its rows in pieces.)
+  else jumpTo.value = { sid, item: task.toolId, here: true, at: Date.now() }
 }
 
 /** Background commands: Claude Code writes what they print to a file,
@@ -90,7 +94,7 @@ function TaskOutput({ sid, task }: { sid: string; task: BgTask }) {
       <div class="task-out-foot">
         {out?.more && <span>{t('Only the last 64 KB')}</span>}
         <span class="grow" />
-        <button class="link-btn" onClick={() => reveal(task)}>
+        <button class="link-btn" onClick={() => reveal(sid, task)}>
           {t('Show where it started')}
         </button>
       </div>
@@ -163,7 +167,7 @@ export function TasksBar({ s }: { s: Session }) {
                           <IChevron size={12} class="chev" />
                         </button>
                       ) : (
-                        <button class="task-title" onClick={() => reveal(task)} disabled={!task.toolId} title={task.toolId ? t('Show where it started') : undefined}>
+                        <button class="task-title" onClick={() => reveal(s.id, task)} disabled={!task.toolId} title={task.toolId ? t('Show where it started') : undefined}>
                           {title}
                         </button>
                       )}

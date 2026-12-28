@@ -31,8 +31,9 @@ export const commentDraft = signal<{ sid: string; to: Target | null } | null>(nu
 export const quoteDraft = signal<{ sid: string; ids: string[] } | null>(null)
 
 /** A timeline item to scroll to in the chat (Timeline does), or a thread
- *  about it, or a passage of its text. */
-export const jumpTo = signal<{ sid: string; item: string; thread?: string; quote?: string; at: number } | null>(null)
+ *  about it, or a passage of its text. here: only if the page has it
+ *  already, without loading earlier messages. */
+export const jumpTo = signal<{ sid: string; item: string; thread?: string; quote?: string; here?: boolean; at: number } | null>(null)
 
 /** When I had last caught up with the session's comments as I opened it:
  *  later comments of others are marked new. */

@@ -959,8 +959,9 @@ button.chip {
   content: attr(data-text);
   box-sizing: border-box;
   width: 100%;
-  /* (A pixel more than the text needs, or rounding could wrap it.) */
-  padding-right: calc(74.0933% - 1px);
+  /* As wide as the text itself, so that a long one wraps where it does (and a
+     little more, or rounding could wrap a short one). */
+  padding-right: calc(74.0933% - 0.05px);
 }
 @keyframes spin {
   to {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -158,9 +159,22 @@ func TestOpenCodeModelsOfANewContainer(t *testing.T) {
 	m.ctrMu.Lock()
 	m.ctrEnsured[p.ID+"/alice"] = time.Now().Add(-time.Minute) // (not started just now)
 	m.ctrMu.Unlock()
-	m.setStatus("s1", model.StatusIdle)
-	m.ApplyPending()
+	// podman takes a while to say that it stopped the container. Until then,
+	// Collie answers for the one that was in use.
+	f.set("hook", f.get("hook")+`
+if [ "$1" = stop ]; then echo exited > "$d/state"; while [ ! -e "$d/stopped" ]; do sleep 0.01; done; fi`)
+	var applied sync.WaitGroup
+	applied.Go(func() {
+		m.setStatus("s1", model.StatusIdle)
+		m.ApplyPending()
+	})
 	waitUntil(t, "the container to stop", func() bool { return f.get("state") == "exited" })
+	if l := ocList(t, m, "alice", p.ID, false); !l.V1 || asked(f) != n {
+		t.Errorf("as it stops: %+v, asked %d times, want %d", l, asked(f), n)
+	}
+	f.set("stopped", "")
+	applied.Wait()
+	waitUntil(t, "Collie to know of it", func() bool { return !m.sb.Stale(p.ID, "alice") })
 	if l := ocList(t, m, "alice", p.ID, false); l.V1 || modelIDs(l) != "a/one" {
 		t.Errorf("in the new container: %+v", l)
 	}

@@ -20,6 +20,8 @@ const MOVED: Record<string, string> = {
   '#/admin/plugins': '#/settings/tools?at=global-plugins',
   '#/account/agents?at=env': '#/settings/env?at=my-env',
   '#/admin/env': '#/settings/env?at=global-env',
+  '#/account/agents?at=github': '#/settings/github?at=github',
+  '#/admin/github': '#/settings/github?at=github-app',
 }
 
 /** The address that takes an old one's place, or the same one. */

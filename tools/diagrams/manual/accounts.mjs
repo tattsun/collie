@@ -1,4 +1,4 @@
-// Connecting your accounts: what you connect in Account → Agent accounts,
+// Connecting your accounts: what you connect in Settings,
 // and what uses each one. All of it is yours: other people's agents use
 // their own.
 export default {
@@ -7,7 +7,7 @@ export default {
   title: (L) => L('Your accounts and what uses them', 'あなたのアカウントと、それを使うもの'),
   draw(d, L) {
     const LX = 16, LW = 170, RX = 210, RW = 344 - RX, H = 58, STEP = 66, Y0 = 38
-    d.text(LX, 14, L('Agent accounts', 'エージェントのアカウント'), { size: 11.5, bold: true, dim: true, maxWidth: LW })
+    d.text(LX, 14, L('Connected in Settings', '設定でつなぐもの'), { size: 11.5, bold: true, dim: true, maxWidth: LW })
     d.text(RX, 14, L('Used by', '使うもの'), { size: 11.5, bold: true, dim: true })
     const rows = [
       {

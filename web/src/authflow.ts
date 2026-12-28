@@ -2,6 +2,7 @@ import { t } from './i18n'
 import { signal } from '@preact/signals'
 import { createPasskey, getPasskey } from './webauthn'
 import { serverName } from './appname'
+import { cliRunning, dropPending } from './githubPending'
 import { dropDrafts, hasDraft } from './settingsDrafts'
 
 export interface AuthStatus {
@@ -92,6 +93,10 @@ export async function acceptInvite(code: string, name: string, displayName: stri
 export async function signOut() {
   if (hasDraft() && !confirm(t('Something you typed in Settings isn’t saved. Sign out without it?'))) return
   dropDrafts()
+  // What was begun on GitHub ends with the sign-in it was begun in.
+  const cli = cliRunning()
+  dropPending()
+  if (cli) await fetch(`/api/me/github/cli/${cli}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {})
   await post('/api/auth/logout').catch(() => {})
   location.href = '/'
 }

@@ -15,6 +15,7 @@ import { sockCheck } from './sockCheck'
 import { wantsMe } from './attention'
 import { lastOf, openDoneAsks, prepend, rejoin, settled, type Loaded } from './timelineTree'
 import { clockTime } from './util'
+import { dropPending } from './githubPending'
 import { dropDrafts } from './settingsDrafts'
 import { movedTo } from './settingsMoved'
 
@@ -54,6 +55,9 @@ export const modes = signal<Record<string, ModeInfo[]>>({})
 export const efforts = signal<Record<string, string[]>>({})
 /** What the sessions I start get unless I choose otherwise. */
 export const sessionPrefs = signal<SessionPrefs>({ agents: {} })
+/** Counts the variables saved here: what they decide elsewhere on the page
+ *  is asked for again. */
+export const varsSaved = signal(0)
 /** Which questions my Home agent may answer for me (null: not loaded yet; see HomeAnswers.tsx). */
 export const answerRules = signal<AnswerRule[] | null>(null)
 /** Which agents can run, by where a project's agents run: in containers
@@ -1119,6 +1123,7 @@ export function applyState(d: any) {
     // Somebody else has signed in: nothing of what I had open is theirs to see.
     const same = !me.peek() || me.peek()?.id === d.me?.id
     if (!same) dropDrafts()
+    dropPending(d.me?.id)
     const all: Project[] = d.projects || []
     put(homeProject, all.find((p) => p.home && !p.paddock) || null)
     put(paddockHomes, all.filter((p) => p.home && p.paddock))

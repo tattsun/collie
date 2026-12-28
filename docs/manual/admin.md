@@ -18,7 +18,7 @@ Admins manage people, groups and the server. They don't get to read other people
 
 ## Open the Admin screen
 
-Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)** open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **GitHub**, **Storage**, **Metrics**, **Updates** and **Activity**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **GitHub**, **Storage** and **Updates**: it has no other people or containers.
+Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)** open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **Storage**, **Metrics**, **Updates** and **Activity**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **Storage** and **Updates**: it has no other people or containers.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
@@ -91,7 +91,7 @@ Only admins see and change what is in them. In those rows, everyone else sees th
 
 ## Set up GitHub for everyone
 
-So that agents can push and open pull requests as each person, an admin creates Collie's GitHub App once: **Settings** → **GitHub** → **GitHub App** → **Create GitHub App**, then follow GitHub's form. After that, each person connects their own account. [Connect GitHub](../github.md) has the steps.
+So that agents can push and open pull requests as each person, an admin creates Collie's GitHub App once: in **Settings** → **GitHub** → **GitHub App**, press **Create GitHub App**, then follow GitHub's form. After that, each person connects their own account. [Connect GitHub](../github.md) has the steps.
 
 The app is optional. Without it, each person can still connect with GitHub CLI's sign-in or a token, which reach every repository of their account (or what the token allows) rather than only the ones they choose for the app.
 

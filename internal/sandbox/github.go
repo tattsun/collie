@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
@@ -229,6 +230,79 @@ func gitHubTokenIn(env []string) string {
 		}
 	}
 	return ""
+}
+
+// Where a GitHub token among the env files comes from (GitHubVar).
+const (
+	GitHubVarServer      = "server"       // the global environment
+	GitHubVarMine        = "mine"         // My environment
+	GitHubVarAccount     = "account"      // the user's Claude account
+	GitHubVarProject     = "project"      // the project's secrets
+	GitHubVarPaddock     = "paddock"      // the paddock's secrets
+	GitHubVarMyVariables = "my-variables" // the user's variables for the paddock
+)
+
+// GitHubVar says from which of the env files the user's processes get a
+// GitHub token (GH_TOKEN, else GITHUB_TOKEN), by the same rules as
+// GitHubTokenFor and without the token itself, to show it in Settings: own
+// is where one that wins over a connection comes from, else server that the
+// global environment has one, which is for those without a connection ("":
+// there is none). projectID "" is for the projects in the paddock ("" the
+// default one) that have nothing of their own.
+//
+// It only reads: the copies that processes get (envFiles) aren't made for
+// somebody who looks at a page.
+func (m *Manager) GitHubVar(projectID, paddock, userID string) (own, server string) {
+	shut := paddock != "" && m.paddockRules(paddock).GitHubFitOnly
+	if projectID != "" {
+		paddock, shut = m.paddock(projectID), m.gitHubShut(projectID)
+	}
+	type file = struct{ from, path string }
+	if paddock != "" {
+		if from := gitHubVarIn(file{GitHubVarPaddock, m.PaddockSecretsPath(paddock)}); from != "" || shut {
+			return from, ""
+		}
+	}
+	if shut {
+		return "", ""
+	}
+	// (Of My environment and the Claude account nothing on GitHub reaches
+	// into a paddock: agentKey, accountKey.)
+	var files []file
+	if paddock != "" {
+		files = append(files, file{GitHubVarMyVariables, m.PaddockEnvPath(userID, paddock)})
+	} else {
+		files = append(files, file{GitHubVarMine, m.UserEnvPath(userID)})
+	}
+	if projectID != "" {
+		files = append(files, file{GitHubVarProject, m.ProjectEnvPath(projectID)})
+	}
+	if paddock == "" {
+		files = append(files, file{GitHubVarAccount, m.accountPath(projectID, userID)})
+	}
+	if own = gitHubVarIn(files...); own != "" || paddock != "" {
+		return own, ""
+	}
+	return "", gitHubVarIn(append([]file{{GitHubVarServer, m.SharedEnvPath()}}, files...)...)
+}
+
+// gitHubVarIn is which of the env files, later ones winning, gives gh its
+// token ("" none).
+func gitHubVarIn(files ...struct{ from, path string }) string {
+	from := map[string]string{}
+	for _, f := range files {
+		if f.path == "" {
+			continue
+		}
+		for k, v := range readEnv(f.path) {
+			if strings.TrimSpace(v) != "" {
+				from[k] = f.from
+			} else {
+				delete(from, k)
+			}
+		}
+	}
+	return cmp.Or(from["GH_TOKEN"], from["GITHUB_TOKEN"])
 }
 
 // SyncGitHub has each of the user's projects get the token chosen there

@@ -10,7 +10,6 @@ import { UpdatesPanel } from './Updates'
 import { ActivityList } from './Activity'
 import { adminTabs } from '../modules'
 import { addedMark } from '../settingsIndex'
-import { GitHubAdmin } from './GitHub'
 import { ContainerDefaults, ContainerLimit, StoragePanel } from './Ops'
 import { MetricsView } from './Metrics'
 import { IBack, IPlus, IRefresh, ITrash, Spinner } from './icons'
@@ -132,7 +131,7 @@ function RecoveryRequests({ run, setLink }: { run: (key: string, fn: () => Promi
   )
 }
 
-// (profile, plugins and env are in Settings now, and their addresses lead there.)
+// (profile, plugins, env and github are in Settings now, and their addresses lead there.)
 const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github', 'storage', 'metrics', 'updates', 'activity']
 // Not in the desktop app, for one person on a Mac: the other people (and
 // everyone's activity, which is yours in Account), the containers, and the
@@ -142,7 +141,7 @@ const notOnDesktop = ['users', 'containers', 'metrics', 'activity']
 export function AdminPage() {
   const shown = (k: string) => !desktop.value || !notOnDesktop.includes(k)
   const asked = route.value.tab
-  const tab = asked && shown(asked) ? asked : desktop.value ? 'github' : 'users'
+  const tab = asked && shown(asked) ? asked : desktop.value ? 'storage' : 'users'
   // Tabs another build adds (modules.ts), never in place of Collie's own.
   const extraTabs = adminTabs.value.filter((m) => !builtinTabs.includes(m.id))
   const extra = extraTabs.find((m) => m.id === tab)
@@ -187,7 +186,6 @@ export function AdminPage() {
         {[
           ['users', t('Users')],
           ['containers', t('Containers')],
-          ['github', 'GitHub'],
           ['storage', t('Storage')],
           ['metrics', t('Metrics')],
           ['updates', t('Updates')],
@@ -201,7 +199,7 @@ export function AdminPage() {
             </TabLink>
           ))}
       </nav>
-      {!d && !extra && tab !== 'github' && tab !== 'updates' && tab !== 'storage' && tab !== 'metrics' && tab !== 'activity' && <Spinner />}
+      {!d && !extra && tab !== 'updates' && tab !== 'storage' && tab !== 'metrics' && tab !== 'activity' && <Spinner />}
 
       {d && tab === 'users' && (
         <div class="col gap-l">
@@ -369,7 +367,6 @@ export function AdminPage() {
         </div>
       )}
 
-      {tab === 'github' && <GitHubAdmin />}
       {tab === 'storage' && <StoragePanel />}
       {tab === 'metrics' && <MetricsView admin />}
       {tab === 'updates' && <UpdatesPanel />}

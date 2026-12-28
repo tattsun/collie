@@ -746,6 +746,9 @@ type sink struct {
 	agentID map[string]string  // the other way round
 	mine    map[string]string  // timeline ids this run made → their kind
 	streams map[string]*stream // fields being appended to, by timeline id + "\x00" + field
+	// asked is what the requests that wait for the user said before they
+	// were masked, by timeline id (see asked.go). Never sent nor stored.
+	asked map[string]model.Ask
 	// MCP servers the user took off the session's sign-in list while this
 	// run lasts (see mcpoff.go).
 	mcpMu  sync.Mutex
@@ -753,7 +756,7 @@ type sink struct {
 }
 
 func newSink(r *Runtime, gen int) *sink {
-	return &sink{r: r, gen: gen, ids: map[string]string{}, agentID: map[string]string{}, mine: map[string]string{}, streams: map[string]*stream{}}
+	return &sink{r: r, gen: gen, ids: map[string]string{}, agentID: map[string]string{}, mine: map[string]string{}, streams: map[string]*stream{}, asked: map[string]model.Ask{}}
 }
 
 // flushStreams sends what the item's streamed fields still hold back
@@ -841,6 +844,11 @@ func (s *sink) Put(it *model.Item) {
 		// the owner is only offered Collie's own sign-in.
 		c.Code = code
 	}
+	var asked *model.Ask
+	if c.Ask != nil && openAsk(c) {
+		a := *c.Ask
+		asked = &a
+	}
 	s.red.item(c)
 	agentID := c.ID
 	id := s.timelineID(agentID)
@@ -862,6 +870,9 @@ func (s *sink) Put(it *model.Item) {
 	}
 	c.ID = id
 	s.mine[id] = c.Kind
+	if delete(s.asked, id); asked != nil {
+		s.asked[id] = *asked
+	}
 	for _, f := range []string{"text", "output"} {
 		delete(s.streams, id+"\x00"+f) // replaced whole
 	}
@@ -902,6 +913,9 @@ func (s *sink) Update(id string, fn func(*model.Item)) bool {
 	it.ID, it.Kind, it.Code = id, kind, ""
 	s.red.item(it)
 	s.r.put(it)
+	if !openAsk(it) {
+		delete(s.asked, id)
+	}
 	answered = wasOpen && !openAsk(it)
 	return true
 }

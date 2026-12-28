@@ -14,6 +14,10 @@ export const OPEN_WAIT = 20_000
 /** The server answers a ping at once, after what it had queued: nothing
  *  heard this long after one, the socket is dead. */
 export const PONG_WAIT = 6_000
+/** Long before that, the page makes a second socket beside it: whichever
+ *  brings something first is the one it goes on with, so nobody waits out
+ *  PONG_WAIT for a dead one, and a slow one isn't given up. */
+export const SPARE_WAIT = 700
 
 export interface SockCheck {
   /** A new socket was made. */
@@ -23,10 +27,19 @@ export interface SockCheck {
   /** The page came back to the front, or back online: 'ping' when the
    *  server is to be asked, to see that the socket still works. */
   front(ms: number): 'ping' | null
+  /** Whether to make a second socket beside it, as the ping isn't answered.
+   *  Says so once for each ping: spared(), when it was made. */
+  spare(ms: number): boolean
+  spared(): void
+  /** The second socket failed: another may be made after as long again. */
+  spareFailed(ms: number): void
+  /** The second socket is the one now (made(), too): how slow the first was
+   *  says nothing about it. */
+  swapped(): void
   /** Whether the socket is to be given up for a new one. Timers may not run
    *  while the page is stopped, so this is asked again when it comes back. */
   dead(ms: number): boolean
-  /** When dead() may first say so, or null while nothing is waited for. */
+  /** When spare() or dead() may first say so, or null while nothing is waited for. */
   due(): number | null
 }
 
@@ -34,16 +47,21 @@ export function sockCheck(): SockCheck {
   let madeAt: number | null = null // null: no socket yet
   let heardAt: number | null = null // last heard from it, null: not yet
   let askedAt: number | null = null // a ping not answered yet, null: none
+  let spareAt: number | null = null // when a second socket is due, null: none is
+  // How long to wait for a ping's answer before a second socket. On a line
+  // that is only slow, that one is made for nothing: the next waits longer.
+  let patience = SPARE_WAIT
   return {
     made(ms) {
       madeAt = ms
       heardAt = null
-      askedAt = null
+      askedAt = spareAt = null
     },
     heard(ms) {
       const waited = heardAt === null || askedAt !== null
+      if (askedAt !== null) patience = Math.min(PONG_WAIT, Math.max(SPARE_WAIT, 2 * (ms - askedAt)))
       heardAt = ms
-      askedAt = null
+      askedAt = spareAt = null
       return waited
     },
     front(ms) {
@@ -51,7 +69,20 @@ export function sockCheck(): SockCheck {
       // phone): OPEN_WAIT says when that is too long. Or a ping is out.
       if (madeAt === null || heardAt === null || askedAt !== null) return null
       askedAt = ms
+      spareAt = ms + patience
       return 'ping'
+    },
+    spare(ms) {
+      return spareAt !== null && ms >= spareAt
+    },
+    spared() {
+      spareAt = null
+    },
+    spareFailed(ms) {
+      if (askedAt !== null) spareAt = ms + SPARE_WAIT
+    },
+    swapped() {
+      patience = SPARE_WAIT
     },
     dead(ms) {
       if (madeAt === null) return false
@@ -61,7 +92,8 @@ export function sockCheck(): SockCheck {
     due() {
       if (madeAt === null) return null
       if (heardAt === null) return madeAt + OPEN_WAIT
-      return askedAt !== null ? askedAt + PONG_WAIT : null
+      if (askedAt === null) return null
+      return Math.min(askedAt + PONG_WAIT, spareAt ?? Infinity)
     },
   }
 }

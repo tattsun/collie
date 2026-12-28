@@ -128,6 +128,17 @@ type Reply struct {
 	// room for it: Claude's annotations, a "user_note:" answer for Codex.
 	// Only Collie sets it, never the web app.
 	Note string `json:"-"`
+	// Shown are the answers as the timeline is to have them, where Collie
+	// masked the choices it shows (session/asked.go). Never the web app's.
+	Shown map[string][]string `json:"-"`
+}
+
+// shown is an answer v to the question qid, for the timeline.
+func (r Reply) shown(qid string, v []string) string {
+	if s, ok := r.Shown[qid]; ok {
+		v = s
+	}
+	return strings.Join(v, ", ")
 }
 
 type Driver interface {

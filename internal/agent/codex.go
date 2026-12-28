@@ -494,7 +494,7 @@ func (c *Codex) reply(askID string, r Reply, cancel, follows bool) error {
 				sent = append(append([]string(nil), v...), "user_note: "+r.Note)
 			}
 			answers[q.ID] = map[string]any{"answers": sent}
-			shown := strings.Join(v, ", ")
+			shown := r.shown(q.ID, v)
 			if q.Secret && shown != "" {
 				// It goes to the agent only: the timeline is kept on disk
 				// and seen by everyone who sees the session (and by Home).

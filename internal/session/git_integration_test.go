@@ -22,6 +22,10 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "git-helper" {
 		os.Exit(gitutil.ServeHelper(os.Stdin, os.Stdout))
 	}
+	if dir := os.Getenv(fakeAsksEnv); dir != "" {
+		fakeAsks(dir)
+		os.Exit(0)
+	}
 	// Nothing where a container mounts the sign-ins, nor in the
 	// credentials of the HOME the tests run with, may change (testguard).
 	os.Exit(testguard.Run(m, append(testguard.Under(sandbox.Home), "/opt/collie/github")...))

@@ -9,7 +9,6 @@ import { passkeyError, passkeysSupported } from '../webauthn'
 import { ClaudeAccountsCard } from './ClaudeAccounts'
 import { AntigravityCard, DesktopSignInsCard, OpenCodeCard } from './AgentSignIns'
 import { CodexCard } from './Codex'
-import { GitHubCard } from './GitHub'
 import { NotificationsCard } from './Notifications'
 import { BedtimeCard } from './Bedtime'
 import { SessionPrefsCard } from './SessionPrefs'
@@ -255,7 +254,6 @@ function AccountTabs() {
               <OpenCodeCard />
             </>
           )}
-          <GitHubCard />
           <SessionPrefsCard />
           <AutoContinueCard />
           <HomeAnswersCard />

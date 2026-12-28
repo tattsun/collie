@@ -48,6 +48,7 @@ const screens = {
   '#/settings/look': { of: 'LookTopic' },
   '#/settings/tools': { of: 'Tools' },
   '#/settings/env': { of: 'Env' },
+  '#/settings/github': { of: 'GitHubRows' },
   '#/account': account('account'),
   '#/account/agents': account('agents'),
   '#/account/paddocks': account('paddocks'),
@@ -60,7 +61,6 @@ const screens = {
   '#/groups/{group}': { of: 'GroupDetail' },
   '#/admin/users': admin('users'),
   '#/admin/containers': admin('containers'),
-  '#/admin/github': admin('github'),
   '#/admin/storage': admin('storage'),
   '#/admin/metrics': admin('metrics'),
   '#/admin/updates': admin('updates'),
@@ -150,7 +150,7 @@ function read(screen) {
         let within = inCard
         if (kind === 'card' || tag === 'SettingBlock') walk(n.children, (x) => void (x.type === 'JSXElement' && (within = [...within, ...strings(attr(x, parts.has(x.openingElement.name.name) ? 'at' : 'data-at'))])))
         // (Rows that only lead to where a thing is set are for the contents to have by that place.)
-        let leads = tag === 'SettingBlock' && !within.length
+        let leads = tag === 'SettingBlock' && !within.length && !own.length
         if (leads) walk(n.children, (x) => void (x.type === 'JSXElement' && rows.has(x.openingElement.name.name) && (leads = false)))
         if (kind && !leads) {
           things.push({ kind, at: lineOf(c, n), marks: here, within, texts: tag === 'SettingBlock' ? textsOf(attr(n, 'title')) : kind === 'row' ? textsOf(attr(n, 'name')) : kind === 'heading' ? textsOf(n.children) : kind === 'switch' ? textsOf(attr(n, 'label')) : [] })

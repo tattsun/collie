@@ -2,7 +2,7 @@
 
 **English** | [日本語](accounts.ja.md) · [Contents](README.md)
 
-Collie doesn't come with an AI model. Your agents run on your own accounts (Claude, Codex, Google for Antigravity, or the model provider you choose for OpenCode), and they reach GitHub and AWS as you. This chapter connects these accounts, most of them on one page, **Agent accounts**, and shows how to keep an eye on your usage and its cost. Connect at least one Claude account (or Codex) before you start your first session, or sign in to Antigravity or OpenCode if you use those.
+Collie doesn't come with an AI model. Your agents run on your own accounts (Claude, Codex, Google for Antigravity, or the model provider you choose for OpenCode), and they reach GitHub and AWS as you. This chapter connects these accounts in **Settings**, and shows how to keep an eye on your usage and its cost. Connect at least one Claude account (or Codex) before you start your first session, or sign in to Antigravity or OpenCode if you use those.
 
 ## Why your own accounts
 
@@ -11,12 +11,12 @@ Claude Code, Codex and Antigravity are programs that need an account with their 
 > [!NOTE]
 > **How it works:** An agent always runs with the accounts of the person who started its session: their Claude account, their Codex login, their Antigravity or OpenCode sign-in, their GitHub connection and their environment variables. So each person's usage counts against their own plan or bill, and an agent reaches on GitHub only what the person who started it can reach. That is also why only that person can instruct the session: for anyone else, the agent would be acting with someone else's accounts. In a shared session of a group project, everyone else can read along, but the agent keeps running on its starter's accounts.
 
-![Diagram: your accounts and what uses them. In Agent accounts you connect a Claude account (a plan, an API key, Bedrock…), which Claude Code uses in your sessions and Home; a Codex login, once for all projects, which Codex uses in your sessions and Home; a GitHub connection to the repositories you choose, which git and gh use to clone, push and open pull requests; and My environment, KEY=VALUE lines that go to all your agents and terminals. They are always your own accounts: usage counts against your plan or bill, not anyone else's.](images/accounts.svg)
+![Diagram: your accounts and what uses them. In Settings you connect a Claude account (a plan, an API key, Bedrock…), which Claude Code uses in your sessions and Home; a Codex login, once for all projects, which Codex uses in your sessions and Home; a GitHub connection to the repositories you choose, which git and gh use to clone, push and open pull requests; and My environment, KEY=VALUE lines that go to all your agents and terminals. They are always your own accounts: usage counts against your plan or bill, not anyone else's.](images/accounts.svg)
 
 ## Open Agent accounts
 
 1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
-2. Tap **Agent accounts**, then what you want to connect, such as **Claude Code**. The page opens at that part. (**GitHub** is on the same page; in Settings it is a topic of its own.)
+2. Tap **Agent accounts**, then what you want to connect, such as **Claude Code**. The page opens at that part. (**GitHub** is a topic of its own: [Connect GitHub](#connect-github).)
 
 ![Agent accounts: the Claude Code accounts, then Codex and Antigravity, not signed in yet](images/agent-accounts.webp)
 
@@ -26,7 +26,6 @@ The page has, from top to bottom:
 - **Codex**: your Codex login.
 - **Antigravity**: your Antigravity sign-in.
 - **OpenCode**: your OpenCode providers.
-- **GitHub**: your GitHub connections.
 - **New sessions**: your defaults for new sessions ([Making the agents yours](customize.md)).
 - **Questions Home may answer for you**: the rules for questions your Home agent may answer instead of you ([Home](home.md#let-home-answer-some-questions-for-you)).
 
@@ -190,16 +189,16 @@ If Antigravity isn't signed in, or OpenCode has no provider it can use, the sess
 
 A GitHub connection lets your agents clone private repositories, push branches and open pull requests as you. There are two ways to connect, and you can use both:
 
-- **Connect GitHub** goes through the GitHub App an admin set up once for the whole server ([Connect GitHub](../github.md)), and reaches only the repositories you choose. It is there only once an admin has set it up.
+- **Connect on GitHub** goes through the GitHub App an admin set up once for the whole server ([Connect GitHub](../github.md)), and reaches only the repositories you choose. It is there only once an admin has set it up.
 - **Sign in with GitHub CLI** (as `gh auth login` does) or **Paste a token** needs no app, and reaches what your account or the token can ([below](#with-github-cli-or-a-token)).
 
 Through the app:
 
-1. In **Agent accounts**, under **GitHub**, tap **Connect GitHub**.
+1. In **Settings** → **GitHub**, under **Connect GitHub**, tap **Connect on GitHub**.
 2. Tap **Continue on GitHub**. GitHub opens.
 3. Allow the app. GitHub connects the account that is signed in on github.com in that browser.
 4. Back in Collie, it says which account it connected ("Connected @…"). If the page GitHub sends you back to shows a code instead (this happens in the iPhone home screen app, which opens GitHub in Safari), copy it, go back to Collie where you started, paste it and tap **Finish**.
-5. Tap **Choose repositories**, and install the app on your account, or on an organization you own, for all repositories or only the ones you pick.
+5. Open the account's row, tap **Choose repositories**, and install the app on your account, or on an organization you own, for all repositories or only the ones you pick.
 
 To check that it works, run `gh api user --jq .login` in a project's **Terminal**: it prints your GitHub account. Agents and terminals that were already running get the connection the next time they start.
 
@@ -208,23 +207,23 @@ To check that it works, run `gh api user --jq .login` in a project's **Terminal*
 
 ### With GitHub CLI or a token
 
-1. In **Agent accounts**, under **GitHub**, tap **Sign in with GitHub CLI**. Collie asks for your passkey, then shows a one-time code.
+1. In **Settings** → **GitHub**, under **Connect GitHub**, tap **Sign in with GitHub CLI**. Collie asks for your passkey, then shows a one-time code.
 2. Tap **Open GitHub**, enter the code there and authorize GitHub CLI. GitHub connects the account that is signed in on github.com in that browser.
-3. Back in Collie, it says which account it connected ("Connected @…").
+3. Back in Collie, it says which account it connected ("Connected @…"). You can look at other screens in the meantime: the code is still there when you come back.
 
-Or tap **Paste a token** and paste what `gh auth token` prints on a computer where GitHub CLI is signed in, or a personal access token, then tap **Save**. If you signed in there with GitHub CLI 2.108 or later, do it again with `gh auth login --no-expiring` first: otherwise the token lasts only hours.
+Or tap **Paste a token** and paste what `gh auth token` prints on a computer where GitHub CLI is signed in, or a personal access token, then tap **Save**. Collie doesn't keep what you type until you save it: close the dialog or leave the screen, and it is gone. If you signed in there with GitHub CLI 2.108 or later, do it again with `gh auth login --no-expiring` first: otherwise the token lasts only hours.
 
 > [!NOTE]
-> **How it works:** Collie runs GitHub CLI's own sign-in for you and keeps the token it gets. That token reaches every repository your account can, not only chosen ones, so every project that uses the connection can push to all of them. It can't change GitHub Actions workflows. Collie can't renew or revoke it: when GitHub stops accepting it, the connection says **needs connecting again**, and **Disconnect** only removes it from Collie ([Connect GitHub](../github.md#without-the-app-github-cli-or-a-token)).
+> **How it works:** Collie runs GitHub CLI's own sign-in for you and keeps the token it gets. That token reaches every repository your account can, not only chosen ones, so every project that uses the connection can push to all of them. It can't change GitHub Actions workflows. Collie can't renew or revoke it: when GitHub stops accepting it, its row says **Connect again**, and **Disconnect** only removes it from Collie ([Connect GitHub](../github.md#without-the-app-github-cli-or-a-token)).
 
 ### Personal and work accounts
 
 You can connect more than one GitHub account and choose one per project:
 
 1. On github.com, switch to the other account first: GitHub connects whichever account is signed in there.
-2. In **Agent accounts**, under **GitHub**, tap **Connect another account**, then **Continue on GitHub**. Or tap **Sign in with GitHub CLI** again, or paste the other account's token.
-3. Name each connection with ✎, such as "Personal" and "Work".
-4. Choose your **Default**: the connection for projects without a choice of their own, and for Home. **Don’t use GitHub** gives them none. It doesn't reach inside [paddocks](paddocks.md#choose-a-github-connection-for-a-paddock): each has the one you choose for it.
+2. In **Settings** → **GitHub**, open **Connect another account** and tap **Connect on GitHub**, then **Continue on GitHub**. Or tap **Sign in with GitHub CLI** again, or paste the other account's token.
+3. Open each account's row and give it a **Name**, such as "Personal" and "Work".
+4. Under **Which one is used**, choose the one used **By default**: for projects without a choice of their own, and for Home. **Don’t use GitHub** gives them none. It doesn't reach inside [paddocks](paddocks.md#choose-a-github-connection-for-a-paddock): each has the one you choose for it.
 5. In a project's **Settings**, choose its connection under **GitHub**. When you clone a project, you choose it in the form, under **GitHub account**.
 
 [Connect GitHub](../github.md#personal-and-work-accounts) has the details.

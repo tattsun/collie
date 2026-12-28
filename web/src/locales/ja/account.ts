@@ -607,7 +607,7 @@ const ja: Record<string, string> = {
   'Go back to Collie where you started, and paste this code there:': '操作を始めた Collie の画面に戻って、このコードを貼り付けてください。',
   'It works only there, for the next few minutes.': 'そこでだけ、数分のあいだ使えます。',
   'Back to Collie': 'Collie に戻る',
-  'Waiting for GitHub…': 'GitHub での操作を待っています…',
+  'Waiting for GitHub…': 'GitHub の操作待ち…',
   'If the page GitHub sends you back to shows a code, paste it here.': 'GitHub から戻ったページにコードが表示されたら、ここに貼り付けてください。',
   Finish: '完了',
   'Disconnect @{login}? Projects that use it get no GitHub connection until you choose another.':
@@ -617,19 +617,11 @@ const ja: Record<string, string> = {
     'Collie では解除しましたが、GitHub で確認できませんでした。GitHub の Settings → Applications で Collie のアクセスを取り消してください。',
   'not connected': '未接続',
   'Settings → GitHub → GitHub App': '設定 → GitHub → GitHub App',
-  'Lets your agents clone, push and open pull requests in the repositories you choose. You sign in on GitHub; there is no token to copy.':
-    '選んだリポジトリで、エージェントが clone・push・プルリクエストの作成をできるようになります。GitHub でサインインするだけで、トークンをコピーする必要はありません。',
   'Connect GitHub': 'GitHub に接続',
   'Continue on GitHub': 'GitHub で続ける',
-  'needs connecting again': '再接続が必要',
-  '{n} accounts': '{n} アカウント',
-  'Each project’s agents get one of these: the default, unless you choose another one, or none, in the project’s Settings. Connect a personal and a work account to keep them apart.':
-    '各プロジェクトのエージェントは、このうち 1 つを使います。プロジェクトの設定で別の接続か「GitHub を使わない」を選ばなければ、デフォルトが使われます。個人用と仕事用のアカウントを両方つなげば、プロジェクトごとに使い分けられます。',
   'Don’t use GitHub': 'GitHub を使わない',
   'For projects without a choice of their own, and Home.': '設定で接続を選んでいないプロジェクトと、Home で使われます。',
   'Connect another account': '別のアカウントを接続',
-  'Choose repositories, too, applies to the account signed in on github.com: switch to the matching one there first.':
-    '「リポジトリを選ぶ」も、github.com でサインインしているアカウントに対して行われます。先にそこで対応するアカウントに切り替えてください。',
   'GitHub connects the account you are signed in to on github.com in this browser. To connect another account, switch to it there first (your profile picture → Switch account, or sign out and in again), then continue.':
     'GitHub では、このブラウザで github.com にサインインしているアカウントが接続されます。別のアカウントを接続するときは、先に github.com でそのアカウントに切り替えてから（プロフィール画像 → Switch account、またはサインインし直す）続けてください。',
   'Which of your GitHub connections agents use in this project. Other members of a group project choose their own.':
@@ -639,14 +631,11 @@ const ja: Record<string, string> = {
   'Not connected to GitHub.': 'GitHub に接続していません。',
   Connect: '接続する',
   'Agents here get no GitHub token from Collie.': 'このプロジェクトのエージェントには、Collie から GitHub のトークンを渡しません。',
-  'A {var} in My environment or in this project’s secrets is used instead.': '「自分の環境変数」やこのプロジェクトのシークレットに {var} があれば、そちらが使われます。',
   'No repositories yet: choose the ones your agents may use.': 'まだリポジトリがありません。エージェントに使わせるリポジトリを選んでください。',
   'all repositories': 'すべてのリポジトリ',
   'and {n} more': 'ほか {n} 件',
   'Choose repositories': 'リポジトリを選ぶ',
   Disconnect: '接続を解除',
-  'A {var} in My environment or in a project’s secrets is used instead of this.': '「自分の環境変数」やプロジェクトのシークレットに {var} があれば、こちらではなくそれが使われます。',
-  'A {var} in My environment or in a project’s secrets is used instead of these.': '「自分の環境変数」やプロジェクトのシークレットに {var} があれば、これらではなくそれが使われます。',
   'Remove the GitHub App from Collie? Everyone’s GitHub connection ends here. Delete the app on GitHub too, from its settings.':
     'GitHub App を Collie から外しますか？全員の GitHub の接続が解除されます。GitHub 上のアプリも、その設定画面から削除してください。',
   'read and write': '読み書き',
@@ -667,6 +656,37 @@ const ja: Record<string, string> = {
   'On GitHub, check the name (it must be unique on GitHub) and press Create.': 'GitHub で名前を確認して（GitHub 全体で重複できません）、Create を押してください。',
   'Without an app, everyone can still connect their account with GitHub CLI’s sign-in or a token, in Settings → GitHub. Those reach every repository the account can, not only the ones chosen for the app.':
     'アプリがなくても、各自が「設定 → GitHub」で、GitHub CLI でのサインインかトークンで自分のアカウントを接続できます。その場合は、アプリで選んだリポジトリだけでなく、そのアカウントが扱えるすべてのリポジトリを扱えます。',
+  'Connected accounts': '接続しているアカウント',
+  'Connect again': '再接続が必要',
+  'Used by default': 'ふだん使う',
+  'Which one is used': 'どれを使うか',
+  'A project without a choice of its own uses the default one, in a paddock the paddock’s. A {var} or {other} variable may be used instead: the row says so then.': 'プロジェクトで選んでいなければ「ふだん」の、パドックの中ではパドックの接続を使います。変数に {var} か {other} があると、代わりに使われることがあり、そのときは行に出ます。',
+  'Now: {what}': 'いま: {what}',
+  'A variable’s token': '変数のトークン',
+  'The whole server’s variables have one, for want of a connection': '使える接続がないので、サーバー全体の環境変数にあるトークンを使います',
+  'Your variables have one, which is used instead of a connection': '接続ではなく、自分の環境変数にあるトークンを使います',
+  'Your Claude account has one, which is used instead of a connection': '接続ではなく、自分の Claude アカウントの変数にあるトークンを使います',
+  'Its secrets have one, which is used instead of a connection': '接続ではなく、プロジェクトのシークレットにあるトークンを使います',
+  'The paddock’s secrets have one, which is used instead of a connection': '接続ではなく、パドックのシークレットにあるトークンを使います',
+  'Your variables for the paddock have one, which is used instead of a connection': '接続ではなく、このパドック用の自分の変数にあるトークンを使います',
+  '{name} has to be connected again': '{name} は再接続が必要です',
+  '{name} isn’t used here: it reaches other repositories too, or Collie hasn’t checked': '{name} はここでは使えません。パドックの外のリポジトリも使えるか、まだ確認できていません',
+  'The paddock’s projects, and your Home there': 'パドックの中のプロジェクトと、そこでの自分の Home',
+  'This Collie': 'この Collie',
+  'Available': '使えます',
+  'Not set up': '未設定',
+  'With it, everyone connects by signing in, and chooses which repositories agents reach': 'これがあると、各自がサインインだけで接続でき、使わせるリポジトリも選べます',
+  'With it, you connect by signing in, and choose which repositories agents reach': 'これがあると、サインインだけで接続でき、使わせるリポジトリも選べます',
+  'Connect on GitHub': 'GitHub で接続',
+  'You sign in on GitHub, and choose there which repositories agents reach.': 'GitHub でサインインして、エージェントに使わせるリポジトリを選びます。',
+  'As gh auth login does. Agents reach every repository your account can.': 'gh auth login と同じです。アカウントで使えるリポジトリを、すべて使えるようになります。',
+  'Agents reach what the token can. When it expires, you paste a new one.': 'トークンで使えるリポジトリを使えるようになります。期限が切れたら、新しいものを貼り付けます。',
+  'Not finished': '完了していません',
+  'This sign-in has ended: GitHub’s page and the code work for 15 minutes. Start again.': 'このサインインは終わりました（GitHub の画面とコードが使えるのは 15 分です）。もう一度始めてください。',
+  'The sign-in failed. Start again.': 'サインインできませんでした。もう一度始めてください。',
+  'A {var} in My environment, your Claude account or this project’s secrets is used instead.': '「自分の環境変数」、自分の Claude アカウントの変数、このプロジェクトのシークレットのどれかに {var} があれば、そちらが使われます。',
+  'GitHub’s form works for 15 minutes, which are over. Start again.': 'GitHub のフォームが使える 15 分が過ぎました。もう一度始めてください。',
+  'The app wasn’t created. Start again.': 'アプリは作られませんでした。もう一度始めてください。',
   // GitHub CLI's sign-in and pasted tokens (GitHub.tsx)
   'Personal access token': '個人用アクセストークン',
   Token: 'トークン',
@@ -698,11 +718,7 @@ const ja: Record<string, string> = {
     '個人用アクセストークンには、classic なら repo と read:org のスコープが、fine-grained ならエージェントに使わせるリポジトリと、Contents・Pull requests・Issues の Read and write が必要です。',
   'Collie keeps it, and gives it only to the projects that use this connection. It can’t renew it: when the token expires or is revoked, paste a new one.':
     'トークンは Collie が保管し、この接続を使うプロジェクトにだけ渡します。Collie はトークンを更新できないので、期限が切れたり取り消されたりしたら、新しいものを貼り付けてください。',
-  'Lets your agents clone, push and open pull requests as you: sign in with GitHub CLI, as gh auth login does, or paste a token.':
-    'エージェントが、あなたのアカウントで clone・push・プルリクエストの作成をできるようになります。gh auth login と同じように GitHub CLI でサインインするか、トークンを貼り付けてください。',
   'Paste a token': 'トークンを貼り付ける',
-  'Connect GitHub reaches only the repositories you choose, with the app’s permissions. GitHub CLI’s sign-in and a token reach what your account (or the token) can.':
-    '「GitHub に接続」では、選んだリポジトリだけをアプリの権限で扱います。GitHub CLI でのサインインやトークンでは、そのアカウント（またはトークン）が扱えるものをすべて扱えます。',
   'To have agents reach only the repositories each person chooses, set up a GitHub App in {where}.':
     'エージェントが扱えるリポジトリを、各自が選んだものだけにするには、{where} で GitHub App を設定してください。',
   // GitHub: the server's messages

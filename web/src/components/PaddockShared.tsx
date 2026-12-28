@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Paddock, PaddockMembersGitHub, PaddockSecrets } from '../types'
 import { api } from '../api'
-import { toast, toastError } from '../store'
+import { toast, toastError, varsSaved } from '../store'
 import { t } from '../i18n'
 import { ICheck, Spinner } from './icons'
 
@@ -32,6 +32,7 @@ export function PaddockSecretsCard({ pd, mine, group }: { pd: Paddock; mine: boo
     setBusy(what)
     try {
       await api('PUT', `/api/paddocks/${pd.id}/secrets`, body)
+      varsSaved.value++
       toast(t('Saved — applies to agents and shells started from now on'))
       return true
     } catch (e) {

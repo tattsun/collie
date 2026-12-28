@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
 import { draftOf, dropDrafts, hasDraft, same, type Draft } from '../settingsDrafts'
-import { toast, toastError } from '../store'
+import { toast, toastError, varsSaved } from '../store'
 import type { ProfileFile } from '../types'
 import { cls } from '../util'
 import { IAlert, IEdit, IFile, IFolder, IPlus, ITrash } from './icons'
@@ -68,6 +68,7 @@ export function EnvEditor({ url, draft: key, label, placeholder, note, everyone,
       setSaved(env)
       draft.done(env)
       setIgnored([])
+      varsSaved.value++
       if (personal.length) toast(t('Saved — every member’s agents in this project now use {names}', { names: personal.join(', ') }), 'error')
       else toast(note || t('Saved'))
       onSaved?.()

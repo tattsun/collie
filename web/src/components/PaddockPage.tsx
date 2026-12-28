@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Paddock, PaddockBring, PaddockEnv, PaddockGitHub, PaddockOwners, PaddockPins, Project, Session } from '../types'
 import { api } from '../api'
-import { back, desktop, go, groupById, loadPaddockSignIns, me, paddockById, paddockSignIns, paddocks, projects, sandbox, sessions, toast, toastError } from '../store'
+import { back, desktop, go, groupById, loadPaddockSignIns, me, paddockById, paddockSignIns, paddocks, projects, sandbox, sessions, toast, toastError, varsSaved } from '../store'
 import { ago, cls } from '../util'
 import { t } from '../i18n'
 import { IBack, IGlobe, IHome, ILock, IPlus, Spinner } from './icons'
 import { Segmented, ToSettings } from './ui'
-import { connName, GitHubFit, GitHubTokenModal, loadMyGitHub, type MyGitHub } from './GitHub'
+import { connName, GitHubFit, GitHubTokenModal, isToken, loadMyGitHub, TokenInstead, useGitHubUse, type MyGitHub } from './GitHub'
 import { HomeAnswersCard } from './HomeAnswers'
 import { AntigravityCard, OpenCodeCard } from './AgentSignIns'
 import { PaddockClaudeAccount } from './ClaudeAccounts'
@@ -87,6 +87,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
   const [checking, setChecking] = useState(false)
   const [adding, setAdding] = useState(false)
   const saved = gh?.paddocks?.[pd.id] || ''
+  const used = useGitHubUse('paddocks', pd.id, `${saved} ${!!pd.githubFitOnly}`)
   const loadGh = () =>
     loadMyGitHub()
       .then((g) => {
@@ -244,6 +245,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       if (envChanged && envSaved) {
         await api('PUT', `/api/paddocks/${pd.id}/env`, { env })
         setEnvSaved({ ...envSaved, env })
+        varsSaved.value++
       }
       toast(
         homeNetChanged
@@ -439,7 +441,8 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
               ))}
             </select>
             {checking && <Spinner size={13} />}
-            {!conn && <p class="dim small">{t('Agents here get no GitHub token from Collie: they can’t clone or push private repositories.')}</p>}
+            <TokenInstead u={used} />
+            {!conn && !isToken(used) && <p class="dim small">{t('Agents here get no GitHub token from Collie: they can’t clone or push private repositories.')}</p>}
             {fit && <GitHubFit f={fit} onCheck={() => checkFit(conn, true)} />}
             <p class="dim small">
               {owners.length ? t('The repositories of this paddock’s projects belong to: {owners}.', { owners: owners.join(', ') }) : t('No project here has a GitHub remote yet.')}{' '}

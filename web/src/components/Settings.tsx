@@ -4,7 +4,7 @@
 // paddock's page), each with the way back up (ToSettings in ui.tsx).
 // What there is, and where, is in settingsIndex.ts.
 import type { ComponentType } from 'preact'
-import { computed, signal } from '@preact/signals'
+import { computed } from '@preact/signals'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, route, sandbox, stateLoaded, updateStatus, users, version } from '../store'
 import { hasDraft } from '../settingsDrafts'
@@ -18,7 +18,7 @@ import { highlightParts } from '../fuzzy'
 import { slashForFilter } from '../side'
 import { cls, isTouch } from '../util'
 import type { Project } from '../types'
-import { loadMyGitHub, type MyGitHub } from './GitHub'
+import { askMyGitHub, GitHubTopic, myGitHub, shortName, useGitHubChanges, waitingForGitHub } from './GitHub'
 import { IAlert, IBack, IChevron, ISearch, IX, Spinner } from './icons'
 import { hasIssues } from './Issues'
 import { paddockMine } from './PaddockPage'
@@ -32,13 +32,7 @@ import { ToSettings } from './ui'
 // ---------------------------------------------------------------- what is there for me
 
 /** The topics that are pages here. */
-const PAGES: Record<string, ComponentType> = { look: LookTopic, tools: ToolsTopic, env: EnvTopic }
-
-const gitHub = signal<MyGitHub | null>(null)
-const askGitHub = () =>
-  loadMyGitHub()
-    .then((g) => (gitHub.value = g))
-    .catch(() => {})
+const PAGES: Record<string, ComponentType> = { look: LookTopic, tools: ToolsTopic, env: EnvTopic, github: GitHubTopic }
 
 const can = computed<Can>(() => ({
   admin: !!me.value?.admin,
@@ -47,7 +41,7 @@ const can = computed<Can>(() => ({
   createGroups: canCreateGroups.value,
   paddocks: paddocks.value.length > 0,
   // (A project shows its connection only where there is a way to have one.)
-  github: !!(gitHub.value?.app || gitHub.value?.cli || gitHub.value?.conns?.length),
+  github: !!(myGitHub.value?.app || myGitHub.value?.cli || myGitHub.value?.conns?.length),
 }))
 
 function projectCan(p: Project): ProjectCan {
@@ -306,7 +300,10 @@ function useKeptRow(ref: { current: HTMLElement | null }, inTopic = false) {
 const LAST = 'collie.settings.topic'
 
 export function SettingsPage({ topic }: { topic?: string }) {
-  useEffect(() => void askGitHub(), [])
+  const uid = me.value?.id
+  useEffect(() => void (uid && askMyGitHub().catch(() => {})), [uid])
+  // (An account may get connected in GitHub's window while the list is here.)
+  useGitHubChanges(() => waitingForGitHub() && void askMyGitHub().catch(() => {}))
   const topics = shown.value.flatMap((g) => g.topics)
   const x = topics.find((y) => y.id === topic)
   useEffect(() => {
@@ -529,9 +526,10 @@ function valueOf(id: string): { text: string; warn?: boolean } | undefined {
       return on.length ? { text: on.join(', ') } : { text: t('not connected'), warn: true }
     }
     case 'github': {
-      const conns = gitHub.value?.conns
+      const conns = myGitHub.value?.conns
+      if (waitingForGitHub()) return { text: t('Waiting for GitHub…') }
       if (conns?.some((c) => c.broken)) return { text: t('Needs a look'), warn: true }
-      return gitHub.value ? { text: conns?.length ? conns.map((c) => c.label || '@' + c.login).join(', ') : t('not connected') } : undefined
+      return myGitHub.value ? { text: conns?.length ? conns.map(shortName).join(', ') : t('not connected') } : undefined
     }
     case 'projects':
       return { text: String(projects.value.length) }

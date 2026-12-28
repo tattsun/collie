@@ -21,6 +21,7 @@ func (s *Server) gitHubRoutes() {
 	mx.HandleFunc("POST /api/admin/github/app", s.gitHubCreateApp)
 	mx.HandleFunc("DELETE /api/admin/github/app", s.gitHubRemoveApp)
 	mx.HandleFunc("GET /api/me/github", s.myGitHub)
+	mx.HandleFunc("GET /api/me/github/used", s.gitHubUsed)
 	mx.HandleFunc("POST /api/me/github/connect", s.gitHubConnect)
 	mx.HandleFunc("POST /api/me/github/finish", s.gitHubFinish)
 	mx.HandleFunc("GET /api/me/github/conns/{id}/repos", s.gitHubRepos)
@@ -179,6 +180,21 @@ func (s *Server) myGitHub(w http.ResponseWriter, r *http.Request) {
 		out["conn"] = c
 	}
 	writeJSON(w, out)
+}
+
+// gitHubUsed says what the user's own agents use on GitHub, by default and
+// in each project and paddock they see: their connection, or a token in a
+// variable, and where that is (session.GitHubUsed). It asks GitHub nothing.
+func (s *Server) gitHubUsed(w http.ResponseWriter, r *http.Request) {
+	if _, found := s.gitHub(w); !found {
+		return
+	}
+	v, err := s.m.GitHubUsed(actor(r))
+	if err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, v)
 }
 
 func workingConn(v github.View) (github.ConnStatus, bool) {

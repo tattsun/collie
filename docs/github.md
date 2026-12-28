@@ -15,21 +15,22 @@ In an iPhone Home Screen app, GitHub opens in Safari, which isn't signed in to C
 
 ## 2. Connect your account (each person)
 
-1. **Settings** → **GitHub** → **GitHub connections** → **Connect GitHub**, then **Continue on GitHub**, and authorize the app.
-2. Press **Choose repositories** and install the app on your account, or on an organization you own, for all or some of its repositories. An organization's owner can install it once for the whole organization; its members then only connect.
+1. In **Settings** → **GitHub** → **Connected accounts**, press **Connect on GitHub** under **Connect GitHub**, then **Continue on GitHub**, and authorize the app.
+2. Open the account's row, press **Choose repositories** and install the app on your account, or on an organization you own, for all or some of its repositories. An organization's owner can install it once for the whole organization; its members then only connect.
 3. Check it works: in a project's **Terminal**, `gh api user --jq .login` prints your GitHub account.
 
+- While GitHub is open you can close the row or go to another screen: **Settings** → **GitHub** says **Waiting for GitHub…** until you are done, press **Cancel** or 15 minutes are over, also after a reload. If you press Cancel on GitHub, or something goes wrong there, the row says so, and you can start again.
 - `gh` and git over `https://` use the connection, in containers and in host-run projects. Other tools that need a token can take it from `gh auth token` each time: it changes every few hours, and Collie keeps it fresh only while Collie runs.
 - Agents and terminals that were already running when you connect get the connection when they next start.
-- While a project uses a connection, `gh auth login` and `gh config set` don't work in its containers, because Collie owns gh's configuration there. Sign in with GitHub CLI from Account instead ([below](#without-the-app-github-cli-or-a-token)). Don't run `gh auth logout` there either: with a token of GitHub CLI's sign-in, it revokes the token on GitHub, and the connection stops working in all your projects.
+- While a project uses a connection, `gh auth login` and `gh config set` don't work in its containers, because Collie owns gh's configuration there. Sign in with GitHub CLI in Settings → GitHub instead ([below](#without-the-app-github-cli-or-a-token)). Don't run `gh auth logout` there either: with a token of GitHub CLI's sign-in, it revokes the token on GitHub, and the connection stops working in all your projects.
 - No SSH keys are needed, and containers have none: gh and git over `https://` use the connection. Switch a repository cloned from a `git@github.com:` address with `git remote set-url origin https://github.com/OWNER/REPO.git`.
-- A `GH_TOKEN` in My environment or in a project's secrets still works, and is used instead (in a group project, one in its secrets for every member; inside a paddock, one in your variables for the paddock, not My environment). One in the global environment isn't, for people who connected.
+- A `GH_TOKEN` (or `GITHUB_TOKEN`) in My environment, among the variables of your Claude account or in a project's secrets still works, and is used instead (in a group project, one in its secrets for every member; inside a paddock, one in your variables for the paddock, not My environment). One in the global environment is used only where you have no connection that works. **Settings** → **GitHub** → **Which one is used** says for each project what your agents get there: a connection, a variable's token and where that variable is, or none.
 
 ## Without the app: GitHub CLI or a token
 
 A connection doesn't need Collie's GitHub App: nobody has to create anything on GitHub. Use it on a Collie without the app, or for an account the app doesn't suit.
 
-1. **Settings** → **GitHub** → **GitHub connections** → **Sign in with GitHub CLI**. Collie runs `gh auth login` for you and shows a one-time code. The first time can take a minute.
+1. In **Settings** → **GitHub** → **Connected accounts**, press **Sign in with GitHub CLI** under **Connect GitHub**. Collie runs `gh auth login` for you and shows a one-time code. The first time can take a minute.
 2. Press **Open GitHub** (github.com/login/device), enter the code and authorize GitHub CLI. GitHub connects the account signed in on github.com there; to connect another, switch to it first.
 3. Collie says which account it connected. Check it works as above, with `gh api user --jq .login`.
 
@@ -38,8 +39,8 @@ Or press **Paste a token** and paste what `gh auth token` prints on a computer w
 - It reaches what the account, or the token, can. GitHub CLI's sign-in reaches every repository of the account, not only chosen ones, with the scopes `repo`, `read:org` and `gist`. Without `workflow`, a push that touches `.github/workflows/` is refused, as with the app. For fewer repositories, paste a fine-grained token.
 - An organization that restricts OAuth apps has to approve GitHub CLI before its sign-in reaches the organization's repositories.
 - It is a connection like the app's: name it, make it the default, choose it per project ([below](#personal-and-work-accounts)). With the app, both kinds can be connected side by side, even for the same account.
-- Collie keeps the token as it is: it can't renew or revoke it. Every hour it asks GitHub whether the token still works; once it doesn't (it expired, it was revoked, or GitHub dropped it after ten newer GitHub CLI sign-ins of the account), the connection says **needs connecting again**. Sign in again, or paste a new token: the connection keeps its name and projects.
-- A pasted token can have a name of its own (**Name**). Then it is a connection of its own, next to your other tokens for the same GitHub account: one fine-grained token per customer's organization, say. Without a name, a token for an account you connected with a token before renews that connection, unless a paddock uses it: then it becomes a connection of its own, as the new token may reach more. Signing in with GitHub CLI again works the same way. To renew one particular token connection, tap **Paste a new token** on it; for one a paddock uses, Collie asks for your passkey unless you confirmed it in the last 2 minutes.
+- Collie keeps the token as it is: it can't renew or revoke it. Every hour it asks GitHub whether the token still works; once it doesn't (it expired, it was revoked, or GitHub dropped it after ten newer GitHub CLI sign-ins of the account), its row says **Connect again**. Sign in again, or paste a new token: the connection keeps its name and projects.
+- A pasted token can have a name of its own (**Name**). Then it is a connection of its own, next to your other tokens for the same GitHub account: one fine-grained token per customer's organization, say. Without a name, a token for an account you connected with a token before renews that connection, unless a paddock uses it: then it becomes a connection of its own, as the new token may reach more. Signing in with GitHub CLI again works the same way. To renew one particular token connection, open its row and tap **Paste a new token**; for one a paddock uses, Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 - **Disconnect** only removes it from Collie. To revoke it on GitHub, go to Settings → Applications → **Authorized OAuth Apps** → **GitHub CLI** (that signs GitHub CLI out of the account on your other computers too), or delete the personal access token under Settings → Developer settings.
 - Collie runs `gh auth login` in a throwaway container of the agent image, or, on a server without Podman (a Mac), with the server's own `gh`, which then has to be installed for the user Collie runs as. Neither touches gh's own sign-in there.
 
@@ -49,13 +50,13 @@ Each project's agents use one of your connections, or none. Only that connection
 
 ![Diagram: which GitHub account each project uses. An admin creates Collie's GitHub App once, and each person connects their GitHub accounts, such as Personal (their Default) and Work. Home, and a project without a choice of its own (blog), use the Default; project shop chose Work; project notes is set to Don't use GitHub and gets none. Each container has only the token of its connection, which Collie keeps fresh.](manual/images/github-connections.svg)
 
-1. Connect your first account as above. It becomes your **Default**: every project without a choice of its own uses it, and so does Home.
+1. Connect your first account as above. It becomes the one used **By default**: every project without a choice of its own uses it, and so does Home.
 2. On github.com, switch to the other account (your profile picture → **Switch account**), or sign out and sign in as it. GitHub connects whichever account is signed in there.
-3. In **Settings** → **GitHub** → **GitHub connections**, press **Connect another account**, then **Continue on GitHub**. Collie then says which account it connected. If it says that account was already connected, GitHub was still signed in as the first one: switch there and connect again.
-4. Name each connection with ✎ (e.g. "Personal" and "Work"), and use **Choose repositories** under each. That too applies to the account signed in on github.com, so switch there first.
+3. In **Settings** → **GitHub** → **Connected accounts**, open **Connect another account** and press **Connect on GitHub**, then **Continue on GitHub**. Collie then says which account it connected. If it says that account was already connected, GitHub was still signed in as the first one: switch there and connect again.
+4. Open each account's row, give it a **Name** (e.g. "Personal" and "Work"), and use **Choose repositories** there. That too applies to the account signed in on github.com, so switch there first.
 5. In each project's Settings → **GitHub**, choose the connection, or **Don't use GitHub**. When you clone a new project, choose it in the form under **GitHub account**: the clone runs with it and the project keeps it. To clone a private repository of your work account, choose that account there.
 
-- **Default** can be **Don't use GitHub** too. Then only the projects you choose a connection for get one, and Home gets none.
+- **By default** can be **Don't use GitHub** too. Then only the projects you choose a connection for get one, and Home gets none.
 - In a group project, each member chooses their own connection.
 - A new choice applies without restarting the container. gh and git there use the new connection's token from their next call. Agents and terminals that started while the project had no connection get it when they next start.
 - **Disconnect** revokes that connection on GitHub (a token's only leaves Collie: see above). Projects that used it get none until you choose another; no other account takes its place. If it was the default, there is no default until you choose one.

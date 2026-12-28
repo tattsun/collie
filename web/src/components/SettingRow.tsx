@@ -14,10 +14,10 @@ import { cls } from '../util'
 import { IChevron, IEdit, Spinner } from './icons'
 
 /** A few rows that belong together, under a heading. */
-export function SettingBlock({ title, lead, children }: { title: string; lead?: ComponentChildren; children: ComponentChildren }) {
+export function SettingBlock({ at, title, lead, children }: { at?: string; title: string; lead?: ComponentChildren; children: ComponentChildren }) {
   const id = useId()
   return (
-    <section class="sb" aria-labelledby={id}>
+    <section class="sb" aria-labelledby={id} data-at={at}>
       <h2 id={id} class="sb-title">
         {title}
       </h2>
@@ -75,13 +75,14 @@ export function SettingSwitch(p: Said & { checked: boolean; disabled?: boolean; 
   )
 }
 
-/** Opens under itself, also when an address leads to it. What is in it is
- *  drawn once it is first opened, and stays when it is closed again. */
-export function SettingRow(p: Said & { value?: ComponentChildren; unsaved?: boolean; children: () => ComponentChildren }) {
+/** Opens under itself, also when an address leads to it; with `open` it is
+ *  open at first. What is in it is drawn once it is first opened, and stays
+ *  when it is closed again. */
+export function SettingRow(p: Said & { value?: ComponentChildren; unsaved?: boolean; open?: boolean; children: () => ComponentChildren }) {
   const marks = jumpTo.value
   const wanted = !!marks?.some((m) => p.at?.split(' ').includes(m))
-  const [open, setOpen] = useState(wanted)
-  const [drawn, setDrawn] = useState(wanted)
+  const [open, setOpen] = useState(wanted || !!p.open)
+  const [drawn, setDrawn] = useState(open)
   useEffect(() => {
     if (!wanted) return
     setDrawn(true)

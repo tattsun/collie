@@ -5,7 +5,8 @@
 // searched for and opened, and has to come into view and stand out; what one
 // may not open must not be listed. The addresses settings had before have to
 // lead to them too, what is typed and not saved has to stay, and to be kept
-// nowhere, and what comes in late has to move nothing.
+// nowhere, and what comes in late has to move nothing. Going to GitHub and
+// coming back is in github-rounds.mjs.
 //
 // Not part of `mise run test`: it needs Playwright and a browser (Linux).
 //   mise run settings-check   (or node scripts/settings-browser-check.mjs, run from web/)
@@ -24,6 +25,7 @@ import { parseArgs } from 'node:util'
 import { transformWithOxc } from 'vite'
 import { loadPlaywright, phone, sleep } from '../../tools/demo/common.mjs'
 import { buildCollie } from '../../tools/demo/stage.mjs'
+import { gitHubRounds, makePasskey } from './github-rounds.mjs'
 
 const { values: opt } = parseArgs({ options: { only: { type: 'string', default: '' }, shots: { type: 'string', default: '' }, keep: { type: 'boolean', default: false }, bin: { type: 'string', default: '' }, browser: { type: 'string', default: 'chromium' } } })
 const load = async (f) => import('data:text/javascript;base64,' + Buffer.from((await transformWithOxc(fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'), f)).code).toString('base64'))
@@ -63,18 +65,27 @@ process.on('exit', stopAll)
 for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(sig, () => process.exit(code))
 
 const now = Date.now()
-/** auth.json for these people, each signed in with a cookie. */
-function people(...names) {
+/** auth.json for these people, each signed in with a cookie; signIns are more
+ *  of them: [who, how many minutes ago the passkey was checked]. */
+function people(names, { signIns = {}, withPasskeys = false } = {}) {
   const users = []
   const sessions = []
   const cookies = {}
+  const passkeys = {}
+  const signIn = (cookie, userId, minutes = 0) => {
+    cookies[cookie] = crypto.randomBytes(32).toString('base64url')
+    sessions.push({ hash: crypto.createHash('sha256').update(cookies[cookie]).digest('hex'), userId, createdAt: now, expiresAt: now + 86400_000, lastSeen: now, verifiedAt: now - minutes * 60_000, agent: 'Check' })
+  }
   for (const [i, name] of names.entries()) {
     const id = crypto.randomBytes(8).toString('hex')
-    users.push({ id, handle: crypto.randomBytes(32).toString('base64'), name, displayName: name[0].toUpperCase() + name.slice(1), admin: i === 0, createdAt: now - 86400_000, lastSeen: now })
-    cookies[name] = crypto.randomBytes(32).toString('base64url')
-    sessions.push({ hash: crypto.createHash('sha256').update(cookies[name]).digest('hex'), userId: id, createdAt: now, expiresAt: now + 86400_000, lastSeen: now, verifiedAt: now, agent: 'Check' })
+    const handle = crypto.randomBytes(32).toString('base64')
+    const passkey = withPasskeys ? makePasskey(handle) : undefined
+    users.push({ id, handle, name, displayName: name[0].toUpperCase() + name.slice(1), admin: i === 0, passkeys: passkey && [passkey.kept], createdAt: now - 86400_000, lastSeen: now })
+    passkeys[name] = passkey?.device
+    signIn(name, id)
   }
-  return { file: { users, sessions, invites: [], groups: [] }, cookies }
+  for (const [cookie, [name, minutes]] of Object.entries(signIns)) signIn(cookie, users.find((u) => u.name === name).id, minutes)
+  return { file: { users, sessions, invites: [], groups: [] }, cookies, passkeys }
 }
 
 const freePort = async () => {
@@ -87,9 +98,9 @@ const freePort = async () => {
   })
 }
 
-async function server(name, bin, { names, args = [], projects, setup }) {
+async function server(name, bin, { names, args = [], projects, setup, env = {}, signIns, passkeys }) {
   const dir = path.join(work, name)
-  const auth = people(...names)
+  const auth = people(names, { signIns, withPasskeys: passkeys })
   for (const d of ['data', 'projects', 'home', 'tmp']) fs.mkdirSync(path.join(dir, d), { recursive: true })
   fs.writeFileSync(path.join(dir, 'data/auth.json'), JSON.stringify(auth.file), { mode: 0o600 })
   for (const p of projects) {
@@ -109,7 +120,7 @@ async function server(name, bin, { names, args = [], projects, setup }) {
     ['--addr', `127.0.0.1:${port}`, '--data', path.join(dir, 'data'), '--root', path.join(dir, 'projects'), '--claude', none + 'claude', '--codex', none + 'codex', '--agy', none + 'agy', '--opencode', none + 'opencode',
       '--idle-timeout', '0', '--update-repo', 'off', '--firewall-check', 'off', ...args],
     // (Nothing of the caller's reaches it: no tokens, no sign-ins in ~.)
-    { env: { PATH: '/usr/local/bin:/usr/bin:/bin', HOME: path.join(dir, 'home'), TMPDIR: path.join(dir, 'tmp'), LANG: 'C.UTF-8' }, stdio: ['ignore', log, log] },
+    { env: { PATH: '/usr/local/bin:/usr/bin:/bin', HOME: path.join(dir, 'home'), TMPDIR: path.join(dir, 'tmp'), LANG: 'C.UTF-8', ...env }, stdio: ['ignore', log, log] },
   )
   children.push(child)
   const base = `http://127.0.0.1:${port}`
@@ -129,7 +140,7 @@ async function server(name, bin, { names, args = [], projects, setup }) {
   }
   const project = (as, name, runtime, extra = {}) => api(as, 'POST', '/api/projects', { kind: 'existing', path: path.join(dir, 'projects', name), runtime, ...extra })
   await setup?.({ api, project })
-  return { base, cookies: auth.cookies, api, log: () => fs.readFileSync(path.join(dir, 'log'), 'utf8') }
+  return { base, cookies: auth.cookies, passkeys: auth.passkeys, api, log: () => fs.readFileSync(path.join(dir, 'log'), 'utf8') }
 }
 
 // ---------------------------------------------------------------- who sees what
@@ -262,7 +273,7 @@ async function round(browser, srv, r, size, lang) {
     await sleep(60)
     const hash = await page.evaluate(() => location.hash)
     if (hash === '#/settings') fail(where, `the topic ${id} opens nothing`)
-    else if (hash.startsWith('#/settings/') && !(await page.locator('.set-main .sb-page .sr').count()) && (await page.locator('.set-main .set-row').count()) < 2) fail(where, `the topic ${id} asks where to go, with only one place`)
+    else if (hash.startsWith('#/settings/') && !(await page.waitForFunction(() => document.querySelector('.set-main .sb-page .sr') || document.querySelectorAll('.set-main .set-row').length > 1, null, { timeout: 5000 }).catch(() => false))) fail(where, `the topic ${id} asks where to go, with only one place`)
     // On a computer it is beside the list, in which it is marked; Back leaves Settings.
     if (size === 'computer' && hash.startsWith('#/settings/')) {
       if ((await inList(page).and(page.locator('[aria-current="page"]')).getAttribute('data-id')) !== id) fail(where, `the topic ${id} isn't marked in the list`)
@@ -397,13 +408,14 @@ async function together(browser, srv, size) {
   await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'en'))
   const page = await ctx.newPage()
   let answer
-  await page.route('**/api/settings/tools', async (route) => {
-    await new Promise((ok) => (answer = ok))
-    return route.continue()
-  })
+  for (const x of ['settings/tools', 'me/github/used'])
+    await page.route('**/api/' + x, async (route) => {
+      await new Promise((ok) => (answer = ok))
+      return route.continue()
+    })
   const rows = page.locator('.set-main .sr')
   const places = () => rows.evaluateAll((els) => els.map((x) => { const b = x.getBoundingClientRect(); return [x.querySelector('.sr-name').textContent, b.top, b.height].join(' ') }).join('\n'))
-  for (const [topic, wanted] of [['tools', ['The whole server', 'acme', 'You', 'shop', 'Set for one project', 'Client A']], ['env', ['The whole server', 'You', 'shop', 'Acme']]]) {
+  for (const [topic, wanted] of [['tools', ['The whole server', 'acme', 'You', 'shop', 'Set for one project', 'Client A']], ['github', ['Connect GitHub', 'By default', 'Client A', 'Acme', 'GitHub App']], ['env', ['The whole server', 'You', 'shop', 'Acme']]]) {
     await page.goto(`${srv.base}/?${topic}#/settings/${topic}`)
     await page.locator('.set-main h1').waitFor()
     await sleep(500)
@@ -470,6 +482,19 @@ async function named(browser, srv, size) {
   console.log(where + ': done')
 }
 
+/** What the browser keeps, place by place. */
+const whereKept = (page) =>
+  page.evaluate(async () => {
+    const out = [['localStorage', JSON.stringify({ ...localStorage })], ['sessionStorage', JSON.stringify({ ...sessionStorage })], ['the history', JSON.stringify(history.state) + location.href], ['the title', document.title], ['a cookie', document.cookie]]
+    for (const { name } of (await indexedDB.databases?.()) || []) {
+      const db = await new Promise((ok, no) => Object.assign(indexedDB.open(name), { onsuccess: (e) => ok(e.target.result), onerror: no }))
+      for (const s of db.objectStoreNames) out.push([`IndexedDB ${name}/${s}`, JSON.stringify(await new Promise((ok) => (db.transaction(s).objectStore(s).getAll().onsuccess = (e) => ok(e.target.result))))])
+      db.close()
+    }
+    for (const name of await caches.keys()) for (const r of await (await caches.open(name)).keys()) out.push([`the cache ${name}`, r.url + (await (await caches.match(r))?.text())])
+    return out
+  })
+
 /** A secret that is typed: it is on the page only. Not in what the browser
  *  keeps, nor in a log, and somebody else who signs in doesn't get it. */
 async function secret(browser, srv, size) {
@@ -499,17 +524,7 @@ async function secret(browser, srv, size) {
   const field = at('my-env').locator('textarea')
   const HUSH = 'typed-and-not-saved'
   const nowhere = async (when, what = HUSH) => {
-    const kept = await page.evaluate(async () => {
-      const out = [['localStorage', JSON.stringify({ ...localStorage })], ['sessionStorage', JSON.stringify({ ...sessionStorage })], ['the history', JSON.stringify(history.state) + location.href], ['the title', document.title], ['a cookie', document.cookie]]
-      for (const { name } of (await indexedDB.databases?.()) || []) {
-        const db = await new Promise((ok, no) => Object.assign(indexedDB.open(name), { onsuccess: (e) => ok(e.target.result), onerror: no }))
-        for (const s of db.objectStoreNames) out.push([`IndexedDB ${name}/${s}`, JSON.stringify(await new Promise((ok) => (db.transaction(s).objectStore(s).getAll().onsuccess = (e) => ok(e.target.result))))])
-        db.close()
-      }
-      for (const name of await caches.keys()) for (const r of await (await caches.open(name)).keys()) out.push([`the cache ${name}`, r.url + (await (await caches.match(r))?.text())])
-      return out
-    })
-    for (const [place, text] of [...kept, ['the server’s log', srv.log()], ...heard.map((x) => [x.split(':')[0], x])]) if (text?.includes(what)) fail(where, `${when}, ${place} has what was typed`)
+    for (const [place, text] of [...(await whereKept(page)), ['the server’s log', srv.log()], ...heard.map((x) => [x.split(':')[0], x])]) if (text?.includes(what)) fail(where, `${when}, ${place} has what was typed`)
   }
   /** On the page, in a field or not. */
   const onPage = () => page.evaluate((x) => document.documentElement.outerHTML.includes(x) || [...document.querySelectorAll('input, textarea')].some((e) => e.value.includes(x)), HUSH)
@@ -684,6 +699,8 @@ for (const size of Object.keys(sizes)) {
   if (wanted(`rows, ${size}`)) jobs.push(() => together(browser, servers.team, size))
   if (wanted(`named, ${size}`)) jobs.push(() => named(browser, servers.team, size))
   if (wanted(`secret, ${size}`)) jobs.push(() => secret(browser, servers.team, size))
+  // (Each on a server and with a GitHub of its own.)
+  for (const [name, f] of Object.entries(gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin, podman, work, whereKept }))) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
 }
 const next = async () => {
   for (let j; (j = jobs.shift()); ) await j().catch((e) => fail('a round', e.stack || e))

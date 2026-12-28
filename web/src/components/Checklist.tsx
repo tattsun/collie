@@ -80,7 +80,7 @@ export function Checklist() {
       href: '#/account/agents',
     },
     ...(github
-      ? [{ key: 'github', done: github.connected, label: t('Connect GitHub'), hint: t('So agents can push branches and open pull requests as you.'), href: '#/account/agents' }]
+      ? [{ key: 'github', done: github.connected, label: t('Connect GitHub'), hint: t('So agents can push branches and open pull requests as you.'), href: '#/settings/github?at=github' }]
       : []),
     {
       key: 'notify',

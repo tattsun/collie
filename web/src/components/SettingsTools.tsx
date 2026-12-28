@@ -61,8 +61,9 @@ const envText = (n: number | undefined) => (n === undefined ? undefined : !n ? t
 const skillsText = (l: ProfileLevel | undefined) => (!l ? undefined : !count(l.skills) && !count(l.mcp) ? t('None') : t('Skills {n} · MCP {m}', { n: count(l.skills), m: count(l.mcp) }))
 
 /** The rows of the projects (groups) that have something of their own, the
- *  one I come from first, and the choice of another one that I may set it for. */
-function PlaceRows<P extends Place>({ kind, places, mine, own, value, href, chip }: { kind: 'project' | 'group'; places: P[]; mine: (p: P) => boolean; own: (p: Place) => boolean; value: (p: Place) => string | undefined; href: (p: Place) => string; chip: string }) {
+ *  one I come from first, and the choice of another one that I may set it
+ *  for. why: how what a row says it is set to comes about. */
+export function PlaceRows<P extends Place>({ kind, places, mine, own, value, why, href, chip }: { kind: 'project' | 'group'; places: P[]; mine: (p: P) => boolean; own: (p: P) => boolean; value: (p: P) => ComponentChildren; why?: (p: P) => string | undefined; href: (p: Place) => string; chip: string }) {
   const [asking, setAsking] = useState(false)
   const here = from.value[kind]
   const shown = places.filter((p) => own(p) || p.id === here).sort((a, b) => Number(b.id === here) - Number(a.id === here) || a.name.localeCompare(b.name))
@@ -70,7 +71,7 @@ function PlaceRows<P extends Place>({ kind, places, mine, own, value, href, chip
   return (
     <>
       {shown.map((p) => (
-        <SettingLink key={p.id} name={p.name} sub={own(p) ? <OwnChip>{chip}</OwnChip> : value(p) === undefined ? undefined : t('Nothing of its own')} value={value(p)} href={href(p)} />
+        <SettingLink key={p.id} name={p.name} sub={own(p) ? <><OwnChip>{chip}</OwnChip>{why?.(p) && <><br />{why(p)}</>}</> : value(p) === undefined ? undefined : t('Nothing of its own')} value={value(p)} href={href(p)} />
       ))}
       {others.length > 0 && <SettingLink name={kind === 'group' ? t('Set for one group') : t('Set for one project')} sub={t('You choose which')} onClick={() => setAsking(true)} />}
       {asking && (

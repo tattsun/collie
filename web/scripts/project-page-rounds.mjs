@@ -161,7 +161,7 @@ export function projectPageRounds({ opt, sizes, fail, standsOut, server, bin, po
     if (!(await shows(elsewhere(r)))) fail(where, 'hosts changed on another device: nothing is said')
     await is('hosts', ['netAllow'], [['example.com', 'example.net']])
     await button(r, 'Save mine instead').click()
-    await soon(async () => (await project('shop')).netAllow.includes('example.org'))
+    await soon(async () => (await project('shop')).netAllow[1] === 'example.org')
     await is('my hosts instead', ['netAllow', 'network'], [['example.com', 'example.org'], ''])
 
     // Allowing one more adds it to what the list is by then, and to what is typed.

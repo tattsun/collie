@@ -243,16 +243,15 @@ export function behaviorRounds({ opt, sizes, fail, server, bin, podman, whereKep
       await f(r)
       await r.getByRole('button', { name: 'Save', exact: true }).click()
     }
-    /** On the project's own page: the list of those that cover it, saved together. */
-    const inShop = (f) => ({
+    /** On the project's own page: those that cover it, each saved on its own there too. */
+    const inShop = (name, f) => ({
       on: `#/p/${ids.shop}/settings?at=home-answers`,
-      ready: (p) => p.at('home-answers').locator('.rule-row').nth(1),
-      run: async (p) => {
-        const card = p.at('home-answers')
-        await f(card, card.locator('.rule-row').nth(1))
-        await card.getByRole('button', { name: 'Save', exact: true }).click()
-      },
+      ready: (p) => ruleIn(p, 'Add a rule'),
+      run: async (p) => (await p.opened(ruleIn(p, name)), await f(ruleIn(p, name))),
     })
+    const ruleIn = (p, name) => p.at('home-answers').locator('.sr', { has: p.page.locator('.sr-name', { hasText: new RegExp(`^${name}$`) }) })
+    const saves = (f) => async (r) => (await f(r), await r.getByRole('button', { name: 'Save', exact: true }).click())
+    const ASKS = 'Delete this rule? The questions it covers come to you again.'
     const covers = (value) => (r) => r.locator('select').selectOption(value)
     const add = (value) => change('Add a rule', async (r) => (await r.locator('textarea').fill('Another one.'), await covers(value)(r)))
     const instructions = (text) => async (p) => {
@@ -267,10 +266,11 @@ export function behaviorRounds({ opt, sizes, fail, server, bin, podman, whereKep
       { what: 'from one project to all', passkey: 15, says: 'This rule covers only shop now. Let it cover this instead: All my projects?', run: change('In shop.', covers('')) },
       { what: 'from one project to another', passkey: 15, run: change('In shop.', covers(ids.site)) },
       { what: 'from all to one project', passkey: 0, run: change('Everywhere.', covers(ids.shop)) },
-      { what: 'deleting a rule', passkey: 0, says: 'Delete this rule? The questions it covers come to you again.', run: async (p) => (await p.opened(p.row('In shop.')), await p.row('In shop.').getByRole('button', { name: 'Delete' }).click()) },
-      { what: 'in the project, a new rule', passkey: 15, ...inShop(async (card) => (await card.getByRole('button', { name: 'Add a rule' }).click(), await card.locator('textarea').last().fill('Another one.'))) },
-      { what: 'in the project, from it to all', passkey: 15, says: 'This rule covers only shop now. Let it cover this instead: All my projects?', ...inShop((_, r) => r.locator('select').selectOption('')) },
-      { what: 'in the project, deleting a rule', passkey: 0, ...inShop((_, r) => r.getByRole('button', { name: 'Delete' }).click()) },
+      { what: 'deleting a rule', passkey: 0, says: ASKS, run: async (p) => (await p.opened(p.row('In shop.')), await p.row('In shop.').getByRole('button', { name: 'Delete' }).click()) },
+      { what: 'in the project, a new rule', passkey: 15, ...inShop('Add a rule', saves((r) => r.locator('textarea').fill('Another one.'))) },
+      { what: 'in the project, other words', passkey: 15, ...inShop('In shop.', saves((r) => r.locator('textarea').fill('In this shop.'))) },
+      { what: 'in the project, from it to all', passkey: 15, says: 'This rule covers only shop now. Let it cover this instead: All my projects?', ...inShop('In shop.', saves(covers(''))) },
+      { what: 'in the project, deleting a rule', passkey: 0, says: ASKS, ...inShop('In shop.', (r) => r.getByRole('button', { name: 'Delete' }).click()) },
       { what: 'the instructions', passkey: 15, now: told, run: instructions('Be brief, and polite.') },
       { what: 'no instructions', passkey: 15, now: told, run: instructions('') },
       { what: 'the model of new sessions', passkey: 0, now: told, run: async (p) => (await p.opened(p.row('Claude Code')), await p.row('Claude Code').locator('select').first().selectOption('opus')) },

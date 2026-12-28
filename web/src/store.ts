@@ -16,7 +16,7 @@ import { wantsMe } from './attention'
 import { lastOf, openDoneAsks, prepend, rejoin, settled, type Loaded } from './timelineTree'
 import { clockTime } from './util'
 import { dropPending } from './githubPending'
-import { draftsOf } from './settingsDrafts'
+import { draftsOf, dropDrafts } from './settingsDrafts'
 import { dropSignIns } from './signInsBegun'
 import { movedTo } from './settingsMoved'
 
@@ -1269,6 +1269,7 @@ function onMessage(m: any) {
       paddockHomes.value = paddockHomes.value.filter((p) => p.id !== m.id)
       projects.value = projects.value.filter((p) => p.id !== m.id)
       issues.value = issues.value.filter((x) => x.projectId !== m.id)
+      dropDrafts(`projects/${m.id}`)
       break
     }
     case 'agentcaps':

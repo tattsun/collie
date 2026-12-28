@@ -5,9 +5,9 @@ import type { Project, ProjectRuntime } from './types'
 
 /** Asks how containers and agents stand on the server running a project
  *  shown from elsewhere (its settings and new sessions go by that). */
-export function loadRuntime(p: Project | null | undefined) {
+export async function loadRuntime(p: Project | null | undefined) {
   if (!p?.elsewhere) return
-  api<ProjectRuntime>('GET', `/api/projects/${p.id}/runtime`)
+  await api<ProjectRuntime>('GET', `/api/projects/${p.id}/runtime`)
     .then((r) => (farRuntime.value = { ...farRuntime.value, [p.id]: r }))
     .catch(() => {})
 }

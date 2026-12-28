@@ -558,7 +558,7 @@ Podman や nftables などのパッケージは入ったまま残ります。
 
 1. NVIDIA のドライバ（Ubuntu なら `sudo ubuntu-drivers install --gpgpu` のあと再起動）と [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) をインストールします。`nvidia-smi` に GPU が出れば大丈夫です。
 2. `nvidia-ctk cdi list` に `nvidia.com/gpu=all` が出ることを確かめます。Toolkit 1.18 以降は、インストールしたときとドライバが変わったときに spec を書きます（`nvidia-cdi-refresh` サービス）。それより古い Toolkit では `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml` を実行し、ドライバを更新するたびにもう一度実行します。
-3. 管理者がプロジェクト → 設定 → **エージェントの実行場所** で GPU を選んで保存します（パスキーの確認があります）。プロジェクトのコンテナは、次に再起動したときに GPU を受け取ります。プロジェクトの **ターミナル** で `nvidia-smi` を実行すると GPU が出ます。
+3. 管理者がプロジェクト → 設定 → **GPU** で GPU を選んで保存します（パスキーの確認があります）。プロジェクトのコンテナは、次に再起動したときに GPU を受け取ります。プロジェクトの **ターミナル** で `nvidia-smi` を実行すると GPU が出ます。
 
 - Collie が読む spec は、Podman が標準で使う `/etc/cdi` と `/var/run/cdi` のものです。
 - 同じ GPU を選んだプロジェクトは、その GPU を共有します。プロジェクトのメモリの上限に GPU のメモリは含まれません。

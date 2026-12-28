@@ -20,8 +20,8 @@ const ja: Record<string, string> = {
   'Manage paddocks': 'パドックを管理',
   'The group’s owners choose it.': 'グループのオーナーが決めます。',
   'Its owner chooses it.': '持ち主が決めます。',
-  'Sessions in this project can still reach the whole internet: the paddock walls off Home, not them. For a customer’s work, put the project on an allowlist (Network, below).':
-    'このプロジェクトのセッションは、今もインターネット全体に出られます。パドックが囲うのは Home で、セッションではありません。顧客の作業なら、下の「ネットワーク」でプロジェクトを許可リストにしてください。',
+  'Sessions in this project can still reach the whole internet: the paddock walls off Home, not them. For a customer’s work, put the project on an allowlist (Network).':
+    'このプロジェクトのセッションは、今もインターネット全体に出られます。パドックが囲うのは Home で、セッションではありません。顧客の作業なら、「ネットワーク」でプロジェクトを許可リストにしてください。',
   'Moved to {name}; {n} Home conversation(s) archived': '{name} へ移しました。Home の会話を {n} 件アーカイブしました',
   'Moved to {name}; {n} Home conversation(s) deleted': '{name} へ移しました。Home の会話を {n} 件削除しました',
   'Moved to {name}': '{name} へ移しました',

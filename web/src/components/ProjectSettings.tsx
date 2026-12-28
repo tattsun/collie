@@ -1,36 +1,349 @@
-import { useEffect, useState } from 'preact/hooks'
-import type { ContainerInfo, Project } from '../types'
-import { api } from '../api'
-import { issues, mayStopAll, me, projectManager, projectSandbox, sessions, toast, toastError } from '../store'
-import { useRuntime } from '../runtime'
-import { ProjectClaudeAccount } from './ClaudeAccounts'
-import { ProjectGitHub } from './GitHub'
-import { NetworkSettings } from './NetworkSettings'
-import { PaddockCard } from './Paddocks'
-import { EnvEditor } from './Editors'
-import { EffectivePlugins, PluginsEditor } from './Plugins'
-import { ImageLog, ProjectImage, customImageState, projectImage } from './Images'
-import { PendingBanner } from './Pending'
-import { ProjectCheck } from './Checks'
-import { hasIssues } from './Issues'
-import { HomeAnswersCard } from './HomeAnswers'
-import { cls, copyText } from '../util'
-import { IAlert, IBox, Spinner } from './icons'
-import { Segmented, Toggle, ToSettings, rich, ContainerUsage } from './ui'
+// A project's Settings: all that is set for it, on one page, each in a row
+// of its own that says what it is set to and is saved by itself. The rows are
+// those of Settings' topics (SettingRow.tsx), which lead here for a project.
+// What one may not change is said, and not offered; the server decides.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import type { EffectivePlugin, Project } from '../types'
+import { api, ApiError } from '../api'
+import { projectSessions } from '../archived'
+import { accountIn } from '../claudeAccount'
 import { t } from '../i18n'
+import { draftKey } from '../projectSave'
+import { loadRuntime, useRuntime } from '../runtime'
+import { draftOver, dropDrafts, hasDraft } from '../settingsDrafts'
+import { answerRules, back, claudeMissing, issues, me, paddockById, projectManager, projectSandbox, sandbox, sessions, toast, toastError } from '../store'
+import { copyText } from '../util'
+import { askMyClaude, myClaude } from '../myClaude'
+import { ProjectCheck } from './Checks'
+import { claudeLevels, claudeUseText, ProjectClaudeAccount, useClaudeUse } from './ClaudeAccounts'
+import { EnvEditor } from './Editors'
+import { askMyGitHub, gitHubLevels, isToken, myGitHub, ProjectGitHub, useGitHubUse, useText } from './GitHub'
+import { AnswerRules, AnswersLead, askAnswerRules, rulesFor, rulesText, rulesUnsaved } from './HomeAnswers'
+import { ProjectImage, projectImageText } from './Images'
+import { Spinner } from './icons'
+import { hasIssues } from './Issues'
+import { NetworkSettings, networkText, openInPaddock } from './NetworkSettings'
+import { mayHavePaddock, ProjectPaddock } from './Paddocks'
+import { PendingBanner } from './Pending'
+import { EffectivePlugins, PluginsEditor } from './Plugins'
+import { Containers, Gpu, gpusOf, Limits, limitsText, Nested, nestedText, type ProjectContainer, RunsWhere, runsText } from './ProjectRuns'
+import { ChangedElsewhere, Needs, OwnChip, SaveBar, SettingBlock, SettingFixed, SettingLink, SettingRow } from './SettingRow'
+import { rich, ToSettings } from './ui'
 
-/** What a member's agents get from the project's secrets: the names only. */
-function SecretNames({ p }: { p: Project }) {
-  const [keys, setKeys] = useState<string[] | null>(null)
+/** How long the page waits for what its rows say, before it is drawn without. */
+const WAIT = 4000
+
+type OldMemoryFile = { name: string; size: number; text: string; truncated?: boolean }
+interface OldMemoryOf {
+  files: OldMemoryFile[]
+  other: number
+}
+
+/** For this one alone, or as elsewhere: why says what that comes to. */
+const Whose = ({ own, usual, why }: { own: boolean; usual?: string; why?: string }) => (
+  <>
+    {own ? <OwnChip>{t('This project only')}</OwnChip> : usual || t('As usual')}
+    {why && (
+      <>
+        <br />
+        {why}
+      </>
+    )}
+  </>
+)
+
+export function ProjectSettings({ p }: { p: Project }) {
+  // A project of another server goes by that server's containers.
+  useRuntime(p, 5000)
+  const sb = projectSandbox(p)
+  const manager = projectManager(p)
+  const admin = !!me.value?.admin
+  const isolated = p.runtime === 'container'
+  const pd = p.elsewhere ? '' : p.paddock || ''
+  const active = sessions.value.some((s) => s.projectId === p.id && (s.status === 'running' || s.status === 'waiting' || s.status === 'starting'))
+
+  const [env, setEnv] = useState<string[] | null>(null)
+  const [plugins, setPlugins] = useState<EffectivePlugin[] | null>(null)
+  const [ctrs, setCtrs] = useState<ProjectContainer[] | null>(null)
+  const [key, setKey] = useState<string | null>(null)
+  const [memory, setMemory] = useState<OldMemoryOf | null>(null)
+  // (The names alone: their values are asked for once the row is opened.)
+  const loadEnv = () => api<{ keys: string[] }>('GET', `/api/projects/${p.id}/env?names=1`).then((r) => setEnv(r.keys || []))
+  const loadPlugins = async () => isolated && setPlugins((await api<{ plugins: EffectivePlugin[] }>('GET', `/api/projects/${p.id}/plugins/effective`)).plugins)
+  const loadCtrs = async () => isolated && setCtrs(await api<ProjectContainer[]>('GET', `/api/projects/${p.id}/container`))
+  const reload = (f: () => Promise<unknown>) => () => void f().catch(() => {})
+  // The rows come all at once, when it is known what they say: nothing comes
+  // in above what one is looking at.
+  const [answered, setAnswered] = useState(false)
+  const [ready, setReady] = useState(false)
+  // (Every change of my accounts reaches the page as a new claudeMissing.)
+  const accounts = useRef<Promise<unknown>>(null)
+  useEffect(() => void (accounts.current = askMyClaude().catch(() => {})), [claudeMissing.value])
   useEffect(() => {
-    api<{ keys: string[] }>('GET', `/api/projects/${p.id}/env`)
-      .then((r) => setKeys(r.keys || []))
-      .catch(() => setKeys(null))
-  }, [p.id])
-  if (!keys) return null
+    let here = true
+    const timer = setTimeout(() => here && setReady(true), WAIT)
+    void Promise.allSettled([
+      accounts.current,
+      askMyGitHub(),
+      askAnswerRules(),
+      loadRuntime(p),
+      loadEnv(),
+      loadPlugins(),
+      loadCtrs(),
+      hasIssues(p) && api<{ key: string }>('GET', `/api/issue-keys/${p.id}`).then((r) => setKey(r.key)),
+      manager && p.ownerGroup && api<OldMemoryOf>('GET', `/api/projects/${p.id}/old-memory`).then(setMemory),
+    ]).then(() => here && setAnswered(true))
+    return () => {
+      here = false
+      clearTimeout(timer)
+    }
+  }, [])
+  // (Again when it moves to another place or paddock, where other things count.)
+  useEffect(() => {
+    if (!ready) return
+    for (const f of [loadPlugins, loadCtrs, askMyGitHub]) reload(f)()
+  }, [isolated, pd])
+
+  const claude = myClaude.value
+  const claudeUsed = useClaudeUse('projects', p.id, `${isolated} ${pd}`)
+  const gh = myGitHub.value
+  const ghUsed = useGitHubUse('projects', p.id, `${isolated} ${pd} ${gh?.projects?.[p.id] || ''}`)
+  useEffect(() => {
+    if (answered && (!claude || claudeUsed !== undefined) && ghUsed !== undefined) setReady(true)
+  }, [answered, !claude || claudeUsed !== undefined, ghUsed !== undefined])
+
+  if (!ready)
+    return (
+      <div class="page-pad narrow psettings">
+        <ToSettings />
+        <Spinner />
+      </div>
+    )
+
+  const unsaved = (...what: string[]) => what.some((x) => hasDraft(draftKey(p, x)))
+  const usual = (by: string) => (by === 'paddock' ? t('As in {name}', { name: paddockById.value.get(pd)?.name || t('the paddock') }) : undefined)
+  const cl = claude && accountIn(claude, pd, p.id)
+  // (What agents get is known only for the projects of this server.)
+  const clText = claudeUsed ? claudeUseText(claudeUsed, claude?.accounts || []) : { value: p.elsewhere && claude ? (claudeLevels(claude, p).account?.name ?? t('None')) : undefined, why: undefined }
+  const g = gh && (gh.app || gh.cli || !!gh.conns?.length) ? gitHubLevels(gh, p) : null
+  const ghText = ghUsed ? useText(ghUsed, gh?.conns || []) : { value: p.elsewhere ? g?.text : undefined, why: undefined }
+  const on = plugins?.filter((x) => x.enabled)
+  const ownPlugins = plugins?.filter((x) => x.from === 'project').length || 0
+  const running = ctrs?.filter((c) => c.running).length || 0
+  const rules = rulesFor(p)
+  const ownRules = rules.filter((r) => r.project).length
+  const image = projectImageText(p)
+  // Whoever may change where it runs is an admin, and manages it.
+  const mayRun = admin && manager
+  const byWhom = admin ? t('An owner of its group who is an admin changes this') : t('Admins change this')
+  const gpus = gpusOf(p)
+
   return (
-    <section class="card" data-at="secrets">
-      <h3>{t('Project secrets')}</h3>
+    <div class="page-pad narrow psettings">
+      <ToSettings />
+      {isolated && <PendingBanner p={p} />}
+
+      <SettingBlock title={t('Agents')}>
+        <SettingRow at="claude" name={t('Claude account')} sub={<Whose own={cl?.by === 'project' || (!!cl && !!claude?.projects[p.id])} usual={usual(cl?.by || '')} why={clText.why} />} value={clText.value}>
+          {() => (claude ? <ProjectClaudeAccount p={p} data={claude} used={claudeUsed} /> : <Failed />)}
+        </SettingRow>
+        {g && gh && (
+          <SettingRow at="github" name="GitHub" sub={<Whose own={g.own && !isToken(ghUsed)} usual={pd ? usual('paddock') : undefined} why={ghText.why} />} value={ghText.value}>
+            {() => <ProjectGitHub p={p} d={gh} used={ghUsed} />}
+          </SettingRow>
+        )}
+        <SettingRow at="secrets" name={t('Environment and secrets')} sub={<Whose own={!!env?.length} />} value={env ? (!env.length ? t('None') : env.length === 1 ? t('1 variable') : t('{n} variables', { n: env.length })) : undefined} unsaved={unsaved('secrets')}>
+          {() => (manager ? <Secrets p={p} onSaved={reload(loadEnv)} /> : <SecretNames keys={env} />)}
+        </SettingRow>
+        {isolated && (
+          <SettingRow
+            at="plugins"
+            name={t('Plugins')}
+            sub={<Whose own={ownPlugins > 0} />}
+            value={on ? (on.length ? t('{n} on', { n: on.length }) : t('None')) : undefined}
+            unsaved={unsaved('plugins')}
+          >
+            {() => (
+              <>
+                <p class="dim small">
+                  {rich(
+                    p.ownerGroup
+                      ? t('Claude Code plugins installed for every member’s agents in this project. Plugins enabled in the repository’s {file} are installed too.')
+                      : t('Claude Code plugins installed for your agents in this project. Plugins enabled in the repository’s {file} are installed too.'),
+                    { file: <code>.claude/settings.json</code> },
+                  )}
+                </p>
+                <PluginsEditor url={`/api/projects/${p.id}/plugins`} draft={draftKey(p, 'plugins')} was readOnlyNote={t('Group owners can change these.')} onSaved={reload(loadPlugins)} />
+                <div class="group-h">{t('What your agents get here')}</div>
+                {plugins ? <EffectivePlugins projectId={p.id} reload={plugins} /> : <Failed />}
+                <p class="dim small">{t('Installed into your container before Claude starts; changes apply to agents started from now on.')}</p>
+              </>
+            )}
+          </SettingRow>
+        )}
+        {isolated && <SettingLink at="skills" name={t('Skills & MCP')} sub={t('The server’s, yours, and what is in the repository')} href="#/settings/tools?at=my-skills" />}
+        <SettingRow at="home-answers" name={t('Questions Home may answer for you')} sub={ownRules ? <OwnChip>{ownRules === rules.length ? t('This project only') : t('{n} for this project only', { n: ownRules })}</OwnChip> : t('As usual')} value={answerRules.value ? rulesText(rules.length) : undefined} unsaved={rulesUnsaved(p)}>
+          {() => (
+            <>
+              <p class="dim small">
+                <AnswersLead />
+              </p>
+              <div class="sb-rows">
+                <AnswerRules project={p} />
+              </div>
+            </>
+          )}
+        </SettingRow>
+      </SettingBlock>
+
+      <SettingBlock title={t('Where agents run')}>
+        {mayRun ? (
+          <SettingRow at="runtime" name={t('Where')} value={runsText(p)} unsaved={unsaved('runtime')}>
+            {() => <RunsWhere p={p} active={active} />}
+          </SettingRow>
+        ) : (
+          <SettingFixed at="runtime" name={t('Where')} sub={byWhom} value={runsText(p)} />
+        )}
+        {isolated &&
+          (manager ? (
+            <SettingRow at="network" name={t('Network')} value={openInPaddock(p) ? <Needs>{networkText(p)}</Needs> : networkText(p)} unsaved={unsaved('network', 'hosts')}>
+              {(open) => <NetworkSettings p={p} active={active} open={open} />}
+            </SettingRow>
+          ) : (
+            <SettingFixed at="network" name={t('Network')} sub={t('The project’s owner manages this setting.')} value={networkText(p)} />
+          ))}
+        {isolated && (
+          <SettingRow at="containers" name={t('Containers')} value={ctrs ? (running ? t('{n} running', { n: running }) : t('None running')) : undefined}>
+            {(open) => (
+              <>
+                <Every ms={5000} when={open} f={reload(loadCtrs)} />
+                <Containers p={p} list={ctrs} reload={reload(loadCtrs)} />
+              </>
+            )}
+          </SettingRow>
+        )}
+        {isolated &&
+          (mayRun ? (
+            <SettingRow at="limits" name={t('Memory, CPUs and processes')} sub={<Whose own={!!(p.memory || p.cpus || p.pids)} />} value={limitsText(p)} unsaved={unsaved('memory', 'cpus', 'pids')}>
+              {() => <Limits p={p} />}
+            </SettingRow>
+          ) : (
+            <SettingFixed at="limits" name={t('Memory, CPUs and processes')} sub={byWhom} value={limitsText(p)} />
+          ))}
+        {isolated &&
+          (!!sb.images?.length || !!p.image) &&
+          (manager ? (
+            <SettingRow at="image" name={t('Agent image')} value={image.state.warn ? <Needs>{image.name}</Needs> : image.name} unsaved={unsaved('image')}>
+              {() => <ProjectImage p={p} />}
+            </SettingRow>
+          ) : (
+            <SettingFixed at="image" name={t('Agent image')} sub={t('The project’s owner manages this setting.')} value={image.name} />
+          ))}
+        {isolated &&
+          (mayRun ? (
+            <SettingRow at="nested" name={t('Containers inside (Podman)')} value={nestedText(p)} unsaved={unsaved('nested')}>
+              {() => <Nested p={p} />}
+            </SettingRow>
+          ) : (
+            p.nested && <SettingFixed at="nested" name={t('Containers inside (Podman)')} sub={byWhom} value={nestedText(p)} />
+          ))}
+        {isolated &&
+          (gpus.length > 0 || !!p.gpu) &&
+          (mayRun ? (
+            <SettingRow at="gpu" name={t('GPU')} value={p.gpu || t('None')} unsaved={unsaved('gpu')}>
+              {() => <Gpu p={p} />}
+            </SettingRow>
+          ) : (
+            p.gpu && <SettingFixed at="gpu" name={t('GPU')} sub={byWhom} value={p.gpu} />
+          ))}
+        {mayHavePaddock(p) && (
+          <SettingRow at="paddock" name={t('Paddock')} value={pd ? paddockById.value.get(pd)?.name || t('a paddock you no longer see') : t('None')}>
+            {() => <ProjectPaddock p={p} />}
+          </SettingRow>
+        )}
+      </SettingBlock>
+
+      {((p.git && sandbox.value.available) || hasIssues(p) || memory) && (
+        <SettingBlock title={t('Code and issues')}>
+          {p.git && sandbox.value.available && (
+            <SettingRow at="clean-check" name={t('Clean check')} value={p.checkCommand ? <code>{p.checkCommand}</code> : t('None')} unsaved={unsaved('check')}>
+              {() => <ProjectCheck p={p} />}
+            </SettingRow>
+          )}
+          {hasIssues(p) && (
+            <SettingRow at="issue-key" name={t('Issue key')} value={key ?? undefined} unsaved={unsaved('issue-key')}>
+              {() => (key === null ? <Failed /> : <IssueKey p={p} saved={key} onSaved={setKey} />)}
+            </SettingRow>
+          )}
+          {memory && (memory.files.length > 0 || memory.other > 0) && (
+            <SettingRow at="old-memory" name={t('Old shared auto memory')} sub={t('No longer read by agents')} value={memory.files.length === 1 ? t('1 file') : t('{n} files', { n: memory.files.length })}>
+              {() => <OldMemory p={p} mem={memory} onDeleted={() => setMemory(null)} />}
+            </SettingRow>
+          )}
+        </SettingBlock>
+      )}
+
+      {/* Only its owner (a group's owners) can remove it. */}
+      {manager && (
+        <div class="sb-rows">
+          <SettingLink at="remove-project" danger name={t('Remove project')} sub={t('With its sessions, issues and schedules; its files stay')} onClick={() => void remove(p)} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const Failed = () => <p class="dim small">{t('This can’t be read right now.')}</p>
+
+/** Does f again every so often, while it is on. */
+function Every({ ms, when, f }: { ms: number; when: boolean; f: () => void }) {
+  useEffect(() => {
+    if (!when) return
+    f()
+    const timer = setInterval(f, ms)
+    return () => clearInterval(timer)
+  }, [when])
+  return null
+}
+
+async function remove(p: Project) {
+  const { active, archivedCount } = projectSessions(sessions.value, p.id, false)
+  const m = issues.value.filter((x) => x.projectId === p.id).length
+  if (!confirm(t('Remove project “{name}” from Collie?\n\nIts {n} session(s), its {m} issue(s) and its schedules are deleted, for everyone. Files in {path} are NOT touched.', { name: p.name, n: active.length + archivedCount, m, path: p.path }))) return
+  try {
+    await api('DELETE', `/api/projects/${p.id}`)
+    dropDrafts(`projects/${p.id}`)
+    back()
+  } catch (e) {
+    toastError(e)
+  }
+}
+
+/** The project's variables, for those who manage it. */
+function Secrets({ p, onSaved }: { p: Project; onSaved: () => void }) {
+  return (
+    <>
+      <p class="dim small">
+        {rich(
+          p.ownerGroup
+            ? t('KEY=VALUE lines exported in this project’s containers (for every member) — e.g. {code} scoped to this repository. Other members see their names, not their values.')
+            : p.runtime === 'container'
+              ? t('KEY=VALUE lines exported in this project’s containers — e.g. {code} scoped to this repository.')
+              : t('KEY=VALUE lines exported to this project’s agents, shells and clones on the server — e.g. {code} scoped to this repository.'),
+          { code: <code>GH_TOKEN</code> },
+        )}
+      </p>
+      <EnvEditor url={`/api/projects/${p.id}/env`} draft={draftKey(p, 'secrets')} was label={t('Project secrets')} placeholder={'GH_TOKEN=github_pat_…'} note={t('Saved — applies to agents and shells started from now on')} everyone={!!p.ownerGroup} onSaved={onSaved} />
+      <p class="dim small">{t('They can’t set what decides an agent’s account or traffic or what it runs (ANTHROPIC_*, CLAUDE_*, OPENAI_*, CODEX_*, proxies, certificates, NODE_OPTIONS, LD_*, PATH, git’s ssh and config…): each member’s own account settings win.')}</p>
+    </>
+  )
+}
+
+/** What a member's agents get from them: the names only. */
+function SecretNames({ keys }: { keys: string[] | null }) {
+  if (!keys) return <Failed />
+  return (
+    <>
       {keys.length ? (
         <p class="small">
           {t('Your agents and terminals here also get these variables from the project’s secrets:')} <span class="mono">{keys.join(', ')}</span>
@@ -39,25 +352,15 @@ function SecretNames({ p }: { p: Project }) {
         <p class="dim small">{t('This project has no secrets for your agents.')}</p>
       )}
       <p class="dim small">{t('Only the project’s owner sees and changes their values. They never take the place of your own Claude account.')}</p>
-    </section>
+    </>
   )
 }
 
-type OldMemoryFile = { name: string; size: number; text: string; truncated?: boolean }
-
 /** What the members of a group project shared as Claude's memory before
  *  each got their own: for its owners to move what still helps into the
- *  repository's CLAUDE.md, then delete. Nothing there: nothing shown. */
-function OldMemory({ p }: { p: Project }) {
-  const [mem, setMem] = useState<{ files: OldMemoryFile[]; other: number } | null>(null)
+ *  repository's CLAUDE.md, then delete. */
+function OldMemory({ p, mem, onDeleted }: { p: Project; mem: OldMemoryOf; onDeleted: () => void }) {
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    api<{ files: OldMemoryFile[]; other: number }>('GET', `/api/projects/${p.id}/old-memory`)
-      .then(setMem)
-      .catch(() => setMem(null))
-  }, [p.id])
-  if (!mem || (mem.files.length === 0 && mem.other === 0)) return null
-
   const copyAll = () =>
     copyText(mem.files.map((f) => `# ${f.name}\n\n${f.text}`).join('\n\n')).then((ok) => toast(ok ? t('Copied') : t('Copy failed')))
   const del = async () => {
@@ -65,17 +368,15 @@ function OldMemory({ p }: { p: Project }) {
     setBusy(true)
     try {
       await api('DELETE', `/api/projects/${p.id}/old-memory`)
-      setMem({ files: [], other: 0 })
       toast(t('Deleted'))
+      onDeleted()
     } catch (e) {
       toastError(e)
-    } finally {
       setBusy(false)
     }
   }
   return (
-    <section class="card col gap" data-at="old-memory">
-      <h3>{t('Old shared auto memory')}</h3>
+    <>
       <p class="dim small">
         {rich(
           t('Claude’s auto memory in this project used to be shared by all members, so what one member’s agent noted about them (their accounts, how they like to work) reached everyone’s agents. Now each member has their own, and agents no longer read these notes. Move what still helps everyone into the repository’s {file}, then delete them. Only the group’s owners see this.'),
@@ -94,14 +395,14 @@ function OldMemory({ p }: { p: Project }) {
       {mem.other > 0 && <p class="dim small">{t('Other items (folders, links, or more files than shown): {n}. Deleting removes them too.', { n: mem.other })}</p>}
       <p class="dim small">{t('To have an agent do the moving, copy everything and paste it into a session.')}</p>
       <div class="row gap">
-        <button class="btn small" disabled={mem.files.length === 0} onClick={copyAll}>
+        <button type="button" class="btn small" disabled={mem.files.length === 0} onClick={copyAll}>
           {t('Copy all')}
         </button>
-        <button class="btn small danger" disabled={busy} onClick={del}>
+        <button type="button" class="btn small danger" disabled={busy} onClick={del}>
           {busy && <Spinner size={12} />} {t('Delete')}
         </button>
       </div>
-    </section>
+    </>
   )
 }
 
@@ -110,361 +411,44 @@ const KEY_RE = /^[A-Z][A-Z0-9]{0,9}$/
 /** The project's issue key (API in API-41): whoever manages the project
  *  changes it, which renames every issue of it at once. The server that
  *  keeps the issues answers, so it isn't under /api/projects/. */
-function IssueKey({ p }: { p: Project }) {
-  const manager = projectManager(p)
-  const [key, setKey] = useState<string | null>(null)
-  const [edit, setEdit] = useState('')
+function IssueKey({ p, saved, onSaved }: { p: Project; saved: string; onSaved: (key: string) => void }) {
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    api<{ key: string }>('GET', `/api/issue-keys/${p.id}`)
-      .then((r) => {
-        setKey(r.key)
-        setEdit(r.key)
-      })
-      .catch(() => setKey(null))
-  }, [p.id])
-  if (key === null) return null
-  const valid = KEY_RE.test(edit)
-  const save = async (e: Event) => {
-    e.preventDefault()
-    if (!valid || edit === key) return
+  const d = draftOver(draftKey(p, 'issue-key'), saved)
+  const valid = KEY_RE.test(d.value)
+  const save = async (was: string) => {
+    const key = d.value
     const n = issues.value.filter((x) => x.projectId === p.id).length
-    if (n > 0 && !confirm(t('Rename the {n} issues of “{name}” from {old}-… to {key}-…?', { n, name: p.name, old: key, key: edit }))) return
+    if (n > 0 && !confirm(t('Rename the {n} issues of “{name}” from {old}-… to {key}-…?', { n, name: p.name, old: was, key }))) return
     setBusy(true)
     try {
-      const r = await api<{ key: string }>('PUT', `/api/issue-keys/${p.id}`, { key: edit })
-      setKey(r.key)
-      setEdit(r.key)
+      const r = await api<{ key: string }>('PUT', `/api/issue-keys/${p.id}`, { key, was })
+      onSaved(r.key)
+      d.done(key, r.key)
       toast(t('Saved'))
-    } catch (err) {
-      toastError(err)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && e.data?.now) onSaved(e.data.now.key)
+      else toastError(e)
     } finally {
       setBusy(false)
     }
   }
+  const about = <p class="dim small">{t('Its issues’ keys are this and a number ({example}). Changing it renames every issue of the project at once. Text that names the old keys stays as it was, and the old keys no longer find them.', { example: `${saved}-41` })}</p>
+  if (!projectManager(p)) return about
   return (
-    <section class="card col gap" data-at="issue-key">
-      <h3>{t('Issues')}</h3>
-      {manager ? (
-        <form class="row gap ikey-form" onSubmit={save}>
-          <label class="field">
-            <span class="field-l">{t('Issue key')}</span>
-            <input
-              class="input mono ikey-in"
-              value={edit}
-              maxLength={10}
-              autoCapitalize="characters"
-              spellcheck={false}
-              onInput={(e) => setEdit((e.target as HTMLInputElement).value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-            />
-          </label>
-          <button type="submit" class="btn primary small" disabled={busy || !valid || edit === key}>
-            {busy && <Spinner size={12} />} {t('Save')}
-          </button>
-        </form>
-      ) : (
-        <p class="small">
-          {t('Issue key')}: <span class="mono">{key}</span>
-        </p>
-      )}
-      {manager && edit && !valid && <p class="warn small">{t('A letter first, then up to 9 letters or digits.')}</p>}
-      <p class="dim small">
-        {t('Its issues’ keys are this and a number ({example}). Changing it renames every issue of the project at once. Text that names the old keys stays as it was, and the old keys no longer find them.', { example: `${key}-41` })}
-      </p>
-    </section>
-  )
-}
-
-export function ProjectSettings({ p }: { p: Project }) {
-  // A project of another server goes by that server's containers.
-  useRuntime(p, 5000)
-  const sb = projectSandbox(p)
-  const admin = !!me.value?.admin
-  const manager = projectManager(p)
-  const isolated = p.runtime === 'container'
-  const [runtime, setRuntime] = useState<'host' | 'container'>(isolated ? 'container' : 'host')
-  const [memory, setMemory] = useState(p.memory || '')
-  const [cpus, setCpus] = useState(p.cpus || '')
-  const [pids, setPids] = useState(p.pids ? String(p.pids) : '')
-  const [nested, setNested] = useState(!!p.nested)
-  const [gpu, setGpu] = useState(p.gpu || '')
-  // A project of another server gets that server's GPUs.
-  const gpus = (p.elsewhere && !sb.gpus ? p.elsewhere.gpus : sb.gpus) || []
-  const [ctrs, setCtrs] = useState<(ContainerInfo & { userName?: string; mine?: boolean })[] | null>(null)
-  const [busy, setBusy] = useState('')
-  const [showLog, setShowLog] = useState(false)
-  const [pluginsSaved, setPluginsSaved] = useState(0)
-  const active = sessions.value.some((s) => s.projectId === p.id && (s.status === 'running' || s.status === 'waiting' || s.status === 'starting'))
-
-  const refresh = () => {
-    if (isolated) api<any[]>('GET', `/api/projects/${p.id}/container`).then(setCtrs).catch(() => {})
-  }
-  useEffect(() => {
-    refresh()
-    const timer = setInterval(refresh, 5000)
-    return () => clearInterval(timer)
-  }, [p.id, isolated])
-
-  const changed = runtime !== (isolated ? 'container' : 'host') || memory !== (p.memory || '') || cpus !== (p.cpus || '') || pids !== (p.pids ? String(p.pids) : '') || nested !== !!p.nested || gpu !== (p.gpu || '')
-
-  const save = async () => {
-    // Moving the project stops its agents now; the other settings wait
-    // for each container to be free (see PendingBanner).
-    const moving = runtime !== (isolated ? 'container' : 'host')
-    if (moving && active && !confirm(t('Agents in this project are working. Saving restarts them in the new environment. Continue?'))) return
-    setBusy('save')
-    try {
-      await api('PATCH', `/api/projects/${p.id}`, { runtime, memory, cpus, pids: pids ? Number(pids) : 0, nested: runtime === 'container' && nested, gpu: runtime === 'container' ? gpu : '' })
-      toast(moving ? t('Saved — agents use the new settings on their next message') : t('Saved — each container applies it when it next restarts'))
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy('')
-    }
-  }
-  // A member stops only their own container; whoever manages the project
-  // (or an admin), everyone's.
-  const all = mayStopAll(p)
-  const stop = async (kill: boolean) => {
-    const q = all
-      ? t('Kill everything running in “{name}” right now (all members)?\n\nAgents and shells are terminated immediately. Conversations can be resumed afterwards.', { name: p.name })
-      : t('Kill everything running in your container for “{name}” right now?\n\nYour agents and shells are terminated immediately. Conversations can be resumed afterwards.', { name: p.name })
-    if (kill && !confirm(q)) return
-    setBusy(kill ? 'kill' : 'stop')
-    try {
-      await api('POST', `/api/projects/${p.id}/stop`, all ? { kill } : { kill, user: me.value?.id })
-      toast(kill ? t('Killed') : t('Stopped'))
-      refresh()
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy('')
-    }
-  }
-  const limitsUnenforced = ctrs?.some((c) => c.running && c.limitsEnforced === false)
-  const custom = projectImage(p, sb)
-
-  return (
-    <div class="page-pad narrow psettings">
-      <ToSettings />
-      {isolated && <PendingBanner p={p} />}
-      <section class="card" data-at="runtime">
-        <h3>
-          <IBox size={16} /> {t('Where agents run')}
-        </h3>
-        {admin ? (
-          <>
-            <Segmented<'host' | 'container'>
-              value={runtime}
-              onChange={setRuntime}
-              options={[
-                { value: 'container', label: t('Isolated container'), disabled: !sb.available },
-                { value: 'host', label: t('Directly on the server') },
-              ]}
-            />
-            <p class="dim small">
-              {runtime === 'container'
-                ? t('Each member’s agents and terminals run in their own rootless container for this project: only this folder is visible, with resource limits and no access to your LAN or tailnet.')
-                : t('Agents run as the server user with full access to its files and network. Use only for projects you trust.')}
-            </p>
-            {sb.available && runtime === 'container' && !sb.limits && (
-              <p class="warn small">
-                <IAlert size={12} /> {t('Resource limits are not enforced on this server: Collie is not running under a systemd user session (see deploy/install.sh).')}
-              </p>
-            )}
-            {runtime === 'container' && (
-              <div class="limits" data-at="limits">
-                <label class="field">
-                  <span class="field-l">{t('Memory')}</span>
-                  <input class="input" value={memory} placeholder={t('{value} (default)', { value: sb.memory || t('none') })} onInput={(e) => setMemory((e.target as HTMLInputElement).value)} />
-                </label>
-                <label class="field">
-                  <span class="field-l">{t('CPUs')}</span>
-                  <input class="input" value={cpus} placeholder={t('{value} (default)', { value: sb.cpus || t('none') })} inputMode="decimal" onInput={(e) => setCpus((e.target as HTMLInputElement).value)} />
-                </label>
-                <label class="field">
-                  <span class="field-l">{t('Processes')}</span>
-                  <input class="input" value={pids} placeholder={t('{value} (default)', { value: sb.pids || t('none') })} inputMode="numeric" onInput={(e) => setPids((e.target as HTMLInputElement).value)} />
-                </label>
-              </div>
-            )}
-            {runtime === 'container' && !p.home && (
-              <Toggle
-                at="nested"
-                checked={nested}
-                onChange={setNested}
-                label={t('Allow containers inside (Podman)')}
-                hint={t('For projects that run containers, such as a docker compose setup, or that develop container tooling such as Collie itself. The containers keep running as the server user’s ids, but can switch between their own ids and reach more of the kernel (FUSE, tun devices, nested namespaces with their own /proc). Only for projects whose agents and images you trust.')}
-              />
-            )}
-            {runtime === 'container' && !p.home && (gpus.length > 0 || p.gpu) && (
-              <label class="field" data-at="gpu">
-                <span class="field-l">{t('GPU')}</span>
-                <select class="select" value={gpu} onChange={(e) => setGpu((e.target as HTMLSelectElement).value)}>
-                  <option value="">{t('None')}</option>
-                  {[...new Set([...gpus, ...(p.gpu ? [p.gpu] : [])])].map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                      {gpus.includes(d) ? '' : ' ' + (p.elsewhere ? t('(not on {name})', { name: p.elsewhere.name }) : t('(not on this server)'))}
-                    </option>
-                  ))}
-                </select>
-                <span class="dim small">{t('The containers get this GPU of the server’s, shared with every project that has it. Agents then reach the GPU’s kernel driver, so give it only to projects whose agents and images you trust.')}</span>
-              </label>
-            )}
-            <div class="modal-actions">
-              <button class="btn primary" disabled={!changed || !!busy} onClick={save}>
-                {busy === 'save' && <Spinner size={12} />} {t('Save')}
-              </button>
-            </div>
-          </>
-        ) : (
-          <p class="dim small" data-at={isolated ? 'limits' : undefined}>
-            {isolated
-              ? t('Isolated: your agents run in your own container for this project (limits {memory} memory, {cpus} CPUs).', { memory: p.memory || sb.memory || '—', cpus: p.cpus || sb.cpus || '—' })
-              : t('Runs directly on the server.')}{' '}
-            {isolated && p.nested && t('Podman works inside the containers.') + ' '}
-            {isolated && p.gpu && t('The containers get the GPU {gpu}.', { gpu: p.gpu }) + ' '}
-            {t('Admins manage this setting.')}
-          </p>
-        )}
-      </section>
-
-      <PaddockCard p={p} />
-      {isolated && <NetworkSettings p={p} manager={manager} active={active} />}
-
-      {isolated && !p.home && <ProjectImage p={p} />}
-
-      <ProjectCheck p={p} />
-
-      {isolated && (
-        <section class="card" data-at="containers">
-          <h3>{t('Containers')}</h3>
-          {!ctrs && <Spinner />}
-          {ctrs && ctrs.length === 0 && <p class="dim small">{t('None yet — they start with the first agent or terminal.')}</p>}
-          {ctrs?.map((c) => (
-            <div key={c.userId} class="row gap list-row">
-              <span class={cls('dot', c.running ? 'running' : 'stopped')} />
-              <span class="grow small">
-                {c.mine ? t('You') : c.userName}
-                {c.running ? (
-                  <>
-                    {' · '}
-                    <ContainerUsage mem={c.mem} cpu={c.cpu} pids={c.pids} limited={c.limitsEnforced} />
-                    {c.outdated && <span class="warn">{' · ' + t('waiting to restart')}</span>}
-                  </>
-                ) : (
-                  <span class="dim"> · {t('stopped')}</span>
-                )}
-              </span>
-            </div>
-          ))}
-          {limitsUnenforced && <p class="warn small">{t('Limits are configured but not enforced on this host.')}</p>}
-          <div class="row gap wrap">
-            <span class="dim small grow">
-              {t('Image: {status}', {
-                status: custom
-                  ? `${custom.name} · ${customImageState(custom).label}`
-                  : sb.building
-                    ? t('building…')
-                    : sb.error
-                      ? t('build failed')
-                      : sb.ready
-                        ? t('ready')
-                        : t('built on first use'),
-              })}
-              {admin && custom && (
-                <>
-                  {' '}
-                  <a href="#/admin/containers">{t('details')}</a>
-                </>
-              )}
-              {admin && !custom && (
-                <>
-                  {' '}
-                  <button class="link-btn" onClick={() => setShowLog(true)}>
-                    {t('details')}
-                  </button>
-                </>
-              )}
-            </span>
-          </div>
-          <div class="ask-actions">
-            <button class="btn" disabled={!!busy} onClick={() => stop(false)}>
-              {busy === 'stop' && <Spinner size={12} />} {all ? t('Stop everything') : t('Stop mine')}
-            </button>
-            <button class="btn danger" disabled={!!busy} onClick={() => stop(true)}>
-              {busy === 'kill' && <Spinner size={12} />} {all ? t('Kill now') : t('Kill mine now')}
-            </button>
-          </div>
-          {!all && <p class="dim small">{t('These stop your own agents, shells and container. The project’s owner or an admin can stop everyone’s.')}</p>}
-          <p class="dim small">{t('Containers also stop by themselves when nothing has used them for a while.')}</p>
-        </section>
-      )}
-
-      <ProjectClaudeAccount projectId={p.id} />
-
-      <ProjectGitHub projectId={p.id} isolated={isolated} paddock={p.elsewhere ? '' : p.paddock || ''} />
-
-      {!manager && <SecretNames p={p} />}
-
-      {manager && (
-        <section class="card" data-at="secrets">
-          <h3>{t('Project secrets')}</h3>
-          <p class="dim small">
-            {rich(
-              p.ownerGroup
-                ? t('KEY=VALUE lines exported in this project’s containers (for every member) — e.g. {code} scoped to this repository. Other members see their names, not their values.')
-                : isolated
-                  ? t('KEY=VALUE lines exported in this project’s containers — e.g. {code} scoped to this repository.')
-                  : t('KEY=VALUE lines exported to this project’s agents, shells and clones on the server — e.g. {code} scoped to this repository.'),
-              { code: <code>GH_TOKEN</code> },
-            )}
-          </p>
-          <p class="dim small">{t('They can’t set what decides an agent’s account or traffic or what it runs (ANTHROPIC_*, CLAUDE_*, OPENAI_*, CODEX_*, proxies, certificates, NODE_OPTIONS, LD_*, PATH, git’s ssh and config…): each member’s own account settings win.')}</p>
-          <EnvEditor url={`/api/projects/${p.id}/env`} placeholder={'GH_TOKEN=github_pat_…'} note={t('Saved — applies to agents and shells started from now on')} everyone={!!p.ownerGroup} />
-        </section>
-      )}
-
-      {manager && p.ownerGroup && <OldMemory p={p} />}
-
-      {isolated && (
-        <section class="card col gap" data-at="plugins">
-          <h3>{t('Plugins')}</h3>
-          <p class="dim small">
-            {rich(
-              p.ownerGroup
-                ? t('Claude Code plugins installed for every member’s agents in this project. Plugins enabled in the repository’s {file} are installed too.')
-                : t('Claude Code plugins installed for your agents in this project. Plugins enabled in the repository’s {file} are installed too.'),
-              { file: <code>.claude/settings.json</code> },
-            )}
-          </p>
-          <PluginsEditor url={`/api/projects/${p.id}/plugins`} readOnlyNote={t('Group owners can change these.')} onSaved={() => setPluginsSaved((n) => n + 1)} />
-          <div class="group-h">{t('What your agents get here')}</div>
-          <EffectivePlugins projectId={p.id} reload={pluginsSaved} />
-          <p class="dim small">{t('Installed into your container before Claude starts; changes apply to agents started from now on.')}</p>
-        </section>
-      )}
-
-      {isolated && (
-        <section class="card" data-at="skills">
-          <h3>{t('Skills & MCP')}</h3>
-          <p class="dim small">
-            {rich(
-              t('Agents get what is set for the whole server and for you ({link}), and what is in the repository itself ({dir}, {mcp}, {agents}).'),
-              {
-                link: <a href="#/settings/tools?at=my-skills">{t('Skills, MCP and plugins')}</a>,
-                dir: <code>.claude/</code>,
-                mcp: <code>.mcp.json</code>,
-                agents: <code>AGENTS.md</code>,
-              },
-            )}
-          </p>
-        </section>
-      )}
-      {hasIssues(p) && <IssueKey p={p} />}
-      {!p.home && <HomeAnswersCard project={p} />}
-      {showLog && <ImageLog onClose={() => setShowLog(false)} />}
-    </div>
+    <form
+      class="col gap"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (d.dirty && valid) void save(d.was)
+      }}
+    >
+      <label class="field">
+        <span class="field-l">{t('Issue key')}</span>
+        <input class="input mono ikey-in" value={d.value} maxLength={10} autoCapitalize="characters" autocomplete="off" autocorrect="off" spellcheck={false} onInput={(e) => d.set((e.target as HTMLInputElement).value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+      </label>
+      {d.value && !valid && <p class="warn small">{t('A letter first, then up to 9 letters or digits.')}</p>}
+      {d.changed && !busy ? <ChangedElsewhere now={saved} busy={busy} onTake={d.drop} onSave={() => void save(saved)} /> : <SaveBar dirty={d.dirty} ready={valid} busy={busy} onDrop={d.drop} />}
+      {about}
+    </form>
   )
 }

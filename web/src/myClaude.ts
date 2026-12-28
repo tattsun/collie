@@ -4,6 +4,7 @@ import { computed, signal } from '@preact/signals'
 import { api } from './api'
 import type { LoginFields, SSOFields } from './awsConfig'
 import type { Choices } from './claudeAccount'
+import { same } from './settingsDrafts'
 import { me } from './store'
 
 export type Kind = 'subscription' | 'bedrock' | 'apikey' | 'custom'
@@ -57,7 +58,8 @@ export const myClaude = computed(() => (asked.value && asked.value.uid === me.va
 export async function askMyClaude(): Promise<ClaudeAccounts> {
   const uid = me.value?.id || ''
   const d = await api<ClaudeAccounts>('GET', '/api/me/claude/accounts')
-  asked.value = { uid, d }
+  // (The same as before: nothing that goes by them is asked for again.)
+  if (asked.peek()?.uid !== uid || !same(asked.peek()?.d, d)) asked.value = { uid, d }
   return d
 }
 /** (It asks nobody outside of Collie.) */

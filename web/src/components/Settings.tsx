@@ -29,13 +29,14 @@ import { SettingLink, Unsaved } from './SettingRow'
 import { AccountsTopic } from './SettingsAccounts'
 import { BehaviorTopic } from './SettingsBehavior'
 import { LookTopic } from './SettingsLook'
+import { ProjectsTopic } from './SettingsProjects'
 import { EnvTopic, ToolsTopic } from './SettingsTools'
 import { ToSettings } from './ui'
 
 // ---------------------------------------------------------------- what is there for me
 
 /** The topics that are pages here. */
-const PAGES: Record<string, ComponentType> = { look: LookTopic, accounts: AccountsTopic, github: GitHubTopic, behavior: BehaviorTopic, tools: ToolsTopic, env: EnvTopic }
+const PAGES: Record<string, ComponentType> = { look: LookTopic, accounts: AccountsTopic, github: GitHubTopic, behavior: BehaviorTopic, tools: ToolsTopic, env: EnvTopic, projects: ProjectsTopic }
 
 const can = computed<Can>(() => ({
   admin: !!me.value?.admin,

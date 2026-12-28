@@ -299,18 +299,18 @@ func TestSetIssueKey(t *testing.T) {
 	}
 	w := mustIssue(t, m, alice, "web", "screen")
 	x := mustIssue(t, m, alice, "api", "endpoint")
-	if _, err := m.SetIssueKey(bob, "api", "SRV"); !errors.Is(err, ErrForbidden) {
+	if _, err := m.SetIssueKey(bob, "api", "SRV", ""); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("a member changed the key: %v", err)
 	}
 	for _, bad := range []string{"", "1AB", "A-B", "ABCDEFGHIJK", "日本"} {
-		if _, err := m.SetIssueKey(alice, "api", bad); err == nil {
+		if _, err := m.SetIssueKey(alice, "api", bad, ""); err == nil {
 			t.Fatalf("accepted %q", bad)
 		}
 	}
-	if _, err := m.SetIssueKey(alice, "api", "web"); err == nil || !strings.Contains(err.Error(), "WEB") {
+	if _, err := m.SetIssueKey(alice, "api", "web", ""); err == nil || !strings.Contains(err.Error(), "WEB") {
 		t.Fatalf("took web-client's key: %v", err)
 	}
-	k, err := m.SetIssueKey(alice, "api", " srv ")
+	k, err := m.SetIssueKey(alice, "api", " srv ", "")
 	if err != nil || k != "SRV" {
 		t.Fatalf("set: %q %v", k, err)
 	}
@@ -327,7 +327,7 @@ func TestSetIssueKey(t *testing.T) {
 		t.Fatalf("another project's key changed: %s", m.withKey(got).Key)
 	}
 	// Its old key is free again.
-	if _, err := m.SetIssueKey(alice, "web", "API"); err != nil {
+	if _, err := m.SetIssueKey(alice, "web", "API", ""); err != nil {
 		t.Fatal(err)
 	}
 }

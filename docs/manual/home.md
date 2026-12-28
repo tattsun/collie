@@ -176,7 +176,7 @@ Good to know:
 
 - Each file can be up to 25 MB, and up to 20 go at a time. To pass a folder, have it zipped first.
 - Before a text file a session's agent attaches is kept, Collie masks the secrets in it as it does in the chat: the values of project secrets, and anything that looks like a token. Other files, such as a zip, are kept as they are.
-- Don't pass keys or tokens as files. Put them in **Project secrets** ([Project settings](project-settings.md#keep-tokens-in-project-secrets)).
+- Don't pass keys or tokens as files. Put them in the project's **Environment and secrets** ([Project settings](project-settings.md#keep-tokens-in-project-secrets)).
 - Home's copies go to `from-sessions/` in its folder. Collie deletes them with the session they came from, and Home deletes them when you ask it to.
 
 ## Ask Home for help with Collie

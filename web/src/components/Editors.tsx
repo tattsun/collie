@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { t } from '../i18n'
-import { draftOf, dropDrafts, hasDraft, same, type Draft } from '../settingsDrafts'
+import { draftOver, dropDrafts, hasDraft, same, type DraftOver } from '../settingsDrafts'
 import { toast, toastError, varsSaved } from '../store'
 import type { ProfileFile } from '../types'
 import { cls } from '../util'
 import { IAlert, IEdit, IFile, IFolder, IPlus, ITrash } from './icons'
-import { SaveBar } from './SettingRow'
+import { ChangedElsewhere, SaveBar } from './SettingRow'
 
 // What looks like one person's own credentials (a group project's secrets
 // reach every member's agents, in place of their own).
@@ -31,17 +31,18 @@ export function personalCredentials(env: string): string[] {
 /** What is typed into an editor: with a key it is one of Settings' drafts,
  *  which stay when the editor is left (settingsDrafts.ts); without, it goes
  *  with the editor. */
-export function useDraft<T>(key: string | undefined, saved: T): Draft<T> {
+export function useDraft<T>(key: string | undefined, saved: T): DraftOver<T> {
   const [own, setOwn] = useState<{ v: T } | null>(null)
-  if (key) return draftOf(key, saved)
+  if (key) return draftOver(key, saved)
   const dirty = !!own && !same(own.v, saved)
-  return { value: dirty ? own.v : saved, set: (v) => setOwn({ v }), dirty, drop: () => setOwn(null), done: (v) => setOwn((o) => (o && same(o.v, v) ? null : o)) }
+  return { value: dirty ? own.v : saved, set: (v) => setOwn({ v }), dirty, drop: () => setOwn(null), done: (v) => setOwn((o) => (o && same(o.v, v) ? null : o)), was: saved, changed: false, over: () => {} }
 }
 
 /** KEY=VALUE editor backed by GET/PUT {url} → {env}. With everyone, the
  *  values reach every member's agents: it warns about personal credentials.
- *  draft: the key of what is typed among Settings' drafts. */
-export function EnvEditor({ url, draft: key, label, placeholder, note, everyone, onSaved }: { url: string; draft?: string; label?: string; placeholder?: string; note?: string; everyone?: boolean; onSaved?: () => void }) {
+ *  draft: the key of what is typed among Settings' drafts. was: the server
+ *  is told what it was typed over, and saves nothing over anything else. */
+export function EnvEditor({ url, draft: key, was: told, label, placeholder, note, everyone, onSaved }: { url: string; draft?: string; was?: boolean; label?: string; placeholder?: string; note?: string; everyone?: boolean; onSaved?: () => void }) {
   const [saved, setSaved] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   // Keys the server leaves out (project secrets that an older version let in).
@@ -61,10 +62,10 @@ export function EnvEditor({ url, draft: key, label, placeholder, note, everyone,
       .catch(() => setFailed(true))
   }
   useEffect(load, [url])
-  const save = async () => {
+  const save = async (was = draft.was) => {
     setBusy(true)
     try {
-      await api('PUT', url, { env })
+      await api('PUT', url, told ? { env, was } : { env })
       setSaved(env)
       draft.done(env)
       setIgnored([])
@@ -73,7 +74,8 @@ export function EnvEditor({ url, draft: key, label, placeholder, note, everyone,
       else toast(note || t('Saved'))
       onSaved?.()
     } catch (e) {
-      toastError(e)
+      if (e instanceof ApiError && e.status === 409 && e.data?.now) setSaved(e.data.now.env || '')
+      else toastError(e)
     } finally {
       setBusy(false)
     }
@@ -83,7 +85,7 @@ export function EnvEditor({ url, draft: key, label, placeholder, note, everyone,
       class="col gap"
       onSubmit={(e) => {
         e.preventDefault()
-        save()
+        void save()
       }}
     >
       <textarea class="input mono env-edit" rows={5} spellcheck={false} autocomplete="off" autocapitalize="off" autocorrect="off" aria-label={label} disabled={saved === null} value={env} placeholder={placeholder} onInput={(e) => draft.set((e.target as HTMLTextAreaElement).value)} />
@@ -107,7 +109,7 @@ export function EnvEditor({ url, draft: key, label, placeholder, note, everyone,
           {t('{names} looks like a personal credential. Every member’s agents in this project would use it, in place of their own, and could reveal it. Each member can set their own in Settings → Environment and secrets instead.', { names: personal.join(', ') })}
         </p>
       )}
-      <SaveBar dirty={draft.dirty} busy={busy} onDrop={draft.drop} />
+      {draft.changed && !busy ? <ChangedElsewhere now={<span class="mono">{saved || t('Empty')}</span>} busy={busy} onTake={draft.drop} onSave={() => void save(saved ?? '')} /> : <SaveBar dirty={draft.dirty} busy={busy} onDrop={draft.drop} />}
     </form>
   )
 }

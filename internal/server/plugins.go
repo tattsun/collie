@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/tattsun/collie/internal/audit"
@@ -49,27 +50,32 @@ func readPlugins(w http.ResponseWriter, path string, canEdit bool) {
 	writeJSON(w, pluginsReply{Plugins: set, CanEdit: canEdit})
 }
 
-func decodePlugins(w http.ResponseWriter, r *http.Request) (sandbox.PluginSet, bool) {
-	var req struct {
-		Plugins sandbox.PluginSet `json:"plugins"`
-	}
+// pluginsReq is a level's plugins, and what they were on the page (a
+// project's: see SetProjectPlugins).
+type pluginsReq struct {
+	Plugins sandbox.PluginSet  `json:"plugins"`
+	Was     *sandbox.PluginSet `json:"was"`
+}
+
+func decodePlugins(w http.ResponseWriter, r *http.Request) (pluginsReq, bool) {
+	var req pluginsReq
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
-		return req.Plugins, false
+		return req, false
 	}
-	return req.Plugins, true
+	return req, true
 }
 
 func (s *Server) writePlugins(w http.ResponseWriter, r *http.Request, path string, e audit.Entry) {
-	set, found := decodePlugins(w, r)
+	req, found := decodePlugins(w, r)
 	if !found {
 		return
 	}
-	if err := sandbox.WritePluginSet(path, set); err != nil {
+	if err := sandbox.WritePluginSet(path, req.Plugins); err != nil {
 		fail(w, err)
 		return
 	}
-	d := set.Summary()
+	d := req.Plugins.Summary()
 	for k, v := range e.Detail {
 		d[k] = v
 	}
@@ -183,7 +189,7 @@ func (s *Server) getProjectPlugins(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) putProjectPlugins(w http.ResponseWriter, r *http.Request) {
-	set, found := decodePlugins(w, r)
+	req, found := decodePlugins(w, r)
 	if !found {
 		return
 	}
@@ -192,7 +198,13 @@ func (s *Server) putProjectPlugins(w http.ResponseWriter, r *http.Request) {
 	if s.m.GroupProject(actor(r), r.PathValue("id")) && !s.verified(w, r) {
 		return
 	}
-	if err := s.m.SetProjectPlugins(actor(r), r.PathValue("id"), set); err != nil {
+	err := s.m.SetProjectPlugins(actor(r), r.PathValue("id"), req.Plugins, req.Was)
+	if errors.Is(err, session.ErrProjectChanged) {
+		now, _, _ := s.m.ProjectPlugins(actor(r), r.PathValue("id"))
+		changedSince(w, err, now)
+		return
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}

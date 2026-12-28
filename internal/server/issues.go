@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/tattsun/collie/internal/session"
@@ -92,12 +93,18 @@ func (s *Server) getIssueKey(w http.ResponseWriter, r *http.Request) {
 func (s *Server) putIssueKey(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Key string `json:"key"`
+		// Was: the key as the page had it.
+		Was string `json:"was"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
-	k, err := s.m.SetIssueKey(actor(r), r.PathValue("project"), req.Key)
+	k, err := s.m.SetIssueKey(actor(r), r.PathValue("project"), req.Key, req.Was)
+	if errors.Is(err, session.ErrProjectChanged) {
+		changedSince(w, err, map[string]string{"key": k})
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return

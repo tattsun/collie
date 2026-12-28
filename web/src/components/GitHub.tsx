@@ -6,10 +6,10 @@ import { connecting, creating, TTL, type Connecting, type Ended } from '../githu
 import { t, ts } from '../i18n'
 import { draftOf, dropDrafts, hasDraft, same } from '../settingsDrafts'
 import { authed, desktop, go, me, paddockById, paddocks, projects, toast, toastError, varsSaved } from '../store'
-import type { PaddockGitHub } from '../types'
+import type { PaddockGitHub, Project } from '../types'
 import { copyText } from '../util'
 import { IAlert, ICheck, IExternal, Spinner } from './icons'
-import { Needs, SaveBar, SettingBlock, SettingField, SettingFixed, SettingLink, SettingRow, SettingSaid, SettingWay } from './SettingRow'
+import { Levels, Needs, SaveBar, SettingBlock, SettingField, SettingFixed, SettingLink, SettingRow, SettingSaid, SettingWay } from './SettingRow'
 import { PlaceRows } from './SettingsTools'
 import { Modal, rich, useSomebodyElse } from './ui'
 
@@ -729,7 +729,7 @@ export const shortName = (c: Conn) => (c.label !== c.login ? c.label : '@' + c.l
 
 /** What is used somewhere, for a row: in a word or two, and where a token is
  *  used instead of a connection, or the one chosen can't be, why. */
-function useText(u: GitHubUse | undefined, conns: Conn[]): { value?: ComponentChildren; why?: string } {
+export function useText(u: GitHubUse | undefined, conns: Conn[]): { value?: ComponentChildren; why?: string } {
   if (!u) return {}
   const c = conns.find((x) => x.id === u.conn)
   const off = c && (u.off === 'broken' ? t('{name} has to be connected again', { name: shortName(c) }) : u.off === 'fit' ? t('{name} isn’t used here: it reaches other repositories too, or Collie hasn’t checked', { name: shortName(c) }) : '')
@@ -995,9 +995,10 @@ export function ConnSelect({ d, value, onChange, id, paddock }: { d: MyGitHub; v
 
 /** What my agents use on GitHub in a project or a paddock, for its page;
  *  asked for again when set, what is chosen there, changes, or variables
- *  are saved, which may be on the same page. */
-export function useGitHubUse(of: 'projects' | 'paddocks', id: string, set: string): GitHubUse | null {
-  const [u, setU] = useState<GitHubUse | null>(null)
+ *  are saved, which may be on the same page. null: none, or it can't be read;
+ *  undefined: not known yet. */
+export function useGitHubUse(of: 'projects' | 'paddocks', id: string, set: string): GitHubUse | null | undefined {
+  const [u, setU] = useState<GitHubUse | null>()
   useEffect(() => {
     let alive = true
     loadGitHubUsed()
@@ -1009,49 +1010,69 @@ export function useGitHubUse(of: 'projects' | 'paddocks', id: string, set: strin
 }
 
 /** Whether that is a token in a variable, whatever connection is chosen. */
-export const isToken = (u: GitHubUse | null) => !!u && u.from !== '' && u.from !== 'connection'
+export const isToken = (u: GitHubUse | null | undefined) => !!u && u.from !== '' && u.from !== 'connection'
 
 /** Says where that token is. */
-export const TokenInstead = ({ u }: { u: GitHubUse | null }) => (u && isToken(u) ? <p class="gh-note small">{t('Now: {what}', { what: useText(u, []).why || '' })}</p> : null)
+export const TokenInstead = ({ u }: { u: GitHubUse | null | undefined }) => (u && isToken(u) ? <p class="gh-note small">{t('Now: {what}', { what: useText(u, []).why || '' })}</p> : null)
 
-/** Per-project connection choice (Project → Settings). In a paddock, the
- *  default is the paddock's connection, and Collie says whether the one
- *  used reaches beyond the paddock's repositories. */
-export function ProjectGitHub({ projectId, isolated, paddock }: { projectId: string; isolated: boolean; paddock?: string }) {
-  const [d, setD] = useState<MyGitHub | null>(null)
+/** The choices of a connection that count in a project, for its page: its
+ *  own, its paddock's or the default, and which of them is used. */
+export function gitHubLevels(d: MyGitHub, p: Project) {
+  const pd = p.elsewhere ? '' : p.paddock || ''
+  const own = d.projects?.[p.id] || ''
+  const name = (id: string | undefined) => {
+    const c = d.conns?.find((x) => x.id === id)
+    return c && connName(c)
+  }
+  // (A connection it chose that is gone is none, as there.)
+  const mine = own === 'none' ? t('Don’t use GitHub') : own && (name(own) ?? t('Don’t use GitHub'))
+  const up = name(defaultConn(d, pd))
+  return {
+    own: !!own,
+    text: mine || up || t('None'),
+    list: [
+      { name: t('This project only'), value: mine || undefined, used: !!own },
+      { name: pd ? t('For the paddock {name}', { name: paddockById.value.get(pd)?.name || t('the paddock') }) : t('By default'), value: up, used: !own && !!up },
+    ],
+  }
+}
+
+/** On a project's Settings: which of my connections my agents use there. In
+ *  a paddock, the default is the paddock's connection, and Collie says
+ *  whether the one used reaches beyond the paddock's repositories. used:
+ *  what they get. */
+export function ProjectGitHub({ p, d, used }: { p: Project; d: MyGitHub; used: GitHubUse | null | undefined }) {
+  const paddock = p.elsewhere ? '' : p.paddock || ''
   const [f, setF] = useState<PaddockGitHub | null>(null)
-  // Again when it moves to another paddock: the move drops the choices
-  // made for it.
-  useEffect(() => {
-    loadMyGitHub().then(setD).catch(() => {})
-  }, [projectId, paddock || ''])
-  const chosen = d?.projects?.[projectId] || ''
-  const used = useGitHubUse('projects', projectId, `${paddock} ${chosen}`)
-  const effective = !d ? '' : chosen === '' ? defaultConn(d, paddock) || 'none' : chosen
+  const [, drawn] = useState(0)
+  const chosen = d.projects?.[p.id] || ''
+  const effective = chosen === '' ? defaultConn(d, paddock) || 'none' : chosen
+  const conns = d.conns || []
+  const known = conns.some((c) => c.id === effective)
   useEffect(() => {
     setF(null)
-    if (!paddock || !d || effective === 'none' || !d.conns?.some((c) => c.id === effective)) return
+    if (!paddock || !known) return
+    let alive = true
     api<PaddockGitHub>('GET', `/api/paddocks/${paddock}/github?conn=${encodeURIComponent(effective)}`)
-      .then(setF)
+      .then((x) => alive && setF(x))
       .catch(() => {})
-  }, [paddock, effective, !!d])
-  if (!d || (!d.app && !d.cli && !d.conns?.length)) return null
-  const conns = d.conns || []
+    return () => void (alive = false)
+  }, [paddock, effective, known])
   const pick = async (id: string) => {
     try {
-      await api('PUT', `/api/me/github/projects/${projectId}`, { id })
-      setD({ ...d, projects: { ...(d.projects || {}), [projectId]: id } })
+      await api('PUT', `/api/me/github/projects/${p.id}`, { id })
       toast(t('Saved — applies to agents and shells started from now on'))
+      await askMyGitHub()
     } catch (e) {
       toastError(e)
+      drawn((n) => n + 1) // (the field shows what is saved)
     }
   }
   return (
-    <section class="card col gap" data-at="github">
-      <h3>GitHub</h3>
+    <>
       <p class="dim small">
         {t('Which of your GitHub connections agents use in this project. Other members of a group project choose their own.')}
-        {isolated && ' ' + t('Your container here has only this connection’s token.')}
+        {p.runtime === 'container' && ' ' + t('Your container here has only this connection’s token.')}
         {paddock && ' ' + t('In a paddock, the default is the connection you chose for the paddock. Choosing another one here asks for your passkey.')}
       </p>
       {conns.length === 0 ? (
@@ -1061,10 +1082,11 @@ export function ProjectGitHub({ projectId, isolated, paddock }: { projectId: str
       ) : (
         <>
           <ConnSelect d={d} value={chosen} onChange={pick} paddock={paddock} />
+          <Levels list={gitHubLevels(d, p).list.map((l) => ({ ...l, used: l.used && !isToken(used) }))} />
           {f && <GitHubFit f={f} />}
           {paddock && (
             <p class="dim small">
-              <a href={`#/account/paddocks/${paddock}`}>{t('The paddock’s GitHub connection')}</a>
+              <a href={`#/account/paddocks/${paddock}?at=github`}>{t('The paddock’s GitHub connection')}</a>
             </p>
           )}
         </>
@@ -1078,7 +1100,7 @@ export function ProjectGitHub({ projectId, isolated, paddock }: { projectId: str
             ? rich(t('A {var} in the paddock’s secrets is used instead. This paddock takes only connections that reach just its repositories, so one in your variables for it, your Claude account or this project’s secrets isn’t used.'), { var: <code>GH_TOKEN</code> })
             : rich(t('A {var} in the paddock’s secrets, your variables for it or this project’s secrets is used instead.'), { var: <code>GH_TOKEN</code> })}
       </p>
-    </section>
+    </>
   )
 }
 

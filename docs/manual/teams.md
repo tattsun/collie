@@ -121,7 +121,7 @@ Your new session runs with your accounts, your environment and your own containe
 
 ## Share tokens with the group: project secrets
 
-A group project's owners can put variables such as a `GH_TOKEN` for the project's repository in **Project secrets** (Project → **Settings**). They reach every member's agents and terminals in that project, in place of the member's own variables of the same name. Members see their names, not their values ([Project settings](project-settings.md#keep-tokens-in-project-secrets)).
+A group project's owners can put variables such as a `GH_TOKEN` for the project's repository in the project's secrets (Project → **Settings** → **Environment and secrets**). They reach every member's agents and terminals in that project, in place of the member's own variables of the same name. Members see their names, not their values ([Project settings](project-settings.md#keep-tokens-in-project-secrets)).
 
 Put only tokens meant for the whole group there. Each member keeps personal tokens in their own GitHub connection or **My environment** ([Connecting your accounts](accounts.md)).
 

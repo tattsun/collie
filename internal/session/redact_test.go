@@ -244,17 +244,17 @@ func TestProjectSecretsAPI(t *testing.T) {
 	m.sb = sandbox.New(sandbox.Config{DataDir: t.TempDir()})
 	m.st.PutProject(model.Project{ID: "pt", Name: "team", Path: t.TempDir(), OwnerGroup: "team", Runtime: "container"})
 	alice, bob := Actor{ID: "alice"}, Actor{ID: "bob"}
-	err := m.SetProjectEnv(alice, "pt", "GH_TOKEN=x\nANTHROPIC_BASE_URL=https://gw\nhttps_proxy=http://p:1\n")
+	err := m.SetProjectEnv(alice, "pt", "GH_TOKEN=x\nANTHROPIC_BASE_URL=https://gw\nhttps_proxy=http://p:1\n", nil)
 	if err == nil || !strings.Contains(err.Error(), "ANTHROPIC_BASE_URL, https_proxy") {
 		t.Errorf("reserved keys: %v", err)
 	}
 	if _, err := os.Stat(m.sb.ProjectEnvPath("pt")); err == nil {
 		t.Error("saved anyway")
 	}
-	if err := m.SetProjectEnv(bob, "pt", "GH_TOKEN=x\n"); !errors.Is(err, ErrForbidden) {
+	if err := m.SetProjectEnv(bob, "pt", "GH_TOKEN=x\n", nil); !errors.Is(err, ErrForbidden) {
 		t.Errorf("a member writes them: %v", err)
 	}
-	if err := m.SetProjectEnv(alice, "pt", "GH_TOKEN=x\nS3_BUCKET=b\n"); err != nil {
+	if err := m.SetProjectEnv(alice, "pt", "GH_TOKEN=x\nS3_BUCKET=b\n", nil); err != nil {
 		t.Fatal(err)
 	}
 	// An older file may hold keys that are refused now: they are ignored.

@@ -73,12 +73,12 @@ A project runs its agents in one of two places. The project's page says which: *
 Open it from **Projects** above the session list, or tap the project's name in a session's header.
 
 - The header shows the project's name, **isolated** or **host**, the group it belongs to, and its folder on the server. **+ Session** starts a new session in it; on the **Issues** tab, the button is **+ Issue** and makes an issue.
-- **Sessions**: the project's sessions, most recent first. Swipe one left to archive it. **Show archived (n)** below them shows the archived ones ([Archive a session](sessions.md#archive-a-session)). **Remove project** is at the bottom.
+- **Sessions**: the project's sessions, most recent first. Swipe one left to archive it. **Show archived (n)** below them shows the archived ones ([Archive a session](sessions.md#archive-a-session)).
 - **Issues**: the project's board of issues ([Issues and epics](issues.md)).
 - **Changes**: the uncommitted changes in the project's folder. Sessions with a worktree don't touch this folder until their work is merged, so it is often empty.
 - **Files**: the project's folder ([Files and Terminal](#files-and-terminal)).
 - **Terminal**: a shell in the project's folder.
-- **Settings**: the Claude account the project uses, network, limits, secrets and more ([Project settings](project-settings.md)).
+- **Settings**: the Claude account the project uses, network, limits, secrets and more ([Project settings](project-settings.md)). **Remove project** is at the bottom.
 
 ## Files and Terminal
 
@@ -109,7 +109,7 @@ Only the project's owner (for a group project, the group's owners) can clone aga
 
 ## Remove a project
 
-1. Open the project's page, on its **Sessions** tab.
+1. Open the project's **Settings** tab.
 2. Scroll to the bottom and tap **Remove project**.
 3. Confirm.
 

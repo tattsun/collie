@@ -75,6 +75,8 @@ The request is denied, and your text goes to the agent with the denial.
 
 **Skip** sends no answer, and the agent goes on without one. Answers to secret questions (a password an agent asks for) reach the agent but show as "(hidden)".
 
+A secret value in a question or in its options shows as `[redacted]`, as in the rest of the chat. Options that would then read the same get their place in the list as well, as in `[redacted] (2)`. The agent gets the option you chose as it wrote it.
+
 Questions of a kind you leave to Home can be answered by your Home agent instead, under rules you set. Their answer is marked **by your Home agent**, and you can revoke it and answer again ([Home](home.md#let-home-answer-some-questions-for-you)).
 
 ## Approve a plan

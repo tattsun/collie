@@ -359,9 +359,9 @@ func (m *Manager) homeAnswersOn(uid string) error {
 }
 
 // homeCannotAnswer says why the owner's Home agent may not answer the
-// pending request it (with entry number n among items) in s, if it may
-// not, whatever the rule. Under r.mu, or with copies.
-func (m *Manager) homeCannotAnswer(s model.Session, p model.Project, items []*model.Item, n int) error {
+// pending request it (with entry number n among items, askEntry's copies)
+// in s, if it may not, whatever the rule. r.mu must not be held.
+func (m *Manager) homeCannotAnswer(r *Runtime, s model.Session, p model.Project, items []*model.Item, n int) error {
 	it := items[n-1]
 	if err := m.homeAnswersOn(s.Owner); err != nil {
 		return err
@@ -382,6 +382,10 @@ func (m *Manager) homeCannotAnswer(s model.Session, p model.Project, items []*mo
 	}
 	if w := riskyWord(questionTexts(it.Ask)...); w != "" {
 		return riskyRefusal(w)
+	}
+	// Also in what Collie masked: the word itself isn't Home's to know then.
+	if asked, _, ok := r.askedAs(it.ID); ok && riskyWord(questionTexts(&asked)...) != "" {
+		return errors.New("something Collie masked in it reads like deleting, publishing or releasing something, spending money or changing permissions, and Collie leaves such questions to the user, whatever the rules say: tell them what it asks")
 	}
 	if homeStreak(items[:n-1]) >= homeAnswerStreak {
 		return fmt.Errorf("you have answered %d questions in a row in this session without the user: leave this one to them", homeAnswerStreak)
@@ -579,7 +583,7 @@ func (m *Manager) toolAnswerQuestion(a Actor, conv string, req answerReq) (strin
 	if err != nil {
 		return "", err
 	}
-	if err := m.homeCannotAnswer(s, p, items, n); err != nil {
+	if err := m.homeCannotAnswer(r, s, p, items, n); err != nil {
 		return "", err
 	}
 	it := items[n-1]
@@ -616,7 +620,7 @@ func (m *Manager) toolAnswerQuestion(a Actor, conv string, req answerReq) (strin
 	if !ok {
 		return "", errors.New("that question is no longer pending")
 	}
-	if err := d.Reply(id, rep); err != nil {
+	if err := d.Reply(id, r.inAgentsWords(it.ID, rep)); err != nil {
 		return "", err
 	}
 	r.answeredByHome(it.ID, s.Owner, model.HomeAnswer{Conv: conv, Rule: rule.ID, RuleText: rule.Text, Reason: clip(reason, maxAnswerReason)})
@@ -765,7 +769,7 @@ func (m *Manager) homeMayAnswerUntil(s model.Session) int64 {
 		return 0
 	}
 	items, n, err := r.askEntry(0)
-	if err != nil || m.homeCannotAnswer(s, p, items, n) != nil {
+	if err != nil || m.homeCannotAnswer(r, s, p, items, n) != nil {
 		return 0
 	}
 	return model.NowMs() + homeHeadStart.Milliseconds()
@@ -806,7 +810,7 @@ func (m *Manager) noteRules(s model.Session) ([]model.NoteRule, int64) {
 		return nil, 0
 	}
 	items, n, err := r.askEntry(0)
-	if err != nil || m.homeCannotAnswer(s, p, items, n) != nil {
+	if err != nil || m.homeCannotAnswer(r, s, p, items, n) != nil {
 		return nil, 0
 	}
 	var out []model.NoteRule
@@ -881,21 +885,30 @@ func (m *Manager) RevokeHomeAnswer(a Actor, sid, askID string, req RevokeReq) er
 	}
 	var lines, parts []string
 	for _, q := range it.Ask.Questions {
-		var v []string
+		var v, told []string
 		for _, x := range req.Answers[q.ID] {
-			if x = strings.TrimSpace(x); x != "" {
-				v = append(v, x)
+			if x = strings.TrimSpace(x); x == "" {
+				continue
 			}
+			v = append(v, x)
+			// A name Collie masked says nothing to the agent, which may
+			// have been started again since: say which choice it was.
+			if j := slices.IndexFunc(q.Options, func(o model.QOption) bool { return strings.TrimSpace(o.Label) == x }); j >= 0 && strings.Contains(x, redacted) {
+				x = fmt.Sprintf("%s (option %d of your question)", x, j+1)
+			}
+			told = append(told, x)
 		}
 		if len(v) == 0 {
 			return errors.New("answer every question")
 		}
 		ans := strings.Join(v, ", ")
+		line := strings.Join(told, ", ")
 		if q.Secret {
 			ans = "(a secret, not shown)" // (Home never answers those)
+			line = ans
 		}
 		parts = append(parts, ans)
-		lines = append(lines, fmt.Sprintf("- %q: %s", q.Question, ans))
+		lines = append(lines, fmt.Sprintf("- %q: %s", q.Question, line))
 	}
 	text := fmt.Sprintf("Correction: my Home agent answered your question earlier for me, under my rule %q, with: %s. I take that answer back. My own answer:\n%s\n"+
 		"If you already acted on the earlier answer, change what depended on it to follow mine.",

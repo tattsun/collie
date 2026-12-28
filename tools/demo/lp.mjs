@@ -447,10 +447,11 @@ const stillShots = [
   {
     name: 'needs-you-phone',
     device: 'phone',
-    about: 'Needs you on the phone: three sessions waiting (an approval, a question, a plan to approve) above six more running or done in recipe-box, shop-api, infra and blog.',
+    about: 'Needs you on the phone: three sessions waiting, each with what it asks (two approvals and a question), above the Home conversation, with the session it started folded under it, and the first of four more running or done in shop-api, recipe-box and blog.',
     async ready({ page, show }) {
       await show('#/')
-      await page.locator('.srow').nth(5).waitFor()
+      await page.locator('.lrow').first().waitFor() // Home's conversation
+      await page.locator('.srow').nth(6).waitFor()
     },
   },
   {

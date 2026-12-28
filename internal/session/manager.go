@@ -1371,7 +1371,7 @@ func (m *Manager) Reply(a Actor, sid, askID string, rep agent.Reply) error {
 	if !ok {
 		return errors.New("this request is no longer pending")
 	}
-	if err := d.Reply(id, rep); err != nil {
+	if err := d.Reply(id, r.inAgentsWords(askID, rep)); err != nil {
 		return err
 	}
 	r.answeredBy(askID, a.ID)

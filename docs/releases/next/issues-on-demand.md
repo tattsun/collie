@@ -1,1 +1,0 @@
-- **Collie opens quicker when there are many issues**: an issue's description and activity now load when you open it, no longer all of them at every start. Its title and status show at once. Without a connection, the issues you have had open still show all of it, and the others show their description once it is back.

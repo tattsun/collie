@@ -154,6 +154,8 @@ export const IShield = (p: P) => svg(<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8
 export const IRefresh = (p: P) => svg(<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" />, p)
 export const IMoon = (p: P) => svg(<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />, p)
 export const IBell = (p: P) => svg(<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />, p)
+/** The bell, crossed out. */
+export const IBellOff = (p: P) => svg(<path d="M13.7 21a2 2 0 0 1-3.4 0M18.6 13A17.9 17.9 0 0 1 18 8M6.3 6.3A5.9 5.9 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.3-5M2 2l20 20" />, p)
 export const ITrash = (p: P) => svg(<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />, p)
 export const IArchive = (p: P) => svg(<path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4" />, p)
 export const IUnarchive = (p: P) => svg(<path d="M21 8v13H3V8M1 3h22v5H1zM12 18v-6M9 15l3-3 3 3" />, p)

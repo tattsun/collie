@@ -1002,17 +1002,47 @@ button.chip {
   padding: 12px 12px 8px 14px;
   padding-top: max(12px, env(safe-area-inset-top));
 }
+.side-head > .btn {
+  flex: none;
+  margin-inline-start: auto;
+}
+/* One line, and only what fits on it whole: what another build has after the
+   name goes to a second line, out of sight, when the button leaves it no
+   room. A long name (an admin's) is cut. */
 .brand {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: flex-start;
   gap: 8px;
+  min-width: 0;
+  height: 1lh;
+  overflow: clip;
   color: var(--text);
   text-decoration: none;
   font-weight: 700;
   font-size: 16px;
   letter-spacing: -0.01em;
 }
+.brand > span:first-of-type {
+  max-width: calc(100% - 42px); /* (the mark, the dot and their gaps, less the 2px below) */
+  margin-inline-end: -2px;
+  padding-inline-end: 2px; /* (the last letter's edge isn't cut) */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 861px) {
+  /* The dot stays by the name. */
+  .brand > .conn {
+    order: 1;
+  }
+  .brand > :not(img, .conn, span:first-of-type) {
+    order: 2;
+  }
+}
 .conn {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -1810,10 +1840,13 @@ button.lrow,
   gap: 4px 8px;
   margin-top: 8px;
 }
+/* What doesn't fit on its line (an update, an image being built) goes to a
+   second one. */
 .side-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   padding: 8px 12px;
   padding-bottom: max(8px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
@@ -1829,6 +1862,20 @@ button.lrow,
   cursor: pointer;
   padding: 4px 6px;
   border-radius: 6px;
+}
+.side-foot .foot-btn {
+  white-space: nowrap;
+}
+.foot-icon {
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+}
+.foot-end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
 }
 .foot-btn.on {
   color: var(--accent);
@@ -8220,6 +8267,9 @@ pre.out.cmd.fold {
   }
   .foot-btn {
     min-height: 40px;
+  }
+  .foot-icon {
+    min-width: 40px;
   }
   .proj-chip {
     min-height: 40px;

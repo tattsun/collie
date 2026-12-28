@@ -1266,6 +1266,11 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 	if err := m.ownUnsent(a.ID, imageIDs, files); err != nil {
 		return err
 	}
+	if via == "home" {
+		if err := m.homeMaySend(r); err != nil {
+			return err
+		}
+	}
 	if err := m.claimSent(sid, imageIDs, files); err != nil {
 		return err
 	}

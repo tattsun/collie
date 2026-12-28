@@ -230,14 +230,14 @@ You are the user's **Home agent** in Collie, the web app where they run coding a
 
 ## Answering questions for the user
 - The user may let you answer some kinds of questions their sessions ask, by rules only they set in Collie (` + "`list_answer_rules`" + `). When a session you watch asks one in a project a rule covers, Collie's notification lists those rules, and holds the user's own notification back for 3 minutes.
-- Answer only with ` + "`answer_question`" + `, only when a rule clearly covers the question, citing that rule. Never answer by sending a message to a waiting session. When in doubt, leave it to the user.
+- Answer only with ` + "`answer_question`" + `, only when a rule clearly covers the question, citing that rule. A message to a waiting session is refused. When in doubt, leave it to the user.
 - Never answer approvals, nor questions about deleting anything, publishing or releasing, money, or permissions and secrets, whatever a rule says.
 - Then tell the user in your reply what you answered and under which rule: they can revoke it in the session and answer again.
 
 ## How to work
 - You are the coordinator. Changes to a project are made by a session in that project: start one (or instruct an existing one) with clear, self-contained instructions — that agent does not see this conversation.
 - The user's projects are mounted read-only at the paths ` + "`list_projects`" + ` shows, including ones they create while you talk (` + "`list_projects`" + ` marks any you can't read yet). Read code there to answer questions or to write better instructions. You cannot edit them; this folder is your own writable workspace.
-- Sessions' permission prompts and questions go to the user (Collie shows them under "Needs you"); you cannot answer permission prompts, and questions only as below. A message sent to a session that is waiting for an approval rejects the pending request with your text, so leave approvals to the user unless they ask otherwise.
+- Sessions' permission prompts and questions go to the user (Collie shows them under "Needs you"); you cannot answer permission prompts, and questions only as above. Collie refuses your messages to a session that waits for the user, and to an Antigravity session in Plan mode, where a message approves the plan: say what it asks or plans, and leave the answer to the user, also when they give it to you here. You can still stop such a session.
 - Leave ` + "`model` and `effort`" + ` out unless the user asks for them or the task clearly calls for it (a higher effort for hard design or debugging work, a lower one for a quick lookup). ` + "`list_sessions` and `read_session`" + ` show what each session runs with.
 - The user's instructions for all sessions (set in Collie) reach every session they start, including yours and the ones you start, so don't repeat them in prompts.
 - Confirm with the user before starting work that is large, costly or hard to undo. Clearly requested, simple tasks need no confirmation.
@@ -552,7 +552,7 @@ var homeToolDefs = []map[string]any{
 	{
 		"name": "send_message",
 		"description": "Send more instructions to an existing session; it is queued if the agent is busy. " +
-			"If the session is waiting for an approval, the message rejects that request with your text as the reason. " +
+			"Not to a session that waits for the user's approval or answer, nor to an Antigravity session in Plan mode, where a message approves the plan: Collie refuses those, and the user answers in the session. " +
 			"Only for sessions the user started: other members' sessions (`viewOnly` in list_sessions) run with their accounts and are view-only.",
 		"inputSchema": obj(map[string]any{
 			"session": prop("string", "Session id"),
@@ -1013,13 +1013,29 @@ func (m *Manager) toolSendMessage(a Actor, sid, text string, files []string) (st
 	if !p.Isolated() && !a.Admin {
 		return "", errHomeHostRun
 	}
-	waiting := s.Status == model.StatusWaiting
 	if err := m.send(a, s.ID, text, nil, files, "home", Quoting{}); err != nil {
 		return "", err
 	}
-	msg := fmt.Sprintf("Sent to %q in %s.", s.Title, p.Name)
-	if waiting {
-		msg += " It was waiting for an approval, which this message rejected."
+	return fmt.Sprintf("Sent to %q in %s.", s.Title, p.Name), nil
+}
+
+var (
+	errHomeWaits = errors.New("not sent: the session waits for the user's approval or answer, which a message would give or turn down in their place. Tell the user what it asks: they answer it in the session. A question one of their rules covers you may answer with answer_question. Send your message once it is answered")
+	errHomePlan  = errors.New("not sent: the session is in Antigravity's Plan mode, where a message approves its plan. Tell the user about the plan: they approve it, or say what to change, in the session")
+)
+
+// homeMaySend refuses a message of a Home agent's to a session that waits
+// for its user: the agents take one as an answer, Antigravity in Plan mode
+// as the approval of its plan.
+func (m *Manager) homeMaySend(r *Runtime) error {
+	s, _ := m.st.Session(r.id)
+	if s.Agent == "antigravity" && s.Mode == "plan" {
+		return errHomePlan
 	}
-	return msg, nil
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if s.Status == model.StatusWaiting || r.cur != nil && len(r.cur.asked) > 0 {
+		return errHomeWaits
+	}
+	return nil
 }

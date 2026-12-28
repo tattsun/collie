@@ -115,6 +115,7 @@ Good to know:
 
 - **Edit your projects.** It reads them; the sessions it starts do the editing. In a git project those sessions work in a worktree of their own, as with **New session**, unless you ask Home for none.
 - **Answer approvals.** They come to you, under **Needs you**, and so do questions, except those your rules let Home answer ([above](#let-home-answer-some-questions-for-you)).
+- **Send a message to a session that waits for you.** The agent would take it as your answer. Nor does it send one to an Antigravity session in **Plan** mode, where a message approves the plan. Home tells you what the session asks: answer it there, also when you have told Home your answer. Home can still stop such a session.
 - **Turn off approvals.** It can't start sessions or schedules in **Bypass** or **Full access**. Only you can.
 - **Act on other people's sessions.** It instructs, stops and archives only sessions you started. It can read, watch and compare other members' shared sessions, but it isn't told when they wait for their owner.
 - **Delete work.** It never removes a worktree or a branch.

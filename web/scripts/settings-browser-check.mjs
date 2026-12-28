@@ -3,12 +3,14 @@
 // containers), as the only one on a server without containers, and in the
 // desktop app, on a phone and on a computer. Each setting it lists is
 // searched for and opened, and has to come into view and stand out; what one
-// may not open must not be listed.
+// may not open must not be listed. The addresses settings had before have to
+// lead to them too, and what is typed and not saved has to stay.
 //
 // Not part of `mise run test`: it needs Playwright and a browser (Linux).
 //   mise run settings-check   (or node scripts/settings-browser-check.mjs, run from web/)
 //     --only=admin,phone  only the rounds whose names have all of these
-//     --shots=<folder>    also take pictures of Settings, light and dark
+//     --shots=<folder>    also take pictures of Settings, light and dark, in both languages
+//     --browser=webkit    Safari's engine (default: chromium)
 //     --keep              leave the servers running (Ctrl+C ends them)
 // No container is started: the "podman" the server finds is a script that
 // does nothing.
@@ -22,10 +24,11 @@ import { transformWithOxc } from 'vite'
 import { loadPlaywright, phone, sleep } from '../../tools/demo/common.mjs'
 import { buildCollie } from '../../tools/demo/stage.mjs'
 
-const { values: opt } = parseArgs({ options: { only: { type: 'string', default: '' }, shots: { type: 'string', default: '' }, keep: { type: 'boolean', default: false }, bin: { type: 'string', default: '' } } })
+const { values: opt } = parseArgs({ options: { only: { type: 'string', default: '' }, shots: { type: 'string', default: '' }, keep: { type: 'boolean', default: false }, bin: { type: 'string', default: '' }, browser: { type: 'string', default: 'chromium' } } })
 const load = async (f) => import('data:text/javascript;base64,' + Buffer.from((await transformWithOxc(fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'), f)).code).toString('base64'))
 const { SETTINGS } = await load('settingsIndex.ts')
 const byId = new Map(SETTINGS.map((s) => [s.id, s]))
+const addresses = JSON.parse(fs.readFileSync(new URL('testdata/settings-addresses.json', import.meta.url), 'utf8'))
 
 let failures = 0
 const fail = (where, what) => {
@@ -131,7 +134,7 @@ async function server(name, bin, { names, args = [], projects, setup }) {
 // ---------------------------------------------------------------- who sees what
 
 const settingsOf = (test) => SETTINGS.filter(test).map((s) => s.id)
-const admins = settingsOf((s) => s.to.startsWith('#/admin'))
+const admins = settingsOf((s) => s.when && !s.when({ admin: false, desktop: false, isolation: true, createGroups: true, paddocks: true, github: true }))
 const containers = ['global-skills', 'global-plugins', 'my-skills', 'my-plugins', 'project-skills', 'project-plugins', 'limits', 'nested', 'gpu', 'network', 'project-image', 'project-containers', 'containers', 'agent-images', 'container-limit', 'default-limits', 'new-paddock', 'clean-check']
 const inPaddocks = settingsOf((s) => s.to.includes('/paddocks'))
 const sometimes = ['old-memory']
@@ -148,6 +151,26 @@ const sizes = { phone: { ...phone, deviceScaleFactor: 2 }, computer: { viewport:
 // ---------------------------------------------------------------- the round
 
 const box = (page) => page.locator('.set-input')
+/** The list: on a computer, what a topic has is beside it. */
+const inList = (page, id) => page.locator(id ? `.set-side .set-row[data-id="${id}"]` : '.set-side .set-row[data-id]')
+/** The place with one of these marks once it stands out in view, or null. */
+const standsOut = (page, marks) =>
+  page
+    .waitForFunction(
+      (marks) => {
+        const el = document.querySelector('.main [data-flash]')
+        if (!el || !marks.some((m) => el.dataset.at.split(' ').includes(m))) return null
+        const b = el.getBoundingClientRect()
+        const m = el.closest('.set-main, .page, .tab-body').getBoundingClientRect()
+        // In view: whole, or from its top on when it is taller than half the screen.
+        const seen = Math.min(b.bottom, m.bottom) - Math.max(b.top, m.top)
+        return b.top >= m.top - 2 && seen >= Math.min(b.height, m.height / 2) - 2 ? el.dataset.at : null
+      },
+      marks,
+      { timeout: 6000 },
+    )
+    .then((h) => h.jsonValue())
+    .catch(() => null)
 /** A text to look for as it is in a regular expression. */
 const escaped = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
 
@@ -158,6 +181,14 @@ async function round(browser, srv, r, size, lang) {
   await ctx.addInitScript((l) => {
     localStorage.setItem('collie.lang', l)
     window.__marks = []
+    window.__moves = []
+    for (const f of ['pushState', 'replaceState']) {
+      const was = history[f]
+      history[f] = function (...a) {
+        window.__moves.push(Date.now())
+        return was.apply(this, a)
+      }
+    }
     // Each place that stood out, as it does: it goes away again.
     new MutationObserver((ms) => {
       for (const m of ms) if (m.target.hasAttribute('data-flash')) window.__marks.push(m.target.getAttribute('data-at'))
@@ -170,7 +201,7 @@ async function round(browser, srv, r, size, lang) {
   await page.goto(srv.base + '/#/settings')
   await box(page).waitFor()
   // (The checklist and release notes may be on top at the first visit.)
-  const ids = () => page.locator('.set-row[data-id]').evaluateAll((els) => els.map((x) => x.dataset.id))
+  const ids = () => inList(page).evaluateAll((els) => els.map((x) => x.dataset.id))
 
   // All there is: whatever is found by any setting's name.
   const names = new Map()
@@ -185,8 +216,10 @@ async function round(browser, srv, r, size, lang) {
   for (const [id, name] of names) {
     const s = byId.get(id)
     if (!s) continue
+    // Safari takes 100 changes of the history in 10 seconds: more than anyone makes by hand.
+    if (opt.browser === 'webkit') await page.waitForFunction(() => window.__moves.filter((t) => t > Date.now() - 11_000).length < 80, null, { timeout: 15_000 })
     await box(page).fill(name)
-    const row = page.locator(`.set-row[data-id="${id}"]`)
+    const row = inList(page, id)
     await page.evaluate(() => (window.__marks = []))
     const asks = await row.getAttribute('aria-haspopup') // which project
     if (size === 'phone') await row.tap()
@@ -201,22 +234,7 @@ async function round(browser, srv, r, size, lang) {
     const marks = at.split(',')
     // (Its address, with whichever project's id where it has {project}.)
     const wanted = new RegExp('^' + to.split(/\{\w+\}/).map(escaped).join('[^/]+') + '$')
-    const ok = await page
-      .waitForFunction(
-        (marks) => {
-          const el = document.querySelector('.main [data-flash]')
-          if (!el || !marks.some((m) => el.dataset.at.split(' ').includes(m))) return null
-          const b = el.getBoundingClientRect()
-          const m = el.closest('.page, .tab-body').getBoundingClientRect()
-          // In view: whole, or from its top on when it is taller than half the screen.
-          const seen = Math.min(b.bottom, m.bottom) - Math.max(b.top, m.top)
-          return b.top >= m.top - 2 && seen >= Math.min(b.height, m.height / 2) - 2 ? el.dataset.at : null
-        },
-        marks,
-        { timeout: 6000 },
-      )
-      .then((h) => h.jsonValue())
-      .catch(() => null)
+    const ok = await standsOut(page, marks)
     const hash = await page.evaluate(() => location.hash)
     if (!wanted.test(hash)) fail(where, `${id} opened ${hash}, not ${to}`)
     // (Shown only while there is one: then that is said.)
@@ -235,20 +253,137 @@ async function round(browser, srv, r, size, lang) {
   }
 
   // Each topic leads somewhere, too.
-  await box(page).fill('')
+  await page.goto(srv.base + '/?topics#/settings')
+  await box(page).waitFor()
   const topics = await ids()
   for (const id of topics) {
-    await page.locator(`.set-row[data-id="${id}"]`).click()
+    await inList(page, id).click()
     await sleep(60)
     const hash = await page.evaluate(() => location.hash)
     if (hash === '#/settings') fail(where, `the topic ${id} opens nothing`)
-    else if (hash.startsWith('#/settings/') && (await page.locator('.set-page .set-row').count()) < 2) fail(where, `the topic ${id} asks where to go, with only one place`)
-    await page.goBack()
+    else if (hash.startsWith('#/settings/') && !(await page.locator('.set-main .sb-page .sr').count()) && (await page.locator('.set-main .set-row').count()) < 2) fail(where, `the topic ${id} asks where to go, with only one place`)
+    // On a computer it is beside the list, in which it is marked; Back leaves Settings.
+    if (size === 'computer' && hash.startsWith('#/settings/')) {
+      if ((await inList(page).and(page.locator('[aria-current="page"]')).getAttribute('data-id')) !== id) fail(where, `the topic ${id} isn't marked in the list`)
+    } else await page.goBack()
     await box(page).waitFor()
   }
+
+  // The addresses they had before: those of mine that have moved.
+  let old = 0
+  for (const id of names.keys()) {
+    const s = byId.get(id)
+    if (!s || s.to.includes('{')) continue
+    for (const was of addresses[id].filter((x) => x !== s.to)) {
+      await page.goto(`${srv.base}/?${id}${old++}${was}`)
+      const ok = await standsOut(page, s.to.split('?at=')[1].split(','))
+      const hash = await page.evaluate(() => location.hash)
+      if (!ok || hash !== s.to.split('?')[0]) fail(where, `${was}, where ${id} was, opens ${hash}${ok ? '' : ', and nothing stands out there'}`)
+    }
+  }
   if (errors.length) fail(where, 'errors on the page: ' + errors.slice(0, 3).join(' | '))
-  console.log(`${where}: ${names.size} settings found, ${opened} opened, ${topics.length} topics`)
+  console.log(`${where}: ${names.size} settings found, ${opened} opened, ${topics.length} topics, ${old} old addresses`)
   await ctx.close()
+}
+
+/** What is typed and not saved: nothing but saving it or undoing it takes it away. */
+async function unsaved(browser, srv, size) {
+  const where = `unsaved, ${size}`
+  const ctx = await browser.newContext({ ...sizes[size], locale: 'en-US' })
+  await ctx.addCookies([{ name: 'collie_sess', value: srv.cookies.bob, url: srv.base }])
+  await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'en'))
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(8000)
+  const at = (mark) => page.locator(`[data-at="${mark}"]`)
+  const button = (mark) => at(mark).locator('.sr-btn')
+  const field = at('display-name').locator('input')
+  const typed = async (when, { open = true } = {}) => {
+    if (!(await at('display-name').locator('.sr-unsaved').count())) fail(where, `${when}, its row doesn't say that it isn't saved`)
+    if (open && (await button('display-name').getAttribute('aria-expanded')) !== 'true') await button('display-name').click()
+    if ((await field.inputValue()) !== 'Robert') fail(where, `${when}, what was typed is gone`)
+  }
+  await page.goto(srv.base + '/#/settings/look?at=display-name')
+  await field.fill('Robert')
+  await typed('typed')
+  await button('display-name').click()
+  if (await field.isVisible()) fail(where, 'its row doesn’t close')
+  await typed('its row closed and opened')
+  await button('theme').click()
+  await typed('another row opened')
+  // Another topic, and another screen of Collie's.
+  await page.evaluate(() => (location.hash = '#/settings'))
+  if (!(await inList(page, 'look').locator('.sr-unsaved').count())) fail(where, 'the list of topics doesn’t say that something isn’t saved')
+  await inList(page, 'github').click()
+  await page.evaluate(() => (location.hash = '#/schedules'))
+  await page.locator('.set-page').waitFor({ state: 'detached' })
+  await page.evaluate(() => (location.hash = '#/settings/look'))
+  await typed('back from another screen')
+  await page.goBack()
+  await page.goForward()
+  await typed('back and forward')
+  // Leaving Collie asks. (WebKit's test browser doesn't show it.)
+  if (opt.browser === 'chromium') {
+    const asked = page.waitForEvent('dialog', { timeout: 3000 }).then(async (d) => (await d.dismiss(), d.type()), () => 'nothing')
+    page.evaluate(() => location.reload()).catch(() => {})
+    if ((await asked) !== 'beforeunload') fail(where, 'reloading the page doesn’t ask')
+    await typed('having stayed')
+  }
+  // Signing out asks too.
+  const out = page.waitForEvent('dialog').then(async (d) => (await d.dismiss(), d.message()))
+  if (size === 'phone') {
+    await page.evaluate(() => (location.hash = '#/more'))
+    await page.locator('.more-foot .danger').click()
+  } else {
+    await page.locator('.acct-trigger').click()
+    await page.getByText('Sign out', { exact: true }).click()
+  }
+  if (!/isn’t saved/.test(await out)) fail(where, 'signing out doesn’t ask')
+  await page.evaluate(() => (location.hash = '#/settings/look'))
+  await typed('not signed out')
+  // Undone, and saved.
+  await at('display-name').getByRole('button', { name: 'Undo' }).click()
+  if ((await field.inputValue()) !== 'Bob' || (await page.locator('.sr-unsaved').count())) fail(where, 'it can’t be undone')
+  await field.fill('Bobby')
+  await field.press('Enter')
+  await page.waitForFunction(() => document.querySelector('[data-at="display-name"] .sr-text')?.textContent === 'Bobby').catch(() => fail(where, 'saved, its row doesn’t say so'))
+  if (await page.locator('.sr-unsaved').count()) fail(where, 'saved, it still says that it isn’t')
+  await srv.api('bob', 'PATCH', '/api/me', { displayName: 'Bob' })
+  await ctx.close()
+  console.log(where + ': done')
+}
+
+/** What comes in late moves nothing on the first screen. */
+async function steady(browser, srv, size) {
+  const where = `late, ${size}`
+  // (What its service worker asks for can't be held back.)
+  const ctx = await browser.newContext({ ...sizes[size], locale: 'ja-JP', serviceWorkers: 'block' })
+  await ctx.addCookies([{ name: 'collie_sess', value: srv.cookies.alice, url: srv.base }])
+  await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'ja'))
+  const page = await ctx.newPage()
+  let answer
+  const held = new Promise((ok) => (answer = ok))
+  const asked = new Set()
+  await page.route('**/api/**', async (route) => {
+    const p = new URL(route.request().url()).pathname
+    asked.add(p)
+    if (p === '/api/me/github') {
+      await held
+      return route.fulfill({ json: { cli: true, default: 'a', conns: [{ id: 'a', login: 'alice-with-a-long-name', label: 'For everything that has no connection of its own' }] } })
+    }
+    return route.continue()
+  })
+  await page.goto(srv.base + '/#/settings')
+  await box(page).waitFor()
+  await sleep(700)
+  const places = () => page.locator('.set-topic').evaluateAll((els) => els.map((x) => { const b = x.getBoundingClientRect(); return [x.dataset.id, b.top, b.height].join(' ') }).join('\n'))
+  const before = await places()
+  answer()
+  await inList(page, 'github').getByText('For everything').waitFor().catch(() => fail(where, 'the value that came late doesn’t show'))
+  if ((await places()) !== before) fail(where, `what comes in late moves the rows:\n${before}\n→\n${await places()}`)
+  const more = [...asked].filter((p) => /admin|metrics|storage|containers|\/p\/|projects\//.test(p))
+  if (more.length) fail(where, `the first screen asks for ${more.join(', ')}`)
+  await ctx.close()
+  console.log(where + ': done')
 }
 
 /** The keys alone, on a computer: from "/" to a setting, back, and up to Settings. */
@@ -302,7 +437,7 @@ async function keys(browser, srv) {
   await page.evaluate(() => (location.hash = '#/settings'))
   await box(page).waitFor()
   await box(page).fill('network')
-  await page.locator('.set-row[data-id="network"]').click()
+  await inList(page, 'network').click()
   await page.waitForFunction((id) => location.hash === `#/p/${id}/settings`, shop.id, { timeout: 3000 }).catch(() => fail(where, 'from a project, its settings aren’t the ones opened'))
   await ctx.close()
   console.log('keyboard: done')
@@ -326,7 +461,7 @@ async function onPhone(browser, srv) {
 }
 
 const bin = opt.bin || buildCollie()
-const { chromium } = await loadPlaywright()
+const engine = (await loadPlaywright())[opt.browser]
 const servers = {}
 servers.team = await server('team', bin, {
   names: ['alice', 'bob'],
@@ -347,7 +482,7 @@ servers.team = await server('team', bin, {
 servers.alone = await server('alone', bin, { names: ['carol'], args: ['--podman', '/nonexistent/podman'], projects: ['notes'], setup: ({ project }) => project('carol', 'notes', 'host') })
 servers.desktop = await server('desktop', bin, { names: ['dave'], args: ['--podman', '/nonexistent/podman', '--desktop'], projects: ['notes'], setup: ({ project }) => project('dave', 'notes', 'host') })
 
-const browser = await chromium.launch({ channel: 'chromium' })
+const browser = await engine.launch(opt.browser === 'chromium' ? { channel: 'chromium' } : {})
 const wanted = (name) => opt.only.split(',').filter(Boolean).every((w) => name.split(', ').includes(w))
 const jobs = []
 for (const r of rounds) for (const size of Object.keys(sizes)) {
@@ -355,6 +490,10 @@ for (const r of rounds) for (const size of Object.keys(sizes)) {
   if (wanted(`${r.name}, ${size}, ${lang}`)) jobs.push(() => round(browser, servers[r.on], r, size, lang))
 }
 if (!opt.only) jobs.push(() => keys(browser, servers.team), () => onPhone(browser, servers.team))
+for (const size of Object.keys(sizes)) {
+  if (wanted(`unsaved, ${size}`)) jobs.push(() => unsaved(browser, servers.team, size))
+  if (wanted(`late, ${size}`)) jobs.push(() => steady(browser, servers.team, size))
+}
 const next = async () => {
   for (let j; (j = jobs.shift()); ) await j().catch((e) => fail('a round', e.stack || e))
 }

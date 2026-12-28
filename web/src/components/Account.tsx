@@ -4,9 +4,8 @@ import { api } from '../api'
 import { addPasskey, deviceName, lastVerified, signOut } from '../authflow'
 import { back, desktop, me, paddocks, route, sandbox, toast, toastError } from '../store'
 import { ago, copyText } from '../util'
-import { lang, setLang, t, type Lang } from '../i18n'
+import { t } from '../i18n'
 import { passkeyError, passkeysSupported } from '../webauthn'
-import { AppearanceCard } from './Appearance'
 import { ClaudeAccountsCard } from './ClaudeAccounts'
 import { AntigravityCard, DesktopSignInsCard, OpenCodeCard } from './AgentSignIns'
 import { CodexCard } from './Codex'
@@ -65,14 +64,10 @@ function AccountTabs() {
   const [info, setInfo] = useState<MeInfo | null>(null)
   const [busy, setBusy] = useState('')
   const [link, setLink] = useState('')
-  const [display, setDisplay] = useState('')
 
   const load = () =>
     api<MeInfo>('GET', '/api/me')
-      .then((d) => {
-        setInfo(d)
-        setDisplay(d.user.displayName)
-      })
+      .then(setInfo)
       .catch(toastError)
   useEffect(() => {
     load()
@@ -150,34 +145,6 @@ function AccountTabs() {
 
       {info && tab === 'account' && (
         <div class="col gap-l">
-          <section class="card col gap">
-            <h3>{t('Profile')}</h3>
-            <div class="kv">
-              <span>{t('User name')}</span>
-              <span class="mono">{info.user.name}</span>
-              <span>{t('Role')}</span>
-              <span>{info.user.admin ? t('Administrator') : t('Member')}</span>
-            </div>
-            <label class="field" data-at="display-name">
-              <span class="field-l">{t('Display name')}</span>
-              <div class="row gap">
-                <input class="input" value={display} onInput={(e) => setDisplay((e.target as HTMLInputElement).value)} />
-                <button class="btn" disabled={display === info.user.displayName || !!busy} onClick={act('name', () => api('PATCH', '/api/me', { displayName: display }))}>
-                  {t('Save')}
-                </button>
-              </div>
-            </label>
-            <label class="field" data-at="language">
-              <span class="field-l">{t('Language')}</span>
-              <select class="select" value={lang.value} onChange={(e) => setLang((e.target as HTMLSelectElement).value as Lang)}>
-                <option value="en">English</option>
-                <option value="ja">日本語</option>
-              </select>
-            </label>
-          </section>
-
-          <AppearanceCard />
-
           <NotificationsCard />
 
           <BedtimeCard />

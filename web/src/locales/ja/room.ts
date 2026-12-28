@@ -1,14 +1,8 @@
-// The room (room/), and turning it on (Appearance.tsx, Sidebar.tsx, Admin.tsx).
+// The room (room/), and turning it on (SettingsLook.tsx, Sidebar.tsx).
 const ja: Record<string, string> = {
-  'Adds the Room, in the sidebar (under More on a phone): the agents of the sessions you can see, drawn at work in a pixel-art office, live. An admin turned it off for everyone; you can still turn it on for yourself.':
-    'サイドバー（スマホでは「その他」）に「ルーム」を出します。見られるセッションのエージェントが、ドット絵のオフィスで作業する様子をリアルタイムで表示します。管理者が全員に表示しない設定にしていますが、自分だけオンにすることもできます。',
   'Show the Room to everyone': '全員にルームを表示する',
-  'On by default: everyone gets the Room, unless they turn it off in Settings → Look and language. Turned off here, it shows only to those who turned it on themselves.':
-    '最初からオンです。全員にルームが出て、各自で設定 → 見た目と言語 からオフにできます。ここでオフにすると、自分でオンにした人にだけ出ます。',
   Room: 'ルーム',
   '{n} at work': '{n}件作業中',
-  'Adds the Room, in the sidebar (under More on a phone): the agents of the sessions you can see, drawn at work in a pixel-art office, live.':
-    'サイドバー（スマホでは「その他」）に「ルーム」を出します。見られるセッションのエージェントが、ドット絵のオフィスで作業する様子をリアルタイムで表示します。',
   'The room’s pictures could not be loaded.': 'ルームの画像を読み込めませんでした。',
   'Editing {what}': '{what} を編集中',
   Editing: '編集中',

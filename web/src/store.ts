@@ -15,6 +15,8 @@ import { sockCheck } from './sockCheck'
 import { wantsMe } from './attention'
 import { lastOf, openDoneAsks, prepend, rejoin, settled, type Loaded } from './timelineTree'
 import { clockTime } from './util'
+import { dropDrafts } from './settingsDrafts'
+import { movedTo } from './settingsMoved'
 
 // ---------------------------------------------------------------- state
 
@@ -336,6 +338,8 @@ export const jumpTo = signal<string[] | null>(null)
 /** The screen the address opens, once ?at= (where on it to go) is taken out
  *  of the address: it is gone to once, not at every return to the screen. */
 function openedRoute(): Route {
+  const now = movedTo(location.hash)
+  if (now !== location.hash) history.replaceState(history.state, '', now)
   const r = parseHash()
   const at = isSettings(r) || r.name === 'project' ? r.query.get('at') : null
   if (at) {
@@ -463,7 +467,8 @@ let settingsAt = (history.state as NavState | null)?.settings
  *  place. It is the current entry from then on. */
 function entryAt(d: number, hash: string, from: Route = route.peek()): NavState {
   const r = parseHash(hash)
-  if (r.name === 'settings' && !r.tab) settingsAt = d
+  // (On a computer its topics are beside each other, each as good as Settings itself.)
+  if (r.name === 'settings' && (!r.tab || !narrow.peek())) settingsAt = d
   else if (!isSettings(r) || !isSettings(from) || settingsAt === undefined || settingsAt >= d) settingsAt = undefined
   return settingsAt === undefined ? { collie: d } : { collie: d, settings: settingsAt }
 }
@@ -513,7 +518,8 @@ addEventListener('hashchange', () => {
 
 /** Opens a screen on top of this one. replace: in its place instead (a tab,
  *  or what a sent form leads to), so Back doesn't return to it. */
-export function go(hash: string, opts: { replace?: boolean } = {}) {
+export function go(to: string, opts: { replace?: boolean } = {}) {
+  const hash = movedTo(to)
   // A screen opened over the viewer (a notification) takes the viewer's entry.
   const overOverlay = !!(history.state as NavState | null)?.overlay
   if (overlayClose) closeOverlay()
@@ -1112,6 +1118,7 @@ export function applyState(d: any) {
   batch(() => {
     // Somebody else has signed in: nothing of what I had open is theirs to see.
     const same = !me.peek() || me.peek()?.id === d.me?.id
+    if (!same) dropDrafts()
     const all: Project[] = d.projects || []
     put(homeProject, all.find((p) => p.home && !p.paddock) || null)
     put(paddockHomes, all.filter((p) => p.home && p.paddock))

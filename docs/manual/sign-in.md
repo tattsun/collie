@@ -168,13 +168,14 @@ Admins who have lost all their passkeys make a link on the server: [Lost passkey
 
 ## Your name, language and theme
 
-These are on your account page. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. Then tap **Look and language**, and what you want to change.
+Open **Settings** (on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**), then tap **Look and language**. Each row there says what it is set to.
 
-- **Display name**: change it and tap **Save**.
+- **Theme**: the colors of Collie. **System** follows each device's light or dark mode; **Light**, **Dark**, **High contrast** and a few color themes are there too. Your choice is saved to your account, so your other devices follow.
 - **Language**: **English** or **日本語**. It is kept on this device, so set it on each device you use (it starts in your browser's language). The sign-in page has an **English** / **日本語** switch too. Notifications on this device follow the language.
-- **Appearance**: the colors of Collie. **System** follows each device's light or dark mode; **Light**, **Dark**, **High contrast** and a few color themes are there too. Your choice is saved to your account, so your other devices follow.
-- **Room**, under **Appearance**: shows or hides the Room (in the sidebar, or under **More** on a phone), a live pixel-art picture of the agents at work ([How it works](../how-it-works.md#room)).
-- **Bedtime mode**, under **Notifications**: every night between the times you set, Collie asks whether you want to continue each time you open it, and sends you no notifications. It is saved to your account, for all your devices ([Bedtime mode](notifications.md#bedtime-mode)).
+- **Show the Room**: shows or hides the Room (in the sidebar, or under **More** on a phone), a live pixel-art picture of the agents at work ([How it works](../how-it-works.md#room)).
+- **Display name**: tap it, change it and tap **Save**. Until you do, the row says **Not saved yet**, and **Undo** brings the saved name back. You can look at another screen in between; signing out or closing the page asks first.
+
+Under **Settings** → **Notifications** there is also **Bedtime mode**: every night between the times you set, Collie asks whether you want to continue each time you open it, and sends you no notifications. It is saved to your account, for all your devices ([Bedtime mode](notifications.md#bedtime-mode)).
 
 ---
 

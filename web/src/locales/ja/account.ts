@@ -73,7 +73,6 @@ const ja: Record<string, string> = {
   'Sign out': 'ログアウト',
   'Agent accounts': 'エージェントのアカウント',
   'My skills & MCP': '自分の skill・MCP',
-  Profile: 'プロフィール',
   Role: '役割',
   Administrator: '管理者',
   Member: 'メンバー',

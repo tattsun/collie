@@ -1,9 +1,9 @@
 // The room: the agents of the sessions I can see, drawn at work in a
 // pixel-art office (engine.ts) as the crew their owners have (crew.ts),
 // each drawn as the avatar its owner picked (avatars.ts); my crew members
-// off duty rest in the lounge. On unless turned
-// off (Account → Appearance, or an admin for everyone who hasn't chosen:
-// Admin → Users); loaded only when opened.
+// off duty rest in the lounge. On unless turned off (Settings → Look and
+// language; an admin, there too, for everyone who hasn't chosen); loaded
+// only when opened.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lang, t } from '../i18n'
 import { back, clock, failed, go, groups, homeChat, homeProject, me, mine, projectById, projects, sessionPrefs, sessions, shownStatus, toastError, turnFailed, userById, userName } from '../store'

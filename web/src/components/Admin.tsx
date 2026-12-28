@@ -142,31 +142,6 @@ const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github
 // has Activity Monitor).
 const notOnDesktop = ['users', 'containers', 'profile', 'plugins', 'env', 'metrics', 'activity']
 
-/** What the server is called in place of Collie, so people with several
- * servers can tell them apart. */
-function ServerName({ saved, busy, save }: { saved: string; busy: boolean; save: (name: string) => void }) {
-  const [name, setName] = useState(saved)
-  useEffect(() => setName(saved), [saved])
-  return (
-    <section class="card col gap" data-at="server-name">
-      <h3>{t('Server name')}</h3>
-      <form
-        class="row gap"
-        onSubmit={(e) => {
-          e.preventDefault()
-          save(name)
-        }}
-      >
-        <input class="input grow" value={name} maxLength={40} placeholder="Collie" aria-label={t('Server name')} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-        <button type="submit" class="btn primary" disabled={busy || name.trim() === saved}>
-          {t('Save')}
-        </button>
-      </form>
-      <p class="dim small">{t('Shown in place of “Collie” in the browser tab, the list’s header and the sign-in page, and as the name of the app when someone adds Collie to their Home Screen. Empty, it is Collie.')}</p>
-    </section>
-  )
-}
-
 export function AdminPage() {
   const shown = (k: string) => !desktop.value || !notOnDesktop.includes(k)
   const asked = route.value.tab
@@ -236,7 +211,6 @@ export function AdminPage() {
 
       {d && tab === 'users' && (
         <div class="col gap-l">
-          <ServerName saved={d.settings?.name || ''} busy={!!busy} save={(name) => run('name', () => api('PATCH', '/api/admin/settings', { name }))()} />
           <section class="card col gap" data-at="users">
             <div class="row gap wrap">
               <h3 class="grow">{t('Users')}</h3>
@@ -329,19 +303,6 @@ export function AdminPage() {
               <span>{t('Only admins can create groups')}</span>
             </label>
             <p class="dim small">{t('A group’s owners can add anyone to it. Its plugins and its projects’ repository hooks run in every member’s containers with that member’s accounts and tokens, so make only people you trust owners.')}</p>
-          </section>
-          <section class="card col gap" data-at="room-for-all">
-            <h3>{t('Room')}</h3>
-            <label class="row gap">
-              <input
-                type="checkbox"
-                checked={!!d.settings?.room}
-                disabled={!!busy}
-                onChange={(e) => run('set', () => api('PATCH', '/api/admin/settings', { room: (e.target as HTMLInputElement).checked }))()}
-              />
-              <span>{t('Show the Room to everyone')}</span>
-            </label>
-            <p class="dim small">{t('On by default: everyone gets the Room, unless they turn it off in Settings → Look and language. Turned off here, it shows only to those who turned it on themselves.')}</p>
           </section>
           {d.invites.length > 0 && (
             <section class="card col gap" data-at="open-invites">

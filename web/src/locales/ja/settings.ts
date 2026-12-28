@@ -196,5 +196,22 @@ const ja: Record<string, string> = {
   'A group’s settings open for {name}.': 'グループの設定は「{name}」のものを開きます。',
   'Another group': '別のグループにする',
   '“{name}” has nothing to show right now.': '「{name}」には、いま表示するものがありません。',
+
+  // the topics with what they are set to, and their pages
+  'Settings of {name}': '{name} の設定',
+  'What is set for this project': 'このプロジェクトに決めてあること',
+  On: 'オン',
+  Off: 'オフ',
+  'Needs a look': '要確認',
+  '{version} is out': '{version} が出ています',
+  'Something you typed in Settings isn’t saved. Sign out without it?': '設定に、保存していない入力があります。保存せずにログアウトしますか？',
+  Names: '名前',
+  'On all of your devices': '自分のすべての端末',
+  'Show the Room': 'ルームを表示する',
+  'The agents of the sessions you can see, drawn at work in a pixel-art office, live. It is in the sidebar, on a phone under More.': '見えるセッションのエージェントの様子を、ドット絵のオフィスにリアルタイムで描きます。サイドバー（スマホでは「その他」）にあります。',
+  'An admin turned it off for everyone; you can still turn it on for yourself.': '管理者が全員に表示しないようにしています。自分だけオンにできます。',
+  'No passkey': 'パスキーなし',
+  '1 passkey': 'パスキー 1 個',
+  '{n} passkeys': 'パスキー {n} 個',
 }
 export default ja

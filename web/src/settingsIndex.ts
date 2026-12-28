@@ -1,12 +1,12 @@
 // The contents of Settings (components/Settings.tsx): every setting there
 // is, by topic, with what else people call it, whom or what it is for, and
-// where it is. Settings only leads to them; they are on the screens they
-// have always been on (Account, Admin, a project's Settings, a group's page,
-// a paddock's page).
+// where it is: on its topic's page in Settings (#/settings/<topic>), or on
+// a screen of its own, which Settings then leads to (Account, Admin, a
+// project's Settings, a group's page, a paddock's page).
 //
-// A setting that moves only changes its `to` here (and SCREENS, for a screen
-// that is new): the address, with ?at= and the mark of its place on the
-// screen, the data-at of an element there (jump.ts goes to it).
+// `to` is the address, with ?at= and the mark of its place on the screen,
+// the data-at of an element there (jump.ts goes to it). A setting that moves
+// gets a new one, and its old address goes into settingsMoved.ts.
 //
 // scripts/settings-check.mjs fails when a card or a heading of those screens
 // is not in here, or when what is in here leads nowhere. So this file
@@ -257,7 +257,7 @@ export const SETTINGS: Setting[] = [
     to: '#/account?at=bedtime',
   },
 
-  // ---- Look and language
+  // ---- Look and language (SettingsLook.tsx)
   {
     id: 'theme',
     topic: 'look',
@@ -265,7 +265,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Light, dark or as the device'),
     words: 'appearance look dark mode light night color colour contrast ダークモード ライトモード 画面 暗く 暗い 明るく 明るい 黒 白 色 配色 夜 外観 見た目',
     scope: 'me',
-    to: '#/account?at=theme',
+    to: '#/settings/look?at=theme',
   },
   {
     id: 'language',
@@ -274,7 +274,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('English or Japanese'),
     words: 'english japanese translation locale 英語 日本語 翻訳 表示言語 外観',
     scope: 'device',
-    to: '#/account?at=language',
+    to: '#/settings/look?at=language',
   },
   {
     id: 'display-name',
@@ -283,16 +283,16 @@ export const SETTINGS: Setting[] = [
     hint: tr('What the others see you as'),
     words: 'profile user name nickname rename プロフィール ユーザー名 名前 ニックネーム 変更 役割',
     scope: 'me',
-    to: '#/account?at=display-name',
+    to: '#/settings/look?at=display-name',
   },
   {
     id: 'room',
     topic: 'look',
-    name: tr('Room'),
+    name: tr('Show the Room'),
     hint: tr('Your agents at work, drawn in an office'),
     words: 'pixel art office music hide 部屋 ドット絵 オフィス 音楽 BGM 隠す 表示 外観',
     scope: 'me',
-    to: '#/account?at=room',
+    to: '#/settings/look?at=room',
   },
   {
     id: 'room-for-all',
@@ -301,7 +301,17 @@ export const SETTINGS: Setting[] = [
     hint: tr('Unless they turn it off for themselves'),
     words: 'room default hide 部屋 ルーム 既定 隠す',
     scope: 'server',
-    to: '#/admin/users?at=room-for-all',
+    to: '#/settings/look?at=room-for-all',
+    when: server,
+  },
+  {
+    id: 'server-name',
+    topic: 'look',
+    name: tr('Server name'),
+    hint: tr('Shown in place of “Collie”'),
+    words: 'names title rename app home screen icon 名前 タイトル 変更 アプリ ホーム画面',
+    scope: 'server',
+    to: '#/settings/look?at=server-name',
     when: server,
   },
 
@@ -974,16 +984,6 @@ export const SETTINGS: Setting[] = [
     words: 'left offboarding paddock 退職 脱退 抜けた 保管 返す パドック',
     scope: 'server',
     to: '#/admin/users?at=held-homes,users',
-    when: server,
-  },
-  {
-    id: 'server-name',
-    topic: 'users',
-    name: tr('Server name'),
-    hint: tr('Shown in place of “Collie”'),
-    words: 'title rename app home screen icon 名前 タイトル 変更 アプリ ホーム画面',
-    scope: 'server',
-    to: '#/admin/users?at=server-name',
     when: server,
   },
 

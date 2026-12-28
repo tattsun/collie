@@ -1,9 +1,12 @@
 // Checks Settings' contents (src/settingsIndex.ts) against the screens, and
 // how a setting is found in them (src/settingsSearch.ts):
-//   - every card, heading and switch of the settings screens is at a place
-//     (data-at) that the contents have, for the address it is shown at: a
-//     setting added there and forgotten in the contents fails this;
-//   - every address in the contents is a screen, with that place on it;
+//   - every card, heading, switch and row (SettingRow.tsx) of the settings
+//     screens is at a place (data-at) that the contents have, for the address
+//     it is shown at: a setting added there and forgotten in the contents
+//     fails this;
+//   - every address in the contents is a screen, with that place on it, and a
+//     topic's page has that topic's only;
+//   - every address a setting ever had still leads to it (settingsMoved.ts);
 //   - every heading there is found by its own words, in both languages;
 //   - what another build adds (modules.ts) is listed and found, also when it
 //     says no more than it had to before Settings was there;
@@ -25,6 +28,7 @@ const load = async (file, edit = (s) => s) => {
 }
 const { addedMark, addedSettings, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS } = await load('settingsIndex.ts')
 const { searchSettings, hitsIn } = await load('settingsSearch.ts')
+const { movedTo } = await load('settingsMoved.ts')
 const ja = {}
 for (const f of fs.readdirSync(path.join(src, 'locales/ja'))) Object.assign(ja, (await load('locales/ja/' + f)).default)
 
@@ -41,6 +45,7 @@ const bad = (s) => {
 const account = (tab) => ({ of: 'AccountTabs', tab })
 const admin = (tab) => ({ of: 'AdminPage', tab })
 const screens = {
+  '#/settings/look': { of: 'LookTopic' },
   '#/account': account('account'),
   '#/account/agents': account('agents'),
   '#/account/profile': account('profile'),
@@ -67,6 +72,10 @@ const screens = {
 /** Components whose insides are not settings of their own: dialogs, what is
  *  put into a card, and what is shown for a moment. */
 const inside = new Set(['Modal', 'LinkBox', 'PendingBanner', 'ToSettings', 'TabLink'])
+/** What a topic's page is made of (SettingRow.tsx): what is put into them is
+ *  read, and not they themselves. One that only says something needs no place. */
+const rows = new Set(['SettingRow', 'SettingField', 'SettingSwitch', 'SettingLink'])
+const parts = new Set([...rows, 'SettingBlock', 'SettingFixed', 'SaveBar', 'Unsaved'])
 
 const walk = (n, f) => {
   if (!n || typeof n !== 'object') return
@@ -123,7 +132,7 @@ function read(screen) {
   const seen = new Set()
   const go = (name, marks, inCard = []) => {
     const c = components.get(name)
-    if (!c || inside.has(name) || screen.not?.includes(name) || seen.has(name + marks)) return
+    if (!c || inside.has(name) || parts.has(name) || screen.not?.includes(name) || seen.has(name + marks)) return
     seen.add(name + marks)
     const visit = (root, marks, inCard) =>
       walk(root, (n) => {
@@ -134,16 +143,16 @@ function read(screen) {
         if (n.type !== 'JSXElement') return
         const tag = n.openingElement.name.name
         if (inside.has(tag)) return false
-        const own = strings(attr(n, tag === 'Toggle' ? 'at' : 'data-at')).flatMap((s) => s.split(' '))
+        const own = strings(attr(n, tag === 'Toggle' || parts.has(tag) ? 'at' : 'data-at')).flatMap((s) => s.split(' '))
         for (const m of own) places.set(m, lineOf(c, n))
         const here = [...marks, ...own]
         const cls = strings(attr(n, 'class')).join(' ')
-        const kind = tag === 'Toggle' ? 'switch' : /^h[23]$/.test(tag) ? 'heading' : tag === 'section' && /\bcard\b/.test(cls) ? 'card' : ''
+        const kind = tag === 'Toggle' ? 'switch' : rows.has(tag) ? 'row' : tag === 'SettingBlock' ? 'heading' : /^h[23]$/.test(tag) ? 'heading' : tag === 'section' && /\bcard\b/.test(cls) ? 'card' : ''
         // A card, and its heading, are in the contents too by the places in it.
         let within = inCard
-        if (kind === 'card') walk(n.children, (x) => void (x.type === 'JSXElement' && (within = [...within, ...strings(attr(x, 'data-at'))])))
+        if (kind === 'card' || tag === 'SettingBlock') walk(n.children, (x) => void (x.type === 'JSXElement' && (within = [...within, ...strings(attr(x, parts.has(x.openingElement.name.name) ? 'at' : 'data-at'))])))
         if (kind) {
-          things.push({ kind, at: lineOf(c, n), marks: here, within, texts: kind === 'heading' ? textsOf(n.children) : kind === 'switch' ? textsOf(attr(n, 'label')) : [] })
+          things.push({ kind, at: lineOf(c, n), marks: here, within, texts: tag === 'SettingBlock' ? textsOf(attr(n, 'title')) : kind === 'row' ? textsOf(attr(n, 'name')) : kind === 'heading' ? textsOf(n.children) : kind === 'switch' ? textsOf(attr(n, 'label')) : [] })
         }
         if (components.has(tag)) go(tag, here, within)
         visit(n.children, here, within)
@@ -212,16 +221,34 @@ for (const s of SETTINGS) {
   ids.add(s.id)
   if (!topics.some((x) => x.id === s.topic)) bad(`settingsIndex.ts: ${s.id} is of no topic (${s.topic})`)
   if (!SCOPES[s.scope]) bad(`settingsIndex.ts: ${s.id} says for whom it is by a word there isn't (${s.scope})`)
-  if (!SCREENS.some(([to]) => at(s)[0] === to)) bad(`settingsIndex.ts: SCREENS doesn't say what ${at(s)[0]} is called`)
+  const page = /^#\/settings\/(\w+)$/.exec(at(s)[0])?.[1]
+  if (page && page !== s.topic) bad(`settingsIndex.ts: ${s.id} is of the topic ${s.topic}, and on the page of ${page}`)
+  if (!page && !SCREENS.some(([to]) => at(s)[0] === to)) bad(`settingsIndex.ts: SCREENS doesn't say what ${at(s)[0]} is called`)
   const own = { '{project}': s.project, '{paddock}': s.paddock, '{group}': s.group }
   for (const [k, test] of Object.entries(own)) if (s.to.includes(k) !== !!test) bad(`settingsIndex.ts: ${s.id} has ${k} in its address and no test of which have it, or the other way round`)
   // What only admins may open is said to be theirs.
   const nobody = { admin: false, desktop: false, isolation: true, createGroups: true, paddocks: true, github: true }
-  if (s.to.startsWith('#/admin') && (!s.when || s.when(nobody))) bad(`settingsIndex.ts: ${s.id} is an admin's, and is shown to everyone`)
+  if ((s.to.startsWith('#/admin') || s.scope === 'server') && (!s.when || s.when(nobody))) bad(`settingsIndex.ts: ${s.id} is an admin's, and is shown to everyone`)
   // Words in both languages.
   if (!/[a-z]/i.test(s.words) || !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(s.words)) bad(`settingsIndex.ts: ${s.id} has words in one language only`)
 }
 for (const x of topics) if (!SETTINGS.some((s) => s.topic === x.id)) bad(`settingsIndex.ts: nothing is of the topic ${x.id}`)
+
+// ---------------------------------------------------------------- their old addresses
+
+// A setting that moves keeps its line in the file, with its new address added;
+// one that is taken out keeps it too, and leads to what took its place.
+const everywhere = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, 'testdata/settings-addresses.json'), 'utf8'))
+const now = new Set(SETTINGS.map((s) => s.to))
+let nOld = 0
+for (const [id, list] of Object.entries(everywhere))
+  for (const old of list) {
+    nOld++
+    const to = movedTo(old)
+    const s = SETTINGS.find((x) => x.id === id)
+    if (s ? to !== s.to : !now.has(to)) bad(`settingsMoved.ts: ${old}, where ${id} was, leads to ${to}${s ? `, and not to ${s.to}` : ''}`)
+  }
+for (const s of SETTINGS) if (!everywhere[s.id]?.includes(s.to)) bad(`testdata/settings-addresses.json: add ${s.to} to ${s.id}`)
 
 // ---------------------------------------------------------------- the ways to them that texts tell
 
@@ -384,4 +411,4 @@ if (problems) {
   console.log(`settings: ${problems} problem(s)`)
   process.exit(1)
 }
-console.log(`settings: ${SETTINGS.length} in the contents, for all of the ${nThings} cards, headings and switches on ${Object.keys(screens).length} screens; ${nWays} ways to one in the texts`)
+console.log(`settings: ${SETTINGS.length} in the contents, for all of the ${nThings} cards, headings, switches and rows on ${Object.keys(screens).length} screens; ${nOld} addresses they have had; ${nWays} ways to one in the texts`)

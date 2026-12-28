@@ -1,0 +1,1 @@
+- **Long conversations open at once after an update**: the first time you opened a long conversation after Collie had restarted, it took a second or more to appear, and longer on a busy server. It now opens about as fast as the next time. Secret values are masked exactly as before.

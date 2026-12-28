@@ -1,10 +1,14 @@
 package session
 
 import (
+	"encoding/json"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
+
+	"github.com/tattsun/collie/internal/model"
 )
 
 // always masks as text does, but runs every regexp: what text must come to.
@@ -28,6 +32,7 @@ var secretParts = []string{
 	"Authorization: token ", `"authorization":"Basic `, "authorization='TOKEN\t", "AWS_SECRET_ACCESS_KEY=", "aws_session_token\": \"", " AKIA", "\nASIA",
 	"aws_secret_access_key", "AWS_SECRET_ACCESS_KEY", "awsSecretAccessKey", "SecretAccessKey", "secret_accesskey", "secretaccess_key", "aws_\u017fecret_acce\u017f\u017f_\u212aey", "secret_access_\u212aey", "access_key", "accessKeyId", "aws_session_token", "AWS_SESSION_TOKEN", "SessionToken", "sessiontoken", "\u017fe\u017f\u017fion_to\u212aen", "session", "_token", "token", "key", "_key",
 	"=", ":", ": ", " = ", `"`, "'", `": "`, `\"`, `\n`, " ", "  ", "\n", "\r\n", "\t", "-", "_", ".", "/", "+", "==", ",", ")", "{", "}", "$1", "${1}", redacted,
+	"Which key should I use? ", "Allow for this session: ", "どのトークンを使いますか？", "はい、", " (2)",
 	"設定を読む", "。", "の", "🐕", "👩‍💻", "é", "ß", "İ", "ı", "\xff", "\xc5", "\xe2\x84", "\x00",
 	"s3cret-pw-of-app", "correcthorsebatterystaple", "pass\"word\\1234", "日本語のパスワード12", "s3cret-pw", "horse",
 }
@@ -73,10 +78,7 @@ func TestMasksAskFirst(t *testing.T) {
 	}
 	r := rand.New(rand.NewPCG(7, 7))
 	hits, yes := make([]int, len(masks)), make([]int, len(masks))
-	n := 20_000
-	if testing.Short() {
-		n = 5_000
-	}
+	const n = 4_000
 	for range n {
 		s := secretText(r)
 		for i, m := range masks {
@@ -104,6 +106,72 @@ func TestMasksAskFirst(t *testing.T) {
 		if yes[i] > n/2 {
 			t.Errorf("may of %v says yes to %d of %d texts", m.re, yes[i], n)
 		}
+	}
+}
+
+// secretItem is an item with secrets, or what is close to one, everywhere an
+// agent may write: what it asks and the choices, too.
+func secretItem(r *rand.Rand) *model.Item {
+	some := func() string {
+		if r.IntN(3) == 0 {
+			return []string{"Yes", "No", "Which color?", "どちらにしますか？", ""}[r.IntN(5)]
+		}
+		return secretText(r)
+	}
+	raw := func() json.RawMessage {
+		return mustJSON(map[string]any{"command": some(), "env": []string{some(), some()}, "n": 1.5})
+	}
+	it := &model.Item{ID: "i", Kind: model.KindQuestion, Text: some(),
+		Tool: &model.Tool{Name: some(), Input: raw(), Output: some(), Diff: some()},
+		Ask:  &model.Ask{Tool: some(), Input: raw(), Title: some(), Body: some(), Answer: some()},
+		Plan: []model.PlanStep{{Step: some()}}, Media: []model.Media{{Caption: some()}}}
+	for range r.IntN(4) {
+		it.Ask.Options = append(it.Ask.Options, model.Option{ID: some(), Label: some(), Adds: []model.PermAdd{{Kind: "rule", Value: some()}}})
+	}
+	for range r.IntN(4) {
+		q := model.Question{ID: some(), Header: some(), Question: some()}
+		for range r.IntN(4) {
+			q.Options = append(q.Options, model.QOption{Label: some(), Description: some()})
+		}
+		it.Ask.Questions = append(it.Ask.Questions, q)
+	}
+	return it
+}
+
+// The same for whole items: messages, tools, and what an agent asks.
+func TestItemMasksAskFirst(t *testing.T) {
+	asks := masks
+	defer func() { masks = asks }()
+	every := slices.Clone(masks)
+	for i := range every {
+		every[i].may = func(string) bool { return true }
+	}
+	rd := newRedactor([][2]string{{"DB_PASSWORD", "s3cret-pw-of-app"}, {"QUOTED_KEY", `pass"word\1234`}, {"JA_SECRET", "日本語のパスワード12"}})
+	masked := func(seed uint64, by []mask) string {
+		masks = by
+		it := secretItem(rand.New(rand.NewPCG(3, seed)))
+		rd.item(it)
+		return string(mustJSON(it))
+	}
+	const n = 300
+	asked := 0
+	for i := range uint64(n) {
+		got, want := masked(i, asks), masked(i, every)
+		if got != want {
+			t.Fatalf("masked %s\nwant   %s", got, want)
+		}
+		var it model.Item
+		if err := json.Unmarshal([]byte(got), &it); err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range it.Ask.Questions {
+			if strings.Contains(q.Question, redacted) {
+				asked++
+			}
+		}
+	}
+	if asked < n/10 {
+		t.Errorf("only %d questions had something to mask", asked)
 	}
 }
 

@@ -1,1 +1,0 @@
-- **More of your lists on the screen**: on a computer, the rows above the lists of sessions and projects are lower, so you see more of a list without scrolling. **Home** is one line now, and your Homes in paddocks open from **Paddocks** at the right end of it.

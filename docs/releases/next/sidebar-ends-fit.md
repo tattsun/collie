@@ -1,1 +1,0 @@
-- **The bottom of the sidebar fits**: on a computer, the version no longer sticks out of the sidebar. The button for notifications is a bell alone, crossed out while they are off.

@@ -421,7 +421,7 @@ interactive=0 assume_yes=1
 		dir := t.TempDir()
 		r := mustGet(t, dir, fake+`installed='`+c.installed+`'; parse_args --setup-host --memory-max 12G `+c.flags+`
 load_settings; use_saved; setup_host_again`, "")
-		if !strings.Contains(r.log, "curl https://raw.githubusercontent.com/tattsun/collie/"+c.tag+"/deploy/setup-host.sh\n") {
+		if !strings.Contains(r.log, "curl https://raw.githubusercontent.com/tattsun/collie/refs/tags/"+c.tag+"/deploy/setup-host.sh\n") {
 			t.Errorf("installed %s: not setup-host.sh of %s:\n%s", c.installed, c.tag, r.log)
 		}
 		if !strings.Contains(r.log, "args: --public --allow 10.0.0.0/8 --memory-max 12G\ntoken: []\n") {

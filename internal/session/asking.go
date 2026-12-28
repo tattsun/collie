@@ -53,8 +53,7 @@ func (r *Runtime) askingOf(it *model.Item, cwd string, more int) *model.Asking {
 	if r.cur == nil {
 		return nil // no agent that could take an answer
 	}
-	// Masked once more: what an item's questions say isn't yet (redactor.item).
-	line := func(s string) string { return askingLine(r.cur.red.text(s), askingMax) }
+	line := func(s string) string { return askingLine(s, askingMax) } // (masked already: redactor.item)
 	a := &model.Asking{More: more}
 	ask := it.Ask
 	if it.Kind == model.KindQuestion {

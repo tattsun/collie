@@ -382,9 +382,8 @@ func (c *Claude) reply(askID string, r Reply, interrupt, follows bool) error {
 		notes := map[string]any{}
 		var parts []string
 		for _, q := range a.questions {
-			v := strings.Join(r.Answers[q.ID], ", ")
-			answers[q.ID] = v
-			parts = append(parts, v)
+			answers[q.ID] = strings.Join(r.Answers[q.ID], ", ")
+			parts = append(parts, r.shown(q.ID, r.Answers[q.ID]))
 			if r.Note != "" {
 				// Claude Code tells the model `"question"="answer" notes: …`
 				// (an answer of its own for the note is left out).

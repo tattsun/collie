@@ -22,7 +22,7 @@ The message box shows **Choose a Claude account first**, or the session says "Th
 
 Why: you deleted the account you had chosen for a paddock, or for a project in one. A paddock keeps a customer's work apart, so Collie doesn't move that work to your default account without asking ([Paddocks](paddocks.md#choose-the-claude-account-for-a-paddock)).
 
-1. Tap **Choose an account**. You can also open the paddock's page and use **Claude Code** under **Agent sign-ins**, or the project's **Settings** → **Claude account**.
+1. Tap **Choose an account**. You can also open the paddock's page (**Settings** → **Paddocks**) and choose it under **Claude account**, or the project's **Settings** → **Claude account**.
 2. Choose another account, or your default.
 3. Send your message again.
 

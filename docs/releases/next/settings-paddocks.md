@@ -1,0 +1,5 @@
+- **Paddocks are under Settings**: **Settings** → **Paddocks** lists yours and your groups', and makes a new one. A paddock's page now has a row for each setting, with what it is set to, and tells apart what is **Just for you** and what its owners decide for **The whole paddock**. Links to the old page lead there.
+- **Each saved on its own**: what you change stays until you save it or undo it, and saving one setting leaves the others as they are, also when another device changed them meanwhile. If it changed the same one, Collie tells you instead of saving over it.
+- **Less for the agents takes one tap**: going back to the allowlist, using only GitHub connections that fit, or keeping a plugin or MCP server out is saved as you tap it. What lets more in or out takes **Save**, and asks for your passkey where it did before.
+- **Changing a paddock's Home while it is at work now asks first**: moving it to or from the whole internet stops it, and Collie was meant to ask, but didn't.
+- **Rules for a paddock's Home, one at a time**: each is saved on its own, and Collie asks before one is deleted.

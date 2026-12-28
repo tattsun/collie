@@ -143,7 +143,6 @@ const ja: Record<string, string> = {
   'The group’s owners decide': 'グループのオーナーが決める',
   'Home’s network': 'Home のネットワーク',
   'Web search and fetch are off there.': 'Web 検索と Web の取得はオフです。',
-  'Agent sign-ins': 'エージェントのサインイン',
   'GitHub connection': 'GitHub の接続',
   'This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project here can have one of its own instead; one chosen for it before it moved in was dropped with the move.':
     'このパドックの Home と、接続を「パドックの接続」にしているプロジェクトのセッションが使います。プロジェクトで個別に選ぶこともできます。移し入れる前にプロジェクト用に選んでいた接続は、移したときに外れています。',

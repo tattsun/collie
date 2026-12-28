@@ -551,14 +551,23 @@ const ja: Record<string, string> = {
     'OpenAI が、このエージェントが起動したときの Codex のサインインを拒否しました。サインインはその後で変わっているので、メッセージをもう一度送ると今のサインインで動きます。',
   "Codex isn't signed in. Sign in under Settings → Agent accounts → Codex; it is kept for all of your projects.":
     'Codex にサインインしていません。設定 → エージェントのアカウント → Codex でサインインしてください。サインインはすべてのプロジェクトで共通です。',
-  "Codex isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Settings → Paddocks), under Agent sign-ins.":
-    'このパドックでは Codex にサインインしていません。サインインはパドックごとです。パドックのページ（設定 → パドック）の「エージェントのサインイン」でサインインしてください。',
-  "OpenAI refused your Codex sign-in for this paddock: it may have ended or been signed out, or the API key may be wrong. Sign in again on the paddock's page (Settings → Paddocks), under Agent sign-ins.":
-    'OpenAI がこのパドックの Codex のサインインを拒否しました。期限が切れたか、サインアウトされたか、API キーが間違っている可能性があります。パドックのページ（設定 → パドック）の「エージェントのサインイン」でサインインし直してください。',
+  "Codex isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Settings → Paddocks), under Codex.":
+    'このパドックでは Codex にサインインしていません。サインインはパドックごとです。パドックのページ（設定 → パドック）の「Codex」でサインインしてください。',
+  "OpenAI refused your Codex sign-in for this paddock: it may have ended or been signed out, or the API key may be wrong. Sign in again on the paddock's page (Settings → Paddocks), under Codex.":
+    'OpenAI がこのパドックの Codex のサインインを拒否しました。期限が切れたか、サインアウトされたか、API キーが間違っている可能性があります。パドックのページ（設定 → パドック）の「Codex」でサインインし直してください。',
   "Antigravity isn't signed in. Sign in under Settings → Agent accounts → Antigravity, with Google or a Gemini API key: it is kept for all of your projects. Then send your message again.":
     'Antigravity にサインインしていません。設定 → エージェントのアカウント → Antigravity で、Google か Gemini の API キーでサインインしてください。サインインはすべてのプロジェクトで共通です。そのあと、もう一度メッセージを送ってください。',
   "OpenCode has no model provider it can use, or the provider refused its key. Add or replace it under Settings → Agent accounts → OpenCode (an API key), or run `opencode auth login` in a terminal: either is kept for all of your projects. Then send your message again.":
     'OpenCode が使えるモデルのプロバイダがないか、プロバイダがキーを拒否しました。設定 → エージェントのアカウント → OpenCode で追加するか入れ直すか（API キー）、ターミナルで `opencode auth login` を実行してください。どちらもすべてのプロジェクトで共通です。そのあと、もう一度メッセージを送ってください。',
+  "Antigravity isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Settings → Paddocks), under Antigravity, with Google or a Gemini API key. Then send your message again.":
+    'このパドックでは Antigravity にサインインしていません。サインインはパドックごとです。パドックのページ（設定 → パドック）の「Antigravity」で、Google か Gemini の API キーでサインインしてください。そのあと、もう一度メッセージを送ってください。',
+  "OpenCode has no model provider it can use in this paddock, or the provider refused its key: each paddock has its own sign-ins. Add or replace it on the paddock's page (Settings → Paddocks), under OpenCode, or run `opencode auth login` in a terminal of a project there. Then send your message again.":
+    'このパドックでは、OpenCode が使えるモデルのプロバイダがないか、プロバイダがキーを拒否しました。サインインはパドックごとです。パドックのページ（設定 → パドック）の「OpenCode」で追加するか入れ直すか、そのパドックのプロジェクトのターミナルで `opencode auth login` を実行してください。そのあと、もう一度メッセージを送ってください。',
+  // As they were said before a paddock’s page had a row for each agent: sessions keep them.
+  "Codex isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Settings → Paddocks), under Agent sign-ins.":
+    'このパドックでは Codex にサインインしていません。サインインはパドックごとです。パドックのページ（設定 → パドック）の「エージェントのサインイン」でサインインしてください。',
+  "OpenAI refused your Codex sign-in for this paddock: it may have ended or been signed out, or the API key may be wrong. Sign in again on the paddock's page (Settings → Paddocks), under Agent sign-ins.":
+    'OpenAI がこのパドックの Codex のサインインを拒否しました。期限が切れたか、サインアウトされたか、API キーが間違っている可能性があります。パドックのページ（設定 → パドック）の「エージェントのサインイン」でサインインし直してください。',
   "Antigravity isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Settings → Paddocks), under Agent sign-ins, with Google or a Gemini API key. Then send your message again.":
     'このパドックでは Antigravity にサインインしていません。サインインはパドックごとです。パドックのページ（設定 → パドック）の「エージェントのサインイン」で、Google か Gemini の API キーでサインインしてください。そのあと、もう一度メッセージを送ってください。',
   "OpenCode has no model provider it can use in this paddock, or the provider refused its key: each paddock has its own sign-ins. Add or replace it on the paddock's page (Settings → Paddocks), under Agent sign-ins, or run `opencode auth login` in a terminal of a project there. Then send your message again.":
@@ -592,7 +601,6 @@ const ja: Record<string, string> = {
   'Additional permissions requested': '追加の権限が要求されています',
 
   // ---- Server texts: answered ask labels
-  Allowed: '許可しました',
   'Always allowed': '常に許可しました',
   'Allowed for this turn': 'このターンのみ許可しました',
   'Allowed for this session': 'このセッション中は許可しました',

@@ -28,23 +28,33 @@ Your other Homes, the default one included, don't see the paddock's projects. Yo
 Paddocks need containers on the server (Podman). Without them, Settings has no **Paddocks**.
 
 1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
-2. Tap **Paddocks**, then **New paddock**.
-3. Under **New paddock**, write a name, such as the customer's.
+2. Tap **Paddocks**, then **New paddock** under the list.
+3. Under **Name**, write a name, such as the customer's.
 4. If you own a group, choose whose paddock it is: **Mine**, or the group's. A group's projects go only into that group's paddocks.
-5. In the box under it, list the hosts its Home may reach besides your agents' services, one per line, such as the customer's documentation site. `*.example.com` covers the subdomains. Leave it empty for none. If you use OpenCode in Home, add its model provider, such as `openrouter.ai`: OpenCode's providers aren't among the agents' services.
+5. Under **Allowed hosts**, list the hosts its Home may reach besides your agents' services, one per line, such as the customer's documentation site. `*.example.com` covers the subdomains. Leave it empty for none. If you use OpenCode in Home, add its model provider, such as `openrouter.ai`: OpenCode's providers aren't among the agents' services.
 6. Tap **Make the paddock**. When you listed hosts, Collie asks for your passkey first, unless you confirmed it in the last 2 minutes ([why](troubleshooting.md#collie-asks-for-your-passkey-again)). Collie then opens the paddock's page, where you [choose its GitHub connection](#choose-a-github-connection-for-a-paddock) and [your Claude account for it](#choose-the-claude-account-for-a-paddock), and [set your variables for it](#set-variables-for-a-paddock).
 
 A group's paddock is made by the group's owners. Each member who works in it gets a Home of their own there, with the same hosts.
+
+## Find your way on a paddock's page
+
+The page has a row for each setting, with what it is set to now. Tap a row to change it.
+
+- **Just for you**: what your own agents use there, such as your Claude account and your GitHub connection. In a group's paddock each member chooses their own, and nobody sees another's.
+- **The whole paddock**: its walls, what may come in and what everyone shares. Only its owner changes these; in a group's paddock the group's owners do, and members see what is set.
+- **Projects**: those in it, and what each one reaches. ⚠ marks one that reaches the whole internet.
+
+What lets agents do less is saved with one tap. What lets them do more waits until you tap **Save** under it, and may ask for your passkey. Each setting is saved on its own. Until you save it or tap **Undo**, its row says **Not saved yet**. If another device saved something else meanwhile, Collie shows you what it is now and saves nothing over it.
 
 ## Put a paddock's Home on the whole internet
 
 When the paddock's Home needs the web (to look things up, or to run Antigravity), its owner can give it the internet:
 
-1. In **Paddocks**, tap the paddock.
-2. Under **Home’s network**, tap **Whole internet**.
+1. In **Settings** → **Paddocks**, tap the paddock.
+2. Tap **Home’s network**, then **Whole internet**.
 3. Tap **Save**, and confirm with your passkey unless you did in the last 2 minutes. Its Homes that are at work stop, and start again on the new network with your next message.
 
-To go back, tap **Allowlist (recommended)** and **Save**.
+To go back, tap **Allowlist (recommended)**: it is saved at once.
 
 > [!NOTE]
 > **How it works:** on the whole internet, the paddock's Homes get the same way out as your Home in the default paddock: any host on the internet, but not the server, your LAN or tailnet. Their agents' web search and web fetch work, and Antigravity runs there. So an agent there can send anything it has to any host: what it read of the paddock's projects, and the keys it gets there (your Claude account, your agents' keys, your variables for the paddock, the paddock's secrets, the token of the paddock's GitHub connection). The wall still keeps out what isn't the paddock's: other customers' projects and sign-ins, your default GitHub connection, the rest of My environment, and your own MCP servers, plugins and claude.ai connectors but those [brought in](#bring-your-own-mcp-servers-and-plugins-into-a-paddock). A GitHub connection that reaches other customers' repositories reaches them from there too, so keep the paddock's connection to its customer (✓). It applies to every member's Home of the paddock, and is in the activity log. The exact list is in [Security](../security.md#paddocks).
@@ -53,8 +63,8 @@ To go back, tap **Allowlist (recommended)** and **Save**.
 
 Inside a paddock, agents get no GitHub token until you choose a connection for it. Your default connection doesn't reach in.
 
-1. In **Paddocks**, tap the paddock.
-2. Under **GitHub connection**, choose one of your connections. Collie asks GitHub which repositories it reaches and shows:
+1. In **Settings** → **Paddocks**, tap the paddock.
+2. Under **Just for you**, tap **GitHub connection** and choose one of your connections. Collie asks GitHub which repositories it reaches and shows:
    - ✓ when it reaches only repositories of the owners of the paddock's projects (such as `acme`)
    - ⚠ when it reaches others too, with how many: agents in the paddock could then clone and push other customers' repositories
 3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
@@ -62,17 +72,16 @@ Inside a paddock, agents get no GitHub token until you choose a connection for i
 For a connection that reaches only one customer's repositories, make a fine-grained token on GitHub limited to their organization, then tap **Add a token connection** under the list and paste it. Give it a name, such as the customer's: a token with a name of its own is a connection of its own, next to your other tokens for the same GitHub account.
 
 > [!NOTE]
-> **How it works:** the paddock's Home and those of its projects whose **GitHub** setting says **The paddock's** use this connection. A project in the paddock can have one of its own instead, and its **Settings** show the same ✓ or ⚠. A connection chosen for a project before it moved in doesn't come along: the move drops it. Collie asks GitHub where the connection reaches when you choose it, when you save and every hour. It learns who owns the paddock's repositories from its projects' remotes, but only when a project is made, cloned or moved in (the move shows them first, and notes only those), so that a remote an agent adds later can't make a wider connection look right. After you change a remote yourself, tap **Look at their remotes again**: Collie shows which owners that adds and drops, and notes them when you tap **Note them**. In a group's paddock, each member chooses their own connection. The exact rules are in [GitHub](../github.md#in-a-paddock).
+> **How it works:** the paddock's Home and those of its projects whose **GitHub** setting says **The paddock's** use this connection. A project in the paddock can have one of its own instead, and its **Settings** show the same ✓ or ⚠. A connection chosen for a project before it moved in doesn't come along: the move drops it. Collie asks GitHub where the connection reaches when you choose it, when you save and every hour. It learns who owns the paddock's repositories from its projects' remotes, but only when a project is made, cloned or moved in (the move shows them first, and notes only those), so that a remote an agent adds later can't make a wider connection look right. After you change a remote yourself, tap **Owners of its repositories**, then **Look at their remotes again**: Collie shows which owners that adds and drops, and notes them when you tap **Note them**. In a group's paddock, each member chooses their own connection. The exact rules are in [GitHub](../github.md#in-a-paddock).
 
 ## Use only GitHub connections that fit
 
 A ⚠ connection still works: Collie only warns. When a customer's repositories must not sit next to another customer's token, the paddock's owner can have only ✓ connections used there:
 
-1. In **Paddocks**, tap the paddock.
-2. Under **GitHub connections used here**, tick **Only connections that reach just this paddock’s repositories**.
-3. Tap **Save**.
+1. In **Settings** → **Paddocks**, tap the paddock.
+2. Tap **GitHub connections allowed** and turn on **Only connections that reach just this paddock’s repositories**. It is saved at once.
 
-A member whose connection doesn't fit sees **Not used here** under their **GitHub connection**, and their agents in the paddock get no GitHub token until they choose one that fits. In a group's paddock, **Members’ connections** shows its owners how each member's connection fits, and **not used** beside those that give no token.
+A member whose connection doesn't fit sees ⚠ **None** at their **GitHub connection**, with why, and their agents in the paddock get no GitHub token until they choose one that fits. In a group's paddock, **Members’ connections** in the same row shows its owners how each member's connection fits, and **not used** beside those that give no token.
 
 > [!NOTE]
 > **How it works:** with this on, Collie gives agents in the paddock a connection's token only while its last check found ✓. A connection that reaches other repositories too, that Collie hasn't checked yet (also right after you paste a new token for it), or that reaches more repositories than Collie counts gives none, also when it is a project's own choice. A `GH_TOKEN` from members' variables for the paddock, their Claude account or a project's secrets isn't used either, nor a GitHub login that gh or git keeps in a container's home, as Collie can't tell where they reach; one in the [paddock's secrets](#share-secrets-with-everyone-in-a-paddock) is, since you chose it. The connection's token goes at once; agents and terminals already running keep GitHub variables they started with until they start again. A project a member makes in the paddock from another owner's repository doesn't add that owner until you tap **Look at their remotes again**: otherwise any member could make their own connection fit. ✓ is about repositories: a token can still make gists or repositories of its own account, so prefer fine-grained tokens limited to the customer's organization. Turning it off asks for your passkey unless you confirmed it in the last 2 minutes. You see only ✓, ⚠, **Not checked yet** or **No connection** for each member, not which connection it is or what it reaches. The exact rules are in [Security](../security.md#paddocks).
@@ -81,8 +90,8 @@ A member whose connection doesn't fit sees **Not used here** under their **GitHu
 
 Inside a paddock, your agents and terminals don't get **My environment**: it may hold another customer's tokens. Give them what this customer's work needs on the paddock's page instead.
 
-1. In **Paddocks**, tap the paddock.
-2. Under **Environment variables (this paddock)**, write one `KEY=VALUE` per line, such as the customer's API key.
+1. In **Settings** → **Paddocks**, tap the paddock.
+2. Under **Just for you**, tap **Environment variables** and write one `KEY=VALUE` per line, such as the customer's API key.
 3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 
 They reach the paddock's Home, and the agents and terminals of its projects, started from then on. They can't set the agents' settings that point at other files or bring in configuration, such as `CLAUDE_CODE_PLUGIN_DIRS`.
@@ -94,11 +103,11 @@ They reach the paddock's Home, and the agents and terminals of its projects, sta
 
 What the whole team uses for a customer, such as a shared API key, goes into the paddock's secrets. Its owner sets them, for a group's paddock the group's owners:
 
-1. In **Paddocks**, tap the paddock.
-2. Under **Paddock secrets (shared)**, write a name, such as `ACME_API_KEY`, and its value.
-3. Tap **Add**. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
+1. In **Settings** → **Paddocks**, tap the paddock.
+2. Tap **Paddock secrets (shared)**, then **Add a secret**, and write a name, such as `ACME_API_KEY`, and its value.
+3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 
-They reach the agents and terminals of the paddock's projects, started from then on. Every member's Home there gets those named like a credential: ending in `_KEY`, `_TOKEN`, `_SECRET`, `_PASSWORD`, `_DSN` or `_ID`. The page marks the others **Projects only**. To change one, tap **Replace** beside its name, write the new value and tap **Replace**. To take one away, tap **Remove**.
+They reach the agents and terminals of the paddock's projects, started from then on. Every member's Home there gets those named like a credential: ending in `_KEY`, `_TOKEN`, `_SECRET`, `_PASSWORD`, `_DSN` or `_ID`. The others say **For its projects only, not for the Homes here**. To change one, tap its name, write the new value and tap **Save**. To take one away, tap its name, then **Remove**.
 
 > [!NOTE]
 > **How it works:** Collie doesn't show a value again, you included: the page shows only the names, and so does the activity log. Members see the names too, so they know what their agents get. Every member's agents and terminals in the paddock get the values, though, so a member can print them there: put in only what you'd give each member. Collie hides the values in what people see of the sessions, as for a project's secrets. A project's own secret with the same name wins, and so does a member's own variable for the paddock: you can't replace a key that a member set for themselves. They can't set an agent's account or keys, its proxy or certificates, or what makes tools run code, such as git's settings or a name ending in `_PATH` or `_CONFIG`. A member's Home holds their own conversations and memory, which you don't see, so only credentials go there: nothing that says what its tools load or run. A `GH_TOKEN` among them is used instead of each member's GitHub connection, in the paddock's Home too. Keys of each member's own belong in their [variables for the paddock](#set-variables-for-a-paddock) instead. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
@@ -108,8 +117,8 @@ They reach the agents and terminals of the paddock's projects, started from then
 Inside a paddock, Claude Code runs on your default Claude account until you choose another. When you have an account for this customer's work, choose it for the paddock, so that the work runs and counts on it:
 
 1. If you haven't added the account yet, do so under **Agent accounts** ([Connecting your accounts](accounts.md#connect-your-claude-account)). With only one Claude account, there is nothing to choose.
-2. In **Paddocks**, tap the paddock.
-3. Under **Agent sign-ins**, in **Claude Code**, choose the account. It is saved at once.
+2. In **Settings** → **Paddocks**, tap the paddock.
+3. Tap **Claude account** and choose the account. It is saved at once.
 
 Your agents use it in the paddock's Home and in its projects from the next time they start; those already running keep the account they started with. The page of the paddock's Home says which account Claude Code runs on there, and **Change** beside it chooses another.
 
@@ -124,8 +133,8 @@ If you delete an account you chose for a paddock, Claude Code no longer starts t
 
 Inside a paddock, Codex, Antigravity and OpenCode don't use the sign-ins on **Agent accounts**: each paddock has its own. Claude Code runs on one of your Claude accounts, the one you [choose for the paddock](#choose-the-claude-account-for-a-paddock).
 
-1. In **Paddocks**, tap the paddock.
-2. Under **Agent sign-ins**, sign in the agents you use there, as on Agent accounts: under **Codex**, tap **Sign in with ChatGPT** (or **Use an API key**); under **Antigravity**, **Sign in with Google**; under **OpenCode**, **Add an API key**.
+1. In **Settings** → **Paddocks**, tap the paddock.
+2. Under **Just for you**, sign in the agents you use there, as on Agent accounts: under **Codex**, tap **Sign in with ChatGPT** (or **Use an API key**); under **Antigravity**, **Sign in with Google**; under **OpenCode**, **Add an API key**.
 3. Start a session in one of the paddock's projects. Its agent uses the sign-in from its next message.
 
 Without a sign-in for the paddock, a Codex or Antigravity session there shows **Sign in to Codex first** or **Sign in to Antigravity first**, and its button signs you in for that paddock.
@@ -139,27 +148,27 @@ What Codex uses of its plan counts by sign-in too: with ChatGPT signed in for mo
 
 Your own MCP servers, plugins and claude.ai connectors stay out of a paddock: one you set up for another customer could reach that customer's data from inside it. When the paddock's work needs one of yours, its owner (for a group's paddock, the group's owners) first allows it:
 
-1. In **Paddocks**, tap the paddock.
-2. Under **What may come in here** (in a group's paddock, **What members may bring in**), tick **Bring your own MCP servers and plugins**, **claude.ai connectors and Codex apps**, or both.
-3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
+1. In **Settings** → **Paddocks**, tap the paddock.
+2. Under **The whole paddock**, tap **Your own MCP servers and plugins** (in a group's paddock, **Members’ own MCP servers and plugins**) and turn it on. For connectors, do so under **Connectors and Codex apps**.
+3. Tap **Save** in the row. Collie asks for your passkey unless you confirmed it in the last 2 minutes.
 
 Then each member turns on their own, on the same page:
 
-1. Under **Your settings**, in **MCP servers and plugins**, tick those of yours that the paddock's work needs. The list holds the MCP servers and plugins you have in the rows **You** of **Settings** → **Skills, MCP and plugins**.
-2. If you need your connectors there, tick **Use my connectors and Codex apps in this paddock** under **claude.ai connectors**.
-3. Tap **Save**. Collie asks for your passkey unless you confirmed it in the last 2 minutes. Your agents at work in the paddock stop, and start again with them on your next message.
+1. Under **Just for you**, tap **MCP servers and plugins** and turn on those of yours that the paddock's work needs. The list holds the MCP servers and plugins you have in the rows **You** of **Settings** → **Skills, MCP and plugins**.
+2. If you need your connectors there, turn on **Use my connectors and Codex apps in this paddock** under **claude.ai connectors and Codex apps**.
+3. Tap **Save** in each row. Collie asks for your passkey unless you confirmed it in the last 2 minutes. Your agents at work in the paddock stop, and start again with them on your next message.
 
 In a group's paddock, its owners also choose under **The group’s plugins** which of the group's plugins its projects get. Adding one asks for the passkey too.
 
 > [!NOTE]
-> **How it works:** what an MCP server holds, such as a token in its headers, reaches every container of yours in the paddock, your Home there included, and an agent there can read it. So turn on only those that reach just this customer. Each comes in as it was when you turned it on, a plugin at the version it had then ([below](#take-in-a-plugins-update)). When you change it in your profile later (its command, URL, keys or headers, or a plugin's marketplace), the page says **Changed in your profile since you turned it on**, and it stays out until you tick it again. A connector reaches the whole account it belongs to, with every customer's mail, documents or issues in it, through Anthropic's and OpenAI's servers, past the wall: Collie can't narrow it to one customer. The group's plugins reach the paddock's projects, never the members' Homes there, which hold each member's own conversations. When the owner stops allowing members' own or connectors, what each member turned on goes off too, and allowing them again brings nothing back until each member ticks theirs again. Turning something off never asks for a passkey. Each change is in the activity log, with names only. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
+> **How it works:** what an MCP server holds, such as a token in its headers, reaches every container of yours in the paddock, your Home there included, and an agent there can read it. So turn on only those that reach just this customer. Each comes in as it was when you turned it on, a plugin at the version it had then ([below](#take-in-a-plugins-update)). When you change it in your profile later (its command, URL, keys or headers, or a plugin's marketplace), the page says **Changed in your profile since you turned it on**, and it stays out until you turn it on again. A connector reaches the whole account it belongs to, with every customer's mail, documents or issues in it, through Anthropic's and OpenAI's servers, past the wall: Collie can't narrow it to one customer. The group's plugins reach the paddock's projects, never the members' Homes there, which hold each member's own conversations. When the owner stops allowing members' own or connectors, what each member turned on goes off too, and allowing them again brings nothing back until each member turns theirs on again. Turning something off never asks for a passkey. Each change is in the activity log, with names only. The exact rules are in [Security](../security.md#what-reaches-inside-a-paddock).
 
 ## Take in a plugin's update
 
 The plugins that come into a paddock, the group's and your own, stay at the version they had when chosen. When their marketplace has a newer one, the paddock's page says so, and you decide when it comes in:
 
-1. In **Paddocks**, tap the paddock. Collie checks for updates every few hours; to check now, tap **Check now** under **The group’s plugins** or **MCP servers and plugins**.
-2. Next to a plugin with a newer version, it says **Update available**, and where its files come from. If that is another place than now, it says **From another place than now**: check that it is still the plugin you chose. Tap **Take it in**. In a group's paddock, only its owners can take in the group's plugins, and each member their own.
+1. In **Settings** → **Paddocks**, tap the paddock. Collie checks for updates every few hours; to check now, tap **Check now** in the row **The group’s plugins** or **MCP servers and plugins**.
+2. Under a plugin with a newer version, it says **Update available**, and where its files come from. If that is another place than now, it says **From another place than now**: check that it is still the plugin you chose. Tap **Take it in**. In a group's paddock, only its owners can take in the group's plugins, and each member their own.
 3. Confirm with your passkey unless you did in the last 2 minutes. If agents are at work in the paddock, Collie asks first: those it comes in for stop, and start again with it on the next message.
 
 When a plugin's marketplace no longer lists it, Collie takes it out, and the page says which one and when. Tap **Dismiss** once you've read it. To use it again, pick it again, when its marketplace lists it again.
@@ -237,7 +246,7 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 - **Sessions.** A paddock's Home reads, starts, instructs, watches, stops and archives only sessions of the paddock's projects. Your other Homes can't reach them.
 - **Issues and epics.** An epic holds the projects of one paddock only, and an issue waits only for issues of its own paddock. Collie refuses links across the wall. An epic in a paddock is seen only by those who see the paddock, and stays in it. An epic of the default paddock goes into a paddock with its first project or issue only while nothing is written in it but its name.
 - **Files.** Home passes files only to sessions in its paddock, and gets attachments only from them. The files it gives you in its conversations stay in the paddock too: your other Homes can't read them.
-- **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules on its page in **Paddocks**, or in the **Settings** of one of its projects. The other rules in **Settings** → **How agents work** are for your Home in the default paddock.
+- **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules on its page in **Settings** → **Paddocks**, under **Questions Home may answer for you**, or in the **Settings** of one of its projects. The other rules in **Settings** → **How agents work** are for your Home in the default paddock.
 - **Notification from Collie.** A session in a paddock wakes only that paddock's Home.
 - **Claude account.** Claude Code runs on the account you [choose for the paddock](#choose-the-claude-account-for-a-paddock), and on your default until you choose one.
 - **Agents' sign-ins.** Codex, Antigravity and OpenCode use your [sign-ins for the paddock](#sign-your-agents-in-for-a-paddock), and one made in the paddock isn't used in any other.
@@ -245,9 +254,9 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 
 ## Change or delete a paddock
 
-1. In **Paddocks**, tap the paddock.
-2. Change its name, the hosts its Home may reach, its network, which GitHub connections are used there, or what may come in, and tap **Save**. Changing the hosts asks for your passkey, and adding one, choosing **Whole internet**, turning off **Only connections that reach just this paddock’s repositories**, or allowing more to come in asks for it unless you confirmed it in the last 2 minutes. It applies at once, to every member's Home there.
-3. To delete it, first move its projects out. Then tap **Delete the paddock (only when empty)** and confirm. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first.
+1. In **Settings** → **Paddocks**, tap the paddock.
+2. Under **The whole paddock**, tap what you want to change: its name, the hosts its Home may reach, its network, which GitHub connections are used there, or what may come in. Taking a host away asks for your passkey unless you confirmed it in the last 15 minutes. Adding one, choosing **Whole internet**, turning off **Only connections that reach just this paddock’s repositories**, or allowing more to come in asks for it unless you confirmed it in the last 2 minutes. It applies at once, to every member's Home there.
+3. To delete it, first move its projects out. Then tap **Delete the paddock** at the bottom of the page and confirm. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first.
 
 Deleting a paddock deletes its Homes with it: every member's conversations there, their workspaces and their memory, and the schedules those Homes made, the paused ones in projects you moved out included. Its epics stay, for people to read. A group's paddocks are changed and deleted by the group's owners, and go when the group is deleted.
 

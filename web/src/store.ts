@@ -9,9 +9,10 @@ import { appName, serverName } from './appname'
 import { bedtimeAt } from './bedtime'
 import { api } from './api'
 import { keep } from './keep'
+import { textIn, tooMany } from './keptChats'
 import { sockCheck } from './sockCheck'
 import { wantsMe } from './attention'
-import { openDoneAsks, prepend, rejoin, settled, type Loaded } from './timelineTree'
+import { lastOf, openDoneAsks, prepend, rejoin, settled, type Loaded } from './timelineTree'
 import { clockTime } from './util'
 
 // ---------------------------------------------------------------- state
@@ -654,6 +655,11 @@ export class Timeline {
   threads = signal<Thread[]>([])
   /** the reactions to its items, by item id (see Reactions.tsx) */
   reactions = signal<Record<string, Reaction[]>>({})
+  /** Whether it is from when I last left it: the server hasn't sent it again
+   *  yet, and what it asks may have been answered since. */
+  kept = signal(false)
+  /** How much text it has, once left. */
+  text = 0
 
   private get now(): Loaded {
     return { items: this.items.value, start: this.start.value, early: this.early.value }
@@ -675,10 +681,32 @@ export class Timeline {
    *  and again when the connection was lost meanwhile. The first of the
    *  earlier ones that may have changed since, if any. */
   snap(latest: Loaded, again: boolean): string | undefined {
-    const all = again && rejoin(this.now, latest)
-    if (!all) return void this.reset(latest)
-    this.reset(all)
-    return all.stale
+    const all = (again || this.kept.peek()) && rejoin(this.now, latest)
+    batch(() => {
+      this.reset(all || latest)
+      this.kept.value = false
+    })
+    return all ? all.stale : undefined
+  }
+
+  /** I go on to another one. */
+  leave() {
+    batch(() => {
+      this.reset(lastOf(this.now, PAGE))
+      this.kept.value = true
+    })
+    this.text = textIn([this.items.peek(), this.threads.peek(), this.reactions.peek()])
+  }
+
+  /** Nothing of it stays, not even where it is on screen now. */
+  clear() {
+    batch(() => {
+      this.reset({ items: [], start: 0, early: 0 })
+      this.threads.value = []
+      this.reactions.value = {}
+      this.caps.value = {}
+      this.loaded.value = this.kept.value = false
+    })
   }
 
   /** How items that weren't finished are now. */
@@ -691,21 +719,38 @@ export class Timeline {
     this.items.value = arr
   }
 
-  prepend(older: Item[], start: number) {
-    this.reset(prepend(this.now, older, start))
+  /** Earlier messages, from number start on, up to number before. (I may have
+   *  left the conversation since they were asked for, and it begins later.) */
+  prepend(older: Item[], start: number, before: number) {
+    if (before === this.start.peek()) this.reset(prepend(this.now, older, start))
   }
 }
 
 export function setItemReactions(sid: string, item: string, list: Reaction[] | null | undefined) {
-  const tl = timeline(sid)
+  const tl = timelines.get(sid)
+  if (!tl) return
   const next = { ...tl.reactions.value }
   if (list?.length) next[item] = list
   else delete next[item]
   tl.reactions.value = next
 }
 
+export function upsertThread(sid: string, th: Thread) {
+  const tl = timelines.get(sid)
+  if (!tl) return
+  const list = tl.threads.value.slice()
+  const i = list.findIndex((x) => x.id === th.id)
+  if (i >= 0) list[i] = th
+  else list.push(th)
+  tl.threads.value = list
+}
+
+/** How many items the server sends of a conversation that is opened. */
+const PAGE = 300
+
+/** The open conversation, and those I have left, the last one last. */
 const timelines = new Map<string, Timeline>()
-export function timeline(sid: string): Timeline {
+function held(sid: string): Timeline {
   let t = timelines.get(sid)
   if (!t) {
     t = new Timeline()
@@ -714,10 +759,48 @@ export function timeline(sid: string): Timeline {
   return t
 }
 
+/** Whether something may have been taken away from me without this page
+ *  knowing: the server says so at once, but only while we are connected. */
+const unsure = signal(true)
+const nothing = new Timeline()
+
+/** A conversation as the page has it. One I left before shows nothing while
+ *  I may have lost access to it: in a personal project nobody can take it
+ *  away, in a group's they can. */
+export function timeline(sid: string): Timeline {
+  const t = held(sid)
+  if (!t.kept.value || !unsure.value) return t
+  const p = projectById.peek().get(sessionById.peek().get(sid)?.projectId || '')
+  return p?.ownerUser && !p.paddock ? t : nothing
+}
+
+/** I have left a conversation: it stays for when I come back, others may go. */
+function left(sid: string) {
+  const t = timelines.get(sid)
+  timelines.delete(sid)
+  pending.delete(sid)
+  if (!t?.loaded.peek()) return
+  t.leave()
+  timelines.set(sid, t)
+  const kept = [...timelines].filter(([, t]) => t.kept.peek()).map(([sid, t]) => ({ sid, text: t.text }))
+  for (const x of tooMany(kept)) timelines.delete(x)
+}
+
+/** Drops the conversations I may not see any more, or that aren't there. */
+function forget(gone: (sid: string) => boolean) {
+  for (const [sid, t] of timelines) {
+    if (!gone(sid)) continue
+    timelines.delete(sid)
+    pending.delete(sid)
+    t.clear()
+  }
+}
+authed.subscribe((on) => on === false && forget(() => true))
+
 /** Reads again the items before number before, back to the one with the
  *  id: they weren't finished when the connection was lost. */
 async function catchUp(sid: string, before: number, id: string) {
-  const tl = timeline(sid)
+  const tl = held(sid)
   while (before > tl.start.value) {
     const r = await api<{ items: Item[]; start: number }>('GET', `/api/sessions/${sid}/items?before=${before}&limit=300`)
     tl.settle(r.items)
@@ -747,7 +830,7 @@ function flush() {
   batch(() => {
     for (const [sid, ops] of pending) {
       const tl = timelines.get(sid)
-      if (!tl || !tl.loaded.value) continue
+      if (!tl || !tl.loaded.value || tl.kept.value) continue
       let arr: Item[] | null = null
       for (const op of ops) {
         if (!arr) arr = tl.items.value.slice()
@@ -810,6 +893,7 @@ export function connect() {
 function use(sock: WebSocket, at: number) {
   ws = sock
   ready = false
+  unsure.value = true
   check.made(at)
   watchSocket()
   sock.onopen = () => {
@@ -836,6 +920,7 @@ function use(sock: WebSocket, at: number) {
     }
     ws = null
     ready = false
+    unsure.value = true
     if (useSpare()) return
     conn.value = 'offline'
     retry++
@@ -861,6 +946,7 @@ function use(sock: WebSocket, at: number) {
 export function disconnect() {
   const s = ws
   ws = null
+  unsure.value = true
   clearTimeout(checkTimer)
   dropSpare()
   s?.close()
@@ -931,6 +1017,7 @@ function reconnect() {
   const old = ws
   ws = null
   ready = false
+  unsure.value = true
   clearTimeout(checkTimer)
   old?.close()
   if (!useSpare()) connect()
@@ -946,6 +1033,7 @@ function backAgain() {
   // What a timer would have said, had it run while the page was stopped.
   if (check.dead(ms)) return reconnect()
   if (check.front(ms) === 'ping') {
+    unsure.value = true // until the pong
     send({ t: 'ping' })
     watchSocket()
   }
@@ -958,6 +1046,7 @@ document.addEventListener('visibilitychange', () => {
   }
 })
 addEventListener('online', backAgain)
+addEventListener('offline', () => (unsure.value = true))
 
 function send(msg: object) {
   if (ws && ready) ws.send(JSON.stringify(msg))
@@ -965,7 +1054,10 @@ function send(msg: object) {
 
 export function subscribe(sid: string | null) {
   if (subscribed === sid) return
-  if (subscribed) send({ t: 'unsub', sid: subscribed })
+  if (subscribed) {
+    send({ t: 'unsub', sid: subscribed })
+    left(subscribed)
+  }
   subscribed = sid
   snapped = false
   if (sid) send({ t: 'sub', sid })
@@ -998,12 +1090,15 @@ export function applyState(d: any) {
     loadedBuild = d.build
   }
   batch(() => {
+    // Somebody else has signed in: nothing of what I had open is theirs to see.
+    const same = !me.peek() || me.peek()?.id === d.me?.id
     const all: Project[] = d.projects || []
     put(homeProject, all.find((p) => p.home && !p.paddock) || null)
     put(paddockHomes, all.filter((p) => p.home && p.paddock))
     put(paddocks, d.paddocks || [])
     put(projects, all.filter((p) => !p.home))
     put(sessions, d.sessions || [])
+    forget((sid) => !same || !sessionById.value.has(sid))
     put(schedules, d.schedules || [])
     put(issues, d.issues || [])
     put(epics, d.epics || [])
@@ -1056,8 +1151,11 @@ function upsertSession(s: Session) {
 function onMessage(m: any) {
   if (m.t === 'init') {
     ready = true
-    conn.value = 'online'
-    applyState(m)
+    batch(() => {
+      conn.value = 'online'
+      applyState(m)
+      unsure.value = false
+    })
     if (subscribed) send({ t: 'sub', sid: subscribed })
     reportVisibility()
     return
@@ -1073,7 +1171,10 @@ function onMessage(m: any) {
       upsertSession(m.session)
       break
     case 'session_del':
-      sessions.value = sessions.value.filter((s) => s.id !== m.id)
+      batch(() => {
+        sessions.value = sessions.value.filter((s) => s.id !== m.id)
+        forget((sid) => sid === m.id)
+      })
       break
     case 'schedule': {
       const list = schedules.value.slice()
@@ -1121,12 +1222,20 @@ function onMessage(m: any) {
     case 'paddock_del':
       paddocks.value = paddocks.value.filter((x) => x.id !== m.id)
       break
-    case 'project_del':
+    case 'project_del': {
+      const its = new Set(sessions.value.filter((s) => s.projectId === m.id).map((s) => s.id))
+      if (its.size) {
+        batch(() => {
+          sessions.value = sessions.value.filter((s) => !its.has(s.id))
+          forget((sid) => its.has(sid))
+        })
+      }
       if (homeProject.value?.id === m.id) homeProject.value = null
       paddockHomes.value = paddockHomes.value.filter((p) => p.id !== m.id)
       projects.value = projects.value.filter((p) => p.id !== m.id)
       issues.value = issues.value.filter((x) => x.projectId !== m.id)
       break
+    }
     case 'agentcaps':
       agentCaps.value = { ...agentCaps.value, [m.agent]: m.caps }
       break
@@ -1188,17 +1297,18 @@ function onMessage(m: any) {
       security.value = m.security || { notices: [] }
       break
     case 'snap': {
+      if (m.sid !== subscribed) break // (left meanwhile)
       pending.delete(m.sid)
-      const tl = timeline(m.sid)
-      const stale = tl.snap({ items: m.items || [], start: m.start || 0, early: m.early || 0 }, snapped && m.sid === subscribed)
-      snapped ||= m.sid === subscribed
+      const tl = held(m.sid)
+      const stale = tl.snap({ items: m.items || [], start: m.start || 0, early: m.early || 0 }, snapped)
+      snapped = true
       put(tl.caps, m.caps || {})
       // (Failed, they stay as they were until the session is opened again.)
       if (stale) catchUp(m.sid, m.start, stale).catch(() => {})
       break
     }
     case 'caps':
-      put(timeline(m.sid).caps, m.caps || {})
+      put(held(m.sid).caps, m.caps || {})
       break
     case 'item':
       queue(m.sid, { t: 'item', item: m.item })
@@ -1207,27 +1317,22 @@ function onMessage(m: any) {
       queue(m.sid, { t: 'delta', id: m.id, f: m.f, d: m.d })
       break
     case 'suberr':
+      if (timelines.get(m.sid)?.kept.peek()) forget((sid) => sid === m.sid) // (it won't be brought up to date)
       toast(ts(m.error), 'error')
       break
     case 'threads':
-      put(timeline(m.sid).threads, m.threads || [])
+      put(held(m.sid).threads, m.threads || [])
       break
-    case 'thread': {
-      const tl = timeline(m.sid)
-      const list = tl.threads.value.slice()
-      const i = list.findIndex((x) => x.id === m.thread.id)
-      if (i >= 0) list[i] = m.thread
-      else list.push(m.thread)
-      tl.threads.value = list
+    case 'thread':
+      upsertThread(m.sid, m.thread)
       break
-    }
     case 'thread_del': {
-      const tl = timeline(m.sid)
+      const tl = held(m.sid)
       tl.threads.value = tl.threads.value.filter((x) => x.id !== m.id)
       break
     }
     case 'reactions':
-      put(timeline(m.sid).reactions, m.items || {})
+      put(held(m.sid).reactions, m.items || {})
       break
     case 'reaction':
       setItemReactions(m.sid, m.item, m.reactions)
@@ -1235,7 +1340,8 @@ function onMessage(m: any) {
     case 'comment_note':
       maybeNotifyComment(m.sid, m.by, m.kind)
       break
-    case 'pong': // the socket works (backAgain)
+    case 'pong': // the socket works (backAgain), and this came after all that was on its way
+      unsure.value = false
       break
     default:
       moduleMessage(m)

@@ -503,6 +503,8 @@ function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cw
   const Icon = v.icon
   const plan = ask.tool === 'ExitPlanMode'
   const viewOnly = !!owner && owner !== me.value?.id
+  // (From when I last had the conversation open: maybe answered since.)
+  const old = timeline(sid).kept.value
 
   if (ask.state !== 'pending') {
     const denied = /deny|denied|keep planning|declin/i.test(ask.answer || '') || ask.state === 'cancelled'
@@ -557,7 +559,7 @@ function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cw
         <>
           <div class="ask-actions">
             {(ask.options || []).map((o) => (
-              <button key={o.id} class={cls('btn', o.style)} disabled={!!busy} onClick={() => send({ option: o.id }, o.id)}>
+              <button key={o.id} class={cls('btn', o.style)} disabled={!!busy || old} onClick={() => send({ option: o.id }, o.id)}>
                 {busy === o.id ? <Spinner size={12} /> : null}
                 {ts(o.label)}
               </button>
@@ -581,7 +583,8 @@ function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cw
 }
 
 /** The answers to a question's questions, as the user picks and types them. */
-function QuestionForm({ qs, disabled, children }: { qs: Question[]; disabled?: boolean; children: (answers: Record<string, string[]> | null) => ComponentChildren }) {
+/** wait: it can't be answered just now. */
+function QuestionForm({ qs, disabled, wait, children }: { qs: Question[]; disabled?: boolean; wait?: boolean; children: (answers: Record<string, string[]> | null) => ComponentChildren }) {
   const [sel, setSel] = useState<Record<string, string[]>>({})
   const [other, setOther] = useState<Record<string, string>>({})
   const complete = qs.every((q) => (sel[q.id]?.length || 0) > 0 || other[q.id]?.trim())
@@ -610,7 +613,7 @@ function QuestionForm({ qs, disabled, children }: { qs: Question[]; disabled?: b
             {(q.options || []).map((o) => {
               const on = (sel[q.id] || []).includes(o.label)
               return (
-                <button key={o.label} class={cls('q-opt', on && 'on', q.multi && 'multi')} disabled={disabled} onClick={() => toggle(q.id, o.label, q.multi)}>
+                <button key={o.label} class={cls('q-opt', on && 'on', q.multi && 'multi')} disabled={disabled || wait} onClick={() => toggle(q.id, o.label, q.multi)}>
                   <span class="mark" />
                   <span class="q-label">{o.label}</span>
                   {o.description && <span class="q-desc">{o.description}</span>}
@@ -643,6 +646,7 @@ function QuestionCard({ item, sid, owner, from }: { item: Item; sid: string; own
   const qs = ask.questions || []
   const [busy, send] = useReply(sid, item.id)
   const viewOnly = !!owner && owner !== me.value?.id
+  const old = timeline(sid).kept.value // (as in Approval)
 
   if (ask.state !== 'pending') {
     return (
@@ -671,7 +675,7 @@ function QuestionCard({ item, sid, owner, from }: { item: Item; sid: string; own
         <span>{qs.length > 1 ? t('Questions') : t('Question')}</span>
       </div>
       <AskFrom from={from} />
-      <QuestionForm qs={qs} disabled={viewOnly}>
+      <QuestionForm qs={qs} disabled={viewOnly} wait={old}>
         {(answers) =>
           viewOnly ? (
             <OwnerAnswers owner={owner} />
@@ -681,11 +685,11 @@ function QuestionCard({ item, sid, owner, from }: { item: Item; sid: string; own
                 <div class="hint home-may">{t('Your Home agent may answer this under your rules. If it doesn’t, you’re notified at {time}. You can answer it yourself now.', { time: clockTime(held) })}</div>
               )}
               <div class="ask-actions">
-                <button class="btn primary" disabled={!answers || !!busy} onClick={() => answers && send({ option: 'answer', answers }, 'ok')}>
+                <button class="btn primary" disabled={!answers || !!busy || old} onClick={() => answers && send({ option: 'answer', answers }, 'ok')}>
                   {busy === 'ok' && <Spinner size={12} />}
                   {t('Submit')}
                 </button>
-                <button class="btn" disabled={!!busy} onClick={() => send({ option: 'deny' }, 'deny')}>
+                <button class="btn" disabled={!!busy || old} onClick={() => send({ option: 'deny' }, 'deny')}>
                   {t('Skip')}
                 </button>
               </div>
@@ -1392,7 +1396,7 @@ export function Timeline({ session }: { session: Session }) {
       await atRest()
       // (Not when another session has been opened meanwhile.)
       if (scroller.current && onScreen.current === session.id) older.current = hold(scroller.current)
-      tl.prepend(r.items, r.start)
+      tl.prepend(r.items, r.start, start)
     } catch (e) {
       toastError(e)
     } finally {

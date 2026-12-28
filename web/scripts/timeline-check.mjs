@@ -19,7 +19,7 @@ async function load(name) {
   const { code } = await transformWithOxc(fs.readFileSync(file, 'utf8'), file, { lang: 'ts' })
   return import('data:text/javascript,' + encodeURIComponent(code))
 }
-const { arrange, ancestors, openAsk, openDoneAsks, prepend, rejoin, settled } = await load('timelineTree.ts')
+const { arrange, ancestors, lastOf, openAsk, openDoneAsks, prepend, rejoin, settled } = await load('timelineTree.ts')
 const { placeAt, followsAfter } = await load('timelineScroll.ts')
 
 const tool = (id, parent, name = 'Bash') => ({ id, kind: 'tool', parent, tool: { name, status: 'running' } })
@@ -313,6 +313,20 @@ check('a new row doesn’t have the browser work out the styles of all the other
   }
   assert.deepEqual(costly('/* a + * */ .a > * + * { b: c } .a ~ :hover {} .a + .b:hover, li + li {} .a:nth-child(2n + 1) {} .it-tool + .b, .a:has(+ .b) {} @media (min-width: calc(1px + 2px)) { .c + * { d: e } input:checked + .f { g: h } }'), ['.a > * + *', '.a ~ :hover', 'li + li', '.it-tool + .b', '.c + *'])
   for (const f of ['styles.css', 'themes.css']) assert.deepEqual(costly(fs.readFileSync(path.resolve(import.meta.dirname, '../src', f), 'utf8')), [], f)
+})
+
+check('of a conversation I leave, its latest items stay, and the requests from further back still open', () => {
+  const l = (from, n) => Array.from({ length: n }, (_, i) => text('t' + (from + i)))
+  const cur = { items: [ask('far'), ...l(100, 200)], start: 100, early: 1 }
+  assert.equal(lastOf(cur, 200), cur)
+  const open = { ...cur, items: [...cur.items.slice(0, 11), ask('here'), ask('was', undefined, 'answered'), ...cur.items.slice(13)] }
+  const kept = lastOf(open, 100)
+  assert.deepEqual([kept.start, kept.early, kept.items.length], [200, 2, 102])
+  assert.deepEqual(ids(kept.items).slice(0, 3), ['far', 'here', 't200'])
+  // As the server says it, 20 messages later: nothing above goes.
+  const now = rejoin(kept, { items: [ask('far'), ...l(220, 100)], start: 220, early: 1 })
+  assert.deepEqual([now.start, now.early, now.items.length], [200, 1, 121])
+  assert.deepEqual(ids(now.items).slice(0, 2), ['far', 't200'])
 })
 
 let failed = 0

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import type { Comment, Item, Session, Thread } from '../types'
 import { api } from '../api'
-import { go, groupById, me, mine, projectById, timeline, toastError, userById, userName, users } from '../store'
+import { go, groupById, me, mine, projectById, timeline, toastError, upsertThread, userById, userName, users } from '../store'
 import { ago, cls, isTouch } from '../util'
 import { t } from '../i18n'
 import { ICheck, IComment, IMore, IQuote, IReply, ISend, IUsers, IX, Spinner } from './icons'
@@ -79,15 +79,6 @@ export function findComment(sid: string, cid: string): { thread: Thread; comment
     if (c) return { thread: th, comment: c }
   }
   return null
-}
-
-export function upsertThread(sid: string, th: Thread) {
-  const tl = timeline(sid)
-  const list = tl.threads.value.slice()
-  const i = list.findIndex((x) => x.id === th.id)
-  if (i >= 0) list[i] = th
-  else list.push(th)
-  tl.threads.value = list
 }
 
 /** What a thread is about, in a few words. */

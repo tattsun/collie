@@ -146,5 +146,15 @@ export function prepend(cur: Loaded, older: Item[], start: number): Loaded {
   }
 }
 
+/** What stays of a conversation I leave: its latest n items, as the server
+ *  sends them when it is opened, with the requests from further back that are
+ *  still open before them. */
+export function lastOf(cur: Loaded, n: number): Loaded {
+  const cut = cur.items.length - n
+  if (cut <= cur.early) return cur
+  const open = cur.items.slice(0, cut).filter((it) => openAsk(it) || openDoneAsk(it))
+  return { items: [...open, ...cur.items.slice(cut)], start: cur.start + cut - cur.early, early: open.length }
+}
+
 /** Whether an item won't change by itself any more. */
 export const settled = (it: Item) => !!it.done && it.tool?.status !== 'running' && it.ask?.state !== 'pending' && !openDoneAsk(it)

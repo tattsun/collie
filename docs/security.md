@@ -48,6 +48,8 @@ Your last passkey can't be removed: add another one first. Without one you could
 
 When someone loses admin rights, is removed from a group or is disabled, Collie ends their terminals, agents and containers for what they lost right away, and their Home stops seeing those projects. Their Home in each of the group's paddocks is kept for the admins ([below](#leaving-a-group)). The same goes for `collie disable` run on the server, within a few seconds.
 
+A page that is open drops the conversations its user may no longer see just as quickly, whether they were removed from the group or the session was deleted or is no longer shared. A page keeps the last 20 conversations you left in its memory, to show one at once when you come back. They aren't saved on the device, and they go when you sign out or reload. Without a connection, or just back from the background, it shows a kept conversation of a group's only once the server has said that you may still see it.
+
 ## Signed-in devices
 
 **Settings** → **Devices and sign-in** → **Signed-in devices** lists each device with the address it was last used from. Sign out anything you don't recognize, and check your passkeys. A sign-in stays valid while you use it: it ends after 30 days without use.

@@ -1,1 +1,0 @@
-- **Smoother chat while an agent works**: in a long conversation, typing and scrolling no longer stutter on a phone while the agent writes, and the page uses less of the battery.

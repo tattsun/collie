@@ -1,1 +1,0 @@
-- **Home leaves the answers to you**: it no longer sends messages to a session that waits for your approval or answer or to an Antigravity session in **Plan** mode. It tells you what is asked, and you answer in the session.

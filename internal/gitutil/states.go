@@ -131,29 +131,24 @@ func WorktreeStates(repo string, env []string, o StatesOpts) (States, error) {
 		var tips []string
 		if isWorktreeDir(w.Path) {
 			st.Exists = true
-			args := []string{"status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"}
+			var args []string
 			if o.Ignored {
 				args = append(args, "--ignored")
 			}
-			// Guarded as the worktree's git sees it: its configuration
-			// can add filter drivers the repository's doesn't have
-			// (includeIf gitdir, config.worktree).
-			out, err := guard(c, w.Path).run(c, w.Path, args...)
+			changed, err := treeStatus(c, w.Path, args...)
 			if err != nil {
 				st.Error = "can't tell whether its worktree has uncommitted changes: " + err.Error()
 				res.Worktrees = append(res.Worktrees, st)
 				continue
 			}
-			for _, line := range strings.Split(out, "\n") {
+			for _, line := range changed {
 				switch {
-				case strings.HasPrefix(line, "!! "):
-					if len(st.Ignored) < maxIgnoredListed {
-						st.Ignored = append(st.Ignored, unquotePath(line[3:]))
-					} else {
-						st.MoreIgnored++
-					}
-				case strings.TrimSpace(line) != "":
+				case !strings.HasPrefix(line, "!! "):
 					st.Uncommitted++
+				case len(st.Ignored) < maxIgnoredListed:
+					st.Ignored = append(st.Ignored, unquotePath(line[3:]))
+				default:
+					st.MoreIgnored++
 				}
 			}
 			if out, err := g.run(c, w.Path, "rev-parse", "--verify", "-q", "HEAD^{commit}"); err == nil {
@@ -425,19 +420,12 @@ func parkBlock(c context.Context, g guarded, path, branch string) (block, detail
 	if ents, err := os.ReadDir(at("modules")); err == nil && len(ents) > 0 {
 		return BlockSubmodules, ents[0].Name(), nil
 	}
-	out, err = g.run(c, path, "submodule", "status")
+	subs, err := g.submodules(c, path)
 	if err != nil {
-		return BlockSubmodules, "", nil // e.g. a repository added without .gitmodules
+		return "", "", fmt.Errorf("can't read the worktree's index: %w", err)
 	}
-	for _, line := range strings.Split(out, "\n") {
-		if line != "" && line[0] != '-' { // "-": not checked out
-			f := strings.Fields(line[1:])
-			name := ""
-			if len(f) > 1 {
-				name = f[1]
-			}
-			return BlockSubmodules, name, nil
-		}
+	if len(subs) > 0 {
+		return BlockSubmodules, subs[0], nil
 	}
 	return "", "", nil
 }
@@ -472,16 +460,11 @@ func ParkWorktree(repo, path string, o ParkOpts) (Parked, error) {
 		res.Removed = true
 		return res, nil
 	}
-	out, err := g.run(c, path, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none")
+	changed, err := treeStatus(c, path)
 	if err != nil {
 		return res, fmt.Errorf("can't tell whether the worktree has uncommitted changes: %w", err)
 	}
-	for _, line := range strings.Split(out, "\n") {
-		if strings.TrimSpace(line) != "" {
-			res.Uncommitted++
-		}
-	}
-	if res.Uncommitted > 0 {
+	if res.Uncommitted = len(changed); res.Uncommitted > 0 {
 		return res, nil
 	}
 	if res.Blocked, res.Detail, err = parkBlock(c, g, path, o.Branch); err != nil || res.Blocked != "" {
@@ -615,7 +598,7 @@ func RestoreWorktree(repo, path, branch, tip, keep string) (Restored, error) {
 		res.Tip, res.BranchMade = tip, true
 		add = append(add, "--no-track", "-b", branch, tmp, tip)
 	}
-	if _, err := run(c, repo, add...); err != nil {
+	if _, err := runAsConfigured(c, repo, nil, add...); err != nil {
 		dropNew(c, g, repo, tmp)
 		return res, err
 	}
@@ -648,11 +631,11 @@ func wholeWorktree(c context.Context, g guarded, repo, path, branch string) stri
 	} else if block != "" && block != BlockSubmodules {
 		return block
 	}
-	out, err := g.run(c, path, "status", "--porcelain", "--untracked-files=normal")
+	changed, err := treeStatus(c, path)
 	if err != nil {
 		return err.Error()
 	}
-	if strings.TrimSpace(out) != "" {
+	if len(changed) > 0 {
 		return "files differ from the branch"
 	}
 	list, err := g.run(c, repo, "worktree", "list", "--porcelain")

@@ -146,7 +146,7 @@ func TestOwnRepoSessions(t *testing.T) {
 	l, _ := take()
 	want := []string{
 		"own-repo as bob",
-		"fetch " + s.Branch + " from /mnt/collie-from/.repo into " + ref + " as its own container from alice to bob",
+		"fetch " + s.Branch + " from /mnt/collie-from into " + ref + " as its own container from alice to bob",
 		`own-worktree from "` + ref + `" (shared false, drop true) as bob`,
 	}
 	if len(l) < len(want) || !slices.Equal(l[:len(want)], want) {

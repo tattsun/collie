@@ -24,21 +24,55 @@ func run(ctx context.Context, dir string, args ...string) (string, error) {
 	return runEnv(ctx, dir, nil, args...)
 }
 
+// runEnv runs git with gitSwitches and gitEnv, and env added to its
+// environment.
 func runEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	return runGit(ctx, dir, slices.Concat(gitEnv, env), "", slices.Concat(gitSwitches, args))
+}
+
+// runAsConfigured runs git as the repository and the user set it up, with
+// hooks and filters: only to check out a new worktree (Git LFS needs them,
+// and the session's own agent works there next anyway) and to clone on the
+// server.
+func runAsConfigured(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	return runGit(ctx, dir, env, "", args)
+}
+
+func runGit(ctx context.Context, dir string, env []string, input string, args []string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"), env...)
-	var out, errb bytes.Buffer
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
+	}
+	// What git started may outlive it, with its output still open.
+	cmd.WaitDelay = 5 * time.Second
+	var out bytes.Buffer
+	var errb tail
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(errb.String())
+	if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
+		msg := strings.TrimSpace(string(errb.last))
 		if msg == "" {
 			msg = err.Error()
 		}
 		return out.String(), fmt.Errorf("git %s: %s", command(args), msg)
 	}
 	return out.String(), nil
+}
+
+// tail keeps the end of what is written to it, at least maxTail of it:
+// git says last what went wrong, however much it said before.
+type tail struct{ last []byte }
+
+const maxTail = 64 << 10
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.last = append(t.last, p...)
+	if n := len(t.last); n > 2*maxTail {
+		t.last = append(t.last[:0], t.last[n-maxTail:]...)
+	}
+	return len(p), nil
 }
 
 // command is the git command in args, after any -c options.
@@ -57,49 +91,90 @@ func ctx(d time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), d)
 }
 
-// guarded is git that only reads the working tree (status, diff) or
-// removes a worktree, kept from running what the repository's
-// configuration names: an agent can write it, and in a group project
-// another member's container runs this for the Changes tab. No fsmonitor,
-// hooks or external diff (callers add --no-ext-diff --no-textconv to
-// diffs, and keep out of submodules, whose configuration isn't looked at
-// here), and every filter driver the configuration defines is emptied: git
-// has no switch for them all. The emptied drivers go both as -c options
-// and as GIT_CONFIG_KEY_n variables, which also take names with a "=" in
-// them.
+// Every git here but runAsConfigured's runs with these, so that it runs no
+// command that a repository's configuration names.
+// TestGitRunsNoConfiguredCommand holds them against the settings the
+// installed git knows. What has no switch is looked up (guard), or kept
+// out altogether (tree).
+var (
+	gitSwitches = func() []string {
+		var args []string
+		for _, kv := range []string{
+			"core.hooksPath=/dev/null",
+			"core.fsmonitor=false",
+			"core.alternateRefsCommand=true", // the command that says there are none
+			"diff.external=",
+			"diff.submodule=short",
+			"submodule.recurse=false",
+			// Showing signatures runs gpg.program (or its ssh/x509 variants).
+			"log.showSignature=false",
+			"gc.auto=0",
+			"maintenance.auto=false",
+		} {
+			args = append(args, "-c", kv)
+		}
+		// Hooks that the configuration defines (git 2.54), which
+		// core.hooksPath leaves on.
+		for _, event := range hookEvents {
+			args = append(args, "-c", "hook."+event+".enabled=false")
+		}
+		return args
+	}()
+	gitEnv = []string{
+		// A partial clone's missing objects aren't fetched.
+		"GIT_NO_LAZY_FETCH=1",
+		// Nor is anything else (Collie's fetch says what it needs).
+		"GIT_ALLOW_PROTOCOL=none",
+	}
+)
+
+// hookEvents are git's hooks (githooks(5)), but for those of git p4 and
+// git send-email.
+var hookEvents = []string{
+	"applypatch-msg", "pre-applypatch", "post-applypatch",
+	"pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit",
+	"pre-rebase", "post-checkout", "post-merge", "pre-push",
+	"pre-receive", "update", "proc-receive", "post-receive", "post-update", "push-to-checkout",
+	"reference-transaction", "pre-auto-gc", "post-rewrite", "post-index-change", "fsmonitor-watchman",
+}
+
+// guarded is git with what the repository's configuration defines by name
+// turned off too, as git has no switch for all of them: filter drivers and
+// (in git 2.54, which can't turn off an event's) hooks. They go both as -c
+// options and as GIT_CONFIG_KEY_n variables, which also take names with a
+// "=" in them. (Callers add --no-ext-diff --no-textconv to diffs.)
 type guarded struct {
 	args []string
 	env  []string
 }
 
-func guard(c context.Context, dir string) guarded {
-	g := guarded{args: []string{
-		"-c", "core.fsmonitor=false",
-		"-c", "core.hooksPath=/dev/null",
-		"-c", "diff.external=",
-		"-c", "submodule.recurse=false",
-		// Showing signatures runs gpg.program (or its ssh/x509 variants).
-		"-c", "log.showSignature=false",
-	}}
+// guard is git for dir, with env added to its environment.
+func guard(c context.Context, dir string, env ...string) guarded {
+	g := guarded{env: env}
 	// Reading the configuration runs nothing.
-	out, _ := run(c, dir, "config", "-z", "--name-only", "--get-regexp", `^filter\.`)
+	out, _ := runEnv(c, dir, env, "config", "-z", "--name-only", "--get-regexp", `^(filter|hook)\.`)
 	seen := map[string]bool{}
 	n := 0
 	for _, key := range strings.Split(out, "\x00") {
-		i := strings.LastIndexByte(key, '.')
-		if i <= len("filter.") {
+		kind, rest, _ := strings.Cut(key, ".")
+		i := strings.LastIndexByte(rest, '.')
+		if i < 0 {
+			continue // not a driver's, or a hook's
+		}
+		name := kind + "." + rest[:i] // (rest[:i] may be empty)
+		if seen[name] {
 			continue
 		}
-		drv := key[:i]
-		if seen[drv] {
-			continue
+		seen[name] = true
+		off := [][2]string{{".clean", ""}, {".smudge", ""}, {".process", ""}, {".required", "false"}}
+		if kind == "hook" {
+			off = [][2]string{{".enabled", "false"}}
 		}
-		seen[drv] = true
-		for _, kv := range [][2]string{{".clean", ""}, {".smudge", ""}, {".process", ""}, {".required", "false"}} {
-			if !strings.Contains(drv, "=") {
-				g.args = append(g.args, "-c", drv+kv[0]+"="+kv[1])
+		for _, kv := range off {
+			if !strings.Contains(name, "=") {
+				g.args = append(g.args, "-c", name+kv[0]+"="+kv[1])
 			}
-			g.env = append(g.env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s%s", n, drv, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, kv[1]))
+			g.env = append(g.env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s%s", n, name, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, kv[1]))
 			n++
 		}
 	}
@@ -138,7 +213,12 @@ func HasCommits(dir string) bool {
 func HasFiles(dir string) bool {
 	c, cancel := ctx(30 * time.Second)
 	defer cancel()
-	out, err := guard(c, dir).run(c, dir, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty")
+	g, done, err := tree(c, dir)
+	if err != nil {
+		return true
+	}
+	defer done()
+	out, err := g.changed(c, dir, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty")
 	return err != nil || strings.TrimSpace(out) != ""
 }
 
@@ -168,9 +248,6 @@ func ConfigValue(file, key string) string {
 func InitialCommit(dir, name, email string) error {
 	c, cancel := ctx(30 * time.Second)
 	defer cancel()
-	// Guarded: in a group project this is the shared repository, whose
-	// hooks a member's agent may have set (a reference-transaction hook
-	// would run on the update), and it runs with the user's tokens.
 	g := guard(c, dir)
 	tree, err := g.run(c, dir, "mktree") // empty stdin: the empty tree
 	if err != nil {
@@ -207,7 +284,7 @@ func Clone(url, dest string, env []string) error {
 	defer cancel()
 	// After "--", neither can be taken for an option (--upload-pack=…).
 	args := []string{"clone", "--quiet", "--", url, dest}
-	_, err := runEnv(c, filepath.Dir(dest), env, args...)
+	_, err := runAsConfigured(c, filepath.Dir(dest), env, args...)
 	return err
 }
 
@@ -304,9 +381,7 @@ func AddWorktree(repo, path, branch, base string) error {
 	}
 	c, cancel := ctx(2 * time.Minute)
 	defer cancel()
-	// Hooks and filters run as the repository wants (Git LFS needs them):
-	// the session's own agent works there next anyway.
-	_, err := run(c, repo, "-c", "core.fsmonitor=false", "worktree", "add", "-q", "--no-track", "-b", branch, path, base)
+	_, err := runAsConfigured(c, repo, nil, "-c", "core.fsmonitor=false", "worktree", "add", "-q", "--no-track", "-b", branch, path, base)
 	if err == nil {
 		lockWorktree(c, repo, path)
 	}
@@ -393,11 +468,11 @@ func RetireWorktree(repo, path string, o RetireOpts) (Retired, error) {
 			}
 		}()
 		if o.KeepWork {
-			out, err := g.run(c, path, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none")
+			changed, err := treeStatus(c, path)
 			if err != nil {
 				return res, fmt.Errorf("can't tell whether %s has uncommitted changes: %w", path, err)
 			}
-			if strings.TrimSpace(out) != "" {
+			if len(changed) > 0 {
 				res.Dirty = true
 				return res, nil
 			}
@@ -726,24 +801,32 @@ func Diff(dir string, o DiffOpts) (*Changes, error) {
 		}
 	}
 
+	// What looks at files has settings of its own.
+	files, done, err := tree(c, dir)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	var status string
 	if to != "" {
-		out, err := g.run(c, dir, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "-z", from, to)
+		out, err := files.changed(c, dir, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "-z", from, to)
 		if err != nil {
 			return nil, err
 		}
 		status = mergeCommitted("", out)
 	} else {
-		out, err := g.run(c, dir, "status", "--porcelain=v1", "-z", "-uall", "--ignore-submodules=dirty")
+		out, err := files.changed(c, dir, "status", "--porcelain=v1", "-z", "-uall", "--ignore-submodules=dirty")
 		if err != nil {
 			return nil, err
 		}
 		status = out
 		// Since a base: what was committed since, too.
 		if from != "" && hasHead {
-			if out, err := g.run(c, dir, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "-z", from, "HEAD"); err == nil {
-				status = mergeCommitted(status, out)
+			out, err := files.changed(c, dir, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "-z", from, "HEAD")
+			if err != nil {
+				return nil, err
 			}
+			status = mergeCommitted(status, out)
 		}
 	}
 	// Untracked files are read through root: an agent may have swapped
@@ -780,7 +863,7 @@ func Diff(dir string, o DiffOpts) (*Changes, error) {
 			fc.Status = "?"
 			fc.Diff, fc.Binary = untrackedDiff(root, path)
 		} else {
-			d, _ := g.run(c, dir, append(slices.Clone(diff), "--", path)...)
+			d, _ := files.run(c, dir, append(slices.Clone(diff), "--", path)...)
 			fc.Diff = d
 			fc.Binary = strings.Contains(d, "Binary files")
 		}

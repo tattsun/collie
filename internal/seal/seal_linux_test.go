@@ -81,7 +81,9 @@ func TestSealedView(t *testing.T) {
 	write(t, filepath.Join(proj, ".git", "config"), "[core]\n")
 	write(t, filepath.Join(proj, ".git", "objects", "pack", "p"), "")
 	write(t, filepath.Join(proj, ".git", "worktrees", "own", "HEAD"), "ref: refs/heads/own\n")
+	write(t, filepath.Join(proj, ".git", "worktrees", "own", "commondir"), "../..\n")
 	write(t, filepath.Join(proj, ".git", "worktrees", "other", "HEAD"), "ref: refs/heads/other\n")
+	write(t, filepath.Join(wts, "own", ".git"), "gitdir: x\n")
 	write(t, filepath.Join(wts, "own", "file.txt"), "own")
 	write(t, filepath.Join(wts, "other", "secret.txt"), "other secret")
 	run := filepath.Join(root, "run")
@@ -98,7 +100,9 @@ func TestSealedView(t *testing.T) {
 			{Path: filepath.Join(proj, ".git", "objects"), Need: true},
 			{Path: filepath.Join(proj, ".git", "logs"), MakeDir: true},
 			{Path: filepath.Join(proj, ".git", "worktrees", "own"), Need: true},
+			{Path: filepath.Join(proj, ".git", "worktrees", "own", "commondir"), ReadOnly: true, Need: true},
 			{Path: filepath.Join(wts, "own"), Need: true},
+			{Path: filepath.Join(wts, "own", ".git"), ReadOnly: true, Need: true},
 			{Path: filepath.Join(home, ".gitconfig"), ReadOnly: true},
 			{Path: filepath.Join(home, ".missing")},
 		},
@@ -130,6 +134,10 @@ try "shared socket" 'test -e "$R/shared.sock"'
 try "own socket" 'test -e "$R/own.sock"'
 try "own worktree" 'test "$(cat file.txt)" = own'
 try "write worktree" 'echo y > new.txt'
+try "write its .git file" 'echo x > .git'
+try "replace its .git file" 'rm -f .git || mv .git moved'
+try "write its commondir" 'echo x > "$P/.git/worktrees/own/commondir"'
+try "replace its commondir" 'rm -f "$P/.git/worktrees/own/commondir"'
 try "parent's root" 'ls /proc/$PARENT/root/'
 try "parent's environ" 'cat /proc/$PARENT/environ'
 try "parent's cwd" 'ls /proc/$PARENT/cwd/'
@@ -169,6 +177,7 @@ pwd
 		"write hooks": "no", "write commondir": "no", "write objects": "yes", "write logs": "yes",
 		"write own admin": "yes", "write other admin": "no", "new admin": "no",
 		"other worktree": "no", "own worktree": "yes", "write worktree": "yes",
+		"write its .git file": "no", "replace its .git file": "no", "write its commondir": "no", "replace its commondir": "no",
 		"shared socket": "no", "own socket": "yes",
 		"parent's root": "no", "parent's environ": "no", "parent's cwd": "no",
 		"unmount": "no", "remount": "no", "git settings": "yes",

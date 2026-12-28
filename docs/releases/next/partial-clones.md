@@ -1,0 +1,1 @@
+- **Changes in a partial clone**: Collie no longer fetches what a partial clone (`git clone --filter`) left out. Until git has fetched a file's earlier version, **Changes** list the file without its changed lines.

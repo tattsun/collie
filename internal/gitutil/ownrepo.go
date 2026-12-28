@@ -1,13 +1,11 @@
 package gitutil
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -75,7 +73,7 @@ func EnsureOwnRepo(shared, own string) error {
 		}
 		tmp := own + ".new-" + randSuffix()
 		// No template: no sample hooks, nothing but git's own files.
-		if _, err := run(c, filepath.Dir(own), "init", "-q", "--bare", "--template=", tmp); err != nil {
+		if _, err := runEnv(c, filepath.Dir(own), []string{"GIT_DEFAULT_REF_FORMAT=files"}, "init", "-q", "--bare", "--template=", tmp); err != nil {
 			_ = os.RemoveAll(tmp)
 			return err
 		}
@@ -195,7 +193,7 @@ func copyRefs(c context.Context, shared, own string) error {
 	}
 	var err error
 	if in.Len() > 0 {
-		err = runInput(c, own, in.String(), "update-ref", "--stdin")
+		err = gw.runInput(c, own, in.String(), "update-ref", "--stdin")
 	}
 	for ref, target := range wantSym {
 		if haveSym[ref] != target && validRev(ref) && validRev(target) && strings.HasPrefix(target, "refs/remotes/") {
@@ -227,27 +225,10 @@ func listRefs(c context.Context, g guarded, dir string, patterns ...string) (ref
 	return refs, symbolic
 }
 
-// runInput runs git in dir with input on its stdin.
-func runInput(c context.Context, dir, input string, args ...string) error {
-	return runInputEnv(c, dir, nil, input, args...)
-}
-
-// runInputEnv is runInput with env added to git's environment.
+// runInputEnv is runEnv with input on git's stdin.
 func runInputEnv(c context.Context, dir string, env []string, input string, args ...string) error {
-	cmd := exec.CommandContext(c, "git", args...)
-	cmd.Dir = dir
-	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"), env...)
-	cmd.Stdin = strings.NewReader(input)
-	var errb bytes.Buffer
-	cmd.Stderr = &errb
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(errb.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return fmt.Errorf("git %s: %s", command(args), msg)
-	}
-	return nil
+	_, err := runGit(c, dir, slices.Concat(gitEnv, env), input, slices.Concat(gitSwitches, args))
+	return err
 }
 
 // OwnWorktree implements Ops.OwnWorktree with git on this machine.
@@ -294,7 +275,7 @@ func (l Local) OwnWorktree(shared, own, path, branch string, o OwnOpts) (string,
 		return "", err
 	}
 	if o.DropFrom && !o.FromShared && validFromRef(o.From) {
-		_, _ = run(c, own, "update-ref", "-d", o.From)
+		_, _ = guard(c, own).run(c, own, "update-ref", "-d", o.From)
 	}
 	return base, nil
 }
@@ -309,10 +290,10 @@ func (Local) FetchBranch(own, src, branch, ref string) error {
 	}
 	c, cancel := ctx(5 * time.Minute)
 	defer cancel()
-	// git upload-pack runs in src, with its configuration: nothing there
-	// that runs a command applies to it (the hook only from options).
-	_, err := guard(c, own).run(c, own, "-c", "uploadpack.packObjectsHook=", "-c", "protocol.file.allow=always",
-		"fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", src, "+refs/heads/"+branch+":"+ref)
+	// Neither repository's configuration applies to the fetch (fetchInto)
+	// but src's to git upload-pack there, which runs no command that it
+	// names, with gitEnv.
+	err := fetchInto(c, guard(c, own), own, src, []string{"+refs/heads/" + branch + ":" + ref}, fromRefPrefix, "refs/", []string{"GIT_ALLOW_PROTOCOL=file"})
 	if err != nil && strings.Contains(err.Error(), "couldn't find remote ref") {
 		return fmt.Errorf("%w: %s", ErrUnknownCommit, branch)
 	}

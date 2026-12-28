@@ -1,10 +1,57 @@
 package sandbox
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/seal"
 )
+
+// A sealed session's agent writes its worktree, but not which repository
+// that is a worktree of.
+func TestSealedWorktreeStaysOfItsRepository(t *testing.T) {
+	m := newTestManager(t)
+	p := model.Project{ID: "gp", Path: t.TempDir(), OwnerGroup: "g1", Runtime: "container"}
+	own := m.OwnRepoOnServer(p.ID, "alice")
+	wt := filepath.Join(m.WorktreeRoot(p.ID), "s1")
+	admin := filepath.Join(own, "worktrees", "s1")
+	if err := os.MkdirAll(admin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(admin, "gitdir"), []byte(filepath.Join(wt, ".git")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	podman := filepath.Join(t.TempDir(), "podman")
+	mounts, _ := json.Marshal([]map[string]string{{"Source": m.MemberWorktrees(p.ID, "alice"), "Destination": m.WorktreeRoot(p.ID)}})
+	if err := os.WriteFile(podman, []byte("#!/bin/sh\ncat <<'E'\n"+string(mounts)+"\nE\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m.cfg.Podman, m.available = podman, true
+	args, err := m.SealPrefix(p, "alice", SealArgs{Session: "s1", Agent: "claude", Worktree: wt, OwnRepo: true, Run: "s1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec seal.Spec
+	if err := json.Unmarshal([]byte(args[2]), &spec); err != nil {
+		t.Fatal(err)
+	}
+	keep := map[string]seal.Keep{}
+	for _, k := range spec.Keep {
+		keep[k.Path] = k
+	}
+	repo := m.OwnRepo(p.ID)
+	for path, readOnly := range map[string]bool{
+		wt: false, wt + "/.git": true,
+		repo: true, repo + "/worktrees/s1": false, repo + "/worktrees/s1/commondir": true,
+	} {
+		if k := keep[path]; !k.Need || k.ReadOnly != readOnly {
+			t.Errorf("%s is kept as %+v, want read-only: %v", path, k, readOnly)
+		}
+	}
+}
 
 // The worktree's own folder in the repository's worktrees is the one
 // whose gitdir names it; what an agent may have planted there is passed

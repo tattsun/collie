@@ -198,7 +198,7 @@ async function open(browser, { items, others = {}, delays, status = 'idle' }) {
       if (errors.length) throw new Error('the page failed: ' + errors.join('; '))
     },
   }
-  await page.routeWebSocket('**/api/ws', (ws) => {
+  await page.routeWebSocket('**/api/ws*', (ws) => {
     p.sock = ws
     p.tell({ ...srv.state, t: 'init' })
     ws.onMessage(async (m) => {

@@ -864,6 +864,8 @@ export interface Issue {
   updatedAt: number
   doneAt?: number
   events?: IssueEvent[]
+  /** its description and events are left out (issueDetails.ts) */
+  brief?: boolean
 }
 
 export interface CheckItem {

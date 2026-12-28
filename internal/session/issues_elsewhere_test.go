@@ -76,6 +76,12 @@ func TestIssuesOfProjectsElsewhere(t *testing.T) {
 	if !strings.HasPrefix(x.Key, "GPU") || !keeper.IssueVisible("alice", x) || len(keeper.ClientIssues("alice")) != 1 {
 		t.Fatalf("an issue of a project elsewhere: %+v", x)
 	}
+	if l := keeper.ClientBriefIssues("alice"); len(l) != 1 || !l[0].Brief || l[0].Key != x.Key {
+		t.Fatalf("in brief: %+v", l)
+	}
+	if got, err := keeper.IssueFor(alice, x.ID); err != nil || len(got.Events) != len(x.Events) {
+		t.Fatalf("all of it: %+v %v", got, err)
+	}
 	if p, err := keeper.issueWorkProject(Actor{ID: "alice"}, "gpu-work"); err != nil || p.ID != "far" {
 		t.Fatalf("Home's issue tools find it: %v %v", p.ID, err)
 	}

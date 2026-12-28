@@ -914,19 +914,27 @@ func (s *Server) directory() []userInfo {
 	return out
 }
 
-func (s *Server) stateFor(u auth.User, legacy bool) map[string]any {
+// stateFor is all a page starts with, with the issues in brief if it asks
+// for them so (briefIssues).
+func (s *Server) stateFor(u auth.User, legacy, brief bool) map[string]any {
 	cfg := s.m.Config()
 	a := session.Actor{ID: u.ID, Name: u.Name, Admin: u.Admin}
 	// Every user has a Home (without podman only admins, as it then runs on the host).
 	_, _ = s.m.EnsureHome(a)
 	root, _ := s.m.OwnerRoot(a, "")
+	var issues any
+	if brief {
+		issues = s.m.ClientBriefIssues(u.ID)
+	} else {
+		issues = s.m.ClientIssues(u.ID)
+	}
 	st := map[string]any{
 		"t":         "state",
 		"me":        userInfo{ID: u.ID, Name: u.Name, DisplayName: u.DisplayName, Admin: u.Admin},
 		"projects":  s.m.ClientProjects(u.ID),
 		"sessions":  s.m.ClientSessions(u.ID),
 		"schedules": s.m.ClientSchedules(u.ID),
-		"issues":    s.m.ClientIssues(u.ID),
+		"issues":    issues,
 		"epics":     s.m.ClientEpics(u.ID),
 		"paddocks":  s.m.ClientPaddocks(u.ID),
 		"groups":    s.groupsFor(u),
@@ -991,17 +999,17 @@ func (s *Server) pushUpdate() {
 
 // stateForID is used when re-sending state after users/groups changed;
 // nil means the user is gone (the connection is closed).
-func (s *Server) stateForID(uid string) any {
+func (s *Server) stateForID(uid string, brief bool) any {
 	u, ok := s.users.User(uid)
 	if !ok || u.Disabled {
 		return nil
 	}
-	return s.stateFor(u, false)
+	return s.stateFor(u, false, brief)
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	legacy, _ := r.Context().Value(legacyKey).(bool)
-	writeZipJSON(w, r, s.stateFor(current(r), legacy))
+	writeZipJSON(w, r, s.stateFor(current(r), legacy, briefIssues(r)))
 }
 
 // termsFor are uid's terminals: here, and elsewhere (see
@@ -1095,12 +1103,13 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		cancel()
 		_ = c.Close(websocket.StatusPolicyViolation, "disconnected")
 	})
+	client.BriefIssues = briefIssues(r)
 	// What is broadcast while the state is put together comes after it.
 	client.Hold()
 	hub.Add(client)
 	defer hub.Remove(client)
 
-	init := s.stateFor(u, legacy)
+	init := s.stateFor(u, legacy, client.BriefIssues)
 	init["t"] = "init"
 	client.Init(s.m.ClientProjects(u.ID), s.m.ClientSessions(u.ID))
 	client.Start(mustJSON(init))

@@ -85,7 +85,7 @@ func TestAlertsAndSettingsAreForAdmins(t *testing.T) {
 	// pages learn it.
 	state := func() any {
 		u, _ := s.users.User(bob.ID)
-		return s.stateFor(u, false)["roomDefault"]
+		return s.stateFor(u, false, false)["roomDefault"]
 	}
 	if state() != true {
 		t.Fatal("the room isn't on by default")
@@ -188,7 +188,7 @@ func TestServerName(t *testing.T) {
 		t.Fatalf("stored %+v", st)
 	}
 	u, _ := s.users.User(bob.ID)
-	if got := s.stateFor(u, false)["serverName"]; got != name {
+	if got := s.stateFor(u, false, false)["serverName"]; got != name {
 		t.Fatalf("the pages' state: %v", got)
 	}
 	if got := status(); got != name {

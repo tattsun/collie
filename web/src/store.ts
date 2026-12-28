@@ -869,8 +869,11 @@ let ws: WebSocket | null = null
 let ready = false
 let retry = 0
 let retryTimer: number | undefined
+/** The session whose page is open. */
 let subscribed: string | null = null
-/** Whether the subscribed session's items have come since it was opened. */
+/** Whether this connection has been asked for it (ask). */
+let asked = false
+/** Whether its items have come since it was opened. */
 let snapped = false
 // Whether the socket still works (see sockCheck.ts). Date.now(), not
 // performance.now(), which may stand still while a phone sleeps.
@@ -1063,9 +1066,22 @@ export function subscribe(sid: string | null) {
     left(subscribed)
   }
   subscribed = sid
-  snapped = false
-  if (sid) send({ t: 'sub', sid })
+  asked = snapped = false
+  ask()
 }
+
+/** Asks the server for the open session once it is in my list, and again when
+ *  it comes back there: the page has dropped the conversation then (forget),
+ *  and the server doesn't follow it for me any more. (Not up to its page, which
+ *  doesn't notice one that is back before it is drawn.) */
+function ask() {
+  if (!subscribed || !sessionById.value.has(subscribed)) asked = false
+  else if (ready && !asked) {
+    asked = true
+    send({ t: 'sub', sid: subscribed })
+  }
+}
+sessionById.subscribe(ask)
 
 export function markSeen(sid: string) {
   send({ t: 'seen', sid })
@@ -1155,12 +1171,13 @@ function upsertSession(s: Session) {
 function onMessage(m: any) {
   if (m.t === 'init') {
     ready = true
+    asked = false
     batch(() => {
       conn.value = 'online'
       applyState(m)
       unsure.value = false
     })
-    if (subscribed) send({ t: 'sub', sid: subscribed })
+    ask()
     reportVisibility()
     return
   }
@@ -1169,7 +1186,6 @@ function onMessage(m: any) {
     case 'state':
       // users / groups changed: a fresh view
       applyState(m)
-      if (subscribed && !sessionById.value.has(subscribed)) subscribed = null
       break
     case 'session':
       upsertSession(m.session)

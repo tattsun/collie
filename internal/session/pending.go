@@ -429,7 +429,7 @@ func (m *Manager) interruptedByRestart() (cut, bg []string) {
 			}
 			m.st.UpdateSession(s.ID, func(x *model.Session) {
 				x.Status, x.Tasks, x.UpdatedAt, x.HomeTells, x.HomeMayAnswer = model.StatusError, nil, now, false, 0
-				x.Activity, x.ActivityLabel = "", ""
+				x.Activity, x.ActivityLabel, x.Waits, x.Asking = "", "", "", nil
 				markUnread(x)
 			})
 			cut = append(cut, s.ID)

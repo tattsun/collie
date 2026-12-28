@@ -92,7 +92,11 @@ In **Plan mode**, Claude Code reads the code and writes a plan without changing 
 
 At the top of the session list, **Needs you** collects your sessions that are waiting for you:
 
-- Sessions waiting for an approval, an answer or a plan. Their row says **Needs your input**, or **Needs your input · Home may answer** while your Home agent may still answer the question under your rules (its first 3 minutes).
+- Sessions waiting for an approval, an answer or a plan. Their row says what is asked:
+  - **Approval** and what the step is for, as the card's first line says it, or the command itself when the agent didn't say.
+  - **Question** and the first question. **Question 1/3** means that 3 wait, in this session, for an answer.
+  - **Plan ready** when a plan waits for your go-ahead.
+  - **Home may answer** beside it, while your Home agent may still answer the question under your rules (its first 3 minutes).
 - Home conversations where Home asks you to mark issues Done. Their row says how many, as in **Home asks to mark 3 issues Done**. Open the conversation and tap the line above the message box to answer ([Issues and epics](issues.md#ask-home)).
 - Sessions whose last turn ended with an error you haven't opened yet: a failure, your plan's usage limit, or Collie stopping the agent (a container restart, an update of Collie). They leave the list once you open them.
 
@@ -102,7 +106,7 @@ The **Sessions** tab above the list shows a badge with the number of sessions wa
 
 When your Home agent started a turn and watches it, the session isn't in that number just because the turn finished. Home tells you about it, so the Home conversation is counted instead. In the list, the session still looks unread until you open it. A turn that ended with an error does count, as the session is under **Needs you** then.
 
-Other people's sessions are never in your **Needs you**, even when you can read them. Their rows say **Waiting for** and the person's name.
+Other people's sessions are never in your **Needs you**, even when you can read them. Their rows say **Waiting for** and the person's name, not what is asked. In the same way, what your sessions ask shows in your list only.
 
 ## Answer from your phone
 
@@ -111,7 +115,7 @@ Other people's sessions are never in your **Needs you**, even when you can read 
 3. Tap it. Collie opens on that session.
 4. Answer the card as above.
 
-A notification never shows the command or the question itself, only that something waits. That keeps what your agents do off your lock screen.
+A notification never shows the command or the question itself, only that something waits. That keeps what your agents do off your lock screen. The list in Collie does show it, with secret values masked as in the chat.
 
 ## Choose a permission mode
 

@@ -1160,6 +1160,8 @@ export function Timeline({ session }: { session: Session }) {
   // or not (scrolled elsewhere).
   const stick = useRef<Stick>('ask')
   const place = useRef<Place>(placeAt(0, 0, 0))
+  // The topmost row on screen there, and where, while it follows.
+  const seen = useRef<{ el: Element; top: number } | null>(null)
   // What is at the top of the screen, and how far down in it: to be kept
   // there as earlier messages come in above (older), and, once the
   // scrolling has come to rest, whatever changes its height (held; in
@@ -1249,7 +1251,14 @@ export function Timeline({ session }: { session: Session }) {
   const look = (el: HTMLDivElement) => {
     const from = place.current
     place.current = placeAt(el.scrollTop, restAt(el, 'ask'), restAt(el, 'end'))
-    return followsAfter(stick.current, from, place.current)
+    const y = el.getBoundingClientRect().top
+    const top = (it: Element) => it.getBoundingClientRect().top - y
+    const row = seen.current
+    const now = followsAfter(stick.current, from, place.current, row?.el.isConnected ? top(row.el) - row.top : null)
+    seen.current = null
+    // (From the end up: where it follows, that is a few rows away.)
+    for (let it = now && inner.current?.lastElementChild; it && it.getBoundingClientRect().bottom > y; it = it.previousElementSibling) seen.current = { el: it, top: top(it) }
+    return now
   }
   const follow = () => {
     const el = scroller.current
@@ -1287,6 +1296,7 @@ export function Timeline({ session }: { session: Session }) {
   useLayoutEffect(() => {
     stick.current = 'ask'
     place.current = placeAt(0, 0, 0)
+    seen.current = null
     older.current = held.current = tapped.current = going.current = null
     follow()
   }, [session.id, loaded])

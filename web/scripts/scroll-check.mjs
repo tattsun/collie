@@ -795,15 +795,18 @@ const checks = {
    *  one left it, and stays where it is as the server's comes: at its end, or
    *  where one has scrolled to meanwhile. Whenever that is: while the rows
    *  above are being drawn, or after. (Not right after one has scrolled: then
-   *  the page leaves things to the finger for REST.) */
+   *  the page leaves things to the finger for REST.) And whatever changes
+   *  more, what comes at the end or what goes above: that is another each
+   *  time. */
   async back(browser) {
     const waits = [150, 200, 250, 300, 400]
-    const all = conversation(930 + 30 * waits.length)
+    const steps = waits.flatMap((ms) => [[`scrolled up, ${ms} ms`, -60, ms], [`at its end, ${ms} ms`, 0, ms]])
+    const all = conversation(900 + 30 * steps.length)
     const items = all.slice(0, 900)
     let answer
     const p = await open(browser, { items, others: { short: conversation(60) }, delays: { again: () => new Promise((ok) => (answer = ok)) } })
     const out = {}
-    for (const [name, up, wait] of [['at its end', 0, 100], ...waits.map((ms) => [`scrolled up, ${ms} ms`, -60, ms])]) {
+    for (const [name, up, wait] of steps) {
       await p.page.evaluate(() => (location.hash = '#/s/short'))
       await p.page.waitForTimeout(400)
       // Meanwhile the agent went on, and an earlier reply is another one.
@@ -834,7 +837,7 @@ const checks = {
       Object.assign(r, await comes)
       out[`${name}: rows there at once (or the rest means nothing)`] = [r.rows > 20 && r.early && r.came ? 0 : 1, 0, r]
       if (up) out[`${name}: the server's moves it by`] = [r.moves.worst, 2, r]
-      else out[`${name}: px from it at first, and then`] = [Math.max(r.end, r.after), 1]
+      else (out[`${name}: px from it at first`] = [r.end, 1]), (out[`${name}: px from it when all is there`] = [r.after, 1])
     }
     await p.close()
     return out

@@ -102,18 +102,24 @@ The next release pins the new base, and its run's summary names the old and the 
 
 ## Each release
 
-1. Collect the [release notes](#release-notes) and merge them into main. Then tag a commit on main and push the tag. An agent can do this for you. Pick a commit whose **Test** and **Test on macOS** runs passed (under Actions): the first runs the same tests as the release, and the release runs none on a Mac. When **Test on macOS** says cancelled, our own Mac may have taken the tests over: then **Our own Mac** must have passed. If neither passed, no Mac has passed the commit: run **Test on macOS** again.
+1. Collect the [release notes](#release-notes) and merge them into main. Then release main's newest commit, once its **Test** and **Test on macOS** runs have passed (under Actions): the first runs the same tests as the release, and the release runs none on a Mac. When **Test on macOS** says cancelled, our own Mac may have taken the tests over: then **Our own Mac** must have passed. If neither passed, no Mac has passed the commit: run **Test on macOS** again.
+2. Tag that commit and start the workflow, in one go. An agent can do this for you.
 
    ```bash
-   git tag v0.4.0 origin/main && git push origin v0.4.0
+   git fetch origin && git tag v0.4.0 origin/main && git push origin v0.4.0 && gh workflow run release.yml -f tag=v0.4.0
    ```
 
-2. Start the workflow from main, with the tag `v0.4.0`: Actions → **Release** → **Run workflow**, or `gh workflow run release.yml -f tag=v0.4.0`. An agent can do this too.
+   Merge nothing in between: the run must be of the commit the tag is on. If main has moved on, the run stops at once, before it builds anything. Version tags can't be moved, so release the next version then, and rename the notes (`docs/releases/<tag>.md` and `.ja.md`) to it. Running a run's jobs again is always of the same commit.
 3. When the build and the tests have passed, the run waits for a reviewer, and GitHub notifies the reviewers. Check what you are releasing (below), then open the run → **Review deployments** → tick `release` → **Approve and deploy**. This works from a phone browser too.
 
 The workflow checks that the tag is on main, builds for amd64 and arm64 while it runs the tests, and, once both have passed and a reviewer has approved, signs and publishes the release, with `docs/releases/<tag>.md` above GitHub's list of what changed (it warns when there is none). Servers can update to it from then on. The Mac and Windows apps are built meanwhile, and once they are, jobs approved with the release add them: the Mac app signed, the Windows app as it is. Each also adds the update the installed apps take (`latest-darwin.json`, `latest-windows.json`), signed with the release key; pre-releases get none. The run ends then. The release pins the agent image's base recorded in `internal/sandbox/base.pin` ([A new base](#a-new-base)). A tag with a suffix such as `v0.4.0-rc.1` becomes a pre-release, which servers don't update to.
 
-Before you approve, look at what changed since the last release (`https://github.com/<owner>/<repo>/compare/<last tag>...<tag>`), above all `.github/workflows/`, `tools/release/`, `tools/desktop-sign/` and `mise.toml`: the signing jobs run them with the keys. Anyone who can push to main, agents included, could have put a change there. See [Security](security.md#updates) for the token permissions this relies on.
+Before you approve, open the run: it is the one place to look.
+
+1. At the top, beside `main`, GitHub shows the commit that runs. The jobs that sign are the ones this commit has in `.github/workflows/release.yml`.
+2. Look at everything that changed since the last release, up to that commit. The run's summary links to it, lists what changed in the files that build, sign or publish the release, and says whether the agent image's base did. The link must end in the commit GitHub shows, since the workflow writes the summary itself. By hand it is `https://github.com/<owner>/<repo>/compare/refs/tags/<last tag>...<the commit>`.
+
+Look above all at `.github/workflows/`, `tools/release/`, `tools/desktop-sign/`, `mise.toml` and `internal/sandbox/base.pin`: the signing jobs run the first four with the keys, and the last says what every server's agent image is built on. Anyone who can push to main, agents included, could have put a change there. See [Security](security.md#updates) for the token permissions this relies on.
 
 The workflow builds and signs only the commit the tag pointed to when it started: if the tag is moved meanwhile, it stops.
 

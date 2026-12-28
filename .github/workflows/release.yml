@@ -1,6 +1,6 @@
 # Builds, signs and publishes a release of a version tag:
 #   git tag v0.3.0 origin/main && git push origin v0.3.0
-#   then Actions → Release → Run workflow (tag: v0.3.0), or
+#   then at once Actions → Release → Run workflow (tag: v0.3.0), or
 #   gh workflow run release.yml -f tag=v0.3.0
 #   and once the build and the tests have passed, approve `publish` (Review
 #   deployments).
@@ -16,12 +16,13 @@
 # Actions and Workflows permissions, never Secrets, Environments,
 # Deployments or Administration, and the environment must keep a required
 # reviewer (docs/security.md#updates). Agents can change this file on
-# main, so check what changed since the last release before approving
-# (docs/releasing.md). The key is the environment's secret
-# COLLIE_RELEASE_KEY (`mise run release-key`).
+# main, so check what changed since the last release, up to the commit this
+# run is of, before approving (docs/releasing.md). The key is the
+# environment's secret COLLIE_RELEASE_KEY (`mise run release-key`).
 #
-# The tag is resolved once, in `check`; every later job stops unless the
-# tag still points at that commit, so only it gets built and signed.
+# The tag is resolved once, in `check`, and must be the commit this run is
+# of; every later job stops unless the tag still points at that commit, so
+# only it gets built and signed.
 #
 # `build` makes the release's binaries, and `test` runs the tests at the
 # same time. The desktop apps start with them too: they compile while the
@@ -65,7 +66,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Version tag to release (e.g. v0.3.0); it must be on main
+        description: Version tag to release (e.g. v0.3.0); it must be on main's newest commit
         required: true
         type: string
 
@@ -92,6 +93,13 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           fetch-depth: 0
 
+      # This run's jobs are the ones in this file as of the run's commit, the
+      # rest is the tag's. Both must be one commit: the one a reviewer looks at.
+      - name: Check this run is of the tag's commit
+        run: |
+          got="$(git rev-parse HEAD)"
+          [ "$got" = "$GITHUB_SHA" ] || { echo "::error::This run is of $GITHUB_SHA, but $TAG is $got. Tag main's newest commit and start the release right after (docs/releasing.md)."; exit 1; }
+
       - name: Check the tag is on main
         run: git merge-base --is-ancestor HEAD origin/main || { echo "$TAG is not on main"; exit 1; }
 
@@ -108,6 +116,14 @@ jobs:
         run: |
           image="$(tools/release/base.sh "$GITHUB_REPOSITORY_OWNER")"
           echo "image=$image" | tee -a "$GITHUB_OUTPUT"
+
+      # For the reviewer (docs/releasing.md). The release goes on without it.
+      - name: Sum up what changed since the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools/release/changes.sh "$TAG" >> "$GITHUB_STEP_SUMMARY" ||
+            echo "::warning::Couldn't sum up what changed since the last release: compare by hand (docs/releasing.md)"
 
   # npm packages and the build run here, without the signing key.
   build:

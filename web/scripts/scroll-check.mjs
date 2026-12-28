@@ -124,9 +124,10 @@ function png(w, h) {
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 
-/** delays: how long (ms) the server takes for a picture (image) and for
+/** delays: how long (ms) the server takes for a picture (image), for
  *  earlier messages (older); katex, hljs: a promise it waits for before it
- *  hands out what typesets formulas, or colors code. */
+ *  hands out what typesets formulas, or colors code; again: called for a
+ *  conversation it was asked for before, it waits for the promise. */
 function serve(items, delays = {}) {
   const state = {
     t: 'state',
@@ -177,6 +178,7 @@ async function open(browser, { items, others = {}, delays, status = 'idle', soon
   // (The CPU's time, not the clock's: other work on the computer doesn't count.)
   await cdp?.send('Performance.enable', { timeDomain: 'threadTicks' })
   await cdp?.send('Emulation.setCPUThrottlingRate', { rate: Number(opt.cpu) })
+  const asked = new Set()
   const p = {
     page,
     cdp,
@@ -208,6 +210,8 @@ async function open(browser, { items, others = {}, delays, status = 'idle', soon
       if (t !== 'sub') return
       p.before = await p.work()
       await page.evaluate(() => (T.asked = performance.now()))
+      if (delays?.again && asked.has(sid)) await delays.again()
+      asked.add(sid)
       const all = others[sid] || items
       const start = Math.max(0, all.length - PAGE)
       const early = all.slice(0, start).filter((it) => it.doneAsk?.state === 'pending')
@@ -783,6 +787,55 @@ const checks = {
     await go(SID, 'back to the long one: px from its end')
     await go('asks', 'the question again: px off its top')
     await go('short', 'the shorter one again: px from its end')
+    await p.close()
+    return out
+  },
+
+  /** Back to a conversation: it is there at once, from the page's memory, as
+   *  one left it, and stays where it is as the server's comes: at its end, or
+   *  where one has scrolled to meanwhile. Whenever that is: while the rows
+   *  above are being drawn, or after. (Not right after one has scrolled: then
+   *  the page leaves things to the finger for REST.) */
+  async back(browser) {
+    const waits = [150, 200, 250, 300, 400]
+    const all = conversation(930 + 30 * waits.length)
+    const items = all.slice(0, 900)
+    let answer
+    const p = await open(browser, { items, others: { short: conversation(60) }, delays: { again: () => new Promise((ok) => (answer = ok)) } })
+    const out = {}
+    for (const [name, up, wait] of [['at its end', 0, 100], ...waits.map((ms) => [`scrolled up, ${ms} ms`, -60, ms])]) {
+      await p.page.evaluate(() => (location.hash = '#/s/short'))
+      await p.page.waitForTimeout(400)
+      // Meanwhile the agent went on, and an earlier reply is another one.
+      items.push(...all.slice(items.length, items.length + 30))
+      const i = items.length - 60 - items.slice(0, -60).reverse().findIndex((it) => it.kind === 'text') - 1
+      items[i] = { ...items[i], text: items[i].text + '\n\nOne more thing.' }
+      const r = await p.page.evaluate(
+        async ({ sid, up }) => {
+          location.hash = '#/s/' + sid
+          await T.frame()
+          await T.frame()
+          await T.sleep(0)
+          const r = { rows: T.el().querySelectorAll('.it').length, end: T.toEnd() }
+          await T.scroll((i) => (i < 12 ? up : 0), (i) => i > 14)
+          return r
+        },
+        { sid: SID, up },
+      )
+      const comes = p.page.evaluate(async (id) => {
+        const came = () => T.el().querySelector(`[data-item="${id}"]`)
+        const early = !came()
+        let after = 0
+        const moves = await T.scroll(() => 0, (i) => i > 600 || (came() && !T.drawing() && ++after > 20))
+        return { early, came: !!came(), moves, after: T.toEnd() }
+      }, items.at(-1).id)
+      await p.page.waitForTimeout(wait)
+      answer()
+      Object.assign(r, await comes)
+      out[`${name}: rows there at once (or the rest means nothing)`] = [r.rows > 20 && r.early && r.came ? 0 : 1, 0, r]
+      if (up) out[`${name}: the server's moves it by`] = [r.moves.worst, 2, r]
+      else out[`${name}: px from it at first, and then`] = [Math.max(r.end, r.after), 1]
+    }
     await p.close()
     return out
   },

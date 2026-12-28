@@ -12,6 +12,8 @@ import { cls } from './util'
 import { inviteCode } from './authflow'
 import { InvitePage, LoginPage, PasskeyBanner, VerifyDialog } from './components/Auth'
 import { AccountPage } from './components/Account'
+import { SettingsPage } from './components/Settings'
+import { Jump } from './jump'
 import { GroupsPage } from './components/Groups'
 import { AdminPage } from './components/Admin'
 import { SchedulesPage } from './components/Schedules'
@@ -42,6 +44,8 @@ function Main() {
       return <ProjectsPage />
     case 'project':
       return <ProjectPage key={r.id} id={r.id!} />
+    case 'settings':
+      return <SettingsPage key={r.tab || ''} topic={r.tab} />
     case 'account':
       return <AccountPage />
     case 'groups':
@@ -118,6 +122,7 @@ export function App() {
         <OpsBanner />
         <AlertBanners />
         <Main />
+        <Jump />
       </main>
       <TabBar />
       {conn.value === 'offline' && <div class="offline">{t('Reconnecting…')}</div>}

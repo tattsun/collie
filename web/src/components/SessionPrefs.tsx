@@ -224,13 +224,13 @@ export function SessionPrefsCard() {
   const setDefaults = (agent: Agent, d: AgentDefaults) => run(() => patchSessionPrefs({ agents: { [agent]: d } }), t('Saved'))
 
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="new-sessions">
       <h3>{t('New sessions')}</h3>
       <p class="dim small">{t('What the sessions you start get unless you choose otherwise, from New session or through your Home agent. Default leaves the choice to the agent.')}</p>
       {AGENTS.map((a) => (
         <AgentDefaultFields key={a} agent={a} d={prefs.agents[a] || {}} onChange={(d) => setDefaults(a, d)} />
       ))}
-      <label class="field">
+      <label class="field" data-at="instructions">
         <span class="field-l">{t('Instructions for all sessions')}</span>
         <textarea
           class="input env-edit"

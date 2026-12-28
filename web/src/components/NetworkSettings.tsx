@@ -45,7 +45,7 @@ export function NetworkSettings({ p, manager, active }: { p: Project; manager: b
 
   if (!manager) {
     return (
-      <section class="card">
+      <section class="card" data-at="network">
         <h3>
           <IGlobe size={16} /> {t('Network')}
         </h3>
@@ -88,7 +88,7 @@ export function NetworkSettings({ p, manager, active }: { p: Project; manager: b
   }
 
   return (
-    <section class="card">
+    <section class="card" data-at="network">
       <h3>
         <IGlobe size={16} /> {t('Network')}
       </h3>

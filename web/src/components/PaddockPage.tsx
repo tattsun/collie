@@ -5,7 +5,7 @@ import { back, desktop, go, groupById, loadPaddockSignIns, me, paddockById, padd
 import { ago, cls } from '../util'
 import { t } from '../i18n'
 import { IBack, IGlobe, IHome, ILock, IPlus, Spinner } from './icons'
-import { Segmented } from './ui'
+import { Segmented, ToSettings } from './ui'
 import { connName, GitHubFit, GitHubTokenModal, loadMyGitHub, type MyGitHub } from './GitHub'
 import { HomeAnswersCard } from './HomeAnswers'
 import { AntigravityCard, OpenCodeCard } from './AgentSignIns'
@@ -44,6 +44,7 @@ export function PaddockPage({ id }: { id: string }) {
   if (!pd)
     return (
       <div class="page page-pad narrow">
+        <ToSettings />
         <div class="page-head">
           <button class="icon-btn back" onClick={() => back()} aria-label={t('Back')}>
             <IBack size={20} />
@@ -304,6 +305,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
   const members = group ? Object.keys(group.members || {}).length : 0
   return (
     <div class="page page-pad narrow pd-page">
+      <ToSettings />
       <div class="page-head">
         <button class="icon-btn back" onClick={() => back()} aria-label={t('Back')}>
           <IBack size={20} />
@@ -325,13 +327,13 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       </button>
 
       {mine && (
-        <section class="card col gap">
+        <section class="card col gap" data-at="name">
           <h3>{t('Name')}</h3>
           <input class="input" maxLength={60} aria-label={t('Name')} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
         </section>
       )}
 
-      <section class="card col gap">
+      <section class="card col gap" data-at="projects">
         <h3>{t('Projects')}</h3>
         <p class="dim small">{t('Move one in or out from its Settings → Paddock.')}</p>
         {inIt.length === 0 ? (
@@ -353,7 +355,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
         <span class="dim small">{mine ? (group ? t('The group’s owners decide') : t('Its owner decides')) : t('View only')}</span>
       </div>
 
-      <section class={cls('card col gap', !mine && 'pd-ro')}>
+      <section class={cls('card col gap', !mine && 'pd-ro')} data-at="network">
         <h3>{t('Home’s network')}</h3>
         {mine ? (
           <>
@@ -391,8 +393,10 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
             <p class="dim small">{t('Web search and fetch are off there.')}</p>
           </>
         )}
-        <h3>{t('New projects’ network')}</h3>
-        <p class="dim small">{t('Projects made in this paddock or moved into it start on an allowlist with the hosts above (and a cloned one with the host it is cloned from). Each project’s can be changed later, in its Settings.')}</p>
+        <div class="col gap" data-at="new-network">
+          <h3>{t('New projects’ network')}</h3>
+          <p class="dim small">{t('Projects made in this paddock or moved into it start on an allowlist with the hosts above (and a cloned one with the host it is cloned from). Each project’s can be changed later, in its Settings.')}</p>
+        </div>
       </section>
 
       <PaddockGitHubRule pd={pd} mine={mine} group={!!group} fitOnly={fitOnly} setFitOnly={setFitOnly} />
@@ -419,7 +423,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
         <span class="dim small">{group ? t('Yours only') : t('Each member’s own')}</span>
       </div>
 
-      <section class="card col gap">
+      <section class="card col gap" data-at="github">
         <h3>{t('GitHub connection')}</h3>
         <p class="dim small">{t('This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project here can have one of its own instead; one chosen for it before it moved in was dropped with the move.')}</p>
         {!gh ? (
@@ -480,7 +484,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
         )}
       </section>
 
-      <section class="card col gap">
+      <section class="card col gap" data-at="env">
         <h3>{t('Environment variables (this paddock)')}</h3>
         <p class="dim small">{t('My environment doesn’t reach this paddock’s Home and sessions. Set what they need here, as KEY=VALUE lines.')}</p>
         {!envSaved ? (
@@ -517,7 +521,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
             <span class="dim small">{t('Yours only')}</span>
           </div>
           <p class="dim small">{t('Codex, Antigravity and OpenCode have sign-ins of their own in each paddock. Those on your Agent accounts page and those for your other paddocks don’t come in, and one made here isn’t used in any other paddock. Claude Code runs on one of your Claude accounts.')}</p>
-          <section class="card col gap">
+          <section class="card col gap" data-at="claude">
             <h3>Claude Code</h3>
             <PaddockClaudeAccount paddock={pd.id} onPicked={accountPicked} />
           </section>
@@ -536,7 +540,7 @@ function PaddockPageOf({ pd }: { pd: Paddock }) {
       <HomeAnswersCard paddock={pd.id} />
 
       {mine && (
-        <button type="button" class="btn ghost danger pd-delete" disabled={!!busy || inIt.length > 0} title={inIt.length ? t('Move its projects out first') : undefined} onClick={remove}>
+        <button type="button" class="btn ghost danger pd-delete" data-at="delete" disabled={!!busy || inIt.length > 0} title={inIt.length ? t('Move its projects out first') : undefined} onClick={remove}>
           {busy === 'delete' && <Spinner size={12} />} {t('Delete the paddock (only when empty)')}
         </button>
       )}

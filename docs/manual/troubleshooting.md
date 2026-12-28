@@ -8,11 +8,11 @@ When Collie stops or blocks something, it says so in the session, often with wha
 
 ### Claude Code has no usable account for you
 
-The session says "Claude Code has no usable account for you. Add one under Account → Agent accounts…".
+The session says "Claude Code has no usable account for you. Add one under Settings → Agent accounts…".
 
 Why: agents run on your own Claude account, never on someone else's or the server's. Collie found none for you, or none for this project.
 
-1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer) and add a Claude account ([Connecting your accounts](accounts.md)).
+1. Open **Settings** (under **More** on a phone, in the **Account** menu on a computer) → **Agent accounts** → **Claude Code** and add a Claude account ([Connecting your accounts](accounts.md)).
 2. If you already have one, open the project's **Settings** → **Claude account** and check which account it uses.
 3. Send your message again.
 
@@ -32,7 +32,7 @@ The session says "Codex isn't signed in…" or "OpenAI refused your Codex sign-i
 
 Why: Codex runs on your own ChatGPT plan or OpenAI API key. You haven't signed in yet, or OpenAI no longer accepts the sign-in: it ended, you signed out elsewhere, or the API key is wrong or was revoked.
 
-1. Tap **Sign in to Codex** (or open **Account** → **Agent accounts** → **Codex**) and sign in with ChatGPT, or give an API key ([Connecting your accounts](accounts.md)).
+1. Tap **Sign in to Codex** (or open **Settings** → **Agent accounts** → **Codex**) and sign in with ChatGPT, or give an API key ([Connecting your accounts](accounts.md)).
 2. Send your message again. A session's agent that started before you signed in starts again first, with the new sign-in.
 
 If **Sign in with ChatGPT** says the Codex in the agent image is too old, ask an admin to rebuild the image (**Admin** → **Containers** → **Collie standard** → **Rebuild**), or sign in from a terminal with `codex login --device-auth`.
@@ -43,7 +43,7 @@ The session says "Antigravity isn't signed in…" or "OpenCode has no model prov
 
 Why: you haven't signed Antigravity in yet (or you signed it out), or OpenCode has no provider with a key, or a provider refused the key it has.
 
-1. For Antigravity, tap **Sign in with Google** under the message, or open **Account** → **Agent accounts** → **Antigravity** to sign in with Google or give a Gemini API key ([Sign in to Antigravity](accounts.md#sign-in-to-antigravity)).
+1. For Antigravity, tap **Sign in with Google** under the message, or open **Settings** → **Agent accounts** → **Antigravity** to sign in with Google or give a Gemini API key ([Sign in to Antigravity](accounts.md#sign-in-to-antigravity)).
 2. For OpenCode, tap **Add a provider** and add or replace an API key under **OpenCode** ([Connect OpenCode](accounts.md#connect-opencode)).
 3. Send your message again. A session's agent that started before you signed in starts again first, with the new sign-in.
 
@@ -59,7 +59,7 @@ You can't find a model under **Model**, or the session says that OpenCode doesn'
 
 Why: OpenCode offers only the models of providers you have a key for, and each provider's models change over time.
 
-1. Open **Account** → **Agent accounts** → **OpenCode**. If the model's provider isn't there, tap **Add an API key** ([Connect OpenCode](accounts.md#connect-opencode)). If it says **Doesn’t work yet**, add what is missing.
+1. Open **Settings** → **Agent accounts** → **OpenCode**. If the model's provider isn't there, tap **Add an API key** ([Connect OpenCode](accounts.md#connect-opencode)). If it says **Doesn’t work yet**, add what is missing.
 2. In the search under **Model**, tap **Refresh**. If OpenCode couldn't be asked, the bottom of the search says why.
 3. If the model still isn't there, type its whole ID, `provider/model`, and tap **Use “…”**. If OpenCode doesn't know that model either, an admin can rebuild the agent image for a newer OpenCode (**Admin** → **Containers** → **Collie standard** → **Rebuild**).
 
@@ -71,7 +71,7 @@ The session says "Your Claude token was rejected — it may have been copied inc
 
 Why: Claude no longer accepts the sign-in Collie holds for that account. It may have been revoked, or a pasted token was cut short.
 
-1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer).
+1. Open **Settings** (under **More** on a phone, in the **Account** menu on a computer) → **Agent accounts** → **Claude Code**.
 2. Tap ✎ on that account, then **Sign in again** (or **Paste a token instead**), and follow the steps.
 3. Send your message again.
 
@@ -81,7 +81,7 @@ The session says "The AWS sign-in of this project's Claude account has ended, so
 
 Why: an AWS sign-in lasts only so many hours, as your AWS administrator set it. Collie notifies you before it ends.
 
-Sign in again under **Account** → **Agent accounts**, then send your message again ([Connecting your accounts](accounts.md)).
+Sign in again under **Settings** → **Agent accounts**, then send your message again ([Connecting your accounts](accounts.md)).
 
 ### Too many of your containers are running
 
@@ -231,8 +231,8 @@ To work on it yourself, tap **Continue as my own session** ([Working as a team](
 
 Why: in a container, git reaches GitHub only over `https://`, with your GitHub connection (or a `GH_TOKEN` you set yourself). Look at git's message:
 
-- **`could not read Username for 'https://github.com'`**: the project has no GitHub connection. Connect GitHub in **Account** → **Agent accounts**, and check the project's **Settings** → **GitHub** ([Connecting your accounts](accounts.md)). An agent that was already running gets the connection when it next starts: use ⋯ → **Stop agent process**, then send your message again.
-- **`Repository not found`, or permission denied**: Collie's GitHub App isn't installed on that repository. Under **Agent accounts** → **GitHub**, tap **Choose repositories** and add it ([Connect GitHub](../github.md#2-connect-your-account-each-person)). With GitHub CLI's sign-in or a token, the account or the token can't reach it: the repository's organization may have to approve GitHub CLI, or a fine-grained token needs that repository ([Connect GitHub](../github.md#without-the-app-github-cli-or-a-token)).
+- **`could not read Username for 'https://github.com'`**: the project has no GitHub connection. Connect GitHub in **Settings** → **GitHub**, and check the project's **Settings** → **GitHub** ([Connecting your accounts](accounts.md)). An agent that was already running gets the connection when it next starts: use ⋯ → **Stop agent process**, then send your message again.
+- **`Repository not found`, or permission denied**: Collie's GitHub App isn't installed on that repository. Under **Settings** → **GitHub** → **GitHub connections**, tap **Choose repositories** and add it ([Connect GitHub](../github.md#2-connect-your-account-each-person)). With GitHub CLI's sign-in or a token, the account or the token can't reach it: the repository's organization may have to approve GitHub CLI, or a fine-grained token needs that repository ([Connect GitHub](../github.md#without-the-app-github-cli-or-a-token)).
 - **`Bad credentials`, or the connection says needs connecting again**: GitHub no longer accepts the token of a connection made with GitHub CLI's sign-in or a token (it expired or was revoked). Sign in again, or paste a new token.
 - **The remote starts with `git@github.com:`**: containers have no SSH keys. Switch the remote to `https://`, for example `git remote set-url origin https://github.com/OWNER/REPO.git`.
 - **GitHub refuses to let a GitHub App (or an OAuth App) create or update a workflow**: Collie's connection can't change files in `.github/workflows/`. Push that change from your own computer. An admin can add the permission to the app, after reading [GitHub](../security.md#github).
@@ -294,7 +294,7 @@ Open the latest run, fix what went wrong, then turn the schedule on again in **S
 
 ## Notifications don't arrive
 
-1. On that device, open your account page (**More** → your name on a phone, **Account** → your name on a computer). Under **Notifications**, tap **Send a test notification**.
+1. On that device, open **Settings** (under **More** on a phone, in the **Account** menu on a computer) → **Notifications** → **Notifications on this device**, and tap **Send a test notification**.
 2. Follow the steps in [Notifications and your phone](notifications.md). On an iPhone, Collie has to be on the Home Screen, and notifications turned on from there.
 
 Some notifications don't come, on purpose:
@@ -302,7 +302,7 @@ Some notifications don't come, on purpose:
 - While you use Collie on one device (in the last 3 minutes), your other devices get almost nothing.
 - When Home started the turn, Home tells you how it ended, in its conversation.
 - Teammates' sessions don't notify you about their approvals and questions: those are theirs to answer.
-- Comments and mentions stop when **Comments** is off in **Account** → your name → **Notifications**.
+- Comments and mentions stop when **Comments** is off in **Settings** → **Notifications**.
 - During your bedtime, if bedtime mode is on, Collie sends none until it ends ([Bedtime mode](notifications.md#bedtime-mode)).
 - A question that one of your rules lets Home answer waits 3 minutes; if Home answers it, no notification comes ([Home](home.md#let-home-answer-some-questions-for-you)).
 
@@ -334,7 +334,7 @@ Sign in on another device you still have and add a passkey from there, or ask an
 
 Why: a sign-in ends after 30 days without use, when you sign the device out from another one (**Signed-in devices**), or when an admin disables your account.
 
-Sign in again with your passkey. If you didn't sign it out yourself, check **Signed-in devices** and **Recent changes to your account** on your account page (**Account** → your name). If signing in fails, ask an admin.
+Sign in again with your passkey. If you didn't sign it out yourself, check **Signed-in devices** and **Recent changes to your account** in **Settings** → **Devices and sign-in**. If signing in fails, ask an admin.
 
 ### Collie says Reconnecting…
 

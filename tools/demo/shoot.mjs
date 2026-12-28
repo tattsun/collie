@@ -506,6 +506,7 @@ const manualText = {
     comment: 'Search as soon as the page opens, too, if the box has text in it',
     tz: 'UTC', // the browser's (manualContext)
     weekly: 'Weekly',
+    setting: 'token',
     list: { home: ['Recipe Box lead', 'Shop lead', 'Ideas for dinner'], working: 'Load photos faster', done: 'Print view for a recipe', teammate: 'Ken' },
     // recipe-box's issues; the first is the one the search session works on.
     issues: [
@@ -526,6 +527,7 @@ const manualText = {
     comment: 'ボックスに文字が入っていたら、ページを開いたときにも検索して',
     tz: 'Asia/Tokyo',
     weekly: '毎週',
+    setting: 'トークン',
     list: { home: ['レシピ担当', 'ショップ担当', '夕飯の相談'], working: '写真の読み込みを速くする', done: 'レシピの印刷用の表示を作る', teammate: 'Ken' },
     issues: [
       { title: '材料からレシピを探せるようにする', status: 'todo', priority: 2, labels: ['検索'], mine: true },
@@ -635,10 +637,20 @@ const manualShots = [
     },
   },
   {
+    // As when it is opened from Settings (a phone has Back for it then).
     name: 'agent-accounts',
     async ready({ page, show }) {
-      await show('#/account/agents')
+      await show('#/settings')
+      await page.evaluate(() => (location.hash = '#/account/agents'))
       await page.locator('.card').nth(2).waitFor()
+    },
+  },
+  {
+    name: 'settings',
+    async ready({ page, show, text }) {
+      await show('#/settings')
+      await page.locator('.set-input').fill(text.setting)
+      await page.locator('.set-row').nth(2).waitFor()
     },
   },
   {

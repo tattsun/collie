@@ -2,10 +2,10 @@ import { Fragment } from 'preact'
 import type { ComponentChildren, JSX } from 'preact'
 import { t } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { dismissToast, go, toasts } from '../store'
+import { backIsSettings, dismissToast, go, narrow, toasts, upToSettings } from '../store'
 import type { Agent, Status } from '../types'
 import { agentName, cls } from '../util'
-import { ICheck, IX } from './icons'
+import { IBack, ICheck, IX } from './icons'
 
 export interface MenuItem {
   label: string
@@ -133,6 +133,25 @@ export function TabLink({ href, on, children }: { href: string; on: boolean; chi
   )
 }
 
+/** The way up from a settings screen to Settings, above its title. (Not on a
+ *  phone when its Back leads there: a computer has no Back.) */
+export function ToSettings() {
+  if (narrow.value && backIsSettings()) return null
+  return (
+    <a
+      class="to-settings"
+      href="#/settings"
+      onClick={(e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        upToSettings()
+      }}
+    >
+      <IBack size={14} /> {t('Settings')}
+    </a>
+  )
+}
+
 /** kind: a class for the dialog's own layout. */
 export function Modal({ title, onClose, children, wide, kind }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; kind?: string }) {
   useEffect(() => {
@@ -245,9 +264,10 @@ export function Segmented<T extends string>({ value, options, onChange, class: c
   )
 }
 
-export function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
+/** at: its mark, for Settings to lead to it (settingsIndex.ts). */
+export function Toggle({ checked, onChange, label, hint, disabled, at }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean; at?: string }) {
   return (
-    <label class={cls('toggle', disabled && 'disabled')}>
+    <label class={cls('toggle', disabled && 'disabled')} data-at={at}>
       <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange((e.target as HTMLInputElement).checked)} />
       <span class="track">
         <span class="knob" />

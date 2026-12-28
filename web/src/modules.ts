@@ -6,9 +6,21 @@
 import type { ComponentType } from 'preact'
 import { signal } from '@preact/signals'
 
+/** What Settings (components/Settings.tsx) says of what a build adds, and
+ *  finds it by. All of it is optional: with none, it is there and found by
+ *  its name. */
+export interface Described {
+  /** What else people call it and what is on it, in any language, with
+   *  spaces between: 'license contract ライセンス 契約'. Searched whatever the
+   *  UI's language is, and never shown. */
+  words?: string
+  /** One line about it, shown under its name. */
+  hint?: () => string
+}
+
 /** A screen at #/<path>/…: a row under Home and Schedules in the list, and
  *  the main pane. */
-export interface Screen {
+export interface Screen extends Described {
   path: string
   /** The row's title. */
   label: () => string
@@ -20,18 +32,24 @@ export interface Screen {
 }
 
 /** A tab of its own in Admin, at #/admin/<id> (before Activity). */
-export interface AdminTab {
+export interface AdminTab extends Described {
   id: string
   label: () => string
   view: ComponentType
+  /** The topic of Settings it goes with: 'github', 'env', 'users',
+   *  'resources'… (GROUPS in settingsIndex.ts). Without one it is a topic
+   *  of its own, under the server's. */
+  topic?: string
 }
 
 /** A card on one of Collie's own screens. */
-export interface Section {
+export interface Section extends Described {
   /** Where it goes: 'admin-updates' is Admin → Updates, above the version. */
   where: 'admin-updates'
   /** Tells the build's cards apart (adding one again replaces it). */
   id: string
+  /** What Settings calls it: its id, without one. */
+  label?: () => string
   view: ComponentType
 }
 

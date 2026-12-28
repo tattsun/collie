@@ -4,7 +4,8 @@
 // issues Done the bar above the composer has; what stays on the page when
 // the connection was lost, and where earlier messages go as they come; and
 // when it follows what the agent writes
-// (src/timelineScroll.ts). How it moves in a browser: scroll-check.mjs.
+// (src/timelineScroll.ts); and that the marks in it that turn for ever stand
+// still off screen (src/offScreen.ts). In a browser: scroll-check.mjs.
 // (Vite strips their types, as not every Node can.)
 //   node scripts/timeline-check.mjs   (run from web/)
 import assert from 'assert/strict'
@@ -267,10 +268,40 @@ check('moved by the browser as it grew, before the timeline followed: goes on fo
   assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(990, 1100, 1100)), false)
 })
 
+check('a mark that turns stands still off screen, and turns again back on it', async () => {
+  const made = []
+  globalThis.IntersectionObserver = class {
+    seen = new Set()
+    constructor(tell) { (this.tell = tell), made.push(this) }
+    observe(el) { this.seen.add(el) }
+    unobserve(el) { this.seen.delete(el) }
+  }
+  const { stillOffScreen } = await load('offScreen.ts')
+  const mark = () => {
+    const c = new Set()
+    return { still: () => c.has('off-screen'), classList: { toggle: (x, on) => (on ? c.add(x) : c.delete(x)) } }
+  }
+  const [a, b] = [mark(), mark()]
+  const done = stillOffScreen(a)
+  stillOffScreen(b)
+  assert.equal(made.length, 1) // one observer for all of them
+  assert.equal(a.still(), false)
+  made[0].tell([{ target: a, isIntersecting: false }, { target: b, isIntersecting: true }])
+  assert.deepEqual([a.still(), b.still()], [true, false])
+  made[0].tell([{ target: a, isIntersecting: true }])
+  assert.equal(a.still(), false)
+  done()
+  assert.deepEqual([...made[0].seen], [b])
+  // Spinners ask for it, and the styles do it.
+  const read = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '../src', f), 'utf8')
+  assert.match(read('components/icons.tsx'), /stillOffScreen\(el\.current!\)/)
+  assert.match(read('styles.css'), /\.spinner\.off-screen \{\s*animation-play-state: paused;/)
+})
+
 let failed = 0
 for (const [name, fn] of cases) {
   try {
-    fn()
+    await fn()
   } catch (e) {
     failed++
     console.error(`FAIL ${name}\n  ${e.message.split('\n').join('\n  ')}`)

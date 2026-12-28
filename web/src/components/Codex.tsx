@@ -242,14 +242,14 @@ export function CodexCard({ paddock }: { paddock?: string }) {
   }
   if (!st) {
     return (
-      <section class="card col gap">
+      <section class="card col gap" data-at="codex">
         <h3>Codex</h3>
         <p class="dim small">{rich(t('Codex runs on this server with the server user’s own login: run {cmd} there.'), { cmd: <code>codex login --device-auth</code> })}</p>
       </section>
     )
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="codex">
       <h3>
         Codex{' '}
         {login && !login.refused && (

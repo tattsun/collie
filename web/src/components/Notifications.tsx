@@ -33,7 +33,7 @@ export function NotificationsCard() {
     unsupported: t('This browser can’t receive notifications while Collie is closed; you get them only while it is open.'),
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="notifications">
       <h3>
         <IBell size={15} /> {t('Notifications')}
         {on && (pushID.value || inApp) && (
@@ -74,6 +74,7 @@ export function NotificationsCard() {
         </button>
       </div>
       <Toggle
+        at="comment-notifications"
         checked={!sessionPrefs.value.noCommentPush}
         onChange={(v) => patchSessionPrefs({ noCommentPush: !v }).catch(toastError)}
         label={t('Comments')}

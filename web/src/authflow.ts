@@ -2,6 +2,7 @@ import { t } from './i18n'
 import { signal } from '@preact/signals'
 import { createPasskey, getPasskey } from './webauthn'
 import { serverName } from './appname'
+import { dropDrafts, hasDraft } from './settingsDrafts'
 
 export interface AuthStatus {
   passkeys: boolean
@@ -89,6 +90,8 @@ export async function acceptInvite(code: string, name: string, displayName: stri
 }
 
 export async function signOut() {
+  if (hasDraft() && !confirm(t('Something you typed in Settings isn’t saved. Sign out without it?'))) return
+  dropDrafts()
   await post('/api/auth/logout').catch(() => {})
   location.href = '/'
 }

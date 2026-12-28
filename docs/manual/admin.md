@@ -155,7 +155,7 @@ Running agents stop at the restart and pick up again on the next message. If the
 
 When people use more than one Collie server, every tab and Home Screen icon saying "Collie" makes them hard to tell apart. Give this one a name:
 
-1. Open **Settings** → **Users** → **Server name**.
+1. Open **Settings** → **Look and language** → **Server name**.
 2. Type the name (up to 40 characters), and tap **Save**.
 
 The name takes the place of "Collie" in the browser tab, the header of the list and the sign-in page, and becomes the app's name when someone adds Collie to their Home Screen. Open pages change at once. Empty the box and save to go back to "Collie".

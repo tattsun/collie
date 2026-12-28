@@ -422,7 +422,7 @@
   --viewer-nav: rgba(40, 47, 51, 0.7);
 }
 
-/* ---------------------------------------------------------------- theme picker (Account → Appearance) */
+/* ---------------------------------------------------------------- theme picker (Appearance.tsx) */
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

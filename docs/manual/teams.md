@@ -132,7 +132,7 @@ The **Room** (in the sidebar, or under **More** on a phone) draws the agents of 
 1. To pick what your agents look like, open the **Room** and tap **Change** under **Your character**. Everyone sees your agents as that character.
 2. To hear them, tap the speaker button at the top right and turn on **Sound**. It is off by default, and the setting is for that device only. There you can also pick music, or add some from your device.
 
-Turn the Room off for yourself in **Settings** → **Look and language** → **Room**. More in [How it works](../how-it-works.md#room).
+To hide the Room for yourself, turn off **Settings** → **Look and language** → **Show the Room**. More in [How it works](../how-it-works.md#room).
 
 ## When someone leaves
 

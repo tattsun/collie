@@ -14,7 +14,7 @@ Every setting of yours, of your projects, paddocks and groups, and for admins of
 
 ![Settings with "token" typed in: each result shows its name, whom it is for, and where it is](images/settings.webp)
 
-Or tap one of the topics under the box, such as **Notifications**. Where the same thing can be set for more than one, the topic lists each with whom it is for: **By default**, **This project only**, **This paddock only**, **This group only** or **The whole server**. **Settings** at the top of the screen it opens (Back, on a phone) returns to the list as you left it.
+Or tap one of the topics under the box, such as **Notifications**. Beside most of them is what they are set to now, and one that needs you says so in orange with a warning sign. A topic opens on a screen of its own; on a computer with a wide enough window, beside the list. Where the same thing can be set for more than one, the topic lists each with whom it is for: **By default**, **This project only**, **This paddock only**, **This group only** or **The whole server**. Coming from a project, **Settings of** that project at the top leads to all that is set for it. **Settings** at the top of the screen it opens (Back, on a phone) returns to the list as you left it.
 
 On a computer, the keyboard is enough: **/** goes to the box, ↓ and ↑ choose a result, Enter opens it and Escape clears the box.
 

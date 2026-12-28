@@ -1,11 +1,14 @@
 // Settings: the one way in to every setting, by topic or by typing what one
-// calls it. The settings themselves are on the screens they have always been
-// on (Account, Admin, a project's, a group's and a paddock's page): this
-// only leads there, and each has the way back up (ToSettings in ui.tsx).
+// calls it. A topic is a page here (PAGES), or for now leads to the screens
+// its settings are on (Account, Admin, a project's, a group's and a
+// paddock's page), each with the way back up (ToSettings in ui.tsx).
 // What there is, and where, is in settingsIndex.ts.
+import type { ComponentType } from 'preact'
 import { computed, signal } from '@preact/signals'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { back, canCreateGroups, desktop, go, groups, issueById, keepHere, keptHere, lookedAt, me, narrow, paddockById, paddocks, projectById, projectManager, projects, projectSandbox, sandbox, sessionById, stateLoaded } from '../store'
+import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, issueById, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, paddockById, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, route, sandbox, sessionById, stateLoaded, updateStatus, users, version } from '../store'
+import { hasDraft } from '../settingsDrafts'
+import { theme, themeName } from '../theme'
 import { lang, t } from '../i18n'
 import { ja } from '../i18n-ja'
 import { adminTabs, screens, sections } from '../modules'
@@ -13,25 +16,29 @@ import { addedSettings, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS, type C
 import { hitsIn, searchSettings, type Findable } from '../settingsSearch'
 import { highlightParts, rank, type Match } from '../fuzzy'
 import { slashForFilter } from '../side'
-import { isTouch } from '../util'
+import { cls, isTouch } from '../util'
 import type { Project } from '../types'
 import { Finder, type FinderRow } from './Finder'
-import { loadMyGitHub } from './GitHub'
-import { IBack, IChevron, ISearch, IX, Spinner } from './icons'
+import { loadMyGitHub, type MyGitHub } from './GitHub'
+import { IAlert, IBack, IChevron, ISearch, IX, Spinner } from './icons'
 import { hasIssues } from './Issues'
 import { projectGroups } from './NewSession'
 import { paddockMine } from './PaddockPage'
 import { mayHavePaddock, PaddockMark } from './Paddocks'
 import { Highlighted } from './ProjectPicker'
+import { SettingLink, Unsaved } from './SettingRow'
+import { LookTopic } from './SettingsLook'
 import { ToSettings } from './ui'
 
 // ---------------------------------------------------------------- what is there for me
 
-/** Whether there is a way to connect to GitHub here: a project shows its connection only then. */
-const github = signal(false)
+/** The topics that are pages here. */
+const PAGES: Record<string, ComponentType> = { look: LookTopic }
+
+const gitHub = signal<MyGitHub | null>(null)
 const askGitHub = () =>
   loadMyGitHub()
-    .then((g) => (github.value = !!(g.app || g.cli || g.conns?.length)))
+    .then((g) => (gitHub.value = g))
     .catch(() => {})
 
 const can = computed<Can>(() => ({
@@ -40,7 +47,8 @@ const can = computed<Can>(() => ({
   isolation: sandbox.value.available,
   createGroups: canCreateGroups.value,
   paddocks: paddocks.value.length > 0,
-  github: github.value,
+  // (A project shows its connection only where there is a way to have one.)
+  github: !!(gitHub.value?.app || gitHub.value?.cli || gitHub.value?.conns?.length),
 }))
 
 function projectCan(p: Project): ProjectCan {
@@ -333,8 +341,9 @@ function Rows({ list, words = NONE, topicOf, onOpen }: { list: Entry[]; words?: 
 /** What is kept with the history entry, for coming back to it. */
 interface Kept {
   q?: string
-  /** The row last opened. */
+  /** The row last opened, on a topic's page or beside it. */
   row?: string
+  inTopic?: boolean
 }
 
 /** The arrow keys go from row to row, and up from the first to the search box. */
@@ -350,25 +359,49 @@ function moveInRows(e: KeyboardEvent, box?: HTMLElement | null) {
 }
 
 /** Back where one was, once the rows are there: on the row opened from here. */
-function useKeptRow(ref: { current: HTMLElement | null }) {
-  const [row] = useState(() => (keptHere() as Kept | undefined)?.row)
+function useKeptRow(ref: { current: HTMLElement | null }, inTopic = false) {
+  const row = () => {
+    const kept = keptHere() as Kept | undefined
+    return !!kept?.inTopic === inTopic ? kept?.row : undefined
+  }
+  const [first] = useState(row)
   useLayoutEffect(() => {
-    if (row) ref.current?.querySelector<HTMLElement>(`.set-row[data-id="${CSS.escape(row)}"]`)?.focus()
-  }, [])
-  return row
+    const id = row()
+    if (id) ref.current?.querySelector<HTMLElement>(`.set-row[data-id="${CSS.escape(id)}"]`)?.focus()
+  }, [route.value])
+  return first
 }
+
+/** The topic opened last: on a computer, Settings opens with it. */
+const LAST = 'collie.settings.topic'
 
 export function SettingsPage({ topic }: { topic?: string }) {
   useEffect(() => void askGitHub(), [])
+  const topics = shown.value.flatMap((g) => g.topics)
+  const x = topics.find((y) => y.id === topic)
+  useEffect(() => {
+    if (x) localStorage.setItem(LAST, x.id)
+  }, [x?.id])
   if (!stateLoaded.value)
     return (
-      <div class="page page-pad narrow set-page">
+      <div class="page page-pad narrow">
         <Head title={t('Settings')} />
         <Spinner />
       </div>
     )
-  const x = topic && shown.value.flatMap((g) => g.topics).find((y) => y.id === topic)
-  return x ? <TopicPage key={x.id} x={x} /> : <SettingsHome />
+  // On a phone the topics are one screen, and the one chosen is another. On a
+  // computer it is beside them, as far as there is room (styles.css), which
+  // Settings itself fills with the one looked at last.
+  const last = () => topics.find((y) => y.id === localStorage.getItem(LAST)) || topics.find((y) => PAGES[y.id]) || topics[0]
+  const beside = x || (narrow.value ? undefined : last())
+  return (
+    <div class={cls('page set-page', x && 'set-in-topic')}>
+      <div class={cls('set-panes', !narrow.value && 'two')}>
+        {(!narrow.value || !x) && <Contents at={beside} />}
+        {beside && <TopicPage key={beside.id} x={beside} />}
+      </div>
+    </div>
+  )
 }
 
 function Head({ title }: { title: string }) {
@@ -382,20 +415,27 @@ function Head({ title }: { title: string }) {
   )
 }
 
-/** One topic: its settings, each with whom it is for, to choose from. */
+/** One topic: its settings, or for now the ways to them, each with whom it is for. */
 function TopicPage({ x }: { x: TopicShown }) {
+  const Page = PAGES[x.id]
   const rows = useRef<HTMLDivElement>(null)
-  useKeptRow(rows)
+  useKeptRow(rows, true)
   // "/" goes to the search, which is on Settings.
-  useEffect(() => onSlash(() => go('#/settings')), [])
+  useEffect(() => (narrow.value ? onSlash(() => go('#/settings')) : undefined), [])
   return (
-    <div class="page page-pad narrow set-page">
+    <div class="set-main">
       <ToSettings />
       <Head title={x.name} />
       <p class="dim set-lead">{x.lead}</p>
-      <div ref={rows} onKeyDown={(e) => moveInRows(e)}>
-        <Rows list={x.entries} onOpen={(row) => keepHere({ row } satisfies Kept)} />
-      </div>
+      {Page ? (
+        <div class="sb-page">
+          <Page />
+        </div>
+      ) : (
+        <div ref={rows} onKeyDown={(e) => moveInRows(e)}>
+          <Rows list={x.entries} onOpen={(row) => keepHere({ row, inTopic: true } satisfies Kept)} />
+        </div>
+      )}
     </div>
   )
 }
@@ -412,7 +452,8 @@ function onSlash(f: () => void) {
   return () => document.removeEventListener('keydown', key, true)
 }
 
-function SettingsHome() {
+/** The search, and the topics or what it finds. */
+function Contents({ at }: { at?: TopicShown }) {
   const [q, setQ] = useState(() => (keptHere() as Kept | undefined)?.q || '')
   const composing = useRef(false)
   const box = useRef<HTMLInputElement>(null)
@@ -442,7 +483,7 @@ function SettingsHome() {
 
   useEffect(() => {
     // (Not on a phone, whose keyboard would cover the topics.)
-    if (!kept && !isTouch) box.current?.focus()
+    if (!kept && !isTouch && !route.peek().tab) box.current?.focus()
     return onSlash(() => {
       box.current?.focus()
       box.current?.select()
@@ -455,7 +496,10 @@ function SettingsHome() {
     if (e.key === 'ArrowDown') rows()?.focus()
     else if (e.key === 'Enter' && query) {
       if (isTouch) box.current?.blur() // away with the keyboard, over what was found
-      else if (results.found.length) rows()?.click()
+      else if (results.found.length) {
+        rows()?.focus() // (out of the box, which stays beside what it opens)
+        rows()?.click()
+      }
     } else if (e.key === 'Escape' && q) type('')
     else return
     e.preventDefault()
@@ -466,7 +510,7 @@ function SettingsHome() {
   }, [shown.value])
 
   return (
-    <div class="page page-pad narrow set-page">
+    <div class="set-side">
       <Head title={t('Settings')} />
       <div class="set-search" role="search">
         <ISearch size={17} />
@@ -509,7 +553,7 @@ function SettingsHome() {
         )}
       </div>
       <div ref={body} onKeyDown={(e) => moveInRows(e, box.current)}>
-        {query ? <Results list={results.found} words={results.words} q={query} topicOf={topicOf} onOpen={opened} /> : <Topics onOpen={opened} />}
+        {query ? <Results list={results.found} words={results.words} q={query} topicOf={topicOf} onOpen={opened} /> : <Topics at={at?.id} onOpen={opened} />}
       </div>
     </div>
   )
@@ -530,24 +574,97 @@ function Results({ list, words, q, topicOf, onOpen }: { list: Entry[]; words: st
   )
 }
 
-function Topics({ onOpen }: { onOpen: (id: string) => void }) {
+/** What a topic is set to, in a word or two, where that says something: from
+ *  what the page has already, so nothing is asked for it. warn: it asks for
+ *  something to be done. */
+function valueOf(id: string): { text: string; warn?: boolean } | undefined {
+  switch (id) {
+    case 'devices':
+      if (desktop.value) return undefined
+      if (!passkeyCount.value) return { text: t('No passkey'), warn: true }
+      return { text: passkeyCount.value === 1 ? t('1 passkey') : t('{n} passkeys', { n: passkeyCount.value }) }
+    case 'notifications':
+      return { text: notifyEnabled.value ? t('On') : t('Off') }
+    case 'look':
+      return { text: `${themeName(theme.value)} · ${lang.value === 'ja' ? '日本語' : 'English'}` }
+    case 'accounts': {
+      if (desktop.value) return undefined
+      const on = [
+        !claudeMissing.value.includes(homeProject.value?.id || '') && 'Claude',
+        codexStatus.value?.login && 'Codex',
+        antigravityStatus.value?.login && 'Antigravity',
+        openCodeStatus.value?.providers.length && 'OpenCode',
+      ].filter(Boolean)
+      return on.length ? { text: on.join(', ') } : { text: t('not connected'), warn: true }
+    }
+    case 'github': {
+      const conns = gitHub.value?.conns
+      if (conns?.some((c) => c.broken)) return { text: t('Needs a look'), warn: true }
+      return gitHub.value ? { text: conns?.length ? conns.map((c) => c.label || '@' + c.login).join(', ') : t('not connected') } : undefined
+    }
+    case 'projects':
+      return { text: String(projects.value.length) }
+    case 'paddocks':
+      return { text: String(paddocks.value.length) }
+    case 'groups':
+      return { text: String(groups.value.length) }
+    case 'users':
+      return { text: String(users.value.length) }
+    case 'updates':
+      return { text: updateStatus.value?.available ? t('{version} is out', { version: updateStatus.value.latest }) : version.value }
+  }
+}
+
+function Topics({ at, onOpen }: { at?: string; onOpen: (id: string) => void }) {
+  const list = useRef<HTMLDivElement>(null)
+  // Coming from a project: what is set for it, all in one place.
+  const p = projectById.value.get(from.value.project || '')
+  const open = (e: MouseEvent, id: string, to: string) => {
+    onOpen(id)
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    // Beside each other they are tabs, which take each other's place.
+    const beside = !!list.current?.closest('.set-panes')?.querySelector<HTMLElement>('.set-main')?.offsetWidth
+    go(to, { replace: beside && to.startsWith('#/settings/') })
+  }
   return (
-    <div class="set-groups">
-      {shown.value.map((g) => (
-        <section key={g.id} class="set-group" aria-labelledby={'set-' + g.id}>
-          <h2 id={'set-' + g.id}>{g.name}</h2>
-          <ul class="set-list">
-            {g.topics.map((x) => (
-              <li key={x.id}>
-                <a class="set-row set-topic" data-id={x.id} href={x.to || `#/settings/${x.id}`} onClick={() => onOpen(x.id)}>
-                  <span class="grow">{x.name}</span>
-                  <IChevron size={15} />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+    <div ref={list}>
+      {p && (
+        <div class="sb-rows set-from">
+          <SettingLink name={t('Settings of {name}', { name: p.name })} sub={t('What is set for this project')} href={`#/p/${p.id}/settings`} />
+        </div>
+      )}
+      <div class="set-groups">
+        {shown.value.map((g) => (
+          <section key={g.id} class="set-group" aria-labelledby={'set-' + g.id}>
+            <h2 id={'set-' + g.id}>{g.name}</h2>
+            <ul class="set-list">
+              {g.topics.map((x) => {
+                const v = valueOf(x.id)
+                const to = x.to || `#/settings/${x.id}`
+                return (
+                  <li key={x.id}>
+                    <a class={cls('set-row set-topic', at === x.id && 'on')} aria-current={route.value.tab === x.id ? 'page' : undefined} data-id={x.id} href={to} onClick={(e) => open(e, x.id, to)}>
+                      <span>{x.name}</span>
+                      {hasDraft(x.id) ? (
+                        <Unsaved />
+                      ) : (
+                        v && (
+                          <span class={cls('set-value', v.warn && 'warn')}>
+                            {v.warn && <IAlert size={13} />}
+                            <span class="ellipsis">{v.text}</span>
+                          </span>
+                        )
+                      )}
+                      <IChevron size={15} />
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   )
 }

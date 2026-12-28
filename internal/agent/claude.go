@@ -382,9 +382,8 @@ func (c *Claude) reply(askID string, r Reply, interrupt, follows bool) error {
 		notes := map[string]any{}
 		var parts []string
 		for _, q := range a.questions {
-			v := strings.Join(r.Answers[q.ID], ", ")
-			answers[q.ID] = v
-			parts = append(parts, v)
+			answers[q.ID] = strings.Join(r.Answers[q.ID], ", ")
+			parts = append(parts, r.shown(q.ID, r.Answers[q.ID]))
 			if r.Note != "" {
 				// Claude Code tells the model `"question"="answer" notes: …`
 				// (an answer of its own for the note is left out).
@@ -1034,13 +1033,13 @@ func orDefault(s, d string) string {
 func authNotice(result string, host bool) string {
 	switch {
 	case strings.Contains(result, "Not logged in") && host:
-		return "Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key), or sign in as the server user by running claude once. Collie's agents don't read ~/.bashrc."
+		return "Claude Code has no usable account for you. Add one under Settings → Agent accounts (Sign in with Claude, Bedrock or an API key), or sign in as the server user by running claude once. Collie's agents don't read ~/.bashrc."
 	case strings.Contains(result, "Not logged in"):
-		return "Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key); if you already did, check which account this project uses in Project → Settings."
+		return "Claude Code has no usable account for you. Add one under Settings → Agent accounts (Sign in with Claude, Bedrock or an API key); if you already did, check which account this project uses in Project → Settings."
 	case strings.Contains(result, "OAuth access token is invalid") && host:
-		return "Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts; without an account, sign in again as the server user (run claude, then /login)."
+		return "Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Settings → Agent accounts; without an account, sign in again as the server user (run claude, then /login)."
 	case strings.Contains(result, "OAuth access token is invalid"):
-		return "Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts."
+		return "Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Settings → Agent accounts."
 	}
 	return ""
 }

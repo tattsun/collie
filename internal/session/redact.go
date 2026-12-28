@@ -275,20 +275,20 @@ func (rd *redactor) item(it *model.Item) {
 	}
 	it.Text = rd.text(it.Text)
 	if t := it.Tool; t != nil {
+		t.Name = rd.text(t.Name)
 		t.Input = rd.json(t.Input)
 		t.Output = rd.text(t.Output)
 		t.Diff = rd.text(t.Diff)
 	}
 	// Slices are copied first: the driver may still hold them.
 	if a := it.Ask; a != nil {
+		a.Tool = rd.text(a.Tool)
 		a.Input = rd.json(a.Input)
 		a.Title = rd.text(a.Title)
 		a.Body = rd.text(a.Body)
 		a.Answer = rd.text(a.Answer)
-		a.Options = slices.Clone(a.Options)
-		for i := range a.Options {
-			a.Options[i].Label = rd.text(a.Options[i].Label)
-		}
+		a.Options = rd.options(a.Options) // (asked.go)
+		a.Questions = rd.questions(a.Questions)
 	}
 	it.Plan = slices.Clone(it.Plan)
 	for i := range it.Plan {

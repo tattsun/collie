@@ -93,7 +93,7 @@ export function NewProjectForm({ onDone }: { onDone?: (p: Project) => void }) {
         <label class="field">
           <span class="field-l">{t('Repository URL')}</span>
           <input class="input mono" value={url} placeholder={inContainer ? 'https://github.com/you/repo.git' : 'git@github.com:you/repo.git'} autoCapitalize="off" autoCorrect="off" spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
-          <span class="field-h">{inContainer ? t('https:// only. Cloned inside your container for the project, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.') : t("Cloned on the server with the server user's git setup and your environment, where private GitHub repositories use your GitHub connection (Account → Agent accounts) or a GH_TOKEN.")}</span>
+          <span class="field-h">{inContainer ? t('https:// only. Cloned inside your container for the project, where private GitHub repositories use your GitHub connection (Settings → GitHub) or a GH_TOKEN.') : t("Cloned on the server with the server user's git setup and your environment, where private GitHub repositories use your GitHub connection (Settings → GitHub) or a GH_TOKEN.")}</span>
         </label>
       )}
       {kind === 'clone' && gh && !!gh.conns?.length && (
@@ -436,7 +436,7 @@ export function ProjectPage({ id }: { id: string }) {
           )}
           {/* Only its owner (a group's owners) can remove it. */}
           {!p.home && projectManager(p) && (
-            <div class="danger-zone">
+            <div class="danger-zone" data-at="remove-project">
               <button class="btn ghost danger small" onClick={remove}>
                 <ITrash size={14} /> {t('Remove project')}
               </button>
@@ -508,8 +508,8 @@ function CloneFailed({ p }: { p: Project }) {
       <div class="error-box">{ts(p.error || '')}</div>
       <p class="dim small">
         {isolated
-          ? t('The clone runs inside the container of whoever clones it, with their environment: a private GitHub repository needs their GitHub connection to reach it (Account → Agent accounts), or a GH_TOKEN that can read it in Account → My environment or in this project’s secrets (Settings).')
-          : t("The clone runs on the server with the server user's git setup and the environment of whoever clones it: a private GitHub repository needs their GitHub connection to reach it (Account → Agent accounts), or a GH_TOKEN that can read it in Account → My environment or in this project’s secrets (Settings).")}
+          ? t('The clone runs inside the container of whoever clones it, with their environment: a private GitHub repository needs their GitHub connection to reach it (Settings → GitHub), or a GH_TOKEN that can read it in Settings → Environment and secrets or in this project’s secrets (Settings).')
+          : t("The clone runs on the server with the server user's git setup and the environment of whoever clones it: a private GitHub repository needs their GitHub connection to reach it (Settings → GitHub), or a GH_TOKEN that can read it in Settings → Environment and secrets or in this project’s secrets (Settings).")}
       </p>
       {canRetry ? (
         <>

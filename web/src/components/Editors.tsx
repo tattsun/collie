@@ -67,7 +67,7 @@ export function EnvEditor({ url, placeholder, note, everyone }: { url: string; p
       {personal.length > 0 && (
         <p class="warn small">
           <IAlert size={12} />{' '}
-          {t('{names} looks like a personal credential. Every member’s agents in this project would use it, in place of their own, and could reveal it. Each member can set their own in Account → My environment instead.', { names: personal.join(', ') })}
+          {t('{names} looks like a personal credential. Every member’s agents in this project would use it, in place of their own, and could reveal it. Each member can set their own in Settings → Environment and secrets instead.', { names: personal.join(', ') })}
         </p>
       )}
       <div class="modal-actions">

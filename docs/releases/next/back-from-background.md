@@ -1,0 +1,1 @@
+- **Quicker when you come back**: when you bring Collie back to the front on your phone and its connection has gone meanwhile, the latest messages now show within a second or two. It used to wait more than six seconds first.

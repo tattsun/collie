@@ -4,14 +4,32 @@
 
 Every agent starts with settings gathered from several places: your defaults for new sessions, your skills and MCP servers, Claude Code plugins, environment variables, and the repository's own files. This chapter shows where each one is set, who sets it, and which one wins when they disagree.
 
+## Find a setting
+
+Every setting of yours, of your projects, paddocks and groups, and for admins of the server, is under **Settings**.
+
+1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
+2. In **Find a setting** at the top, type a name ("network", "passkey") or your own word for it ("dark", "out of memory"). English and Japanese words both work, whichever language Collie is in.
+3. Tap a result. Collie opens the screen the setting is on, goes to it and marks it for a moment. A project's setting asks which project first, unless you came to Settings from one of them.
+
+![Settings with "token" typed in: each result shows its name, whom it is for, and where it is](images/settings.webp)
+
+Or tap one of the topics under the box, such as **Notifications**. Where the same thing can be set for more than one, the topic lists each with whom it is for: **By default**, **This project only**, **This paddock only**, **This group only** or **The whole server**. **Settings** at the top of the screen it opens (Back, on a phone) returns to the list as you left it.
+
+On a computer, the keyboard is enough: **/** goes to the box, ↓ and ↑ choose a result, Enter opens it and Escape clears the box.
+
+- You see only what you can open: what is for admins shows only to admins, and what the server can't do isn't there.
+- The search goes over the names of the settings and what they do, never over what you put in them, such as variables and secrets. What you type stays in your browser.
+- If nothing fits, **Look in the manual** under the results opens this manual.
+
 ## Where an agent's settings come from
 
 | What | Where | Set by | Reaches |
 |---|---|---|---|
-| Model, effort and instructions for new sessions | **Account** → **Agent accounts** → **New sessions** | You | Sessions you start, also through Home |
-| Skills and MCP servers | **Admin** → **Global skills & MCP**, then **Account** → **My skills & MCP** | Admins, then you | Agents in isolated projects |
+| Model, effort and instructions for new sessions | **Settings** → **How agents work** → **Model and effort of new sessions** | You | Sessions you start, also through Home |
+| Skills and MCP servers | **Admin** → **Global skills & MCP**, then **Settings** → **Skills, MCP and plugins** → **My skills & MCP** | Admins, then you | Agents in isolated projects |
 | Claude Code plugins | Five levels, from **Admin** → **Global plugins** to the repository | Admins, group owners, you, project owners, the repository | Claude Code in isolated projects |
-| Environment variables | **Admin** → **Global environment**, **Account** → **Agent accounts** → **My environment**, Project → **Settings** → **Project secrets** | Admins, you, project owners | Agents and terminals |
+| Environment variables | **Admin** → **Global environment**, **Settings** → **Environment and secrets** → **My environment**, Project → **Settings** → **Project secrets** | Admins, you, project owners | Agents and terminals |
 | Repository files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`) | The repository | Whoever commits them | Everyone working in the repository |
 
 > [!NOTE]
@@ -23,11 +41,8 @@ Inside a [paddock](paddocks.md), what you and your groups set for all of your pr
 
 ## Set your defaults for new sessions
 
-1. Open **Agent accounts**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Agent accounts**.
-
-   ![Account → Agent accounts](images/agent-accounts.webp)
-
-2. Scroll to **New sessions**.
+1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
+2. Tap **How agents work**, then **Model and effort of new sessions**. **Agent accounts** opens at **New sessions**.
 3. Under each agent, choose a **Model** and an **Effort**. **Default** leaves the choice to the agent; **Other…** takes a model id that isn't listed, saved when you leave the box. Codex's and OpenCode's efforts depend on the model ([Sessions and conversations](sessions.md)). Each choice is saved at once. OpenCode's **Model** opens a search ([Choose one of OpenCode's models](sessions.md#choose-one-of-opencodes-models)). Antigravity lists its models once a session of yours with it has started.
 
 You can also save the model and effort you picked in the new session form: under **Advanced settings**, tap **Make these my defaults**.
@@ -40,7 +55,7 @@ You can also save the model and effort you picked in the new session form: under
 
 Write down how you like to work once, instead of in every message.
 
-1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer). Under **New sessions**, write in **Instructions for all sessions**, for example "Write pull request titles in English and descriptions in Japanese."
+1. Open **Settings** → **How agents work** → **Instructions for all sessions** ([Find a setting](#find-a-setting)), and write in the box, for example "Write pull request titles in English and descriptions in Japanese."
 2. Press **Save**. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
 - The instructions are added to the agent's system prompt, for every agent, in all of your projects (host-run ones too) and in Home. An agent that can't take additions to its system prompt gets them at the start of the session's first message instead. Your messages and the repository's files are left as they are.
@@ -55,7 +70,7 @@ A **skill** is a short guide, in a file named `SKILL.md`, on how to do one kind 
 
 To add a skill:
 
-1. Open your account page (**More** → your name on a phone, **Account** → (your name) **— account** on a computer), then **My skills & MCP**.
+1. Open **Settings** → **Skills, MCP and plugins** → **My skills & MCP**.
 2. Next to **Skills**, tap **+ Claude** (or **+ Codex**).
 3. Type a name (lowercase letters, digits and `-`).
 4. Collie opens a `SKILL.md` with a template. Fill in its `description` (what the skill is for and when to use it) and the instructions below it.
@@ -86,13 +101,13 @@ Plugins can be turned on at five levels. A later level wins, and **Turn off** ke
 
 1. **Global**: admins, in **Admin** → **Global plugins**
 2. **Group**: the group's owners, on the group's page. Applies to the group's projects
-3. **Personal**: you, in **Account** → **My plugins**
+3. **Personal**: you, in **Settings** → **Skills, MCP and plugins** → **My plugins**
 4. **Project**: the project's owners, in Project → **Settings** → **Plugins**
 5. **Repository**: `enabledPlugins` in the repository's `.claude/settings.json`
 
 To add one for all of your projects:
 
-1. Open your account page (**More** → your name on a phone, **Account** → (your name) **— account** on a computer), then **My plugins**.
+1. Open **Settings** → **Skills, MCP and plugins** → **My plugins**.
 2. Search the directory, or type `name@marketplace`, and press **Add**.
 3. Leave it on **Install** (or choose **Turn off** to keep out one that a broader level turned on).
 4. Press **Save**. Collie asks for your passkey again.
@@ -154,7 +169,7 @@ An agent that uses your claude.ai sign-in also has the connectors of your claude
 
 Environment variables give agents and terminals tokens and settings, such as a `GH_TOKEN`.
 
-1. Open **Agent accounts** (under **More** on a phone, in the **Account** menu on a computer) and scroll to **My environment**.
+1. Open **Settings** → **Environment and secrets** → **My environment**.
 2. Write one `KEY=VALUE` per line.
 3. Press **Save**. Collie asks for your passkey again.
 

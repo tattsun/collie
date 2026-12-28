@@ -939,7 +939,7 @@ export function ClaudeAccountsCard() {
     load()
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="claude">
       <h3>Claude Code</h3>
       <p class="dim small">
         {paddocks.value.length > 0
@@ -1189,7 +1189,7 @@ export function ProjectClaudeAccount({ projectId }: { projectId: string }) {
     }
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="claude">
       <h3>{t('Claude account')}</h3>
       <p class="dim small">{t('Which of your Claude accounts agents use in this project. Other members of a group project use their own.')}</p>
       {data.accounts.length === 0 && !chosen && up.by !== 'lost' ? (

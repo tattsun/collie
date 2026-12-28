@@ -1,8 +1,8 @@
 import { memo } from 'preact/compat'
 import { createContext, type ComponentChildren } from 'preact'
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { computed } from '@preact/signals'
-import type { Item, Session, Ask, PlanStep, Note, Question } from '../types'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { computed, type ReadonlySignal } from '@preact/signals'
+import type { Item, Session, Ask, PlanStep, Note, Question, Reaction, Thread } from '../types'
 import { antigravityStatusIn, clock, codexStatusIn, go, me, mine, projectById, projectPaddock, sessionById, signInsPage, timeline, toast, toastError, userName } from '../store'
 import { api } from '../api'
 import { mathReady, renderBlocks } from '../markdown'
@@ -12,7 +12,7 @@ import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
 import { readComments } from '../diffComments'
 import { SentComments } from './DiffComments'
 import { describeTool, riskTags } from './tools'
-import { ancestors, arrange } from '../timelineTree'
+import { ancestors, arrange, type Tree } from '../timelineTree'
 import { followsAfter, placeAt, type Place, type Stick } from '../timelineScroll'
 import { clockTime, cls, copyText, duration, firstLine, isTouch, shortMode } from '../util'
 import { AutoMessage, LimitNotice } from './AutoContinue'
@@ -356,14 +356,16 @@ function StatusIcon({ status }: { status: string }) {
 
 /** What the timeline nests (see timelineTree.ts), for the tool calls in it
  *  at any depth: their items, which of them an open request is inside, and
- *  whose session it is. */
-const Nest = createContext<{ kids: Map<string, Item[]>; asking: Set<string>; sid: string; owner?: string } | null>(null)
+ *  whose session it is. The tree is a signal, and each tool call takes its
+ *  own part of it: it changes with every word the agent writes, and would
+ *  have all of them drawn again for each. */
+const Nest = createContext<{ tree: ReadonlySignal<Tree>; sid: string; owner?: string } | null>(null)
 
 function ToolCall({ item, cwd }: { item: Item; cwd: string }) {
   const tool = item.tool!
   const nest = useContext(Nest)
-  const kids = nest?.kids.get(item.id)
-  const asking = !!nest?.asking.has(item.id)
+  const kids = useMemo(() => computed(() => nest?.tree.value.kids.get(item.id)), [nest, item.id]).value
+  const asking = useMemo(() => computed(() => !!nest?.tree.value.asking.has(item.id)), [nest, item.id]).value
   const [open, setOpen] = useState(false)
   const v = describeTool(tool.name, tool.input, cwd)
   const elines = useMemo(() => (tool.diff ? parseDiff(tool.diff) : editLines(tool.name, tool.input)), [tool.diff, tool.input, tool.name])
@@ -1029,6 +1031,68 @@ function tapShows(e: MouseEvent): boolean {
   return !!getSelection()?.isCollapsed
 }
 
+interface RowProps {
+  item: Item
+  sid: string
+  cwd: string
+  owner?: string
+  last: boolean
+  /** the session, where something in the row needs it (else it needn't be
+   *  drawn again when the session changes) */
+  s?: Session
+  /** can be commented on */
+  can: boolean
+  /** can be replied to */
+  reply: boolean
+  /** tapped: its buttons show */
+  acting: boolean
+  threads?: Thread[]
+  rx?: Reaction[]
+  onTap: (el: Element, item: string) => void
+  onDone: () => void
+}
+
+/** An item in the timeline itself, with its buttons, reactions and comments.
+ *  Only the rows with something new are drawn again: the timeline is with
+ *  every word the agent writes (scripts/render-check.mjs counts). */
+const Row = memo(function Row({ item: it, sid, cwd, owner, last, s, can, reply, acting, threads, rx, onTap, onDone }: RowProps) {
+  const count = threads?.find((x) => !x.anchor.quote)?.comments.length
+  const target = { item: it.id }
+  return (
+    <div
+      class={cls('it it-' + it.kind, (can || reply) && 'can-act', acting && 'act')}
+      data-item={it.id}
+      data-done={it.done ? '1' : undefined}
+      onClick={(can || reply) && isTouch && !tiles(it) ? (e) => tapShows(e) && onTap(e.currentTarget, it.id) : undefined}
+    >
+      <ItemView
+        item={it}
+        sid={sid}
+        cwd={cwd}
+        owner={owner}
+        last={last}
+        action={
+          s && can && tiles(it) ? (
+            <>
+              <ReactButton s={s} target={target} list={rx} class="media-rx" />
+              <CommentOn s={s} item={it} count={count} label={itemLabel(it)} />
+            </>
+          ) : undefined
+        }
+      />
+      {s && (can || reply) && !tiles(it) && it.done && (
+        <span class="hover-cmt">
+          {reply && <ReplyButton s={s} item={it} onDone={onDone} />}
+          {can && <ReactButton s={s} target={target} list={rx} />}
+          {can && <CommentOn s={s} item={it} label={itemLabel(it)} />}
+        </span>
+      )}
+      {s && rx && <ReactionRow s={s} target={target} list={rx} />}
+      {s && threads && <ItemThreads s={s} list={threads} />}
+    </div>
+  )
+})
+
 /** Whether the browser keeps what is on screen in place when something above
  *  it changes its height. Safari does since 27. */
 const ANCHORS = CSS.supports('overflow-anchor', 'auto')
@@ -1041,7 +1105,6 @@ export function Timeline({ session }: { session: Session }) {
   const items = tl.items.value
   const loaded = tl.loaded.value
   const start = tl.start.value
-  const early = tl.early.value
   const threads = tl.threads.value
   const reactions = tl.reactions.value
   const comments = commentsOn(session)
@@ -1087,12 +1150,17 @@ export function Timeline({ session }: { session: Session }) {
 
   // A sub-agent's items go into its tool call; open requests, from
   // anywhere, at the end (timelineTree.ts).
-  const { top, kids, asks, asking } = useMemo(() => arrange(items, early), [items, early])
-  const nest = useMemo(() => ({ kids, asking, sid: session.id, owner: session.owner }), [kids, asking, session.id, session.owner])
+  const tree = useMemo(() => {
+    let was: Tree | undefined
+    return computed(() => (was = arrange(tl.items.value, tl.early.value, was)))
+  }, [tl])
+  const { top, asks } = tree.value
+  const nest = useMemo(() => ({ tree, sid: session.id, owner: session.owner }), [tree, session.id, session.owner])
   // Which sub-agent asks each open request: its tool calls, outermost first.
   const from = useMemo(() => {
-    const byId = new Map(items.map((it) => [it.id, it]))
     const m = new Map<string, string>()
+    if (!asks.some((a) => a.parent)) return m
+    const byId = new Map(items.map((it) => [it.id, it]))
     for (const a of asks) {
       if (!a.parent) continue
       const names = ancestors(a, byId).map((x) => {
@@ -1354,6 +1422,9 @@ export function Timeline({ session }: { session: Session }) {
     keep(el, it)
     if (held.current) held.current = hold(el)
   }, [act, sel])
+  // (The same functions all the time, for Row's sake.)
+  const tap = useCallback((el: Element, id: string) => (stay(el), setAct((was) => (was === id ? null : id))), [])
+  const untap = useCallback(() => setAct(null), [])
   const selBar = sel && (
     <SelectionBar
       at={isTouch ? undefined : sel}
@@ -1383,42 +1454,24 @@ export function Timeline({ session }: { session: Session }) {
           const ths = comments ? byItem.get(it.id) : undefined
           const can = comments && commentable(it)
           const reply = own && repliable(it)
-          const count = ths?.find((x) => !x.anchor.quote)?.comments.length
           const rx = can ? reactions[it.id] : undefined
-          const target = { item: it.id }
           return (
-            <div
+            <Row
               key={it.id}
-              class={cls('it it-' + it.kind, (can || reply) && 'can-act', act === it.id && !sel && 'act')}
-              data-item={it.id}
-              data-done={it.done ? '1' : undefined}
-              onClick={(can || reply) && isTouch && !tiles(it) ? (e) => tapShows(e) && (stay(e.currentTarget), setAct(act === it.id ? null : it.id)) : undefined}
-            >
-              <ItemView
-                item={it}
-                sid={session.id}
-                cwd={session.cwd}
-                owner={session.owner}
-                last={it.id === lastResult}
-                action={
-                  can && tiles(it) ? (
-                    <>
-                      <ReactButton s={session} target={target} list={rx} class="media-rx" />
-                      <CommentOn s={session} item={it} count={count} label={itemLabel(it)} />
-                    </>
-                  ) : undefined
-                }
-              />
-              {(can || reply) && !tiles(it) && it.done && (
-                <span class="hover-cmt">
-                  {reply && <ReplyButton s={session} item={it} onDone={() => setAct(null)} />}
-                  {can && <ReactButton s={session} target={target} list={rx} />}
-                  {can && <CommentOn s={session} item={it} label={itemLabel(it)} />}
-                </span>
-              )}
-              {rx && <ReactionRow s={session} target={target} list={rx} />}
-              {ths && <ItemThreads s={session} list={ths} />}
-            </div>
+              item={it}
+              sid={session.id}
+              cwd={session.cwd}
+              owner={session.owner}
+              last={it.id === lastResult}
+              s={can || reply || ths ? session : undefined}
+              can={can}
+              reply={reply}
+              acting={act === it.id && !sel}
+              threads={ths}
+              rx={rx}
+              onTap={tap}
+              onDone={untap}
+            />
           )
         })}
         {/* Approvals and questions still open, whoever asked, however far back. */}

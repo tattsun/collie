@@ -291,7 +291,7 @@ export const attention = computed(() => sessions.value.filter((s) => mine(s) && 
 // ---------------------------------------------------------------- routing
 
 export interface Route {
-  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'metrics' | 'module'
+  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'settings' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'metrics' | 'module'
   /** A module's screen: its path (modules.ts), with the rest of the address in tab. */
   id?: string
   tab?: string
@@ -307,6 +307,7 @@ export function parseHash(hash = location.hash): Route {
   if (parts[0] === 's' && parts[1]) return { name: 'session', id: parts[1], tab: parts[2] || 'chat', query }
   if (parts[0] === 'p' && parts[1]) return { name: 'project', id: parts[1], tab: parts[2] || 'sessions', query }
   if (parts[0] === 'projects') return { name: 'projects', query }
+  if (parts[0] === 'settings') return { name: 'settings', tab: parts[1], query }
   if (parts[0] === 'account') return { name: 'account', tab: parts[1], id: parts[2], query }
   if (parts[0] === 'groups') return { name: 'groups', id: parts[1], query }
   if (parts[0] === 'admin') return { name: 'admin', tab: parts[1] || 'users', query }
@@ -323,13 +324,49 @@ export function parseHash(hash = location.hash): Route {
   return { name: 'home', query }
 }
 
+/** The screens Settings leads to (settingsIndex.ts), and Settings. */
+export const isSettings = (r: Route) => r.name === 'settings' || r.name === 'account' || r.name === 'admin' || r.name === 'groups' || (r.name === 'project' && r.tab === 'settings')
+
+/** The place on a settings screen to go to (jump.ts): the marks to look for, the likeliest first. */
+export const jumpTo = signal<string[] | null>(null)
+
+/** The screen the address opens, once ?at= (where on it to go) is taken out
+ *  of the address: it is gone to once, not at every return to the screen. */
+function openedRoute(): Route {
+  const r = parseHash()
+  const at = isSettings(r) || r.name === 'project' ? r.query.get('at') : null
+  if (at) {
+    r.query.delete('at')
+    const rest = r.query.toString()
+    history.replaceState(history.state, '', location.hash.replace(/\?.*/, '') + (rest ? '?' + rest : ''))
+  }
+  jumpTo.value = at ? at.split(',') : null
+  return r
+}
+
 /** Reads the address again: once the modules' screens are known, one of
  *  theirs may be open. */
 export function reroute() {
   route.value = parseHash()
 }
 
-export const route = signal<Route>(parseHash())
+export const route = signal<Route>(openedRoute())
+
+/** What I looked at last, before Settings and in it: the project, paddock
+ *  and group whose settings it then leads to. */
+export const lookedAt = signal<{ session?: string; issue?: string; project?: string; paddock?: string; group?: string }>({})
+effect(() => {
+  const r = route.value
+  const was = lookedAt.peek()
+  if (r.name === 'session') lookedAt.value = { session: r.id }
+  else if (r.name === 'issue') lookedAt.value = { issue: r.id }
+  else if (r.name === 'project') lookedAt.value = { project: r.id }
+  else if (r.name === 'new') lookedAt.value = { project: r.query.get('project') || undefined }
+  else if (r.name === 'groups' && r.id) lookedAt.value = { ...was, group: r.id }
+  else if (r.name === 'account' && r.tab === 'paddocks' && r.id) lookedAt.value = { ...was, paddock: r.id }
+  // (On a phone, More is on the way to Settings.)
+  else if (!isSettings(r) && r.name !== 'more') lookedAt.value = {}
+})
 
 /** The phone layout: one screen at a time, with the tab bar at the bottom. */
 const narrowQuery = matchMedia('(max-width: 860px)')
@@ -343,6 +380,7 @@ export function parentOf(r: Route): string {
   const tabs = narrow.value
   // On a phone, the screens without a tab of their own sit under More.
   const more = tabs ? '#/more' : '#/'
+  const settings = '#/settings'
   switch (r.name) {
     case 'home':
       return ''
@@ -375,14 +413,17 @@ export function parentOf(r: Route): string {
     }
     case 'epic':
       return '#/issues/epics'
+    case 'settings':
+      return r.tab ? settings : more
     case 'groups':
-      return r.id ? '#/groups' : more
+      return r.id ? '#/groups' : settings
     case 'help':
       return r.tab ? '#/help' : more
     case 'account':
       // One paddock's page sits in the list of paddocks.
-      return r.tab === 'paddocks' && r.id ? '#/account/paddocks' : more
+      return r.tab === 'paddocks' && r.id ? '#/account/paddocks' : settings
     case 'admin':
+      return settings
     case 'room':
     case 'metrics':
     case 'module':
@@ -400,12 +441,29 @@ export function parentOf(r: Route): string {
 // would come back to the screen just left. Screens are opened on top only
 // when going deeper (a list → one of its items); tabs, and the screen a
 // form leads to once it is sent, take the place of the current entry.
-type NavState = { collie: number; overlay?: true }
+type NavState = {
+  collie: number
+  overlay?: true
+  /** The depth of the Settings this settings screen was opened from. */
+  settings?: number
+  /** What a screen keeps for coming back to it (keepHere). */
+  kept?: unknown
+}
 const depthOf = (st: unknown): number => {
   const d = (st as NavState | null)?.collie
   return typeof d === 'number' ? d : -1
 }
-const navState = (collie: number): NavState => ({ collie })
+/** How deep Settings is under the current entry, when that is a settings
+ *  screen opened from there (at its own depth on Settings itself). */
+let settingsAt = (history.state as NavState | null)?.settings
+/** The state for hash's entry at depth d, opened from a screen or in its
+ *  place. It is the current entry from then on. */
+function entryAt(d: number, hash: string, from: Route = route.peek()): NavState {
+  const r = parseHash(hash)
+  if (r.name === 'settings' && !r.tab) settingsAt = d
+  else if (!isSettings(r) || !isSettings(from) || settingsAt === undefined || settingsAt >= d) settingsAt = undefined
+  return settingsAt === undefined ? { collie: d } : { collie: d, settings: settingsAt }
+}
 let depth = Math.max(0, depthOf(history.state))
 /** Set by backTo: the screen to put in place of the one Back returns to. */
 let thenReplace: string | null = null
@@ -428,25 +486,26 @@ addEventListener('popstate', () => {
     relay = null
     lay(chain)
     if (overlayClose) closeOverlay()
-    route.value = parseHash()
+    route.value = openedRoute()
     return
   }
   const st = history.state as NavState | null
   if (depthOf(st) < 0) return // a new entry from a link: hashchange numbers it
   depth = depthOf(st)
+  settingsAt = st?.settings
   if (thenReplace) {
-    history.replaceState(navState(depth), '', thenReplace)
+    history.replaceState(entryAt(depth, thenReplace), '', thenReplace)
     thenReplace = null
   }
   if (overlayClose && !st?.overlay) closeOverlay()
-  route.value = parseHash()
+  route.value = openedRoute()
 })
 // A link, an address typed in or a tapped notification opened a screen.
 addEventListener('hashchange', () => {
   const d = depthOf(history.state)
-  if (d < 0) history.replaceState(navState(++depth), '')
+  if (d < 0) history.replaceState(entryAt(++depth, location.hash), '')
   else depth = d
-  route.value = parseHash()
+  route.value = openedRoute()
 })
 
 /** Opens a screen on top of this one. replace: in its place instead (a tab,
@@ -459,10 +518,28 @@ export function go(hash: string, opts: { replace?: boolean } = {}) {
     route.value = parseHash()
     return
   }
-  if (opts.replace || overOverlay) history.replaceState(navState(depth), '', hash)
-  else history.pushState(navState(++depth), '', hash)
-  route.value = parseHash()
+  if (opts.replace || overOverlay) history.replaceState(entryAt(depth, hash), '', hash)
+  else history.pushState(entryAt(++depth, hash), '', hash)
+  route.value = openedRoute()
 }
+
+/** From a settings screen up to Settings: back to it when it was opened from
+ *  there, else in this screen's place, so that Back still leads to where one
+ *  came from. */
+export function upToSettings() {
+  if (settingsAt !== undefined && settingsAt < depth) history.go(settingsAt - depth)
+  else go('#/settings', { replace: true })
+}
+
+/** Whether Back leads up to Settings already. */
+export const backIsSettings = () => (depth > 0 ? settingsAt === depth - 1 : parentOf(route.value) === '#/settings')
+
+/** Keeps something with the current entry, for when one comes back to it
+ *  (what was typed in Settings' search): in this browser tab only. */
+export function keepHere(kept: unknown) {
+  history.replaceState({ ...(history.state as NavState), kept }, '')
+}
+export const keptHere = () => (history.state as NavState | null)?.kept
 
 /** The in-app Back: to the previous screen, like a back swipe. With none (a
  *  screen opened from a notification or a link), to parent in its place. */
@@ -504,8 +581,8 @@ function chainOf(hash: string): string[] {
 
 /** Puts chain in the history from this entry on, as if the visit had begun there. */
 function lay(chain: string[]) {
-  history.replaceState(navState(0), '', chain[0])
-  for (let i = 1; i < chain.length; i++) history.pushState(navState(i), '', chain[i])
+  history.replaceState(entryAt(0, chain[0]), '', chain[0])
+  for (let i = 1; i < chain.length; i++) history.pushState(entryAt(i, chain[i], parseHash(chain[i - 1])), '', chain[i])
   depth = chain.length - 1
 }
 
@@ -531,7 +608,7 @@ export function switchTo(hash: string) {
   }
   if (overlayClose) closeOverlay()
   lay(chain)
-  route.value = parseHash()
+  route.value = openedRoute()
 }
 
 // ---------------------------------------------------------------- toasts
@@ -714,15 +791,24 @@ let snapped = false
 const check = sockCheck()
 let checkTimer: number | undefined
 
+/** A second socket, beside one that hasn't answered yet (sockCheck.ts): the
+ *  first of the two to bring something is ws from then on, the other goes. */
+let spare: { sock: WebSocket; at: number } | null = null
+
+const newSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/ws`)
+
 export function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
   clearTimeout(retryTimer)
   conn.value = 'connecting'
-  ready = false
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const sock = new WebSocket(`${proto}//${location.host}/api/ws`)
+  use(newSocket(), Date.now())
+}
+
+/** Goes on with a socket, made at a time: its init is still to come. */
+function use(sock: WebSocket, at: number) {
   ws = sock
-  check.made(Date.now())
+  ready = false
+  check.made(at)
   watchSocket()
   sock.onopen = () => {
     retry = 0
@@ -730,7 +816,10 @@ export function connect() {
   sock.onmessage = (ev) => {
     // One given up for a new one (reconnect) may still bring something.
     if (ws !== sock) return
-    if (check.heard(Date.now())) clearTimeout(checkTimer)
+    if (check.heard(Date.now())) {
+      clearTimeout(checkTimer)
+      dropSpare()
+    }
     onMessage(JSON.parse(ev.data))
   }
   sock.onclose = (ev) => {
@@ -739,11 +828,13 @@ export function connect() {
     if (ev.code === 4401) {
       // signed out elsewhere / session revoked
       ws = null
+      dropSpare()
       authed.value = false
       return
     }
     ws = null
     ready = false
+    if (useSpare()) return
     conn.value = 'offline'
     retry++
     const delay = Math.min(5000, 300 * 2 ** Math.min(retry, 4))
@@ -769,11 +860,54 @@ export function disconnect() {
   const s = ws
   ws = null
   clearTimeout(checkTimer)
+  dropSpare()
   s?.close()
 }
 
-/** Gives the socket up when it brought nothing in time (sockCheck.ts),
- *  for a new one whose init brings everything again. */
+/** Makes the second socket. It says nothing (which page shows what, say)
+ *  and brings nothing to the page unless it wins. */
+function addSpare() {
+  const sock = newSocket()
+  spare = { sock, at: Date.now() }
+  check.spared()
+  sock.onmessage = (ev) => {
+    if (spare?.sock !== sock) return
+    const old = ws
+    spare = null
+    use(sock, Date.now())
+    check.swapped()
+    retry = 0
+    old?.close()
+    sock.onmessage?.(ev) // now the one use() gave it
+  }
+  sock.onclose = () => {
+    if (spare?.sock !== sock) return
+    spare = null
+    check.spareFailed(Date.now())
+    watchSocket()
+  }
+}
+
+function dropSpare() {
+  const s = spare
+  spare = null
+  s?.sock.close()
+}
+
+/** Goes on with the second socket, which has brought nothing yet either,
+ *  as the first is gone. */
+function useSpare(): boolean {
+  if (!spare) return false
+  const s = spare
+  spare = null
+  conn.value = 'connecting'
+  use(s.sock, s.at)
+  return true
+}
+
+/** Makes a second socket when this one doesn't answer soon, and gives it up
+ *  when it brought nothing in time (sockCheck.ts), for a new one whose init
+ *  brings everything again. */
 function watchSocket() {
   clearTimeout(checkTimer)
   const sock = ws
@@ -782,8 +916,10 @@ function watchSocket() {
   checkTimer = window.setTimeout(
     () => {
       if (ws !== sock) return
-      if (check.dead(Date.now())) reconnect()
-      else watchSocket()
+      const ms = Date.now()
+      if (check.dead(ms)) return reconnect()
+      if (check.spare(ms)) addSpare()
+      watchSocket()
     },
     Math.max(0, at - Date.now()),
   )
@@ -795,7 +931,7 @@ function reconnect() {
   ready = false
   clearTimeout(checkTimer)
   old?.close()
-  connect()
+  if (!useSpare()) connect()
 }
 
 /** Back in front of the user, or online: a phone may have dropped the

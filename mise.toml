@@ -216,7 +216,7 @@ echo "Keep $p12 and $p8 somewhere safe and offline (or delete them); never commi
 '''
 
 [tasks.test]
-description = "Run Go tests (the docs' links included), the check that the docs' diagrams are drawn from their scripts, the frontend type check, the translation check, the color themes' contrast check, the check that buttons don't submit forms by accident, the ~/.aws/config import check, the check of when bedtime mode asks, the check of how old plan usage figures are said to be and whose plan they are, the check of how projects are found by part of their name, the check of how OpenCode's models are, the check of where the timeline shows each item (open approvals and questions at its end) and when it follows the agent, the check of when the page gives its connection up for a new one, the check of which sessions the tab's title counts, the check of which sessions a project's page lists while the archived ones are hidden or shown, the check of how the session list is laid out by Home conversation and by person, the check of what a new session starts from in each project, the check of which Claude account the pages say is used where, the check that a terminal opened again doesn't answer the queries in its scrollback again, the check of the comments on a diff's lines, the check of when the phone's tab bar comes back after typing, the check of the message box's unsent text, the check of how a passage replied to is quoted, the check of when the card for signing in to MCP servers opens by itself, the check of the colors of code blocks and the check of what zooms under a finger"
+description = "Run Go tests (the docs' links included), the check that the docs' diagrams are drawn from their scripts, the frontend type check, the translation check, the color themes' contrast check, the check that buttons don't submit forms by accident, the ~/.aws/config import check, the check of when bedtime mode asks, the check of how old plan usage figures are said to be and whose plan they are, the check of how projects are found by part of their name, the check of how OpenCode's models are, the check of where the timeline shows each item (open approvals and questions at its end) and when it follows the agent, the check of how much of the chat is drawn again while the agent writes, the check of when the page gives its connection up for a new one, the check of which sessions the tab's title counts, the check of which sessions a project's page lists while the archived ones are hidden or shown, the check of how the session list is laid out by Home conversation and by person, the check of what a new session starts from in each project, the check of which Claude account the pages say is used where, the check that a terminal opened again doesn't answer the queries in its scrollback again, the check of the comments on a diff's lines, the check of when the phone's tab bar comes back after typing, the check of the message box's unsent text, the check of how a passage replied to is quoted, the check of when the card for signing in to MCP servers opens by itself, the check of the colors of code blocks, the check of what zooms under a finger and the check that Settings has every card of the settings screens and finds it"
 run = [
   "go vet ./...",
   "go test ./...",
@@ -231,6 +231,7 @@ run = [
   "cd web && node scripts/fuzzy-check.mjs",
   "cd web && node scripts/model-search-check.mjs",
   "cd web && node scripts/timeline-check.mjs",
+  "cd web && node scripts/render-check.mjs",
   "cd web && node scripts/socket-check.mjs",
   "cd web && node scripts/attention-check.mjs",
   "cd web && node scripts/archived-check.mjs",
@@ -245,6 +246,7 @@ run = [
   "cd web && node scripts/mcp-check.mjs",
   "cd web && node scripts/code-colors-check.mjs",
   "cd web && node scripts/zoom-check.mjs",
+  "cd web && node scripts/settings-check.mjs",
 ]
 
 [tasks.diagrams]
@@ -291,6 +293,12 @@ description = "Pinch, double-tap and swipe the web UI in a real browser, on a ph
 depends = ["web"]
 dir = "{{config_root}}/web"
 run = "node scripts/pinch-check.mjs"
+
+[tasks.settings-check]
+description = "Use Settings in a real browser, on servers of its own: as an admin and a member of a team, alone and in the desktop app, on a phone and a computer, search for each setting and open it (needs Playwright + Chromium; Linux; options: web/scripts/settings-browser-check.mjs)"
+depends = ["web"]
+dir = "{{config_root}}/web"
+run = "node scripts/settings-browser-check.mjs"
 
 [tasks.manual-shots]
 description = "Re-shoot the user manual's phone screenshots in docs/manual/images, in English and Japanese, the same way as the README's (`mise run manual-shots sidebar,home` for some only)"

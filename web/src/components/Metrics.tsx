@@ -239,7 +239,7 @@ export function MetricsView({ admin }: { admin?: boolean }) {
   const name = server ? servers.find((s) => s.id === server)?.name || server : ''
   const shown = RANGES.find((r) => r === d.range)
   return (
-    <div class="col gap-l metrics">
+    <div class="col gap-l metrics" data-at="metrics">
       <div class="row gap wrap">
         <Segmented<Mode>
           class="m-range"
@@ -1066,7 +1066,7 @@ function WhoSees() {
     }
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="metrics-public">
       <h3>{t('Who sees these')}</h3>
       <Toggle
         checked={metricsPublic.value}

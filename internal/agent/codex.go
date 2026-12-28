@@ -494,7 +494,7 @@ func (c *Codex) reply(askID string, r Reply, cancel, follows bool) error {
 				sent = append(append([]string(nil), v...), "user_note: "+r.Note)
 			}
 			answers[q.ID] = map[string]any{"answers": sent}
-			shown := strings.Join(v, ", ")
+			shown := r.shown(q.ID, v)
 			if q.Secret && shown != "" {
 				// It goes to the agent only: the timeline is kept on disk
 				// and seen by everyone who sees the session (and by Home).
@@ -1189,7 +1189,7 @@ func fromOpenAI(text string) bool {
 // Config.CodexRefused doesn't give one: in a container, the user's own
 // Codex login; on the host, the server user's.
 const (
-	noticeCodexRefused     = "OpenAI refused your Codex sign-in: it may have ended or been signed out, or the API key may be wrong. Sign in again under Account → Agent accounts → Codex."
+	noticeCodexRefused     = "OpenAI refused your Codex sign-in: it may have ended or been signed out, or the API key may be wrong. Sign in again under Settings → Agent accounts → Codex."
 	noticeCodexRefusedHost = "OpenAI refused Codex's sign-in on the server. Sign in again as the server user (codex login)."
 )
 

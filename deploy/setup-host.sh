@@ -645,5 +645,5 @@ Done. Next, as the '$user' user:
   mise run install --domain collie.example.com   # or --serve / --funnel / --proxy URL / --cloudflare URL (docs/setup.md)
 
 Then open Collie, create your passkey (you become the first admin) and set
-up your Claude / Codex accounts under Account → Agent accounts.
+up your Claude / Codex accounts under Settings → Agent accounts.
 EOF

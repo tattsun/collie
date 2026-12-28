@@ -58,7 +58,7 @@ export function HeldHomes({ names }: { names: Record<string, string> }) {
     }
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="held-homes">
       <h3>{t('Homes kept after leaving a group')}</h3>
       <p class="dim small">
         {t(

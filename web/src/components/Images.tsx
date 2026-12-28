@@ -109,7 +109,7 @@ export function AgentImages() {
     }
   }
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="agent-images">
       <div class="row gap">
         <h3 class="grow">{t('Agent images')}</h3>
         <button class="btn small" disabled={!sb.available} onClick={() => setEdit('')}>
@@ -308,7 +308,7 @@ export function ProjectImage({ p }: { p: Project }) {
   const run = projectImage({ ...p, image: choice }, sb)
   const state = run ? customImageState(run) : { label: standardState(sb), warn: !!sb.error }
   return (
-    <section class="card">
+    <section class="card" data-at="image">
       <h3>
         <IBox size={16} /> {t('Agent image')}
       </h3>

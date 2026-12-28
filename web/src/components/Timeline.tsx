@@ -20,7 +20,7 @@ import { t, ts } from '../i18n'
 import { ICheck, IX, IChevron, IBrain, IShield, IDown, IStop, IBell, IBot, Spinner } from './icons'
 import { MediaCard, Thumbstrip, imagesAsMedia, openMedia } from './Media'
 import { FileChips } from './attach'
-import { rich } from './ui'
+import { rich, Shimmer } from './ui'
 import { deniedProfile } from '../awsConfig'
 import { CommentOn, ItemThreads, commentsOn, itemLabel, jumpTo, writeComment } from './Comments'
 import { IHelp } from './icons'
@@ -314,7 +314,7 @@ function Thinking({ item }: { item: Item }) {
     if (item.done) return null
     return (
       <div class="thinking">
-        <IBrain size={14} /> <span class="shimmer">{t('Thinking…')}</span>
+        <IBrain size={14} /> <Shimmer text={t('Thinking…')} />
       </div>
     )
   }
@@ -322,7 +322,7 @@ function Thinking({ item }: { item: Item }) {
     <div class={cls('thinking', open && 'open')}>
       <button class="row-btn" onClick={() => setOpen(!open)}>
         <IBrain size={14} />
-        <span class={cls(!item.done && 'shimmer')}>{item.done ? t('Thought') : t('Thinking…')}</span>
+        {item.done ? <span>{t('Thought')}</span> : <Shimmer text={t('Thinking…')} />}
         <IChevron size={12} class="chev" />
       </button>
       {open && <Markdown text={item.text} class="dim" />}
@@ -1011,7 +1011,7 @@ function Working({ since, status, owner }: { since: number; status: string; owne
   return (
     <div class={cls('working', status)}>
       <span class="pulse" />
-      <span class="shimmer">{label}</span>
+      <Shimmer text={label} />
       {since > 0 && <span class="dim">{duration(Date.now() - since)}</span>}
     </div>
   )

@@ -906,12 +906,62 @@ button.chip {
   animation-play-state: paused;
 }
 .shimmer {
-  background: linear-gradient(90deg, var(--dim) 30%, var(--text) 50%, var(--dim) 70%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   color: transparent;
-  animation: shimmer 1.8s linear infinite;
+}
+/* What is seen are two copies of the text: a dim one, and a bright one that
+   shows through two soft windows going by from left to right, with the dim one
+   cut out just there, so that together they are as strong as the text once.
+   The windows move, and the text in them moves back by as much, so it stays
+   where it is. Only transforms change, which browsers leave to the graphics
+   card: a gradient moving behind the text had the page drawn again 60 times a
+   second for as long as an agent was at work.
+   (In widths of the text: the windows are 0.88 wide and 2.2 apart, and go from
+   2.86 before it to 0.22 before it. 3.86 covers it all the way.) */
+.shimmer > i,
+.shimmer > i::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 386%;
+  transform: translateX(var(--still));
+  animation: light 1.8s linear infinite;
+}
+.shimmer > i {
+  --from: -74.0933%;
+  --still: -39.8964%;
+  --to: -5.6995%;
+  --mask: linear-gradient(90deg, var(--out), var(--in) 11.399%, var(--out) 22.798%, var(--out) 56.9948%, var(--in) 68.3938%, var(--out) 79.7927%);
+  bottom: 0;
+  overflow: hidden;
+  font-style: normal;
+  pointer-events: none;
+  mix-blend-mode: plus-lighter;
+  -webkit-mask-image: var(--mask);
+  mask-image: var(--mask);
+}
+.shimmer > .dim-part {
+  --in: transparent;
+  --out: #000;
+  color: var(--dim);
+}
+.shimmer > .lit-part {
+  --in: #000;
+  --out: transparent;
+  color: var(--text);
+}
+.shimmer > i::before {
+  --from: 74.0933%;
+  --still: 39.8964%;
+  --to: 5.6995%;
+  content: attr(data-text);
+  box-sizing: border-box;
+  width: 100%;
+  /* As wide as the text itself, so that a long one wraps where it does (and a
+     little more, or rounding could wrap a short one). */
+  padding-right: calc(74.0933% - 0.05px);
 }
 @keyframes spin {
   to {
@@ -927,12 +977,12 @@ button.chip {
     opacity: 0.35;
   }
 }
-@keyframes shimmer {
+@keyframes light {
   from {
-    background-position: 110% 0;
+    transform: translateX(var(--from));
   }
   to {
-    background-position: -110% 0;
+    transform: translateX(var(--to));
   }
 }
 @media (prefers-reduced-motion: reduce) {

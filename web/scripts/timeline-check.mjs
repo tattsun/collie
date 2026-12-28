@@ -30,6 +30,19 @@ const kidsOf = (t, id) => ids(t.kids.get(id) || [])
 const cases = []
 const check = (name, fn) => cases.push([name, fn])
 
+check('what moves for ever moves only by what the graphics card does by itself', () => {
+  // (Anything else has the page drawn again 60 times a second for as long as
+  // it shows: "Working…" did, for as long as an agent worked.)
+  const css = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const frames = new Map([...css.matchAll(/@keyframes ([\w-]+) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)].map((m) => [m[1], m[2]]))
+  const endless = new Set([...css.matchAll(/animation:([^;]*\binfinite\b[^;]*);/g)].flatMap((m) => m[1].split(/[\s,]+/)).filter((w) => frames.has(w)))
+  assert.ok(endless.has('spin') && endless.has('light'), [...endless].join(' '))
+  for (const name of endless) {
+    const props = [...frames.get(name).matchAll(/([\w-]+)\s*:/g)].map((m) => m[1])
+    assert.deepEqual(props.filter((x) => !['transform', 'opacity', 'rotate', 'scale', 'translate', 'animation-timing-function'].includes(x)), [], `@keyframes ${name}`)
+  }
+})
+
 // Two background sub-agents; one asks, and the main
 // agent goes on taking turns (a task ended) after it.
 const report = [

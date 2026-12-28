@@ -3,6 +3,8 @@
 // styles or sizes, a stand-in for the server's socket, and frames that come
 // when the check says so. Import it before the page's own code.
 
+/** How many changes there were to what the page has. */
+export let changes = 0
 class Node {
   childNodes = []
   parentNode = null
@@ -12,6 +14,7 @@ class Node {
   insertBefore(n, at) {
     if (n.nodeType === 11) return [...n.childNodes].forEach((c) => this.insertBefore(c, at)), n
     n.remove()
+    changes++
     this.childNodes.splice(at ? this.childNodes.indexOf(at) : this.childNodes.length, 0, n)
     n.parentNode = this
     return n
@@ -21,20 +24,24 @@ class Node {
   removeChild(n) { return n.remove(), n }
   remove() {
     const l = this.parentNode?.childNodes
-    if (l) l.splice(l.indexOf(this), 1)
+    if (l) l.splice(l.indexOf(this), 1), changes++
     this.parentNode = null
   }
   contains(n) { return !!n && (n === this || this.contains(n.parentNode)) }
 }
 class Text extends Node {
   nodeType = 3
+  #data
   constructor(data) { super(), (this.data = data) }
+  get data() { return this.#data }
+  set data(v) { (this.#data = v), changes++ }
   get textContent() { return String(this.data) }
 }
 export class Element extends Node {
   nodeType = 1
   namespaceURI = 'http://www.w3.org/1999/xhtml'
   attrs = new Map()
+  classes = []
   on = {}
   style = { setProperty() {}, removeProperty() {} }
   scrollTop = 0
@@ -46,16 +53,15 @@ export class Element extends Node {
   get children() { return this.childNodes.filter((n) => n.nodeType === 1) }
   get lastElementChild() { return this.children.at(-1) ?? null }
   get previousElementSibling() { const l = this.parentNode?.children ?? []; return l[l.indexOf(this) - 1] ?? null }
-  get classes() { return (this.attrs.get('class') || '').split(' ') }
   get classList() {
     const has = (c) => this.classes.includes(c)
     const add = (c) => has(c) || this.setAttribute('class', [...this.classes, c].join(' ').trim())
     const remove = (c) => this.setAttribute('class', this.classes.filter((x) => x !== c).join(' '))
     return { contains: has, add, remove, toggle: (c, on = !has(c)) => (on ? add(c) : remove(c)) }
   }
-  setAttribute(k, v) { this.attrs.set(k, String(v)) }
+  setAttribute(k, v) { this.attrs.set(k, String(v)), k === 'class' && (this.classes = String(v).split(' '), changes++) }
   getAttribute(k) { return this.attrs.get(k) ?? null }
-  removeAttribute(k) { this.attrs.delete(k) }
+  removeAttribute(k) { this.attrs.delete(k), k === 'class' && (this.classes = []) }
   toggleAttribute(k, on) { on ? this.setAttribute(k, '') : this.removeAttribute(k) }
   addEventListener(type, fn) { this.on[type.toLowerCase()] = fn }
   removeEventListener(type) { delete this.on[type.toLowerCase()] }

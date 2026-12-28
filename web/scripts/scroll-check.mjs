@@ -124,9 +124,10 @@ function png(w, h) {
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 
-/** delays: how long (ms) the server takes for a picture (image) and for
+/** delays: how long (ms) the server takes for a picture (image), for
  *  earlier messages (older); katex, hljs: a promise it waits for before it
- *  hands out what typesets formulas, or colors code. */
+ *  hands out what typesets formulas, or colors code; again: called for a
+ *  conversation it was asked for before, it waits for the promise. */
 function serve(items, delays = {}) {
   const state = {
     t: 'state',
@@ -161,8 +162,9 @@ function serve(items, delays = {}) {
 
 const session = (more) => ({ id: SID, projectId: 'p1', agent: 'claude', title: 'A long conversation', mode: 'default', cwd: '/srv/app', status: 'idle', createdAt: 1, updatedAt: 2, owner: 'u1', shared: true, ...more })
 
-/** Opens the conversation on a phone. others: more of them, by session id. */
-async function open(browser, { items, others = {}, delays, status = 'idle' }) {
+/** Opens the conversation on a phone. others: more of them, by session id;
+ *  soon: not only once all of it is drawn. */
+async function open(browser, { items, others = {}, delays, status = 'idle', soon }) {
   const srv = await serve(items, delays)
   srv.state.sessions = [session({ status }), ...Object.keys(others).map((id) => session({ id, title: id }))]
   const ctx = await browser.newContext({ ...phone, deviceScaleFactor: 2, serviceWorkers: 'block' })
@@ -176,6 +178,7 @@ async function open(browser, { items, others = {}, delays, status = 'idle' }) {
   // (The CPU's time, not the clock's: other work on the computer doesn't count.)
   await cdp?.send('Performance.enable', { timeDomain: 'threadTicks' })
   await cdp?.send('Emulation.setCPUThrottlingRate', { rate: Number(opt.cpu) })
+  const asked = new Set()
   const p = {
     page,
     cdp,
@@ -207,6 +210,8 @@ async function open(browser, { items, others = {}, delays, status = 'idle' }) {
       if (t !== 'sub') return
       p.before = await p.work()
       await page.evaluate(() => (T.asked = performance.now()))
+      if (delays?.again && asked.has(sid)) await delays.again()
+      asked.add(sid)
       const all = others[sid] || items
       const start = Math.max(0, all.length - PAGE)
       const early = all.slice(0, start).filter((it) => it.doneAsk?.state === 'pending')
@@ -218,6 +223,7 @@ async function open(browser, { items, others = {}, delays, status = 'idle' }) {
   await page.waitForSelector('.timeline .it', { timeout: 15000 }).catch(() => {
     throw new Error(`it did not open: ${errors.join('; ')}`)
   })
+  if (!soon) await page.waitForFunction(() => !T.drawing())
   return p
 }
 
@@ -231,15 +237,14 @@ function inPage({ anchoring }) {
   const frame = () => new Promise((ok) => requestAnimationFrame(ok))
   const el = () => document.querySelector('.timeline')
   const top = (it) => it.getBoundingClientRect().top - el().getBoundingClientRect().top
-  /** The item in the middle of the screen. */
-  const middle = () => {
-    const box = el().getBoundingClientRect()
-    const y = box.top + box.height / 2
+  /** The item in the middle of the screen; of those whose places are known, if given. */
+  const middle = (at) => {
+    const y = el().getBoundingClientRect().height / 2
     let last = null
-    for (const it of el().querySelectorAll('.it')) {
-      const r = it.getBoundingClientRect()
-      if (!r.height) continue
-      if (r.top > y) return r.top - y > 100 ? last || it : it
+    for (const it of at ? [...at.keys()].filter((it) => it.isConnected && it !== el()) : el().querySelectorAll('.it')) {
+      if (!it.getBoundingClientRect().height) continue
+      const from = at ? at.get(it) : top(it)
+      if (from > y) return from - y > 100 ? last || it : it
       last = it
     }
     return last
@@ -253,21 +258,38 @@ function inPage({ anchoring }) {
     const m = moves.map(Math.abs)
     return { total: Math.round(m.reduce((a, b) => a + b, 0)), worst: Math.round(Math.max(0, ...m)), jumps: m.filter((x) => x > 4).length }
   }
+  /** Where these are in the timeline as the next frame shows them. (Read by
+   *  oneself between two frames, they may be where the page hasn't put them
+   *  yet: it draws what the server sends at once, and what that moved goes
+   *  back in the frame, before it shows.) */
+  const shows = (its) =>
+    new Promise((ok) => {
+      const see = new IntersectionObserver((l) => {
+        see.disconnect()
+        const box = l.find((e) => e.target === el())?.boundingClientRect.top ?? 0
+        ok(new Map(l.map((e) => [e.target, e.boundingClientRect.top - box]).sort((a, b) => a[1] - b[1])))
+      })
+      for (const it of [el(), ...its]) see.observe(it)
+    })
+  /** The items on screen or almost. */
+  const near = () => {
+    const box = el().getBoundingClientRect()
+    return [...el().querySelectorAll('.it')].filter((it) => it.getBoundingClientRect().bottom > box.top - 300 && it.getBoundingClientRect().top < box.bottom + 300)
+  }
   /** Scrolls by step(i) pixels a frame until done(i), and tells how far what
-   *  is on screen moved besides. Between frames, as the browser does for a
+   *  was on screen moved besides. Between frames, as the browser does for a
    *  finger: the page hears of it at the start of the next one. */
   const scroll = async (step, done) => {
     const moves = []
-    await frame()
-    await sleep(0)
+    let was = await shows(near())
     for (let i = 0; !done(i); i++) {
-      const it = middle()
-      const [y, before] = [el().scrollTop, top(it)]
+      const it = middle(was)
+      const y = el().scrollTop
       const want = Math.max(0, Math.min(el().scrollHeight - el().clientHeight, y + step(i))) - y
       el().scrollTop = y + want
-      await frame()
-      await sleep(0)
-      if (it.isConnected) moves.push(top(it) - before + want)
+      const now = await shows(new Set([it, ...near()].filter(Boolean)))
+      if (it?.isConnected) moves.push(now.get(it) - was.get(it) + want)
+      was = now
     }
     return summary(moves)
   }
@@ -285,6 +307,8 @@ function inPage({ anchoring }) {
     }
     return summary(moves)
   }
+  /** Earlier messages are being loaded, or aren't all drawn yet. */
+  const drawing = () => !!el().querySelector('.older:disabled')
   const toEnd = () => Math.round(el().scrollHeight - el().clientHeight - el().scrollTop)
   /** How long the conversation took to show since it was asked for (until
    *  its first frame is drawn, before anything the page put off until then). */
@@ -300,7 +324,7 @@ function inPage({ anchoring }) {
     while (!shown) await sleep(20)
     return shown - T.asked
   }
-  window.T = { frame, sleep, el, top, middle, said, summary, scroll, watch, toEnd, shown: whenShown }
+  window.T = { frame, sleep, el, top, middle, said, summary, scroll, watch, drawing, toEnd, shown: whenShown }
 }
 
 // ---------------------------------------------------------------- the checks
@@ -328,8 +352,8 @@ const checks = {
 
   /** The same at once after opening, faster, with pictures that come late. */
   async pictures(browser) {
-    const p = await open(browser, { items: conversation(900), delays: { image: 250 } })
-    const r = await p.page.evaluate(() => T.scroll(() => -120, () => T.el().scrollTop <= 0))
+    const p = await open(browser, { items: conversation(900), delays: { image: 250 }, soon: true })
+    const r = await p.page.evaluate(() => T.scroll(() => -120, () => T.el().scrollTop <= 0 && !T.drawing()))
     await p.close()
     return { 'late pictures: worst jump': [r.worst, 4, r] }
   },
@@ -490,7 +514,7 @@ const checks = {
       const load = async (scrolling) => {
         const n = T.el().querySelectorAll('.it').length
         T.el().querySelector('.older').click()
-        const moves = await T.scroll((i) => (scrolling && i < 40 ? 12 : 0), (i) => i > 600 || (T.el().querySelectorAll('.it').length > n && i > 60))
+        const moves = await T.scroll((i) => (scrolling && i < 40 ? 12 : 0), (i) => i > 600 || (T.el().querySelectorAll('.it').length > n && !T.drawing() && i > 60))
         return { ...moves, more: T.el().querySelectorAll('.it').length - n }
       }
       out.still = await load(false)
@@ -505,6 +529,56 @@ const checks = {
       'earlier messages while scrolling: moves by': [r.moving.worst, 4, r.moving],
       'earlier messages come (none missing)': [r.still.more > 0 && r.moving.more > 0 ? 0 : 1, 0],
     }
+  },
+
+  /** A conversation is drawn from its end up, some rows at a time: what is
+   *  on screen stays meanwhile, at the end and a bit further up, and the
+   *  page's search and a link find what is far up once it is all there. The
+   *  first rows have their real heights before they show: with guessed ones,
+   *  another part of the conversation was there for a moment. */
+  async pieces(browser) {
+    const items = conversation(900)
+    items[620] = { ...items[620], kind: 'text', text: 'A needle in the hay.' }
+    const out = {}
+    for (const [name, by] of [['at its end', 0], ['further up', -60]]) {
+      const p = await open(browser, { items, soon: true })
+      const r = await p.page.evaluate(async (by) => {
+        const out = { first: T.el().querySelectorAll('.it').length }
+        out.moves = await T.scroll((i) => (i < 10 ? by : 0), (i) => i > 600 || (i > 20 && !T.drawing()))
+        out.end = T.toEnd()
+        const ids = [...T.el().querySelectorAll('.it')].map((it) => it.dataset.item)
+        out.rows = ids.length
+        out.sorted = ids.every((id, i) => !i || ids[i - 1] < id)
+        out.found = window.find('A needle in the hay')
+        return out
+      }, by)
+      await p.close()
+      out[`${name}: moves by`] = [r.moves.worst, 2, r]
+      if (!by) out[`${name}: px from it`] = [r.end, 1]
+      out[`${name}: all of it is there, in order, and can be found`] = [r.rows > r.first && r.rows === 300 && r.sorted && r.found ? 0 : 1, 0]
+    }
+    const p = await open(browser, { items: conversation(10), others: { long: items } })
+    const r = await p.page.evaluate(async () => {
+      const heights = () => new Map([...T.el().querySelectorAll('.it')].map((it) => [it.dataset.item, it.getBoundingClientRect().height]))
+      const drawn = new Promise((ok) => {
+        const see = new MutationObserver(() => {
+          if (T.el().querySelectorAll('.it').length <= 10) return
+          see.disconnect()
+          ok({ end: T.toEnd(), heights: heights() })
+        })
+        see.observe(document.body, { childList: true, subtree: true })
+      })
+      location.hash = '#/s/long'
+      const first = await drawn
+      await T.sleep(100)
+      while (T.drawing()) await T.sleep(20)
+      const now = heights()
+      return { rows: first.heights.size, end: first.end, off: Math.max(...[...first.heights].map(([id, h]) => Math.abs(h - now.get(id)))) }
+    })
+    await p.close()
+    out['the first rows, before they show: px from the end'] = [r.end, 1, r]
+    out['… and off their heights'] = [r.rows < 300 ? r.off : 999, 1]
+    return out
   },
 
   /** The agent writes: the chat follows at its end, and lets go as soon as one scrolls up. */
@@ -706,13 +780,65 @@ const checks = {
     await p.page.evaluate(async () => {
       await T.scroll(() => -4000, () => T.el().scrollTop <= 0)
       T.el().querySelector('.older').click()
-      while (T.el().querySelectorAll('.it').length < 400) await T.sleep(50)
+      while (T.el().querySelectorAll('.it').length < 400) await T.sleep(20)
     })
     await go('short', 'a shorter one: px from its end')
     await go('asks', 'one with a question: px off its top')
     await go(SID, 'back to the long one: px from its end')
     await go('asks', 'the question again: px off its top')
     await go('short', 'the shorter one again: px from its end')
+    await p.close()
+    return out
+  },
+
+  /** Back to a conversation: it is there at once, from the page's memory, as
+   *  one left it, and stays where it is as the server's comes: at its end, or
+   *  where one has scrolled to meanwhile. Whenever that is: while the rows
+   *  above are being drawn, or after. (Not right after one has scrolled: then
+   *  the page leaves things to the finger for REST.) And whatever changes
+   *  more, what comes at the end or what goes above: that is another each
+   *  time. */
+  async back(browser) {
+    const waits = [150, 200, 250, 300, 400]
+    const steps = waits.flatMap((ms) => [[`scrolled up, ${ms} ms`, -60, ms], [`at its end, ${ms} ms`, 0, ms]])
+    const all = conversation(900 + 30 * steps.length)
+    const items = all.slice(0, 900)
+    let answer
+    const p = await open(browser, { items, others: { short: conversation(60) }, delays: { again: () => new Promise((ok) => (answer = ok)) } })
+    const out = {}
+    for (const [name, up, wait] of steps) {
+      await p.page.evaluate(() => (location.hash = '#/s/short'))
+      await p.page.waitForTimeout(400)
+      // Meanwhile the agent went on, and an earlier reply is another one.
+      items.push(...all.slice(items.length, items.length + 30))
+      const i = items.length - 60 - items.slice(0, -60).reverse().findIndex((it) => it.kind === 'text') - 1
+      items[i] = { ...items[i], text: items[i].text + '\n\nOne more thing.' }
+      const r = await p.page.evaluate(
+        async ({ sid, up }) => {
+          location.hash = '#/s/' + sid
+          await T.frame()
+          await T.frame()
+          await T.sleep(0)
+          const r = { rows: T.el().querySelectorAll('.it').length, end: T.toEnd() }
+          await T.scroll((i) => (i < 12 ? up : 0), (i) => i > 14)
+          return r
+        },
+        { sid: SID, up },
+      )
+      const comes = p.page.evaluate(async (id) => {
+        const came = () => T.el().querySelector(`[data-item="${id}"]`)
+        const early = !came()
+        let after = 0
+        const moves = await T.scroll(() => 0, (i) => i > 600 || (came() && !T.drawing() && ++after > 20))
+        return { early, came: !!came(), moves, after: T.toEnd() }
+      }, items.at(-1).id)
+      await p.page.waitForTimeout(wait)
+      answer()
+      Object.assign(r, await comes)
+      out[`${name}: rows there at once (or the rest means nothing)`] = [r.rows > 20 && r.early && r.came ? 0 : 1, 0, r]
+      if (up) out[`${name}: the server's moves it by`] = [r.moves.worst, 2, r]
+      else (out[`${name}: px from it at first`] = [r.end, 1]), (out[`${name}: px from it when all is there`] = [r.after, 1])
+    }
     await p.close()
     return out
   },
@@ -840,7 +966,7 @@ const checks = {
         if (load) {
           await T.scroll(() => -4000, () => T.el().scrollTop <= 0)
           T.el().querySelector('.older').click()
-          while (T.el().querySelectorAll('.it').length < 400) await T.sleep(50)
+          while (T.el().querySelectorAll('.it').length < 400 || T.drawing()) await T.sleep(50)
         }
         await T.scroll(() => -200, (i) => i > 20)
         await T.sleep(300)
@@ -924,10 +1050,12 @@ const checks = {
   async speed(browser) {
     const runs = []
     for (let i = 0; i < 3; i++) {
-      const p = await open(browser, { items: conversation(900), status: 'running' })
+      const p = await open(browser, { items: conversation(900), status: 'running', soon: true })
       const r = { open: await p.page.evaluate(() => T.shown()) }
       if (p.cdp) r['open: work'] = (await p.work()).TaskDuration - p.before.TaskDuration
       if (p.cdp) r['open: layout'] = (await p.work()).LayoutDuration - p.before.LayoutDuration
+      await p.page.waitForFunction(() => !T.drawing())
+      if (p.cdp) r['all of it: work'] = (await p.work()).TaskDuration - p.before.TaskDuration
       await p.page.waitForTimeout(500)
       const cost = async (name, frames, fn) => {
         const a = await p.work()

@@ -27,9 +27,14 @@ export function placeAt(y: number, ask: number, end: number): Place {
 /** How near one has to come for it to follow again. */
 const NEAR = 60
 
-/** What it follows after a scroll, having followed was. */
-export function followsAfter(was: Stick, from: Place, to: Place): Stick {
+/** What it follows after a scroll, having followed was. moved: how far what
+ *  was on screen went meanwhile, up (less than 0) or down, if that is known. */
+export function followsAfter(was: Stick, from: Place, to: Place, moved: number | null = null): Stick {
   if (to.y === from.y) return was // the timeline's own doing, not the user's
+  // Nor the user's when that stayed where it was (but for a pixel or two:
+  // positions are rounded, and a finger may be slow): rows above it went or
+  // came, and the browser scrolled by as much to keep it in place.
+  if (was && moved !== null && Math.abs(moved) <= Math.min(3, Math.abs(to.y - from.y) / 2)) return was
   // Nor when it grew, and the browser kept what is on screen in place: the
   // timeline is about to follow that.
   if (was && to.endAt > from.endAt + 1 && to.y > from.y) return was

@@ -1,6 +1,6 @@
 import { memo } from 'preact/compat'
 import { createContext, type ComponentChildren } from 'preact'
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks'
 import { computed, type ReadonlySignal } from '@preact/signals'
 import type { Item, Session, Ask, PlanStep, Note, Question, Reaction, Thread } from '../types'
 import { antigravityStatusIn, clock, codexStatusIn, go, me, mine, projectById, projectPaddock, sessionById, signInsPage, timeline, toast, toastError, userName } from '../store'
@@ -1020,6 +1020,9 @@ function Working({ since, status, owner }: { since: number; status: string; owne
 /** Text items people can comment on (a passage of, too). */
 const commentable = (it: Item) => it.kind === 'media' || ((it.kind === 'text' || (it.kind === 'user' && it.via !== 'collie')) && !!it.text && !it.parent)
 
+/** Tool calls, and what the agent thinks between them, stand close together. */
+const snug = (it: Item, was: Item) => (it.kind === 'tool' && (was.kind === 'tool' || was.kind === 'thinking')) || (it.kind === 'thinking' && was.kind === 'tool')
+
 /** What the session's owner can reply to: the agent's own messages. */
 const repliable = (it: Item) => it.kind === 'text' && !!it.text && !rawLimit(it.text) && !it.parent
 
@@ -1037,6 +1040,8 @@ interface RowProps {
   cwd: string
   owner?: string
   last: boolean
+  /** where it is, for the room above it (styles.css) */
+  at: '' | 'first' | 'snug'
   /** the session, where something in the row needs it (else it needn't be
    *  drawn again when the session changes) */
   s?: Session
@@ -1055,12 +1060,12 @@ interface RowProps {
 /** An item in the timeline itself, with its buttons, reactions and comments.
  *  Only the rows with something new are drawn again: the timeline is with
  *  every word the agent writes (scripts/render-check.mjs counts). */
-const Row = memo(function Row({ item: it, sid, cwd, owner, last, s, can, reply, acting, threads, rx, onTap, onDone }: RowProps) {
+const Row = memo(function Row({ item: it, sid, cwd, owner, last, at, s, can, reply, acting, threads, rx, onTap, onDone }: RowProps) {
   const count = threads?.find((x) => !x.anchor.quote)?.comments.length
   const target = { item: it.id }
   return (
     <div
-      class={cls('it it-' + it.kind, (can || reply) && 'can-act', acting && 'act')}
+      class={cls('it it-' + it.kind, at, (can || reply) && 'can-act', acting && 'act')}
       data-item={it.id}
       data-done={it.done ? '1' : undefined}
       onClick={(can || reply) && isTouch && !tiles(it) ? (e) => tapShows(e) && onTap(e.currentTarget, it.id) : undefined}
@@ -1100,6 +1105,29 @@ const ANCHORS = CSS.supports('overflow-anchor', 'auto')
 /** The scrolling has come to rest when nothing has moved for so long (ms). */
 const REST = 150
 
+/** A conversation opens with this many rows, the newest. */
+const FIRST_ROWS = 30
+/** How long drawing more of them may take at a time (ms): a page that draws
+ *  hears no tap meanwhile, and doesn't scroll either on some phones. */
+const PIECE = 40
+/** … but at least so many rows: that all of those below move down takes as
+ *  long however few come in. */
+const FEWEST = 15
+
+/** Resolves once what was drawn is on screen. */
+const painted = () => new Promise<void>((ok) => (document.hidden ? setTimeout(ok) : requestAnimationFrame(() => setTimeout(ok))))
+
+/** How many of these rows aren't drawn yet: those before the first that is
+ *  (id), or, when that has gone into a sub-agent's card that just came, before
+ *  the next of the earlier ones (was) still there. None is: as at the start. */
+function notYet(now: Item[], id: string, was: Item[]) {
+  const i = now.findIndex((it) => it.id === id)
+  if (i >= 0) return i
+  const at = new Map(now.map((it, i) => [it.id, i]))
+  for (let j = was.findIndex((it) => it.id === id) + 1; j < was.length; j++) if (at.has(was[j].id)) return at.get(was[j].id)!
+  return Math.max(0, now.length - FIRST_ROWS)
+}
+
 export function Timeline({ session }: { session: Session }) {
   const tl = timeline(session.id)
   const items = tl.items.value
@@ -1128,11 +1156,13 @@ export function Timeline({ session }: { session: Session }) {
   // or not (scrolled elsewhere).
   const stick = useRef<Stick>('ask')
   const place = useRef<Place>(placeAt(0, 0, 0))
+  // The topmost row on screen there, and where, while it follows.
+  const seen = useRef<{ el: Element; top: number } | null>(null)
   // What is at the top of the screen, and how far down in it: to be kept
   // there as earlier messages come in above (older), and, once the
   // scrolling has come to rest, whatever changes its height (held; in
   // browsers that don't do it themselves).
-  type Held = { el: Element; top: number; height: number }
+  type Held = { el: Element; top: number; height: number; y: number }
   const older = useRef<Held | null>(null)
   const held = useRef<Held | null>(null)
   // The item tapped or selected in: it stays where it is as its buttons
@@ -1142,6 +1172,8 @@ export function Timeline({ session }: { session: Session }) {
   // be further by then.
   const going = useRef<number | null>(null)
   const scrolledAt = useRef(0)
+  // Where the timeline scrolled itself to last: no scrolling of the user's.
+  const ours = useRef(-1)
   const onScreen = useRef('')
   onScreen.current = session.id
   const touching = useRef(false)
@@ -1155,6 +1187,17 @@ export function Timeline({ session }: { session: Session }) {
     return computed(() => (was = arrange(tl.items.value, tl.early.value, was)))
   }, [tl])
   const { top, asks } = tree.value
+  // The rows are drawn in pieces, from the newest up: those of a conversation
+  // that opens, and earlier messages as they come. The items are all there at
+  // once; undrawn is how many rows at the top aren't drawn yet.
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const drawn = useRef({ sid: '', id: '' }) // the first row that is
+  const rows = useRef(top)
+  const piece = useRef({ rows: FIRST_ROWS, began: 0 })
+  const same = drawn.current.sid === session.id
+  const undrawn = notYet(top, same ? drawn.current.id : '', same ? rows.current : [])
+  if (top.length) drawn.current = { sid: session.id, id: top[undrawn].id }
+  rows.current = top
   const nest = useMemo(() => ({ tree, sid: session.id, owner: session.owner }), [tree, session.id, session.owner])
   // Which sub-agent asks each open request: its tool calls, outermost first.
   const from = useMemo(() => {
@@ -1204,7 +1247,14 @@ export function Timeline({ session }: { session: Session }) {
   const look = (el: HTMLDivElement) => {
     const from = place.current
     place.current = placeAt(el.scrollTop, restAt(el, 'ask'), restAt(el, 'end'))
-    return followsAfter(stick.current, from, place.current)
+    const y = el.getBoundingClientRect().top
+    const top = (it: Element) => it.getBoundingClientRect().top - y
+    const row = seen.current
+    const now = followsAfter(stick.current, from, place.current, row?.el.isConnected ? top(row.el) - row.top : null)
+    seen.current = null
+    // (From the end up: where it follows, that is a few rows away.)
+    for (let it = now && inner.current?.lastElementChild; it && it.getBoundingClientRect().bottom > y; it = it.previousElementSibling) seen.current = { el: it, top: top(it) }
+    return now
   }
   const follow = () => {
     const el = scroller.current
@@ -1214,13 +1264,14 @@ export function Timeline({ session }: { session: Session }) {
     if (el.scrollTop < place.current.y - 1 && restAt(el, 'end') >= place.current.endAt) stick.current = look(el)
     if (stick.current) {
       el.scrollTop = restAt(el, stick.current)
+      ours.current = el.scrollTop
       look(el)
       return
     }
     if (held.current && !touching.current) keep(el, held.current)
     stick.current = look(el)
   }
-  const spot = (el: HTMLDivElement, it: Element): Held => ({ el: it, top: it.getBoundingClientRect().top - el.getBoundingClientRect().top, height: el.scrollHeight })
+  const spot = (el: HTMLDivElement, it: Element): Held => ({ el: it, top: it.getBoundingClientRect().top - el.getBoundingClientRect().top, height: el.scrollHeight, y: el.scrollTop })
   const hold = (el: HTMLDivElement): Held | null => {
     const y = el.getBoundingClientRect().top
     for (const it of inner.current?.querySelectorAll('.it') || []) if (it.getBoundingClientRect().bottom > y) return spot(el, it)
@@ -1228,46 +1279,81 @@ export function Timeline({ session }: { session: Session }) {
   }
   const stay = (it: Element | null | undefined) => (tapped.current = it && scroller.current ? spot(scroller.current, it) : null)
   const keep = (el: HTMLDivElement, h: Held) => {
+    // Scrolled since, with the scroll event still to come? It stays by that
+    // much further. (Not when there is less than was scrolled: the browser
+    // moved it then, as it does all the time where it keeps things in place.)
+    const end = el.scrollHeight - el.clientHeight
+    const top = ANCHORS || (h.y > end && el.scrollTop >= end - 1) ? h.top : h.top - (el.scrollTop - h.y)
     // (Gone into its sub-agent's card, which just came: by the heights then.)
-    const moved = h.el.isConnected ? h.el.getBoundingClientRect().top - el.getBoundingClientRect().top - h.top : el.scrollHeight - h.height
+    const moved = h.el.isConnected ? h.el.getBoundingClientRect().top - el.getBoundingClientRect().top - top : el.scrollHeight - h.height
     if (Math.abs(moved) >= 1) el.scrollTop += moved
+    ours.current = el.scrollTop // (or the browser has moved it just now)
+    // It is where it was: what changes next goes by that, too.
+    if (!ANCHORS) held.current = h.el.isConnected ? { el: h.el, top, height: el.scrollHeight, y: el.scrollTop } : hold(el)
   }
 
   // New session opened: jump to the end, or to an open request (opened
-  // from Needs you, it is what it needs). That shows first; what is above
-  // gets its real height right after (.opening in styles.css), while the
-  // timeline still follows and nothing seems to move.
-  const opening = (on: boolean) => inner.current?.classList.toggle('opening', on)
+  // from Needs you, it is what it needs).
   useLayoutEffect(() => {
     stick.current = 'ask'
     place.current = placeAt(0, 0, 0)
+    seen.current = null
     older.current = held.current = tapped.current = going.current = null
-    opening(true)
     follow()
-    let timer = 0
-    const whole = () => {
-      opening(false)
-      follow()
-    }
-    const shown = requestAnimationFrame(() => (timer = window.setTimeout(whole)))
-    return () => {
-      cancelAnimationFrame(shown)
-      clearTimeout(timer)
-    }
   }, [session.id, loaded])
 
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    if (older.current) {
-      keep(el, older.current)
-      older.current = null
-      look(el)
-      return
-    }
+    const was = older.current
+    older.current = null
     if (stick.current) follow()
-    else setShowJump(true)
-  }, [items])
+    else if (!was) setShowJump(true)
+    // (Not followed: this rather than what it held on to. And that at once,
+    // not only when the height changes: with less than there was, the browser
+    // moves it itself, and tells so first, as if someone had scrolled.)
+    const h = was || (touching.current ? null : held.current)
+    if (h && !stick.current) {
+      keep(el, h)
+      look(el)
+    }
+  }, [items, undrawn])
+
+  // The next piece: a few rows more or less than the last, by how long that took.
+  const drawMore = () => {
+    const l = rows.current
+    const from = l.findIndex((it) => it.id === drawn.current.id)
+    if (from <= 0) return
+    drawn.current = { sid: session.id, id: l[Math.max(0, from - piece.current.rows)].id }
+    piece.current.began = performance.now()
+    redraw(0)
+  }
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const p = piece.current
+    if (!el) return
+    // (Reading the height lays the new rows out: part of what they take.)
+    const short = el.scrollHeight < 2 * el.clientHeight
+    // (At most twice as many as the last time: the next ones may be longer.)
+    if (p.began) p.rows = Math.max(FEWEST, Math.min(p.rows * 2, Math.round((p.rows * PIECE) / Math.max(1, performance.now() - p.began))))
+    p.began = 0
+    // Not even a screen of them: the next one before anything shows.
+    if (undrawn && short) drawMore()
+  }, [undrawn, session.id])
+  useEffect(() => {
+    if (!undrawn) return
+    let gone = false
+    void (async () => {
+      await painted()
+      await atRest()
+      const el = scroller.current
+      if (gone || !el) return
+      follow() // (scrolled up just now? The browser moves it along with the new rows.)
+      older.current = hold(el)
+      drawMore()
+    })()
+    return () => void (gone = true)
+  }, [undrawn, session.id])
 
   useEffect(() => {
     const el = scroller.current
@@ -1307,6 +1393,9 @@ export function Timeline({ session }: { session: Session }) {
       if (stick.current || left(el.scrollTop) > left(from)) going.current = null
     }
     if (stick.current) setShowJump(false)
+    // (Moved by the page itself: it still holds on to what it did. The next
+    // rows come every 40 ms, and the server's news in between.)
+    if (Math.abs(el.scrollTop - ours.current) < 1) return
     scrolledAt.current = performance.now()
     if (ANCHORS) return
     held.current = null
@@ -1345,19 +1434,22 @@ export function Timeline({ session }: { session: Session }) {
     if (el) {
       jumpTo.value = null
       stick.current = false
-      opening(false)
       const md = jump.quote && el.querySelector('.msg-text')
       requestAnimationFrame(() => {
         held.current = null
         flash((jump.thread && document.getElementById(`th-${jump.thread}`)) || (md && findPassage(md, jump.quote!)) || el)
       })
+    } else if (undrawn > 0) {
+      // (Maybe one of those: this runs again with the next piece.)
+    } else if (jump.here) {
+      jumpTo.value = null
     } else if (start > 0) {
       if (!loadingOlder) loadOlder()
     } else {
       jumpTo.value = null
       toast(t('That part of the conversation isn’t there any more.'))
     }
-  }, [jump, loaded, items, start])
+  }, [jump, loaded, items, start, undrawn])
 
   // Passages comments are about, marked in the agent's replies.
   useEffect(() => {
@@ -1368,7 +1460,7 @@ export function Timeline({ session }: { session: Session }) {
       const md = inner.current?.querySelector(`[data-item="${CSS.escape(th.anchor.item)}"][data-done] .md`)
       if (md && !md.querySelector(`mark[data-th="${CSS.escape(th.id)}"]`)) markPassage(md, q, th.id)
     }
-  }, [threads, items, comments, mathReady.value, diagramsDrawn.value])
+  }, [threads, items, comments, undrawn, mathReady.value, diagramsDrawn.value])
 
   // Select some of a reply's text to reply to it, or comment on it (quote:
   // as comments keep it, passage: as the agent gets it).
@@ -1438,9 +1530,9 @@ export function Timeline({ session }: { session: Session }) {
     <div class="timeline" ref={scroller} onScroll={onScroll}>
       {!isTouch && selBar}
       <div class="timeline-inner" ref={inner}>
-        {start > 0 && (
-          <button class="btn ghost small older" onClick={loadOlder} disabled={loadingOlder}>
-            {loadingOlder ? <Spinner size={12} /> : null} {t('Load earlier messages')}
+        {(start > 0 || undrawn > 0) && (
+          <button class="btn ghost small older" onClick={loadOlder} disabled={loadingOlder || undrawn > 0}>
+            {loadingOlder || undrawn > 0 ? <Spinner size={12} /> : null} {t('Load earlier messages')}
           </button>
         )}
         {!loaded && (
@@ -1450,7 +1542,8 @@ export function Timeline({ session }: { session: Session }) {
         )}
         {loaded && items.length === 0 && !busy && (!session.owner || session.owner === me.value?.id) && <div class="empty-chat dim">{t('Send a message to start.')}</div>}
         <Nest.Provider value={nest}>
-        {top.map((it) => {
+        {(undrawn ? top.slice(undrawn) : top).map((it, i) => {
+          const above = top[undrawn + i - 1]
           const ths = comments ? byItem.get(it.id) : undefined
           const can = comments && commentable(it)
           const reply = own && repliable(it)
@@ -1463,6 +1556,7 @@ export function Timeline({ session }: { session: Session }) {
               cwd={session.cwd}
               owner={session.owner}
               last={it.id === lastResult}
+              at={!above ? 'first' : snug(it, above) ? 'snug' : ''}
               s={can || reply || ths ? session : undefined}
               can={can}
               reply={reply}
@@ -1475,8 +1569,8 @@ export function Timeline({ session }: { session: Session }) {
           )
         })}
         {/* Approvals and questions still open, whoever asked, however far back. */}
-        {asks.map((it) => (
-          <div key={it.id} class={cls('it it-' + it.kind, 'open-ask')} data-item={it.id}>
+        {asks.map((it, i) => (
+          <div key={it.id} class={cls('it it-' + it.kind, 'open-ask', !i && !top.length && 'first')} data-item={it.id}>
             <ItemView item={it} sid={session.id} cwd={session.cwd} owner={session.owner} from={from.get(it.id)} />
           </div>
         ))}

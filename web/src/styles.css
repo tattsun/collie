@@ -2145,7 +2145,7 @@ button.lrow,
   border-radius: var(--radius);
   overflow: hidden;
 }
-.ports-list li + li {
+.ports-list li:not(:first-child) {
   border-top: 1px solid var(--border);
 }
 .port-row {
@@ -2565,33 +2565,27 @@ button.lrow,
   margin: 0 auto;
   padding: 18px 16px 10px;
 }
-/* Every item has its real height before one scrolls to it. With
-   content-visibility: auto, a height is guessed until an item comes near
-   the screen: a long reply above then grew by thousands of pixels as one
-   scrolled up to it, and pushed away what was on screen. Safari doesn't
-   make up for that, not even since it has scroll anchoring (27). So only
-   until the end of a conversation shows, for that to be quick (Timeline's
-   opening). Measured by scripts/scroll-check.mjs. */
+/* Every item that is drawn has its real height. With content-visibility:
+   auto, a height is guessed until an item comes near the screen: a long reply
+   above then grew by thousands of pixels as one scrolled up to it, and pushed
+   away what was on screen. Safari doesn't make up for that, not even since it
+   has scroll anchoring (27). And a conversation showed another part of itself
+   for a moment as it opened. Measured by scripts/scroll-check.mjs. */
 .it {
   contain: content;
-}
-.opening > .it {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 36px;
-}
-.it + .it {
   margin-top: 10px;
 }
-/* Open requests (at the end): their glow sticks out, and where the timeline
-   rests when it opens depends on their size. */
+/* Open requests (at the end): their glow sticks out. */
 .it.open-ask {
   contain: none;
-  content-visibility: visible;
 }
-.it-tool + .it-tool,
-.it-thinking + .it-tool,
-.it-tool + .it-thinking {
+/* (Given by Timeline: rules for what follows what (.it + .it) had the browser
+   work out the styles of the whole conversation for each row above it.) */
+.it.snug {
   margin-top: 2px;
+}
+.it.first {
+  margin-top: 0;
 }
 .it-user {
   margin-top: 22px !important;
@@ -2741,7 +2735,7 @@ a.file-chip:hover {
 .md ol {
   padding-left: 1.4em;
 }
-.md li + li {
+.md li:not(:first-child) {
   margin-top: 0.2em;
 }
 .md h1,
@@ -7036,7 +7030,7 @@ a.cl-label {
 .set-topic .icon {
   color: var(--faint);
 }
-.set-list li + li .set-row:not(.set-topic) {
+.set-list li:not(:first-child) .set-row:not(.set-topic) {
   margin-top: 1px;
 }
 .set-name {
@@ -7925,7 +7919,7 @@ pre.out.cmd.fold {
 .tidy-notes p {
   margin: 0;
 }
-.tidy-notes p + p {
+.tidy-notes p:not(:first-child) {
   margin-top: 4px;
 }
 .tidy-also {
@@ -7960,7 +7954,7 @@ pre.out.cmd.fold {
 .delete-loss p {
   margin: 0;
 }
-.delete-loss p + p {
+.delete-loss p:not(:first-child) {
   margin-top: 6px;
 }
 .delete-loss.bad {
@@ -8634,7 +8628,7 @@ mark.cq {
   white-space: nowrap;
   cursor: pointer;
 }
-.sel-bar button + button {
+.sel-bar button:not(:first-child) {
   border-left: 1px solid color-mix(in srgb, var(--bg) 25%, transparent);
   border-radius: 0 10px 10px 0;
 }
@@ -8993,7 +8987,7 @@ mark.cq {
   margin-bottom: 10px;
   box-shadow: var(--shadow);
 }
-.dc-bar > * + * {
+.dc-stale + .dc-send {
   margin-top: -6px;
 }
 .dc-stale {

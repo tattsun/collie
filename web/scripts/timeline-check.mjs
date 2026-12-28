@@ -5,7 +5,8 @@
 // the connection was lost, and where earlier messages go as they come; and
 // when it follows what the agent writes
 // (src/timelineScroll.ts); and that the marks in it that turn for ever stand
-// still off screen (src/offScreen.ts). In a browser: scroll-check.mjs.
+// still off screen (src/offScreen.ts), and that a new row doesn't have the
+// styles of the others worked out again. In a browser: scroll-check.mjs.
 // (Vite strips their types, as not every Node can.)
 //   node scripts/timeline-check.mjs   (run from web/)
 import assert from 'assert/strict'
@@ -266,6 +267,16 @@ check('moved by the browser as it grew, before the timeline followed: goes on fo
   assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(1200, 1900, 1900)), 'end')
   // Up is the user, also then.
   assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(990, 1100, 1100)), false)
+  // Rows above went, and more came at the end: the browser scrolled up by as
+  // much, and what is on screen stayed.
+  assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(700, 1100, 1100), 0), 'end')
+  assert.equal(followsAfter('ask', placeAt(700, 700, 1000), placeAt(400, 500, 1100), -0.6), 'ask')
+  assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(700, 1100, 1100), -1.4), 'end')
+  // The same as a finger pulled it down by 20: that moved with it.
+  assert.equal(followsAfter('end', placeAt(1000, 1000, 1000), placeAt(680, 1100, 1100), 20), false)
+  // However slowly: a pixel at a time.
+  assert.equal(followsAfter('end', placeAt(999, 1000, 1000), placeAt(998, 1000, 1000), 1), false)
+  assert.equal(followsAfter('end', placeAt(999, 1000, 1000), placeAt(996, 1000, 1000), 3), false)
 })
 
 check('a mark that turns stands still off screen, and turns again back on it', async () => {
@@ -296,6 +307,22 @@ check('a mark that turns stands still off screen, and turns again back on it', a
   const read = (f) => fs.readFileSync(path.resolve(import.meta.dirname, '../src', f), 'utf8')
   assert.match(read('components/icons.tsx'), /stillOffScreen\(el\.current!\)/)
   assert.match(read('styles.css'), /\.spinner\.off-screen \{\s*animation-play-state: paused;/)
+})
+
+check('a new row doesn’t have the browser work out the styles of all the others', () => {
+  // (Chromium does, for all that follows an element that comes in and all that
+  // is in it, where a rule for what follows something could be about it:
+  // `.x > * + *` for all of the page, `li + li` for every list in it, `.it + .it`
+  // for every row. For one message above 1,200 rows, 12 ms on a fast computer.
+  // `li:not(:first-child)` is only about the list something comes into.)
+  const costly = (css) => {
+    const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{};]+(?=\{)/g) || []
+    const parts = selectors.filter((x) => !x.trim().startsWith('@')).flatMap((x) => x.replace(/:(nth-[\w-]+)\([^()]*\)/g, ':$1').split(','))
+    // What stands before a + or ~ has to have a class or the like, and not a row's; what stands after it, a name.
+    return parts.map((x) => x.trim()).filter((x) => [...x.matchAll(/([^\s>+~]*)\s*[+~]\s*([^\s>+~]*)/g)].some(([, a, b]) => !/[.#[]|:checked/.test(a.replace(/^:has\($/, '.')) || /\.it\b/.test(a) || !/[\w-]/.test(b.replace(/:.*/, ''))))
+  }
+  assert.deepEqual(costly('/* a + * */ .a > * + * { b: c } .a ~ :hover {} .a + .b:hover, li + li {} .a:nth-child(2n + 1) {} .it-tool + .b, .a:has(+ .b) {} @media (min-width: calc(1px + 2px)) { .c + * { d: e } input:checked + .f { g: h } }'), ['.a > * + *', '.a ~ :hover', 'li + li', '.it-tool + .b', '.c + *'])
+  for (const f of ['styles.css', 'themes.css']) assert.deepEqual(costly(fs.readFileSync(path.resolve(import.meta.dirname, '../src', f), 'utf8')), [], f)
 })
 
 let failed = 0

@@ -464,4 +464,5 @@ export const patterns: [RegExp, string][] = [
   // Codex approval options (also shown as the answer)
   [/^Always allow `([\s\S]*)`$/, '`$1` を常に許可'],
   [/^Allow network access to (.+)$/, '$1 へのネットワークアクセスを許可'],
+  [/^Deny network access to (.+)$/, '$1 へのネットワークアクセスを拒否'],
 ]

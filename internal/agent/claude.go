@@ -933,43 +933,59 @@ func (c *Claude) onControlRequest(o map[string]any) {
 
 // permAdds says what Claude Code's permission suggestions would allow from
 // then on, if taken ("Allow for this session"): rules, directories and
-// modes. Suggestions of other kinds are left out.
+// modes. Anything else is given as Claude Code wrote it: all that is taken
+// is said.
 func permAdds(suggestions []any) []model.PermAdd {
 	var out []model.PermAdd
 	for _, x := range suggestions {
 		s, ok := x.(map[string]any)
 		if !ok {
-			continue
+			continue // (not sent back either: Claude.reply)
 		}
-		switch str(s, "type") {
-		case "addRules", "replaceRules":
-			if str(s, "behavior") != "" && str(s, "behavior") != "allow" {
-				continue
-			}
-			for _, y := range arr(s, "rules") {
-				r, ok := y.(map[string]any)
-				if !ok || str(r, "toolName") == "" {
-					continue
-				}
-				v := str(r, "toolName")
-				if c := str(r, "ruleContent"); c != "" {
-					v += "(" + c + ")"
-				}
-				out = append(out, model.PermAdd{Kind: "rule", Value: v})
-			}
-		case "addDirectories":
-			for _, y := range arr(s, "directories") {
-				if d, ok := y.(string); ok && d != "" {
-					out = append(out, model.PermAdd{Kind: "dir", Value: d})
-				}
-			}
-		case "setMode":
-			if m := str(s, "mode"); m != "" {
-				out = append(out, model.PermAdd{Kind: "mode", Value: m})
-			}
+		adds, known := permAdd(s)
+		if !known {
+			s = cloneMap(s)
+			delete(s, "destination") // (it goes to the session: Claude.reply)
+			adds = []model.PermAdd{{Kind: "other", Value: plainJSON(s)}}
 		}
+		out = append(out, adds...)
 	}
 	return out
+}
+
+// permAdd is one suggestion of permAdds; not known if a part of it is
+// something Collie has no words for.
+func permAdd(s map[string]any) (out []model.PermAdd, known bool) {
+	switch str(s, "type") {
+	case "addRules":
+		if b := str(s, "behavior"); b != "" && b != "allow" {
+			return nil, false
+		}
+		for _, y := range arr(s, "rules") {
+			r, _ := y.(map[string]any)
+			v := str(r, "toolName")
+			if v == "" {
+				return nil, false
+			}
+			if c := str(r, "ruleContent"); c != "" {
+				v += "(" + c + ")"
+			}
+			out = append(out, model.PermAdd{Kind: "rule", Value: v})
+		}
+	case "addDirectories":
+		for _, y := range arr(s, "directories") {
+			d, _ := y.(string)
+			if d == "" {
+				return nil, false
+			}
+			out = append(out, model.PermAdd{Kind: "dir", Value: d})
+		}
+	case "setMode":
+		if m := str(s, "mode"); m != "" {
+			out = append(out, model.PermAdd{Kind: "mode", Value: m})
+		}
+	}
+	return out, len(out) > 0
 }
 
 func stringifyContent(v any) string {

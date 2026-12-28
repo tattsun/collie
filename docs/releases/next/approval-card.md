@@ -1,0 +1,2 @@
+- **Approvals show all that the agent asks for**: every argument of a tool, and the permissions Codex asks for along with a command. A button says how much of a long one is left.
+- **See what is hidden in an approval or a question**: when a part of it is masked as a secret, the card says so, and **Show the hidden part** shows it to you, the session's starter, before you answer.

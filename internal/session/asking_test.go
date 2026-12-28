@@ -61,7 +61,8 @@ func TestAsking(t *testing.T) {
 		{"a token in a command", model.KindApproval, model.Ask{Tool: "Bash", Input: in("command", "curl -H 'X-Key: correcthorsebattery' https://example.com")}, model.Asking{Tool: "Bash", Detail: "curl -H 'X-Key: [redacted]' https://example.com"}},
 		{"a token in a question", model.KindQuestion, model.Ask{Questions: []model.Question{{Question: "Is correcthorsebattery the right token?"}}}, model.Asking{Text: "Is [redacted] the right token?"}},
 		{"a long one, with a token where it is cut", model.KindQuestion, model.Ask{Questions: []model.Question{{Question: strings.Repeat("a ", 75) + "correcthorsebattery " + long}}}, model.Asking{Text: strings.Repeat("a ", 75) + "[redacted…"}},
-		{"what would garble the row", model.KindQuestion, model.Ask{Questions: []model.Question{{Question: "\n  Go\x1b[31m\ton\u202e 👩‍💻?  \n"}}}, model.Asking{Text: "Go [31m on 👩‍💻?"}},
+		{"what would garble the row", model.KindQuestion, model.Ask{Questions: []model.Question{{Question: "\n  Go\x1b[31m\ton\u202e 👩‍💻?  \n"}}}, model.Asking{Text: "Go⟨U+001B⟩[31m on⟨U+202E⟩ 👩‍💻?"}},
+		{"characters without a width", model.KindApproval, model.Ask{Tool: "Bash", Input: in("command", "np\u200bm te\u00adst ❤️ 1️⃣")}, model.Asking{Tool: "Bash", Detail: "np⟨U+200B⟩m te⟨U+00AD⟩st ❤️ 1️⃣"}},
 	} {
 		id := ask(c.kind, c.ask)
 		got := *sess().Asking

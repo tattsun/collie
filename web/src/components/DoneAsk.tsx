@@ -2,6 +2,7 @@ import { signal, type Signal } from '@preact/signals'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { DoneAsk, Item, Session } from '../types'
 import { api } from '../api'
+import { seen } from '../asked'
 import { issueById, me, timeline, toastError, userName } from '../store'
 import { cls, isTouch } from '../util'
 import { t } from '../i18n'
@@ -74,7 +75,7 @@ function DoneAskForm({ item, sid, owner, onAnswer }: { item: Item; sid: string; 
         <IIssues size={15} />
         <span id={head}>{d.issues.length === 1 ? t('Home asks to mark this issue Done') : t('Home asks to mark these {n} issues Done', { n: d.issues.length })}</span>
       </div>
-      {d.reason && <div class="ask-purpose">{d.reason}</div>}
+      {d.reason && <div class="ask-purpose">{seen(d.reason)}</div>}
       <ul class="done-ask-list">
         {d.issues.map((x) => {
           const now = issueById.value.get(x.id)
@@ -91,7 +92,7 @@ function DoneAskForm({ item, sid, owner, onAnswer }: { item: Item; sid: string; 
                     <a class="done-ask-key mono" href={`#/i/${x.id}`}>
                       {now?.key || x.key}
                     </a>{' '}
-                    {now?.title || x.title}
+                    {seen(now?.title || x.title)}
                   </span>
                   {x.project && <span class="done-ask-proj dim">{x.project}</span>}
                 </span>

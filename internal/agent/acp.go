@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -2045,6 +2046,36 @@ func (t *acpTool) view() (name string, input json.RawMessage, output, diff strin
 	return
 }
 
+// asked is the input of the tool call as its approval shows it: view's, and
+// whatever else the agent gave for it, under the agent's own names. With a
+// diff, that says what changes in the file.
+func (t *acpTool) asked(view json.RawMessage, diff bool) json.RawMessage {
+	var v map[string]any
+	if json.Unmarshal(view, &v) != nil || v == nil {
+		return view
+	}
+	said := []any{}
+	for _, x := range v {
+		said = append(said, x)
+	}
+	for _, f := range t.files {
+		said = append(said, f)
+	}
+	for k, x := range t.input {
+		if _, there := v[k]; there || x == nil || x == "" {
+			continue
+		}
+		if slices.ContainsFunc(said, func(y any) bool { return reflect.DeepEqual(x, y) }) {
+			continue
+		}
+		if diff && slices.Contains([]string{"content", "oldString", "old_string", "newString", "new_string", "diff", "patch"}, k) {
+			continue
+		}
+		v[k] = x
+	}
+	return mustJSON(v)
+}
+
 func (c *ACP) onRequest(id json.RawMessage, method string, raw json.RawMessage) {
 	var p map[string]any
 	_ = json.Unmarshal(raw, &p)
@@ -2077,7 +2108,12 @@ func (c *ACP) onPermission(id json.RawMessage, askID string, p map[string]any) {
 	}
 	t.merge(tc, c.sink)
 	name, input, _, diff, _ := t.view()
+	input = t.asked(input, diff != "")
 	title := t.title
+	said := "" // what the request itself says of it
+	if tc["content"] != nil && t.output != title {
+		said = t.output
+	}
 	bypass := c.cfg.Mode == "bypassPermissions"
 	c.mu.Unlock()
 	if bypass {
@@ -2092,6 +2128,8 @@ func (c *ACP) onPermission(id json.RawMessage, askID string, p map[string]any) {
 	ask := &model.Ask{State: "pending", Tool: name, Input: input, Title: title}
 	if diff != "" {
 		ask.Body, ask.BodyKind = diff, "diff"
+	} else if said != "" {
+		ask.Body, ask.BodyKind = said, "code"
 	}
 	for _, o := range opts {
 		op := model.Option{ID: o.ID, Label: o.Name}

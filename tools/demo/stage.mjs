@@ -84,6 +84,7 @@ const asks = {
     search: ['Add a search box', 'Add a search box to the recipe list. It should match ingredients too'],
     home: ['What needs me?', 'What needs me right now? Also, have the blog add an RSS feed'],
     commit: 'Looks good. Commit it',
+    publish: ['Publish the site', 'Publish the recipe site'],
   },
   ja: {
     pagination: ['2 ページ目から空になるのを直す', '記事一覧が 2 ページ目から空になります。直してください'],
@@ -92,6 +93,7 @@ const asks = {
     search: ['検索ボックスを付ける', 'レシピ一覧に検索ボックスを付けてください。材料でも探せるように'],
     home: ['対応が必要なもの', 'いま私の対応が必要なのはどれ？あと、blog に RSS フィードを付けてもらって'],
     commit: 'よさそうです。コミットしてください',
+    publish: ['サイトを公開する', 'レシピのサイトを公開して'],
   },
 }
 

@@ -1,7 +1,10 @@
 package session
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -123,6 +126,40 @@ func (r *Runtime) askedAs(id string) (asked, shown model.Ask, ok bool) {
 	}
 	asked, ok = r.cur.asked[id]
 	return asked, *r.items[i].Ask, ok
+}
+
+// sameAsk says whether two requests ask for the same in the same words.
+func sameAsk(a, b model.Ask) bool {
+	var x, y any
+	_, _ = json.Unmarshal(a.Input, &x), json.Unmarshal(b.Input, &y)
+	a.Input, a.Masked, a.Risks = b.Input, b.Masked, b.Risks
+	return reflect.DeepEqual(x, y) && reflect.DeepEqual(a, b)
+}
+
+// AskAsWritten is a request that waits for a, as the agent wrote it: with
+// what is masked everywhere else. Only for the session's owner, who is to
+// answer it, when they ask for it; it goes nowhere but in this answer.
+func (m *Manager) AskAsWritten(a Actor, sid, askID string) (model.Ask, error) {
+	sess, err := m.ownSession(a.ID, sid)
+	if err != nil {
+		return model.Ask{}, err
+	}
+	if !m.sessionDrivable(sess) {
+		return model.Ask{}, errOwnerGone
+	}
+	if err := m.hostCheck(a, sess); err != nil {
+		return model.Ask{}, err
+	}
+	r, err := m.runtime(sid)
+	if err != nil {
+		return model.Ask{}, err
+	}
+	asked, shown, ok := r.askedAs(askID)
+	if !ok {
+		return model.Ask{}, errors.New("this request is no longer pending")
+	}
+	asked.Masked, asked.Risks = shown.Masked, shown.Risks
+	return asked, nil
 }
 
 // inAgentsWords is an answer to a request on the timeline as the agent is to

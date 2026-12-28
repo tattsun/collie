@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -98,20 +99,10 @@ func (r *Runtime) askingOf(it *model.Item, cwd string, more int) *model.Asking {
 }
 
 // askingLine is the first line of s that says something, at most n characters
-// of it, without what could garble the row it is shown in (control
-// characters, and those that turn the direction of the text).
+// of it, with the characters one can't see named (seen).
 func askingLine(s string, n int) string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(s), "\n")
-	first = strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsControl(r):
-			return ' '
-		case unicode.Is(unicode.Bidi_Control, r):
-			return -1
-		}
-		return r
-	}, first)
-	first = strings.Join(strings.Fields(first), " ")
+	first = strings.Join(strings.Fields(seen(first)), " ")
 	if c := []rune(first); len(c) > n {
 		return strings.TrimSpace(string(c[:n-1])) + "…"
 	}
@@ -119,6 +110,49 @@ func askingLine(s string, n int) string {
 		return first + " …"
 	}
 	return first
+}
+
+// seen is s with the characters one can't see (control characters, those that
+// turn the direction of the text or have no width) as their code points, so
+// that what is read is what is there. Spaces, tabs and line ends stay, and
+// what emoji are put together with. The same as in web/src/asked.ts.
+func seen(s string) string {
+	if !strings.ContainsFunc(s, unseen) {
+		return s
+	}
+	var b strings.Builder
+	rs := []rune(s)
+	for i, r := range rs {
+		var was, next rune
+		if i > 0 {
+			was = rs[i-1]
+		}
+		if i+1 < len(rs) {
+			next = rs[i+1]
+		}
+		switch {
+		case !unseen(r),
+			r == '\r' && next == '\n',
+			(r == '\ufe0e' || r == '\ufe0f') && was != 0 && (next == '\u20e3' || was > 0x7f && !unseen(was)),
+			r == '\u200d' && (unicode.In(was, unicode.So, unicode.Sk) || was == '\ufe0f') && unicode.Is(unicode.So, next):
+			b.WriteRune(r)
+		default:
+			fmt.Fprintf(&b, "⟨U+%04X⟩", r)
+		}
+	}
+	return b.String()
+}
+
+func unseen(r rune) bool {
+	switch {
+	case r == '\n' || r == '\t':
+		return false
+	case r >= 0xfff9 && r <= 0xfffb:
+		return true
+	case unicode.Is(unicode.Prepended_Concatenation_Mark, r):
+		return false
+	}
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // nextAsking: a request of the session was answered or withdrawn. While

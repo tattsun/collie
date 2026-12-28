@@ -13,6 +13,7 @@ func TestCleanCommand(t *testing.T) {
 		`bash -lc 'echo '\''hi'\'''`:         `echo 'hi'`,
 		`/usr/bin/zsh -c "ls -la"`:           `ls -la`,
 		`python3 x.py`:                       `python3 x.py`,
+		"bash -lc 'make\nmake check'":        "make\nmake check",
 		`/bin/bash -lc "printf 'a\\n' >> f"`: `printf 'a\n' >> f`,
 	}
 	for in, want := range cases {

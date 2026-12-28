@@ -3364,6 +3364,9 @@ pre.out.error-box {
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
+.q {
+  overflow-wrap: anywhere;
+}
 .q + .q {
   margin-top: 14px;
 }
@@ -7771,6 +7774,99 @@ a.cl-label {
   color: var(--amber);
   background: color-mix(in srgb, var(--amber) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+}
+/* (in full: what is allowed is all on the card) */
+.card.ask .ask-tool {
+  align-items: baseline;
+}
+.card.ask .ask-tool svg {
+  flex: none;
+  align-self: center;
+}
+.card.ask .ask-tool .detail {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* The arguments the heading, the command or the diff don't show. */
+.ask-args {
+  margin: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.ask-args > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.ask-args > .short {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.ask-args dt {
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ask-args dd {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ask-args .short dd {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A character one can't see, by its code point. */
+.unseen {
+  font: 600 0.85em var(--mono);
+  color: var(--red);
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  border-radius: 4px;
+  padding: 0 3px;
+  margin: 0 1px;
+}
+/* What is masked, or was before its owner had it shown. */
+mark.masked {
+  color: var(--text);
+  background: color-mix(in srgb, var(--amber) 28%, transparent);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.ask-masked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--amber) 55%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+  font-size: 12.5px;
+}
+.ask-masked > svg {
+  flex: none;
+  color: var(--amber);
+}
+.ask-masked > div {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.ask-masked b {
+  display: block;
+  color: var(--text);
+}
+.ask-masked span {
+  color: var(--dim);
 }
 .ask-adds ul {
   margin: 4px 0 0;

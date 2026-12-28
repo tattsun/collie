@@ -89,7 +89,23 @@ const MCP_ACTIONS: Record<string, string> = {
   browser_tabs: 'Switch browser tabs',
 }
 
-/** Simple warnings for an approval: what kind of thing the agent asks to do. */
+/** What an approval's card warns of (Ask.risks), in words. */
+export function riskLabel(risk: string): string {
+  switch (risk) {
+    case 'network':
+      return t('Network')
+    case 'git-push':
+      return 'git push'
+    case 'deletes':
+      return t('Deletes')
+    case 'outside':
+      return t('Outside the folder')
+  }
+  return risk
+}
+
+/** The same told from what the page has: only for a server that doesn't say
+ *  (internal/session/risks.go does, from the request before masking). */
 export function riskTags(name: string, input: any, cwd?: string): string[] {
   const i = input && typeof input === 'object' ? input : {}
   const cmd = name === 'Bash' ? s(i.command) : ''

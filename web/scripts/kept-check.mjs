@@ -1,9 +1,10 @@
 // Checks the conversations the page keeps in its memory once I have left them
 // (src/keptChats.ts, src/store.ts): that one I come back to shows at once and
-// is then brought up to date, that only so many stay, and that one I may not
-// see any more never shows again, not for a moment. For the last, everything
-// the page draws is looked at, with Bob at the page and Alice, whose session
-// it is, taking it away in every way there is.
+// is then brought up to date, that only so many stay, that one I may not see
+// any more never shows again, not for a moment, and that the open one comes
+// from the server again when I may. For what must not show, everything the
+// page draws is looked at, with Bob at the page and Alice, whose session it
+// is, taking it away in every way there is.
 // In Node, as render-check.mjs.
 //   node scripts/kept-check.mjs   (run from web/)
 import assert from 'assert/strict'
@@ -226,6 +227,91 @@ check('Bob signs out, or somebody else signs in at this page: nothing stays', as
   await draws()
   assert.ok(shows('For Carol'))
   assert.deepEqual(drawn, [], 'Carol')
+})
+
+// ------------------------------------------------ gone, and back again
+
+const spins = () => page.body.querySelectorAll('.spinner').length > 0
+const subs = () => Socket.last.sent.filter((m) => m.t === 'sub').map((m) => m.sid)
+/** What takes Alice's session from the list of Bob, who has it open, and
+ *  what brings it back. */
+const away = {
+  'no longer shared, and shared again': [() => say({ t: 'session_del', id: 'alices' }), () => say({ t: 'session', session: all.alices })],
+  'out of the group, and back in it': [() => say({ ...state(bob, ['bobs', 'own']), t: 'state' }), () => say({ ...state(bob, ['alices', 'bobs', 'own']), t: 'state' })],
+  'a new connection, to a server that hears of it a little later': [() => (lost(), store.connect(), say(state(bob, ['bobs', 'own']))), () => say({ t: 'session', session: all.alices })],
+}
+for (const [how, [goes, comes]] of Object.entries(away))
+  for (const between of [true, false])
+    check(`${how}${between ? '' : ' before the page has drawn that it was gone'}: the open conversation comes from the server again`, async () => {
+      await bobHasRead()
+      await open('alices')
+      snap('alices')
+      await draws()
+      never = [SECRET]
+      goes()
+      const before = subs().length
+      if (between) {
+        await draws()
+        assert.ok(shows('no longer exists') && !spins())
+      }
+      assert.equal(subs().length, before, 'not asked for while it is gone')
+      comes()
+      await draws()
+      assert.ok(!shows('no longer exists'))
+      assert.deepEqual(subs().slice(before), ['alices'], 'asked for, once')
+      snap('alices', [says('a1', 'What Alice says now')])
+      await draws()
+      assert.ok(shows('What Alice says now') && !spins())
+      assert.deepEqual(drawn, [], 'and nothing from before')
+      // And it is followed again.
+      say({ t: 'item', sid: 'alices', item: says('a2', 'and then') })
+      await draws()
+      assert.ok(shows('and then'))
+    })
+
+check('a lost connection while it stays in the list: asked for once on the new one', async () => {
+  await bobHasRead()
+  await open('alices')
+  snap('alices')
+  lost()
+  store.connect()
+  assert.deepEqual(subs(), [])
+  say(state(bob, ['alices', 'bobs', 'own']))
+  await draws()
+  assert.deepEqual(subs(), ['alices'])
+  assert.ok(shows(SECRET))
+})
+
+check('a session just started, whose page opens before it is in the list', async () => {
+  await signIn(bob, ['bobs'])
+  await open('own')
+  assert.ok(!spins())
+  say({ t: 'session', session: all.own })
+  await draws()
+  assert.deepEqual(subs(), ['own'])
+  snap('own')
+  await draws()
+  assert.ok(shows(PERSONAL) && !spins() && !shows('no longer exists'))
+  say({ t: 'session', session: { ...all.own, status: 'running' } })
+  await draws()
+  assert.deepEqual(subs(), ['own'], 'not again as it changes')
+})
+
+check('the address of a session that isn’t there, or that I may not see: the page says so, and doesn’t wait for it', async () => {
+  await signIn(bob, ['bobs'])
+  await open('alices')
+  assert.ok(shows('no longer exists') && !spins())
+  // Also after a new connection, and with one of mine opened from there.
+  lost()
+  store.connect()
+  say(state(bob, ['bobs']))
+  await draws()
+  assert.ok(shows('no longer exists') && !spins())
+  await open('bobs')
+  assert.equal(asked(), 'bobs')
+  snap('bobs')
+  await draws()
+  assert.ok(shows('What Bob asked'))
 })
 
 check('what the page asked for before comes too late', async () => {

@@ -1278,6 +1278,8 @@ export function Timeline({ session }: { session: Session }) {
     const moved = h.el.isConnected ? h.el.getBoundingClientRect().top - el.getBoundingClientRect().top - h.top : el.scrollHeight - h.height
     if (Math.abs(moved) >= 1) el.scrollTop += moved
     ours.current = el.scrollTop // (or the browser has moved it just now)
+    // It is where it was: what changes next goes by that, too.
+    if (!ANCHORS) held.current = h.el.isConnected ? { ...h, height: el.scrollHeight } : hold(el)
   }
 
   // New session opened: jump to the end, or to an open request (opened
@@ -1296,9 +1298,12 @@ export function Timeline({ session }: { session: Session }) {
     older.current = null
     if (stick.current) follow()
     else if (!was) setShowJump(true)
-    // (Not followed: this rather than what it held on to.)
-    if (was && !stick.current) {
-      keep(el, was)
+    // (Not followed: this rather than what it held on to. And that at once,
+    // not only when the height changes: with less than there was, the browser
+    // moves it itself, and tells so first, as if someone had scrolled.)
+    const h = was || (touching.current ? null : held.current)
+    if (h && !stick.current) {
+      keep(el, h)
       look(el)
     }
   }, [items, undrawn])
@@ -1377,7 +1382,10 @@ export function Timeline({ session }: { session: Session }) {
       if (stick.current || left(el.scrollTop) > left(from)) going.current = null
     }
     if (stick.current) setShowJump(false)
-    if (Math.abs(el.scrollTop - ours.current) >= 1) scrolledAt.current = performance.now()
+    // (Moved by the page itself: it still holds on to what it did. The next
+    // rows come every 40 ms, and the server's news in between.)
+    if (Math.abs(el.scrollTop - ours.current) < 1) return
+    scrolledAt.current = performance.now()
     if (ANCHORS) return
     held.current = null
     clearTimeout(settle.current)

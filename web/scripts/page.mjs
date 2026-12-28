@@ -87,6 +87,8 @@ const noop = () => {}
 export const page = { hidden: false, hasFocus: () => true, body: new Element('body'), documentElement: new Element('html'), activeElement: null, querySelectorAll: () => [], querySelector: () => null, addEventListener: noop, removeEventListener: noop, createElement: (n) => new Element(n), createElementNS: (_, n) => new Element(n), createTextNode: (s) => new Text(s), createDocumentFragment: () => new Fragment('') }
 /** What waits for the next frame. */
 let frame = []
+/** Who hears of an element's new height. */
+export const resized = new Map()
 export const nextFrame = async () => {
   for (const fn of frame.splice(0)) fn(0)
   await new Promise((r) => setTimeout(r)) // (Preact draws in a microtask)
@@ -115,8 +117,9 @@ Object.assign(globalThis, {
   getSelection: () => null,
   addEventListener: noop,
   removeEventListener: noop,
-  CSS: { supports: () => true, escape: (s) => s },
-  ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+  // (As in Safari before 27: what is on screen stays where it is by the page's own doing.)
+  CSS: { supports: (x) => x !== 'overflow-anchor', escape: (s) => s },
+  ResizeObserver: class { constructor(fn) { this.fn = fn } observe(el) { resized.set(el, this.fn) } unobserve(el) { resized.delete(el) } disconnect() { resized.forEach((fn, el) => fn === this.fn && resized.delete(el)) } },
   MutationObserver: class { observe() {} disconnect() {} },
   IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
   requestAnimationFrame: (fn) => frame.push(fn),

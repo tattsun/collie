@@ -12,7 +12,7 @@
 import assert from 'assert/strict'
 import path from 'path'
 import { createServer } from 'vite'
-import { Socket, nextFrame, page } from './page.mjs'
+import { Element, Socket, nextFrame, page, resized } from './page.mjs'
 
 const vite = await createServer({ root: path.resolve(import.meta.dirname, '..'), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } })
 const store = await vite.ssrLoadModule('/src/store.ts')
@@ -305,6 +305,81 @@ check('after so long without a connection that none of it is left: as when it op
   assert.equal(rows(), 30)
   await pieces(300)
   assert.equal(ids()[0], 'n0')
+})
+
+check('scrolled up a bit while the rows above come in, and the server changes some of them: what is on screen stays', async () => {
+  render(null, page.body)
+  const say3 = (items, start) => say({ t: 'snap', sid: 's3', items: copy(items), start })
+  const more = (n) => ({ text: 'Again. ' + 'More. '.repeat(n) })
+  const all = Array.from({ length: 360 }, (_, i) => (i === 200 ? agent('n200', { done: true }) : text('n' + i, i < 60 ? more(4) : {})))
+  say({ t: 'session', session: { ...session, id: 's3', status: 'idle' } })
+  store.subscribe('s3')
+  say3(all.slice(0, 300), 0)
+  render(h(Timeline, { session: store.sessionById.value.get('s3') }), page.body)
+  // A screen of 400 px, rows of 20, and 30 more for each time one gets longer.
+  const el = page.body.querySelectorAll('.timeline')[0]
+  const top = () => page.body.querySelectorAll('.timeline-inner')[0].children.filter((x) => x.matches('.it'))
+  const high = (it) => 20 + 30 * it.textContent.split('More.').length - 30
+  const total = () => top().reduce((n, it) => n + high(it), 0)
+  let [y, told] = [0, 0]
+  // (With less in it than was scrolled, the browser moves it, as soon as anybody asks.)
+  const place = () => (y = Math.max(0, Math.min(y, total() - 400)))
+  Object.defineProperties(el, { clientHeight: { get: () => 400 }, scrollHeight: { get: () => (place(), total()) }, scrollTop: { get: place, set: (v) => ((y = v), place()) } })
+  const real = Element.prototype.getBoundingClientRect
+  Element.prototype.getBoundingClientRect = function () {
+    const it = this.closest('.it')
+    if (!it) return real.call(this)
+    const l = top()
+    const at = l.slice(0, l.indexOf(it)).reduce((n, x) => n + high(x), 0) - place()
+    return { top: at, bottom: at + high(it), left: 0, right: 0, width: 0, height: high(it) }
+  }
+  let was = 0
+  /** A frame as a browser has it: what scrolled, what waits for it, whose height is another. */
+  const browser = async () => {
+    await new Promise((r) => setTimeout(r)) // (what the server sent is drawn before it)
+    if (place() !== told) (told = y), el.dispatch('scroll')
+    await nextFrame()
+    if (total() !== was) (was = total()), resized.forEach((fn) => fn())
+  }
+  await browser()
+  y -= 150
+  await browser()
+  clock += 200
+  await new Promise((r) => setTimeout(r, 200)) // (at rest, by its own timer)
+  const first = top().findIndex((it) => it.getBoundingClientRect().bottom > 0)
+  const above = top()[first - 3].dataset.item
+  const seen = top().slice(first, first + 2)
+  const at = seen.map((it) => it.getBoundingClientRect().top)
+  /** By how much what is on screen has moved, after each frame. */
+  let moved = []
+  const look = async (l = seen) => (await browser(), moved.push(...l.map((it) => Math.round(it.getBoundingClientRect().top - at[seen.indexOf(it)]))))
+  const longer = (n) => say({ t: 'item', sid: 's3', item: text(above, more(n)) })
+  // As when one opens it again: 30 messages later.
+  const anew = (from) => (store.subscribe(null), store.subscribe('s3'), say3(all.slice(from, from + 300), from))
+  const all3 = () => top().length === store.timeline('s3').items.value.length
+  for (let n = 0; n < 200 && (!all3() || n < 40); n++) {
+    if (n === 7) anew(30)
+    else if (n % 2) longer(1 + (n >> 1))
+    await look()
+  }
+  assert.ok(seen.every((it) => it.isConnected) && all3(), 'all rows are there')
+  assert.deepEqual(moved.filter((x) => x), [], 'while the rows come in')
+  // With less in it than before: the browser moves it, and says so.
+  moved = []
+  const was3 = total()
+  anew(60)
+  await look()
+  await look()
+  assert.ok(total() < was3 - 1000)
+  assert.deepEqual(moved.filter((x) => x), [], 'less than there was')
+  // The first row on screen goes into its sub-agent's card: the next one stays, whatever changes then.
+  moved = []
+  say({ t: 'item', sid: 's3', item: text(seen[0].dataset.item, { parent: 'n200' }) })
+  await look([seen[1]])
+  assert.ok(!seen[0].isConnected)
+  for (const n of [30, 31, 32]) longer(n), await look([seen[1]])
+  Element.prototype.getBoundingClientRect = real
+  assert.deepEqual(moved.filter((x) => x), [], 'the first row goes')
 })
 
 let failed = 0

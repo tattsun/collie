@@ -793,14 +793,17 @@ const checks = {
 
   /** Back to a conversation: it is there at once, from the page's memory, as
    *  one left it, and stays where it is as the server's comes: at its end, or
-   *  where one has scrolled to meanwhile. */
+   *  where one has scrolled to meanwhile. Whenever that is: while the rows
+   *  above are being drawn, or after. (Not right after one has scrolled: then
+   *  the page leaves things to the finger for REST.) */
   async back(browser) {
-    const all = conversation(960)
+    const waits = [150, 200, 250, 300, 400]
+    const all = conversation(930 + 30 * waits.length)
     const items = all.slice(0, 900)
     let answer
     const p = await open(browser, { items, others: { short: conversation(60) }, delays: { again: () => new Promise((ok) => (answer = ok)) } })
     const out = {}
-    for (const [name, up] of [['at its end', 0], ['scrolled up', -60]]) {
+    for (const [name, up, wait] of [['at its end', 0, 100], ...waits.map((ms) => [`scrolled up, ${ms} ms`, -60, ms])]) {
       await p.page.evaluate(() => (location.hash = '#/s/short'))
       await p.page.waitForTimeout(400)
       // Meanwhile the agent went on, and an earlier reply is another one.
@@ -826,11 +829,11 @@ const checks = {
         const moves = await T.scroll(() => 0, (i) => i > 600 || (came() && !T.drawing() && ++after > 20))
         return { early, came: !!came(), moves, after: T.toEnd() }
       }, items.at(-1).id)
-      await p.page.waitForTimeout(100)
+      await p.page.waitForTimeout(wait)
       answer()
       Object.assign(r, await comes)
       out[`${name}: rows there at once (or the rest means nothing)`] = [r.rows > 20 && r.early && r.came ? 0 : 1, 0, r]
-      if (up) out[`${name}: the server's moves it by`] = [r.moves.worst, 2]
+      if (up) out[`${name}: the server's moves it by`] = [r.moves.worst, 2, r]
       else out[`${name}: px from it at first, and then`] = [Math.max(r.end, r.after), 1]
     }
     await p.close()

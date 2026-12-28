@@ -513,7 +513,9 @@ const checks = {
 
   /** A conversation is drawn from its end up, some rows at a time: what is
    *  on screen stays meanwhile, at the end and a bit further up, and the
-   *  page's search and a link find what is far up once it is all there. */
+   *  page's search and a link find what is far up once it is all there. The
+   *  first rows have their real heights before they show: with guessed ones,
+   *  another part of the conversation was there for a moment. */
   async pieces(browser) {
     const items = conversation(900)
     items[620] = { ...items[620], kind: 'text', text: 'A needle in the hay.' }
@@ -535,6 +537,27 @@ const checks = {
       if (!by) out[`${name}: px from it`] = [r.end, 1]
       out[`${name}: all of it is there, in order, and can be found`] = [r.rows > r.first && r.rows === 300 && r.sorted && r.found ? 0 : 1, 0]
     }
+    const p = await open(browser, { items: conversation(10), others: { long: items } })
+    const r = await p.page.evaluate(async () => {
+      const heights = () => new Map([...T.el().querySelectorAll('.it')].map((it) => [it.dataset.item, it.getBoundingClientRect().height]))
+      const drawn = new Promise((ok) => {
+        const see = new MutationObserver(() => {
+          if (T.el().querySelectorAll('.it').length <= 10) return
+          see.disconnect()
+          ok({ end: T.toEnd(), heights: heights() })
+        })
+        see.observe(document.body, { childList: true, subtree: true })
+      })
+      location.hash = '#/s/long'
+      const first = await drawn
+      await T.sleep(100)
+      while (T.drawing()) await T.sleep(20)
+      const now = heights()
+      return { rows: first.heights.size, end: first.end, off: Math.max(...[...first.heights].map(([id, h]) => Math.abs(h - now.get(id)))) }
+    })
+    await p.close()
+    out['the first rows, before they show: px from the end'] = [r.end, 1, r]
+    out['… and off their heights'] = [r.rows < 300 ? r.off : 999, 1]
     return out
   },
 

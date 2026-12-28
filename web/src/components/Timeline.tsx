@@ -1277,26 +1277,12 @@ export function Timeline({ session }: { session: Session }) {
   }
 
   // New session opened: jump to the end, or to an open request (opened
-  // from Needs you, it is what it needs). That shows first; what is above
-  // gets its real height right after (.opening in styles.css), while the
-  // timeline still follows and nothing seems to move.
-  const opening = (on: boolean) => inner.current?.classList.toggle('opening', on)
+  // from Needs you, it is what it needs).
   useLayoutEffect(() => {
     stick.current = 'ask'
     place.current = placeAt(0, 0, 0)
     older.current = held.current = tapped.current = going.current = null
-    opening(true)
     follow()
-    let timer = 0
-    const whole = () => {
-      opening(false)
-      follow()
-    }
-    const shown = requestAnimationFrame(() => (timer = window.setTimeout(whole)))
-    return () => {
-      cancelAnimationFrame(shown)
-      clearTimeout(timer)
-    }
   }, [session.id, loaded])
 
   useLayoutEffect(() => {
@@ -1425,7 +1411,6 @@ export function Timeline({ session }: { session: Session }) {
     if (el) {
       jumpTo.value = null
       stick.current = false
-      opening(false)
       const md = jump.quote && el.querySelector('.msg-text')
       requestAnimationFrame(() => {
         held.current = null

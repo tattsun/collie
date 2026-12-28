@@ -2565,26 +2565,19 @@ button.lrow,
   margin: 0 auto;
   padding: 18px 16px 10px;
 }
-/* Every item has its real height before one scrolls to it. With
-   content-visibility: auto, a height is guessed until an item comes near
-   the screen: a long reply above then grew by thousands of pixels as one
-   scrolled up to it, and pushed away what was on screen. Safari doesn't
-   make up for that, not even since it has scroll anchoring (27). So only
-   until the end of a conversation shows, for that to be quick (Timeline's
-   opening). Measured by scripts/scroll-check.mjs. */
+/* Every item that is drawn has its real height. With content-visibility:
+   auto, a height is guessed until an item comes near the screen: a long reply
+   above then grew by thousands of pixels as one scrolled up to it, and pushed
+   away what was on screen. Safari doesn't make up for that, not even since it
+   has scroll anchoring (27). And a conversation showed another part of itself
+   for a moment as it opened. Measured by scripts/scroll-check.mjs. */
 .it {
   contain: content;
   margin-top: 10px;
 }
-.opening > .it {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 36px;
-}
-/* Open requests (at the end): their glow sticks out, and where the timeline
-   rests when it opens depends on their size. */
+/* Open requests (at the end): their glow sticks out. */
 .it.open-ask {
   contain: none;
-  content-visibility: visible;
 }
 /* (Given by Timeline: rules for what follows what (.it + .it) had the browser
    work out the styles of the whole conversation for each row above it.) */

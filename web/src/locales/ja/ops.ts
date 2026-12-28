@@ -81,14 +81,14 @@ const ja: Record<string, string> = {
     'Collie が予期せず止まり（クラッシュまたは強制終了）、起動し直しました。作業中だったエージェントは止まっています。原因は `journalctl --user -u collie` で確認できます。',
   'The server restarted without stopping Collie first (a crash, a power cut or a forced reboot). Agents that were working stopped.':
     'Collie を止めないままサーバが再起動しました（クラッシュ、停電、強制的な再起動など）。作業中だったエージェントは止まっています。',
-  'Building the agent image {name} failed. Projects keep the image they run; Admin → Containers shows the log.':
-    'エージェント用イメージ {name} の作成に失敗しました。プロジェクトは今のイメージのまま動きます。ログは 管理 → コンテナ で確認できます。',
+  'Building the agent image {name} failed. Projects keep the image they run; Settings → Containers and storage → Agent images shows the log.':
+    'エージェント用イメージ {name} の作成に失敗しました。プロジェクトは今のイメージのまま動きます。ログは 設定 → コンテナと容量 → エージェント用イメージ で確認できます。',
   'The update to v{to} failed before Collie restarted: {error}': 'v{to} へのアップデートが、再起動の前に失敗しました: {error}',
   'The update to v{to} could not be downloaded: {error}. Automatic updates try again at the next check.':
     'v{to} へのアップデートをダウンロードできませんでした: {error}。次の確認のときに、自動でもう一度試します。',
   'The update to v{to} failed and Collie went back to v{from}: {error}': 'v{to} へのアップデートに失敗し、v{from} に戻しました: {error}',
-  'Collie couldn’t move the files of {user}’s Home in {paddock} away from their folder after they left the group. Admin → Users → Homes kept after leaving a group shows it; the server’s log says why.':
-    '{user} がグループを抜けたあと、Collie は {paddock} の Home のファイルを本人のフォルダから移せませんでした。管理 → ユーザー → グループを抜けた人の Home に出ています。理由はサーバーのログにあります。',
+  'Collie couldn’t move the files of {user}’s Home in {paddock} away from their folder after they left the group. Settings → Users → Homes kept after leaving a group shows it; the server’s log says why.':
+    '{user} がグループを抜けたあと、Collie は {paddock} の Home のファイルを本人のフォルダから移せませんでした。設定 → ユーザー → グループを抜けた人の Home に出ています。理由はサーバーのログにあります。',
   'Collie couldn’t remove {n} sign-in file(s) of {user} from their containers in {paddock} after they left the group. The server’s log says which.':
     '{user} がグループを抜けたあと、Collie は {paddock} のコンテナから本人のサインインのファイルを {n} 個消せませんでした。どれかはサーバーのログにあります。',
   'A process in {user}’s container for {project} ran out of memory and was killed. If it keeps happening, raise the project’s memory limit or run fewer memory-hungry jobs at once.':
@@ -230,12 +230,12 @@ export const patterns: [RegExp, string][] = [
   [/^processes (\d+): give at most (\d+)$/, 'プロセス数 $1: $2 以下にしてください'],
   [/^this Collie has no containers$/, 'この Collie にはコンテナがありません'],
   [
-    /^The server's disk is almost full \((\d+)% used at (.+)\), so Collie doesn't start new sessions or containers\. Ask an admin to free space \(Admin → Storage\)\.$/,
-    'サーバのディスクがほぼいっぱいです（$2 の使用率 $1%）。新しいセッションやコンテナは開始できません。管理者に空きを作ってもらってください（管理 → ストレージ）。',
+    /^The server's disk is almost full \((\d+)% used at (.+)\), so Collie doesn't start new sessions or containers\. Ask an admin to free space \(Settings → Containers and storage → What takes the space\)\.$/,
+    'サーバのディスクがほぼいっぱいです（$2 の使用率 $1%）。新しいセッションやコンテナは開始できません。管理者に空きを作ってもらってください（設定 → コンテナと容量 → 容量を使っているもの）。',
   ],
   [
-    /^(.+) already exists: the files of a deleted project stay on the server\. Pick another name, or ask an admin to delete the folder \(Admin → Storage\)$/,
-    '$1 はすでにあります。プロジェクトを削除してもファイルはサーバに残ります。別の名前にするか、管理者にフォルダを削除してもらってください（管理 → ストレージ）。',
+    /^(.+) already exists: the files of a deleted project stay on the server\. Pick another name, or ask an admin to delete the folder \(Settings → Containers and storage → What takes the space\)$/,
+    '$1 はすでにあります。プロジェクトを削除してもファイルはサーバに残ります。別の名前にするか、管理者にフォルダを削除してもらってください（設定 → コンテナと容量 → 容量を使っているもの）。',
   ],
   [/^type the folder's name \((.+)\) to delete it$/, '削除するには、フォルダ名（$1）を入力してください'],
   [/^that is not a leftover folder \(any more\): scan again$/, 'そのフォルダは削除対象ではありません。もう一度集計してください'],

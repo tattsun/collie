@@ -333,7 +333,7 @@ export function ProjectImage({ p }: { p: Project }) {
       </p>
       <p class="dim small">
         {me.value?.admin
-          ? rich(t('Images are defined in {link}.'), { link: <a href="#/admin/containers">{t('Admin → Containers')}</a> })
+          ? rich(t('Images are defined in {link}.'), { link: <a href="#/admin/containers?at=agent-images">{t('Settings → Containers and storage → Agent images')}</a> })
           : t('Admins define the images; whoever manages the project picks one.')}
       </p>
     </section>

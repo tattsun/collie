@@ -7,7 +7,9 @@
 //   - every heading there is found by its own words, in both languages;
 //   - what another build adds (modules.ts) is listed and found, also when it
 //     says no more than it had to before Settings was there;
-//   - what people call things finds them.
+//   - what people call things finds them;
+//   - where a text says "Settings → a topic → …" (Collie's messages, the docs,
+//     the manual, in both languages), the topic has a setting of that name.
 // The screens are read, not run: the components are followed from each
 // screen's own (Vite's parser and stripper of types).
 //   node scripts/settings-check.mjs   (run from web/)
@@ -221,6 +223,43 @@ for (const s of SETTINGS) {
 }
 for (const x of topics) if (!SETTINGS.some((s) => s.topic === x.id)) bad(`settingsIndex.ts: nothing is of the topic ${x.id}`)
 
+// ---------------------------------------------------------------- the ways to them that texts tell
+
+/** The files with what Collie says and what is written about it, but the notes of past versions. */
+const root = path.resolve(src, '../..')
+const told = ['SECURITY.md', 'README.md', 'README.ja.md']
+const collect = (dir) => {
+  for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const p = `${dir}/${e.name}`
+    if (e.isDirectory()) collect(p)
+    else if (/\.(md|go|tsx?|sh)$/.test(e.name) && !/_test\.go$|^docs\/releases\/v/.test(p)) told.push(p)
+  }
+}
+for (const dir of ['docs', 'internal', 'deploy', 'web/src']) collect(dir)
+/** Without what marks up the names in it: bold, an apostrophe's form, a pattern's escapes. */
+const bare = (s) => s.replace(/\*\*|\\(?=[()])/g, '').replace(/’/g, "'")
+const startOf = (list, text, name) => list.filter((x) => text.startsWith(name(x))).sort((a, b) => name(b).length - name(a).length)[0]
+let nWays = 0
+for (const f of told) {
+  const md = f.endsWith('.md')
+  for (const [i, line] of fs.readFileSync(path.join(root, f), 'utf8').split('\n').entries()) {
+    // (Comments may say which screen it is.)
+    if (!md && /^\s*(\/\/|\/?\*|#)/.test(line)) continue
+    const text = bare(md ? line : line.replace(/\s\/\/ .*/, ''))
+    if (/(Admin|管理者?) → /.test(text) && f !== 'web/src/i18n-ja.ts') bad(`${f}:${i + 1}: a way through Admin, which no menu has: say Settings → its topic`)
+    // (Of a project's Settings, and other apps', only those that begin like one of ours are read.)
+    for (const m of text.matchAll(/(?<!System |システム)(Settings|設定) → /g)) {
+      const name = (x) => bare(m[1] === 'Settings' ? x.name : (ja[x.name] ?? x.name))
+      const rest = text.slice(m.index + m[0].length)
+      const topic = startOf(topics, rest, name)
+      const next = topic && rest.slice(name(topic).length)
+      if (!next?.startsWith(' → ')) continue
+      nWays++
+      if (!startOf(SETTINGS.filter((s) => s.topic === topic.id), next.slice(3), name)) bad(`${f}:${i + 1}: "${m[0]}${rest.slice(0, 60)}…": ${topic.name} has no setting called that`)
+    }
+  }
+}
+
 // ---------------------------------------------------------------- how they are found
 
 const cases = []
@@ -345,4 +384,4 @@ if (problems) {
   console.log(`settings: ${problems} problem(s)`)
   process.exit(1)
 }
-console.log(`settings: ${SETTINGS.length} in the contents, for all of the ${nThings} cards, headings and switches on ${Object.keys(screens).length} screens`)
+console.log(`settings: ${SETTINGS.length} in the contents, for all of the ${nThings} cards, headings and switches on ${Object.keys(screens).length} screens; ${nWays} ways to one in the texts`)

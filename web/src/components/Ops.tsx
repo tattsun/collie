@@ -43,7 +43,7 @@ export function alertText(e: OpsEvent): string {
     case 'collie.unclean_reboot':
       return t('The server restarted without stopping Collie first (a crash, a power cut or a forced reboot). Agents that were working stopped.')
     case 'image.build_failed':
-      return t('Building the agent image {name} failed. Projects keep the image they run; Admin → Containers shows the log.', { name: attr(e, 'name') || attr(e, 'image') })
+      return t('Building the agent image {name} failed. Projects keep the image they run; Settings → Containers and storage → Agent images shows the log.', { name: attr(e, 'name') || attr(e, 'image') })
     case 'update.failed':
       if (attr(e, 'retry')) {
         return t('The update to v{to} could not be downloaded: {error}. Automatic updates try again at the next check.', { to: attr(e, 'to'), error: ts(String(attr(e, 'error'))) })
@@ -57,7 +57,7 @@ export function alertText(e: OpsEvent): string {
         project: attr(e, 'projectName'),
       })
     case 'home.hold_incomplete':
-      return t('Collie couldn’t move the files of {user}’s Home in {paddock} away from their folder after they left the group. Admin → Users → Homes kept after leaving a group shows it; the server’s log says why.', {
+      return t('Collie couldn’t move the files of {user}’s Home in {paddock} away from their folder after they left the group. Settings → Users → Homes kept after leaving a group shows it; the server’s log says why.', {
         user: attr(e, 'user'),
         paddock: attr(e, 'paddockName'),
       })

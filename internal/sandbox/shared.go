@@ -38,8 +38,9 @@ const ProfileDir = "/opt/collie/profile"
 const sharedReadme = `# Collie global profile
 
 Shared by every user's isolated projects; each user can add their own
-personal profile on top (Settings → Skills, MCP and plugins in the UI). Edit here or in the UI
-(Admin → Global profile); changes apply the next time an agent starts.
+personal profile on top (My skills & MCP). Edit here, or in the UI under
+Settings → Skills, MCP and plugins → Global skills & MCP; changes apply the
+next time an agent starts.
 
   claude/CLAUDE.md      instructions for Claude Code
   claude/skills/        skills (one folder per skill, with SKILL.md)
@@ -47,7 +48,8 @@ personal profile on top (Settings → Skills, MCP and plugins in the UI). Edit h
   claude/commands/      slash commands
   claude/mcp.json       MCP servers for Claude Code (Playwright is on by default)
   claude/settings.json  extra Claude Code settings (permissions, hooks, env…)
-  claude/plugins.json   Claude Code plugins (edit under Admin → Global plugins)
+  claude/plugins.json   Claude Code plugins (edit under Settings →
+                        Skills, MCP and plugins → Global plugins)
   codex/AGENTS.md       instructions for Codex
   codex/skills/         Codex skills
   codex/config.toml     Codex config (MCP servers…)

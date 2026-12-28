@@ -24,7 +24,7 @@ Most changes here ask for your passkey again if your last check is more than 15 
 
 ## Invite people
 
-1. In **Admin** → **Users**, press **Invite…**.
+1. Open **Settings** → **Users** → **Invite someone**, and press **Invite…**.
 2. Under **Who is it for? (note)**, write who the link is for, for example "Hanako (design)", so you can tell the open invitations apart.
 3. Choose the **Role**: **Member** or **Administrator**.
 4. Under **Groups to join**, choose **Member** or **Owner** for each group they should be in from the start, or leave **Not a member**.
@@ -38,15 +38,15 @@ They choose a user name and create a passkey on their device ([Signing in and yo
 
 ## Make someone an admin
 
-In **Admin** → **Users**, open **Actions…** next to the person and choose **Make admin** (or **Remove admin**). There must always be at least one admin who isn't disabled.
+In **Settings** → **Users** → **Users**, open **Actions…** next to the person and choose **Make admin** (or **Remove admin**). There must always be at least one admin who isn't disabled.
 
 Group roles (owner and member) are separate from this: each group's owners manage them ([Working as a team](teams.md#add-members-and-choose-owners)).
 
 ## Help someone who lost their passkey
 
-1. In **Admin** → **Users**, open **Actions…** next to the person and choose **Passkey recovery link**.
+1. In **Settings** → **Users** → **Users**, open **Actions…** next to the person and choose **Passkey recovery link**.
 2. Confirm. Whoever opens the link can sign in as them.
-3. Either you get the link, or Collie says another admin has to approve it. In that case the other admin sees **Recovery links waiting for approval** in **Admin** → **Users**, presses **Approve**, and gets the link.
+3. Either you get the link, or Collie says another admin has to approve it. In that case the other admin opens **Settings** → **Users** → **Recovery links waiting for approval**, presses **Approve**, and gets the link.
 4. Give the link to the person over a channel where you know it's them, such as a phone call. It works for 30 minutes.
 
 The person is notified when the link is made and when it is used, and Collie shows them a notice until they confirm the new passkey is theirs. A link for an admin, or for yourself, may have to be made on the server: `collie link --user NAME` ([Lost passkeys](../setup.md#lost-passkeys)).
@@ -67,7 +67,7 @@ Their shared sessions in group projects stay as the group's read-only history. S
 
 ## Homes kept after someone left a group
 
-When someone leaves a group, or is removed from it, Collie keeps their Home in each of the group's paddocks: its conversations, files and memory. They no longer see it, also if they join again. Admins see these Homes in **Admin** → **Users**, under **Homes kept after leaving a group**, with who it was, which paddock and when they left.
+When someone leaves a group, or is removed from it, Collie keeps their Home in each of the group's paddocks: its conversations, files and memory. They no longer see it, also if they join again. Admins see these Homes in **Settings** → **Users** → **Homes kept after leaving a group**, with who it was, which paddock and when they left.
 
 1. To keep a copy, press **Download** next to the Home and confirm with your passkey. You get a zip with its conversations and their attachments (`conversations/`), its files (`folder/`) and Claude Code's memory (`memory/`).
 2. To give it back to someone who is in the group again, press **Give back** and confirm. If they have opened a new Home there since, that one is kept here in its place.
@@ -89,26 +89,26 @@ Three tabs set what everyone's agents get. Each person's own settings come on to
 
 ## Set up GitHub for everyone
 
-So that agents can push and open pull requests as each person, an admin creates Collie's GitHub App once: **Admin** → **GitHub** → **Create GitHub App**, then follow GitHub's form. After that, each person connects their own account. [Connect GitHub](../github.md) has the steps.
+So that agents can push and open pull requests as each person, an admin creates Collie's GitHub App once: **Settings** → **GitHub** → **GitHub App** → **Create GitHub App**, then follow GitHub's form. After that, each person connects their own account. [Connect GitHub](../github.md) has the steps.
 
 The app is optional. Without it, each person can still connect with GitHub CLI's sign-in or a token, which reach every repository of their account (or what the token allows) rather than only the ones they choose for the app.
 
 ## Containers and agent images
 
-**Admin** → **Containers** has four parts:
+Four parts of **Settings** → **Containers and storage** are about containers:
 
 - **Agent images**: the image projects run. **Collie standard** → **Details** → **Rebuild (update agents)** installs the latest Claude Code, Codex, Antigravity and OpenCode; the new Claude Code's models then show up in everyone's **Model** lists without a session first. The new OpenCode's models and providers show up too, once a project's container runs the new image. **New image** adds your own on top of the standard one: a name and a few Containerfile lines (system packages, your company's CA certificate, internal tools), then **Create & build**. **Default image** chooses what projects that don't pick one, and everyone's Home, run. More in [How it works](../how-it-works.md#agent-images).
 - **Running containers per person**: how many project containers one person can have running at once. No limit by default; over it, starting another asks them to stop one first.
 - **Default limits per container**: the memory, CPUs and processes of each container, for projects that have no limits of their own. Everyone's Home uses them too.
-- **Containers**: every project's container for each person, with its memory and CPU use and a **Kill** button. Admins see usage, not content.
+- **Everyone’s containers**: every project's container for each person, with its memory and CPU use and a **Kill** button. Admins see usage, not content.
 
 To change the default limits for every project:
 
-1. In **Admin** → **Containers** → **Default limits per container**, type a **Memory** (for example `8g`), **CPUs** (for example `2`) or **Processes**. An empty field uses the server's default, shown in grey.
+1. In **Settings** → **Containers and storage** → **Default limits per container**, type a **Memory** (for example `8g`), **CPUs** (for example `2`) or **Processes**. An empty field uses the server's default, shown in grey.
 2. Press **Save**. Collie refuses values it can't use, such as more memory or CPUs than the server has, or less than 512 MB of memory.
 3. Each container applies the change at its next restart, as with a project's own limits ([When changes take effect](project-settings.md#when-changes-take-effect)).
 
-The change is recorded in **Admin** → **Activity**, with who made it and what each value was before.
+The change is recorded in **Settings** → **Activity**, with who made it and what each value was before.
 
 > [!NOTE]
 > **How it works:** a project's own limits come first, then these defaults, then the server's own: its `--container-*` settings when Collie started, or else what suits the server's size ([Memory](../operations.md#memory)). You can set these defaults for every project, also the ones you can't see.
@@ -117,7 +117,7 @@ Memory, CPU and process limits for one project, containers inside, GPUs and movi
 
 ## Disk space
 
-**Admin** → **Storage** shows how full the disk is, and after **Scan**, what takes the space: each project, each person, the largest sessions, Podman's images.
+**Settings** → **Containers and storage** → **Disks** shows how full the disk is. **What takes the space**, below it, lists after a **Scan** each project, each person, the largest sessions and Podman's images.
 
 - At 85% full, admins get a banner and a notification. At 95%, Collie starts no new sessions, containers or clones until space is freed.
 - **Clean-up**: how many sessions of each schedule's latest runs to keep, and whether to **Delete archived sessions** some days after their last activity. Sessions still at work and worktrees with uncommitted changes are always kept.
@@ -128,7 +128,7 @@ More in [Disk space](../operations.md#disk-space).
 
 ## Server metrics
 
-**Admin** → **Metrics** shows how busy the server is, right now and over time.
+**Settings** → **Containers and storage** → **Metrics** shows how busy the server is, right now and over time.
 
 1. **Right now** (at the top) shows the machine as it is, refreshed every few seconds: its CPU, cores, memory, GPUs and system, each CPU's use, the load average, memory, the GPUs, disk and network throughput.
 2. Under **Top processes**, tap **CPU**, **Memory** or **GPU memory** to sort by it. Tap a process to see its command line (up to 600 bytes). A process in a project's container shows the project and whose container it is.
@@ -144,7 +144,7 @@ To let everyone see the charts, turn on **Let everyone see the server’s metric
 
 When a new release is out, admins see `vX → vY` at the bottom of the sidebar. On a phone, it is at the bottom of **More**, and the **More** tab has a dot.
 
-1. Open **Admin** → **Updates** and press **Update to vY**.
+1. Open **Settings** → **Updates** and press **Update to vY**.
 2. Choose when Collie restarts into it: **In 5 minutes, telling everyone**, **When nothing is in use**, or **Now**.
 
 Under the button are the release's notes from GitHub, in English. After the restart, everyone sees what's new the first time they open Collie ([Release notes](../how-it-works.md#release-notes)).
@@ -155,8 +155,8 @@ Running agents stop at the restart and pick up again on the next message. If the
 
 When people use more than one Collie server, every tab and Home Screen icon saying "Collie" makes them hard to tell apart. Give this one a name:
 
-1. Open **Admin** → **Users**.
-2. Type the name under **Server name** (up to 40 characters), and tap **Save**.
+1. Open **Settings** → **Users** → **Server name**.
+2. Type the name (up to 40 characters), and tap **Save**.
 
 The name takes the place of "Collie" in the browser tab, the header of the list and the sign-in page, and becomes the app's name when someone adds Collie to their Home Screen. Open pages change at once. Empty the box and save to go back to "Collie".
 
@@ -165,10 +165,8 @@ The name takes the place of "Collie" in the browser tab, the header of the list 
 
 ## The Room and who can create groups
 
-In **Admin** → **Users**:
-
-- **Only admins can create groups**: by default anyone can create a group. A group's owners decide what runs in every member's containers, so you may want to keep this to admins.
-- **Show the Room to everyone**: on by default. Turned off, the Room shows only to people who turned it on for themselves in **Settings** → **Look and language**.
+- **Settings** → **Groups** → **Only admins can create groups**: by default anyone can create a group. A group's owners decide what runs in every member's containers, so you may want to keep this to admins.
+- **Settings** → **Look and language** → **Show the Room to everyone**: on by default. Turned off, the Room shows only to people who turned it on for themselves, in the same place.
 
 ## Alerts and activity
 
@@ -176,7 +174,7 @@ Admins get a banner in Collie, and a notification, when the disk is filling up, 
 
 The warnings about the firewall that keeps agents off your network are the most important ones: "Agents can reach places they must never reach." or "Collie couldn’t confirm the firewall that keeps agents off your network." Run the setup again on the server, then tap **Check again** ([The firewall warning](../setup.md#the-firewall-warning)).
 
-**Admin** → **Activity** shows sign-ins, users, groups, group projects and server settings for everyone, filtered by person or by kind. People's own projects, sessions and settings aren't there; each person sees theirs on the **Activity** tab of their account page. The full audit log is on the server ([Audit log](../security.md#audit-log)).
+**Settings** → **Activity** shows sign-ins, users, groups, group projects and server settings for everyone, filtered by person or by kind. People's own projects, sessions and settings aren't there; each person sees theirs on the **Activity** tab of their account page. The full audit log is on the server ([Audit log](../security.md#audit-log)).
 
 ## Backups and commands on the server
 

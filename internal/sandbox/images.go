@@ -509,7 +509,7 @@ func (m *Manager) BuildImage(id string, force bool) error {
 			m.mu.Unlock()
 			ops.Emit(ops.Event{Kind: "image.build_failed", Level: ops.Error, Alert: true,
 				Attrs: map[string]any{"image": id, "name": name, "error": clipErr(err)},
-				Text:  "Building the agent image " + name + " failed (Admin → Containers shows the log); projects keep the one they run: " + clipErr(err)})
+				Text:  "Building the agent image " + name + " failed (Settings → Containers and storage → Agent images shows the log); projects keep the one they run: " + clipErr(err)})
 		}
 		m.refreshCustom(id)
 		m.mu.Lock()

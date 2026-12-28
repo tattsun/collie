@@ -57,7 +57,7 @@ Only the signing job reads these secrets. The app is built in a job of its own, 
 
 ## Release notes
 
-Each version comes with notes for the people who use Collie: what they can do now, in plain words. Collie has them built in. It shows them under **Help** → **Release notes**, tells each user what's new the first time they open Collie after an update, and gives them to Home, which can then answer "what's new?". The release on GitHub starts with them, and so does what admins read under **Admin** → **Updates** before they update.
+Each version comes with notes for the people who use Collie: what they can do now, in plain words. Collie has them built in. It shows them under **Help** → **Release notes**, tells each user what's new the first time they open Collie after an update, and gives them to Home, which can then answer "what's new?". The release on GitHub starts with them, and so does what admins read under **Settings** → **Updates** before they update.
 
 Whoever makes a change that users notice writes its notes, in the same pull request; agents too. They go in `docs/releases/next/`, two files for each change, named after it: `<change>.md` in English and `<change>.ja.md` in Japanese. Each change has files of its own, so sessions working side by side don't edit the same file. Changes users don't notice, such as tests, CI or refactoring, need none.
 

@@ -6,7 +6,7 @@ Agents can work in GitHub repositories as each person's own GitHub account: clon
 
 ## 1. Create the app (an admin, once)
 
-1. Open Collie at the address people use for it, and go to Admin → **GitHub**.
+1. Open Collie at the address people use for it, and go to Settings → GitHub → **GitHub App**.
 2. Press **Create GitHub App**. For an app owned by an organization rather than your own account, enter the organization (you have to be one of its owners). Then press **Continue on GitHub**.
 3. GitHub shows its form, already filled in. Check the name, which has to be unique on GitHub, and press **Create GitHub App** there.
 4. You are back in Collie, which now shows the app.

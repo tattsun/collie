@@ -109,7 +109,7 @@ func (s *Server) downloadHeldHome(w http.ResponseWriter, r *http.Request) {
 	}
 	id, ok := s.held.take(current(r).ID, r.PathValue("token"))
 	if !ok {
-		httpError(w, http.StatusGone, "this download link has expired: download it again from Admin → Users")
+		httpError(w, http.StatusGone, "this download link has expired: download it again from Settings → Users → Homes kept after leaving a group")
 		return
 	}
 	x, err := s.m.ExportHeldHome(r.Context(), actor(r), id)

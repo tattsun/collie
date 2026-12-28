@@ -320,7 +320,7 @@ func (m *Manager) Build(refresh bool) error {
 			m.buildErr = err.Error()
 			ops.Emit(ops.Event{Kind: "image.build_failed", Level: ops.Error, Alert: true,
 				Attrs: map[string]any{"image": m.tag, "error": clipErr(err)},
-				Text:  "Building Collie's agent image failed (Admin → Containers shows the log): " + clipErr(err)})
+				Text:  "Building Collie's agent image failed (Settings → Containers and storage → Agent images shows the log): " + clipErr(err)})
 		}
 		close(done)
 		m.mu.Unlock()

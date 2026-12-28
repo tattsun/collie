@@ -44,7 +44,7 @@ export function codexLoginLabel(l: CodexLogin): string {
 function signInError(l: SignIn): string {
   switch (l.reason) {
     case 'old':
-      return t('The Codex in the agent image is too old to sign in from here. Ask an admin to rebuild the image (Admin → Containers → Collie standard → Rebuild), or sign in from a terminal.')
+      return t('The Codex in the agent image is too old to sign in from here. Ask an admin to rebuild the image (Settings → Containers and storage → Agent images → Collie standard → Details → Rebuild), or sign in from a terminal.')
     case 'expired':
       return t('The code expired before you finished. Start again.')
     case 'refused':

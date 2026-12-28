@@ -13,9 +13,16 @@ import relnotes from './locales/ja/relnotes'
 import settings from './locales/ja/settings'
 
 export const ja: Record<string, string> = { ...account, ...projects, ...session, ...schedules, ...team, ...opsJa, ...room, ...issues, ...paddocks, ...relnotes, ...settings, ...core }
-// What sessions and schedules said before Settings was the one way in to
-// every setting: they keep those words, so they are read as today's.
-for (const [k, v] of Object.entries({ ...session, ...schedules })) {
-  ja[k.replace('Settings → Agent accounts', 'Account → Agent accounts').replace('Settings → Paddocks', 'Account → Paddocks')] ??= v
-}
-export const jaPatterns = [...patterns, ...schedulePatterns, ...opsPatterns, ...accountPatterns, ...issuePatterns, ...paddockPatterns]
+// What was said before Settings was the one way in to every setting: sessions,
+// schedules and alerts keep the words of their day. They are read as today's.
+const BEFORE = [
+  ['Settings → Agent accounts', 'Account → Agent accounts'],
+  ['Settings → Paddocks', 'Account → Paddocks'],
+  ['Settings → Users → Homes kept after leaving a group', 'Admin → Users'],
+  ['Settings → GitHub → GitHub App', 'Admin → GitHub'],
+  ['Settings → Containers and storage → What takes the space', 'Admin → Storage'],
+]
+const asBefore = (s: string) => BEFORE.reduce((x, [now, then]) => x.replace(now, then), s)
+for (const [k, v] of Object.entries(ja)) ja[asBefore(k)] ??= v
+const all = [...patterns, ...schedulePatterns, ...opsPatterns, ...accountPatterns, ...issuePatterns, ...paddockPatterns]
+export const jaPatterns = [...all, ...all.filter(([re]) => asBefore(re.source) !== re.source).map(([re, v]): [RegExp, string] => [new RegExp(asBefore(re.source), re.flags), v])]

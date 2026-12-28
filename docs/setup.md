@@ -376,7 +376,7 @@ Good to know:
 1. **Connect your Claude account**: **Settings** → **Agent accounts**. A Claude subscription means a paid plan (Pro, Max, Ultra, Team or Enterprise); the free plan doesn't work with Claude Code. Amazon Bedrock works with keys or by [signing in to AWS](bedrock.md) (AWS SSO or `aws login`), and an Anthropic API key works too. Connect Codex, Antigravity (a Google account or Gemini API key) and OpenCode (model providers' API keys) on the same screen if you use them ([Connecting your accounts](manual/accounts.md#sign-in-to-antigravity)). With several Claude accounts, choose one per project in Project → Settings → **Claude account**.
 2. **GitHub** (skip if agents won't work with GitHub): [Connect GitHub](github.md).
 3. **Notifications**: on each device, **Settings** → **Notifications**, then **Send a test notification**. On iPhone, first add Collie to the Home Screen (Share → Add to Home Screen) and open it from there ([Notifications](how-it-works.md#notifications)).
-4. **Invite people** (skip on a Mac and over plain HTTP): Admin → Users → **Invite…**. You can choose the groups they join. Send them the link and tell them to open it in Safari or Chrome: the browsers inside LINE, Slack and similar apps often can't create passkeys. Their agents run on their own accounts (Claude, Codex, Google, their OpenCode provider), so each person pays for their own usage, and each does steps 1 to 3 for themselves. Behind Cloudflare Access, check first that the Access policy lets their address through.
+4. **Invite people** (skip on a Mac and over plain HTTP): Settings → Users → Invite someone → **Invite…**. You can choose the groups they join. Send them the link and tell them to open it in Safari or Chrome: the browsers inside LINE, Slack and similar apps often can't create passkeys. Their agents run on their own accounts (Claude, Codex, Google, their OpenCode provider), so each person pays for their own usage, and each does steps 1 to 3 for themselves. Behind Cloudflare Access, check first that the Access policy lets their address through.
 5. **Try it**: start a session in a new project and ask the agent to start a small web app and keep it running. Its **Preview** tab lists the server; tap it to open it. Where it opens depends on your way, as its guide says.
 
 ## Previews
@@ -401,7 +401,7 @@ The **Preview** tab of a session opens the dev servers its agent started ([Dev s
 
 The command in each guide downloads Collie's quick installer, `deploy/get.sh`, and runs it with sudo. It asks how people will open Collie, then does what [By hand](#by-hand) describes, without building anything:
 
-- It installs the latest release. Before it installs anything, it checks the release's signature against Collie's key, as Admin → Updates does, and the setup scripts it runs come from that release ([Security](security.md#updates)).
+- It installs the latest release. Before it installs anything, it checks the release's signature against Collie's key, as Settings → Updates does, and the setup scripts it runs come from that release ([Security](security.md#updates)).
 - The agent image is built on the server: its base comes ready-made, and the latest Claude Code, Codex, Antigravity, OpenCode and Playwright go on top. That takes a few minutes.
 - For Tailscale, it offers to install Tailscale with Tailscale's own script and to sign the server in.
 
@@ -441,7 +441,7 @@ sudo machinectl shell collie@
 
 ## Update
 
-Collie checks GitHub for new releases. When one is out, admins see `vX → vY` at the bottom of the sidebar (on a phone, at the bottom of **More**), and Admin → **Updates** installs it. You choose when Collie restarts into it, once it is downloaded and ready:
+Collie checks GitHub for new releases. When one is out, admins see `vX → vY` at the bottom of the sidebar (on a phone, at the bottom of **More**), and Settings → **Updates** installs it. You choose when Collie restarts into it, once it is downloaded and ready:
 
 - **In 5 minutes, telling everyone**: everyone sees a banner with the time and gets a notification.
 - **When nothing is in use**: once no agent has been working or waiting for an answer, and no terminal, preview, clean check or background task (a dev server, a build) has been in use, for 10 minutes. A terminal counts as in use while it is open in a browser and for 30 minutes after its last input or output, a preview for 10 minutes after it was last used. A question left unanswered for a day no longer holds it back.
@@ -462,7 +462,7 @@ mise install
 mise run install --domain collie.example.com    # with the same options you used the first time
 ```
 
-To update only the agents in the image (Claude Code, Codex, Antigravity, OpenCode), use Admin → Containers → **Collie standard** → **Details** → **Rebuild**, or run `collie --build-image`. This reinstalls only the agents; the base stays as it is and is updated with Collie. Agent images that admins added are rebuilt on top of it. Each project's container switches to the new image the next time it restarts while nothing in it is in use. That first start on a new image can take a few minutes (Podman copies the image's files for the container's user IDs); the session shows a notice meanwhile.
+To update only the agents in the image (Claude Code, Codex, Antigravity, OpenCode), use Settings → Containers and storage → Agent images → **Collie standard** → **Details** → **Rebuild**, or run `collie --build-image`. This reinstalls only the agents; the base stays as it is and is updated with Collie. Agent images that admins added are rebuilt on top of it. Each project's container switches to the new image the next time it restarts while nothing in it is in use. That first start on a new image can take a few minutes (Podman copies the image's files for the container's user IDs); the session shows a notice meanwhile.
 
 ### Roll back an update
 
@@ -473,7 +473,7 @@ collie update --rollback          # says what it will do
 collie update --rollback --yes
 ```
 
-It stops Collie, puts back the binary the last update replaced and starts it. Automatic updates then skip the version you left; Admin → Updates still offers it. It can't undo everything:
+It stops Collie, puts back the binary the last update replaced and starts it. Automatic updates then skip the version you left; Settings → Updates still offers it. It can't undo everything:
 
 - What the newer version wrote stays. The older one keeps what it understands, and drops settings it doesn't know the next time it saves.
 - Changes the newer version made to files and folders (moving them to a new layout, say) stay as they are.
@@ -487,7 +487,7 @@ Passkeys work only on the address they were created on. To move Collie, for exam
 1. Do the new way's preparation from its guide, then [run the setup again](#running-the-setup-again) and choose the new way.
 2. As `collie`, run `collie reset-passkeys --yes`. This removes everyone's passkeys and signs everyone out.
 3. Open the new address with the setup token (`https://<new address>/?token=<the output of collie --print-token>`) and create your passkey right away. Until you do, the setup token is the only key.
-4. Give everyone else a link to add a passkey: Admin → Users → **Passkey recovery link**. For other admins, run `collie link --user NAME` on the server.
+4. Give everyone else a link to add a passkey: Settings → Users → Users → **Actions…** → **Passkey recovery link**. For other admins, run `collie link --user NAME` on the server.
 5. If you created a GitHub App, change its **Callback URL** and **Setup URL** to the new address, keeping their paths, in the app's settings on GitHub.
 6. Everyone turns notifications on again, and adds the Home Screen app again, from the new address.
 7. Take the old way down:
@@ -499,7 +499,7 @@ Moving from Tailscale to Tailscale Funnel, or back, keeps the address, so passke
 
 ## Lost passkeys
 
-- Another user: Admin → Users → **Passkey recovery link**. If the server has another admin besides you and that user, they approve it in Admin → Users and get the link ([Security](security.md#passkey-recovery-links)).
+- Another user: Settings → Users → Users → **Actions…** → **Passkey recovery link**. If the server has another admin besides you and that user, they approve it in Settings → Users → **Recovery links waiting for approval** and get the link ([Security](security.md#passkey-recovery-links)).
 - You, or another admin when there is no third admin to approve: run `collie link --user NAME` on the server as `collie`. Without `--user`, the link is for the admin whose account is oldest.
 
 ## Troubleshooting

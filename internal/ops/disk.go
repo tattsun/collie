@@ -204,7 +204,7 @@ type DiskFullError struct {
 }
 
 func (e *DiskFullError) Error() string {
-	return fmt.Sprintf("The server's disk is almost full (%.0f%% used at %s), so Collie doesn't start new sessions or containers. Ask an admin to free space (Admin → Storage).", e.Pct, e.Path)
+	return fmt.Sprintf("The server's disk is almost full (%.0f%% used at %s), so Collie doesn't start new sessions or containers. Ask an admin to free space (Settings → Containers and storage → What takes the space).", e.Pct, e.Path)
 }
 
 // FullErr is a *DiskFullError while a watched file system is at the Full

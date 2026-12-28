@@ -79,7 +79,7 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 
 The **Room** draws the agents of the sessions you can see as a crew of little characters in a pixel-art office, live: at their desks while they work, waving at the front when they need you, cheering when they are done. Next door is a lounge where they rest. The collie dog is your Home. It is in the sidebar, or under **More** on a phone; turn it off in **Settings** → **Look and language** if you don't want it.
 
-- An admin can turn it off for everyone in Admin → Users → **Room**. Then it shows only to those who turned it on for themselves in **Settings** → **Look and language**. Whoever turned it off for themselves doesn't get it back when the admin turns it on again.
+- An admin can turn it off for everyone in Settings → Look and language → **Show the Room to everyone**. Then it shows only to those who turned it on for themselves in **Settings** → **Look and language**. Whoever turned it off for themselves doesn't get it back when the admin turns it on again.
 - **Mine** has your own sessions. Each of your groups gets a tab too, with the sessions you can see in its projects. The Room shows no session you couldn't open anyway, and no Home conversations: the dog only shows whether your own Home is busy or waiting for you.
 - A bubble names what the agent is doing, with a short label: a file's name, a command's program and first word (`npm test`, never its options), a search, a site. It is taken from the session's timeline after secrets are masked there, so it shows nothing the session doesn't.
 - A session is in the Room while its agent works, waits or has background work, for 30 minutes after its last change, and, if it is yours, until you read what it did. At most 14 are in the Room at once, those that need you first.
@@ -213,7 +213,7 @@ With **Allow containers inside (Podman)** on (Project → Settings, admins only,
 
 ## Agent images
 
-Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigravity, OpenCode, Playwright, mise and common tools. When your teams need more, such as system packages, your company's CA certificate or internal tools, an admin adds an image in Admin → Containers. An image is a few Containerfile lines that Collie builds on top of the standard one.
+Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigravity, OpenCode, Playwright, mise and common tools. When your teams need more, such as system packages, your company's CA certificate or internal tools, an admin adds an image in Settings → Containers and storage → Agent images. An image is a few Containerfile lines that Collie builds on top of the standard one.
 
 - Whoever manages a project (its owner, or the group's owner) picks its image in Project → Settings. Projects that don't pick one, and everyone's Home, run the default image, which admins choose.
 - Whatever an image sets as `USER` or `ENTRYPOINT`, agents run as the `collie` user, with the same files, network and limits. A build without Claude Code, Codex, Antigravity (`agy`), OpenCode or Collie's helpers is rejected.
@@ -238,13 +238,13 @@ Containers run Collie's standard image: Ubuntu with Claude Code, Codex, Antigrav
 - A terminal is visible only to the person who opened it.
 - Admins invite and manage users, edit the global skills, MCP and environment variables, and manage host-run projects, existing folders and resource limits.
 - When someone leaves, their shared sessions in group projects stay as read-only history, and their personal projects and schedules can be moved to someone else first. See [Offboarding](operations.md#offboarding).
-- Anyone can create a group and add people to it, unless an admin keeps that to admins in Admin → Users. A group's owners choose what runs in every member's containers, so pick them with care ([Security](security.md#who-can-see-what)).
+- Anyone can create a group and add people to it, unless an admin keeps that to admins in Settings → Groups → **Only admins can create groups**. A group's owners choose what runs in every member's containers, so pick them with care ([Security](security.md#who-can-see-what)).
 
 ## Skills, MCP and instructions
 
 There are two layers, and they are combined when an agent starts:
 
-- **Global**, edited by admins in Admin → Global skills & MCP
+- **Global**, edited by admins in Settings → Skills, MCP and plugins → Global skills & MCP
 - **Personal**, edited by each user in **Settings** → **Skills, MCP and plugins** → **My skills & MCP**
 
 Personal settings win when names clash. The repository's own `.claude/`, `.mcp.json` and `AGENTS.md` apply on top. Environment variables override in the order global < personal < project < the Claude account used in the project (the one you chose for it, else for its paddock, else your default). Playwright MCP is enabled from the start. These layers are Claude Code's and Codex's: Antigravity and OpenCode get only Collie's own tools (show_media, issues, Home's tools) from Collie, and read their own settings and the repository's `AGENTS.md`.
@@ -275,7 +275,7 @@ Earlier versions shared the auto memory of a group project among all its members
 
 Plugins can be turned on at five levels. A later level wins, and **Turn off** keeps a plugin turned on at a broader level out of that scope:
 
-- **Global**: admins, in Admin → Global plugins
+- **Global**: admins, in Settings → Skills, MCP and plugins → Global plugins
 - **Group**: the group's owners, on the group's page. Applies to the group's projects
 - **Personal**: each user, in **Settings** → **Skills, MCP and plugins** → **My plugins**
 - **Project**: the project's managers, in Project → Settings

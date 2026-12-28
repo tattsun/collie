@@ -146,7 +146,7 @@ func TestGitHubConnection(t *testing.T) {
 	}
 
 	// Not set up yet.
-	if w := s.do("POST", "/api/me/github/connect", "", me, app); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Admin") {
+	if w := s.do("POST", "/api/me/github/connect", "", me, app); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Settings → GitHub → GitHub App") {
 		t.Errorf("connect without an app: %d %s", w.Code, w.Body.String())
 	}
 	// Admins only, with a recent passkey check.

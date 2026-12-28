@@ -44,10 +44,10 @@ Collie keeps projects, sessions, schedules and settings in `~/.collie/state.json
 
 ## Disk space
 
-Admin → **Storage** shows the free space, and after a scan what takes it: each project (its folder, worktrees, the agents' home folders, what the containers wrote, containers inside), each user, the largest sessions and Podman's images. Admins see names and sizes, not file contents or conversations.
+Settings → Containers and storage → **Disks** shows the free space. After a scan, **What takes the space**, below it, lists each project (its folder, worktrees, the agents' home folders, what the containers wrote, containers inside), each user, the largest sessions and Podman's images. Admins see names and sizes, not file contents or conversations.
 
 - At 85% full, admins get a banner and a notification. At 95%, Collie starts no new sessions, containers or clones until space is freed; what is already running goes on. It checks every minute.
-- Collie deletes the sessions of a schedule's older runs, keeping the latest 10. With **Delete archived sessions**, it also deletes archived sessions some days after their last activity (off by default). Both settings are in Storage.
+- Collie deletes the sessions of a schedule's older runs, keeping the latest 10. With **Delete archived sessions**, it also deletes archived sessions some days after their last activity (off by default). Both settings are in Settings → Containers and storage → **Clean-up**.
 - Those clean-ups never delete a session whose agent is at work or whose worktree has uncommitted changes. Of a schedule's runs, those that someone continued by sending a message are kept too. A session's branch is deleted with its worktree only when the default branch (origin's, or the local one) has all its commits. That holds when you delete a session yourself too.
 - Storage also shows what archived sessions' worktrees take, in all and for each user. Their owners can remove them and keep the branches and conversations (see [Projects and sessions](how-it-works.md#projects-and-sessions)); admins can't remove other people's from here.
 - Deleting a project keeps its folder on the server. Storage lists such folders under **Left over**, with Collie's own data of deleted projects and sessions. Delete them there; you type the folder's name to confirm. Until then, a new project with the same name can't be made.
@@ -57,12 +57,12 @@ Admin → **Storage** shows the free space, and after a scan what takes it: each
 - The setup caps the memory of everything the `collie` user runs together, Collie and every container, at the server's memory minus 2 GB (half of it on a small server, and at least 1 GB). A runaway build then can't take what SSH, Tailscale and the system need, and when memory runs out, the kernel ends processes in containers before Collie itself. `--memory-max 12G` sets another size and `--memory-max off` none. The quick install keeps it for later runs; by hand, give it each time you [run the setup](setup.md#running-the-setup-again). Check it with `systemctl show user@$(id -u collie).service -p MemoryMax`.
 - Each project's container also has a limit of its own, Homes' too. Which one applies, first to last:
   1. the project's own, in Project → Settings;
-  2. the default an admin set in Admin → Containers → **Default limits per container**;
+  2. the default an admin set in Settings → Containers and storage → **Default limits per container**;
   3. `--container-memory` (or `COLLIE_CONTAINER_MEMORY`) when Collie started;
   4. half of the server's memory beyond 2 GB, from 2 to 6 GB.
 
   CPUs and processes go the same way, with `--container-cpus` (`COLLIE_CONTAINER_CPUS`, else half of the server's CPUs) and `--container-pids` (else 4096). The admin's default can't be more than the server has, nor less than 512 MB of memory or 64 processes. A change reaches each container at its next restart: once nothing is at work in it, or with **Restart now** in the project.
-- Admin → Containers → **Running containers per person** limits how many project containers one person can have running at once; their Home doesn't count. There is no limit by default. Over it, starting another one asks them to stop one first. A container stops by itself after 30 minutes without use.
+- Settings → Containers and storage → **Running containers per person** limits how many project containers one person can have running at once; their Home doesn't count. There is no limit by default. Over it, starting another one asks them to stop one first. A container stops by itself after 30 minutes without use.
 - When the kernel kills a process in a container for lack of memory, admins get an alert that names the project and the person.
 
 ## Monitoring
@@ -83,7 +83,7 @@ These events, and what admins change (settings, deleted folders, users), are als
 
 ## Metrics
 
-Admin → **Metrics** shows how loaded the server is and how much Collie is used, in two views:
+Settings → Containers and storage → **Metrics** shows how loaded the server is and how much Collie is used, in two views:
 
 - **Right now**, refreshed every 3 seconds, as `top` or `htop` would show it: the machine (CPU model, cores and threads, memory, GPUs, OS, kernel, uptime), each CPU's use and where the CPU time goes (user, system, I/O wait, steal), the load average over 1, 5 and 15 minutes, memory in use, as cache and free, swap, each NVIDIA GPU, disk and network throughput, and how many processes and threads run. Admins also see the busiest processes (by CPU, memory and GPU memory), who is using the server and each disk.
 - **Over time**, over the last hour, day, week or 30 days: CPU and I/O wait, load, memory, the GPUs and their memory, the fullest of the disks Collie keeps data on, disk and network throughput, agents at work and waiting for an answer, people with Collie open, and project containers running.
@@ -100,8 +100,8 @@ Admin → **Metrics** shows how loaded the server is and how much Collie is used
 
 When someone leaves, do it in this order:
 
-1. **Disable** them (Admin → Users → Actions → Disable, or `collie disable NAME` on the server when the web UI can't be reached). This signs them out on every device and stops their agents, terminals and containers, within a few seconds when done from the command line. It also ends all of their GitHub connections, and revokes at GitHub those made through Collie's GitHub App. Nothing else is deleted: you can enable them again, and they then connect GitHub again.
-2. **Replace their tokens.** Agents read the tokens people put in project secrets (Project → Settings), the global environment (Admin) and their own environment. Disabling keeps their own environment out of every container, but a token of theirs in a project's secrets or the global environment still works for everyone, and so does a token that was ever visible to an agent. A GitHub connection made with GitHub CLI's sign-in or a pasted token only leaves Collie: it keeps working on GitHub. Revoke those at the provider (GitHub, cloud accounts …) and put new ones in.
+1. **Disable** them (Settings → Users → Users → Actions… → Disable, or `collie disable NAME` on the server when the web UI can't be reached). This signs them out on every device and stops their agents, terminals and containers, within a few seconds when done from the command line. It also ends all of their GitHub connections, and revokes at GitHub those made through Collie's GitHub App. Nothing else is deleted: you can enable them again, and they then connect GitHub again.
+2. **Replace their tokens.** Agents read the tokens people put in project secrets (Project → Settings), the global environment (Settings → Environment and secrets → Global environment) and their own environment. Disabling keeps their own environment out of every container, but a token of theirs in a project's secrets or the global environment still works for everyone, and so does a token that was ever visible to an agent. A GitHub connection made with GitHub CLI's sign-in or a pasted token only leaves Collie: it keeps working on GitHub. Revoke those at the provider (GitHub, cloud accounts …) and put new ones in.
 3. **Move their projects and schedules** (Actions → Move projects & schedules) to another person or a group, if they should stay:
    - Projects keep their folder on disk and their settings, project secrets included, which the new owner can then read.
    - The sessions they started in those projects stay private to them, and are deleted with their account. When the projects go to a group, you can share those sessions with the group instead. Members can read them but not instruct them; to carry the work on, a member starts a session of their own from one (**Continue as my own session**).
@@ -116,7 +116,7 @@ Deleting someone removes:
 - their schedules, and their private sessions in group projects or other people's projects. Worktrees of those sessions go too, uncommitted changes included; the dialog lists the ones with uncommitted changes. Commits stay on their branches: in a group project, in that person's own repository for it, which stays on the server's disk.
 - their passkeys, sign-ins, group memberships, agent accounts and environment.
 - their Homes, with the schedules those made, and their paddocks that weren't moved.
-- the Homes Collie kept when they left a group, which only admins see: download those first if you may need them (Admin → Users → **Homes kept after leaving a group**; [Leaving a group](security.md#leaving-a-group)).
+- the Homes Collie kept when they left a group, which only admins see: download those first if you may need them (Settings → Users → **Homes kept after leaving a group**; [Leaving a group](security.md#leaving-a-group)).
 
 It keeps their shared sessions in group projects, read-only, as the group's history.
 

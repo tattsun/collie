@@ -787,7 +787,7 @@ func (c *Codex) onItem(item map[string]any, done bool, parent string) {
 			it.Done = done
 		})
 		if done && text != "" && parent == "" {
-			preview := truncate(text, 140)
+			preview := truncate(text, listedMax)
 			c.sink.Meta(func(s *model.Session) { s.Preview = preview })
 		}
 	case "reasoning":

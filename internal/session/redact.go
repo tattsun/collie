@@ -168,9 +168,11 @@ func (rd *redactor) walk(v any) any {
 			x[i] = rd.walk(x[i])
 		}
 	case map[string]any:
-		for k := range x {
-			x[k] = rd.walk(x[k])
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[rd.text(k)] = rd.walk(e)
 		}
+		return out
 	}
 	return v
 }
@@ -205,6 +207,12 @@ func (rd *redactor) item(it *model.Item) {
 	it.Media = slices.Clone(it.Media)
 	for i := range it.Media {
 		it.Media[i].Caption = rd.text(it.Media[i].Caption)
+	}
+	if h := it.HomeAnswer; h != nil {
+		h.Reason = rd.text(h.Reason)
+	}
+	if d := it.DoneAsk; d != nil {
+		d.Reason = rd.text(d.Reason)
 	}
 }
 

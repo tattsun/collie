@@ -67,7 +67,7 @@ func TestParseShowMedia(t *testing.T) {
 		`{"path":"a.png"}`:                                            {"a.png"},
 	}
 	for in, want := range cases {
-		_, files, err := parseShowMedia(json.RawMessage(in))
+		_, files, err := parseShowMedia(json.RawMessage(in), nil)
 		if err != nil {
 			t.Errorf("%s: %v", in, err)
 			continue
@@ -81,7 +81,7 @@ func TestParseShowMedia(t *testing.T) {
 		}
 	}
 	for _, in := range []string{`{}`, `{"files":[]}`, `{"files":[{"caption":"x"}]}`, `{"files":42}`} {
-		if _, _, err := parseShowMedia(json.RawMessage(in)); err == nil {
+		if _, _, err := parseShowMedia(json.RawMessage(in), nil); err == nil {
 			t.Errorf("%s accepted", in)
 		}
 	}

@@ -386,7 +386,8 @@ type mediaFile struct {
 
 // parseShowMedia reads show_media's arguments, also accepting the shapes
 // models sometimes send instead (a JSON-encoded list, plain path strings).
-func parseShowMedia(raw json.RawMessage) (string, []mediaFile, error) {
+// red masks the title and the captions.
+func parseShowMedia(raw json.RawMessage, red *redactor) (string, []mediaFile, error) {
 	var a struct {
 		Title string          `json:"title"`
 		Files json.RawMessage `json:"files"`
@@ -426,7 +427,7 @@ func parseShowMedia(raw json.RawMessage) (string, []mediaFile, error) {
 	}
 	for i := range files {
 		files[i].Path = strings.TrimSpace(files[i].Path)
-		files[i].Caption = clip(strings.TrimSpace(files[i].Caption), 300)
+		files[i].Caption = clip(red.text(strings.TrimSpace(files[i].Caption)), 300)
 		files[i].Attachment = strings.TrimSpace(files[i].Attachment)
 		if files[i].Path == "" && files[i].Attachment == "" {
 			return "", nil, errors.New("a file has no path")
@@ -438,7 +439,7 @@ func parseShowMedia(raw json.RawMessage) (string, []mediaFile, error) {
 	case len(files) > maxMediaFiles:
 		return "", nil, fmt.Errorf("at most %d files at once", maxMediaFiles)
 	}
-	return clip(strings.TrimSpace(a.Title), 500), files, nil
+	return clip(red.text(strings.TrimSpace(a.Title)), 500), files, nil
 }
 
 func (m *Manager) toolShowMedia(tc *toolConn, raw json.RawMessage) (string, error) {
@@ -453,7 +454,7 @@ func (m *Manager) toolShowMedia(tc *toolConn, raw json.RawMessage) (string, erro
 	if !ok {
 		return "", errSessionGone
 	}
-	title, files, err := parseShowMedia(raw)
+	title, files, err := parseShowMedia(raw, m.redactorFor(s))
 	if err != nil {
 		return "", err
 	}

@@ -161,7 +161,10 @@ store.authed.value = true
 store.connect()
 const socket = Socket.last
 const say = (m) => socket.onmessage({ data: JSON.stringify(m) })
-say({ t: 'init', me: { id: 'u1', name: 'Alice' }, users: [{ id: 'u1', name: 'Alice' }, { id: 'u2', name: 'Bob' }], groups: [{ id: 'g1', name: 'Team', members: { u1: {}, u2: {} } }], projects: [{ id: 'p1', name: 'app', path: '/srv/app', runtime: 'host', ownerGroup: 'g1' }], sessions: [session] })
+const copy = (x) => JSON.parse(JSON.stringify(x))
+const init = { t: 'init', me: { id: 'u1', name: 'Alice' }, users: [{ id: 'u1', name: 'Alice' }, { id: 'u2', name: 'Bob' }], groups: [{ id: 'g1', name: 'Team', members: { u1: {}, u2: {} } }], projects: [{ id: 'p1', name: 'app', path: '/srv/app', runtime: 'host', ownerGroup: 'g1' }], sessions: [session] }
+say(copy(init))
+const now = () => store.timeline('s1').items.value
 store.subscribe('s1')
 say({ t: 'snap', sid: 's1', items, start: 0 })
 /** As the page has it: drawn anew whenever the session changes. */
@@ -298,6 +301,17 @@ check('a turn that ends: its reply gets its buttons', async () => {
   await nextFrame()
   assert.ok(buttons() > 0)
   assert.match(row('last').textContent, /All done\./)
+})
+
+check('the connection was lost, and nothing happened meanwhile: nothing is drawn', async () => {
+  await nextFrame()
+  count()
+  const row0 = row('m0')
+  say(copy({ ...init, sessions: [store.sessionById.value.get('s1')] }))
+  say({ t: 'snap', sid: 's1', items: copy(now()), start: 0 })
+  await nextFrame()
+  console.log(count())
+  assert.equal(row('m0'), row0)
 })
 
 let failed = 0

@@ -552,6 +552,10 @@ export function SideOpen() {
   )
 }
 
+function ConnDot() {
+  return <span class={cls('conn', conn.value)} title={conn.value === 'online' ? t('online') : conn.value === 'offline' ? t('offline') : t('connecting')} />
+}
+
 export function Sidebar() {
   const tab = listTab.value
   const setTab = (t: 'sessions' | 'projects') => {
@@ -565,7 +569,7 @@ export function Sidebar() {
         <a href="#/" class="brand">
           <Brand where="list" />
         </a>
-        <span class={cls('conn', conn.value)} title={conn.value === 'online' ? t('online') : conn.value === 'offline' ? t('offline') : t('connecting')} />
+        <ConnDot />
         <span class="grow" />
         {/* What the list below lists, made new: up here, it's there however
             long the list is. */}

@@ -46,7 +46,7 @@ function Accounts() {
   if (d && used)
     return (
       <>
-        <ClaudeRows d={d} load={load} />
+        <ClaudeRows d={d} used={used} load={load} />
         <WhichClaude d={d} used={used} load={load} />
         <CodexRows />
         <AntigravityRows />
@@ -82,7 +82,7 @@ function UsageLimits() {
 // ---- Claude Code
 
 /** My accounts, a row each, and one to add another. */
-function ClaudeRows({ d, load }: { d: ClaudeAccounts; load: () => void }) {
+function ClaudeRows({ d, used, load }: { d: ClaudeAccounts; used: ClaudeUsed; load: () => void }) {
   const [form, setForm] = useState<{ account?: ClaudeAccount; kind: Kind } | null>(null)
   // The row to add one is closed again once one is there.
   const [added, setAdded] = useState(0)
@@ -94,7 +94,7 @@ function ClaudeRows({ d, load }: { d: ClaudeAccounts; load: () => void }) {
       <SettingBlock at="claude" title="Claude Code">
         {d.accounts.map((a) => (
           <Fragment key={a.id}>
-            <ClaudeRow a={a} d={d} onEdit={() => setForm({ account: a, kind: a.kind })} onChanged={load} />
+            <ClaudeRow a={a} d={d} byDefault={used.default.from === 'account' && used.default.account === a.id} onEdit={() => setForm({ account: a, kind: a.kind })} onChanged={load} />
             <SignedInSaid what={a.sso ? 'aws' : 'claude'} of={a.id} />
           </Fragment>
         ))}
@@ -118,7 +118,8 @@ function ClaudeRows({ d, load }: { d: ClaudeAccounts; load: () => void }) {
   )
 }
 
-function ClaudeRow({ a, d, onEdit, onChanged }: { a: ClaudeAccount; d: ClaudeAccounts; onEdit: () => void; onChanged: () => void }) {
+/** byDefault: that is what the agents get, and no key from elsewhere instead. */
+function ClaudeRow({ a, d, byDefault, onEdit, onChanged }: { a: ClaudeAccount; d: ClaudeAccounts; byDefault: boolean; onEdit: () => void; onChanged: () => void }) {
   const { sso } = a
   const s = useSignIn(sso ? 'aws' : 'claude', a.id)
   const signedIn = sso?.status === 'signed-in'
@@ -132,7 +133,7 @@ function ClaudeRow({ a, d, onEdit, onChanged }: { a: ClaudeAccount; d: ClaudeAcc
     ) : ends && sso!.endsAt! - clock.value < 3600_000 ? (
       <Needs>{ends}</Needs>
     ) : (
-      d.default === a.id && t('Used by default')
+      byDefault && t('Used by default')
     ))
   return (
     <SettingRow name={a.name} sub={[kindLabel(a.kind), a.values?.AWS_REGION, sso && awsMethodLabel(sso), ends].filter(Boolean).join(' · ')} value={value} open={!!s.begun}>

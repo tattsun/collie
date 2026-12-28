@@ -348,14 +348,14 @@ func (m *Manager) toolAttachFiles(tc *toolConn, raw json.RawMessage) (string, er
 	if !ok {
 		return "", errSessionGone
 	}
-	title, files, err := parseShowMedia(raw)
+	red := m.redactorFor(s)
+	title, files, err := parseShowMedia(raw, red)
 	if err != nil {
 		return "", errors.New(strings.ReplaceAll(err.Error(), "{path, caption}", "paths"))
 	}
 	if err := m.diskFull(); err != nil {
 		return "", err
 	}
-	red := m.redactorFor(s)
 	var kept []model.File
 	var names, masked []string
 	drop := func() {
@@ -394,7 +394,7 @@ func (m *Manager) toolAttachFiles(tc *toolConn, raw json.RawMessage) (string, er
 		drop()
 		return "", err
 	}
-	r.sinkPut(&model.Item{ID: "m-" + model.NewID(), Kind: model.KindMedia, Text: red.text(title), Files: kept, Done: true})
+	r.sinkPut(&model.Item{ID: "m-" + model.NewID(), Kind: model.KindMedia, Text: title, Files: kept, Done: true})
 	out := fmt.Sprintf("Attached to this conversation in Collie: %s. The user can download them there, and their Home agent can read them.", strings.Join(names, ", "))
 	if p.Home {
 		out = fmt.Sprintf("Attached to this conversation in Collie: %s. The user can download them from this chat.", strings.Join(names, ", "))

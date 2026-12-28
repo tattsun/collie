@@ -72,7 +72,7 @@ func (m *Manager) toolProposeDone(tc *toolConn, a issueActor, raw json.RawMessag
 	case len(refs) > maxDoneAskIssues:
 		return "", fmt.Errorf("at most %d issues in one request: ask about the rest after the user answers", maxDoneAskIssues)
 	}
-	reason, err := clipText(p.Reason, maxDoneAskReason, "the reason")
+	reason, err := clipText(m.redactorFor(s).text(p.Reason), maxDoneAskReason, "the reason")
 	if err != nil {
 		return "", err
 	}

@@ -55,7 +55,7 @@ func (c *Claude) onTask(o map[string]any) {
 				t.Title = d
 			}
 			if s := str(o, "summary"); s != "" {
-				t.Summary = truncate(s, 200)
+				t.Summary = truncate(s, listedMax)
 			}
 		}
 	case "task_updated":

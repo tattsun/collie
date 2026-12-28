@@ -14,7 +14,6 @@ import (
 
 	"github.com/tattsun/collie/internal/agent"
 	"github.com/tattsun/collie/internal/model"
-	"github.com/tattsun/collie/internal/sandbox"
 )
 
 // Made-up secrets: one of the session starter's own, and tokens by shape.
@@ -408,28 +407,24 @@ func TestHomeAnswersAMaskedQuestion(t *testing.T) {
 // opened, on the disk too, and still there to read and answer again.
 func TestStoredQuestionsAreMasked(t *testing.T) {
 	m := homeFixture(t)
-	m.sb = sandbox.New(sandbox.Config{DataDir: t.TempDir()})
-	if err := os.MkdirAll(filepath.Dir(m.sb.UserEnvPath("alice")), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(m.sb.UserEnvPath("alice"), []byte("DEPLOY_TOKEN="+envSecret+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	keepsSecret(t, m, "alice")
 	text := "Where does " + envSecret + " go?"
 	old := []*model.Item{
-		{ID: "q", Kind: model.KindQuestion, Done: true, By: "alice", Via: "home", HomeAnswer: &model.HomeAnswer{Conv: "h1", RuleText: "Hosts"}, Ask: &model.Ask{Tool: "AskUserQuestion", State: "answered", Answer: "[redacted]",
+		{ID: "q", Kind: model.KindQuestion, Done: true, By: "alice", Via: "home", HomeAnswer: &model.HomeAnswer{Conv: "h1", RuleText: "Hosts", Reason: "as for " + envSecret}, Ask: &model.Ask{Tool: "AskUserQuestion", State: "answered", Answer: "[redacted]",
 			Questions: []model.Question{{ID: text, Header: envSecret, Question: text, Options: []model.QOption{{Label: tokenA, Description: envSecret}, {Label: tokenB}}}}}},
 		{ID: "p", Kind: model.KindApproval, Ask: &model.Ask{Tool: "Bash", State: "pending", Options: []model.Option{{ID: "allow", Label: "Allow"},
 			{ID: "always", Label: "Allow for this session", Adds: []model.PermAdd{{Kind: "rule", Value: "Bash(curl " + envSecret + ")"}}}}}},
 		{ID: "plain", Kind: model.KindQuestion, Done: true, Ask: &model.Ask{State: "answered", Answer: "13", Questions: []model.Question{{ID: "Which number?", Question: "Which number?", Options: []model.QOption{{Label: "13"}}}}}},
+		{ID: "done", Kind: model.KindDoneAsk, Done: true, DoneAsk: &model.DoneAsk{Reason: "it takes " + tokenA, State: model.DoneAskPending}},
 	}
 	for _, it := range old {
 		if err := m.st.AppendItem("a1", it); err != nil {
 			t.Fatal(err)
 		}
 	}
+	m.st.UpdateSession("a1", func(s *model.Session) { s.Preview = "It is " + envSecret })
 	items, _, err := m.Items(Actor{ID: "alice"}, "a1", 0, 10)
-	if err != nil || len(items) != 3 {
+	if err != nil || len(items) != 4 {
 		t.Fatalf("%d items, %v", len(items), err)
 	}
 	b, _ := json.Marshal(items)
@@ -441,12 +436,16 @@ func TestStoredQuestionsAreMasked(t *testing.T) {
 	if a := items[1].Ask; a.Options[1].Adds[0].Value != "Bash(curl [redacted])" || a.State != "cancelled" {
 		t.Errorf("the approval: %+v", a)
 	}
+	if why := items[0].HomeAnswer.Reason; why != "as for [redacted]" || items[3].DoneAsk.Reason != "it takes [redacted]" {
+		t.Errorf("Home's reasons: %q, %q", why, items[3].DoneAsk.Reason)
+	}
 	if got := items[2].Ask.Questions[0].ID; got != "Which number?" {
 		t.Errorf("a question with no secret: id %q", got)
 	}
-	stored, _, _ := m.st.LoadItems("a1")
-	b, _ = json.Marshal(stored)
-	noSecrets(t, "the disk", string(b))
+	if s, _ := m.st.Session("a1"); s.Preview != "It is [redacted]" {
+		t.Errorf("the list's line: %q", s.Preview)
+	}
+	noSecretsOnDisk(t, m)
 
 	d := attach(t, m, "a1")
 	if err := m.RevokeHomeAnswer(Actor{ID: "alice"}, "a1", "q", RevokeReq{Answers: map[string][]string{q.ID: {q.Options[1].Label}}}); err != nil {

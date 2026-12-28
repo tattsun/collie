@@ -266,6 +266,7 @@ func (m *Manager) callAgentIssueTool(tc *toolConn, name string, raw json.RawMess
 	if s.Sealed {
 		return "", errors.New("this session's agent has no issue tools")
 	}
+	raw = m.redactorFor(s).json(raw) // the project's members read what it writes
 	if m.issuesElsewhere != nil {
 		text, err := m.issuesElsewhere.AgentTool(tc.scope.uid, s, name, orEmpty(raw))
 		if xa, ok := m.issuesElsewhere.(IssueAttachments); ok && err == nil && name == "issue_get" {
@@ -456,9 +457,20 @@ func (m *Manager) agentIssueTool(uid string, s model.Session, name string, raw j
 
 // ---- Home ----
 
+// maskFor masks, in place, what the agent of s writes where others read it.
+func (m *Manager) maskFor(s model.Session, words ...*string) {
+	red := m.redactorFor(s)
+	for _, w := range words {
+		if w != nil {
+			*w = red.text(*w)
+		}
+	}
+}
+
 func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessage) (string, error) {
 	raw = orEmpty(raw)
 	a := issueActor{Actor: m.scopeActor(tc.scope), via: "home", session: tc.session}
+	home, _ := m.st.Session(tc.session)
 	switch name {
 	case "list_issues":
 		var p struct {
@@ -511,6 +523,7 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 		}
 		req := IssueReq{Title: p.Title, Description: p.Description, Status: p.Status, Priority: p.Priority, Labels: p.Labels, BlockedBy: p.BlockedBy, Comment: p.Comment,
 			ExternalKey: p.ExternalKey, ExternalURL: p.ExternalURL}
+		words := []*string{p.Title, p.Description, p.Comment, p.ExternalURL}
 		if p.Assignee != nil {
 			who, err := m.userRef(a.ID, *p.Assignee)
 			if err != nil {
@@ -542,8 +555,12 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 					}
 				}
 			}
+			for i := range list {
+				words = append(words, &list[i].Text)
+			}
 			req.Checklist = &list
 		}
+		m.maskFor(home, words...)
 		if name == "create_issue" {
 			pr, err := m.issueWorkProject(a.Actor, p.Project)
 			if err != nil {
@@ -654,6 +671,7 @@ func (m *Manager) callHomeIssueTool(tc *toolConn, name string, raw json.RawMessa
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", err
 		}
+		m.maskFor(home, p.Name, p.Description, p.Contract, p.Note)
 		req := EpicReq{Name: p.Name, Description: p.Description, Target: p.Target, Contract: p.Contract, Note: p.Note, Closed: p.Closed}
 		if p.Projects != nil {
 			ids := []string{}

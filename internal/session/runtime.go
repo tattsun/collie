@@ -102,6 +102,9 @@ func (r *Runtime) ensureLoaded() {
 				items[i], masked = c, true
 			}
 		}
+		if red.text(sess.Preview) != sess.Preview {
+			r.m.st.UpdateSession(r.id, red.listed)
+		}
 	}
 	r.m.sizeMedia(items)
 	r.items = items
@@ -677,7 +680,8 @@ func (r *Runtime) sinkPut(it *model.Item) {
 }
 
 func (r *Runtime) fail(err error) {
-	it := &model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: err.Error()}
+	sess, _ := r.m.st.Session(r.id) // (what the agent printed may be in err)
+	it := &model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: r.m.redactorFor(sess).text(err.Error())}
 	if se := (*agent.SignInError)(nil); errors.As(err, &se) {
 		it.Code = "signin" // (the owner signs in under Account)
 	}
@@ -1107,13 +1111,28 @@ func turnFailure(items []*model.Item) turnFail {
 
 func (s *sink) Meta(fn func(*model.Session)) {
 	s.r.mu.Lock()
-	ok := s.r.gen == s.gen
+	ok, red := s.r.gen == s.gen, s.red
 	s.r.mu.Unlock()
 	if ok {
 		s.r.m.updateSession(s.r.id, func(x *model.Session) {
+			was := *x
 			fn(x)
 			x.MCPAuth = s.shownMCP(x.MCPAuth)
+			if x.Preview != was.Preview || !slices.Equal(x.Tasks, was.Tasks) {
+				red.listed(x)
+			}
 		})
+	}
+}
+
+// listed masks what the agent wrote of what lists show of its session, and
+// only then cuts it short: half a token no longer looks like one.
+func (rd *redactor) listed(x *model.Session) {
+	x.Preview = clip(rd.text(x.Preview), 140)
+	x.Tasks = slices.Clone(x.Tasks) // (the driver still holds them)
+	for i := range x.Tasks {
+		t := &x.Tasks[i]
+		t.Title, t.Summary = rd.text(t.Title), clip(rd.text(t.Summary), 200)
 	}
 }
 
@@ -1237,7 +1256,7 @@ func (s *sink) Exited(err error) {
 			msg = "" // e.g. killed while idle: nothing was lost
 		}
 		if msg != "" {
-			r.put(&model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: msg, Code: code})
+			r.put(&model.Item{ID: model.NewID(), Kind: model.KindError, Done: true, Text: s.red.text(msg), Code: code})
 		}
 	}
 	r.mu.Unlock()

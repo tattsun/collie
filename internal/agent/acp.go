@@ -1764,7 +1764,7 @@ func (c *ACP) closeText(child string) {
 	}
 	c.sink.Update(id, func(it *model.Item) { it.Done = true })
 	if child == "" && kind == model.KindText && strings.TrimSpace(text) != "" {
-		preview := truncate(text, 140)
+		preview := truncate(text, listedMax)
 		c.sink.Meta(func(s *model.Session) { s.Preview = preview })
 	}
 }

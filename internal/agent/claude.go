@@ -650,7 +650,7 @@ func (c *Claude) onAssistant(msg map[string]any, parent string) {
 				c.sink.Put(&model.Item{ID: id, Kind: kind, TS: now, Text: text, Done: true, Parent: parent})
 			}
 			if typ == "text" && parent == "" && text != "" {
-				preview := truncate(text, 140)
+				preview := truncate(text, listedMax)
 				c.sink.Meta(func(s *model.Session) { s.Preview = preview })
 			}
 		case "tool_use", "server_tool_use", "mcp_tool_use":

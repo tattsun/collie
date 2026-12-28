@@ -604,6 +604,10 @@ func (m *Manager) toolAnswerQuestion(a Actor, conv string, req answerReq) (strin
 	if reason == "" {
 		return "", errors.New("say in reason why the rule covers this question")
 	}
+	// Whoever sees the session reads it: without Home's own secrets, or
+	// the session's.
+	home, _ := m.st.Session(conv)
+	reason = clip(m.redactorFor(home).text(m.redactorFor(s).text(reason)), maxAnswerReason)
 	rep, texts, err := homeReply(it.Ask.Questions, req)
 	if err != nil {
 		return "", err
@@ -623,7 +627,7 @@ func (m *Manager) toolAnswerQuestion(a Actor, conv string, req answerReq) (strin
 	if err := d.Reply(id, r.inAgentsWords(it.ID, rep)); err != nil {
 		return "", err
 	}
-	r.answeredByHome(it.ID, s.Owner, model.HomeAnswer{Conv: conv, Rule: rule.ID, RuleText: rule.Text, Reason: clip(reason, maxAnswerReason)})
+	r.answeredByHome(it.ID, s.Owner, model.HomeAnswer{Conv: conv, Rule: rule.ID, RuleText: rule.Text, Reason: reason})
 	// News for the user, who hears it from Home's reply: no push.
 	m.updateSession(s.ID, func(x *model.Session) {
 		x.HomeMayAnswer = 0

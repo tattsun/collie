@@ -434,7 +434,7 @@ func (m *Manager) interruptedByRestart() (cut, bg []string) {
 			})
 			cut = append(cut, s.ID)
 		case len(s.Tasks) > 0:
-			it := &model.Item{ID: model.NewID(), Kind: model.KindNotice, TS: now, Done: true, Text: bgStoppedText(whyRestart, s.Tasks), Code: "interrupted"}
+			it := &model.Item{ID: model.NewID(), Kind: model.KindNotice, TS: now, Done: true, Text: m.redactorFor(s).text(bgStoppedText(whyRestart, s.Tasks)), Code: "interrupted"}
 			if err := m.st.AppendItem(s.ID, it); err != nil {
 				log.Printf("session %s: append: %v", s.ID, err)
 			}

@@ -40,7 +40,9 @@ type Sink interface {
 	Append(id, field, text string)
 	// Status reports the agent state (model.Status*).
 	Status(status string)
-	// Meta mutates session metadata (model, agent ref, cost...).
+	// Meta mutates session metadata (model, agent ref, cost...). What lists
+	// show of the agent's words (Preview, Tasks) comes whole, up to
+	// listedMax: the sink masks the secrets in it before cutting it short.
 	Meta(fn func(*model.Session))
 	// Caps reports slash commands / models the agent supports.
 	Caps(c model.Caps)
@@ -644,6 +646,9 @@ func arr(m map[string]any, k string) []any {
 	}
 	return nil
 }
+
+// listedMax bounds what goes to Sink.Meta to be shown in lists.
+const listedMax = 4 << 10
 
 func truncate(s string, n int) string {
 	s = strings.TrimSpace(s)

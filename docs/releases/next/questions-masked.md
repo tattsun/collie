@@ -1,3 +1,4 @@
 - **Secret values are masked in questions too**: when an agent put one of your secret values, or something shaped like a token, into a question, its options, or what **Allow for this session** would allow, Collie showed it as the agent wrote it, to everyone who can see the session and to Home. It now shows `[redacted]` there, as in the rest of the chat.
   - The agent gets your answer in its own words, and **Allow for this session** allows what the agent asked for. Options that read the same once masked get their place in the list, as in `[redacted] (2)`.
+  - The same goes for other places that showed an agent's words as written: the start of its latest message and its background work, which the list and Home get, the error it stopped with, titles and captions of what it shows you, Home's reason for an answer, and what agents and Home write on issues and epics.
   - Conversations from before are masked the next time they're opened.

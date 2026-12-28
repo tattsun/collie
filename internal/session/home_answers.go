@@ -509,7 +509,7 @@ func (m *Manager) toolListAnswerRules(a Actor, project string) (string, error) {
 	if err := m.homeAnswersOn(a.ID); err != nil {
 		res["off"] = err.Error()
 	} else if len(list) == 0 {
-		res["note"] = "No rules: leave every question to the user. They add rules in Collie (Account → Agents, or a project's Settings)."
+		res["note"] = "No rules: leave every question to the user. They add rules in Collie (Settings → How agents work, or a project's Settings)."
 	}
 	return pretty(res), nil
 }

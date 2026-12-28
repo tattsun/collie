@@ -18,7 +18,7 @@ Admins manage people, groups and the server. They don't get to read other people
 
 ## Open the Admin screen
 
-Open **Admin**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Admin**. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Metrics**, **Updates** and **Activity**. In [the desktop app](../desktop.md), only **GitHub**, **Storage** and **Updates**: it has no other people or containers.
+Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)**, and what is marked **The whole server** in the other topics, open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **Global skills & MCP**, **Global plugins**, **Global environment**, **GitHub**, **Storage**, **Metrics**, **Updates** and **Activity**. In [the desktop app](../desktop.md), only **GitHub**, **Storage** and **Updates**: it has no other people or containers.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
@@ -168,7 +168,7 @@ The name takes the place of "Collie" in the browser tab, the header of the list 
 In **Admin** → **Users**:
 
 - **Only admins can create groups**: by default anyone can create a group. A group's owners decide what runs in every member's containers, so you may want to keep this to admins.
-- **Show the Room to everyone**: on by default. Turned off, the Room shows only to people who turned it on for themselves in **Account** → their name → **Appearance**.
+- **Show the Room to everyone**: on by default. Turned off, the Room shows only to people who turned it on for themselves in **Settings** → **Look and language**.
 
 ## Alerts and activity
 

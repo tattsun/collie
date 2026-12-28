@@ -91,8 +91,8 @@ Each device you use needs a passkey for Collie, or a way to reach one.
 - **A passkey on your phone:** many browsers on a computer can use the passkey on your phone. When the browser offers to use a phone or tablet, scan the code it shows with your phone.
 - **A link from a signed-in device:** otherwise, add a passkey to the new device with a one-time link:
 
-1. On a device where you are signed in, open your account page: on a phone, tap **More**, then your name; on a computer, tap **Account** at the bottom of the sidebar, then your name (**… — account**).
-2. Under **Passkeys**, tap **Add another device…**. Collie may ask for your passkey first ([below](#when-collie-asks-for-your-passkey-again)).
+1. On a device where you are signed in, open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
+2. Tap **Devices and sign-in** → **Add another device**, then **Add another device…**. Collie may ask for your passkey first ([below](#when-collie-asks-for-your-passkey-again)).
 3. A link appears. Tap **Copy** and get the link to the new device, for example by sending it to yourself.
 4. On the new device, open the link. The page says it adds a passkey on this device for you.
 5. Tap **Create passkey** and confirm on the device.
@@ -129,7 +129,7 @@ Some browsers allow only one passkey prompt per tap. If Collie says it has confi
 
 ## Check your signed-in devices
 
-On your account page, **Signed-in devices** lists every browser that is signed in as you: what kind of device it is, when it signed in, when it was last active, and the network address it was last used from. **this device** marks the one you are using.
+**Signed-in devices**, on your account page (**Settings** → **Devices and sign-in**), lists every browser that is signed in as you: what kind of device it is, when it signed in, when it was last active, and the network address it was last used from. **this device** marks the one you are using.
 
 - **Sign out** next to a device signs that device out.
 - **Sign out all other devices** signs out everything except the device you are using.
@@ -168,7 +168,7 @@ Admins who have lost all their passkeys make a link on the server: [Lost passkey
 
 ## Your name, language and theme
 
-Open your account page: on a phone, **More**, then your name; on a computer, **Account** at the bottom of the sidebar, then your name.
+These are on your account page. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. Then tap **Look and language**, and what you want to change.
 
 - **Display name**: change it and tap **Save**.
 - **Language**: **English** or **日本語**. It is kept on this device, so set it on each device you use (it starts in your browser's language). The sign-in page has an **English** / **日本語** switch too. Notifications on this device follow the language.

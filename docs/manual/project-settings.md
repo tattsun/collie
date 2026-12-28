@@ -9,6 +9,8 @@ Each project has a **Settings** tab: what its agents can reach on the network, h
 1. Above the session list (the **Sessions** tab on a phone), switch to **Projects** and tap the project. (From a session, tap the project's name under its title.)
 2. Open the **Settings** tab.
 
+You can also start from [Settings](customize.md#find-a-setting): search for the setting, such as "network", or tap **Projects** there, and Collie asks which project if it can't tell.
+
 ![Project → Settings, with the Network section](images/project-settings.webp)
 
 ## Who can change what

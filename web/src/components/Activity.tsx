@@ -460,7 +460,7 @@ export function RecentChangesCard() {
       .catch(toastError)
   }, [])
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="recent-changes">
       <h3>{t('Recent changes to your account')}</h3>
       <p class="dim small">{t('Changes from the last 7 days that keep working after a device is signed out. If you see one you didn’t make, undo it, and sign out the device it came from.')}</p>
       {!list && <Spinner />}
@@ -517,10 +517,10 @@ export function ActivityList({ admin }: { admin?: boolean }) {
     load()
   }, [type, who])
   return (
-    <section class="card col gap">
+    <section class="card col gap" data-at="activity">
       <p class="dim small">
         {admin
-          ? t('Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs in Account → Activity.')
+          ? t('Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs in Settings → Devices and sign-in → Your activity.')
           : t('What you did, and what admins did to your account. Names of keys and files are kept, never their values or what was said in a session.')}
       </p>
       <div class="row gap wrap">

@@ -315,7 +315,7 @@ const ja: Record<string, string> = {
   'MCP server (local)': 'MCP サーバー（ローカル）',
   'Of your own, only those you turn on come into this paddock’s Home and sessions, as they are when you turn them on. Those an admin set for everyone, and a project’s own, come in too.':
     'あなたのもののうち、オンにしたものだけが、オンにしたときのまま、このパドックの Home とセッションに入ります。管理者が全員向けに設定したものと、プロジェクト自身のものも入ります。',
-  'You have none of your own (Settings → My skills & MCP, My plugins).': 'あなたのものはありません（設定 → 自分の skill・MCP、自分のプラグイン）。',
+  'You have none of your own (Settings → Skills, MCP and plugins → My skills & MCP, My plugins).': 'あなたのものはありません（設定 → skill・MCP・プラグイン → 自分の skill・MCP、自分のプラグイン）。',
   'Changed in your profile since you turned it on: it stays out until you turn it on again.': 'オンにしたあとで、プロフィールの中身が変わりました。もう一度オンにするまでは入りません。',
   'Can’t come in': '持ち込めません',
   'The paddock’s owners don’t let members bring their own in.': 'このパドックでは、オーナーが持ち込みを許していません。',
@@ -435,7 +435,7 @@ const ja: Record<string, string> = {
   '{who} gave {user} back their Home in {name}': '{who} が {user} に {name} の Home を戻しました',
   '{who} deleted {user}’s Home in {name}, kept since they left a group': '{who} が、グループを抜けた {user} の {name} の Home を削除しました',
   "confirm it's you with your passkey: this is someone else's Home": 'ほかの人の Home なので、パスキーで本人確認をしてください',
-  'this download link has expired: download it again from Admin → Users': 'このダウンロードのリンクは期限が切れました。管理 → ユーザーからもう一度ダウンロードしてください',
+  'this download link has expired: download it again from Settings → Users → Homes kept after leaving a group': 'このダウンロードのリンクは期限が切れました。設定 → ユーザー → グループを抜けた人の Home からもう一度ダウンロードしてください',
   "they aren't in the paddock's group (any more): add them to it first": 'その人はパドックのグループに入っていません。先にグループに入れてください',
   'its paddock was deleted: download it instead': 'パドックは削除されています。ダウンロードしてください',
   'they opened a new Home there meanwhile: try again': 'そのあいだに、その人がそこで新しい Home を開きました。もう一度お試しください',

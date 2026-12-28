@@ -38,7 +38,7 @@ const ja: Record<string, string> = {
   'Build failed — projects run the previous build': 'ビルド失敗（プロジェクトは前回のビルドで動きます）',
   'Built (older version)': '作成済み（古い版）',
   'Images are defined in {link}.': 'イメージは {link} で定義します。',
-  'Admin → Containers': '管理 → コンテナ',
+  'Settings → Containers and storage → Agent images': '設定 → コンテナと容量 → エージェント用イメージ',
   'Admins define the images; whoever manages the project picks one.': 'イメージは管理者が用意し、プロジェクトを管理する人が選びます。',
 
   // ---- ProjectSettings: where agents run
@@ -96,8 +96,8 @@ const ja: Record<string, string> = {
     'このプロジェクトのサーバ上のエージェント・シェル・clone で export される KEY=VALUE 形式の行です。例: このリポジトリ専用の {code}。',
   'Saved — applies to agents and shells started from now on': '保存しました。これから起動するエージェントとシェルに反映されます',
   'Skills & MCP': 'skill・MCP',
-  'Agents get the global profile (Admin → Global skills & MCP) plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).':
-    'エージェントには、グローバルプロファイル（管理 → グローバル skill・MCP）と自分のプロファイル（{link}）、さらにリポジトリ自体に含まれる設定（{dir}、{mcp}、{agents}）が適用されます。',
+  'Agents get the global profile (Settings → Skills, MCP and plugins → Global skills & MCP) plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).':
+    'エージェントには、グローバルプロファイル（設定 → skill・MCP・プラグイン → 全体共通の skill・MCP）と自分のプロファイル（{link}）、さらにリポジトリ自体に含まれる設定（{dir}、{mcp}、{agents}）が適用されます。',
   'Agents get the global profile plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).':
     'エージェントには、グローバルプロファイルと自分のプロファイル（{link}）、さらにリポジトリ自体に含まれる設定（{dir}、{mcp}、{agents}）が適用されます。',
 

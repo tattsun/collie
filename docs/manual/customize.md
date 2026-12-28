@@ -27,9 +27,9 @@ On a computer, the keyboard is enough: **/** goes to the box, ↓ and ↑ choose
 | What | Where | Set by | Reaches |
 |---|---|---|---|
 | Model, effort and instructions for new sessions | **Settings** → **How agents work** → **Model and effort of new sessions** | You | Sessions you start, also through Home |
-| Skills and MCP servers | **Admin** → **Global skills & MCP**, then **Settings** → **Skills, MCP and plugins** → **My skills & MCP** | Admins, then you | Agents in isolated projects |
-| Claude Code plugins | Five levels, from **Admin** → **Global plugins** to the repository | Admins, group owners, you, project owners, the repository | Claude Code in isolated projects |
-| Environment variables | **Admin** → **Global environment**, **Settings** → **Environment and secrets** → **My environment**, Project → **Settings** → **Project secrets** | Admins, you, project owners | Agents and terminals |
+| Skills and MCP servers | **Settings** → **Skills, MCP and plugins** → **Global skills & MCP**, then **My skills & MCP** there | Admins, then you | Agents in isolated projects |
+| Claude Code plugins | Five levels, from **Settings** → **Skills, MCP and plugins** → **Global plugins** to the repository | Admins, group owners, you, project owners, the repository | Claude Code in isolated projects |
+| Environment variables | **Settings** → **Environment and secrets** → **Global environment** and **My environment**, Project → **Settings** → **Project secrets** | Admins, you, project owners | Agents and terminals |
 | Repository files (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`) | The repository | Whoever commits them | Everyone working in the repository |
 
 > [!NOTE]
@@ -84,7 +84,7 @@ To add an MCP server for Claude Code:
 
 For Codex, MCP servers go in **Codex config (MCP…)**. The other files there are **Claude instructions**, **Codex instructions**, **Claude settings** (Claude Code's settings: permissions, hooks…) and **gitconfig**. **Other files** → **+ File** adds anything else, such as a sub-agent in `claude/agents/`.
 
-- Your files are merged over the global ones, which admins edit in **Admin** → **Global skills & MCP**: your skills win when names clash, MCP servers and settings are merged, and instructions are added after the global ones.
+- Your files are merged over the global ones, which admins edit in **Settings** → **Skills, MCP and plugins** → **Global skills & MCP**: your skills win when names clash, MCP servers and settings are merged, and instructions are added after the global ones.
 - They apply the next time an agent starts.
 - They reach agents in isolated projects only. A host-run project uses the server user's own setup, which Collie leaves alone.
 - These files are for Claude Code and Codex. Antigravity and OpenCode get only Collie's own tools from Collie (showing you files, issues), not Playwright: give them other MCP servers and skills in their own settings, such as OpenCode's `opencode.json`.
@@ -99,7 +99,7 @@ A plugin is a package of skills, commands, sub-agents, hooks or MCP servers for 
 
 Plugins can be turned on at five levels. A later level wins, and **Turn off** keeps a plugin that a broader level turned on out of that scope:
 
-1. **Global**: admins, in **Admin** → **Global plugins**
+1. **Global**: admins, in **Settings** → **Skills, MCP and plugins** → **Global plugins**
 2. **Group**: the group's owners, on the group's page. Applies to the group's projects
 3. **Personal**: you, in **Settings** → **Skills, MCP and plugins** → **My plugins**
 4. **Project**: the project's owners, in Project → **Settings** → **Plugins**

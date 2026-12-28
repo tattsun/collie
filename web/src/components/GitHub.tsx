@@ -826,7 +826,7 @@ export function GitHubCard() {
             {d.app ? (
               <p class="dim small">{t('Connect GitHub reaches only the repositories you choose, with the app’s permissions. GitHub CLI’s sign-in and a token reach what your account (or the token) can.')}</p>
             ) : (
-              me.value?.admin && <p class="dim small">{rich(t('To have agents reach only the repositories each person chooses, set up a GitHub App in {where}.'), { where: <a href="#/admin/github">{t('Admin → GitHub')}</a> })}</p>
+              me.value?.admin && <p class="dim small">{rich(t('To have agents reach only the repositories each person chooses, set up a GitHub App in {where}.'), { where: <a href="#/admin/github">{t('Settings → GitHub → GitHub App')}</a> })}</p>
             )}
             <p class="dim small">
               {rich(conns.length > 1 ? t('A {var} in My environment or in a project’s secrets is used instead of these.') : t('A {var} in My environment or in a project’s secrets is used instead of this.'), { var: <code>GH_TOKEN</code> })}

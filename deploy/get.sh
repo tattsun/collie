@@ -1272,7 +1272,7 @@ main() {
       say "  'sudo firewall-cmd --add-port=7878-7882/tcp'."
     fi
   fi
-  say "${dim}Admin → Updates keeps Collie up to date. To change how it's reached, run"
+  say "${dim}Settings → Updates keeps Collie up to date. To change how it's reached, run"
   say "this again: it offers today's answers. To only prepare the server again"
   say "(firewall, memory cap), add --setup-host. Setup in detail:"
   say "https://github.com/$repo/blob/main/docs/setup.md${off}"

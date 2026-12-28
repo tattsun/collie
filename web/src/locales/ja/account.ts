@@ -134,8 +134,8 @@ const ja: Record<string, string> = {
     '{email}（{plan}）でサインインしました。すべてのプロジェクトで、Codex のエージェントは次のメッセージからこれを使います。',
   'Signed in. Your Codex agents use it from their next message, in all of your projects.':
     'サインインしました。すべてのプロジェクトで、Codex のエージェントは次のメッセージからこれを使います。',
-  'The Codex in the agent image is too old to sign in from here. Ask an admin to rebuild the image (Admin → Containers → Collie standard → Rebuild), or sign in from a terminal.':
-    'エージェントのイメージに入っている Codex が古く、ここからはサインインできません。管理者にイメージの再ビルド（管理 → コンテナ → Collie 標準 → 再ビルド）を頼むか、ターミナルからサインインしてください。',
+  'The Codex in the agent image is too old to sign in from here. Ask an admin to rebuild the image (Settings → Containers and storage → Agent images → Collie standard → Details → Rebuild), or sign in from a terminal.':
+    'エージェントのイメージに入っている Codex が古く、ここからはサインインできません。管理者にイメージの再ビルド（設定 → コンテナと容量 → エージェント用イメージ → Collie 標準 → 詳細 → 再ビルド）を頼むか、ターミナルからサインインしてください。',
   'The code expired before you finished. Start again.': '終わる前にコードの期限が切れました。もう一度始めてください。',
   'The sign-in didn’t go through. Start again, and enter the code shown here.': 'サインインできませんでした。もう一度始めて、ここに表示されるコードを入力してください。',
   'Collie couldn’t start Codex in your Home container: {detail}': 'Home のコンテナで Codex を起動できませんでした: {detail}',
@@ -629,7 +629,7 @@ const ja: Record<string, string> = {
   'Disconnected here, but GitHub didn’t confirm it: revoke Collie under GitHub → Settings → Applications.':
     'Collie では解除しましたが、GitHub で確認できませんでした。GitHub の Settings → Applications で Collie のアクセスを取り消してください。',
   'not connected': '未接続',
-  'Admin → GitHub': '管理 → GitHub',
+  'Settings → GitHub → GitHub App': '設定 → GitHub → GitHub App',
   'Lets your agents clone, push and open pull requests in the repositories you choose. You sign in on GitHub; there is no token to copy.':
     '選んだリポジトリで、エージェントが clone・push・プルリクエストの作成をできるようになります。GitHub でサインインするだけで、トークンをコピーする必要はありません。',
   'Connect GitHub': 'GitHub に接続',
@@ -719,7 +719,7 @@ const ja: Record<string, string> = {
   'To have agents reach only the repositories each person chooses, set up a GitHub App in {where}.':
     'エージェントが扱えるリポジトリを、各自が選んだものだけにするには、{where} で GitHub App を設定してください。',
   // GitHub: the server's messages
-  "GitHub isn't set up on this Collie yet: an admin can do it in Admin → GitHub": 'この Collie ではまだ GitHub が設定されていません。管理者が「管理 → GitHub」で設定できます',
+  "GitHub isn't set up on this Collie yet: an admin can do it in Settings → GitHub → GitHub App": 'この Collie ではまだ GitHub が設定されていません。管理者が「設定 → GitHub → GitHub App」で設定できます',
   'this Collie already has a GitHub App: remove it first': 'この Collie にはもう GitHub App があります。先に外してください',
   'not connected to GitHub': 'GitHub に接続していません',
   'you have no such GitHub connection (any more)': 'その GitHub の接続はありません（解除されたのかもしれません）',
@@ -730,7 +730,7 @@ const ja: Record<string, string> = {
   'too many GitHub sign-ins started: try again in a while': 'GitHub のサインインを始めた回数が多すぎます。しばらくしてからもう一度お試しください',
   'GitHub sent no code back': 'GitHub からコードが返ってきませんでした',
   'this GitHub sign-in was started on another device or browser: paste the code there': 'この GitHub のサインインは、ほかの端末かブラウザで始めたものです。コードをそちらに貼り付けてください',
-  "the app GitHub created isn't the one Collie's form described: start again from Admin → GitHub": 'GitHub が作ったアプリは、Collie のフォームのものではありません。「管理 → GitHub」からやり直してください',
+  "the app GitHub created isn't the one Collie's form described: start again from Settings → GitHub → GitHub App": 'GitHub が作ったアプリは、Collie のフォームのものではありません。「設定 → GitHub → GitHub App」からやり直してください',
   "GitHub doesn't accept this token": 'GitHub がこのトークンを受け付けません',
   "that doesn't look like a GitHub token (ghp_…, github_pat_… or gho_…)": 'GitHub のトークン（ghp_…、github_pat_…、gho_…）ではないようです',
   "this token lasts only hours (a GitHub App's): use GitHub CLI's sign-in or a personal access token":

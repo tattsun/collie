@@ -35,7 +35,7 @@ Why: Codex runs on your own ChatGPT plan or OpenAI API key. You haven't signed i
 1. Tap **Sign in to Codex** (or open **Settings** → **Agent accounts** → **Codex**) and sign in with ChatGPT, or give an API key ([Connecting your accounts](accounts.md)).
 2. Send your message again. A session's agent that started before you signed in starts again first, with the new sign-in.
 
-If **Sign in with ChatGPT** says the Codex in the agent image is too old, ask an admin to rebuild the image (**Admin** → **Containers** → **Collie standard** → **Rebuild**), or sign in from a terminal with `codex login --device-auth`.
+If **Sign in with ChatGPT** says the Codex in the agent image is too old, ask an admin to rebuild the image (**Settings** → **Containers and storage** → **Agent images** → **Collie standard** → **Details** → **Rebuild**), or sign in from a terminal with `codex login --device-auth`.
 
 ### Antigravity or OpenCode isn't signed in
 
@@ -61,7 +61,7 @@ Why: OpenCode offers only the models of providers you have a key for, and each p
 
 1. Open **Settings** → **Agent accounts** → **OpenCode**. If the model's provider isn't there, tap **Add an API key** ([Connect OpenCode](accounts.md#connect-opencode)). If it says **Doesn’t work yet**, add what is missing.
 2. In the search under **Model**, tap **Refresh**. If OpenCode couldn't be asked, the bottom of the search says why.
-3. If the model still isn't there, type its whole ID, `provider/model`, and tap **Use “…”**. If OpenCode doesn't know that model either, an admin can rebuild the agent image for a newer OpenCode (**Admin** → **Containers** → **Collie standard** → **Rebuild**).
+3. If the model still isn't there, type its whole ID, `provider/model`, and tap **Use “…”**. If OpenCode doesn't know that model either, an admin can rebuild the agent image for a newer OpenCode (**Settings** → **Containers and storage** → **Agent images** → **Collie standard** → **Details** → **Rebuild**).
 
 "This is OpenCode 1" at the bottom of the search means that the project's container still has the earlier version, which lists its models only once a session has run. Restart the container to move it to the current image ([Project settings](project-settings.md#stop-or-restart-the-containers)).
 
@@ -101,7 +101,7 @@ A banner says "The server's disk is almost full: new sessions and containers don
 
 Why: at 95% full, Collie starts no new sessions, containers or clones, and keeps the space left for the work already running, which goes on.
 
-- Tell an admin. They see what takes the space in **Admin** → **Storage** ([For admins](admin.md#disk-space)).
+- Tell an admin. They see it under **Settings** → **Containers and storage** → **What takes the space** ([For admins](admin.md#disk-space)).
 - You can help: remove the worktrees of your archived sessions ([Reviewing and landing the work](changes.md)). Their branches and conversations are kept.
 
 ### The first start takes a few minutes
@@ -282,7 +282,7 @@ Creating a project says "… already exists: the files of a deleted project stay
 
 Why: removing a project leaves its folder on the server, so nothing is lost by mistake.
 
-Pick another name, or ask an admin to delete the old folder in **Admin** → **Storage**.
+Pick another name, or ask an admin to delete the old folder in **Settings** → **Containers and storage** → **What takes the space**.
 
 ### A schedule was paused
 

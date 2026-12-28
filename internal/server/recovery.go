@@ -57,7 +57,7 @@ func (s *Server) userDeviceLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if target.ID == me.ID {
-		httpError(w, http.StatusBadRequest, "for yourself, use Settings → Add another device, or run `collie link` on the server")
+		httpError(w, http.StatusBadRequest, "for yourself, use Settings → Devices and sign-in → Add another device, or run `collie link` on the server")
 		return
 	}
 	if approvers := s.users.RecoveryApprovers(me.ID, target.ID); len(approvers) > 0 {

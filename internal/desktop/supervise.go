@@ -138,7 +138,7 @@ func (s *supervisor) run(quit <-chan struct{}, apply func(req []string) int) int
 		case code := <-applied:
 			applied = nil
 			if code != 0 {
-				log.Printf("collie desktop: the update did not go ahead (see Admin → Updates)")
+				log.Printf("collie desktop: the update did not go ahead (see Settings → Updates)")
 			}
 		case c := <-s.exits:
 			s.mu.Lock()

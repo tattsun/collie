@@ -1167,9 +1167,9 @@ func containerFlags(fs *flag.FlagSet, getenv func(string) string, memory int64, 
 		}
 		return def
 	}
-	return fs.String("container-memory", or("COLLIE_CONTAINER_MEMORY", defaultMemory(memory)), "default memory limit per project container, unless an admin sets one under Admin → Containers (default: half of the server's memory beyond 2 GB, from 2 to 6 GB)"),
-		fs.String("container-cpus", or("COLLIE_CONTAINER_CPUS", defaultCPUs(cpus)), "default CPU limit per project container, unless an admin sets one under Admin → Containers (default: half of the server's CPUs)"),
-		fs.Int("container-pids", 4096, "default process limit per project container, unless an admin sets one under Admin → Containers")
+	return fs.String("container-memory", or("COLLIE_CONTAINER_MEMORY", defaultMemory(memory)), "default memory limit per project container, unless an admin sets one under Settings → Containers and storage → Default limits per container (default: half of the server's memory beyond 2 GB, from 2 to 6 GB)"),
+		fs.String("container-cpus", or("COLLIE_CONTAINER_CPUS", defaultCPUs(cpus)), "default CPU limit per project container, unless an admin sets one under Settings → Containers and storage → Default limits per container (default: half of the server's CPUs)"),
+		fs.Int("container-pids", 4096, "default process limit per project container, unless an admin sets one under Settings → Containers and storage → Default limits per container")
 }
 
 // defaultMemory is a project container's memory limit unless set: half of
@@ -1385,7 +1385,7 @@ func subcommand(name string, args []string) int {
 		}
 		cliRecord(*dataDir, audit.Entry{Action: audit.PasskeysReset, Scope: audit.ScopeUsers})
 		fmt.Println("Done. Open Collie at its new address, sign in with the setup token (`collie --print-token`) and create your passkey right away.\n" +
-			"Then give everyone else a link to add theirs: Admin → Users → Passkey recovery link.")
+			"Then give everyone else a link to add theirs: Settings → Users → Users → Actions… → Passkey recovery link.")
 		return 0
 	}
 	usage()

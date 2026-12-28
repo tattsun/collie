@@ -6,7 +6,7 @@
 
 ## 1. アプリを作る（管理者が一度だけ）
 
-1. みんなが使うアドレスで Collie を開き、管理 → **GitHub** を開きます。
+1. みんなが使うアドレスで Collie を開き、設定 → GitHub → **GitHub App** を開きます。
 2. **GitHub App を作成** を押します。自分のアカウントではなく Organization の持ち物にするときは、その Organization を入力します（そのオーナーである必要があります）。続けて **GitHub で続ける** を押します。
 3. GitHub のフォームが入力済みで開きます。名前（GitHub 全体で重複できません）を確かめて、GitHub の **Create GitHub App** を押します。
 4. Collie に戻り、作ったアプリが表示されます。

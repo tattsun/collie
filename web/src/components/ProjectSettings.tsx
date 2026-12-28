@@ -452,7 +452,7 @@ export function ProjectSettings({ p }: { p: Project }) {
           <p class="dim small">
             {rich(
               admin
-                ? t('Agents get the global profile (Admin → Global skills & MCP) plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).')
+                ? t('Agents get the global profile (Settings → Skills, MCP and plugins → Global skills & MCP) plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).')
                 : t('Agents get the global profile plus your own ({link}), and whatever the repository itself contains ({dir}, {mcp}, {agents}).'),
               {
                 link: <a href="#/account/profile">{t('My skills & MCP')}</a>,

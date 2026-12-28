@@ -101,13 +101,13 @@ const (
 )
 
 var (
-	ErrNoApp        = errors.New("GitHub isn't set up on this Collie yet: an admin can do it in Admin → GitHub")
+	ErrNoApp        = errors.New("GitHub isn't set up on this Collie yet: an admin can do it in Settings → GitHub → GitHub App")
 	ErrAppExists    = errors.New("this Collie already has a GitHub App: remove it first")
 	ErrNotLinked    = errors.New("not connected to GitHub")
 	ErrUnknownConn  = errors.New("you have no such GitHub connection (any more)")
 	ErrBadState     = errors.New("this GitHub sign-in has expired or was started elsewhere: start it again from Collie")
 	ErrOtherSignIn  = errors.New("this GitHub sign-in was started on another device or browser: paste the code there")
-	ErrNotOurApp    = errors.New("the app GitHub created isn't the one Collie's form described: start again from Admin → GitHub")
+	ErrNotOurApp    = errors.New("the app GitHub created isn't the one Collie's form described: start again from Settings → GitHub → GitHub App")
 	ErrDisconnected = errors.New("GitHub no longer accepts this connection: connect again")
 	ErrBadToken     = errors.New("GitHub doesn't accept this token")
 	ErrNotToken     = errors.New("that doesn't look like a GitHub token (ghp_…, github_pat_… or gho_…)")

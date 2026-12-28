@@ -45,7 +45,7 @@ func Main(args []string, cfg Config) int {
 		return 0
 	}
 	fmt.Printf("update available: %s (%s)\n", st.Latest, st.URL)
-	fmt.Println("install it from Admin → Updates in the web UI")
+	fmt.Println("install it from Settings → Updates in the web UI")
 	if st.Last != nil && !st.Last.OK {
 		fmt.Printf("last update attempt (%s → %s) failed: %s\n", st.Last.From, st.Last.To, st.Last.Error)
 	}

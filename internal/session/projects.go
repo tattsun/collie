@@ -394,7 +394,7 @@ func (m *Manager) checkFree(path string) error {
 			return fmt.Errorf("%s already exists", path)
 		}
 	}
-	return fmt.Errorf("%s already exists: the files of a deleted project stay on the server. Pick another name, or ask an admin to delete the folder (Admin → Storage)", path)
+	return fmt.Errorf("%s already exists: the files of a deleted project stay on the server. Pick another name, or ask an admin to delete the folder (Settings → Containers and storage → What takes the space)", path)
 }
 
 // DeleteProject unregisters the project and deletes its sessions. Files on

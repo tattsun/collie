@@ -35,7 +35,7 @@ For a clone:
 
 Adding an existing folder, or a project whose agents run on the server, reaches beyond any container, so Collie asks the admin for their passkey again if they haven't used it in the last 15 minutes.
 
-If Collie says the folder already exists, a project of that name was removed earlier and its files are still on the server. Pick another name, or ask an admin to delete the old folder (Admin → **Storage**).
+If Collie says the folder already exists, a project of that name was removed earlier and its files are still on the server. Pick another name, or ask an admin to delete the old folder (Settings → Containers and storage → **What takes the space**).
 
 > [!NOTE]
 > **How it works:** Each project has a folder of its own, and projects can't sit inside one another. A project's container is given only its own folder, so one project's agents never see another project's files.
@@ -116,7 +116,7 @@ Only the project's owner (for a group project, the group's owners) can clone aga
 - The project's sessions are deleted, for everyone, with their worktrees: changes not committed in them are lost. Its schedules are deleted too, and its issues, with their images and files. Epics lose their link to it.
 - The project's folder and its files on the server are left as they are. Push what you want to keep anyway.
 - Only the project's owner (for a group project, the group's owners) can remove it. Other members don't see **Remove project**.
-- Since the folder stays, a new project with the same name can't use it. Pick another name, or ask an admin to delete the folder (Admin → **Storage**).
+- Since the folder stays, a new project with the same name can't use it. Pick another name, or ask an admin to delete the folder (Settings → Containers and storage → **What takes the space**).
 
 ---
 

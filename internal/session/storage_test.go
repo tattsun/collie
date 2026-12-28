@@ -78,7 +78,7 @@ func TestStorageScanAndLeftovers(t *testing.T) {
 	}
 
 	// The same name can't be had until the leftover is deleted.
-	if _, err := m.CreateProject(Actor{ID: "alice", Name: "alice", Admin: true}, CreateProjectReq{Name: "gone", Runtime: "host"}); err == nil || !strings.Contains(err.Error(), "Admin → Storage") {
+	if _, err := m.CreateProject(Actor{ID: "alice", Name: "alice", Admin: true}, CreateProjectReq{Name: "gone", Runtime: "host"}); err == nil || !strings.Contains(err.Error(), "Settings → Containers and storage → What takes the space") {
 		t.Fatalf("create over a leftover: %v", err)
 	}
 	root := Actor{ID: "root", Name: "root", Admin: true}

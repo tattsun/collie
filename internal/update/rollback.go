@@ -139,6 +139,6 @@ func runRollback(args []string, current, defaultData string) int {
 	}
 	ops.Emit(ops.Event{Kind: "update.rolled_back", Level: ops.Warn, Attrs: map[string]any{"from": current, "to": to, "via": "cli"},
 		Text: fmt.Sprintf("Rolled Collie back by hand from %s to %s", current, to)})
-	fmt.Printf("Collie %s is running. Automatic updates won't install %s again; Admin → Updates still offers it.\n", to, current)
+	fmt.Printf("Collie %s is running. Automatic updates won't install %s again; Settings → Updates still offers it.\n", to, current)
 	return 0
 }

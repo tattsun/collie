@@ -66,7 +66,7 @@ When an agent on a list tries to reach a host that isn't on it, the attempt fail
 
 Each person's container for a project has limits on memory, CPU and processes. Admins set them under **Where agents run**:
 
-1. In **Settings** → **Where agents run**, type a **Memory** limit (for example `8g`), **CPUs** (for example `2`) or **Processes**. An empty field uses the default, shown in grey: the one set in **Admin** → **Containers** → **Default limits per container** ([For admins](admin.md#containers-and-agent-images)), or else the server's.
+1. In **Settings** → **Where agents run**, type a **Memory** limit (for example `8g`), **CPUs** (for example `2`) or **Processes**. An empty field uses the default, shown in grey: the one an admin set in Collie's own **Settings** → **Containers and storage** → **Default limits per container** ([For admins](admin.md#containers-and-agent-images)), or else the server's.
 2. Press **Save**. Each container applies it at its next restart ([below](#when-changes-take-effect)).
 
 Everyone else sees the limits in that section's summary.
@@ -88,7 +88,7 @@ What to do:
 |---|---|
 | Edits to the allowlist | At once, also on connections already open |
 | **Internet** ↔ **Allowlist only**, moving to the host | Right away: the containers restart, and agents at work stop |
-| Limits (also the defaults in **Admin** → **Containers**), agent image, containers inside, GPU | At each container's next restart |
+| Limits (also the defaults in Collie's own **Settings** → **Containers and storage** → **Default limits per container**), agent image, containers inside, GPU | At each container's next restart |
 | Project secrets, plugins, Claude account | For agents and shells started afterwards |
 | GitHub connection | From git's and gh's next call. An agent that started with no connection gets one when it next starts |
 
@@ -113,7 +113,7 @@ The standard image has Japanese fonts too: Noto Sans CJK JP, Noto Serif CJK JP, 
 1. In **Settings** → **Agent image**, choose an image: **Default** (with the image's name) follows the admins' choice, **Collie standard** is Collie's own.
 2. Press **Save**.
 
-The containers switch at their next restart. The first start on a new image can take a few minutes, and the session says so. If an image fails to build, projects keep running the previous build. Admins define images in **Admin** → **Containers** ([For admins](admin.md#containers-and-agent-images)).
+The containers switch at their next restart. The first start on a new image can take a few minutes, and the session says so. If an image fails to build, projects keep running the previous build. Admins define images in Collie's own **Settings** → **Containers and storage** → **Agent images** ([For admins](admin.md#containers-and-agent-images)).
 
 ## Run containers inside the project
 

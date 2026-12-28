@@ -3,48 +3,21 @@
 // back, however that ends; GitHub CLI's sign-in; a pasted token, kept
 // nowhere; what asks first, and what asks for a passkey; and what somebody
 // else gets to see.
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { sleep } from '../../tools/demo/common.mjs'
 import { ghStandIn, gitHubStandIn } from './github-stand-in.mjs'
+import { oldSignIns, roundTools } from './settings-rounds.mjs'
 
 const NEW_PLACE = /#\/settings\/github$/
 const token = (who, n = 0) => `ghp_example_${who}_${String(n).padStart(12, '0')}`
 
 export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin, podman, work, whereKept }) {
+  const { open, soon, shows, asking } = roundTools({ opt, sizes, fail })
   const env = (gh) => ({ COLLIE_GITHUB_URL: gh.url, COLLIE_GITHUB_API_URL: gh.url })
 
-  /** A page of that sign-in's, in English. */
-  async function open(browser, srv, size, who, { base = srv.base, init, headers = {} } = {}) {
-    // (What a service worker asks for can't be answered here instead.)
-    const ctx = await browser.newContext({ ...sizes[size], locale: 'en-US', extraHTTPHeaders: headers, serviceWorkers: init ? 'allow' : 'block' })
-    if (who) await ctx.addCookies([{ name: 'collie_sess', value: srv.cookies[who], url: base }])
-    await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'en'))
-    if (init) await ctx.addInitScript(init)
-    const page = await ctx.newPage()
-    page.setDefaultTimeout(8000)
-    const at = (mark) => page.locator(`[data-at="${mark}"]`)
-    const row = (name) => page.locator('.set-main .sr', { has: page.locator('.sr-name', { hasText: new RegExp(`^${name}$`) }) })
-    const button = (name) => page.locator('.set-main').getByRole('button', { name, exact: true })
-    const go = async (hash) => {
-      await page.goto(`${base}/?${crypto.randomUUID()}${hash}`)
-      await page.locator('.main').waitFor()
-    }
-    const opened = async (r) => {
-      if ((await r.locator('.sr-btn').getAttribute('aria-expanded')) !== 'true') await r.locator('.sr-btn').click()
-    }
-    return { ctx, page, at, row, button, go, opened, base }
-  }
   const connectRow = (p) => p.row('Connect (GitHub|another account)')
   const conns = async (srv, who) => (await srv.api(who, 'GET', '/api/me/github')).conns || []
-  /** Whether it comes to be so. */
-  const soon = async (f, ms = 8000) => {
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await f()) return true
-    return false
-  }
-  const shows = (loc) => loc.waitFor().then(() => true, () => false)
-
   /** Creating the app and connecting through it: GitHub's pages are in windows of their own. */
   async function app(browser, size) {
     const where = `github-app, ${size}`
@@ -112,7 +85,7 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
       await ends(w, 'github-app', 'the app created')
     }
     if (!(await soon(async () => /Available/.test(await at('github-app').locator('.sr-btn').innerText())))) fail(where, 'the app created, its row doesn’t say so')
-    if (await page.evaluate(() => localStorage.getItem('collie.github.app'))) fail(where, 'the app created, it is still kept that it is being created')
+    if (!(await soon(() => page.evaluate(() => !localStorage.getItem('collie.github.app'))))) fail(where, 'the app created, it is still kept that it is being created')
 
     // -- opening the pages asks GitHub nothing
     const quiet = async (when) => {
@@ -418,12 +391,9 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
   async function asks(browser, size) {
     const where = `github-asks, ${size}`
     const gh = await gitHubStandIn()
-    const N = 20
     const srv = await server(`gh-asks-${size}`, bin, {
       names: ['alice'], args: ['--podman', podman], projects: ['shop', 'client-web'], env: env(gh), passkeys: true,
-      // (Each check that is passed makes its sign-in a fresh one: one for each.
-      // What the round itself sets needs none, however long it takes.)
-      signIns: { 'alice sets': ['alice', -60], 'alice 5': ['alice', 5], 'alice 60': ['alice', 60], ...Object.fromEntries(Array.from({ length: N }, (_, i) => [`alice yes ${i}`, ['alice', 60]])) },
+      signIns: oldSignIns('alice'),
       setup: async ({ project }) => (await project('alice', 'shop', 'container'), await project('alice', 'client-web', 'container')),
     })
     const base = srv.base.replace('127.0.0.1', 'localhost') // (where a passkey works without HTTPS)
@@ -503,43 +473,7 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
       { what: 'removing the app', passkey: 15, says: 'Remove the GitHub App from Collie? Everyone’s GitHub connection ends here. Delete the app on GitHub too, from its settings.', on: settings + '?at=github-app', run: (p) => p.at('github-app').getByRole('button', { name: 'Remove' }).click(), now: async () => !(await mine()).app },
       { what: 'creating the app', passkey: 15, app: false, on: settings + '?at=github-app', run: (p) => p.button('Create GitHub App').click(), now: (p) => p.at('github-app').getByRole('button', { name: 'Continue on GitHub' }).count() },
     ]
-    let done = 0
-    for (const op of all) {
-      /** One time, by a sign-in checked so long ago: what was asked, and whether it changed. */
-      const time = async (who, { yes = true, passkey = false } = {}) => {
-        await before(op.app !== false)
-        const p = await open(browser, srv, size, who, { base, headers: { 'X-Forwarded-For': `198.51.100.${1 + done}` } })
-        if (passkey) await withPasskey(p, srv.passkeys.alice)
-        const said = []
-        p.page.on('dialog', async (d) => (said.push(d.message()), yes ? await d.accept() : await d.dismiss()))
-        await p.go(op.on)
-        const was = await op.now(p)
-        const changed = async () => (await op.now(p)) !== was
-        await op.run(p)
-        const verify = p.page.getByText('Confirm it’s you')
-        await soon(async () => (await verify.count()) || (await changed()), yes ? 8000 : 700)
-        const asked = !!(await verify.count())
-        if (asked && passkey) await p.page.getByRole('button', { name: 'Use passkey' }).click()
-        else if (asked) await p.page.getByRole('dialog').filter({ has: verify }).getByRole('button', { name: 'Cancel' }).click()
-        if (asked) await verify.waitFor({ state: 'detached' })
-        const did = await soon(changed, asked && !passkey ? 500 : 5000)
-        const toasts = await p.page.locator('.toast').allInnerTexts()
-        await p.ctx.close()
-        return { said: said.join(' | '), asked, did, toasts }
-      }
-      const check = (what, got, wanted) => {
-        for (const k of Object.keys(wanted)) if (got[k] !== wanted[k]) fail(where, `${op.what}, ${what}: ${{ said: 'the question before is', asked: 'a passkey is asked for:', did: 'it is changed:' }[k]} ${JSON.stringify(got[k])}, not ${JSON.stringify(wanted[k])} (it says: ${got.toasts.join(' | ')})`)
-      }
-      const said = op.says || ''
-      if (op.says) check('having said no', await time('alice 60', { yes: false }), { said, asked: false, did: false })
-      const old = !!op.passkey
-      check('an hour after the last check', await time('alice 60'), { said, asked: old, did: !old })
-      const soonAfter = op.passkey === 2
-      check('5 minutes after the last check', await time('alice 5'), { said, asked: soonAfter, did: !soonAfter })
-      // (Only Chromium lets a script have a passkey.)
-      if (op.passkey && opt.browser === 'chromium') check('with the passkey', await time(`alice yes ${done}`, { passkey: true }), { said, asked: true, did: true })
-      done++
-    }
+    const done = await asking({ where, browser, srv, size, base, who: 'alice', all, before: (op) => before(op.app !== false) })
     // The page says so, too, when a token is saved next to the choice.
     await before(true)
     const p = await open(browser, srv, size, 'alice')
@@ -558,26 +492,4 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
   }
 
   return { 'github-app': app, 'github-cli': cli, 'github-token': pasted, 'github-asks': asks }
-}
-
-/** A device with that passkey (Chromium). */
-let count = 1
-async function withPasskey({ ctx, page }, key) {
-  const cdp = await ctx.newCDPSession(page)
-  await cdp.send('WebAuthn.enable')
-  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })
-  await cdp.send('WebAuthn.addCredential', { authenticatorId, credential: { ...key, rpId: 'localhost', isResidentCredential: true, signCount: (count += 10) } })
-}
-
-/** A passkey as Collie keeps it (auth.json), and as Chromium takes it. */
-export function makePasskey(handle) {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })
-  const { x, y } = publicKey.export({ format: 'jwk' })
-  const id = crypto.randomBytes(16)
-  // COSE: {1: 2 (EC2), 3: -7 (ES256), -1: 1 (P-256), -2: x, -3: y}
-  const cose = Buffer.concat([Buffer.from('a5010203262001215820', 'hex'), Buffer.from(x, 'base64url'), Buffer.from('225820', 'hex'), Buffer.from(y, 'base64url')])
-  return {
-    kept: { id: id.toString('base64url'), name: 'Phone', createdAt: Date.now() - 86400_000, lastUsed: Date.now(), cred: { id: id.toString('base64'), publicKey: cose.toString('base64'), flags: { userPresent: true, userVerified: true, backupEligible: false, backupState: false }, authenticator: { signCount: 0 }, attestation: {} } },
-    device: { credentialId: id.toString('base64'), privateKey: privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64'), userHandle: handle },
-  }
 }

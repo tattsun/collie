@@ -26,7 +26,7 @@ On a computer, the keyboard is enough: **/** goes to the box, ↓ and ↑ choose
 
 | What | Where | Set by | Reaches |
 |---|---|---|---|
-| Model, effort and instructions for new sessions | **Settings** → **How agents work** → **Model and effort of new sessions** | You | Sessions you start, also through Home |
+| Model, effort and instructions for new sessions | **Settings** → **How agents work** | You | Sessions you start, also through Home |
 | Skills and MCP servers | **Settings** → **Skills, MCP and plugins** → **Skills & MCP**: **The whole server**, then **You** | Admins, then you | Agents in isolated projects |
 | Claude Code plugins | Five levels, from **Settings** → **Skills, MCP and plugins** → **Plugins** → **The whole server** to the repository | Admins, group owners, you, project owners, the repository | Claude Code in isolated projects |
 | Environment variables | **Settings** → **Environment and secrets** → **Environment variables**: **The whole server**, then **You**, then the project's own | Admins, you, project owners | Agents and terminals |
@@ -42,8 +42,8 @@ Inside a [paddock](paddocks.md), what you and your groups set for all of your pr
 ## Set your defaults for new sessions
 
 1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
-2. Tap **How agents work**, then **Model and effort of new sessions**. **Agent accounts** opens at **New sessions**.
-3. Under each agent, choose a **Model** and an **Effort**. **Default** leaves the choice to the agent; **Other…** takes a model id that isn't listed, saved when you leave the box. Codex's and OpenCode's efforts depend on the model ([Sessions and conversations](sessions.md)). Each choice is saved at once. OpenCode's **Model** opens a search ([Choose one of OpenCode's models](sessions.md#choose-one-of-opencodes-models)). Antigravity lists its models once a session of yours with it has started.
+2. Tap **How agents work**. Under **Model and effort of new sessions**, each agent's row says what it starts with.
+3. Tap an agent, and choose a **Model** and an **Effort**. **Default** leaves the choice to the agent; **Other…** takes a model id that isn't listed, saved when you leave the box. Codex's and OpenCode's efforts depend on the model ([Sessions and conversations](sessions.md)). Each choice is saved at once. OpenCode's **Model** opens a search ([Choose one of OpenCode's models](sessions.md#choose-one-of-opencodes-models)). Antigravity lists its models once a session of yours with it has started.
 
 You can also save the model and effort you picked in the new session form: under **Advanced settings**, tap **Make these my defaults**.
 
@@ -58,6 +58,8 @@ Write down how you like to work once, instead of in every message.
 1. Open **Settings** → **How agents work** → **Instructions for all sessions** ([Find a setting](#find-a-setting)), and write in the box, for example "Write pull request titles in English and descriptions in Japanese."
 2. Press **Save**. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
+- Until you save, what you wrote stays in this browser, also when you go to another screen or load the page again. **Undo**, or signing out, lets it go.
+- If you save other instructions on another device meanwhile, Collie shows them, and you choose: **Keep that one**, or **Save mine instead**.
 - The instructions are added to the agent's system prompt, for every agent, in all of your projects (host-run ones too) and in Home. An agent that can't take additions to its system prompt gets them at the start of the session's first message instead. Your messages and the repository's files are left as they are.
 - Only you see them, and they go only to the sessions you start. A shared session in a group project gets the instructions of the member who started it.
 - They apply to sessions started afterwards. A session already under way may keep the earlier ones.

@@ -79,6 +79,12 @@ const NONE: ModelOpt[] = []
 const NOWHERE: OpenCodeList = { tag: '', models: NONE }
 const nothing = () => {}
 
+/** The models of an agent whose list comes with the page's state. */
+export function ownModels(agent: Agent): ModelOpt[] {
+  const own = agentCaps.value[agent]?.models
+  return own?.length ? own : agent === 'claude' ? CLAUDE : NONE
+}
+
 /** The models the agent offers me in the project (none: my Home). With ask, a list that may be old is asked for again now, not only when one chooses. */
 export function useModels(agent: Agent, projectId = '', ask = false): AgentModels {
   const pid = agent === 'opencode' ? projectId || homeProject.value?.id || '' : ''
@@ -100,6 +106,5 @@ export function useModels(agent: Agent, projectId = '', ask = false): AgentModel
   if (agent === 'opencode') {
     return { models: list?.models || NONE, list, openCode: true, refresh: pid ? () => void load(pid, 'refresh') : nothing, ask: pid ? () => void load(pid, 'ask') : nothing }
   }
-  const own = agentCaps.value[agent]?.models
-  return { models: own?.length ? own : agent === 'claude' ? CLAUDE : NONE, refresh: nothing, ask: nothing }
+  return { models: ownModels(agent), refresh: nothing, ask: nothing }
 }

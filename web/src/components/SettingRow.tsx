@@ -11,7 +11,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hook
 import { t } from '../i18n'
 import { jumpTo, keepHere, keptHere } from '../store'
 import { cls } from '../util'
-import { IChevron, IEdit, Spinner } from './icons'
+import { IAlert, IChevron, IEdit, Spinner } from './icons'
 
 /** A few rows that belong together, under a heading. */
 export function SettingBlock({ at, title, lead, children }: { at?: string; title: string; lead?: ComponentChildren; children: ComponentChildren }) {
@@ -165,15 +165,36 @@ export function OwnChip({ children }: { children: ComponentChildren }) {
   return <span class="sr-own">{children}</span>
 }
 
+/** Under what is typed, in the place of SaveBar, once another device has
+ *  saved something else there: what that is, and which of the two it is to be. */
+export function ChangedElsewhere({ now, busy, onTake, onSave }: { now: ComponentChildren; busy: boolean; onTake: () => void; onSave: () => void }) {
+  return (
+    <div class="sr-changed" role="alert">
+      <p class="warn small">
+        <IAlert size={12} /> {t('This was changed on another device while you were typing. It is now:')}
+      </p>
+      <div class="sr-now small">{now}</div>
+      <div class="sr-save">
+        <button type="button" class="btn" disabled={busy} onClick={onTake}>
+          {t('Keep that one')}
+        </button>
+        <button type="button" class="btn" disabled={busy} onClick={onSave}>
+          {busy && <Spinner size={12} />} {t('Save mine instead')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /** Under what is typed in an open row: back to what is saved, or save it.
  *  Without onSave it submits the form it is in. */
-export function SaveBar({ dirty, busy, onDrop, onSave }: { dirty: boolean; busy: boolean; onDrop: () => void; onSave?: () => void }) {
+export function SaveBar({ dirty, ready = true, busy, onDrop, onSave }: { dirty: boolean; /** all it takes is there */ ready?: boolean; busy: boolean; onDrop: () => void; onSave?: () => void }) {
   return (
     <div class="sr-save">
       <button type="button" class="btn ghost" disabled={!dirty || busy} onClick={onDrop}>
         {t('Undo')}
       </button>
-      <button type={onSave ? 'button' : 'submit'} class="btn primary" disabled={!dirty || busy} onClick={onSave}>
+      <button type={onSave ? 'button' : 'submit'} class="btn primary" disabled={!dirty || !ready || busy} onClick={onSave}>
         {busy && <Spinner size={12} />} {t('Save')}
       </button>
     </div>

@@ -7435,6 +7435,18 @@ a.cl-label {
   flex: none;
   color: var(--amber);
 }
+/* On a phone there is room for that or the value. In an open row neither is
+   needed: Save is there to be tapped, and the field stays where it is as one
+   starts to type. */
+@container (max-width: 520px) {
+  .sr-unsaved + .sr-text,
+  .sr.open > .sr-btn .sr-unsaved {
+    display: none;
+  }
+  .sr.open > .sr-btn .sr-unsaved + .sr-text {
+    display: revert;
+  }
+}
 .sr-control {
   display: flex;
   min-width: 0;
@@ -7465,6 +7477,41 @@ a.cl-label {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+/* A long text: as tall as it is, up to where the buttons under it would go
+   out of view. */
+.sr-long {
+  min-height: 84px;
+  max-height: 55vh;
+  field-sizing: content;
+}
+.sr-changed {
+  display: grid;
+  gap: 8px;
+}
+.sr-now {
+  max-height: 30vh;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sr-wait {
+  margin: 0;
+  padding: 14px 13px;
+}
+.sb-off {
+  display: block;
+  margin-top: 6px;
+}
+/* A rule, which its row is called by: its first words. */
+[data-at='home-answers'] .sr:not(.open) .sr-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 /* (ui.tsx) from a settings screen up to Settings */
 .to-settings {

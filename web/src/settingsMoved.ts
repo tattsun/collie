@@ -21,6 +21,9 @@ const MOVED: Record<string, string> = {
   '#/account/agents?at=env': '#/settings/env?at=my-env',
   '#/admin/env': '#/settings/env?at=global-env',
   '#/account/agents?at=github': '#/settings/github?at=github',
+  '#/account/agents?at=new-sessions': '#/settings/behavior?at=new-sessions',
+  '#/account/agents?at=instructions': '#/settings/behavior?at=instructions',
+  '#/account/agents?at=home-answers': '#/settings/behavior?at=home-answers',
   '#/admin/github': '#/settings/github?at=github-app',
 }
 

@@ -89,6 +89,9 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/me/bedtime/skip", s.skipBedtime)
 	mx.HandleFunc("GET /api/me/home-answers", s.getHomeAnswers)
 	mx.HandleFunc("PUT /api/me/home-answers", s.putHomeAnswers)
+	mx.HandleFunc("POST /api/me/home-answers", s.addHomeAnswer)
+	mx.HandleFunc("PUT /api/me/home-answers/{id}", s.changeHomeAnswer)
+	mx.HandleFunc("DELETE /api/me/home-answers/{id}", s.deleteHomeAnswer)
 
 	mx.HandleFunc("POST /api/uploads", s.upload)
 	mx.HandleFunc("GET /api/uploads/{name}", s.getUpload)
@@ -102,6 +105,15 @@ func (s *Server) apiRoutes() {
 }
 
 func ok(w http.ResponseWriter) { writeJSON(w, map[string]any{"ok": true}) }
+
+// changedSince answers that what the user changed isn't any more what they
+// changed it from, with what it is now: the page shows that and asks.
+func changedSince(w http.ResponseWriter, err error, now any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "now": now})
+}
 
 // ---- the signed-in user's preferences for new sessions ----
 
@@ -121,6 +133,10 @@ func (s *Server) patchSessionPrefs(w http.ResponseWriter, r *http.Request) {
 	}
 	before := s.m.SessionPrefs(uid).Bedtime
 	p, err := s.m.PatchSessionPrefs(uid, req)
+	if errors.Is(err, session.ErrInstructionsChanged) {
+		changedSince(w, err, s.m.SessionPrefs(uid))
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -774,8 +790,53 @@ func (s *Server) putHomeAnswers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saved, err := s.m.SetAnswerRules(current(r).ID, req.Paddock, req.Rules, s.opt.NoAuth || Verified(r))
+	s.savedAnswerRules(w, r, saved, err)
+}
+
+// The same for one rule: what the page doesn't know of the others stays.
+
+func (s *Server) addHomeAnswer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Paddock string `json:"paddock"`
+		session.AnswerRuleIn
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	saved, err := s.m.AddAnswerRule(current(r).ID, req.Paddock, req.AnswerRuleIn, s.opt.NoAuth || Verified(r))
+	s.savedAnswerRules(w, r, saved, err)
+}
+
+func (s *Server) changeHomeAnswer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		session.AnswerRuleIn
+		// Was: the rule as the page had it.
+		Was session.AnswerRuleIn `json:"was"`
+	}
+	if err := decode(r, &req); err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	req.ID = r.PathValue("id")
+	saved, err := s.m.ChangeAnswerRule(current(r).ID, req.AnswerRuleIn, req.Was, s.opt.NoAuth || Verified(r))
+	s.savedAnswerRules(w, r, saved, err)
+}
+
+func (s *Server) deleteHomeAnswer(w http.ResponseWriter, r *http.Request) {
+	saved, err := s.m.DeleteAnswerRule(current(r).ID, r.PathValue("id"))
+	s.savedAnswerRules(w, r, saved, err)
+}
+
+// savedAnswerRules answers with all of the user's rules as they are now,
+// and what to warn of.
+func (s *Server) savedAnswerRules(w http.ResponseWriter, r *http.Request, saved session.AnswerRules, err error) {
 	if errors.Is(err, session.ErrRulesNeedCheck) {
 		s.verified(w, r) // answers 403 with "reauth"
+		return
+	}
+	if errors.Is(err, session.ErrRuleChanged) {
+		changedSince(w, err, s.m.AnswerRules(current(r).ID))
 		return
 	}
 	if err != nil {
@@ -785,11 +846,12 @@ func (s *Server) putHomeAnswers(w http.ResponseWriter, r *http.Request) {
 	if saved.Added+saved.Changed+saved.Removed > 0 {
 		e := audit.Entry{Action: audit.HomeRules, Scope: audit.ScopePersonal,
 			Detail: map[string]any{"added": saved.Added, "changed": saved.Changed, "removed": saved.Removed, "widened": saved.Widened}}
-		if req.Paddock != "" {
-			e.Detail["paddock"] = req.Paddock
+		if saved.Paddock != "" {
+			e.Detail["paddock"] = saved.Paddock
 		}
 		s.record(r, e)
 	}
+	saved.Rules = s.m.AnswerRules(current(r).ID)
 	writeJSON(w, saved)
 }
 

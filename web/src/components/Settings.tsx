@@ -25,6 +25,7 @@ import { paddockMine } from './PaddockPage'
 import { mayHavePaddock } from './Paddocks'
 import { from, PICK, PickPlace, type Kind, type Place } from './PickPlace'
 import { SettingLink, Unsaved } from './SettingRow'
+import { BehaviorTopic } from './SettingsBehavior'
 import { LookTopic } from './SettingsLook'
 import { EnvTopic, ToolsTopic } from './SettingsTools'
 import { ToSettings } from './ui'
@@ -32,7 +33,7 @@ import { ToSettings } from './ui'
 // ---------------------------------------------------------------- what is there for me
 
 /** The topics that are pages here. */
-const PAGES: Record<string, ComponentType> = { look: LookTopic, tools: ToolsTopic, env: EnvTopic, github: GitHubTopic }
+const PAGES: Record<string, ComponentType> = { look: LookTopic, tools: ToolsTopic, env: EnvTopic, github: GitHubTopic, behavior: BehaviorTopic }
 
 const can = computed<Can>(() => ({
   admin: !!me.value?.admin,

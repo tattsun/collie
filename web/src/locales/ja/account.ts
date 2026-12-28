@@ -739,14 +739,9 @@ const ja: Record<string, string> = {
   "this token lasts only hours (a GitHub App's): use GitHub CLI's sign-in or a personal access token":
     'このトークンは数時間しか使えません（GitHub App のトークンです）。GitHub CLI でのサインインか、個人用アクセストークンを使ってください',
   'signing in with GitHub CLI needs Podman or gh on the server: paste a token instead': 'GitHub CLI でのサインインには、サーバに Podman か gh が必要です。代わりにトークンを貼り付けてください',
-  // SessionPrefs.tsx
-  'New sessions': '新しいセッション',
-  'What the sessions you start get unless you choose otherwise, from New session or through your Home agent. Default leaves the choice to the agent.':
-    'あなたが始めるセッションで、特に選ばなければ使われる設定です。新規セッション画面からでも、Home エージェント経由でも同じです。「デフォルト」はエージェント自身の既定に任せます。',
+  // SettingsBehavior.tsx
   'Instructions for all sessions': '全セッション共通の指示',
   'e.g. Write pull request titles in English and descriptions in Japanese.': '例: PR のタイトルは英語、説明は日本語で書く。',
-  'Given to every agent you start, in all of your projects and Home, as an addition to its system prompt. Your messages and the repository’s files (CLAUDE.md, AGENTS.md) are left as they are. Applies to sessions started from now on.':
-    'あなたが始めるすべてのエージェントに（全プロジェクトと Home で）、システムプロンプトへの追加として渡します。あなたのメッセージやリポジトリのファイル（CLAUDE.md、AGENTS.md）は書き換えません。これから始めるセッションから反映されます。',
   'Saved — applies to sessions started from now on': '保存しました。これから始めるセッションから反映されます',
   'Add one': '追加する',
   // Appearance.tsx, theme.ts

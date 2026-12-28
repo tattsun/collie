@@ -263,7 +263,7 @@ Claude's auto memory is shared across your sessions in a project. In a group pro
 
 Earlier versions shared the auto memory of a group project among all its members. A container started before the update keeps sharing it until nothing is at work in it, when Collie restarts it. The group's owners find what was shared in Project → Settings → **Old shared auto memory**: move what still helps everyone into `CLAUDE.md`, then delete it.
 
-**Your defaults for new sessions** are in **Settings** → **How agents work** → **Model and effort of new sessions**: a model and reasoning effort for each agent, and instructions for all of your sessions (e.g. "Write PR titles in English").
+**Your defaults for new sessions** are in **Settings** → **How agents work**: a model and reasoning effort for each agent, and instructions for all of your sessions (e.g. "Write PR titles in English").
 
 - New session starts with your model and effort, and your Home agent uses them unless it picks its own. Once a session runs, the effort can be changed in an OpenCode session only.
 - OpenCode itself runs a model at the first of its efforts when none is chosen, for some models `none` (no reasoning), and goes back to it with each change of the model. Collie sets OpenCode's `default` instead, which leaves the effort to the model and to your `opencode.json`, and keeps the effort you chose where the model takes it.

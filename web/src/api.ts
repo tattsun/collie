@@ -5,7 +5,8 @@ import { XHR, frontDoorExpired, signInAtFrontDoor, uploadError } from './frontdo
 import type { AttachedFile } from './types'
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number) {
+  /** data: the rest of the answer. */
+  constructor(message: string, public status: number, public data?: any) {
     super(message)
   }
 }
@@ -31,7 +32,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     await confirmIdentity()
     return api<T>(method, path, body, true)
   }
-  if (!r.ok) throw new ApiError(data.error || r.statusText, r.status)
+  if (!r.ok) throw new ApiError(data.error || r.statusText, r.status, data)
   return data as T
 }
 

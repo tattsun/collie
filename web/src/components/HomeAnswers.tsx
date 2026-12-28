@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { AnswerRule, Project } from '../types'
-import { api } from '../api'
-import { answerRules, projects, toast, toastError } from '../store'
+import { api, ApiError } from '../api'
+import { answerRules, me, paddocks, projects, toast, toastError } from '../store'
 import { lang, t } from '../i18n'
-import { IX, Spinner } from './icons'
+import { draftKeys, draftOver, dropDrafts, hasDraft } from '../settingsDrafts'
+import { IAlert, IX, Spinner } from './icons'
+import { ChangedElsewhere, SaveBar, SettingBlock, SettingFixed, SettingLink, SettingRow } from './SettingRow'
 
 /** A rule as it is edited here (no id yet: a new one). */
 interface Row {
@@ -13,13 +15,19 @@ interface Row {
   key: string
 }
 
+/** What a rule for no project in particular covers, in words. */
+const everyIn = (paddock: string) => (paddock ? t('All projects in this paddock') : paddocks.value.length ? t('All projects outside paddocks') : t('All my projects'))
+/** One wrong choice in a list doesn't let Home answer everywhere. */
+const mayWiden = (name: string | undefined, every: string) => confirm(t('This rule covers only {name} now. Let it cover this instead: {all}?', { name: name || t('one project'), all: every }))
+
 const row = (r: AnswerRule): Row => ({ id: r.id, text: r.text, project: r.project || '', key: r.id })
 
-/** Which questions my Home agent may answer for me (session/home_answers.go):
- *  all my rules for the Home of a paddock ('' the default one), or with
- *  `project` those that cover it (in its paddock). Only I change them,
- *  here; adding a rule or changing one asks for my passkey (the server says
- *  so, and api() asks). */
+// Which questions my Home agent may answer for me (session/home_answers.go).
+// Only I change the rules; adding one or changing one asks for my passkey
+// (the server says so, and api() asks).
+
+/** On a project's page the rules that cover it (in its paddock), and on a
+ *  paddock's all those for the Home there. */
 export function HomeAnswersCard({ project, paddock = '' }: { project?: Project; paddock?: string }) {
   const pd = project ? project.paddock || '' : paddock
   const [off, setOff] = useState('')
@@ -53,6 +61,10 @@ export function HomeAnswersCard({ project, paddock = '' }: { project?: Project; 
   const set = (i: number, v: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...v } : r)))
 
   const save = async () => {
+    for (const r of rows) {
+      const only = !r.project && all.find((x) => x.id === r.id)?.project
+      if (only && !mayWiden(nameOf(only), everyIn(pd))) return
+    }
     // Rules this page doesn't show (other projects') stay as they are;
     // those of other paddocks' Homes aren't sent at all.
     const edited = new Map(rows.filter((r) => r.id).map((r) => [r.id, r]))
@@ -102,7 +114,7 @@ export function HomeAnswersCard({ project, paddock = '' }: { project?: Project; 
             </button>
           </div>
           <select class="select" value={r.project} aria-label={t('Where it applies')} onChange={(e) => set(i, { project: (e.target as HTMLSelectElement).value })}>
-            <option value="">{pd ? t('All projects in this paddock') : t('All my projects')}</option>
+            <option value="">{everyIn(pd)}</option>
             {mine.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -122,5 +134,218 @@ export function HomeAnswersCard({ project, paddock = '' }: { project?: Project; 
       </div>
       <p class="dim small">{t('Adding a rule or changing one asks for your passkey; deleting one, or narrowing it to one project, doesn’t.')}</p>
     </section>
+  )
+}
+
+// ---- Settings → How agents work: one list, a row for each rule ----
+
+/** A rule as it is typed. */
+interface Typed {
+  text: string
+  /** By id; '' all of them. */
+  project: string
+}
+/** Not chosen yet: a new rule covers all projects only where that is chosen. */
+const NOT_CHOSEN = '?'
+const NEW: Typed = { text: '', project: NOT_CHOSEN }
+/** As the server has it (maxAnswerRules in internal/session/home_answers.go). */
+const MOST = 20
+const keyOf = (id: string) => `behavior/rule-${id}`
+
+interface Saved {
+  rules: AnswerRule[]
+  off?: string
+  warnings?: { rule: string; word: string }[]
+}
+
+/** My rules for the Home outside paddocks, each saved on its own: what the
+ *  others say, and what they cover, stays as it is on the server. Those of a
+ *  paddock's Home are on its page. */
+export function HomeAnswerRules() {
+  const [off, setOff] = useState('')
+  const [failed, setFailed] = useState(false)
+  const [round, setRound] = useState(0)
+  const all = answerRules.value
+  const uid = me.value?.id
+  const load = () =>
+    api<Saved>('GET', '/api/me/home-answers')
+      .then((r) => {
+        if (me.peek()?.id !== uid) return // (somebody else has signed in)
+        answerRules.value = r.rules || []
+        setOff(r.off || '')
+        setFailed(false)
+      })
+      .catch(() => setFailed(true))
+  useEffect(() => void load(), [])
+
+  const mine = projects.value.filter((p) => !p.home && !p.paddock)
+  const every = everyIn('')
+  const nameOf = (id: string) => mine.find((p) => p.id === id)?.name
+  const covers = (id: string) => (!id ? every : nameOf(id) ? t('Only in {name}', { name: nameOf(id)! }) : t('(a project you no longer see)'))
+  const rules = (all || []).filter((r) => !r.paddock)
+  // Deleted on another device while something was typed here: that is still there.
+  const gone = !all ? [] : draftKeys('behavior').filter((k) => k.startsWith(keyOf('')) && k !== keyOf('new') && !all.some((r) => keyOf(r.id) === k))
+  const form = { projects: mine, every, nameOf, load }
+  const count = (pd: string) => (all || []).filter((r) => r.paddock === pd).length
+
+  return (
+    <>
+      <SettingBlock
+        at="home-answers"
+        title={t('Questions Home may answer for you')}
+        lead={
+          <>
+            {t('When a session it watches asks something a rule covers, Home may answer, and tells you; you can revoke that. Approvals, and anything about deleting, publishing, money, permissions or secrets, always come to you.')}
+            {off && <span class="warn sb-off">{t('Off: your Home runs directly on the server, not in a container, so it could change these rules itself.')}</span>}
+          </>
+        }
+      >
+        {all === null ? (
+          <p class="sr sr-wait">
+            {failed ? (
+              <span class="warn small" role="alert">
+                <IAlert size={12} /> {t('This can’t be read right now.')}{' '}
+                <button type="button" class="link-btn" onClick={load}>
+                  {t('Try again')}
+                </button>
+              </span>
+            ) : (
+              <Spinner />
+            )}
+          </p>
+        ) : (
+          <>
+            {rules.map((r) => (
+              <SettingRow key={r.id} name={r.text} sub={covers(r.project || '')} unsaved={hasDraft(keyOf(r.id))}>
+                {() => <RuleForm {...form} id={r.id} saved={{ text: r.text, project: r.project || '' }} />}
+              </SettingRow>
+            ))}
+            {gone.map((k) => (
+              <GoneRule key={k} draft={k} form={form} />
+            ))}
+            {!rules.length && !gone.length && <SettingFixed name={t('No rules yet')} sub={t('Every question comes to you')} value="" />}
+            {rules.length < MOST ? (
+              // (Closed again once one is added.)
+              <SettingRow key={round} name={t('Add a rule')} value="" unsaved={hasDraft(keyOf('new'))}>
+                {() => <RuleForm {...form} saved={NEW} onAdded={() => setRound((n) => n + 1)} />}
+              </SettingRow>
+            ) : (
+              <SettingFixed name={t('Add a rule')} sub={t('There are {n}, which is as many as there may be', { n: MOST })} value="" />
+            )}
+          </>
+        )}
+      </SettingBlock>
+      {all !== null && paddocks.value.length > 0 && (
+        <SettingBlock title={t('Inside a paddock')} lead={t('Each paddock’s Home has rules of its own. Those above don’t reach in.')}>
+          {paddocks.value.map((pd) => {
+            const n = count(pd.id)
+            return <SettingLink key={pd.id} name={pd.name} value={!n ? t('None') : n === 1 ? t('1 rule') : t('{n} rules', { n })} href={`#/account/paddocks/${pd.id}?at=home-answers`} />
+          })}
+        </SettingBlock>
+      )}
+    </>
+  )
+}
+
+interface FormProps {
+  projects: Project[]
+  every: string
+  nameOf: (id: string) => string | undefined
+  load: () => void
+}
+
+/** What was typed into a rule that is gone meanwhile, to add it again or let it go. */
+function GoneRule({ draft: key, form }: { draft: string; form: FormProps }) {
+  const { text } = draftOver<Typed>(key, NEW).was
+  return (
+    <SettingRow name={text} sub={t('Deleted on another device')} unsaved>
+      {() => <RuleForm {...form} from={key} saved={NEW} />}
+    </SettingRow>
+  )
+}
+
+/** A rule's words and what it covers. Without id it is to be added, also one
+ *  deleted meanwhile (from: the draft it has). */
+function RuleForm({ id, from, saved, projects: mine, every, nameOf, load, onAdded }: FormProps & { id?: string; from?: string; saved: Typed; onAdded?: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const key = from || keyOf(id || 'new')
+  const d = draftOver<Typed>(key, saved)
+  const { text, project } = d.value
+  const run = async (method: string, path: string, body: unknown, saved: () => void) => {
+    setBusy(true)
+    try {
+      const had = new Set((answerRules.peek() || []).map((r) => r.id))
+      const r = await api<Saved>(method, '/api/me/home-answers' + path, body)
+      answerRules.value = r.rules || []
+      const word = method === 'DELETE' ? undefined : r.warnings?.find((w) => (id ? w.rule === id : !had.has(w.rule)))?.word
+      toast(method === 'DELETE' ? t('Deleted') : word ? t('Saved. Home never answers questions that mention “{word}”, whatever a rule says, so those still come to you.', { word }) : t('Saved'))
+      saved()
+    } catch (e) {
+      // Changed or deleted on another device, which this page hadn't heard of yet.
+      if (e instanceof ApiError && e.status === 409 && e.data?.now) answerRules.value = e.data.now
+      else {
+        toastError(e)
+        if (e instanceof ApiError && e.status === 404) load()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+  const save = async (was: Typed) => {
+    const typed = d.value
+    if (id && was.project && !typed.project && !mayWiden(nameOf(was.project), every)) return
+    if (id) await run('PUT', '/' + id, { ...typed, was }, () => d.done(typed, { ...typed, text: typed.text.trim() }))
+    else
+      await run('POST', '', { ...typed, paddock: '' }, () => {
+        dropDrafts(key)
+        onAdded?.()
+      })
+  }
+  const remove = () => {
+    if (confirm(t('Delete this rule? The questions it covers come to you again.'))) void run('DELETE', '/' + id, undefined, () => dropDrafts(key))
+  }
+  const ready = !!text.trim() && project !== NOT_CHOSEN
+  return (
+    <form
+      class="col gap"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (ready) save(d.was)
+      }}
+    >
+      <label class="field">
+        <span class="field-l">{t('Which questions, and how to answer')}</span>
+        <textarea class="input sr-long" rows={3} maxLength={300} value={text} placeholder={t('e.g. Assigning protocol numbers: take the next free one.')} onInput={(e) => d.set({ text: (e.target as HTMLTextAreaElement).value, project })} />
+      </label>
+      <label class="field">
+        <span class="field-l">{t('Where it applies')}</span>
+        <select class="select" value={project} onChange={(e) => d.set({ text, project: (e.target as HTMLSelectElement).value })}>
+          {project === NOT_CHOSEN && (
+            <option value={NOT_CHOSEN} disabled>
+              {t('Choose…')}
+            </option>
+          )}
+          <option value="">{every}</option>
+          {mine.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+          {project && project !== NOT_CHOSEN && !nameOf(project) && <option value={project}>{t('(a project you no longer see)')}</option>}
+        </select>
+      </label>
+      {d.changed && !busy && id ? (
+        <ChangedElsewhere now={`${saved.text} (${saved.project ? nameOf(saved.project) || t('(a project you no longer see)') : every})`} busy={busy} onTake={d.drop} onSave={() => save(saved)} />
+      ) : (
+        <SaveBar dirty={d.dirty} ready={ready} busy={busy} onDrop={() => dropDrafts(key)} />
+      )}
+      {id && (
+        <div>
+          <button type="button" class="btn small danger" disabled={busy} onClick={remove}>
+            {t('Delete')}
+          </button>
+        </div>
+      )}
+    </form>
   )
 }

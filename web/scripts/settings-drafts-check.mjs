@@ -21,7 +21,19 @@ const asks = () => {
   for (const f of guards) f({ preventDefault: () => (asked = true) })
   return asked
 }
-const { draftOf, hasDraft, dropDrafts } = await import('data:text/javascript,' + encodeURIComponent(code))
+/** What the browser keeps, as localStorage. */
+const kept = new Map()
+const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) }
+Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true, writable: true })
+const source = 'data:text/javascript,' + encodeURIComponent(code)
+const { draftOf, draftOver, draftsOf, hasDraft, dropDrafts } = await import(source)
+/** The page loaded again, for whoever is signed in. */
+let loads = 0
+const again = async (uid) => {
+  const page = await import(source + '//' + ++loads)
+  page.draftsOf(uid)
+  return page
+}
 const name = (saved = 'Alice') => draftOf('look/display-name', saved)
 const later = () => new Promise((ok) => setTimeout(ok))
 
@@ -106,7 +118,77 @@ const checks = {
     } finally {
       for (const [how, f] of said) console[how] = f
     }
-    assert.deepEqual(kept, [])
+    // (Signing out also takes away what another tab may have kept: a name, and no text.)
+    assert.deepEqual(kept, [['removeItem', 'collie.settings.drafts']])
+  },
+  async 'a long text: there again when the page is loaded again, for who typed it'() {
+    draftsOf('alice')
+    draftOver('behavior/instructions', 'Be brief.').set('Be brief, and')
+    draftOf('env/me', '').set('ACME_TOKEN=123')
+    draftOf('look/display-name', 'Alice').set('Ally')
+    assert.deepEqual([...kept.keys()], ['collie.settings.drafts'])
+    assert.doesNotMatch(kept.get('collie.settings.drafts'), /ACME|Ally|env|look/)
+    const page = await again('alice')
+    const d = page.draftOver('behavior/instructions', 'Be brief.')
+    assert.deepEqual([d.value, d.dirty, d.changed, page.hasDraft('env'), page.hasDraft('look')], ['Be brief, and', true, false, false, false])
+    // (Changed on another device while this page was away.)
+    const other = page.draftOver('behavior/instructions', 'Be polite.')
+    assert.deepEqual([other.value, other.changed, other.was], ['Be brief, and', true, 'Be brief.'])
+    page.dropDrafts('behavior/instructions')
+    assert.equal(kept.size, 0)
+  },
+  async 'a long text: gone once it is saved, undone or signed out, and nobody else’s'() {
+    const typed = () => {
+      draftsOf('alice')
+      draftOver('behavior/instructions', '').set('Be brief.')
+      assert.equal(kept.size, 1)
+    }
+    typed()
+    draftOver('behavior/instructions', '').done('Be brief.')
+    assert.equal(kept.size, 0)
+    typed()
+    draftOver('behavior/instructions', '').drop()
+    assert.equal(kept.size, 0)
+    typed()
+    dropDrafts()
+    assert.equal(kept.size, 0)
+    typed()
+    const page = await again('bob')
+    assert.deepEqual([page.hasDraft(), page.draftOver('behavior/instructions', '').value, kept.size], [false, '', 0])
+    typed()
+    draftsOf('bob')
+    assert.deepEqual([hasDraft(), kept.size], [false, 0])
+    // Something else kept there under that name is nothing to show.
+    for (const x of ['null', '{', '[]', '{"uid":"alice"}', '{"uid":"alice","drafts":{"env/me":"ACME_TOKEN=123"}}']) {
+      kept.set('collie.settings.drafts', x)
+      assert.equal((await again('alice')).hasDraft(), false, x)
+    }
+  },
+  'changed on another device while something is typed: it is said, and neither is lost'() {
+    const at = (saved) => draftOver('behavior/rule-1', saved)
+    at('A').set('A, and B')
+    assert.deepEqual([at('A').changed, at('A').was, at('C').changed, at('C').value, at('C').was], [false, 'A', true, 'A, and B', 'A'])
+    at('C').set('A, and D')
+    assert.deepEqual([at('C').was, at('C').changed], ['A', true])
+    // Typed as it was before the other one changed it: that is a change now.
+    at('C').set('A')
+    assert.deepEqual([at('C').value, at('C').dirty, at('C').changed], ['A', true, true])
+    at('C').drop()
+    assert.deepEqual([at('C').value, at('C').dirty, at('C').changed, hasDraft()], ['C', false, false, false])
+  },
+  async 'saved over: what was typed since is over what is saved now'() {
+    const at = (saved) => draftOver('behavior/rule-1', saved)
+    at('A').set('B ')
+    const { done } = at('A')
+    at('A').set('B C')
+    done('B ', 'B')
+    assert.deepEqual([at('B').value, at('B').dirty, at('B').changed, at('B').was], ['B C', true, false, 'B'])
+    dropDrafts()
+    // The same is saved on another device: nothing is left to save.
+    at('A').set('B')
+    assert.deepEqual([at('B').dirty, at('B').changed], [false, false])
+    await later()
+    assert.deepEqual([hasDraft(), asks()], [false, false])
   },
   'signing out: all of it goes'() {
     name().set('Alice M.')
@@ -117,6 +199,8 @@ const checks = {
 }
 for (const [what, check] of Object.entries(checks)) {
   dropDrafts()
+  draftsOf('')
+  globalThis.localStorage = storage
   try {
     await check()
   } catch (e) {

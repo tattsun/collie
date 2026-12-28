@@ -86,8 +86,12 @@ type ProjectPrefs struct {
 type SessionPrefsPatch struct {
 	Agents       map[string]AgentDefaults `json:"agents"`
 	Instructions *string                  `json:"instructions"`
-	Theme        *string                  `json:"theme"`
-	TimeZone     *string                  `json:"timezone"`
+	// InstructionsWas is what the instructions said when the user began to
+	// change them: if they no longer do, ErrInstructionsChanged. (Without
+	// it, as from a page of an older version, whatever they say goes.)
+	InstructionsWas *string `json:"instructionsWas"`
+	Theme           *string `json:"theme"`
+	TimeZone        *string `json:"timezone"`
 	// NoCommentPush turns Web Push about comments off (true) or on.
 	NoCommentPush *bool `json:"noCommentPush"`
 	// Room shows the room in the web UI (true) or not.
@@ -143,6 +147,10 @@ func (m *Manager) SessionPrefs(uid string) SessionPrefs {
 	}
 	return p
 }
+
+// ErrInstructionsChanged: they aren't any more what the user changed them
+// from.
+var ErrInstructionsChanged = errors.New("the instructions were changed on another device meanwhile")
 
 // InstructionsText is the instructions as they are kept: without the
 // surrounding space, with plain line breaks.
@@ -216,6 +224,9 @@ func (m *Manager) applyPrefs(uid string, p *SessionPrefs, req SessionPrefsPatch)
 	}
 	if req.Instructions != nil {
 		text := InstructionsText(*req.Instructions)
+		if was := req.InstructionsWas; was != nil && InstructionsText(*was) != p.Instructions && text != p.Instructions {
+			return ErrInstructionsChanged
+		}
 		if len(text) > maxInstructions {
 			return fmt.Errorf("the instructions are too long (at most %d KB)", maxInstructions>>10)
 		}

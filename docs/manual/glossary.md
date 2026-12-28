@@ -81,7 +81,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 - **Passkey recovery link**: a one-time link an admin makes for someone who lost their passkeys. It adds a passkey to their account. ([Signing in and your devices](sign-in.md#if-you-lose-your-passkey))
 - **Signed-in devices**: the list, on your account page, of the browsers signed in as you, each of which you can sign out. ([Signing in and your devices](sign-in.md#check-your-signed-in-devices))
 - **Settings**: every setting in one place, by topic and with a search, under **More** on a phone and in the **Account** menu on a computer. (A project's own **Settings** tab has that project's.) ([Making the agents yours](customize.md#find-a-setting))
-- **Agent accounts**: the page, in **Settings**, where you connect Claude, Codex, Antigravity and OpenCode, and set your defaults and the questions Home may answer for you. ([Connecting your accounts](accounts.md#open-agent-accounts))
+- **Agent accounts**: the page, in **Settings**, where you connect Claude, Codex, Antigravity and OpenCode. ([Connecting your accounts](accounts.md#open-agent-accounts))
 - **Claude account**: how your Claude Code agents reach Claude: a subscription, an API key, Amazon Bedrock or a custom setup. One is your default, and you can choose another per project or per paddock. ([Connecting your accounts](accounts.md#connect-your-claude-account))
 - **Subscription**: a paid Claude plan: Pro, Max, Ultra, Team or Enterprise. ([Connecting your accounts](accounts.md#with-a-claude-plan))
 - **Amazon Bedrock**: Amazon's service that runs Claude in your company's AWS account. ([Connecting your accounts](accounts.md#with-amazon-bedrock))
@@ -106,7 +106,7 @@ The words Collie uses, each in a sentence or two, with a link to where it is exp
 
 ## Settings and customizing
 
-- **New sessions** (your defaults): the model and effort each agent starts with, and your instructions for all sessions. In **Agent accounts**. ([Making the agents yours](customize.md))
+- **Model and effort of new sessions** (your defaults): what each agent starts with, unless you choose something else for a session. In **Settings** → **How agents work**. ([Making the agents yours](customize.md))
 - **Instructions for all sessions**: text added to every agent you start, such as "Write pull request titles in English". ([Making the agents yours](customize.md))
 - **Skill**: instructions and helper files for a kind of task, which the agent uses when a task calls for it. ([Making the agents yours](customize.md))
 - **MCP server**: a way to give an agent extra tools. Playwright's browser is there from the start. ([Making the agents yours](customize.md))

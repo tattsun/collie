@@ -178,6 +178,62 @@ const delta = (id, d) => say({ t: 'delta', sid: 's1', id, f: 'text', d })
 const cases = []
 const check = (name, fn) => cases.push([name, fn])
 
+check('a row of the list has the button a swipe uncovers once it is swiped, not before', async () => {
+  const { Archivable } = await vite.ssrLoadModule('/src/components/Archive.tsx')
+  const list = page.createElement('div')
+  render(h(Archivable, { s: session }, h('a', { class: 'srow' }, 'Demo')), list)
+  const under = () => list.querySelectorAll('.sw-under').length
+  const finger = (type, x) => {
+    const el = list.querySelectorAll('.sw-top')[0]
+    el.on[type].call(el, { type, target: el, currentTarget: el, pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: x, clientY: 10 })
+  }
+  assert.equal(under(), 0)
+  globalThis.innerWidth = list.children[0].offsetWidth = 390
+  finger('pointerdown', 200)
+  finger('pointermove', 180)
+  await nextFrame()
+  assert.equal(under(), 1)
+  assert.ok(list.children[0].classes.includes('swiped'), 'uncovered from the first pixel')
+  finger('pointermove', 198)
+  finger('pointerup', 198)
+  await nextFrame()
+  assert.equal(under(), 1, 'it stays while the row slides back over it')
+})
+
+check('dates in a long list: the same as ever, without a new formatter for each', async () => {
+  const { ago, clockTime, until } = await vite.ssrLoadModule('/src/util.ts')
+  const { lang } = await vite.ssrLoadModule('/src/i18n.ts')
+  const [real, mine] = [Intl.DateTimeFormat, lang.value]
+  let made = 0
+  const plain = ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'].map((k) => [k, Date.prototype[k]])
+  const day = 86_400_000
+  for (const l of ['en', 'ja']) {
+    lang.value = l
+    const loc = l === 'ja' ? 'ja-JP' : undefined
+    const past = Array.from({ length: 200 }, (_, i) => Date.now() - (8 + i * 3.1) * day)
+    const want = past.map((ms) => {
+      const d = new Date(ms)
+      const date = (x) => new Date(x).toLocaleDateString(loc, { month: 'short', day: 'numeric' })
+      return [date(ms), date(ms + 1300 * day), `${d.toLocaleDateString(loc, { month: 'numeric', day: 'numeric' })} ${d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' })}`]
+    })
+    Intl.DateTimeFormat = function (...a) { return made++, new real(...a) }
+    for (const [k, f] of plain) Date.prototype[k] = function (...a) { return made++, f.apply(this, a) }
+    const got = past.map((ms) => [ago(ms), until(ms + 1300 * day), clockTime(ms)])
+    Intl.DateTimeFormat = real
+    for (const [k, f] of plain) Date.prototype[k] = f
+    assert.deepEqual(got, want)
+  }
+  lang.value = mine
+  // Without a time, as from an old server: what the browser says of such a date, and the list still shows.
+  for (const none of [undefined, NaN, null, 'soon', -9e15]) {
+    const d = new Date(none)
+    const date = d.toLocaleDateString('en', { month: 'short', day: 'numeric' })
+    assert.equal(ago(none), date, String(none))
+    assert.equal(clockTime(none), `${d.toLocaleDateString('en', { month: 'numeric', day: 'numeric' })} ${d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' })}`)
+  }
+  assert.ok(made <= 12, `${made} made for 1,200 dates`)
+})
+
 check('opened, every row is drawn once', () => {
   const n = count()
   assert.equal(n.Row, ROWS)

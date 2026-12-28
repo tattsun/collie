@@ -232,6 +232,7 @@ run = [
   "cd web && node scripts/model-search-check.mjs",
   "cd web && node scripts/timeline-check.mjs",
   "cd web && node scripts/render-check.mjs",
+  "cd web && node scripts/kept-check.mjs",
   "cd web && node scripts/keep-check.mjs",
   "cd web && node scripts/issue-details-check.mjs",
   "cd web && node scripts/socket-check.mjs",

@@ -12,131 +12,7 @@
 import assert from 'assert/strict'
 import path from 'path'
 import { createServer } from 'vite'
-
-// ---------------------------------------------------------------- the page
-
-/** How many changes there were to what the page has. */
-let changes = 0
-class Node {
-  childNodes = []
-  parentNode = null
-  get firstChild() { return this.childNodes[0] ?? null }
-  get nextSibling() { return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null }
-  get isConnected() { return this === document.body || !!this.parentNode?.isConnected }
-  insertBefore(n, at) {
-    if (n.nodeType === 11) return [...n.childNodes].forEach((c) => this.insertBefore(c, at)), n
-    n.remove()
-    changes++
-    this.childNodes.splice(at ? this.childNodes.indexOf(at) : this.childNodes.length, 0, n)
-    n.parentNode = this
-    return n
-  }
-  appendChild(n) { return this.insertBefore(n, null) }
-  append(...l) { l.forEach((n) => this.insertBefore(n, null)) }
-  removeChild(n) { return n.remove(), n }
-  remove() {
-    const l = this.parentNode?.childNodes
-    if (l) l.splice(l.indexOf(this), 1), changes++
-    this.parentNode = null
-  }
-  contains(n) { return !!n && (n === this || this.contains(n.parentNode)) }
-}
-class Text extends Node {
-  nodeType = 3
-  #data
-  constructor(data) { super(), (this.data = data) }
-  get data() { return this.#data }
-  set data(v) { (this.#data = v), changes++ }
-  get textContent() { return String(this.data) }
-}
-class Element extends Node {
-  nodeType = 1
-  namespaceURI = 'http://www.w3.org/1999/xhtml'
-  attrs = new Map()
-  classes = []
-  on = {}
-  style = { setProperty() {}, removeProperty() {} }
-  scrollTop = 0
-  scrollHeight = 0
-  clientHeight = 0
-  constructor(name) { super(), (this.localName = name) }
-  get ownerDocument() { return document }
-  get dataset() { return Object.fromEntries([...this.attrs].flatMap(([k, v]) => (k.startsWith('data-') ? [[k.slice(5), v]] : []))) }
-  get children() { return this.childNodes.filter((n) => n.nodeType === 1) }
-  get lastElementChild() { return this.children.at(-1) ?? null }
-  get previousElementSibling() { const l = this.parentNode?.children ?? []; return l[l.indexOf(this) - 1] ?? null }
-  get classList() { return { toggle() {}, add() {}, remove() {} } }
-  setAttribute(k, v) { this.attrs.set(k, String(v)), k === 'class' && (this.classes = String(v).split(' '), changes++) }
-  getAttribute(k) { return this.attrs.get(k) ?? null }
-  removeAttribute(k) { this.attrs.delete(k), k === 'class' && (this.classes = []) }
-  addEventListener(type, fn) { this.on[type.toLowerCase()] = fn }
-  removeEventListener(type) { delete this.on[type.toLowerCase()] }
-  /** An event that goes up from here. */
-  dispatch(type) {
-    const e = { type, target: this, preventDefault() {}, stopPropagation() { this.stopped = true } }
-    for (let n = this; n && !e.stopped; n = n.parentNode) n.on?.[type]?.call(n, Object.assign(e, { currentTarget: n }))
-  }
-  set innerHTML(html) { this.childNodes.splice(0).forEach((n) => (n.parentNode = null)), html && this.appendChild(new Text(html)) }
-  get textContent() { return this.childNodes.map((n) => n.textContent).join('') }
-  getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 } }
-  matches(sel) { return this.classes.includes(sel.slice(1)) }
-  closest(sel) { return this.matches(sel) ? this : (this.parentNode?.closest?.(sel) ?? null) }
-  all(test, out = []) {
-    for (const c of this.children) test(c) && out.push(c), c.all(test, out)
-    return out
-  }
-  querySelectorAll(sel) { return this.all((el) => el.matches(sel)) }
-  querySelector() { return null }
-}
-
-class Fragment extends Element {
-  nodeType = 11
-}
-
-const noop = () => {}
-const page = { hidden: false, hasFocus: () => true, body: new Element('body'), documentElement: new Element('html'), activeElement: null, querySelectorAll: () => [], querySelector: () => null, addEventListener: noop, removeEventListener: noop, createElement: (n) => new Element(n), createElementNS: (_, n) => new Element(n), createTextNode: (s) => new Text(s), createDocumentFragment: () => new Fragment('') }
-/** What waits for the next frame. */
-let frame = []
-/** Who hears of an element's new height. */
-const resized = new Map()
-const nextFrame = async () => {
-  for (const fn of frame.splice(0)) fn(0)
-  await new Promise((r) => setTimeout(r)) // (Preact draws in a microtask)
-}
-class Socket {
-  static OPEN = 1
-  static CONNECTING = 0
-  readyState = 1
-  sent = []
-  constructor() { Socket.last = this }
-  send(s) { this.sent.push(JSON.parse(s)) }
-  close() {}
-}
-Object.assign(globalThis, {
-  document: page,
-  window: globalThis,
-  Element,
-  HTMLElement: Element,
-  WebSocket: Socket,
-  location: { protocol: 'http:', host: 'collie.example.com', hash: '#/s/s1', search: '', pathname: '/' },
-  history: { state: null, pushState: noop, replaceState: noop },
-  localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
-  sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
-  matchMedia: () => ({ matches: false, addEventListener: noop }),
-  getComputedStyle: () => ({ getPropertyValue: () => '' }),
-  getSelection: () => null,
-  addEventListener: noop,
-  removeEventListener: noop,
-  // (As in Safari before 27: what is on screen stays where it is by the page's own doing.)
-  CSS: { supports: (x) => x !== 'overflow-anchor', escape: (s) => s },
-  ResizeObserver: class { constructor(fn) { this.fn = fn } observe(el) { resized.set(el, this.fn) } disconnect() { resized.forEach((fn, el) => fn === this.fn && resized.delete(el)) } },
-  IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
-  requestAnimationFrame: (fn) => frame.push(fn),
-  cancelAnimationFrame: noop,
-})
-// (The store's clock would keep this from ending.)
-const every = globalThis.setInterval
-globalThis.setInterval = (...a) => every(...a).unref()
+import { Element, Socket, changes, nextFrame, page, resized } from './page.mjs'
 
 const vite = await createServer({ root: path.resolve(import.meta.dirname, '..'), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } })
 const store = await vite.ssrLoadModule('/src/store.ts')
@@ -575,6 +451,16 @@ check('scrolled up a bit while the rows above come in, and the server changes so
   }
   assert.ok(seen.every((it) => it.isConnected) && all3(), 'all rows are there')
   assert.deepEqual(moved.filter((x) => x), [], 'while the rows come in')
+  // With less in it than before: the browser moves it, and says so.
+  moved = []
+  const was3 = total()
+  anew(60)
+  await look()
+  await look()
+  assert.ok(total() < was3 - 1000)
+  assert.deepEqual(moved.filter((x) => x), [], 'less than there was')
+  anew(60) // (now without what was above: left, it has only its latest 300 messages)
+  await look()
   // Scrolled a bit further just now, which the page hasn't been told yet: by that much, and no more.
   moved = []
   const further = async (act, by = 3) => {
@@ -586,20 +472,12 @@ check('scrolled up a bit while the rows above come in, and the server changes so
   }
   await further(() => resized.forEach((fn) => fn()))
   // (The last time, more goes above it than there is below.)
-  for (const [n, by] of [[40], [45], [42], [10, 400]]) await further(() => ((all[all.findIndex((it) => it.id === above)] = text(above, more(n))), anew(30)), by)
+  for (const [n, by] of [[40], [80], [77], [27, 400]]) await further(() => ((all[all.findIndex((it) => it.id === above)] = text(above, more(n))), anew(60)), by)
   scrollTo(el.scrollTop + 412)
   await look()
   assert.deepEqual(moved, [3, 3, 6, 6, 9, 9, 12, 12, 412, 412, 0, 0], 'scrolled meanwhile')
   clock += 200
   await new Promise((r) => setTimeout(r, 200)) // (at rest)
-  // With less in it than before: the browser moves it, and says so.
-  moved = []
-  const was3 = total()
-  anew(60)
-  await look()
-  await look()
-  assert.ok(total() < was3 - 1000)
-  assert.deepEqual(moved.filter((x) => x), [], 'less than there was')
   // The first row on screen goes into its sub-agent's card: the next one stays, whatever changes then.
   moved = []
   say({ t: 'item', sid: 's3', item: text(seen[0].dataset.item, { parent: 'n200' }) })

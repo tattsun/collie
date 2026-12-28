@@ -208,3 +208,77 @@ func TestOwnerFoldersAreSingleNames(t *testing.T) {
 		t.Errorf("group root = %q, %v", got, err)
 	}
 }
+
+// A page shows conversations it has in its memory at once when they are
+// opened (web/src/store.ts). So one somebody may not see any more is said to
+// be gone right away, and before the answer to a ping: until that, a page
+// that was away shows none of a group's.
+func TestPagesHearAtOnceWhatTheyLose(t *testing.T) {
+	setup := func(t *testing.T) (*Manager, fakeAccess, *Client) {
+		m, _ := newTestManager(t)
+		acc := fakeAccess{"team": {"alice": "owner", "bob": "member"}}
+		m.SetAccess(acc)
+		m.st.PutProject(model.Project{ID: "pt", Name: "team", Path: t.TempDir(), OwnerGroup: "team", Runtime: "container"})
+		m.st.PutProject(model.Project{ID: "pb", Name: "own", Path: t.TempDir(), OwnerUser: "bob", Runtime: "container"})
+		m.st.PutSession(model.Session{ID: "s", ProjectID: "pt", Owner: "alice", Agent: "claude", Shared: true, Status: model.StatusIdle})
+		m.st.PutSession(model.Session{ID: "own", ProjectID: "pb", Owner: "bob", Agent: "claude", Status: model.StatusIdle})
+		c := NewClient("bob", "", func() {})
+		m.hub.Add(c)
+		c.Init(m.ClientProjects("bob"), m.ClientSessions("bob"))
+		// He has read it, and gone on to his own.
+		for _, sid := range []string{"s", "own"} {
+			if err := m.Subscribe(c, sid); err != nil {
+				t.Fatal(err)
+			}
+			if sid == "s" {
+				m.Unsubscribe(c, sid)
+			}
+		}
+		drain(c)
+		return m, acc, c
+	}
+	alice := Actor{ID: "alice", Name: "alice"}
+	state := func(m *Manager) func(string, bool) any {
+		return func(uid string, _ bool) any {
+			ids := []string{}
+			for _, s := range m.ClientSessions(uid) {
+				ids = append(ids, s.ID)
+			}
+			return map[string]any{"t": "state", "id": strings.Join(ids, " ")}
+		}
+	}
+	for name, c := range map[string]struct {
+		lose func(*testing.T, *Manager, fakeAccess)
+		want string
+	}{
+		"no longer shared": {func(t *testing.T, m *Manager, _ fakeAccess) {
+			if _, err := m.Patch(alice, "s", PatchSessionReq{Shared: new(bool)}); err != nil {
+				t.Fatal(err)
+			}
+		}, "session_del s"},
+		"deleted": {func(t *testing.T, m *Manager, _ fakeAccess) {
+			if err := m.DeleteSession(alice, "s", true); err != nil {
+				t.Fatal(err)
+			}
+		}, "session_del s"},
+		"out of the group": {func(_ *testing.T, m *Manager, acc fakeAccess) {
+			delete(acc["team"], "bob")
+			m.Revalidate(state(m))
+		}, "state own"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, acc, cl := setup(t)
+			c.lose(t, m, acc)
+			cl.Enqueue([]byte(`{"t":"pong"}`)) // (as server.go does)
+			if got := strings.Join(drain(cl), ","); got != c.want+",pong" {
+				t.Errorf("bob's page got %q", got)
+			}
+			if err := m.Subscribe(cl, "s"); !errors.Is(err, ErrNotFound) {
+				t.Errorf("he opens it again: %v", err)
+			}
+			if got := drain(cl); len(got) != 0 {
+				t.Errorf("and got %q", got)
+			}
+		})
+	}
+}

@@ -47,6 +47,8 @@ function DoneAskForm({ item, sid, owner, onAnswer }: { item: Item; sid: string; 
   const off = offSig.value
   const busy = busySig.value
   const mineToAnswer = !owner || owner === me.value?.id
+  // (From when I last had the conversation open: maybe answered since.)
+  const old = timeline(sid).kept.value
   const ticked = d.issues.filter((x) => !off.has(x.id))
 
   const toggle = (id: string) => {
@@ -80,7 +82,7 @@ function DoneAskForm({ item, sid, owner, onAnswer }: { item: Item; sid: string; 
           return (
             <li key={x.id}>
               <label class={cls('done-ask-row', off.has(x.id) && 'off')}>
-                <input type="checkbox" checked={!off.has(x.id)} disabled={!mineToAnswer || !!busy} onChange={() => toggle(x.id)} />
+                <input type="checkbox" checked={!off.has(x.id)} disabled={!mineToAnswer || !!busy || old} onChange={() => toggle(x.id)} />
                 <span title={statusLabel(status)}>
                   <StatusIcon status={status} />
                 </span>
@@ -101,11 +103,11 @@ function DoneAskForm({ item, sid, owner, onAnswer }: { item: Item; sid: string; 
       {mineToAnswer ? (
         <>
           <div class="ask-actions">
-            <button class="btn primary" disabled={!!busy || ticked.length === 0} onClick={() => answer(false)}>
+            <button class="btn primary" disabled={!!busy || old || ticked.length === 0} onClick={() => answer(false)}>
               {busy === 'confirm' ? <Spinner size={12} /> : <ICheck size={14} />}
               {ticked.length === d.issues.length ? t('Mark Done') : t('Mark {n} Done', { n: ticked.length })}
             </button>
-            <button class="btn" disabled={!!busy} onClick={() => answer(true)}>
+            <button class="btn" disabled={!!busy || old} onClick={() => answer(true)}>
               {busy === 'decline' ? <Spinner size={12} /> : <IX size={14} />}
               {d.issues.length === 1 ? t('Keep it open') : t('Keep them open')}
             </button>

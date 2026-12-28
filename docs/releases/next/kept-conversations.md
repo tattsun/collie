@@ -1,0 +1,2 @@
+- **Collie stays light however many conversations you open**: the page keeps the last 20 you left in its memory, up to a total size, so that one you come back to shows at once. Until now it kept every one of them, with all earlier messages you had loaded.
+- **A question or an approval you have already answered elsewhere can't be pressed again by accident**: when you come back to a conversation, its buttons work once the server has sent it again, a moment later.

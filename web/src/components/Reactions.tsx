@@ -6,10 +6,9 @@ import { signal } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Reaction, Session, Thread } from '../types'
 import { api } from '../api'
-import { me, setItemReactions, toastError, userName } from '../store'
+import { me, setItemReactions, toastError, upsertThread, userName } from '../store'
 import { cls } from '../util'
 import { lang, t } from '../i18n'
-import { upsertThread } from './Comments'
 import { IReact } from './icons'
 
 /** What a reaction goes on: a timeline item or a comment. */

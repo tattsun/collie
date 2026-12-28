@@ -1001,7 +1001,7 @@ func (s *Server) stateForID(uid string) any {
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	legacy, _ := r.Context().Value(legacyKey).(bool)
-	writeJSON(w, s.stateFor(current(r), legacy))
+	writeZipJSON(w, r, s.stateFor(current(r), legacy))
 }
 
 // termsFor are uid's terminals: here, and elsewhere (see
@@ -1361,19 +1361,34 @@ func writeJSON(w http.ResponseWriter, v any) {
 	}
 }
 
-// writeZipJSON is writeJSON for an answer that may be long (thousands of
-// models), compressed where the page takes it: a phone may be far away.
+// zipFrom is the size from which writeZipJSON compresses an answer: a
+// smaller one fits in a packet or two either way.
+const zipFrom = 2 << 10
+
+// writeZipJSON is writeJSON for an answer that may be long (the whole
+// state, hundreds of messages, a large diff, thousands of models),
+// compressed where the page takes it: a phone may be far away.
+//
+// Only for answers without tokens, sign-in codes and links: the size of a
+// compressed one tells a little about what is in it. zip_test.go lists who
+// calls this.
 func writeZipJSON(w http.ResponseWriter, r *http.Request, v any) {
-	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
-		writeJSON(w, v)
+	var b bytes.Buffer
+	if err := json.NewEncoder(&b).Encode(v); err != nil {
+		log.Printf("write json: %v", err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Encoding", "gzip")
-	w.Header().Set("Vary", "Accept-Encoding")
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Vary", "Accept-Encoding")
+	if b.Len() < zipFrom || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		_, _ = w.Write(b.Bytes())
+		return
+	}
+	h.Set("Content-Encoding", "gzip")
 	zw, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
-	err := json.NewEncoder(zw).Encode(v)
+	_, err := zw.Write(b.Bytes())
 	if err = errors.Join(err, zw.Close()); err != nil {
 		log.Printf("write json: %v", err)
 	}

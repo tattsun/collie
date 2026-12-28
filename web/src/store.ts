@@ -8,6 +8,7 @@ import { appNotify, inApp } from './desktopapp'
 import { appName, serverName } from './appname'
 import { bedtimeAt } from './bedtime'
 import { api } from './api'
+import { keep } from './keep'
 import { sockCheck } from './sockCheck'
 import { wantsMe } from './attention'
 import { openDoneAsks, prepend, rejoin, settled, type Loaded } from './timelineTree'
@@ -659,6 +660,7 @@ export class Timeline {
   }
 
   private reset({ items, start, early }: Loaded) {
+    items = keep(this.items.value, items)
     this.idx.clear()
     items.forEach((it, i) => this.idx.set(it.id, i))
     batch(() => {
@@ -980,6 +982,12 @@ export function markCommentsSeen(sid: string) {
 
 let loadedBuild: string | null = null
 
+/** Has a signal say what the server sent, so that only what changed counts as
+ *  changed (keep.ts). */
+function put<T>(s: { value: T; peek(): T }, now: T) {
+  s.value = keep(s.peek(), now)
+}
+
 export function applyState(d: any) {
   // The server was upgraded since this page loaded: pick up the new UI.
   if (d.build) {
@@ -991,41 +999,41 @@ export function applyState(d: any) {
   }
   batch(() => {
     const all: Project[] = d.projects || []
-    homeProject.value = all.find((p) => p.home && !p.paddock) || null
-    paddockHomes.value = all.filter((p) => p.home && p.paddock)
-    paddocks.value = d.paddocks || []
-    projects.value = all.filter((p) => !p.home)
-    sessions.value = d.sessions || []
-    schedules.value = d.schedules || []
-    issues.value = d.issues || []
-    epics.value = d.epics || []
-    agentCaps.value = d.agentCaps || {}
-    usage.value = d.usage || {}
-    modes.value = d.modes || {}
-    efforts.value = d.efforts || {}
-    sessionPrefs.value = d.prefs || { agents: {} }
+    put(homeProject, all.find((p) => p.home && !p.paddock) || null)
+    put(paddockHomes, all.filter((p) => p.home && p.paddock))
+    put(paddocks, d.paddocks || [])
+    put(projects, all.filter((p) => !p.home))
+    put(sessions, d.sessions || [])
+    put(schedules, d.schedules || [])
+    put(issues, d.issues || [])
+    put(epics, d.epics || [])
+    put(agentCaps, d.agentCaps || {})
+    put(usage, d.usage || {})
+    put(modes, d.modes || {})
+    put(efforts, d.efforts || {})
+    put(sessionPrefs, d.prefs || { agents: {} })
     themeFromServer(d.prefs?.theme)
-    agentsAvail.value = d.agents || {}
-    terms.value = d.terms || []
-    sandbox.value = d.sandbox || { available: false }
-    me.value = d.me || null
-    users.value = d.users || []
-    groups.value = d.groups || []
+    put(agentsAvail, d.agents || {})
+    put(terms, d.terms || [])
+    put(sandbox, d.sandbox || { available: false })
+    put(me, d.me || null)
+    put(users, d.users || [])
+    put(groups, d.groups || [])
     legacyLogin.value = !!d.legacy
     desktop.value = !!d.desktop
     passkeyCount.value = d.passkeys || 0
-    claudeMissing.value = d.claudeMissing || []
-    claudeLost.value = d.claudeLost || []
-    codexStatus.value = d.codex || null
-    antigravityStatus.value = d.antigravity || null
-    openCodeStatus.value = d.opencode || null
-    paddockSignIns.value = d.paddockSignIns || {}
+    put(claudeMissing, d.claudeMissing || [])
+    put(claudeLost, d.claudeLost || [])
+    put(codexStatus, d.codex || null)
+    put(antigravityStatus, d.antigravity || null)
+    put(openCodeStatus, d.opencode || null)
+    put(paddockSignIns, d.paddockSignIns || {})
     root.value = d.root || ''
     rootBase.value = d.rootBase || ''
     version.value = d.version || ''
-    updateStatus.value = d.update || null
-    opsStatus.value = d.ops || { diskFull: false }
-    security.value = d.security || { notices: [] }
+    put(updateStatus, d.update || null)
+    put(opsStatus, d.ops || { diskFull: false })
+    put(security, d.security || { notices: [] })
     canCreateGroups.value = d.canCreateGroups !== false
     roomDefault.value = d.roomDefault !== false
     metricsPublic.value = !!d.metricsPublic
@@ -1184,13 +1192,13 @@ function onMessage(m: any) {
       const tl = timeline(m.sid)
       const stale = tl.snap({ items: m.items || [], start: m.start || 0, early: m.early || 0 }, snapped && m.sid === subscribed)
       snapped ||= m.sid === subscribed
-      tl.caps.value = m.caps || {}
+      put(tl.caps, m.caps || {})
       // (Failed, they stay as they were until the session is opened again.)
       if (stale) catchUp(m.sid, m.start, stale).catch(() => {})
       break
     }
     case 'caps':
-      timeline(m.sid).caps.value = m.caps || {}
+      put(timeline(m.sid).caps, m.caps || {})
       break
     case 'item':
       queue(m.sid, { t: 'item', item: m.item })
@@ -1202,7 +1210,7 @@ function onMessage(m: any) {
       toast(ts(m.error), 'error')
       break
     case 'threads':
-      timeline(m.sid).threads.value = m.threads || []
+      put(timeline(m.sid).threads, m.threads || [])
       break
     case 'thread': {
       const tl = timeline(m.sid)
@@ -1219,7 +1227,7 @@ function onMessage(m: any) {
       break
     }
     case 'reactions':
-      timeline(m.sid).reactions.value = m.items || {}
+      put(timeline(m.sid).reactions, m.items || {})
       break
     case 'reaction':
       setItemReactions(m.sid, m.item, m.reactions)

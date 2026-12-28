@@ -88,6 +88,12 @@ function Main() {
   }
 }
 
+/** (Of its own, as is the dot in the list: the connection's state changes
+ *  whenever the page connects, and only these show it.) */
+function Offline() {
+  return conn.value === 'offline' ? <div class="offline">{t('Reconnecting…')}</div> : null
+}
+
 export function App() {
   if (gitHubReturn.value)
     return (
@@ -125,7 +131,7 @@ export function App() {
         <Jump />
       </main>
       <TabBar />
-      {conn.value === 'offline' && <div class="offline">{t('Reconnecting…')}</div>}
+      <Offline />
       <Toasts />
       <Viewer />
       <DiagramView />

@@ -221,7 +221,7 @@ A project that moves into a paddock starts on an allowlist with the paddock's ho
 ## Talk to a paddock's Home
 
 1. Open the paddock's Home:
-   - On a computer, tap **Paddocks** under **Home** in the sidebar, then the paddock's name.
+   - On a computer, tap **Paddocks** at the right end of the **Home** row in the sidebar, then the paddock's name. In the session list, once you have talked to Home, **Paddocks** is the last row under the **Home** heading.
    - On a phone, tap **Home**, then **Paddocks** and the paddock's name.
    - From a project in the paddock, tap the lock with the paddock's name in its header, or **Open Home · Acme** (with the paddock's name) in its **Settings**.
 2. Tap **New chat** and write, as in any Home ([Home](home.md#talk-to-home)).

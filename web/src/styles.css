@@ -1110,18 +1110,80 @@ button.chip {
   margin-top: 3px;
   color: var(--dim);
 }
+/* What the sidebar has above its list (Sidebar.tsx's SideNav): rows of one
+   low line, so that the list starts on the screen. (Phones don't have it;
+   nothing here may give it a display.) */
+.side-nav {
+  --line: 30px;
+  padding-bottom: 8px;
+}
+@media (pointer: coarse) {
+  .side-nav {
+    --line: 44px;
+  }
+}
+.side-nav .sched-row {
+  min-height: var(--line);
+  margin-bottom: 1px;
+  padding: 4px 11px;
+}
+/* A long word after the name gives way to it first, whole, then the name is
+   cut. (Less of a difference would cut the name by a fraction of a pixel.) */
+.side-nav .sched-row .srow-title {
+  flex: 1 1 auto;
+}
+.side-nav .sched-row .srow-time {
+  flex: 0 99999 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tools-head {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+.tools-head .chev {
+  margin: 0 2px;
+  color: var(--faint);
+  transition: transform 0.15s;
+}
+.tools-rows {
+  padding-inline-start: 14px;
+}
 /* HomeRows.tsx: the sidebar's Home, with my Homes in paddocks folded
    under it in the same box. */
 .home-box {
-  margin-bottom: 8px;
-  padding: 3px;
+  margin-bottom: 4px;
+  padding: 2px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--elev);
 }
+.home-line {
+  display: flex;
+  gap: 2px;
+}
 .home-box .home-row {
-  padding: 6px 8px;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 7px; /* (the names of all the rows start at one line) */
+  min-height: var(--line);
+  padding: 4px 8px;
   border-radius: 7px;
+}
+.home-row .icon {
+  margin-top: 0;
+}
+/* (What Home is doing stays with its name, not next to the paddocks.) */
+.home-row .srow-title {
+  flex: 0 1 auto;
 }
 .home-box .prow:hover:not(.active) {
   background: var(--hover);
@@ -1130,10 +1192,15 @@ button.chip {
 .pd-row .icon {
   color: var(--accent);
 }
-.home-box > .pd-fold {
-  margin: 3px -3px 0;
-  padding: 3px 3px 0;
+.home-line + .pd-rows:not(:empty) {
+  margin: 2px -2px 0;
+  padding: 2px 2px 0;
   border-top: 1px solid var(--border);
+}
+.home-box .pd-fold-head,
+.home-box .pd-row {
+  gap: 7px;
+  min-height: var(--line);
 }
 .pd-fold-head,
 .pd-row {
@@ -1156,6 +1223,11 @@ button.chip {
   font-size: 12.5px;
   color: var(--dim);
   text-align: left;
+}
+.pd-fold-head.end {
+  flex: none;
+  gap: 4px;
+  width: auto;
 }
 .pd-fold-head .chev {
   flex: none;
@@ -1204,7 +1276,8 @@ button.chip {
   font-size: 14px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pd-fold-head .chev {
+  .pd-fold-head .chev,
+  .tools-head .chev {
     transition: none;
   }
 }

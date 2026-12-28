@@ -10,7 +10,7 @@ import { groupSessions, inPlace, orderOf, usesHome, type GroupInput, type Groups
 import { setNotify } from '../notify'
 import { showSide, SIDE, SIDE_ARIA_KEY, SIDE_CLOSE, SIDE_KEY, SIDE_OPEN, sideKey, slashForFilter, toggleSide } from '../side'
 import { ago, cls, home, isTouch } from '../util'
-import { IArchive, IBell, IBox, IClock, IComment, IFolder, IHelp, IIssues, IPlus, IBranch, IRoom, ISearch, ISidebar, ITrash, IUsers, IX, Spinner } from './icons'
+import { IArchive, IBell, IBox, IChevron, IClock, IComment, IFolder, IGrid, IHelp, IIssues, IPlus, IBranch, IRoom, ISearch, ISidebar, ITrash, IUsers, IX, Spinner } from './icons'
 import { issuesForMe } from './Issues'
 import { AgentBadge, Menu, StatusDot } from './ui'
 import { Archivable } from './Archive'
@@ -306,8 +306,7 @@ function SideNav({ home }: { home: boolean }) {
       {home && <HomeBox />}
       <IssuesRow />
       <SchedulesRow />
-      <RoomRow />
-      <ModuleRows />
+      <ToolRows />
     </div>
   )
 }
@@ -492,6 +491,47 @@ function IssuesRow() {
   )
 }
 
+const TOOLS_KEY = 'collie.tools'
+/** Whether the tools are listed (each device remembers it). */
+const toolsOpen = signal(localStorage.getItem(TOOLS_KEY) === '1')
+/** Up to this many tools are listed as they are: folding them would hide them to save a line. */
+const TOOLS_FOLD_OVER = 2
+
+// The room and the screens another build adds, folded under "Tools (n)" when
+// they are many. Folded, the one I am on still shows. What the others say
+// after their names doesn't: it is how things are ("2 at work"), nothing
+// that waits for me.
+function ToolRows() {
+  const names = [...(roomOn.value ? [t('Room')] : []), ...screens.value.map((s) => s.label())]
+  if (names.length <= TOOLS_FOLD_OVER) {
+    return (
+      <>
+        <RoomRow />
+        <ModuleRows />
+      </>
+    )
+  }
+  const r = route.value
+  const open = toolsOpen.value
+  const toggle = () => {
+    toolsOpen.value = !open
+    localStorage.setItem(TOOLS_KEY, open ? '0' : '1')
+  }
+  return (
+    <>
+      <button type="button" class="prow sched-row tools-head" aria-expanded={open} aria-controls="side-tools" title={names.join(' · ')} onClick={toggle}>
+        <IGrid size={15} />
+        <span class="srow-title">{t('Tools ({n})', { n: names.length })}</span>
+        <IChevron size={12} class="chev" />
+      </button>
+      <div id="side-tools" class="tools-rows">
+        {(open || r.name === 'room') && <RoomRow />}
+        <ModuleRows only={open ? undefined : r.name === 'module' ? r.id : ''} />
+      </div>
+    </>
+  )
+}
+
 // The room (on unless turned off, by the user or an admin): the agents at work,
 // drawn in a pixel-art office.
 export function RoomRow() {
@@ -499,7 +539,7 @@ export function RoomRow() {
   const r = route.value
   const n = sessions.value.filter((s) => !s.archived && !homeChat(s) && (s.status === 'running' || s.status === 'starting')).length
   return (
-    <a href="#/room" class={cls('prow sched-row', r.name === 'room' && 'active')}>
+    <a href="#/room" class={cls('prow sched-row', r.name === 'room' && 'active')} aria-current={r.name === 'room' ? 'page' : undefined}>
       <IRoom size={15} />
       <span class="srow-title">{t('Room')}</span>
       <span class="srow-time">{n ? t('{n} at work', { n }) : ''}</span>
@@ -507,16 +547,19 @@ export function RoomRow() {
   )
 }
 
-// Screens another build adds (modules.ts), one line each like Schedules.
-export function ModuleRows() {
+// Screens another build adds (modules.ts), one line each like Schedules; with
+// only, just the one with that path.
+export function ModuleRows({ only }: { only?: string }) {
   const r = route.value
   return (
     <>
       {screens.value.map((s) => {
+        if (only !== undefined && s.path !== only) return null
         const Icon = s.icon
         const note = s.note?.()
+        const here = r.name === 'module' && r.id === s.path
         return (
-          <a key={s.path} href={`#/${s.path}`} class={cls('prow sched-row', r.name === 'module' && r.id === s.path && 'active')}>
+          <a key={s.path} href={`#/${s.path}`} class={cls('prow sched-row', here && 'active')} aria-current={here ? 'page' : undefined}>
             {Icon && <Icon size={15} />}
             <span class="srow-title">{s.label()}</span>
             {note && <span class="srow-time">{note}</span>}

@@ -18,8 +18,9 @@ export interface Described {
   hint?: () => string
 }
 
-/** A screen at #/<path>/…: a row under Home and Schedules in the list, and
- *  the main pane. */
+/** A screen at #/<path>/…: a row under Schedules in the sidebar (on a phone,
+ *  under More), and the main pane. With more than two of them, the Room
+ *  included, the sidebar folds them under "Tools (n)". */
 export interface Screen extends Described {
   path: string
   /** The row's title. */

@@ -25,10 +25,10 @@ Your other Homes, the default one included, don't see the paddock's projects. Yo
 
 ## Make a paddock
 
-Paddocks need containers on the server (Podman). Without them, there is no **Paddocks** tab.
+Paddocks need containers on the server (Podman). Without them, Settings has no **Paddocks**.
 
-1. Open your account page: on a phone, **More** → your name; on a computer, **Account** at the bottom of the sidebar, then your name at the top of the menu.
-2. Tap **Paddocks**.
+1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
+2. Tap **Paddocks**, then **New paddock**.
 3. Under **New paddock**, write a name, such as the customer's.
 4. If you own a group, choose whose paddock it is: **Mine**, or the group's. A group's projects go only into that group's paddocks.
 5. In the box under it, list the hosts its Home may reach besides your agents' services, one per line, such as the customer's documentation site. `*.example.com` covers the subdomains. Leave it empty for none. If you use OpenCode in Home, add its model provider, such as `openrouter.ai`: OpenCode's providers aren't among the agents' services.

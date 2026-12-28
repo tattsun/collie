@@ -18,7 +18,7 @@ Several people can share one Collie. A **group** lets a team work in the same pr
 
 ## Create a group
 
-1. Open **Groups**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Groups**.
+1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. Tap **Groups**, then **New group**.
 2. Type a name for the group (lowercase letters, digits and `-`).
 3. Press **Create**. The group's page opens, and you are its owner.
 
@@ -26,7 +26,7 @@ If the page says "On this server, only admins create groups.", ask an admin to c
 
 ## Add members and choose owners
 
-On the group's page (**Account** → **Groups** → the group), the owners manage the members:
+On the group's page (**Settings** → **Groups** → **Your groups** → the group), the owners manage the members:
 
 1. Under **Members**, open **Add a member…** and choose a person.
 2. Press **Add**. They join as a **member**.
@@ -96,7 +96,7 @@ The session's starter can pass a comment on to the agent with **Quote in message
 1. In a comment, type `@`, or tap the **@** button.
 2. Choose the person from the list. The list has only people who can see the session.
 
-They get a notification. You are also notified about a comment in a session of yours and a reply in a thread you wrote in. To stop comment notifications on all your devices, turn off **Comments** in **Account** → your name → **Notifications** ([Notifications](notifications.md)).
+They get a notification. You are also notified about a comment in a session of yours and a reply in a thread you wrote in. To stop comment notifications on all your devices, turn off **Comments** in **Settings** → **Notifications** ([Notifications](notifications.md)).
 
 ## React with an emoji
 
@@ -130,7 +130,7 @@ The **Room** (in the sidebar, or under **More** on a phone) draws the agents of 
 1. To pick what your agents look like, open the **Room** and tap **Change** under **Your character**. Everyone sees your agents as that character.
 2. To hear them, tap the speaker button at the top right and turn on **Sound**. It is off by default, and the setting is for that device only. There you can also pick music, or add some from your device.
 
-Turn the Room off for yourself in **Account** → your name → **Appearance** → **Room**. More in [How it works](../how-it-works.md#room).
+Turn the Room off for yourself in **Settings** → **Look and language** → **Room**. More in [How it works](../how-it-works.md#room).
 
 ## When someone leaves
 

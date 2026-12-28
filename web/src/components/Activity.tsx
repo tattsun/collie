@@ -520,7 +520,7 @@ export function ActivityList({ admin }: { admin?: boolean }) {
     <section class="card col gap" data-at="activity">
       <p class="dim small">
         {admin
-          ? t('Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs in Account → Activity.')
+          ? t('Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs in Settings → Devices and sign-in → Your activity.')
           : t('What you did, and what admins did to your account. Names of keys and files are kept, never their values or what was said in a session.')}
       </p>
       <div class="row gap wrap">

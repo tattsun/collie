@@ -48,10 +48,10 @@ func (m *Manager) CodexLoginConfig(a Actor, paddock, execID string) (agent.Confi
 // replaced since the agent started. In a paddock, its own login is the
 // one (sandbox/signins.go), and the notices say so: "In" ones.
 const (
-	noticeCodexNotSignedIn   = "Codex isn't signed in. Sign in under Account → Agent accounts → Codex; it is kept for all of your projects."
+	noticeCodexNotSignedIn   = "Codex isn't signed in. Sign in under Settings → Accounts → Codex; it is kept for all of your projects."
 	noticeCodexChanged       = "OpenAI refused the Codex sign-in this agent started with, and yours has changed since. Send your message again to use the one you have now."
-	noticeCodexNotSignedInIn = "Codex isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Account → Paddocks), under Agent sign-ins."
-	noticeCodexRefusedIn     = "OpenAI refused your Codex sign-in for this paddock: it may have ended or been signed out, or the API key may be wrong. Sign in again on the paddock's page (Account → Paddocks), under Agent sign-ins."
+	noticeCodexNotSignedInIn = "Codex isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Settings → Paddocks), under Agent sign-ins."
+	noticeCodexRefusedIn     = "OpenAI refused your Codex sign-in for this paddock: it may have ended or been signed out, or the API key may be wrong. Sign in again on the paddock's page (Settings → Paddocks), under Agent sign-ins."
 )
 
 // codexLoginAt is when the Codex login of the sign-ins was written (ms), or

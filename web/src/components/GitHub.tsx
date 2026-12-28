@@ -1084,7 +1084,7 @@ export function GitHubAdmin() {
             <span>{t('Connected users')}</span>
             <span>{d.connected ?? 0}</span>
           </div>
-          <p class="dim small">{t('Everyone connects their GitHub account in Account → Agent accounts, and chooses there which repositories it reaches. An organization’s owner can install the app for all of its repositories at once.')}</p>
+          <p class="dim small">{t('Everyone connects their GitHub account in Settings → GitHub, and chooses there which repositories it reaches. An organization’s owner can install the app for all of its repositories at once.')}</p>
           <div class="row gap wrap">
             <a class="btn small" href={a.installUrl} target="_blank" rel="noopener">
               {t('Install on GitHub')} <IExternal size={12} />
@@ -1100,7 +1100,7 @@ export function GitHubAdmin() {
       ) : (
         <>
           <p class="dim small">{t('Create a GitHub App for this Collie, so that everyone here can connect their GitHub account instead of pasting a token. Collie fills in the form on GitHub; you only confirm it there.')}</p>
-          <p class="dim small">{t('Without an app, everyone can still connect their account with GitHub CLI’s sign-in or a token, in Account → Agent accounts. Those reach every repository the account can, not only the ones chosen for the app.')}</p>
+          <p class="dim small">{t('Without an app, everyone can still connect their account with GitHub CLI’s sign-in or a token, in Settings → GitHub. Those reach every repository the account can, not only the ones chosen for the app.')}</p>
           <p class="dim small">{t('It asks for: {perms}. Nothing that runs or changes workflows.', { perms })}</p>
           {!form && (
             <>

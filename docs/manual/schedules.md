@@ -81,7 +81,7 @@ Runs start while you may be away. If the run's permission mode asks first, the a
 > [!NOTE]
 > **How it works:** Six hours is long enough for someone who looks at Collie a few times a working day to answer, and short enough that a daily schedule doesn't skip day after day while you are away.
 
-If your Claude account reaches Claude through Amazon Bedrock with an AWS sign-in, and that sign-in has ended, runs are skipped until you sign in again in Account → **Agent accounts**. You are reminded once. These skips don't count as failures.
+If your Claude account reaches Claude through Amazon Bedrock with an AWS sign-in, and that sign-in has ended, runs are skipped until you sign in again in **Settings** → **Accounts**. You are reminded once. These skips don't count as failures.
 
 ## When runs fail
 

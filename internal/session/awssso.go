@@ -23,8 +23,8 @@ import (
 
 // Notices for a session whose account can't get AWS credentials.
 const (
-	noticeAWSSignInEnded = "The AWS sign-in of this project's Claude account has ended, so the agent can't use Amazon Bedrock. Sign in again under Account → Agent accounts."
-	noticeAWSSignedOut   = "This project's Claude account signs in to AWS but is not signed in. Sign in under Account → Agent accounts."
+	noticeAWSSignInEnded = "The AWS sign-in of this project's Claude account has ended, so the agent can't use Amazon Bedrock. Sign in again under Settings → Accounts."
+	noticeAWSSignedOut   = "This project's Claude account signs in to AWS but is not signed in. Sign in under Settings → Accounts."
 	noticeAWSNoTools     = "This project's container was started before it could get AWS credentials from Collie. Collie restarts it once nothing else runs in it (other sessions, terminals); then send your message again."
 )
 
@@ -224,7 +224,7 @@ func (m *Manager) awsCredentials(sc toolScope) (map[string]any, error) {
 }
 
 // scheduleAWSSkipped is why a scheduled run of a Claude agent didn't start.
-const scheduleAWSSkipped = "This project's Claude account needs an AWS sign-in. Sign in under Account → Agent accounts."
+const scheduleAWSSkipped = "This project's Claude account needs an AWS sign-in. Sign in under Settings → Accounts."
 
 // awsSkip reports whether a scheduled run is skipped for want of an AWS
 // sign-in, and if so reminds the schedule's owner once (one push per ended

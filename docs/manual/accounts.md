@@ -2,7 +2,7 @@
 
 **English** | [日本語](accounts.ja.md) · [Contents](README.md)
 
-Collie doesn't come with an AI model. Your agents run on your own accounts (Claude, Codex, Google for Antigravity, or the model provider you choose for OpenCode), and they reach GitHub and AWS as you. This chapter connects these accounts, most of them on one page, Account → **Agent accounts**, and shows how to keep an eye on your usage and its cost. Connect at least one Claude account (or Codex) before you start your first session, or sign in to Antigravity or OpenCode if you use those.
+Collie doesn't come with an AI model. Your agents run on your own accounts (Claude, Codex, Google for Antigravity, or the model provider you choose for OpenCode), and they reach GitHub and AWS as you. This chapter connects these accounts, most of them on one page, **Agent accounts**, and shows how to keep an eye on your usage and its cost. Connect at least one Claude account (or Codex) before you start your first session, or sign in to Antigravity or OpenCode if you use those.
 
 ## Why your own accounts
 
@@ -15,10 +15,10 @@ Claude Code, Codex and Antigravity are programs that need an account with their 
 
 ## Open Agent accounts
 
-1. On a phone, tap **More**. On a computer, tap **Account** at the bottom of the sidebar.
-2. Tap **Agent accounts**.
+1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
+2. Tap **Accounts**, then what you want to connect, such as **Claude Code**. **Agent accounts** opens at that part. (**GitHub** and **My environment** are on the same page; in Settings they are under **GitHub** and **Environment and secrets**.)
 
-![Account → Agent accounts: the Claude Code accounts, then Codex and Antigravity, not signed in yet](images/agent-accounts.webp)
+![Agent accounts: the Claude Code accounts, then Codex and Antigravity, not signed in yet](images/agent-accounts.webp)
 
 The page has, from top to bottom:
 
@@ -283,7 +283,7 @@ When your plan's limit is reached in the middle of a task, the agent's turn ends
 Collie can send that message for you, so that the work goes on while you are away:
 
 - **For one session**: open it and tap **Continue automatically at 15:00** below the turn that stopped. The session and the session list then say **Continues automatically around 15:00**, with **Cancel** beside it.
-- **For all your sessions**: open Account → **Agent accounts** and turn on **Continue automatically once the limit resets** under **Usage limits**. It is off at first. It is for limits that reset within a few hours, such as the five-hour one. For the weekly limit, use the button on the session.
+- **For all your sessions**: turn on **Continue automatically once the limit resets** in **Settings** → **Accounts**. It is off at first. It is for limits that reset within a few hours, such as the five-hour one. For the weekly limit, use the button on the session.
 
 A minute or so after the limit resets, Collie asks the agent to go on. That message shows as **Sent automatically by Collie**, so you can tell it from your own.
 

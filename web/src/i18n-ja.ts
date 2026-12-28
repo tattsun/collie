@@ -13,4 +13,9 @@ import relnotes from './locales/ja/relnotes'
 import settings from './locales/ja/settings'
 
 export const ja: Record<string, string> = { ...account, ...projects, ...session, ...schedules, ...team, ...opsJa, ...room, ...issues, ...paddocks, ...relnotes, ...settings, ...core }
+// What sessions and schedules said before Settings was the one way in to
+// every setting: they keep those words, so they are read as today's.
+for (const [k, v] of Object.entries({ ...session, ...schedules })) {
+  ja[k.replace('Settings → Accounts', 'Account → Agent accounts').replace('Settings → Paddocks', 'Account → Paddocks')] ??= v
+}
 export const jaPatterns = [...patterns, ...schedulePatterns, ...opsPatterns, ...accountPatterns, ...issuePatterns, ...paddockPatterns]

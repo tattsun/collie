@@ -124,7 +124,7 @@ type cached struct {
 
 var (
 	// ErrSignIn: the account has no valid sign-in.
-	ErrSignIn = errors.New("the AWS sign-in for this account has ended: sign in again under Account → Agent accounts")
+	ErrSignIn = errors.New("the AWS sign-in for this account has ended: sign in again under Settings → Accounts")
 	// ErrRole: AWS refused the role in the settings.
 	ErrRole = errors.New("AWS refused the role in this account's settings")
 )

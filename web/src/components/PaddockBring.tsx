@@ -254,7 +254,7 @@ export function PaddockBringCard({
       {!view ? (
         <Spinner />
       ) : view.items.length === 0 ? (
-        <p class="dim small">{t('You have none of your own (Account → My skills & MCP, My plugins).')}</p>
+        <p class="dim small">{t('You have none of your own (Settings → My skills & MCP, My plugins).')}</p>
       ) : (
         <div class="pd-secrets">
           {view.items.map((it) => {

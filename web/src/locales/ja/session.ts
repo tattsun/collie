@@ -543,38 +543,38 @@ const ja: Record<string, string> = {
   'Starting the container. The first start after an image update can take a few minutes…': 'コンテナを起動しています。イメージの更新後、最初の起動には数分かかることがあります…',
   'Building the agent container image (first time only — this takes a few minutes)…':
     'エージェントのコンテナイメージをビルドしています（初回のみ。数分かかります）…',
-  'OpenAI refused your Codex sign-in: it may have ended or been signed out, or the API key may be wrong. Sign in again under Account → Agent accounts → Codex.':
-    'OpenAI が Codex のサインインを拒否しました。期限が切れたか、サインアウトされたか、API キーが間違っている可能性があります。アカウント → エージェントのアカウント → Codex でサインインし直してください。',
+  'OpenAI refused your Codex sign-in: it may have ended or been signed out, or the API key may be wrong. Sign in again under Settings → Accounts → Codex.':
+    'OpenAI が Codex のサインインを拒否しました。期限が切れたか、サインアウトされたか、API キーが間違っている可能性があります。設定 → アカウント → Codex でサインインし直してください。',
   "OpenAI refused Codex's sign-in on the server. Sign in again as the server user (codex login).":
     'OpenAI がサーバーの Codex のサインインを拒否しました。サーバーのユーザーでサインインし直してください（codex login）。',
   'OpenAI refused the Codex sign-in this agent started with, and yours has changed since. Send your message again to use the one you have now.':
     'OpenAI が、このエージェントが起動したときの Codex のサインインを拒否しました。サインインはその後で変わっているので、メッセージをもう一度送ると今のサインインで動きます。',
-  "Codex isn't signed in. Sign in under Account → Agent accounts → Codex; it is kept for all of your projects.":
-    'Codex にサインインしていません。アカウント → エージェントのアカウント → Codex でサインインしてください。サインインはすべてのプロジェクトで共通です。',
-  "Codex isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Account → Paddocks), under Agent sign-ins.":
-    'このパドックでは Codex にサインインしていません。サインインはパドックごとです。パドックのページ（アカウント → パドック）の「エージェントのサインイン」でサインインしてください。',
-  "OpenAI refused your Codex sign-in for this paddock: it may have ended or been signed out, or the API key may be wrong. Sign in again on the paddock's page (Account → Paddocks), under Agent sign-ins.":
-    'OpenAI がこのパドックの Codex のサインインを拒否しました。期限が切れたか、サインアウトされたか、API キーが間違っている可能性があります。パドックのページ（アカウント → パドック）の「エージェントのサインイン」でサインインし直してください。',
-  "Antigravity isn't signed in. Sign in under Account → Agent accounts → Antigravity, with Google or a Gemini API key: it is kept for all of your projects. Then send your message again.":
-    'Antigravity にサインインしていません。アカウント → エージェントのアカウント → Antigravity で、Google か Gemini の API キーでサインインしてください。サインインはすべてのプロジェクトで共通です。そのあと、もう一度メッセージを送ってください。',
-  "OpenCode has no model provider it can use, or the provider refused its key. Add or replace it under Account → Agent accounts → OpenCode (an API key), or run `opencode auth login` in a terminal: either is kept for all of your projects. Then send your message again.":
-    'OpenCode が使えるモデルのプロバイダがないか、プロバイダがキーを拒否しました。アカウント → エージェントのアカウント → OpenCode で追加するか入れ直すか（API キー）、ターミナルで `opencode auth login` を実行してください。どちらもすべてのプロジェクトで共通です。そのあと、もう一度メッセージを送ってください。',
-  "Antigravity isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Account → Paddocks), under Agent sign-ins, with Google or a Gemini API key. Then send your message again.":
-    'このパドックでは Antigravity にサインインしていません。サインインはパドックごとです。パドックのページ（アカウント → パドック）の「エージェントのサインイン」で、Google か Gemini の API キーでサインインしてください。そのあと、もう一度メッセージを送ってください。',
-  "OpenCode has no model provider it can use in this paddock, or the provider refused its key: each paddock has its own sign-ins. Add or replace it on the paddock's page (Account → Paddocks), under Agent sign-ins, or run `opencode auth login` in a terminal of a project there. Then send your message again.":
-    'このパドックでは、OpenCode が使えるモデルのプロバイダがないか、プロバイダがキーを拒否しました。サインインはパドックごとです。パドックのページ（アカウント → パドック）の「エージェントのサインイン」で追加するか入れ直すか、そのパドックのプロジェクトのターミナルで `opencode auth login` を実行してください。そのあと、もう一度メッセージを送ってください。',
-  'Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key); if you already did, check which account this project uses in Project → Settings.':
-    'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加してください（Claude でサインイン / Bedrock / API キー）。追加済みなら、プロジェクトの設定でこのプロジェクトが使うアカウントを確認してください。',
-  'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts.':
-    'Claude のトークンが拒否されました。失効している可能性があります。アカウント → エージェントのアカウント で該当アカウントの「再サインイン」を実行してください。',
-  "Claude Code has no usable account for you. Add one under Account → Agent accounts (Sign in with Claude, Bedrock or an API key), or sign in as the server user by running claude once. Collie's agents don't read ~/.bashrc.":
-    'あなたの Claude Code には使えるアカウントがありません。アカウント → エージェントのアカウント で追加するか（Claude でサインイン / Bedrock / API キー）、サーバのユーザーで claude を一度起動してログインしてください。Collie のエージェントは ~/.bashrc を読みません。',
-  'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Account → Agent accounts; without an account, sign in again as the server user (run claude, then /login).':
-    'Claude のトークンが拒否されました。失効している可能性があります。アカウント → エージェントのアカウント で該当アカウントの「再サインイン」を実行してください。アカウントがない場合は、サーバのユーザーでログインし直してください（claude を起動して /login）。',
-  "The AWS sign-in of this project's Claude account has ended, so the agent can't use Amazon Bedrock. Sign in again under Account → Agent accounts.":
-    'このプロジェクトで使う Claude アカウントの AWS サインインが切れたため、エージェントが Amazon Bedrock を使えません。アカウント → エージェントのアカウント でサインインし直してください。',
-  "This project's Claude account uses AWS SSO but is not signed in. Sign in under Account → Agent accounts.":
-    'このプロジェクトで使う Claude アカウントは AWS SSO を使いますが、まだサインインしていません。アカウント → エージェントのアカウント でサインインしてください。',
+  "Codex isn't signed in. Sign in under Settings → Accounts → Codex; it is kept for all of your projects.":
+    'Codex にサインインしていません。設定 → アカウント → Codex でサインインしてください。サインインはすべてのプロジェクトで共通です。',
+  "Codex isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Settings → Paddocks), under Agent sign-ins.":
+    'このパドックでは Codex にサインインしていません。サインインはパドックごとです。パドックのページ（設定 → パドック）の「エージェントのサインイン」でサインインしてください。',
+  "OpenAI refused your Codex sign-in for this paddock: it may have ended or been signed out, or the API key may be wrong. Sign in again on the paddock's page (Settings → Paddocks), under Agent sign-ins.":
+    'OpenAI がこのパドックの Codex のサインインを拒否しました。期限が切れたか、サインアウトされたか、API キーが間違っている可能性があります。パドックのページ（設定 → パドック）の「エージェントのサインイン」でサインインし直してください。',
+  "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity, with Google or a Gemini API key: it is kept for all of your projects. Then send your message again.":
+    'Antigravity にサインインしていません。設定 → アカウント → Antigravity で、Google か Gemini の API キーでサインインしてください。サインインはすべてのプロジェクトで共通です。そのあと、もう一度メッセージを送ってください。',
+  "OpenCode has no model provider it can use, or the provider refused its key. Add or replace it under Settings → Accounts → OpenCode (an API key), or run `opencode auth login` in a terminal: either is kept for all of your projects. Then send your message again.":
+    'OpenCode が使えるモデルのプロバイダがないか、プロバイダがキーを拒否しました。設定 → アカウント → OpenCode で追加するか入れ直すか（API キー）、ターミナルで `opencode auth login` を実行してください。どちらもすべてのプロジェクトで共通です。そのあと、もう一度メッセージを送ってください。',
+  "Antigravity isn't signed in for this paddock: each paddock has its own sign-ins. Sign in on the paddock's page (Settings → Paddocks), under Agent sign-ins, with Google or a Gemini API key. Then send your message again.":
+    'このパドックでは Antigravity にサインインしていません。サインインはパドックごとです。パドックのページ（設定 → パドック）の「エージェントのサインイン」で、Google か Gemini の API キーでサインインしてください。そのあと、もう一度メッセージを送ってください。',
+  "OpenCode has no model provider it can use in this paddock, or the provider refused its key: each paddock has its own sign-ins. Add or replace it on the paddock's page (Settings → Paddocks), under Agent sign-ins, or run `opencode auth login` in a terminal of a project there. Then send your message again.":
+    'このパドックでは、OpenCode が使えるモデルのプロバイダがないか、プロバイダがキーを拒否しました。サインインはパドックごとです。パドックのページ（設定 → パドック）の「エージェントのサインイン」で追加するか入れ直すか、そのパドックのプロジェクトのターミナルで `opencode auth login` を実行してください。そのあと、もう一度メッセージを送ってください。',
+  'Claude Code has no usable account for you. Add one under Settings → Accounts (Sign in with Claude, Bedrock or an API key); if you already did, check which account this project uses in Project → Settings.':
+    'あなたの Claude Code には使えるアカウントがありません。設定 → アカウント で追加してください（Claude でサインイン / Bedrock / API キー）。追加済みなら、プロジェクトの設定でこのプロジェクトが使うアカウントを確認してください。',
+  'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Settings → Accounts.':
+    'Claude のトークンが拒否されました。失効している可能性があります。設定 → アカウント で該当アカウントの「再サインイン」を実行してください。',
+  "Claude Code has no usable account for you. Add one under Settings → Accounts (Sign in with Claude, Bedrock or an API key), or sign in as the server user by running claude once. Collie's agents don't read ~/.bashrc.":
+    'あなたの Claude Code には使えるアカウントがありません。設定 → アカウント で追加するか（Claude でサインイン / Bedrock / API キー）、サーバのユーザーで claude を一度起動してログインしてください。Collie のエージェントは ~/.bashrc を読みません。',
+  'Your Claude token was rejected — it may have been copied incompletely or revoked. Use Sign in again on the account under Settings → Accounts; without an account, sign in again as the server user (run claude, then /login).':
+    'Claude のトークンが拒否されました。失効している可能性があります。設定 → アカウント で該当アカウントの「再サインイン」を実行してください。アカウントがない場合は、サーバのユーザーでログインし直してください（claude を起動して /login）。',
+  "The AWS sign-in of this project's Claude account has ended, so the agent can't use Amazon Bedrock. Sign in again under Settings → Accounts.":
+    'このプロジェクトで使う Claude アカウントの AWS サインインが切れたため、エージェントが Amazon Bedrock を使えません。設定 → アカウント でサインインし直してください。',
+  "This project's Claude account uses AWS SSO but is not signed in. Sign in under Settings → Accounts.":
+    'このプロジェクトで使う Claude アカウントは AWS SSO を使いますが、まだサインインしていません。設定 → アカウント でサインインしてください。',
   "This project's container was started before it could get AWS credentials from Collie. Collie restarts it once nothing else runs in it (other sessions, terminals); then send your message again.":
     'このプロジェクトのコンテナは、Collie から AWS の認証情報を受け取れるようになる前に起動したものです。ほかのセッションやターミナルが動いていない状態になると Collie が再起動するので、そのあとでもう一度メッセージを送ってください。',
   'An MCP server asked for input; collie declined it.': 'MCP サーバから入力を求められましたが、Collie が断りました。',

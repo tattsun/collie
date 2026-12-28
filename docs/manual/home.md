@@ -74,8 +74,8 @@ Any of these:
 
 When you leave a kind of decision to Home, you can also let it answer the questions sessions ask about it, instead of passing them on to you. You do this with rules, such as "Assigning protocol numbers: take the next free one" or "CI: rerun a flaky job once before asking me".
 
-1. Open **Agent accounts**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Agent accounts**.
-2. Scroll to **Questions Home may answer for you** and tap **Add a rule**.
+1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
+2. Tap **How agents work**, then **Questions Home may answer for you** marked **By default**, and tap **Add a rule**.
 3. Write which questions it covers, and how Home should answer them if that matters.
 4. Under it, choose **All my projects**, or the one project it is for.
 5. Tap **Save**. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
@@ -95,7 +95,7 @@ Home never answers these, whatever your rules say:
 - **A fourth question in a row** in one session. Once you answer a question yourself or send the session a message, Home may answer again.
 - Questions in sessions Home doesn't watch, in other members' sessions or in host-run projects, and anything at all when your Home runs directly on the server rather than in a container.
 
-Whether a rule really covers a question is Home's judgment. Collie checks what it can (the list above) and records each answer in your **Activity** (on your account page), but read what Home tells you.
+Whether a rule really covers a question is Home's judgment. Collie checks what it can (the list above) and records each answer in **Settings** → **Devices and sign-in** → **Your activity**, but read what Home tells you.
 
 Good to know:
 

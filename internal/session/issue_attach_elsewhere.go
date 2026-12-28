@@ -3,8 +3,10 @@ package session
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -127,9 +129,9 @@ func (m *Manager) stageElsewhere(uid string, s model.Session, xa IssueAttachment
 	if err != nil {
 		return text
 	}
-	host := root
+	home, dir := root, "."
 	if p.Isolated() {
-		host = filepath.Join(m.sb.HomeDir(p.ID, s.Owner), stageDir)
+		home, dir = m.sb.HomeDir(p.ID, s.Owner), stageDir
 	}
 	agentPath := func(rel string) string {
 		if p.Isolated() {
@@ -145,17 +147,17 @@ func (m *Manager) stageElsewhere(uid string, s model.Session, xa IssueAttachment
 		}
 		r := rs[0]
 		// Attachments never change: a copy from an earlier read does.
-		if rel, ok := stagedBefore(host, r); ok {
+		if rel, ok := stagedBefore(home, dir, r); ok {
 			staged++
 			return agentPath(rel)
 		}
-		path, err := m.fetchAttachment(uid, s, p, root, xa, ref, r)
+		at, err := m.fetchAttachment(uid, s, p, root, xa, ref, r)
 		if err != nil {
 			log.Printf("session %s: copy %s of its issue: %v", s.ID, ref, err)
 			return ref
 		}
 		staged++
-		return path
+		return at
 	})
 	if staged > 0 {
 		out += "\nThe images and files above are copies Collie saved for you: read them at those paths (images too) when they matter for the work.\n"
@@ -163,23 +165,38 @@ func (m *Manager) stageElsewhere(uid string, s model.Session, xa IssueAttachment
 	return out
 }
 
-// stagedBefore finds the copy of r in an agent's stage folder (host), and
-// returns its path there.
-func stagedBefore(host string, r attachRef) (string, bool) {
-	pattern := filepath.Join(host, stagedIssues, "*", r.id)
-	if r.file {
-		pattern = filepath.Join(pattern, "*")
+// stagedBefore finds the copy of r in an agent's stage folder (dir, in
+// home, which the agent can't swap), and returns its path there. Nothing
+// outside home is looked at.
+func stagedBefore(home, dir string, r attachRef) (string, bool) {
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return "", false
 	}
-	found, _ := filepath.Glob(pattern)
-	for _, f := range found {
-		if fi, err := os.Lstat(f); err == nil && fi.Mode().IsRegular() {
-			rel, err := filepath.Rel(host, f)
-			if err == nil {
-				return filepath.ToSlash(rel), true
+	defer root.Close()
+	issues, _ := fs.ReadDir(root.FS(), path.Join(dir, stagedIssues))
+	for _, x := range issues {
+		rel := path.Join(stagedIssues, x.Name(), r.id)
+		if !r.file {
+			if isRegularIn(root, path.Join(dir, rel)) {
+				return rel, true
+			}
+			continue
+		}
+		files, _ := fs.ReadDir(root.FS(), path.Join(dir, rel))
+		for _, f := range files {
+			if rel := path.Join(rel, f.Name()); isRegularIn(root, path.Join(dir, rel)) {
+				return rel, true
 			}
 		}
 	}
 	return "", false
+}
+
+// isRegularIn reports whether name in root is a regular file, not a link.
+func isRegularIn(root *os.Root, name string) bool {
+	fi, err := root.Lstat(name)
+	return err == nil && fi.Mode().IsRegular()
 }
 
 // fetchAttachment gets r from the keeping server and copies it for the

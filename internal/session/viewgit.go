@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -48,7 +49,7 @@ func (m *Manager) runViewGit(p model.Project, s model.Session, timeout time.Dura
 	// have it: its path there is the folder's own (not one an agent of
 	// theirs could swap for a link to somewhere else on the server), and
 	// links in it lead only to what this container has.
-	mounts := []sandbox.Mount{{Src: p.Path, Dst: p.Path}}
+	mounts := []sandbox.Mount{projectMount(p)}
 	if dir := m.sb.RealWorktree(p.ID, s.Owner, s.Cwd); dir == s.Cwd {
 		if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 			return nil, errors.New("the session's worktree folder is missing")
@@ -62,6 +63,17 @@ func (m *Manager) runViewGit(p model.Project, s model.Session, timeout time.Dura
 		mounts = append(mounts, sandbox.Mount{Src: folder, Dst: m.sb.WorktreeRoot(p.ID)})
 	}
 	return m.runOnceGit(p, mounts, timeout, req)
+}
+
+// projectMount is the project's folder, read-only, where its containers
+// have it. Whoever added the project may have given the path of a link to
+// it.
+func projectMount(p model.Project) sandbox.Mount {
+	src := p.Path
+	if real, err := filepath.EvalSymlinks(src); err == nil {
+		src = real
+	}
+	return sandbox.Mount{Src: src, Dst: p.Path}
 }
 
 // runOnceGit runs `collie git-helper` in a throwaway container with only

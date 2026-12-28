@@ -241,7 +241,7 @@ func (m *Manager) stageIssueText(s model.Session, x model.Issue, text string) st
 // change.
 func (m *Manager) stageCopy(p model.Project, s model.Session, root, src, rel string) (string, error) {
 	if p.Isolated() {
-		if _, err := os.Stat(filepath.Join(m.sb.HomeDir(p.ID, s.Owner), stageDir, rel)); err == nil {
+		if m.sb.IsStaged(p.ID, s.Owner, stageDir+"/"+rel) {
 			return sandbox.Home + "/" + stageDir + "/" + rel, nil
 		}
 		return m.sb.StageUpload(p.ID, s.Owner, src, stageDir+"/"+rel)

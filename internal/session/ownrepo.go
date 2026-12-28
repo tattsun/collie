@@ -117,7 +117,7 @@ func (m *Manager) fetchFromMember(p model.Project, owner, uid, branch, ref strin
 		if !isDir(from) || !isDir(to) {
 			return errors.New("a repository to continue the session's work from or in is missing")
 		}
-		mounts := []sandbox.Mount{{Src: p.Path, Dst: p.Path}, {Src: from, Dst: fromMount}, {Src: to, Dst: m.sb.OwnRepo(p.ID), Write: true}}
+		mounts := []sandbox.Mount{projectMount(p), {Src: from, Dst: fromMount}, {Src: to, Dst: m.sb.OwnRepo(p.ID), Write: true}}
 		ops = gitutil.Helper{Run: func(timeout time.Duration, _ bool, req []byte) ([]byte, error) {
 			return m.runOnceGit(p, mounts, timeout, req)
 		}}

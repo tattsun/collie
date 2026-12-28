@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/mountcheck"
 	"github.com/tattsun/collie/internal/testguard"
 )
 
@@ -20,6 +21,10 @@ import (
 // In the state dir: "gate" makes custom builds wait until it is removed, "fail"
 // makes them fail, "missing" holds a command the built image lacks.
 func TestMain(m *testing.M) {
+	// RunOnce puts the test binary in the container as Collie's own.
+	if len(os.Args) > 1 && os.Args[1] == mountcheck.Command {
+		os.Exit(mountcheck.Main(os.Args[2:], os.Stderr))
+	}
 	if home := os.Getenv("COLLIE_FAKE_CLAUDE_HOME"); home != "" {
 		os.Exit(fakeClaudePlugins(home, os.Args[1:]))
 	}

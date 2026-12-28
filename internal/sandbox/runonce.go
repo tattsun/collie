@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/mountcheck"
 )
 
 // RunSpec is a command to run once in a throwaway container (RunOnce).
@@ -28,7 +30,9 @@ type RunSpec struct {
 	// gets too (Env comes after them), keeping secrets off the command line.
 	EnvFiles []string
 	// Mounts are folders (or files) of this machine to put in the
-	// container, read-only unless Write is set.
+	// container, read-only unless Write is set. None is a link (see
+	// openMounts), and Cmd runs only once the container has the very
+	// folders that were there when RunOnce was called.
 	Mounts []Mount
 	// Network is NetNone (the default) or NetInternet: the network of a
 	// project without an allowlist, behind the server's firewall.
@@ -36,7 +40,8 @@ type RunSpec struct {
 	// User runs Cmd as this user ("" = the image's; the user namespace
 	// maps the server's user to itself either way).
 	User string
-	// CollieBin puts Collie's own binary in the container, at CollieBinPath.
+	// CollieBin puts Collie's own binary in the container, at CollieBinPath
+	// (as Mounts do: it checks them there).
 	CollieBin bool
 	// Devices are CDI devices to pass in (a project's GPU).
 	Devices []string
@@ -113,6 +118,23 @@ func (m *Manager) runOnce(ctx context.Context, sp RunSpec, probe bool) (RunResul
 	if len(sp.Cmd) == 0 {
 		return RunResult{}, errors.New("nothing to run")
 	}
+	if len(sp.Mounts) > 0 {
+		opened, checks, err := m.openMounts(sp.Mounts)
+		// Open until the run is over: nothing else is taken for them.
+		defer func() {
+			for _, f := range opened {
+				f.Close()
+			}
+		}()
+		if err != nil {
+			return RunResult{}, err
+		}
+		check, err := mountcheck.Args(checks, sp.Cmd)
+		if err != nil {
+			return RunResult{}, err
+		}
+		sp.Cmd, sp.CollieBin = append([]string{CollieBinPath}, check...), true
+	}
 	exe := ""
 	if sp.CollieBin {
 		var err error
@@ -180,6 +202,9 @@ func (m *Manager) runOnce(ctx context.Context, sp RunSpec, probe bool) (RunResul
 		// "Error: " (a device it couldn't set up, a runtime failure).
 		if res.Exit == 125 || (res.Exit == 126 || res.Exit == 127) && strings.HasPrefix(res.Stderr, "Error: ") {
 			msg := strings.TrimSpace(res.Stderr)
+			if _, why, ok := strings.Cut(msg, mountcheck.Failed); ok && len(sp.Mounts) > 0 {
+				return res, fmt.Errorf("the container didn't run its command: %s", why)
+			}
 			if msg == "" {
 				msg = waitErr.Error()
 			}
@@ -189,6 +214,29 @@ func (m *Manager) runOnce(ctx context.Context, sp RunSpec, probe bool) (RunResul
 		return res, waitErr
 	}
 	return res, nil
+}
+
+// openMounts opens the mounts' sources and says what must be at each
+// destination in the container. A source is never a link, nor reached
+// through one within Collie's data folder, where the agents write (its own
+// entries may be links: a folder an admin moved to another disk).
+func (m *Manager) openMounts(mounts []Mount) ([]*os.File, []mountcheck.Mount, error) {
+	var opened []*os.File
+	checks := make([]mountcheck.Mount, 0, len(mounts))
+	for _, mt := range mounts {
+		under := ""
+		if rel, err := filepath.Rel(m.cfg.DataDir, mt.Src); err == nil && within(mt.Src, m.cfg.DataDir) {
+			first, _, _ := strings.Cut(rel, "/")
+			under = filepath.Join(m.cfg.DataDir, first)
+		}
+		f, id, err := mountcheck.Open(mt.Src, under)
+		if err != nil {
+			return opened, nil, err
+		}
+		opened = append(opened, f)
+		checks = append(checks, mountcheck.Mount{Dst: mt.Dst, ID: id})
+	}
+	return opened, checks, nil
 }
 
 func (m *Manager) runOnceArgs(sp RunSpec, name, exe string) ([]string, error) {

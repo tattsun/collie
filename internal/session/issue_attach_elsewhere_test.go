@@ -107,3 +107,59 @@ func TestIssueAttachmentsElsewhere(t *testing.T) {
 		t.Fatal("the agent's copies outlived the issue")
 	}
 }
+
+// Copies from earlier reads are looked for in the agent's own home only.
+func TestStagedBefore(t *testing.T) {
+	root := t.TempDir()
+	write := func(path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const img, file, linked = "0123456789abcdef.png", "0123456789abcdef", "fedcba9876543210"
+	home, elsewhere := filepath.Join(root, "home"), filepath.Join(root, "elsewhere")
+	stage := filepath.Join(home, stageDir, stagedIssues)
+	write(filepath.Join(stage, "i1", img))
+	write(filepath.Join(stage, "i2", file, "brief.pdf"))
+	write(filepath.Join(elsewhere, "notes.txt"))
+	if err := os.Symlink(elsewhere, filepath.Join(stage, "i1", linked)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(stage, "i3", linked), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(elsewhere, "notes.txt"), filepath.Join(stage, "i3", linked, "notes.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		r    attachRef
+		want string
+	}{
+		{attachRef{id: img}, stagedIssues + "/i1/" + img},
+		{attachRef{id: file, file: true}, stagedIssues + "/i2/" + file + "/brief.pdf"},
+		{attachRef{id: linked, file: true}, ""},
+		{attachRef{id: linked}, ""},
+	} {
+		if got, ok := stagedBefore(home, stageDir, c.r); got != c.want || ok != (c.want != "") {
+			t.Errorf("home, %+v: %q %v, want %q", c.r, got, ok, c.want)
+		}
+		if got, _ := stagedBefore(filepath.Join(home, stageDir), ".", c.r); got != c.want {
+			t.Errorf("the stage folder, %+v: %q, want %q", c.r, got, c.want)
+		}
+	}
+	// The stage folder itself.
+	moved := filepath.Join(root, "moved")
+	if err := os.Rename(filepath.Join(home, stageDir), moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(moved, filepath.Join(home, stageDir)); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := stagedBefore(home, stageDir, attachRef{id: img}); ok {
+		t.Errorf("found %q outside the home", got)
+	}
+}

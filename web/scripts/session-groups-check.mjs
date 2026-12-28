@@ -106,21 +106,44 @@ check('finished is: not at work, nothing in the background, and read', () => {
   assert.equal(g.home[0].comments, 2)
 })
 
-check('a session stays in its place as its agent works, waits and ends', () => {
-  const at = (status, more) => ids(group([conv('lead', 1), kid('a', 'lead', 1, { made: 5, status: 'running' }), kid('b', 'lead', 1, { made: 4, status, ...more }), kid('c', 'lead', 1, { made: 3, status: 'running' })]).home[0].live)
-  assert.equal(at('running'), 'c b a')
-  assert.equal(at('waiting'), 'c b a')
-  assert.equal(at('idle', { unread: true, updatedAt: NOW }), 'c b a')
+check('the session something last happened in is first under its row, whenever it was started', () => {
+  const a = { made: 9, status: 'running' }
+  const under = (b, of = { of: 'lead' }) => {
+    const more = of.owner ? { owner: of.owner } : { startedByHome: of.of }
+    return group([conv('lead', 1), s('a', 3, { ...a, ...more }), s('b', 4, { made: 5, status: 'running', ...more, ...b }), s('c', 2, { made: 7, status: 'running', ...more })])
+  }
+  assert.equal(ids(under().home[0].live), 'c a b')
+  assert.equal(ids(under({ status: 'waiting', updatedAt: NOW }).home[0].live), 'b c a')
+  assert.equal(ids(under({ status: 'idle', unread: true, updatedAt: NOW }).home[0].live), 'b c a')
+  // Its agent at work, or read by me, doesn't move it: only what happens in it.
+  assert.equal(ids(under({ activity: 'edit', activityLabel: 'main.go' }).home[0].live), 'c a b')
+  // The same under a person's row, and for those whose conversation is gone.
+  assert.equal(ids(under({ updatedAt: NOW }, { owner: 'bob' }).people[0].live), 'b c a')
+  assert.equal(ids(under({ updatedAt: NOW }, { of: 'gone' }).loose.live), 'b c a')
 })
 
-check('conversations go by the day they were last active, then the latest started', () => {
+check('the conversation something last happened in is first, itself or a session under it', () => {
   const a = conv('a', 5, { made: 500 })
   const b = conv('b', 1, { made: 900 })
   const old = conv('old', 26, { made: 100 })
-  assert.equal(convs(group([old, b, a]).home), 'a b old')
-  // More news today moves nothing; yesterday's joins today's when it wakes up.
-  assert.equal(convs(group([old, { ...b, updatedAt: NOW }, a]).home), 'a b old')
-  assert.equal(convs(group([old, b, a, kid('k', 'old', 0)]).home), 'old a b')
+  const daily = conv('daily', 3, { made: 3, schedule: 'x' })
+  assert.equal(convs(group([old, daily, a, b]).home), 'b daily a old')
+  assert.equal(convs(group([old, daily, { ...a, updatedAt: NOW }, b]).home), 'a b daily old')
+  assert.equal(convs(group([old, daily, a, b, kid('k', 'old', 0)]).home), 'old b daily a')
+  // An earlier run of a schedule, or a session it started, counts for its row.
+  assert.equal(convs(group([old, daily, a, b, conv('before', 0.5, { made: 30, schedule: 'x' })]).home), 'daily b a old')
+  // Those not used lately, too.
+  assert.equal(convs(group([conv('q', 90, { made: 900 }), conv('p', 100, { made: 200 }), kid('k', 'p', 80)]).quiet), 'p q')
+})
+
+check('cut off by one restart, at the same moment, they go by when they were started, however they come in', () => {
+  const cut = { status: 'error', unread: true }
+  const all = [conv('lead', 9, { made: 90 }), conv('other', 9, { made: 50 }), kid('a', 'lead', 1, { made: 5, ...cut }), kid('b', 'lead', 1, { made: 3, ...cut }), kid('c', 'other', 1, { made: 4, ...cut })]
+  for (const l of [all, [...all].reverse()]) {
+    const g = group(l)
+    assert.equal(convs(g.home), 'other lead')
+    assert.equal(ids(g.home[1].live), 'b a')
+  }
 })
 
 check('conversations not used for three days are put away, unless something goes on in them', () => {
@@ -146,9 +169,9 @@ check('conversations not used for three days are put away, unless something goes
 check('a schedule’s conversations are one row, the latest one’s, with the earlier ones under it', () => {
   const run = (id, at, more) => conv(id, at, { schedule: 'daily', ...more })
   const g = group([run('mon', 50), run('wed', 2), run('tue', 26, { unread: true }), kid('k', 'mon', 49), conv('other', 5)])
-  assert.equal(convs(g.home), 'other wed')
-  assert.equal(ids(g.home[1].live), 'tue')
-  assert.equal(ids(g.home[1].done), 'k mon')
+  assert.equal(convs(g.home), 'wed other')
+  assert.equal(ids(g.home[0].live), 'tue')
+  assert.equal(ids(g.home[0].done), 'k mon')
 })
 
 check('what no conversation in the list can hold is still in it: the conversation is gone or archived, or Home’s schedule started it', () => {

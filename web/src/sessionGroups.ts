@@ -8,7 +8,7 @@ import type { Session } from './types'
 
 /** The sessions under one row. */
 export interface Branch {
-  /** something goes on in them, or I haven't read them; the latest started first */
+  /** something goes on in them, or I haven't read them; the latest active first */
   live: Session[]
   /** finished and read, in one line until opened; the latest active first */
   done: Session[]
@@ -90,13 +90,17 @@ function summary(list: Session[], state: GroupInput['state']): Pick<Branch, 'sta
   return { state: top || 'done', n: top ? n.get(top)! : 0, comments }
 }
 
+/** The latest active first. A session's updatedAt moves when it is sent a
+ *  message, waits, or its turn ends, not while its agent writes: rows don't
+ *  trade places all the time. (Those a restart of Collie cut off have the
+ *  same one.) */
+const latestFirst = (a: Session, b: Session) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt
+
 function branch(list: Session[], state: GroupInput['state']): Branch {
   const finished = (s: Session) => state(s) === 'done' && !s.commentsUnread
   return {
-    // (By when they started, which never changes: a row stays in its place
-    // as its agent works, waits and ends.)
-    live: list.filter((s) => !finished(s)).sort((a, b) => b.createdAt - a.createdAt),
-    done: list.filter(finished).sort((a, b) => b.updatedAt - a.updatedAt),
+    live: list.filter((s) => !finished(s)).sort(latestFirst),
+    done: list.filter(finished).sort(latestFirst),
     ...summary(list, state),
   }
 }
@@ -157,21 +161,26 @@ export function groupSessions(x: GroupInput): Groups {
     const open = s.id === x.active || list.some((k) => k.id === x.active)
     ;(still && !open && x.now - at > QUIET_AFTER ? quiet : home).push(c)
   }
-  // By the day something last happened in them, then the latest started
-  // first (a schedule's, new each time it runs, after those I talk in): at
-  // work all day, they keep their order, and one that wakes up moves once.
-  const day = (c: Conversation) => new Date(last.get(c)!).setHours(0, 0, 0, 0)
-  const byDay = (a: Conversation, b: Conversation) => day(b) - day(a) || Number(!!a.s.schedule) - Number(!!b.s.schedule) || b.s.createdAt - a.s.createdAt
+  // By when something last happened in them, or in a session under them.
+  const byLast = (a: Conversation, b: Conversation) => last.get(b)! - last.get(a)! || b.s.createdAt - a.s.createdAt
   return {
     needs,
-    home: home.sort(byDay),
-    quiet: quiet.sort(byDay),
+    home: home.sort(byLast),
+    quiet: quiet.sort(byLast),
     loose: branch(loose, state),
     own: sorted(own),
     people: [...theirs]
       .map(([id, l]) => ({ id, ...branch(l, state) }))
       .sort((a, b) => x.name(a.id).localeCompare(x.name(b.id)) || (a.id < b.id ? -1 : 1)),
   }
+}
+
+/** The rows by their ids, to tell whether they moved. */
+export function orderOf(g: Groups): string {
+  const ids = (l: Session[]) => l.map((s) => s.id)
+  const under = (b: Branch) => [ids(b.live), ids(b.done)]
+  const convs = (l: Conversation[]) => l.map((c) => [c.s.id, under(c)])
+  return JSON.stringify([ids(g.needs), convs(g.home), convs(g.quiet), under(g.loose), ids(g.own), g.people.map((p) => [p.id, under(p)])])
 }
 
 /** The same rows in the same places, with what is in them as it is now:

@@ -432,7 +432,7 @@ var homeAnswerToolDefs = []map[string]any{
 		"description": "Answer a question a session of the user's is waiting on, for the user, when one of their rules (list_answer_rules) clearly covers it. Read it first (read_session, `entry`). " +
 			"Only questions: approvals (a tool, a plan, more permissions) are always the user's, and so are questions about deleting, publishing or releasing, money or permissions, " +
 			"ones asking for a secret, and ones no rule covers. Collie refuses those, and answers after 3 in a row without the user. " +
-			"Collie marks the answer as yours, with the rule, for the user and in the session; tell the user in your reply what you answered and under which rule (they can revoke it). Never answer by sending a message to a waiting session instead.",
+			"Collie marks the answer as yours, with the rule, for the user and in the session; tell the user in your reply what you answered and under which rule (they can revoke it).",
 		"inputSchema": obj(map[string]any{
 			"session": prop("string", "Session id"),
 			"entry":   prop("integer", "The question's entry number (read_session); default: the one it waits on"),

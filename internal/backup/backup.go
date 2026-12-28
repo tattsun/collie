@@ -79,9 +79,14 @@ func Run(dataDir, dest string, now time.Time) (string, int64, error) {
 	if err := os.Mkdir(out, 0o700); err != nil {
 		return "", 0, err
 	}
+	root, err := os.OpenRoot(data)
+	if err != nil {
+		return "", 0, err
+	}
+	defer root.Close()
 	var total int64
 	cp := func(rel string) error {
-		n, err := copyFile(filepath.Join(data, rel), filepath.Join(out, rel))
+		n, err := copyFile(root, rel, filepath.Join(out, rel))
 		total += n
 		return err
 	}
@@ -127,7 +132,7 @@ func Run(dataDir, dest string, now time.Time) (string, int64, error) {
 		case !d.Type().IsRegular():
 			return nil // sockets, links
 		}
-		if err := cp(rel); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
+		if err := cp(rel); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) && !errors.Is(err, errNotRegular) {
 			return err
 		}
 		return nil
@@ -148,15 +153,27 @@ func withLock(path string, fn func() error) error {
 	return fn()
 }
 
-func copyFile(src, dst string) (int64, error) {
-	in, err := os.Open(src)
+// errNotRegular: there is no regular file there (any more).
+var errNotRegular = errors.New("not a regular file")
+
+// copyFile copies the regular file at rel in root. Agents write some of
+// the folders in the data directory: no link is followed out of it or at
+// the end of the path, and nothing but a file is waited for.
+func copyFile(root *os.Root, rel, dst string) (int64, error) {
+	in, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
+		if fi, serr := root.Lstat(rel); serr != nil || !fi.Mode().IsRegular() {
+			return 0, fmt.Errorf("%s: %w: %w", rel, errNotRegular, err)
+		}
 		return 0, err
 	}
 	defer in.Close()
 	fi, err := in.Stat()
 	if err != nil {
 		return 0, err
+	}
+	if !fi.Mode().IsRegular() {
+		return 0, fmt.Errorf("%s: %w", rel, errNotRegular)
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return 0, err

@@ -109,39 +109,42 @@ func TestDefaultLimitsReachContainersAndChecks(t *testing.T) {
 	admin.Memory = "6g"
 
 	// Checks: a throwaway container with the project's limits.
-	repo := filepath.Join(t.TempDir(), "app")
-	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.WriteFile(mode, []byte("ok"), 0o644)
-	check := func(p model.Project) string {
-		t.Helper()
-		_ = os.Remove(log)
-		// (An allowlisted project's check has no network.)
-		p.Path, p.Runtime, p.Network = repo, "container", model.NetAllowlist
-		// (The fake prints no commit, so the check "fails": its run is
-		// what counts here.)
-		_, _ = m.RunCheck(context.Background(), CheckSpec{Project: p, Rev: "main", Command: "true"})
-		b, _ := os.ReadFile(log)
-		for _, l := range strings.Split(string(b), "\n") {
-			if strings.HasPrefix(l, "run ") {
-				return l
-			}
+	t.Run("checks", func(t *testing.T) {
+		skipUnlessSupported(t)
+		repo := filepath.Join(t.TempDir(), "app")
+		if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+			t.Fatal(err)
 		}
-		t.Fatalf("no run in\n%s", b)
-		return ""
-	}
-	if run := check(model.Project{ID: "p1"}); !strings.Contains(run, adminArgs) {
-		t.Errorf("check: no admin default in\n%s", run)
-	}
-	if run := check(model.Project{ID: "p1", Memory: "1g", CPUs: "1", Pids: 512}); !strings.Contains(run, ownArgs) {
-		t.Errorf("check: no own limits in\n%s", run)
-	}
-	// Without an admin default, the server's.
-	m.SetDefaultLimits(nil)
-	if run := check(model.Project{ID: "p1"}); !strings.Contains(run, "--memory 4g --memory-swap 4g --cpus 4 --pids-limit 4096") {
-		t.Errorf("check: no server default in\n%s", run)
-	}
+		_ = os.WriteFile(mode, []byte("ok"), 0o644)
+		check := func(p model.Project) string {
+			t.Helper()
+			_ = os.Remove(log)
+			// (An allowlisted project's check has no network.)
+			p.Path, p.Runtime, p.Network = repo, "container", model.NetAllowlist
+			// (The fake prints no commit, so the check "fails": its run is
+			// what counts here.)
+			_, _ = m.RunCheck(context.Background(), CheckSpec{Project: p, Rev: "main", Command: "true"})
+			b, _ := os.ReadFile(log)
+			for _, l := range strings.Split(string(b), "\n") {
+				if strings.HasPrefix(l, "run ") {
+					return l
+				}
+			}
+			t.Fatalf("no run in\n%s", b)
+			return ""
+		}
+		if run := check(model.Project{ID: "p1"}); !strings.Contains(run, adminArgs) {
+			t.Errorf("check: no admin default in\n%s", run)
+		}
+		if run := check(model.Project{ID: "p1", Memory: "1g", CPUs: "1", Pids: 512}); !strings.Contains(run, ownArgs) {
+			t.Errorf("check: no own limits in\n%s", run)
+		}
+		// Without an admin default, the server's.
+		m.SetDefaultLimits(nil)
+		if run := check(model.Project{ID: "p1"}); !strings.Contains(run, "--memory 4g --memory-swap 4g --cpus 4 --pids-limit 4096") {
+			t.Errorf("check: no server default in\n%s", run)
+		}
+	})
 }
 
 func TestCheckDefaultLimits(t *testing.T) {

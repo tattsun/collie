@@ -4,6 +4,10 @@
 // what has no entry stays in English (code, commands, file names).
 export function japanese(devPort) {
   return {
+    // ---- recipe-box: a request with a masked part ----
+    'The build is ready. A call to the deploy hook publishes it.': 'ビルドできました。デプロイ用の URL を呼ぶと公開されます。',
+    'Publish the recipe site': 'レシピのサイトを公開',
+
     // ---- recipe-box: the search box ----
     'The list is drawn by renderList in src/app.js, and ingredients are an array in recipes.js. If the filter is a pure function outside the DOM code it is easy to test.':
       '一覧は src/app.js の renderList が描いていて、材料は recipes.js の配列。絞り込みを DOM の外の純粋な関数にすればテストしやすい。',

@@ -700,6 +700,18 @@ const manualShots = [
       await page.locator('.port-row').first().waitFor({ timeout: 15_000 })
     },
   },
+  {
+    // A request with a masked part. (Near the end: its session goes on waiting.)
+    name: 'approval-hidden',
+    after: true,
+    async ready({ page, show, demo }) {
+      const [title, prompt] = demo.ask.publish
+      const s = await demo.api('POST', '/api/sessions', { projectId: demo.projects.recipe.id, agent: 'claude', title, prompt })
+      await waitStatus(demo, s.id, (st) => st === 'waiting')
+      await show(`#/s/${s.id}`)
+      await page.locator('.ask-masked').waitFor()
+    },
+  },
   // Last: from here on the page's clock is stopped in the evening.
   {
     name: 'bedtime-settings',

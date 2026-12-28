@@ -22,8 +22,8 @@ import (
 // memberDirRe: the ids a member's folder of worktrees is named by.
 var memberDirRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
-// fromMount is where the member's folder of worktrees that a session
-// continues the work of is in the container that fetches from it.
+// fromMount is where the member's own repository that a session continues
+// the work of is in the container that fetches from it.
 const fromMount = "/mnt/collie-from"
 
 // sessionRepo is the repository the session's worktree is from, as git in
@@ -96,10 +96,9 @@ func (m *Manager) newWorktree(p model.Project, a Actor, sid, wt, branch string, 
 }
 
 // fetchFromMember puts branch of owner's own repository at ref in uid's,
-// in a throwaway container that has owner's folder of worktrees read-only
-// (by its own path, which their agents can't swap for a link elsewhere),
-// uid's own repository and the project's repository, whose objects both
-// borrow.
+// in a throwaway container that has owner's own repository, read-only and
+// nothing else of theirs, uid's own repository, and the project's
+// repository, whose objects both borrow.
 func (m *Manager) fetchFromMember(p model.Project, owner, uid, branch, ref string) error {
 	var ops gitutil.Ops
 	if m.fetchHelper != nil {
@@ -113,16 +112,16 @@ func (m *Manager) fetchFromMember(p model.Project, owner, uid, branch, ref strin
 		if !memberDirRe.MatchString(pid) || !memberDirRe.MatchString(owner) || !memberDirRe.MatchString(uid) {
 			return fmt.Errorf("bad ids %q, %q, %q", pid, owner, uid)
 		}
-		from, to := m.sb.MemberWorktrees(pid, owner), m.sb.OwnRepoOnServer(pid, uid)
+		from, to := m.sb.OwnRepoOnServer(pid, owner), m.sb.OwnRepoOnServer(pid, uid)
 		if !isDir(from) || !isDir(to) {
 			return errors.New("a repository to continue the session's work from or in is missing")
 		}
-		mounts := []sandbox.Mount{{Src: p.Path, Dst: p.Path}, {Src: from, Dst: fromMount}, {Src: to, Dst: m.sb.OwnRepo(p.ID), Write: true}}
+		mounts := []sandbox.Mount{projectMount(p), {Src: from, Dst: fromMount}, {Src: to, Dst: m.sb.OwnRepo(p.ID), Write: true}}
 		ops = gitutil.Helper{Run: func(timeout time.Duration, _ bool, req []byte) ([]byte, error) {
 			return m.runOnceGit(p, mounts, timeout, req)
 		}}
 	}
-	return ops.FetchBranch(m.sessionRepo(p, model.Session{OwnRepo: true}), fromMount+"/"+sandbox.OwnRepoName, branch, ref)
+	return ops.FetchBranch(m.sessionRepo(p, model.Session{OwnRepo: true}), fromMount, branch, ref)
 }
 
 // worktreeStates is ops.WorktreeStates on the sessions' worktrees (o's

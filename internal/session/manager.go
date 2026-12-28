@@ -1266,6 +1266,11 @@ func (m *Manager) send(a Actor, sid, text string, imageIDs, fileIDs []string, vi
 	if err := m.ownUnsent(a.ID, imageIDs, files); err != nil {
 		return err
 	}
+	if via == "home" {
+		if err := m.homeMaySend(r); err != nil {
+			return err
+		}
+	}
 	if err := m.claimSent(sid, imageIDs, files); err != nil {
 		return err
 	}
@@ -1746,6 +1751,12 @@ func (m *Manager) subscribe(c *Client, sid string) error {
 	c.mu.Lock()
 	c.subs[sid] = true
 	c.mu.Unlock()
+	// Access is checked again once the subscription is on the list, where
+	// losing it (pushSession, Revalidate) takes it off.
+	if _, err := m.visibleSession(c.UserID, sid); err != nil {
+		c.unsubscribe(sid)
+		return err
+	}
 	c.enqueue(b)
 	return nil
 }

@@ -242,7 +242,7 @@ func imageHash() string {
 		}
 		return nil
 	})
-	h.Write([]byte(BaseImage))
+	h.Write([]byte(baseRefs()[0]))
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 

@@ -67,6 +67,7 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("POST /api/sessions/{id}/mcp/off", s.mcpTurnOff)
 	mx.HandleFunc("POST /api/mcp/return", s.mcpReturn)
 	mx.HandleFunc("DELETE /api/sessions/{id}/watching/{sid}", s.unwatch)
+	mx.HandleFunc("GET /api/sessions/{id}/asks/{ask}", s.askAsWritten)
 	mx.HandleFunc("POST /api/sessions/{id}/asks/{ask}", s.reply)
 	mx.HandleFunc("POST /api/sessions/{id}/asks/{ask}/revoke", s.revokeHomeAnswer)
 	mx.HandleFunc("POST /api/sessions/{id}/done-asks/{item}", s.answerDoneAsk)
@@ -689,6 +690,17 @@ func (s *Server) unwatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w)
+}
+
+// askAsWritten gives a session's owner a request that waits for them without
+// masking (see session.AskAsWritten).
+func (s *Server) askAsWritten(w http.ResponseWriter, r *http.Request) {
+	ask, err := s.m.AskAsWritten(actor(r), r.PathValue("id"), r.PathValue("ask"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, ask)
 }
 
 func (s *Server) reply(w http.ResponseWriter, r *http.Request) {

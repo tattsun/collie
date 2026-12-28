@@ -30,7 +30,9 @@ func TestAllowForSessionSaysWhatItAdds(t *testing.T) {
 			{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"npm test:*"},{"toolName":"WebSearch"}],"behavior":"allow","destination":"localSettings"},
 			{"type":"addDirectories","directories":["/srv/data"],"destination":"session"},
 			{"type":"setMode","mode":"acceptEdits","destination":"session"},
-			{"type":"somethingNew","x":1}
+			{"type":"somethingNew","x":1,"destination":"session"},
+			{"type":"addRules","rules":[{"toolName":"Bash"}],"behavior":"ask"},
+			{"type":"addRules","rules":[{"kind":"<new>"}],"behavior":"allow"}
 		]}}`))
 	if len(s.asks) != 1 {
 		t.Fatalf("asks: %d", len(s.asks))
@@ -49,6 +51,9 @@ func TestAllowForSessionSaysWhatItAdds(t *testing.T) {
 		{Kind: "rule", Value: "WebSearch"},
 		{Kind: "dir", Value: "/srv/data"},
 		{Kind: "mode", Value: "acceptEdits"},
+		{Kind: "other", Value: `{"type":"somethingNew","x":1}`},
+		{Kind: "other", Value: `{"behavior":"ask","rules":[{"toolName":"Bash"}],"type":"addRules"}`},
+		{Kind: "other", Value: `{"behavior":"allow","rules":[{"kind":"<new>"}],"type":"addRules"}`},
 	}
 	if !reflect.DeepEqual(always.Adds, want) {
 		t.Fatalf("adds = %+v, want %+v", always.Adds, want)

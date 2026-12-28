@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tattsun/collie/internal/mountcheck"
 )
 
 // onceFake is a podman whose `run` does what the file mode says, and whose
@@ -112,6 +115,135 @@ func TestRunOnce(t *testing.T) {
 	m.available = false
 	if _, err := m.RunOnce(ctx, RunSpec{Cmd: []string{"true"}}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("without podman: %v", err)
+	}
+}
+
+// mountingPodman is a podman whose `run` does what matters of one with
+// mounts: it runs what "before" holds, mounts them (on folders that are
+// there already), then runs the command, Collie's binary where it mounted
+// that.
+func mountingPodman(t *testing.T) (m *Manager, before string) {
+	t.Helper()
+	if err := exec.Command("unshare", "-Urm", "true").Run(); err != nil {
+		t.Skipf("no unprivileged user namespaces here: %v", err)
+	}
+	dir := t.TempDir()
+	before = filepath.Join(dir, "before")
+	script := `#!/bin/bash
+[ "$1" = run ] || exit 0
+sh "` + before + `" || exit 125
+exec unshare -Urm bash -c '
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-v)
+		IFS=: read -r src dst opts <<<"$2"
+		if [ "$dst" = "` + CollieBinPath + `" ]; then
+			bin=$src
+		else
+			mount --bind "$src" "$dst" || exit 125
+			[ -z "$opts" ] || mount -o remount,bind,"$opts" "$dst" || exit 125
+		fi
+		shift 2 ;;
+	--entrypoint) shift 3; break ;;
+	*) shift ;;
+	esac
+done
+[ "$1" != "` + CollieBinPath + `" ] || { shift; set -- "$bin" "$@"; }
+exec "$@"' podman "$@"
+`
+	p := filepath.Join(dir, "podman")
+	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m = newTestManager(t)
+	m.cfg.Podman, m.available, m.tag = p, true, "collie-agent:test"
+	return m, before
+}
+
+// The command runs only with the folders that were there when RunOnce was
+// called, and never with a link's target.
+func TestRunOnceMounts(t *testing.T) {
+	m, before := mountingPodman(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	dir := func(path string) string {
+		t.Helper()
+		p := filepath.Join(root, path)
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p, "name"), []byte(path), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	src, other, at, more := dir("src"), dir("other"), dir("at"), dir("more")
+	set := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(before, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(mounts ...Mount) (RunResult, error) {
+		return m.RunOnce(ctx, RunSpec{Mounts: mounts, Stdin: strings.NewReader("in"),
+			Cmd: []string{"sh", "-c", `cat "$1/name" -; echo; touch "$1/new" 2>/dev/null && echo writable; exit 7`, "sh", at}})
+	}
+
+	set("true")
+	if r, err := run(Mount{Src: src, Dst: at}); err != nil || r.Exit != 7 || r.Stdout != "srcin\n" || r.Stderr != "" {
+		t.Errorf("read-only: %+v %v", r, err)
+	}
+	if r, err := run(Mount{Src: src, Dst: at, Write: true}, Mount{Src: other, Dst: more}); err != nil || r.Exit != 7 || r.Stdout != "srcin\nwritable\n" {
+		t.Errorf("writable: %+v %v", r, err)
+	}
+
+	keep := src + ".before"
+	back := func() {
+		t.Helper()
+		_ = os.RemoveAll(src)
+		if err := os.Rename(keep, src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, by := range map[string]string{
+		"a link":         "ln -s '" + other + "' '" + src + "'",
+		"another folder": "cp -r '" + other + "' '" + src + "'",
+	} {
+		set("mv '" + src + "' '" + keep + "' && " + by)
+		for _, write := range []bool{false, true} {
+			r, err := run(Mount{Src: other, Dst: more}, Mount{Src: src, Dst: at, Write: write})
+			if err == nil || !strings.Contains(err.Error(), "changed while the container started") || r.Stdout != "" {
+				t.Errorf("replaced by %s (write %v) while the container starts: %+v %v", name, write, r, err)
+			}
+			back()
+		}
+	}
+
+	set("true")
+	l := filepath.Join(root, "link")
+	if err := os.Symlink(other, l); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := run(Mount{Src: l, Dst: at}); !errors.Is(err, mountcheck.ErrLink) || r.Stdout != "" {
+		t.Errorf("a link: %+v %v", r, err)
+	}
+	// In Collie's data folder, on the way there too.
+	m.cfg.DataDir = root
+	inner := dir("other/inner")
+	if err := os.MkdirAll(filepath.Join(root, "homes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(root, "homes", "p")); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := run(Mount{Src: filepath.Join(root, "homes", "p", "inner"), Dst: at}); !errors.Is(err, mountcheck.ErrLink) || r.Stdout != "" {
+		t.Errorf("through a link in the data folder: %+v %v", r, err)
+	}
+	if r, err := run(Mount{Src: inner, Dst: at}); err != nil || r.Stdout != "other/innerin\n" {
+		t.Errorf("in the data folder: %+v %v", r, err)
+	}
+	if r, err := run(Mount{Src: filepath.Join(l, "inner"), Dst: at}); err != nil || r.Stdout != "other/innerin\n" {
+		t.Errorf("in an entry of the data folder that is a link: %+v %v", r, err)
 	}
 }
 

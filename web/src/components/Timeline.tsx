@@ -8,10 +8,12 @@ import { api } from '../api'
 import { mathReady, renderBlocks } from '../markdown'
 import { showBlocks } from '../blocks'
 import { diagramsDrawn } from '../diagram'
-import { parseDiff, snippetDiff, diffStats, type DiffLine } from '../diff'
+import { parseDiff, diffStats, type DiffLine } from '../diff'
 import { readComments } from '../diffComments'
 import { SentComments } from './DiffComments'
-import { describeTool, riskTags } from './tools'
+import { describeTool, riskLabel, riskTags } from './tools'
+import { AskDetail, MaskedNote, Seen, askHead, editLines, useAsWritten } from './AskDetail'
+import { seen } from '../asked'
 import { ancestors, arrange, type Tree } from '../timelineTree'
 import { followsAfter, placeAt, type Place, type Stick } from '../timelineScroll'
 import { clockTime, cls, copyText, duration, firstLine, isTouch, shortMode } from '../util'
@@ -60,8 +62,9 @@ export function Markdown({ text, class: c }: { text: string; class?: string }) {
 }
 
 /** A diff. fold: in the chat, only its first lines until asked for all,
- *  rather than a box that scrolls inside the scrolling chat. */
-export function DiffView({ lines, max = 1500, fold, flat }: { lines: DiffLine[]; max?: number; fold?: number; flat?: boolean }) {
+ *  rather than a box that scrolls inside the scrolling chat; with rest, the
+ *  button says how many are left. show: how a line's text is drawn. */
+export function DiffView({ lines, max = 1500, fold, flat, rest, show }: { lines: DiffLine[]; max?: number; fold?: number; flat?: boolean; rest?: boolean; show?: (text: string) => ComponentChildren }) {
   const [all, setAll] = useState(false)
   const folded = !!fold && !all && lines.length > fold + 6
   const limit = folded ? fold! : max
@@ -71,20 +74,20 @@ export function DiffView({ lines, max = 1500, fold, flat }: { lines: DiffLine[];
       <div class={cls('diff', (!!fold || flat) && 'flat')}>
         {shown.map((l, i) => (
           <div key={i} class={'dl ' + l.k}>
-            {l.t || ' '}
+            {(show && l.t ? show(l.t) : l.t) || ' '}
           </div>
         ))}
         {!folded && lines.length > max && <div class="dl meta">{t('… {n} more lines', { n: lines.length - max })}</div>}
       </div>
-      {folded && <ShowAll n={lines.length} onClick={() => setAll(true)} />}
+      {folded && <ShowAll n={lines.length} left={rest ? lines.length - fold! : 0} onClick={() => setAll(true)} />}
     </>
   )
 }
 
-function ShowAll({ n, onClick }: { n: number; onClick: () => void }) {
+function ShowAll({ n, left, onClick }: { n: number; left?: number; onClick: () => void }) {
   return (
     <button class="btn small show-all" onClick={onClick}>
-      {t('Show all ({n} lines)', { n })}
+      {left ? t('Show the other {n} lines', { n: left }) : t('Show all ({n} lines)', { n })}
     </button>
   )
 }
@@ -119,23 +122,6 @@ function Stats({ lines }: { lines: DiffLine[] }) {
 
 function Pre({ text, class: c }: { text: string; class?: string }) {
   return <pre class={cls('out', c)}>{text}</pre>
-}
-
-function editLines(name: string, input: any): DiffLine[] | null {
-  if (!input) return null
-  if (name === 'Edit') return snippetDiff(input.old_string ?? '', input.new_string ?? '')
-  if (name === 'MultiEdit' && Array.isArray(input.edits)) {
-    const out: DiffLine[] = []
-    input.edits.forEach((e: any, i: number) => {
-      if (i) out.push({ k: 'hunk', t: '⋯' })
-      out.push(...snippetDiff(e.old_string ?? '', e.new_string ?? ''))
-    })
-    return out
-  }
-  if (name === 'Write' && typeof input.content === 'string') {
-    return input.content.split('\n').map((t: string) => ({ k: 'add' as const, t: '+' + t }))
-  }
-  return null
 }
 
 // ---------------------------------------------------------------- items
@@ -432,23 +418,6 @@ function ToolCall({ item, cwd }: { item: Item; cwd: string }) {
   )
 }
 
-function AskDetail({ ask, cwd }: { ask: Ask; cwd: string }) {
-  const lines = useMemo(() => {
-    if (ask.bodyKind === 'diff' && ask.body) return parseDiff(ask.body)
-    return editLines(ask.tool || '', ask.input)
-  }, [ask.body, ask.bodyKind, ask.tool, ask.input])
-  if (ask.bodyKind === 'md' && ask.body) return <Markdown text={ask.body} class="plan-body" />
-  if (lines) return <DiffView lines={lines} max={400} fold={40} />
-  if (ask.bodyKind === 'code' && ask.body) return <Pre text={ask.body} />
-  if (ask.tool === 'Bash' && ask.input?.command) return <Pre class="cmd" text={'$ ' + ask.input.command} />
-  if (ask.input && Object.keys(ask.input).length) {
-    const v = describeTool(ask.tool || '', ask.input, cwd)
-    if (v.detail && Object.keys(ask.input).length <= 2) return <Pre text={v.detail} />
-    return <Pre class="json" text={JSON.stringify(ask.input, null, 2)} />
-  }
-  return null
-}
-
 /** The one line an approval leads with: why the agent wants to do it. */
 function askPurpose(ask: Ask, detail: string): string {
   const i = ask.input && typeof ask.input === 'object' ? ask.input : {}
@@ -491,13 +460,14 @@ function AskFrom({ from }: { from?: string }) {
   return (
     <div class="ask-from">
       <IBot size={13} />
-      <span>{from ? t('From the sub-agent “{name}”', { name: from }) : t('From a sub-agent')}</span>
+      <span>{from ? t('From the sub-agent “{name}”', { name: seen(from) }) : t('From a sub-agent')}</span>
     </div>
   )
 }
 
 function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cwd: string; owner?: string; from?: string }) {
-  const ask = item.ask!
+  const w = useAsWritten(sid, item)
+  const { ask, marks } = w
   const [busy, send] = useReply(sid, item.id)
   const v = describeTool(ask.tool || '', ask.input, cwd)
   const Icon = v.icon
@@ -512,7 +482,7 @@ function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cw
       <div class={cls('ask-done', denied && 'denied')}>
         {denied ? <IX size={13} /> : <ICheck size={13} />}
         <span class="label">{ask.state === 'cancelled' ? t('Cancelled') : ts(ask.answer || '')}</span>
-        <span class="detail mono">{plan ? t('Plan') : `${v.label} ${v.detail}`}</span>
+        <span class="detail mono">{plan ? t('Plan') : seen(`${v.label} ${v.detail}`)}</span>
         {ask.state !== 'cancelled' && <AnsweredBy by={item.by} />}
       </div>
     )
@@ -523,8 +493,10 @@ function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cw
   // Why it is asked (Claude's reason), when it isn't the purpose already shown.
   const title = (ask.title || '').trim()
   const reason = !plan && title && title !== v.detail && !v.detail.endsWith(title) && ts(title) !== purpose ? title : ''
-  const tags = plan ? [] : riskTags(ask.tool || '', ask.input, cwd)
-  const always = (ask.options || []).find((o) => o.adds?.length)
+  // (A node still on an older version doesn't say: as well as the page can tell.)
+  const tags = plan ? [] : ask.risks ? ask.risks.map(riskLabel) : riskTags(ask.tool || '', ask.input, cwd)
+  const adding = (ask.options || []).filter((o) => o.adds?.length)
+  const head = askHead(ask, cwd)
   return (
     <div class={cls('card ask', plan && 'plan')}>
       <div class="card-head">
@@ -532,7 +504,11 @@ function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cw
         <span>{plan ? t('Plan ready') : t('Permission needed')}</span>
       </div>
       <AskFrom from={from} />
-      {purpose && <div class="ask-purpose">{purpose}</div>}
+      {purpose && (
+        <div class="ask-purpose">
+          <Seen text={purpose} marks={marks} />
+        </div>
+      )}
       {tags.length > 0 && (
         <div class="ask-tags">
           {tags.map((x) => (
@@ -545,36 +521,58 @@ function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cw
       {!plan && (
         <div class="ask-tool">
           <Icon size={14} />
-          <b>{v.label}</b>
-          <span class={cls('detail', v.mono && 'mono')}>{v.detail}</span>
+          <b>{seen(v.label)}</b>
+          {head && (
+            <span class={cls('detail', v.mono && 'mono')}>
+              <Seen text={head} marks={marks} />
+            </span>
+          )}
         </div>
       )}
-      {reason && <div class="ask-title">{ts(reason)}</div>}
+      {reason && (
+        <div class="ask-title">
+          <Seen text={ts(reason)} marks={marks} />
+        </div>
+      )}
       <div class="ask-body">
-        <AskDetail ask={ask} cwd={cwd} />
+        <AskDetail ask={ask} cwd={cwd} marks={marks} purpose={purpose} />
       </div>
+      <MaskedNote w={w} owner={owner} />
       {viewOnly ? (
         <OwnerAnswers owner={owner} />
       ) : (
         <>
           <div class="ask-actions">
-            {(ask.options || []).map((o) => (
-              <button key={o.id} class={cls('btn', o.style)} disabled={!!busy || old} onClick={() => send({ option: o.id }, o.id)}>
-                {busy === o.id ? <Spinner size={12} /> : null}
-                {ts(o.label)}
-              </button>
-            ))}
+            {(item.ask!.options || []).map((o, i) => {
+              const label = seen(ts(ask.options?.[i]?.label ?? o.label))
+              // Allowing what is hidden without a look is said, and isn't the button that stands out.
+              const blind = w.unseen && o.style !== 'danger'
+              return (
+                <button key={o.id} class={cls('btn', !blind && o.style)} disabled={!!busy || old} onClick={() => send({ option: o.id }, o.id)}>
+                  {busy === o.id ? <Spinner size={12} /> : null}
+                  {blind ? t('{option} without looking', { option: label }) : label}
+                </button>
+              )
+            })}
           </div>
-          {always && (
-            <div class="hint ask-adds">
-              {t('“{option}” allows these without asking, until this session ends:', { option: ts(always.label) })}
+          {adding.map((o) => (
+            <div key={o.id} class="hint ask-adds">
+              {t('“{option}” allows these without asking, until this session ends:', { option: seen(ts(o.label)) })}
               <ul>
-                {always.adds!.map((a, i) => (
-                  <li key={i}>{a.kind === 'rule' ? <code>{a.value}</code> : a.kind === 'dir' ? t('Files in {dir}', { dir: a.value }) : t('Mode: {mode}', { mode: shortMode(a.value) })}</li>
+                {o.adds!.map((a, i) => (
+                  <li key={i}>
+                    {a.kind === 'rule' || a.kind === 'other' ? (
+                      <code>
+                        <Seen text={a.value} marks={marks} />
+                      </code>
+                    ) : (
+                      <Seen text={a.kind === 'dir' ? t('Files in {dir}', { dir: a.value }) : t('Mode: {mode}', { mode: shortMode(a.value) })} marks={marks} />
+                    )}
+                  </li>
                 ))}
               </ul>
             </div>
-          )}
+          ))}
           <div class="hint">{t('Or type a message below to decline with instructions.')}</div>
         </>
       )}
@@ -583,8 +581,9 @@ function Approval({ item, sid, cwd, owner, from }: { item: Item; sid: string; cw
 }
 
 /** The answers to a question's questions, as the user picks and types them. */
-/** wait: it can't be answered just now. */
-function QuestionForm({ qs, disabled, wait, children }: { qs: Question[]; disabled?: boolean; wait?: boolean; children: (answers: Record<string, string[]> | null) => ComponentChildren }) {
+/** wait: it can't be answered just now. own: the same questions as the agent
+ *  wrote them, to read (an answer goes by what qs has); marks: as in Seen. */
+function QuestionForm({ qs, own = qs, marks, disabled, wait, children }: { qs: Question[]; own?: Question[]; marks?: readonly string[]; disabled?: boolean; wait?: boolean; children: (answers: Record<string, string[]> | null) => ComponentChildren }) {
   const [sel, setSel] = useState<Record<string, string[]>>({})
   const [other, setOther] = useState<Record<string, string>>({})
   const complete = qs.every((q) => (sel[q.id]?.length || 0) > 0 || other[q.id]?.trim())
@@ -605,18 +604,31 @@ function QuestionForm({ qs, disabled, wait, children }: { qs: Question[]; disabl
   }
   return (
     <>
-      {qs.map((q) => (
+      {qs.map((q, i) => (
         <div key={q.id} class="q">
-          {q.header && <div class="chip">{q.header}</div>}
-          <div class="q-text">{q.question}</div>
+          {q.header && (
+            <div class="chip">
+              <Seen text={own[i]?.header || q.header} marks={marks} />
+            </div>
+          )}
+          <div class="q-text">
+            <Seen text={own[i]?.question ?? q.question} marks={marks} />
+          </div>
           <div class="q-opts">
-            {(q.options || []).map((o) => {
+            {(q.options || []).map((o, j) => {
+              const says = own[i]?.options?.[j] ?? o
               const on = (sel[q.id] || []).includes(o.label)
               return (
                 <button key={o.label} class={cls('q-opt', on && 'on', q.multi && 'multi')} disabled={disabled || wait} onClick={() => toggle(q.id, o.label, q.multi)}>
                   <span class="mark" />
-                  <span class="q-label">{o.label}</span>
-                  {o.description && <span class="q-desc">{o.description}</span>}
+                  <span class="q-label">
+                    <Seen text={says.label} marks={marks} />
+                  </span>
+                  {says.description && (
+                    <span class="q-desc">
+                      <Seen text={says.description} marks={marks} />
+                    </span>
+                  )}
                 </button>
               )
             })}
@@ -642,6 +654,7 @@ function QuestionForm({ qs, disabled, wait, children }: { qs: Question[]; disabl
 }
 
 function QuestionCard({ item, sid, owner, from }: { item: Item; sid: string; owner?: string; from?: string }) {
+  const w = useAsWritten(sid, item)
   const ask = item.ask!
   const qs = ask.questions || []
   const [busy, send] = useReply(sid, item.id)
@@ -675,12 +688,16 @@ function QuestionCard({ item, sid, owner, from }: { item: Item; sid: string; own
         <span>{qs.length > 1 ? t('Questions') : t('Question')}</span>
       </div>
       <AskFrom from={from} />
-      <QuestionForm qs={qs} disabled={viewOnly} wait={old}>
+      <QuestionForm qs={qs} own={w.ask.questions} marks={w.marks} disabled={viewOnly} wait={old}>
         {(answers) =>
           viewOnly ? (
-            <OwnerAnswers owner={owner} />
+            <>
+              <MaskedNote w={w} owner={owner} question />
+              <OwnerAnswers owner={owner} />
+            </>
           ) : (
             <>
+              <MaskedNote w={w} owner={owner} question />
               {held > clock.value && (
                 <div class="hint home-may">{t('Your Home agent may answer this under your rules. If it doesn’t, you’re notified at {time}. You can answer it yourself now.', { time: clockTime(held) })}</div>
               )}

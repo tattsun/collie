@@ -31,7 +31,7 @@ type Codex struct {
 	order      []string
 	modeDirty  bool
 	modelDirty bool
-	diffs      map[string]string
+	diffs      map[string]codexPatch
 	// model is the model the thread runs on (Codex prices its tokens by
 	// it); counted: a token count came (thread/tokenUsage/updated), and
 	// count is its running total; turnCost what the turn's calls cost.
@@ -87,7 +87,7 @@ func NewCodex(cfg Config, sink Sink) *Codex {
 		sink:    sink,
 		calls:   map[int64]chan rpcReply{},
 		pending: map[string]*codexAsk{},
-		diffs:   map[string]string{},
+		diffs:   map[string]codexPatch{},
 		subs:    map[string]*codexSub{},
 	}
 }
@@ -828,7 +828,7 @@ func (c *Codex) onItem(item map[string]any, done bool, parent string) {
 		var files []string
 		diff := codexDiff(arr(item, "changes"), &files)
 		c.mu.Lock()
-		c.diffs[id] = diff
+		c.diffs[id] = codexPatch{files, diff}
 		c.mu.Unlock()
 		status := toolStatus(str(item, "status"), nil)
 		upsert(model.KindTool, func(it *model.Item) {
@@ -1021,12 +1021,16 @@ func (c *Codex) onServerRequest(id json.RawMessage, method string, p map[string]
 					if amend := obj(nm, "network_policy_amendment"); amend != nil {
 						if h := str(amend, "host"); h != "" {
 							op.Label = "Allow network access to " + h
+							if str(amend, "action") == "deny" {
+								op.Label, op.Style = "Deny network access to "+h, "danger"
+							}
 						}
 					}
 				} else {
 					for k := range v {
 						op.Label = k
 					}
+					op.Adds = []model.PermAdd{{Kind: "other", Value: plainJSON(v)}}
 				}
 			}
 			a.decisions = append(a.decisions, mustJSON(d))
@@ -1038,25 +1042,29 @@ func (c *Codex) onServerRequest(id json.RawMessage, method string, p map[string]
 	case "item/commandExecution/requestApproval":
 		a.kind = "decision"
 		ask.Tool = "Bash"
-		ask.Input = mustJSON(map[string]any{"command": cleanCommand(str(p, "command")), "cwd": str(p, "cwd")})
+		in := codexAsked(p)
+		in["command"], in["cwd"] = cleanCommand(str(p, "command")), str(p, "cwd")
+		ask.Input = mustJSON(in)
 		ask.Title = str(p, "reason")
 		decisionOptions(arr(p, "availableDecisions"))
 	case "item/fileChange/requestApproval":
 		a.kind = "decision"
 		c.mu.Lock()
-		diff := c.diffs[str(p, "itemId")]
+		patch := c.diffs[str(p, "itemId")]
 		c.mu.Unlock()
 		ask.Tool = "Patch"
+		in := codexAsked(p)
+		in["files"] = patch.files
+		ask.Input = mustJSON(in)
 		ask.Title = orDefault(str(p, "reason"), "Apply these changes?")
-		ask.Body, ask.BodyKind = diff, "diff"
+		ask.Body, ask.BodyKind = patch.diff, "diff"
 		decisionOptions(arr(p, "availableDecisions"))
 	case "item/permissions/requestApproval":
 		a.kind = "permissions"
 		a.perms = obj(p, "permissions")
 		ask.Tool = "Permissions"
 		ask.Title = orDefault(str(p, "reason"), "Additional permissions requested")
-		b, _ := json.MarshalIndent(a.perms, "", "  ")
-		ask.Body, ask.BodyKind = string(b), "code"
+		ask.Input = mustJSON(codexAsked(p))
 		ask.Options = []model.Option{
 			{ID: "turn", Label: "Allow for this turn", Style: "primary"},
 			{ID: "session", Label: "Allow for this session"},
@@ -1106,7 +1114,34 @@ func (c *Codex) onServerRequest(id json.RawMessage, method string, p map[string]
 
 // ---- helpers ----
 
-var shellWrap = regexp.MustCompile(`^(?:\S*/)?(?:bash|zsh|sh) -l?c (.*)$`)
+// codexPatch is a file change Codex announced, by its item's id.
+type codexPatch struct {
+	files []string
+	diff  string
+}
+
+// codexAsked is what a request of Codex's says of what it asks for, but for
+// what the card shows on its own and what only Codex needs.
+func codexAsked(p map[string]any) map[string]any {
+	in := map[string]any{}
+	for k, v := range p {
+		switch k {
+		case "threadId", "turnId", "itemId", "approvalId", "startedAtMs", "environmentId",
+			"commandActions", "reason", "availableDecisions", "proposedExecpolicyAmendment", "proposedNetworkPolicyAmendments":
+			continue
+		case "kind":
+			if v == "command" {
+				continue
+			}
+		}
+		if v != nil {
+			in[k] = v
+		}
+	}
+	return in
+}
+
+var shellWrap = regexp.MustCompile(`(?s)^(?:\S*/)?(?:bash|zsh|sh) -l?c (.*)$`)
 
 func cleanCommand(cmd string) string {
 	m := shellWrap.FindStringSubmatch(cmd)

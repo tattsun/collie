@@ -919,7 +919,22 @@ type Ask struct {
 	Questions []Question      `json:"questions,omitempty"`
 	State     string          `json:"state"` // pending | answered | cancelled
 	Answer    string          `json:"answer,omitempty"`
+	// Masked: a part of what the agent asks is masked here. The session's
+	// owner can have it as it is (session.AskAsWritten).
+	Masked bool `json:"masked,omitempty"`
+	// Risks are what an approval's card warns of (Risk…), from the request
+	// before masking: empty when there is nothing to warn of, and left out
+	// where it wasn't looked at (a question).
+	Risks []string `json:"risks,omitzero"`
 }
+
+// What an approval's card warns of (Ask.Risks).
+const (
+	RiskNetwork = "network"
+	RiskGitPush = "git-push"
+	RiskDeletes = "deletes"
+	RiskOutside = "outside" // reaches beyond the session's folder
+)
 
 type Option struct {
 	ID    string `json:"id"`
@@ -931,9 +946,10 @@ type Option struct {
 }
 
 // PermAdd is one permission an option adds: a rule ("Bash(npm test:*)",
-// or a bare tool name), a directory the agent may work in, or a mode.
+// or a bare tool name), a directory the agent may work in, a mode, or
+// something else, as the agent wrote it.
 type PermAdd struct {
-	Kind  string `json:"kind"` // rule | dir | mode
+	Kind  string `json:"kind"` // rule | dir | mode | other
 	Value string `json:"value"`
 }
 

@@ -382,9 +382,16 @@ const fallback = [{ say: '(demo) Sure.' }]
 
 const japaneseText = /[\u3040-\u30ff\u3400-\u9fff]/
 
+// ---- recipe-box: a request with a masked part (the user manual) ----
+const publish = [
+  { say: 'The build is ready. A call to the deploy hook publishes it.' },
+  bash("npm run build && curl -X POST -H 'Authorization: Bearer made-up-for-the-demo' https://example.com/hooks/publish", 'Publish the recipe site', { ask: {}, output: 'ok' }),
+]
+
 export function pickScenario(prompt) {
   const steps =
     (/across my projects|プロジェクト全体/.test(prompt) && homeLP) ||
+    (/Publish the recipe site|サイトを公開して/.test(prompt) && publish) ||
     (/Postgres 17/.test(prompt) && postgres) ||
     (/rate limit|レート制限/i.test(prompt) && rateLimit) ||
     (/card designs|カードのデザイン案/i.test(prompt) && cards) ||

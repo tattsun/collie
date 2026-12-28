@@ -40,10 +40,11 @@ An agent can hand parts of its work to sub-agents, which run beside it, often in
 2. Read the **Permission needed** card from the top:
    - The first line says what the step is for, in the agent's words.
    - Tags point out what to look at: **Network** (it reaches the internet), **git push**, **Deletes** (it removes files or data), **Outside the folder** (it touches files outside the session's folder).
-   - Below are the tool and the exact command, or the change to the file.
+   - Below are the tool and all it is given: the exact command or the change to the file, and every other argument by its name. A long one shows its start and a button that says how much is left, such as **Show the other 26 lines**.
+   - Characters you couldn't see otherwise, such as ones that turn the direction of the text or have no width, show as their code in a red frame (`U+202E`).
 3. Tap one of the buttons:
    - **Allow**: the agent does this step, this once.
-   - **Allow for this session** (when offered): the agent does it, and from then on does steps like it without asking. The card lists exactly what that covers, such as a command pattern (`Bash(npm test:*)`) or the files in a folder. It lasts while the agent keeps running: once it stops (after 30 idle minutes, or when its container restarts) and picks up again with your next message, it may ask again.
+   - **Allow for this session** (when offered): the agent does it, and from then on does steps like it without asking. The card lists exactly what that covers, such as a command pattern (`Bash(npm test:*)`) or the files in a folder. Something Collie has no words for is listed as the agent wrote it. It lasts while the agent keeps running: once it stops (after 30 idle minutes, or when its container restarts) and picks up again with your next message, it may ask again.
    - **Deny**: the agent doesn't do it and looks for another way, or tells you it can't go on.
 
    ![A permission request waiting in a session, with its buttons](images/approval.webp)
@@ -53,6 +54,20 @@ An agent can hand parts of its work to sub-agents, which run beside it, often in
 Codex sometimes offers other buttons: **Deny & stop** (deny, and end its turn), **Always allow** followed by a command, **Allow network access to** a host, or **Allow for this turn** when it asks for extra permissions.
 
 Antigravity and OpenCode name their own buttons, such as allowing once, allowing always, or rejecting. When you reject a request, OpenCode also ends its turn: send a message to tell it what to do instead.
+
+### When a part is hidden
+
+Collie masks what looks like a secret, such as a key or a token, wherever it shows what agents write. In a request too: the masked part reads `[redacted]`, the card says **A part of this is hidden**, and its other buttons say that you'd allow it **without looking**.
+
+![A permission request with a masked part: the note says that a part is hidden, with a button to show it](images/approval-hidden.webp)
+
+1. Tap **Show the hidden part**. The request shows as the agent wrote it, with what was masked marked.
+2. If it is what you expect, such as your own token in a command, tap **Allow**. If you see something else there, tap **Deny**.
+
+**Hide it again** masks it again; it is also masked again when you leave the page.
+
+> [!NOTE]
+> **How it works:** The agent does exactly what it asked for, the masked part included, and anything can look like a secret. That is why Collie works out the tags (**Network**, **Deletes**…) from the whole request, not from what it shows. Only you, who started the session, can have the hidden part shown: whoever else can view the session, your Home agent and your notifications never get it.
 
 ## Decline with instructions
 
@@ -75,7 +90,7 @@ The request is denied, and your text goes to the agent with the denial.
 
 **Skip** sends no answer, and the agent goes on without one. Answers to secret questions (a password an agent asks for) reach the agent but show as "(hidden)".
 
-A secret value in a question or in its options shows as `[redacted]`, as in the rest of the chat. Options that would then read the same get their place in the list as well, as in `[redacted] (2)`. The agent gets the option you chose as it wrote it.
+A secret value in a question or in its options shows as `[redacted]`, as in the rest of the chat. Options that would then read the same get their place in the list as well, as in `[redacted] (2)`. **Show the hidden part** shows you what it says. The agent gets the option you chose as it wrote it.
 
 Questions of a kind you leave to Home can be answered by your Home agent instead, under rules you set. Their answer is marked **by your Home agent**, and you can revoke it and answer again ([Home](home.md#let-home-answer-some-questions-for-you)).
 

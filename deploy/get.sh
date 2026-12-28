@@ -885,9 +885,10 @@ undo_old() {
   fi
 }
 
-# fetch_script NAME DIR: deploy/NAME of release $tag, into DIR.
+# fetch_script NAME DIR: deploy/NAME of release $tag, into DIR. Always by the
+# tag's full name (refs/tags/…): a short one can also mean a branch.
 fetch_script() {
-  curl -fsSL ${retry[@]+"${retry[@]}"} -o "$2/$1" "https://raw.githubusercontent.com/$repo/$tag/deploy/$1" ||
+  curl -fsSL ${retry[@]+"${retry[@]}"} -o "$2/$1" "https://raw.githubusercontent.com/$repo/refs/tags/$tag/deploy/$1" ||
     die "couldn't download deploy/$1 of $tag"
 }
 

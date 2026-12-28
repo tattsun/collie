@@ -49,7 +49,16 @@ func fetchRemote(c context.Context, repo, r string, env []string) error {
 		return fmt.Errorf("can't fetch %s: %w", r, err)
 	}
 	specs, _ := g.run(c, repo, "config", "--get-all", "remote."+r+".fetch")
-	refspecs := fetchRefspecs(strings.Split(strings.TrimSpace(specs), "\n"), r)
+	prefix := "refs/remotes/" + r + "/"
+	return fetchInto(c, g, repo, src, fetchRefspecs(strings.Split(strings.TrimSpace(specs), "\n"), r), prefix, prefix,
+		append(slices.Clone(env), "GIT_ALLOW_PROTOCOL=https:ssh:file"))
+}
+
+// fetchInto fetches refspecs, which write refs under prefix, from src into
+// repo's own git folder, as fetchRemote says: git runs in a repository of
+// Collie's own. known is a prefix of the refs that repo has which src may
+// have too.
+func fetchInto(c context.Context, g guarded, repo, src string, refspecs []string, prefix, known string, env []string) error {
 	root, gitDir, err := ownGitDir(c, g, repo)
 	if err != nil {
 		return err
@@ -82,8 +91,7 @@ func fetchRemote(c context.Context, repo, r string, env []string) error {
 		}
 	}
 	tenv := []string{"GIT_DIR=" + tmp}
-	prefix := "refs/remotes/" + r + "/"
-	have, _ := listRefs(c, g, repo, prefix)
+	have, _ := listRefs(c, g, repo, known)
 	var seed strings.Builder
 	for ref, id := range have {
 		if validRev(ref) {
@@ -94,7 +102,7 @@ func fetchRemote(c context.Context, repo, r string, env []string) error {
 		_ = runInputEnv(c, tmp, tenv, seed.String(), "update-ref", "--stdin")
 	}
 	args := append(slices.Clone(fetchGuard), "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--", src)
-	fenv := append(append(append([]string{}, env...), tenv...), "GIT_ASKPASS=", "SSH_ASKPASS=")
+	fenv := slices.Concat(env, tenv, []string{"GIT_ASKPASS=", "SSH_ASKPASS="})
 	if _, err := runEnv(c, tmp, fenv, append(args, refspecs...)...); err != nil {
 		return err
 	}
@@ -285,28 +293,16 @@ func shallowOf(root *os.Root) string {
 	return out.String()
 }
 
-// fetchGuard is what Collie's own fetch runs with, over its own
-// repository's configuration (and the user's): no hooks, no gc or
-// maintenance afterwards, no submodules, no refs of the object store's
-// alternates told to the remote (core.alternateRefsCommand runs a
-// command: its prefixes match nothing instead), and only the transports
-// that run no command of the URL's choosing.
+// fetchGuard is what Collie's own fetch runs with besides gitSwitches,
+// over its own repository's configuration (and the user's). Which
+// transports it may use is in GIT_ALLOW_PROTOCOL: only ones that run no
+// command of the URL's choosing.
 var fetchGuard = []string{
-	"-c", "core.hooksPath=/dev/null",
-	"-c", "core.fsmonitor=false",
-	"-c", "gc.auto=0",
-	"-c", "maintenance.auto=false",
 	"-c", "fetch.writeCommitGraph=false",
 	// A pack, however little comes (copyPacks takes packs).
 	"-c", "fetch.unpackLimit=1",
 	"-c", "transfer.unpackLimit=1",
 	"-c", "fetch.recurseSubmodules=false",
-	"-c", "submodule.recurse=false",
-	"-c", "core.alternateRefsPrefixes=refs/collie/none/",
-	"-c", "protocol.allow=never",
-	"-c", "protocol.https.allow=always",
-	"-c", "protocol.ssh.allow=always",
-	"-c", "protocol.file.allow=always",
 }
 
 // helperRe is git's "<transport>::<address>", which runs

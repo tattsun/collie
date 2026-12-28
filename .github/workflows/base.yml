@@ -1,0 +1,110 @@
+# Builds a new base of the agent image (internal/sandbox/image/base) and
+# publishes it to GHCR as ghcr.io/<owner>/collie-agent-base:
+#   gh workflow run base.yml --ref <branch>
+# It prints the line that records it in internal/sandbox/base.pin. Collie
+# uses a base only once that line is there, on main and in a release
+# (docs/releasing.md, "A new base"): nothing goes by the tags here.
+name: Agent base
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BASE_FILE: internal/sandbox/image/base/Containerfile
+
+jobs:
+  # Natively on each architecture. Nothing comes from a cache.
+  build:
+    name: Build (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      amd64: ${{ steps.build.outputs.amd64 }}
+      arm64: ${{ steps.build.outputs.arm64 }}
+    steps:
+      # Pinned to the same commits as in release.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: build
+        name: Build and push the base image (${{ matrix.arch }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/collie-agent-base"
+          image="$repo:$(sha256sum "$BASE_FILE" | cut -c1-12)-$GITHUB_RUN_ID"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # BuildKit pushes the layers itself: `docker push` got "unknown
+          # blob" from GHCR for the layer that came from docker.io.
+          docker buildx create --use --driver docker-container >/dev/null
+          for try in 1 2 3; do
+            if docker buildx build --pull --push --provenance=false --sbom=false \
+              --platform "linux/$ARCH" -f "$BASE_FILE" -t "$image-$ARCH" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --metadata-file "$RUNNER_TEMP/build.json" \
+              "$(dirname "$BASE_FILE")"; then
+              digest="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/build.json")"
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest for $image-$ARCH: $digest"; exit 1; }
+              echo "$ARCH=$digest" | tee -a "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "build or push failed (attempt $try)"
+            sleep $((try * 15))
+          done
+          exit 1
+
+  # Joins what the two jobs built, by their digests, and prints the line.
+  index:
+    name: Print the line for base.pin
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Join the architectures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/collie-agent-base"
+          hash="$(sha256sum "$BASE_FILE" | cut -c1-12)"
+          image="$repo:$hash-$GITHUB_RUN_ID"
+          [ -n "$AMD64" ] && [ -n "$ARM64" ] || { echo "missing a build: amd64 '$AMD64', arm64 '$ARM64'"; exit 1; }
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$image" "$repo@$AMD64" "$repo@$ARM64"
+          manifest="$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}')"
+          # Exactly those two are in it.
+          got="$(jq -r '[.manifests[] | "\(.platform.os)/\(.platform.architecture)@\(.digest)"] | sort | join(" ")' <<<"$manifest")"
+          [ "$got" = "linux/amd64@$AMD64 linux/arm64@$ARM64" ] || { echo "$image holds: $got"; exit 1; }
+          digest="$(jq -r .digest <<<"$manifest")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest for $image: $digest"; exit 1; }
+          echo "$hash $digest"
+          {
+            echo "In \`internal/sandbox/base.pin\`, put this line in place of the one there:"
+            echo
+            echo '```'
+            echo "$hash $digest"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

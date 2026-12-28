@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -20,15 +21,29 @@ import (
 // GHCR so a server doesn't have to build it.
 
 // BaseImage is the base this build uses, pinned by digest
-// (ghcr.io/…/collie-agent-base@sha256:…). The release workflow stamps it
-// in (tools/ldflags.sh), so each signed release decides which base its
-// servers run, and the registry can't hand them another. Builds from
-// source leave it empty and use the base published for their
-// base/Containerfile (BaseRepo:<hash>), or build that file here.
+// (ghcr.io/…/collie-agent-base@sha256:…). The release workflow stamps in
+// the one recorded in base.pin (tools/release/base.sh, tools/ldflags.sh), so
+// each signed release decides which base its servers run, and the registry
+// can't hand them another. Builds from source leave it empty and use the
+// one in base.pin too, or build their base/Containerfile here.
 var BaseImage = ""
 
-// BaseRepo is where the release workflow publishes the base.
+// BaseRepo is where the "Agent base" workflow publishes bases.
 var BaseRepo = "ghcr.io/tattsun/collie-agent-base"
+
+//go:embed base.pin
+var basePin string
+
+// pinnedBase returns the base recorded in base.pin (BaseRepo@sha256:…), or
+// "" when it was built from another base/Containerfile.
+func pinnedBase() string {
+	for l := range strings.Lines(basePin) {
+		if hash, digest, ok := strings.Cut(strings.TrimSpace(l), " "); ok && hash == BaseHash() {
+			return BaseRepo + "@" + digest
+		}
+	}
+	return ""
+}
 
 const (
 	baseFile      = "image/base/Containerfile"
@@ -38,7 +53,7 @@ const (
 // BaseHash identifies the base definition: the first 12 hex digits of the
 // SHA-256 of base/Containerfile, i.e. what
 // `sha256sum internal/sandbox/image/base/Containerfile | cut -c1-12` prints
-// in the release workflow.
+// in the workflows.
 func BaseHash() string {
 	b, err := imageFS.ReadFile(baseFile)
 	if err != nil {
@@ -48,13 +63,18 @@ func BaseHash() string {
 	return hex.EncodeToString(sum[:])[:12]
 }
 
-// baseRefs returns the references the base may go by on this server: the
-// pinned digest for a release, else the published tag and a local build.
+// baseRefs returns the references the base may go by on this server, the
+// best first: the pinned digest for a release, else the one in base.pin and
+// a local build. Never a tag in the registry.
 func baseRefs() []string {
 	if BaseImage != "" {
 		return []string{BaseImage}
 	}
-	return []string{BaseRepo + ":" + BaseHash(), localBaseRepo + ":" + BaseHash()}
+	local := localBaseRepo + ":" + BaseHash()
+	if ref := pinnedBase(); ref != "" {
+		return []string{ref, local}
+	}
+	return []string{local}
 }
 
 // prepareBase makes sure the base exists and returns its reference. dir
@@ -66,19 +86,22 @@ func (m *Manager) prepareBase(ctx context.Context, dir string, w io.Writer) (str
 			return ref, nil
 		}
 	}
-	fmt.Fprintf(w, "pulling the base image %s …\n", refs[0])
-	err := m.stream(ctx, dir, w, "pull", refs[0])
-	if err == nil {
-		return refs[0], nil
-	}
-	if BaseImage != "" {
-		return "", fmt.Errorf("pulling the base image %s failed: %w", refs[0], err)
+	local := refs[len(refs)-1]
+	if refs[0] != local || BaseImage != "" {
+		fmt.Fprintf(w, "pulling the base image %s …\n", refs[0])
+		err := m.stream(ctx, dir, w, "pull", refs[0])
+		if err == nil {
+			return refs[0], nil
+		}
+		if BaseImage != "" {
+			return "", fmt.Errorf("pulling the base image %s failed: %w", refs[0], err)
+		}
 	}
 	fmt.Fprintf(w, "no published base image for this definition; building it here (takes a few minutes) …\n")
-	if err := m.stream(ctx, dir+"/base", w, "build", "-t", refs[1], "-f", "Containerfile", "."); err != nil {
+	if err := m.stream(ctx, dir+"/base", w, "build", "-t", local, "-f", "Containerfile", "."); err != nil {
 		return "", fmt.Errorf("base image build failed: %w", err)
 	}
-	return refs[1], nil
+	return local, nil
 }
 
 // stream runs podman in dir with its output going to w. Builds' RUN steps

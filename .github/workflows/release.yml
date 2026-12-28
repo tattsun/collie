@@ -1,6 +1,6 @@
 # Builds, signs and publishes a release of a version tag:
 #   git tag v0.3.0 origin/main && git push origin v0.3.0
-#   then Actions → Release → Run workflow (tag: v0.3.0), or
+#   then at once Actions → Release → Run workflow (tag: v0.3.0), or
 #   gh workflow run release.yml -f tag=v0.3.0
 #   and once the build and the tests have passed, approve `publish` (Review
 #   deployments).
@@ -16,12 +16,13 @@
 # Actions and Workflows permissions, never Secrets, Environments,
 # Deployments or Administration, and the environment must keep a required
 # reviewer (docs/security.md#updates). Agents can change this file on
-# main, so check what changed since the last release before approving
-# (docs/releasing.md). The key is the environment's secret
-# COLLIE_RELEASE_KEY (`mise run release-key`).
+# main, so check what changed since the last release, up to the commit this
+# run is of, before approving (docs/releasing.md). The key is the
+# environment's secret COLLIE_RELEASE_KEY (`mise run release-key`).
 #
-# The tag is resolved once, in `check`; every later job stops unless the
-# tag still points at that commit, so only it gets built and signed.
+# The tag is resolved once, in `check`, and must be the commit this run is
+# of; every later job stops unless the tag still points at that commit, so
+# only it gets built and signed.
 #
 # `build` makes the release's binaries, and `test` runs the tests at the
 # same time. The desktop apps start with them too: they compile while the
@@ -53,12 +54,10 @@
 # app; Collie-Setup.exe) signed with the release key, for the release's
 # version (`release app`). Pre-releases get none.
 #
-# The agent image's base (internal/sandbox/image/base/Containerfile) is
-# published to GHCR as ghcr.io/<owner>/collie-agent-base:<hash of that
-# file>. It is built only when that tag is missing, or when "rebuild_base"
-# is ticked (to pick up Ubuntu updates). The release pins it by digest, so
-# servers run exactly the base it was made with, whatever the tag points to
-# later.
+# The agent image's base (internal/sandbox/image/base/Containerfile) is not
+# built here. The release pins the one whose digest is in the repository
+# (internal/sandbox/base.pin), whatever a tag in the registry points to. The
+# workflow "Agent base" (base.yml) builds a new one.
 name: Release
 # The tag shows in the run's name, so a reviewer sees what they approve.
 run-name: Release ${{ inputs.tag }}
@@ -67,27 +66,22 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Version tag to release (e.g. v0.3.0); it must be on main
+        description: Version tag to release (e.g. v0.3.0); it must be on main's newest commit
         required: true
         type: string
-      rebuild_base:
-        description: Rebuild the agent base image even if one exists for this definition (picks up Ubuntu updates)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 env:
   TAG: ${{ inputs.tag }}
-  REBUILD_BASE: ${{ inputs.rebuild_base }}
-  BASE_FILE: internal/sandbox/image/base/Containerfile
 
 jobs:
   check:
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
+      base-image: ${{ steps.base.outputs.image }}
     steps:
       - name: Check the tag name
         run: |
@@ -99,6 +93,13 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           fetch-depth: 0
 
+      # This run's jobs are the ones in this file as of the run's commit, the
+      # rest is the tag's. Both must be one commit: the one a reviewer looks at.
+      - name: Check this run is of the tag's commit
+        run: |
+          got="$(git rev-parse HEAD)"
+          [ "$got" = "$GITHUB_SHA" ] || { echo "::error::This run is of $GITHUB_SHA, but $TAG is $got. Tag main's newest commit and start the release right after (docs/releasing.md)."; exit 1; }
+
       - name: Check the tag is on main
         run: git merge-base --is-ancestor HEAD origin/main || { echo "$TAG is not on main"; exit 1; }
 
@@ -109,101 +110,27 @@ jobs:
         name: Pin the commit
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  # The agent base image, natively on each architecture.
-  base:
-    needs: check
-    strategy:
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ inputs.tag }}
-      - name: Check the tag still points at the checked commit
-        env:
-          SHA: ${{ needs.check.outputs.sha }}
+      # Here already, so that a release that can't pin one stops at once.
+      - id: base
+        name: Read the agent base image from base.pin
         run: |
-          got="$(git rev-parse HEAD)"
-          [ "$got" = "$SHA" ] || { echo "$TAG moved to $got after it was checked ($SHA)"; exit 1; }
+          image="$(tools/release/base.sh "$GITHUB_REPOSITORY_OWNER")"
+          echo "image=$image" | tee -a "$GITHUB_OUTPUT"
 
-      - name: Build and push the base image (${{ matrix.arch }})
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARCH: ${{ matrix.arch }}
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/collie-agent-base:$(sha256sum "$BASE_FILE" | cut -c1-12)"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if [ "$REBUILD_BASE" != true ] && docker buildx imagetools inspect "$image" >/dev/null 2>&1; then
-            echo "$image is already published"
-            exit 0
-          fi
-          # BuildKit pushes the layers itself: `docker push` got "unknown
-          # blob" from GHCR for the layer that came from docker.io.
-          docker buildx create --use --driver docker-container >/dev/null
-          for try in 1 2 3; do
-            if docker buildx build --pull --push --provenance=false --sbom=false \
-              --platform "linux/$ARCH" -f "$BASE_FILE" -t "$image-$ARCH" \
-              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-              "$(dirname "$BASE_FILE")"; then
-              exit 0
-            fi
-            echo "build or push failed (attempt $try)"
-            sleep $((try * 15))
-          done
-          exit 1
-
-  # Joins the architectures under one tag and hands its digest to the build.
-  base-index:
-    needs: [check, base]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      image: ${{ steps.index.outputs.image }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ inputs.tag }}
-      - name: Check the tag still points at the checked commit
-        env:
-          SHA: ${{ needs.check.outputs.sha }}
-        run: |
-          got="$(git rev-parse HEAD)"
-          [ "$got" = "$SHA" ] || { echo "$TAG moved to $got after it was checked ($SHA)"; exit 1; }
-
-      - id: index
+      # For the reviewer (docs/releasing.md). The release goes on without it.
+      - name: Sum up what changed since the last release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/collie-agent-base"
-          image="$repo:$(sha256sum "$BASE_FILE" | cut -c1-12)"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if [ "$REBUILD_BASE" = true ] || ! docker buildx imagetools inspect "$image" >/dev/null 2>&1; then
-            docker buildx imagetools create -t "$image" "$image-amd64" "$image-arm64"
-          fi
-          manifest="$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}')"
-          platforms="$(jq -r '[.manifests[].platform | select(.os != "unknown") | "\(.os)/\(.architecture)"] | sort | join(" ")' <<<"$manifest")"
-          [ "$platforms" = "linux/amd64 linux/arm64" ] || { echo "$image has platforms: $platforms"; exit 1; }
-          digest="$(jq -r .digest <<<"$manifest")"
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest for $image: $digest"; exit 1; }
-          echo "$image is $repo@$digest"
-          echo "image=$repo@$digest" >> "$GITHUB_OUTPUT"
+          tools/release/changes.sh "$TAG" >> "$GITHUB_STEP_SUMMARY" ||
+            echo "::warning::Couldn't sum up what changed since the last release: compare by hand (docs/releasing.md)"
 
   # npm packages and the build run here, without the signing key.
   build:
-    needs: [check, base-index]
+    needs: check
     runs-on: ubuntu-latest
     env:
-      COLLIE_BASE_IMAGE: ${{ needs.base-index.outputs.image }}
+      COLLIE_BASE_IMAGE: ${{ needs.check.outputs.base-image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -224,6 +151,7 @@ jobs:
 
       - name: Check the version and the base image
         run: |
+          [ -n "$COLLIE_BASE_IMAGE" ] || { echo "no base image"; exit 1; }
           got="$(./dist/collie-linux-amd64 --version)"
           [ "v$got" = "$TAG" ] || { echo "binary says $got, tag is $TAG"; exit 1; }
           for f in dist/collie-*-*; do

@@ -663,8 +663,8 @@ export interface Option {
   id: string
   label: string
   style?: 'primary' | 'danger'
-  /** what "Allow for this session" adds: a rule, a folder or a mode */
-  adds?: { kind: 'rule' | 'dir' | 'mode'; value: string }[]
+  /** what "Allow for this session" adds: a rule, a folder, a mode, or something else as the agent wrote it */
+  adds?: { kind: 'rule' | 'dir' | 'mode' | 'other'; value: string }[]
 }
 
 export interface QOption {
@@ -692,6 +692,10 @@ export interface Ask {
   questions?: Question[]
   state: 'pending' | 'answered' | 'cancelled'
   answer?: string
+  /** a part of it is masked; its owner can have it as it is (GET …/asks/<id>) */
+  masked?: boolean
+  /** what an approval's card warns of (riskLabel); unset from an older server */
+  risks?: string[]
 }
 
 export interface PlanStep {

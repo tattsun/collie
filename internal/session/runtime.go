@@ -851,9 +851,16 @@ func (s *sink) Put(it *model.Item) {
 	var asked *model.Ask
 	if c.Ask != nil && openAsk(c) {
 		a := *c.Ask
+		if c.Kind == model.KindApproval {
+			sess, _ := s.r.m.st.Session(s.r.id)
+			c.Ask.Risks = risks(a, sess.Cwd)
+		}
 		asked = &a
 	}
 	s.red.item(c)
+	if asked != nil {
+		c.Ask.Masked = !sameAsk(*asked, *c.Ask)
+	}
 	agentID := c.ID
 	id := s.timelineID(agentID)
 	kind, mine := s.mine[id]

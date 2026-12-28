@@ -46,6 +46,7 @@ import (
 	"github.com/tattsun/collie/internal/help"
 	"github.com/tattsun/collie/internal/metrics"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/mountcheck"
 	"github.com/tattsun/collie/internal/mountguard"
 	"github.com/tattsun/collie/internal/netprobe"
 	"github.com/tattsun/collie/internal/ops"
@@ -285,6 +286,11 @@ func Main(o Options) {
 	// again, as its inner part, in the new namespaces.
 	if len(os.Args) > 1 && seal.IsCommand(os.Args[1]) {
 		os.Exit(seal.Main(os.Args[1:], os.Stderr))
+	}
+	// Run by Collie in a throwaway container, in front of its command:
+	// does it have the folders Collie checked? (sandbox.RunOnce)
+	if len(os.Args) > 1 && os.Args[1] == mountcheck.Command {
+		os.Exit(mountcheck.Main(os.Args[2:], os.Stderr))
 	}
 	// Run by Collie inside an isolated project's container: the git
 	// operations Collie needs on the project's files (gitutil.Helper).

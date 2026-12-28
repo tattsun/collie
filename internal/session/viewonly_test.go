@@ -182,7 +182,9 @@ func TestHomeToolsLeaveOthersSessionsAlone(t *testing.T) {
 		t.Fatalf("the agent got %q", in.Text)
 	default:
 	}
-	// bob's own Home may.
+	// bob's own Home may, once it waits for nobody.
+	d.Reply("ask-1", agent.Reply{Option: "allow"})
+	m.setStatus("s", model.StatusIdle)
 	m.st.PutProject(model.Project{ID: "home-bob", Name: "Home", Path: t.TempDir(), OwnerUser: "bob", Home: true, Runtime: "container"})
 	m.st.PutSession(model.Session{ID: "chat-bob", ProjectID: "home-bob", Owner: "bob", Title: "chat"})
 	if text, isErr := callOn(t, m, homeConn("bob", "chat-bob"), "send_message", map[string]any{"session": "s", "text": "skip that"}); isErr {

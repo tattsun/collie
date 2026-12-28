@@ -577,6 +577,18 @@ func (m *Manager) StageUpload(projectID, userID, hostPath, name string) (string,
 	return Home + "/" + name, nil
 }
 
+// IsStaged reports whether the user's container home for the project has a
+// file at name (relative to the home), itself and not a link.
+func (m *Manager) IsStaged(projectID, userID, name string) bool {
+	root, err := os.OpenRoot(m.HomeDir(projectID, userID))
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	fi, err := root.Lstat(name)
+	return err == nil && fi.Mode().IsRegular()
+}
+
 // RemoveStaged deletes a file or folder (relative to the home) from the
 // user's container home for the project.
 func (m *Manager) RemoveStaged(projectID, userID, name string) error {

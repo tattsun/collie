@@ -1,10 +1,12 @@
 package backup
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -75,5 +77,42 @@ func TestBackupCopiesTheStateFiles(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(data, "state.json"), []byte("{"), 0o600)
 	if _, _, err := Run(data, t.TempDir(), time.Now()); err == nil {
 		t.Fatal("backed up a broken state.json")
+	}
+}
+
+// Only regular files within the data directory are copied, whatever has
+// taken a file's place since it was listed, and none is waited for.
+func TestCopyFileTakesRegularFilesOnly(t *testing.T) {
+	data, elsewhere, out := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(elsewhere, "f"), []byte("not Collie's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "f"), []byte("a file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(elsewhere, "f"), filepath.Join(data, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(data, "folder")); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(data, "fifo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if n, err := copyFile(root, "f", filepath.Join(out, "f")); err != nil || n != 6 {
+		t.Errorf("a file: %d bytes, %v", n, err)
+	}
+	for _, name := range []string{"link", "folder/f", "fifo", "gone"} {
+		if _, err := copyFile(root, name, filepath.Join(out, name)); !errors.Is(err, errNotRegular) {
+			t.Errorf("%s: %v, want errNotRegular", name, err)
+		}
+		if _, err := os.Lstat(filepath.Join(out, name)); err == nil {
+			t.Errorf("%s was copied", name)
+		}
 	}
 }

@@ -619,6 +619,15 @@ func mustJSON(v any) json.RawMessage {
 	return b
 }
 
+// plainJSON is v as JSON to read, with < > & as they are.
+func plainJSON(v any) string {
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	_ = e.Encode(v)
+	return strings.TrimSpace(b.String())
+}
+
 func str(m map[string]any, k string) string {
 	if v, ok := m[k].(string); ok {
 		return v

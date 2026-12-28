@@ -60,22 +60,53 @@ sign() {
 }
 
 printf '%s\n' "$APPLE_API_KEY" > "$work/key.p8"
+# ask COMMAND...: runs notarytool, with its answer in notary.json.
+ask() {
+  local rc=0
+  : > "$work/notary.json"
+  xcrun notarytool "$@" --key "$work/key.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" \
+    --output-format json > "$work/notary.json" 2> "$work/notary.err" || rc=$?
+  cat "$work/notary.err" >&2
+  return "$rc"
+}
+answer() { jq -r ".$1 // empty" "$work/notary.json" 2>/dev/null || true; }
+# cut_off: whether the last ask ended because Apple couldn't be reached, not
+# by an answer.
+cut_off() {
+  grep -qiE 'NSURLErrorDomain|CFNetwork|POSIXError|NWError|timed out|connection|network|offline|status ?code: *(Optional\()?(429|5[0-9][0-9])' "$work/notary.err"
+}
+
 # notarize FILE: sends FILE (a zip or a disk image) to Apple and waits for
-# its verdict.
+# its verdict, half an hour at most. Only when the connection breaks off
+# does it ask again: Apple goes on with what it has received.
 notarize() {
-  xcrun notarytool submit "$1" --key "$work/key.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" \
-    --wait --timeout 30m --output-format json > "$work/notary.json" || true
-  id="$(jq -r '.id // empty' "$work/notary.json" 2>/dev/null || true)"
-  status="$(jq -r '.status // empty' "$work/notary.json" 2>/dev/null || true)"
+  local name id='' status='' try left end=$((SECONDS + 1800))
+  name="$(basename "$1")"
+  for try in 1 2 3; do
+    if ask submit "$1"; then id="$(answer id)"; break; fi
+    if [ "$try" = 3 ] || ! cut_off; then break; fi
+    echo "Couldn't reach Apple to send $name (attempt $try)"
+    sleep $((try * 15))
+  done
+  for try in 1 2 3 4 5; do
+    left=$((end - SECONDS))
+    if [ -z "$id" ] || [ "$left" -le 0 ]; then break; fi
+    ask wait "$id" --timeout "${left}s" || true
+    status="$(answer status)"
+    case "$status" in '' | 'In Progress') ;; *) break ;; esac # (a verdict)
+    if [ "$try" = 5 ] || ! cut_off; then break; fi
+    echo "Lost Apple while waiting for its verdict on $name ($id, attempt $try)"
+    sleep $((try * 15))
+  done
   if [ "$status" != Accepted ]; then
-    echo "::error::Apple did not notarize $(basename "$1"): ${status:-no answer}"
+    echo "::error::Apple did not notarize $name: ${status:-no answer}"
     cat "$work/notary.json" || true
     if [ -n "$id" ]; then
       xcrun notarytool log "$id" --key "$work/key.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" || true
     fi
     exit 1
   fi
-  echo "Notarized $(basename "$1") ($id)"
+  echo "Notarized $name ($id)"
 }
 
 # Inside out: the Collie binary the app carries, then the app itself (its

@@ -139,6 +139,9 @@ func (m *Manager) SealPrefix(p model.Project, userID string, a SealArgs) ([]stri
 			{Path: gitDir + "/reftable"},
 			{Path: gitDir + "/worktrees/" + admin, Need: true},
 			{Path: wt, Need: true},
+			// Which repository it is a worktree of.
+			{Path: gitDir + "/worktrees/" + admin + "/commondir", ReadOnly: true, Need: true},
+			{Path: wt + "/.git", ReadOnly: true, Need: true},
 			// The profile (see runArgs).
 			{Path: at(".gitconfig"), ReadOnly: true},
 			{Path: at(".claude/CLAUDE.md"), ReadOnly: true},

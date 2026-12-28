@@ -11,6 +11,7 @@ import (
 
 	"github.com/tattsun/collie/internal/gitutil"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/mountcheck"
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/store"
 	"github.com/tattsun/collie/internal/testguard"
@@ -21,6 +22,9 @@ import (
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "git-helper" {
 		os.Exit(gitutil.ServeHelper(os.Stdin, os.Stdout))
+	}
+	if len(os.Args) > 1 && os.Args[1] == mountcheck.Command {
+		os.Exit(mountcheck.Main(os.Args[2:], os.Stderr))
 	}
 	if dir := os.Getenv(fakeAsksEnv); dir != "" {
 		fakeAsks(dir)

@@ -10,6 +10,7 @@
   --bg2: #15161a;
   --panel: #1a1b1f;
   --elev: #212328;
+  --sel: #212328;
   --hover: #272a30;
   --border: #2a2c32;
   --border2: #363940;
@@ -74,6 +75,7 @@
   --bg2: #efefec;
   --panel: #ffffff;
   --elev: #f0f0ed;
+  --sel: #ffffff;
   --hover: #e8e8e4;
   --border: #e2e2de;
   --border2: #d3d3ce;
@@ -989,7 +991,8 @@ button.chip {
   gap: 6px;
 }
 .side-tab.on {
-  background: var(--elev);
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1px var(--border2);
   color: var(--text);
 }
 .side-close {
@@ -1066,8 +1069,7 @@ button.chip {
   padding: 6px 8px;
   border-radius: 7px;
 }
-.home-box .prow:hover,
-.home-box .prow.active {
+.home-box .prow:hover:not(.active) {
   background: var(--hover);
 }
 .home-row .icon,
@@ -1122,11 +1124,12 @@ button.chip {
   white-space: nowrap;
 }
 .pd-fold-head:hover,
-.pd-row:hover,
-.pd-row.active {
+.pd-row:hover {
   background: var(--hover);
 }
 .pd-row.active {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1px var(--border2);
   font-weight: 600;
 }
 /* On a phone, on the default Home's page: a box of its own, with rows to tap. */
@@ -1162,9 +1165,27 @@ button.chip {
 .prow:hover {
   background: var(--hover);
 }
+/* What is open: a surface of its own, an edge, and a mark at its side that
+   stands out in every theme (theme-check.mjs). */
 .srow.active,
-.prow.active {
-  background: var(--elev);
+.prow.active,
+.lrow.active {
+  position: relative;
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1px var(--border2);
+}
+.srow.active::before,
+.prow.active::before,
+.lrow.active::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  width: 3px;
+  height: min(24px, 60%);
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  transform: translateY(-50%);
 }
 .srow.archived {
   opacity: 0.55;
@@ -1172,6 +1193,244 @@ button.chip {
 .srow-main {
   flex: 1;
   min-width: 0;
+}
+/* What needs me, in a list with Home's conversations: it stands apart from
+   what is folded below. */
+.srow.asks:not(.active) {
+  background: color-mix(in srgb, var(--amber) 6%, var(--panel));
+}
+/* SessionGroups.tsx: rows of one line. Home's conversations and other
+   people, a button before the name to open them; and what is under them. */
+.slist {
+  --tog: 30px;
+  --line: 34px;
+}
+@media (pointer: coarse) {
+  .slist {
+    --tog: 44px;
+    --line: 44px;
+  }
+}
+.lgroup,
+.lkids {
+  display: flex;
+  flex-direction: column;
+  gap: var(--row-gap);
+}
+.lrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--line);
+  padding: 0 10px 0 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .lrow:hover:not(.active) {
+    background: var(--hover);
+  }
+}
+.lrow.archived {
+  opacity: 0.55;
+}
+.lrow:focus-visible,
+.lrow-tog:focus-visible,
+.lrow-go:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+button.lrow,
+.lrow button {
+  cursor: pointer;
+}
+.lrow.conv,
+.lrow.more {
+  gap: 0;
+  padding: 0;
+}
+.lrow-tog {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--tog);
+  min-height: var(--line);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+}
+.lrow .chev {
+  flex: none;
+  transition: transform 0.15s;
+}
+[aria-expanded='true'] > .chev,
+[aria-expanded='true'] > .lrow-tog > .chev {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lrow .chev {
+    transition: none;
+  }
+}
+.lrow.fold {
+  gap: 0;
+}
+.lrow.fold > :not(.lrow-tog) {
+  margin-inline-end: 8px;
+}
+.lrow.fold > :last-child {
+  margin-inline-end: 0;
+}
+.lrow-go {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--line);
+  padding: 0 10px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+.lrow-title {
+  flex: 0 1 auto;
+  min-width: 4.5em;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lrow.unread .lrow-title {
+  font-weight: 700;
+}
+.lrow.fold > .lrow-title,
+.lrow.kid > .lrow-title {
+  flex: 1;
+}
+.lrow .avatar {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  color: var(--text);
+  font-size: 11px;
+}
+.lrow.kid {
+  padding-inline-start: var(--tog);
+  font-size: 13.5px;
+}
+.lrow.kid.done:not(.unread) .lrow-title {
+  color: var(--dim);
+  font-weight: 400;
+}
+.lrow.more {
+  color: var(--dim);
+  font-size: 13px;
+}
+.lkids > .lrow.more > .lrow-go {
+  /* (its arrow under the dots of the rows above it) */
+  padding-inline-start: calc(var(--tog) - 2px);
+}
+.lrow.more .lrow-title {
+  font-weight: 400;
+}
+.lrow-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  max-width: 11em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12px;
+}
+.lrow-state.is-needs {
+  color: var(--amber);
+  font-weight: 700;
+}
+.lrow-state.is-failed {
+  color: var(--red);
+  font-weight: 600;
+}
+.lrow-state.is-working {
+  color: var(--blue);
+}
+.lrow-state.is-new {
+  color: var(--green);
+}
+.lrow-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 4 auto;
+  min-width: 1.4em;
+  max-width: 8em;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.lrow-chip > span,
+.lrow-chip:not(:has(> span)) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lrow-chip .icon {
+  flex: none;
+}
+.lrow .pd-mark {
+  flex: 0 2 auto;
+  min-width: 1.4em;
+  max-width: 7em;
+}
+/* The list's heading for Home, in place of the sidebar's Home: its page,
+   and a new conversation. */
+.home-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  padding-block: 8px 2px;
+}
+.home-h a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+.home-h a:hover,
+.home-h a[aria-current] {
+  color: var(--text);
+}
+.home-h > span .icon {
+  color: var(--accent);
+}
+.home-h > .icon-btn {
+  margin-inline-end: -5px;
+}
+.home-h > span > a {
+  position: relative;
+}
+/* a finger's reach, past the words */
+.home-h > span > a::after {
+  content: '';
+  position: absolute;
+  inset: -12px -16px;
 }
 .srow-top {
   display: flex;
@@ -1334,6 +1593,10 @@ button.chip {
   right: 10px;
   transform: translateY(-50%);
 }
+.sw:has(.lrow) .sw-btn {
+  top: 50%;
+  transform: translateY(-50%);
+}
 .sw-btn:hover {
   color: var(--text);
   border-color: var(--faint);
@@ -1359,7 +1622,8 @@ button.chip {
     visibility: hidden;
   }
   /* the row still looks hovered while the pointer is on its button */
-  .sw:hover .srow:not(.active) {
+  .sw:hover .srow:not(.active),
+  .sw:hover .lrow:not(.active) {
     background: var(--hover);
   }
   .sw:hover .prow-card {
@@ -7551,6 +7815,18 @@ pre.out.cmd.fold {
   align-items: center;
   flex: none;
   color: var(--dim);
+}
+/* with the conversation it started from, which gives way like the project */
+.srow-home.named {
+  flex: 1 1 6em;
+  gap: 3px;
+  min-width: 0;
+  max-width: max-content;
+}
+.srow-home.named > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Marks.tsx: a conversation in my Home, where other sessions show their
    project: ⌂ Home in an outlined pill, unlike the filled agent chips. */

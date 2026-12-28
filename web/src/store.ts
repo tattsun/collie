@@ -17,6 +17,7 @@ import { lastOf, openDoneAsks, prepend, rejoin, settled, type Loaded } from './t
 import { clockTime } from './util'
 import { dropPending } from './githubPending'
 import { draftsOf } from './settingsDrafts'
+import { dropSignIns } from './signInsBegun'
 import { movedTo } from './settingsMoved'
 
 // ---------------------------------------------------------------- state
@@ -204,8 +205,8 @@ export const paddockSignIns = signal<Record<string, PaddockSignIns>>({})
 /** The paddock whose sign-ins my agents in the project get ('': mine outside paddocks). */
 export const projectPaddock = (projectId?: string) => (projectId && projectById.value.get(projectId)?.paddock) || ''
 export const signInBase = (pd?: string) => (pd ? `/api/paddocks/${encodeURIComponent(pd)}` : '/api/me')
-/** The page to sign my agents in on, for a paddock or outside them. */
-export const signInsPage = (pd?: string) => (pd ? `#/account/paddocks/${pd}` : '#/account/agents')
+/** Where to sign that agent of mine in, for a paddock or outside them. */
+export const signInsPage = (agent: 'codex' | 'antigravity' | 'opencode', pd?: string) => `${pd ? `#/account/paddocks/${pd}` : '#/settings/accounts'}?at=${agent}`
 
 export const codexStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.codex || null : codexStatus.value)
 export const antigravityStatusIn = (pd?: string) => (pd ? paddockSignIns.value[pd]?.antigravity || null : antigravityStatus.value)
@@ -1125,6 +1126,7 @@ export function applyState(d: any) {
     draftsOf(d.me?.id || '')
     if (!same) answerRules.value = null
     dropPending(d.me?.id)
+    dropSignIns(d.me?.id)
     const all: Project[] = d.projects || []
     put(homeProject, all.find((p) => p.home && !p.paddock) || null)
     put(paddockHomes, all.filter((p) => p.home && p.paddock))

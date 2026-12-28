@@ -641,8 +641,8 @@ const manualShots = [
     name: 'agent-accounts',
     async ready({ page, show }) {
       await show('#/settings')
-      await page.evaluate(() => (location.hash = '#/account/agents'))
-      await page.locator('.card').nth(2).waitFor()
+      await page.evaluate(() => (location.hash = '#/settings/accounts'))
+      await page.locator('[data-at="opencode"]').waitFor()
     },
   },
   {

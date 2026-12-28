@@ -9,9 +9,9 @@ import { authed, desktop, go, me, paddockById, paddocks, projects, toast, toastE
 import type { PaddockGitHub } from '../types'
 import { copyText } from '../util'
 import { IAlert, ICheck, IExternal, Spinner } from './icons'
-import { SaveBar, SettingBlock, SettingField, SettingFixed, SettingLink, SettingRow } from './SettingRow'
+import { Needs, SaveBar, SettingBlock, SettingField, SettingFixed, SettingLink, SettingRow, SettingSaid, SettingWay } from './SettingRow'
 import { PlaceRows } from './SettingsTools'
-import { Modal, rich } from './ui'
+import { Modal, rich, useSomebodyElse } from './ui'
 
 // Settings → GitHub, and choosing a connection elsewhere (package github on
 // the server): an admin creates this Collie's GitHub App once, then everyone
@@ -423,13 +423,6 @@ const revokeHint = (c: Conn) =>
       ? t('Collie no longer has the token. To revoke it on GitHub too: Settings → Developer settings → Personal access tokens.')
       : t('Collie no longer has the token. Revoke it on GitHub where you made it.')
 
-/** In a row's value: something is to be done. */
-const Needs = ({ children }: { children: ComponentChildren }) => (
-  <span class="warn">
-    <IAlert size={12} /> {children}
-  </span>
-)
-
 /** One connection. Where it reaches is asked of GitHub once it is opened. */
 function ConnRow({ c, isDefault, installUrl, onChanged, onNote }: { c: Conn; isDefault: boolean; installUrl?: string; onChanged: () => void; onNote: (text: string) => void }) {
   const named = c.label !== c.login
@@ -646,11 +639,7 @@ export function GitHubTokenModal({ onClose, onDone, label: initial = '', replace
   const [token, setToken] = useState('')
   const [label, setLabel] = useState(initial)
   const [busy, setBusy] = useState(false)
-  // Somebody else has signed in: it isn't theirs.
-  const mine = useRef(me.value?.id)
-  const gone = me.value?.id !== mine.current
-  useEffect(() => void (gone && onClose()), [gone])
-  if (gone) return null
+  if (useSomebodyElse(onClose)) return null
   const save = async () => {
     setBusy(true)
     try {
@@ -806,14 +795,7 @@ function GitHubRows({ d, used, load }: { d: MyGitHub; used: GitHubUsed; load: ()
         {conns.map((c) => (
           <ConnRow key={c.id} c={c} isDefault={c.id === d.default} installUrl={d.app?.installUrl} onChanged={load} onNote={setResult} />
         ))}
-        {result && (
-          <div class="sr gh-said small" role="status">
-            <span class="grow">{result}</span>
-            <button type="button" class="link-btn" onClick={() => setResult('')}>
-              {t('Close')}
-            </button>
-          </div>
-        )}
+        {result && <SettingSaid onClose={() => setResult('')}>{result}</SettingSaid>}
         {/* (Closed again once one is connected.) */}
         <ConnectRow key={round} d={d} onStart={() => setResult('')} onDone={connected} />
       </SettingBlock>
@@ -957,12 +939,15 @@ function ConnectRow({ d, onStart, onDone }: { d: MyGitHub; onStart: () => void; 
               </p>
             )}
             {ways.map((w, i) => (
-              <div key={w.how} class="gh-way">
-                <button type="button" class={i || conns.length ? 'btn small' : 'btn primary small'} disabled={!!busy} onClick={() => (w.how === 'token' ? (onStart(), setPasting(true)) : start(w.how))}>
-                  {busy === w.how && <Spinner size={12} />} {w.label}
-                </button>
-                <p class="dim small">{w.hint}</p>
-              </div>
+              <SettingWay
+                key={w.how}
+                label={w.label}
+                hint={w.hint}
+                primary={!i && !conns.length}
+                busy={busy === w.how}
+                disabled={!!busy}
+                onClick={() => (w.how === 'token' ? (onStart(), setPasting(true)) : start(w.how))}
+              />
             ))}
             {!d.app && me.value?.admin && (
               <p class="dim small">{rich(t('To have agents reach only the repositories each person chooses, set up a GitHub App in {where}.'), { where: <a href="#/settings/github?at=github-app">{t('Settings → GitHub → GitHub App')}</a> })}</p>

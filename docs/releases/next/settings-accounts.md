@@ -1,0 +1,3 @@
+- **Agents' accounts, on one screen**: **Settings** → **Agent accounts** has a row for each of your Claude accounts and for Codex, Antigravity and OpenCode, with what is signed in. It also says which Claude account your paddocks and projects use, and when a key among your variables is used instead. Links to where these were lead there.
+- **Signing in no longer starts over**: close the row, look at another screen, or have your phone load Collie again while you are on the sign-in page of Claude, AWS, OpenAI or Google. When you come back, you go on where you were. **Cancel** ends a sign-in.
+- **What you type into a key's window stays there**: close it without saving, or sign out, and the key is gone.

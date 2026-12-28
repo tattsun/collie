@@ -18,17 +18,28 @@ Claude Code, Codex and Antigravity are programs that need an account with their 
 1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
 2. Tap **Agent accounts**, then what you want to connect, such as **Claude Code**. The page opens at that part. (**GitHub** is a topic of its own: [Connect GitHub](#connect-github).)
 
-![Agent accounts: the Claude Code accounts, then Codex and Antigravity, not signed in yet](images/agent-accounts.webp)
+![Agent accounts: the Claude accounts, which of them is used, and Codex, not signed in yet](images/agent-accounts.webp)
 
 The page has, from top to bottom:
 
-- **Claude Code**: your Claude accounts.
-- **Codex**: your Codex login.
+- **Claude Code**: your Claude accounts, a row each, and one to add another.
+- **Which Claude account is used**: the one used by default, and what your paddocks and the projects with a choice of their own use.
+- **Codex**: your Codex sign-in.
 - **Antigravity**: your Antigravity sign-in.
-- **OpenCode**: your OpenCode providers.
+- **OpenCode**: your OpenCode providers, a row each.
 - **Usage limits**: whether your sessions go on by themselves once it resets ([When you reach the usage limit](#when-you-reach-the-usage-limit)).
 
+Tap a row to open it: what you can do is inside. If you have [paddocks](paddocks.md), there is a row for each of them, too, which leads to its page.
+
 In the [desktop app](../desktop.md), agents use their own sign-ins on your computer, as in a terminal (on Windows, in the WSL distribution Collie runs in). So in place of Claude Code, Codex, Antigravity and OpenCode, the page has **Agents’ sign-ins**, with the command that signs each one in there. The sign-ins in the rest of this chapter are for Collie on a server.
+
+### While you are signing in
+
+Signing in takes you to a page of Anthropic, AWS, OpenAI or Google, and back. The sign-in waits for you meanwhile: you can close its row, open another screen or app, or load Collie again (a phone may do that by itself while you are away). When you come back, the row says **Signing in…** and has everything you need to go on.
+
+**Cancel** ends a sign-in, and so does signing out of Collie. Otherwise it ends by itself after 10 minutes for Claude, and 15 for the others. The row then says **Not finished**: start again.
+
+An API key or a token that you type is different: it is only in the window you type it into. Close the window without saving, and it is gone.
 
 ## Connect your Claude account
 
@@ -37,34 +48,32 @@ You need one of these:
 - **A paid Claude plan**: Pro, Max, Ultra, Team or Enterprise. The free plan can't be used with Claude Code.
 - **An Anthropic API key**: you pay for what you use.
 - **Amazon Bedrock**: Claude through your company's AWS account.
-- **Something else**, such as Vertex AI or a gateway your company runs (**Custom**).
+- **Something else**, such as Vertex AI or a gateway your company runs (**Use other variables**).
 
 Collie may ask for your passkey before it saves an account ([Signing in and your devices](sign-in.md#when-collie-asks-for-your-passkey-again)): a Claude account reaches all of your agents.
 
 ### With a Claude plan
 
-1. Under **Claude Code**, tap **Add account**.
-2. Leave **Subscription** selected.
-3. Give the account a **Name** if you like, such as "Personal" or "Work". You see it when you choose an account for a project.
-4. Tap **Sign in with Claude**.
-5. Tap **Open sign-in page**. The dialog says which site the page is on: check that it is Claude's.
-6. Sign in with your Claude account and allow access.
-7. The page shows a code. Copy it.
-8. Back in Collie, paste the code and tap **Continue**.
+1. Under **Claude Code**, open **Add a Claude account** (**Add another account**, if you have one already).
+2. Tap **Sign in with Claude**.
+3. Tap **Open sign-in page**. Collie says which site the page is on: check that it is Claude's.
+4. Sign in with your Claude account and allow access.
+5. The page shows a code. Copy it.
+6. Back in Collie, paste the code and tap **Continue**.
 
-Collie says "Signed in — used by your agents from their next start".
+Collie says "Signed in — used by your agents from their next start", and the account has a row of its own. To give it a name, such as "Personal" or "Work", open the row, tap **Edit**, change its **Name** and tap **Save**. You see the name when you choose an account for a project.
 
-If you'd rather not sign in through Collie, tap **Paste a token instead**: run `claude setup-token` on a computer where you are signed in to Claude, paste the token it prints, and tap **Save**.
+If you'd rather not sign in through Collie, tap **Paste a token** instead: run `claude setup-token` on a computer where you are signed in to Claude, paste the token it prints, and tap **Save**.
 
-For a second plan, such as a work plan beside your own, add another account the same way, with a name of its own. On Claude's page, check that you are signed in to that plan's Claude account: the browser may still be signed in to the first one. Then choose which account each project uses ([Choose the Claude account for a project](#choose-the-claude-account-for-a-project)), or each [paddock](paddocks.md#choose-the-claude-account-for-a-paddock).
+For a second plan, such as a work plan beside your own, add another account the same way, and give it a name of its own. On Claude's page, check that you are signed in to that plan's Claude account: the browser may still be signed in to the first one. Then choose which account each project uses ([Choose the Claude account for a project](#choose-the-claude-account-for-a-project)), or each [paddock](paddocks.md#choose-the-claude-account-for-a-paddock).
 
 > [!NOTE]
 > **How it works:** Collie runs Claude's sign-in on the server for you and keeps the result for your agents, so you don't need a terminal. It is used by your agents only: other people's agents use their own accounts.
 
 ### With an Anthropic API key
 
-1. Under **Claude Code**, tap **Add account**.
-2. Tap **API key**.
+1. Under **Claude Code**, open **Add a Claude account** (or **Add another account**).
+2. Tap **Use an API key**.
 3. Give the account a **Name** if you like.
 4. Paste your key into **ANTHROPIC_API_KEY**.
 5. Tap **Save**.
@@ -75,11 +84,11 @@ For a second plan, such as a work plan beside your own, add another account the 
 
 With Bedrock, Claude runs in your company's AWS account, and AWS bills it. Ask whoever runs your AWS which way to sign in. There are four: **Bedrock API key**, **Access keys**, **AWS SSO** (IAM Identity Center) and **aws login** (the way you sign in to the AWS console).
 
-1. Under **Claude Code**, tap **Add account**.
-2. Tap **Bedrock**.
+1. Under **Claude Code**, open **Add a Claude account** (or **Add another account**).
+2. Tap **Use Amazon Bedrock**.
 3. Fill in the **AWS region** where Claude Code calls Bedrock.
 4. Choose the way to sign in, and fill in what it asks for. For AWS SSO and aws login, you can paste your profile from `~/.aws/config` under **Fill in from ~/.aws/config**.
-5. For a key, tap **Save**. For AWS SSO or aws login, tap **Sign in with AWS** and follow the dialog: sign in on AWS's page, then allow access (AWS SSO) or paste back the code AWS shows (aws login).
+5. For a key, tap **Save**. For AWS SSO or aws login, tap **Sign in with AWS**. Collie saves the account and opens its row, with what to do: sign in on AWS's page, then allow access (AWS SSO) or paste back the code AWS shows (aws login).
 
 The full steps, also for whoever sets up AWS, are in [Amazon Bedrock: signing in to AWS](../bedrock.md).
 
@@ -88,21 +97,23 @@ The full steps, also for whoever sets up AWS, are in [Amazon Bedrock: signing in
 
 An AWS sign-in lasts as long as your AWS admin allows. Once Collie knows how long one lasts (from your second sign-in on), it notifies you about an hour before the sign-in is expected to end, and again when it ends. The account then shows **Sign-in needed**, and sessions that use it stop with a message. Tap **Sign in again** on the account, then send your message again to continue ([When the sign-in ends](../bedrock.md#when-the-sign-in-ends)).
 
-### With something else (Custom)
+### With something else
 
-**Custom** takes any `KEY=VALUE` lines, such as the settings for Vertex AI or for a gateway. Ask whoever runs that service what to put there.
+**Use other variables** takes any `KEY=VALUE` lines, such as the settings for Vertex AI or for a gateway. Ask whoever runs that service what to put there.
 
 ## Choose the Claude account for a project
 
 With one Claude account, every project uses it. With several:
 
-- The account marked **default** is used in every project that has no choice of its own. Tap **Make default** on another account to change it. Your first account becomes the default by itself.
+- Your default account is used in every project that has no choice of its own. Choose it under **Which Claude account is used** → **By default**. Your first account becomes the default by itself.
 - To use another account in one project: open the project, tap **Settings**, and choose it under **Claude account**. **Default** follows your default.
 - To use another account for a customer's [paddock](paddocks.md), its Home and all of its projects: open the paddock's page and choose it under **Claude Code** ([Choose the Claude account for a paddock](paddocks.md#choose-the-claude-account-for-a-paddock)). A project in it follows that choice unless it has one of its own.
 
 In a group project, each member chooses their own account there. Your choice doesn't change which account anyone else's agents use.
 
-A new choice reaches agents the next time they start. ✎ edits an account; the bin deletes it. To rename an account, tap ✎, change its **Name** and tap **Save**: a subscription account keeps its sign-in.
+**Which Claude account is used** also lists your paddocks, and the projects with a choice of their own. If your agents get a key from somewhere else, such as [My environment](#my-environment), that is used instead of the account: the row then says **A variable’s key** and where it is from.
+
+A new choice reaches agents the next time they start. Open an account's row for **Edit** and **Delete**. To rename an account, tap **Edit**, change its **Name** and tap **Save**: an account with a Claude plan keeps its sign-in.
 
 When you delete an account, projects that used it go back to your default. Inside a paddock they don't: Claude Code waits there until you choose another, so that a customer's work doesn't move to another account by itself.
 
@@ -114,10 +125,10 @@ Codex runs on a ChatGPT plan (Plus, Pro, Business and so on) or on an OpenAI API
 
 To sign in with ChatGPT:
 
-1. In **Agent accounts**, under **Codex**, tap **Sign in with ChatGPT**.
+1. In **Agent accounts**, under **Codex**, open **Your sign-in** and tap **Sign in with ChatGPT**.
 2. Tap **Open sign-in page**. OpenAI's page opens (on `auth.openai.com`). Sign in with your ChatGPT account.
 3. Enter the one-time code that Collie shows. The code works for 15 minutes.
-4. Back in Collie, it says which account signed in. **Codex** now shows **signed in**, with your plan and email.
+4. Back in Collie, it says which account signed in. **Your sign-in** now shows your plan.
 
 To use an API key instead, tap **Use an API key**, paste the key from OpenAI and tap **Save**. You then pay OpenAI for what your agents use.
 
@@ -126,9 +137,9 @@ To use an API key instead, tap **Use an API key**, paste the key from OpenAI and
 
 You can also sign in from a terminal: open one of your isolated projects (the box icon in the project list), then its **Terminal** tab, and run `codex login --device-auth`.
 
-To sign Codex out of all of your projects, tap **Sign out** under **Codex**. (`codex logout` in a terminal doesn't do that.)
+To sign Codex out of all of your projects, open **Your sign-in** under **Codex** and tap **Sign out of Codex**. (`codex logout` in a terminal doesn't do that.)
 
-Without a Codex sign-in, the message box in a Codex session shows **Sign in to Codex first**, with **Sign in with ChatGPT**, instead of letting a message fail. If OpenAI later refuses the sign-in (it ended, you signed out elsewhere, or the key is wrong), **Codex** shows **Sign-in needed** and the session shows **Sign in to Codex again**.
+Without a Codex sign-in, the message box in a Codex session shows **Sign in to Codex first**, with **Sign in with ChatGPT**, instead of letting a message fail. If OpenAI later refuses the sign-in (it ended, you signed out elsewhere, or the key is wrong), **Your sign-in** shows **Sign-in needed** and the session shows **Sign in to Codex again**.
 
 > [!NOTE]
 > In a project that runs directly on the server (host-run, admins only), agents use the server's own Codex login instead ([Setup](../setup.md#host-run-projects-optional)).
@@ -139,10 +150,10 @@ Antigravity is Google's coding agent. It runs on your Google account or on a Gem
 
 To sign in with Google:
 
-1. In **Agent accounts**, under **Antigravity**, tap **Sign in with Google**.
+1. In **Agent accounts**, under **Antigravity**, open **Your sign-in** and tap **Sign in with Google**.
 2. Tap **Open sign-in page**. Google's page opens (on `accounts.google.com`). Sign in with your Google account.
 3. Google then shows a code. Copy it, go back to Collie, paste it under **Code from Google** and tap **Sign in with this code**. If the page Google leaves you on doesn't open, paste that page's whole address instead.
-4. **Antigravity** now shows **signed in**.
+4. **Your sign-in** now shows **Google account**.
 
 To use a Gemini API key instead, tap **Use an API key**, paste the key (from Google AI Studio) and tap **Save**. You then pay Google for what your agents use, through the key's project.
 
@@ -151,23 +162,23 @@ To use a Gemini API key instead, tap **Use an API key**, paste the key (from Goo
 
 You can also sign in from a terminal: open one of your isolated projects (the box icon in the project list), then its **Terminal** tab, and run `agy acp --login`. While you have no sign-in in **Agent accounts**, Collie takes that one for all of your projects.
 
-To sign Antigravity out of all of your projects, tap **Sign out** under **Antigravity**. Sign-ins made in terminals go too. To sign in again, use **Agent accounts**.
+To sign Antigravity out of all of your projects, open **Your sign-in** under **Antigravity** and tap **Sign out of Antigravity**. Sign-ins made in terminals go too. To sign in again, use **Agent accounts**.
 
-Without a sign-in, the message box in an Antigravity session shows **Sign in to Antigravity first**, with **Sign in with Google**, instead of letting a message fail. A `GEMINI_API_KEY` in [My environment](#my-environment) also works: **Antigravity** then says your agents use that.
+Without a sign-in, the message box in an Antigravity session shows **Sign in to Antigravity first**, with **Sign in with Google**, instead of letting a message fail. A `GEMINI_API_KEY` in [My environment](#my-environment) also works: **Your sign-in** then says **A variable’s key**.
 
 ## Connect OpenCode
 
 OpenCode is an open-source coding agent that works with many model providers, such as OpenRouter or a model server you run yourself (an on-premises LLM). You give it your providers' API keys once, for all of your projects and Home. Inside [paddocks](paddocks.md#sign-your-agents-in-for-a-paddock), each paddock has its own instead.
 
-1. In **Agent accounts**, under **OpenCode**, tap **Add an API key**.
+1. In **Agent accounts**, under **OpenCode**, open **Add a provider** (**Add another provider**, if you have one already) and tap **Add an API key**.
 2. Tap **Provider** and choose it: type part of its name or ID to find it among the more than 300 that OpenCode knows. The best-known ones are at the top.
 3. Paste its **API key**. Some providers need another value too, such as Azure's resource name: fill in what the window asks for.
 4. Tap **Save**.
 5. Start an OpenCode session. Under **Advanced settings**, **Model** has your providers' models, also before your first session ([Choose one of OpenCode's models](sessions.md#choose-one-of-opencodes-models)).
 
-A few providers need values that OpenCode takes from environment variables only, such as Infomaniak's `INFOMANIAK_PRODUCT_ID`. The window names them: add them to [My environment](#my-environment) (for a paddock, to its environment variables). As long as one is missing, **OpenCode** says **Doesn’t work yet** next to the provider, and what it needs.
+A few providers need values that OpenCode takes from environment variables only, such as Infomaniak's `INFOMANIAK_PRODUCT_ID`. The window names them: add them to [My environment](#my-environment) (for a paddock, to its environment variables). As long as one is missing, the provider's row says **Needs more**, and inside what it is.
 
-**OpenCode** lists your providers. **Remove** takes one away from all of your projects. Keys in [My environment](#my-environment), such as `OPENROUTER_API_KEY=…`, work too, for any provider under the variable name it documents, and **OpenCode** names the providers they are for.
+**OpenCode** has a row for each of your providers. Inside, **Replace the key** gives it another one, and **Remove** takes it away from all of your projects. Keys in [My environment](#my-environment), such as `OPENROUTER_API_KEY=…`, work too, for any provider under the variable name it documents: the providers they are for have a row, too.
 
 For a provider you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…), open one of your isolated projects, then its **Terminal** tab, and run `opencode auth login`. That sign-in is kept for all of your projects too.
 

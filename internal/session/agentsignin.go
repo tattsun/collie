@@ -13,7 +13,7 @@ import (
 
 // Antigravity's and OpenCode's sign-ins, kept for all of a user's
 // projects in a paddock (sandbox/antigravity.go, sandbox/opencode.go,
-// sandbox/signins.go) and managed under Account → Agent accounts for the
+// sandbox/signins.go) and managed under Settings → Agent accounts for the
 // default paddock, and on its page for another (server/agentsignin.go).
 
 // What an Antigravity or OpenCode agent in a container says when it isn't

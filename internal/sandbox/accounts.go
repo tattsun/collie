@@ -139,6 +139,9 @@ type AccountView struct {
 	Secrets map[string]bool   `json:"secrets,omitempty"`
 	Raw     string            `json:"raw,omitempty"`
 	SSO     *SSOView          `json:"sso,omitempty"` // a Bedrock account that signs in with AWS SSO
+	// SignedInAt is when a subscription's token was saved (ms): by it the
+	// page tells a new sign-in from the one before.
+	SignedInAt int64 `json:"signedInAt,omitempty"`
 }
 
 // AccountsView is everything the Claude accounts screen needs.
@@ -306,6 +309,11 @@ func (m *Manager) Accounts(uid string) (AccountsView, error) {
 					av.Secrets[k] = val != ""
 				} else if _, fixed := sp.Fixed[k]; !fixed {
 					av.Values[k] = val
+				}
+			}
+			if a.Kind == KindSubscription && av.Secrets[EnvOAuthToken] {
+				if fi, err := os.Stat(m.AccountEnvPath(uid, a.ID)); err == nil {
+					av.SignedInAt = fi.ModTime().UnixMilli()
 				}
 			}
 			if a.Kind == KindBedrock {

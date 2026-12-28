@@ -8,6 +8,7 @@ import { computed } from '@preact/signals'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, route, sandbox, stateLoaded, updateStatus, users, version } from '../store'
 import { hasDraft } from '../settingsDrafts'
+import { signingIn } from '../signIns'
 import { theme, themeName } from '../theme'
 import { lang, t } from '../i18n'
 import { ja } from '../i18n-ja'
@@ -25,6 +26,7 @@ import { paddockMine } from './PaddockPage'
 import { mayHavePaddock } from './Paddocks'
 import { from, PICK, PickPlace, type Kind, type Place } from './PickPlace'
 import { SettingLink, Unsaved } from './SettingRow'
+import { AccountsTopic } from './SettingsAccounts'
 import { BehaviorTopic } from './SettingsBehavior'
 import { LookTopic } from './SettingsLook'
 import { EnvTopic, ToolsTopic } from './SettingsTools'
@@ -33,7 +35,7 @@ import { ToSettings } from './ui'
 // ---------------------------------------------------------------- what is there for me
 
 /** The topics that are pages here. */
-const PAGES: Record<string, ComponentType> = { look: LookTopic, tools: ToolsTopic, env: EnvTopic, github: GitHubTopic, behavior: BehaviorTopic }
+const PAGES: Record<string, ComponentType> = { look: LookTopic, accounts: AccountsTopic, github: GitHubTopic, behavior: BehaviorTopic, tools: ToolsTopic, env: EnvTopic }
 
 const can = computed<Can>(() => ({
   admin: !!me.value?.admin,
@@ -518,6 +520,7 @@ function valueOf(id: string): { text: string; warn?: boolean } | undefined {
       return { text: `${themeName(theme.value)} · ${lang.value === 'ja' ? '日本語' : 'English'}` }
     case 'accounts': {
       if (desktop.value) return undefined
+      if (signingIn()) return { text: t('Signing in…') }
       const on = [
         !claudeMissing.value.includes(homeProject.value?.id || '') && 'Claude',
         codexStatus.value?.login && 'Codex',

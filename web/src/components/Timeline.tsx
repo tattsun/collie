@@ -835,7 +835,7 @@ function ProfileNotice({ profile }: { profile: string }) {
       <b>{rich(t('AWS refused the inference profile {profile}.'), { profile: <span class="mono">{profile}</span> })}</b>
       <span>
         {rich(t('The account’s role may only allow other inference profiles. Choose one under the account’s Inference profile, in {where}.'), {
-          where: <a href="#/account/agents">{t('Agent accounts')}</a>,
+          where: <a href="#/settings/accounts?at=claude">{t('Agent accounts')}</a>,
         })}
       </span>
     </div>
@@ -950,8 +950,8 @@ export const ItemView = memo(function ItemView({ item, sid = '', cwd, owner, las
           {item.code === 'oom' && <MemoryLimitLink sid={sid} />}
           {item.code === 'codex-login' && (!owner || owner === me.value?.id) && codexSignInDue(sid) && (
             <div class="row gap wrap">
-              <CodexSignInButton primary paddock={sessionPaddock(sid)} />
-              <a class="btn small" href={signInsPage(sessionPaddock(sid))}>
+              <CodexSignInButton paddock={sessionPaddock(sid)} />
+              <a class="btn small" href={signInsPage('codex', sessionPaddock(sid))}>
                 {t('Other ways')}
               </a>
             </div>
@@ -986,8 +986,8 @@ function SignInHere({ sid }: { sid: string }) {
     if (antigravityStatusIn(pd)?.login) return null // (signed in since)
     return (
       <div class="row gap wrap">
-        <AntigravitySignInButton primary paddock={pd} label={t('Sign in with Google')} />
-        <a class="btn small" href={signInsPage(pd)}>
+        <AntigravitySignInButton paddock={pd} label={t('Sign in with Google')} />
+        <a class="btn small" href={signInsPage('antigravity', pd)}>
           {t('Other ways')}
         </a>
       </div>
@@ -995,7 +995,7 @@ function SignInHere({ sid }: { sid: string }) {
   }
   return (
     <div class="row gap wrap">
-      <a class="btn small primary" href={signInsPage(pd)}>
+      <a class="btn small primary" href={signInsPage('opencode', pd)}>
         {t('Add a provider')}
       </a>
     </div>

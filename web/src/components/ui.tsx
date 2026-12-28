@@ -2,7 +2,7 @@ import { Fragment } from 'preact'
 import type { ComponentChildren, JSX } from 'preact'
 import { t } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { backIsSettings, dismissToast, go, narrow, toasts, upToSettings } from '../store'
+import { backIsSettings, dismissToast, go, me, narrow, toasts, upToSettings } from '../store'
 import type { Agent, Status } from '../types'
 import { agentName, cls } from '../util'
 import { IBack, ICheck, IX } from './icons'
@@ -173,6 +173,15 @@ export function Modal({ title, onClose, children, wide, kind }: { title: string;
       </div>
     </div>
   )
+}
+
+/** For a window a key is typed into: whether somebody else has signed in
+ *  since it was opened. What is in it isn't theirs, so it closes. */
+export function useSomebodyElse(onClose: () => void): boolean {
+  const mine = useRef(me.value?.id)
+  const gone = me.value?.id !== mine.current
+  useEffect(() => void (gone && onClose()), [gone])
+  return gone
 }
 
 export function Toasts() {

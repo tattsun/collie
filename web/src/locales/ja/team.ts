@@ -39,8 +39,6 @@ const ja: Record<string, string> = {
   'Sign in to Antigravity first': '先に Antigravity にサインインしてください',
   'Antigravity runs on your own Google account or Gemini API key. You haven’t signed in yet, so a message would only fail.':
     'Antigravity はあなた自身の Google アカウントか Gemini の API キーで動きます。まだサインインしていないため、メッセージを送っても失敗します。',
-  'Uses a paid Claude plan: Pro, Max, Ultra, Team or Enterprise (on older Enterprise plans, a seat that includes Claude Code). The free plan can’t be used; without a paid plan, use an API key or Bedrock from your company. Collie runs the sign-in for you — no terminal needed.':
-    'Claude の有料プラン（Pro・Max・Ultra・Team・Enterprise。旧来の Enterprise プランでは Claude Code を含むシート）を使います。無料プランでは使えません。有料プランがなければ、会社の API キーか Bedrock を使ってください。ログインは Collie が代わりに行うので、ターミナルは要りません。',
 
   // ---- Sidebar
   'Whose sessions': '誰のセッション',

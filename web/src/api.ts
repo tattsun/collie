@@ -26,7 +26,11 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     authed.value = false
     throw new ApiError(t('Not signed in'), 401)
   }
-  const data = await r.json().catch(() => ({}))
+  const data = await r.json().catch((e) => {
+    // (An answer that broke off, as when a phone puts Collie away, isn't an empty one.)
+    if (r.ok && !(e instanceof SyntaxError)) throw e
+    return {}
+  })
   // A sensitive change without a recent passkey check: confirm, then retry.
   if (r.status === 403 && data.reauth && !retried) {
     await confirmIdentity()

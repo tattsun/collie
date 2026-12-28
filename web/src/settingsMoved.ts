@@ -24,6 +24,13 @@ const MOVED: Record<string, string> = {
   '#/account/agents?at=new-sessions': '#/settings/behavior?at=new-sessions',
   '#/account/agents?at=instructions': '#/settings/behavior?at=instructions',
   '#/account/agents?at=home-answers': '#/settings/behavior?at=home-answers',
+  '#/account/agents?at=claude': '#/settings/accounts?at=claude',
+  '#/account/agents?at=codex': '#/settings/accounts?at=codex',
+  '#/account/agents?at=antigravity': '#/settings/accounts?at=antigravity',
+  '#/account/agents?at=opencode': '#/settings/accounts?at=opencode',
+  '#/account/agents?at=desktop-sign-ins': '#/settings/accounts?at=desktop-sign-ins',
+  '#/account/agents?at=auto-continue': '#/settings/accounts?at=auto-continue',
+  '#/account/agents': '#/settings/accounts',
   '#/admin/github': '#/settings/github?at=github-app',
 }
 

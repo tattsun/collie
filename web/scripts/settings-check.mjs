@@ -12,7 +12,8 @@
 //     says no more than it had to before Settings was there;
 //   - what people call things finds them;
 //   - where a text says "Settings → a topic → …" (Collie's messages, the docs,
-//     the manual, in both languages), the topic has a setting of that name.
+//     the manual, in both languages), the topic has a setting of that name;
+//   - nothing in Collie still leads to an address that has moved.
 // The screens are read, not run: the components are followed from each
 // screen's own (Vite's parser and stripper of types).
 //   node scripts/settings-check.mjs   (run from web/)
@@ -46,12 +47,12 @@ const account = (tab) => ({ of: 'AccountTabs', tab })
 const admin = (tab) => ({ of: 'AdminPage', tab })
 const screens = {
   '#/settings/look': { of: 'LookTopic' },
+  '#/settings/accounts': { of: 'AccountsTopic' },
   '#/settings/tools': { of: 'Tools' },
   '#/settings/env': { of: 'Env' },
   '#/settings/github': { of: 'GitHubRows' },
   '#/settings/behavior': { of: 'BehaviorTopic' },
   '#/account': account('account'),
-  '#/account/agents': account('agents'),
   '#/account/paddocks': account('paddocks'),
   '#/account/activity': account('activity'),
   '#/account/paddocks/{paddock}': { of: 'PaddockPageOf' },
@@ -116,6 +117,7 @@ function textsOf(n) {
   const out = []
   walk(n, (x) => {
     if (x.type === 'CallExpression' && x.callee.name === 't' && x.arguments[0]?.type === 'Literal') out.push(x.arguments[0].value)
+    else if (x === n && x.type === 'Literal' && typeof x.value === 'string') out.push(x.value)
     else if (x.type === 'JSXText' && /\p{L}/u.test(x.value)) out.push(x.value.trim())
     // (Not what a chip next to it says.)
     return !(x.type === 'JSXElement' && x !== n && x.openingElement.name.name === 'span')
@@ -259,7 +261,7 @@ for (const s of SETTINGS) if (!everywhere[s.id]?.includes(s.to)) bad(`testdata/s
 
 /** The files with what Collie says and what is written about it, but the notes of past versions. */
 const root = path.resolve(src, '../..')
-const told = ['SECURITY.md', 'README.md', 'README.ja.md']
+const told = ['SECURITY.md', 'README.md', 'README.ja.md', 'web/public/sw.js', 'tools/demo/shoot.mjs']
 const collect = (dir) => {
   for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
     const p = `${dir}/${e.name}`
@@ -277,6 +279,7 @@ for (const f of told) {
   for (const [i, line] of fs.readFileSync(path.join(root, f), 'utf8').split('\n').entries()) {
     // (Comments may say which screen it is.)
     if (!md && /^\s*(\/\/|\/?\*|#)/.test(line)) continue
+    for (const [to] of line.matchAll(/#\/[\w/]+(\?at=[\w-]+)?/g)) if (movedTo(to) !== to && f !== 'web/src/settingsMoved.ts') bad(`${f}:${i + 1}: ${to} has moved to ${movedTo(to)}`)
     const text = bare(md ? line : line.replace(/\s\/\/ .*/, ''))
     if (/(Admin|管理者?) → /.test(text) && f !== 'web/src/i18n-ja.ts') bad(`${f}:${i + 1}: a way through Admin, which no menu has: say Settings → its topic`)
     // (Of a project's Settings, and other apps', only those that begin like one of ours are read.)

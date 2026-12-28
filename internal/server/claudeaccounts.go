@@ -13,6 +13,7 @@ import (
 
 func (s *Server) claudeRoutes(mx *http.ServeMux) {
 	mx.HandleFunc("GET /api/me/claude/accounts", s.listClaudeAccounts)
+	mx.HandleFunc("GET /api/me/claude/used", s.claudeUsed)
 	mx.HandleFunc("POST /api/me/claude/accounts", s.saveClaudeAccount)
 	mx.HandleFunc("PUT /api/me/claude/accounts/{id}", s.saveClaudeAccount)
 	mx.HandleFunc("DELETE /api/me/claude/accounts/{id}", s.deleteClaudeAccount)
@@ -36,6 +37,18 @@ func (s *Server) listClaudeAccounts(w http.ResponseWriter, r *http.Request) {
 	v, err := sb.Accounts(current(r).ID)
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+// claudeUsed says what the user's own Claude agents run on, by default and
+// in each project and paddock they see: the account they chose, or a key
+// that wins over it, and where that is (session.ClaudeUsed).
+func (s *Server) claudeUsed(w http.ResponseWriter, r *http.Request) {
+	v, err := s.m.ClaudeUsed(actor(r))
+	if err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, v)

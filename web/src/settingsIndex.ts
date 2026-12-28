@@ -136,7 +136,6 @@ export const GROUPS: { id: string; name: string; topics: Topic[] }[] = [
 
 /** What the screens are called, for where a setting is: the first one its address starts with. */
 export const SCREENS: [string, string[]][] = [
-  ['#/account/agents', [tr('Account'), tr('Agent accounts')]],
   ['#/account/activity', [tr('Account'), tr('Activity')]],
   ['#/account/paddocks/{paddock}', [tr('Account'), tr('Paddocks'), '{paddock}']],
   ['#/account/paddocks', [tr('Account'), tr('Paddocks')]],
@@ -315,9 +314,9 @@ export const SETTINGS: Setting[] = [
     topic: 'accounts',
     name: 'Claude Code',
     hint: tr('Your Claude accounts: a plan, an API key, Bedrock…'),
-    words: 'agent accounts anthropic claude api key subscription plan pro max setup-token bedrock aws vertex sso login エージェントのアカウント サブスク サブスクリプション プラン 契約 APIキー 鍵 ログイン サインイン',
+    words: 'agent accounts anthropic claude api key subscription plan pro max setup-token bedrock aws vertex sso login エージェントのアカウント サブスク サブスクリプション プラン 契約 APIキー 鍵 ログイン サインイン add another account add a claude account token gateway アカウントを追加 別のアカウントを追加 トークン',
     scope: 'usual',
-    to: '#/account/agents?at=claude',
+    to: '#/settings/accounts?at=claude',
     when: people,
   },
   {
@@ -325,9 +324,9 @@ export const SETTINGS: Setting[] = [
     topic: 'accounts',
     name: 'Codex',
     hint: tr('With ChatGPT, or an OpenAI API key'),
-    words: 'agent accounts openai chatgpt gpt api key login sign in エージェントのアカウント APIキー 鍵 ログイン サインイン 契約',
+    words: 'agent accounts openai chatgpt gpt api key login sign in エージェントのアカウント APIキー 鍵 ログイン サインイン 契約 your sign-in 自分のサインイン',
     scope: 'usual',
-    to: '#/account/agents?at=codex',
+    to: '#/settings/accounts?at=codex',
     when: people,
   },
   {
@@ -335,9 +334,9 @@ export const SETTINGS: Setting[] = [
     topic: 'accounts',
     name: 'Antigravity',
     hint: tr('With Google, or a Gemini API key'),
-    words: 'agent accounts google gemini agy api key login sign in エージェントのアカウント グーグル APIキー 鍵 ログイン サインイン 契約',
+    words: 'agent accounts google gemini agy api key login sign in エージェントのアカウント グーグル APIキー 鍵 ログイン サインイン 契約 your sign-in 自分のサインイン',
     scope: 'usual',
-    to: '#/account/agents?at=antigravity',
+    to: '#/settings/accounts?at=antigravity',
     when: people,
   },
   {
@@ -345,9 +344,9 @@ export const SETTINGS: Setting[] = [
     topic: 'accounts',
     name: 'OpenCode',
     hint: tr('The providers whose models it uses, and their API keys'),
-    words: 'agent accounts provider model openrouter deepinfra api key エージェントのアカウント プロバイダー モデル APIキー 鍵',
+    words: 'agent accounts provider model openrouter deepinfra api key エージェントのアカウント プロバイダー モデル APIキー 鍵 add another provider 別のプロバイダを追加 プロバイダ',
     scope: 'usual',
-    to: '#/account/agents?at=opencode',
+    to: '#/settings/accounts?at=opencode',
     when: people,
   },
   {
@@ -357,8 +356,18 @@ export const SETTINGS: Setting[] = [
     hint: tr('Claude Code, Codex, Antigravity and OpenCode, on this computer'),
     words: 'agent accounts login api key anthropic openai google エージェントのアカウント ログイン サインイン APIキー 鍵 契約',
     scope: 'usual',
-    to: '#/account/agents?at=desktop-sign-ins',
+    to: '#/settings/accounts?at=desktop-sign-ins',
     when: (c) => c.desktop,
+  },
+  {
+    id: 'claude-default',
+    topic: 'accounts',
+    name: tr('Which Claude account is used'),
+    hint: tr('By default, in each project and in each paddock'),
+    words: 'claude code default account choose switch make default anthropic デフォルト ふだん 既定 アカウント 使い分け 切り替え どれを使うか by default',
+    scope: 'usual',
+    to: '#/settings/accounts?at=claude-default',
+    when: people,
   },
   {
     id: 'project-claude',
@@ -417,7 +426,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('When your plan’s usage limit stops a session'),
     words: 'usage limits rate limit quota resume 使用量 使用制限 プランの上限 リミット 再開 自動再開',
     scope: 'usual',
-    to: '#/account/agents?at=auto-continue',
+    to: '#/settings/accounts?at=auto-continue',
   },
 
   // ---- GitHub

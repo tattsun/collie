@@ -107,8 +107,6 @@ const ja: Record<string, string> = {
   'Use an API key': 'API キーを使う',
   'Sign in to Codex': 'Codex にサインイン',
   'Sign in from a terminal instead': 'ターミナルからサインインする',
-  'One sign-in for all of your projects and Home: a ChatGPT plan (Plus, Pro, Business…) or an OpenAI API key.':
-    'サインインは 1 回で、すべてのプロジェクトと Home で使われます。ChatGPT のプラン（Plus、Pro、Business など）か、OpenAI の API キーを使います。',
   'Not signed in, but your environment or Codex config may give Codex a key of its own.':
     'サインインしていませんが、環境変数か Codex の設定で Codex にキーが渡っているかもしれません。',
   'OpenAI refused this sign-in to one of your agents: it may have ended or been signed out, or the key may be wrong. Sign in again.':
@@ -138,7 +136,7 @@ const ja: Record<string, string> = {
   'You pay OpenAI for what your agents use, instead of using a ChatGPT plan. The key replaces your Codex sign-in in all of your projects.':
     'ChatGPT のプランの代わりに、エージェントが使った分を OpenAI に支払います。キーは、すべてのプロジェクトで Codex のサインインの代わりになります。',
   'Saved — your Codex agents use the key from their next message': '保存しました。Codex のエージェントは次のメッセージからこのキーを使います',
-  'Sign Codex out of all of your projects?': 'すべてのプロジェクトで Codex からログアウトしますか？',
+  'Sign Codex out of all of your projects?': 'すべてのプロジェクトで Codex からサインアウトしますか？',
   'Open any of your isolated projects → Terminal, run {cmd} and follow the link. The login is kept for all of your projects.':
     '自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。サインインはすべてのプロジェクトで共通です。',
 
@@ -158,7 +156,7 @@ const ja: Record<string, string> = {
   'Paste a code only if you started this sign-in yourself. It works for this sign-in only.':
     '自分で始めたサインインのときだけ貼り付けてください。コードはこのサインインでしか使えません。',
   'Sign in with this code': 'このコードでサインイン',
-  'Signing in…': 'サインインしています…',
+  'Signing in…': 'サインイン中…',
   'Signed in. Your Antigravity agents use it from their next message, in all of your projects.':
     'サインインしました。すべてのプロジェクトで、Antigravity のエージェントは次のメッセージからこれを使います。',
   'Start again': 'もう一度始める',
@@ -173,8 +171,6 @@ const ja: Record<string, string> = {
     'サインインしていませんが、環境変数で Gemini に API キー（{var}）が渡っています。Antigravity のエージェントはそれを使います。',
   'Sign in again with Google': 'Google でサインインし直す',
   'Sign in with Google': 'Google でサインイン',
-  'One sign-in for all of your projects and Home: your Google account, or a Gemini API key.':
-    'サインインは 1 回で、すべてのプロジェクトと Home で使われます。Google アカウントか、Gemini の API キーを使います。',
   'Open any of your isolated projects → Terminal, run {cmd} and follow the link. While you have no sign-in here, Collie takes that one for all of your projects.':
     '自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。ここでまだサインインしていなければ、Collie はそのサインインをすべてのプロジェクトで使います。',
   'Sign in to Antigravity': 'Antigravity にサインイン',
@@ -217,22 +213,18 @@ const ja: Record<string, string> = {
   'no provider': 'プロバイダなし',
   'Your environment also gives keys for: {list}.': '環境変数からもキーが渡っています: {list}',
   'Add an API key': 'API キーを追加',
-  'OpenCode works with many model providers. Keys added here, and providers you sign in to from a terminal, are kept for all of your projects and Home.':
-    'OpenCode はさまざまなモデルのプロバイダで動きます。ここで追加したキーと、ターミナルからサインインしたプロバイダは、すべてのプロジェクトと Home で使われます。',
   'Sign in to a provider from a terminal': 'ターミナルからプロバイダにサインインする',
   'For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open any of your isolated projects → Terminal and run {cmd}.':
     'キーではなくサインインで使うプロバイダ（GitHub Copilot、ChatGPT のプランなど）は、自分の隔離プロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行してください。',
   'My environment': '自分の環境変数',
 
   // ---- my agents' sign-ins for a paddock (Codex.tsx, AgentSignIns.tsx with a paddock)
-  'The sign-ins for Codex, Antigravity and OpenCode below are for your projects outside paddocks and your Home. Each paddock has its own, on its page under {where}.':
-    '下の Codex、Antigravity、OpenCode のサインインは、パドックの外のプロジェクトと Home で使われます。パドックにはそれぞれ専用のサインインがあり、{where} から各パドックのページで設定します。',
   'Signed in as {email} ({plan}). Your Codex agents in this paddock use it from their next message.':
     '{email}（{plan}）でサインインしました。このパドックの Codex のエージェントは、次のメッセージからこれを使います。',
   'Signed in. Your Codex agents in this paddock use it from their next message.': 'サインインしました。このパドックの Codex のエージェントは、次のメッセージからこれを使います。',
   'You pay OpenAI for what your agents use, instead of using a ChatGPT plan. The key replaces your Codex sign-in in this paddock only.':
     'ChatGPT のプランの代わりに、エージェントが使った分を OpenAI に支払います。キーは、このパドックでだけ Codex のサインインの代わりになります。',
-  'Sign Codex out of this paddock?': 'このパドックで Codex からログアウトしますか？',
+  'Sign Codex out of this paddock?': 'このパドックで Codex からサインアウトしますか？',
   'For this paddock’s projects and its Home only: a ChatGPT plan (Plus, Pro, Business…) or an OpenAI API key.':
     'このパドックのプロジェクトと Home だけで使われます。ChatGPT のプラン（Plus、Pro、Business など）か、OpenAI の API キーを使います。',
   'Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. The login is kept for this paddock.':
@@ -446,7 +438,6 @@ const ja: Record<string, string> = {
   'Shown when you pick an account for a project, e.g. “Personal” or “Work Bedrock”.': 'プロジェクトでアカウントを選ぶときの表示名です（例:「個人」「仕事の Bedrock」）。',
   'Uses your Claude Pro / Max plan. Collie runs the sign-in for you — no terminal needed.': 'Claude の Pro / Max プランを使います。サインインは Collie が代行するので、ターミナルは不要です。',
   'Sign in again': '再サインイン',
-  'Paste a token instead': '代わりにトークンを貼り付ける',
   'Run {cmd} anywhere you are signed in to Claude and paste the token.': 'Claude にサインイン済みの環境で {cmd} を実行し、表示されたトークンを貼り付けてください。',
   'Runs Claude Code on Amazon Bedrock with your AWS credentials. Billing goes to your AWS account.': 'あなたの AWS 認証情報で Amazon Bedrock 上の Claude Code を使います。課金は AWS アカウントに行きます。',
   'Bedrock API key': 'Bedrock API キー',
@@ -544,16 +535,10 @@ const ja: Record<string, string> = {
   'Pay-as-you-go with an Anthropic API key (or any compatible endpoint).': 'Anthropic の API キー（または互換エンドポイント）で従量課金で使います。',
   'Base URL (optional)': 'ベース URL（任意）',
   'Any KEY=VALUE lines, e.g. for Vertex AI or a gateway.': '任意の KEY=VALUE 行。Vertex AI やゲートウェイなどに。',
-  'Your agents use these accounts. The default applies everywhere; you can pick a different one per project in the project’s Settings.': 'エージェントはこれらのアカウントで動きます。既定はすべてのプロジェクトで使われ、プロジェクトの設定でプロジェクトごとに切り替えられます。',
-  'No Claude account yet — add one to start agents.': 'Claude アカウントがまだありません。追加するとエージェントを動かせます。',
-  'Make default': '既定にする',
   'Delete account “{name}”?': 'アカウント「{name}」を削除しますか？',
-  'Add account': 'アカウントを追加',
   'Claude account': 'Claude アカウント',
   'Which of your Claude accounts agents use in this project. Other members of a group project use their own.': 'このプロジェクトでエージェントが使う、あなたの Claude アカウントです。グループのプロジェクトでも、ほかのメンバーは各自のアカウントを使います。',
   'No Claude account yet.': 'Claude アカウントがまだありません。',
-  'Your agents use these accounts. The default applies everywhere; you can pick a different one per paddock on the paddock’s page, and per project in the project’s Settings.':
-    'エージェントはこれらのアカウントで動きます。既定はすべてのプロジェクトで使われます。パドックごとにはパドックのページで、プロジェクトごとにはプロジェクトの設定で切り替えられます。',
   'the paddock {name}': 'パドック「{name}」',
   'the paddock': 'パドック',
   'You chose it for: {list}. Claude Code won’t start there until you choose another account: it doesn’t go on with one by itself.':
@@ -1056,6 +1041,63 @@ const ja: Record<string, string> = {
   '(a project you no longer see)': '（見られなくなったプロジェクト）',
   'Add a rule': 'ルールを追加',
   'Adding a rule or changing one asks for your passkey; deleting one, or narrowing it to one project, doesn’t.': 'ルールを追加したり変えたりするときはパスキーで確認します。削除や、1つのプロジェクトに絞るだけなら確認はありません。',
+  'Paste a Claude token': 'Claude のトークンを貼り付ける',
+  'Use Claude on Amazon Bedrock': 'Amazon Bedrock で Claude を使う',
+  'Use an Anthropic API key': 'Anthropic の API キーを使う',
+  'Use other variables': 'ほかの変数を使う',
+  'New token (optional)': '新しいトークン（任意）',
+  'The account you chose was deleted: Claude Code doesn’t start until you choose another': '選んだアカウントは削除されました。選び直すまで Claude Code を起動しません',
+  'A variable’s key': '変数のキー',
+  'Sign in to AWS again for it': 'このアカウントで AWS にサインインし直してください',
+  'The whole server’s variables have one, which is used instead of an account': 'アカウントではなく、サーバー全体の環境変数にあるキーを使います',
+  'The whole server’s variables have one, for want of an account': '使えるアカウントがないので、サーバー全体の環境変数にあるキーを使います',
+  'Your variables have one, which is used instead of an account': 'アカウントではなく、自分の環境変数にあるキーを使います',
+  'Your variables for the paddock have one, which is used instead of an account': 'アカウントではなく、このパドック用の自分の変数にあるキーを使います',
+  'The paddock’s secrets have one, which is used instead of an account': 'アカウントではなく、パドックのシークレットにあるキーを使います',
+  'Its secrets have one, which is used instead of an account': 'アカウントではなく、プロジェクトのシークレットにあるキーを使います',
+  'A key in the settings': '設定ファイルのキー',
+  'Claude Code’s settings.json has one, which is used instead of an account': 'アカウントではなく、Claude Code の settings.json にあるキーを使います',
+  'A sign-in in a terminal': 'ターミナルでのサインイン',
+  'Claude Code was signed in there with /login': 'そこの Claude Code で /login したサインインを使います',
+  'The server’s own': 'サーバーのもの',
+  'It runs on the server itself, with what Claude Code is signed in with there': 'サーバー上で直接動くので、サーバーの Claude Code のサインインを使います',
+  'Add another account': '別のアカウントを追加',
+  'With a paid plan: Pro, Max, Ultra, Team or Enterprise (on older Enterprise plans, a seat that includes Claude Code). Not with the free one.':
+    '有料プランのアカウントを使います（Pro、Max、Ultra、Team、Enterprise。古い Enterprise プランでは、Claude Code を含むシート）。無料プランでは使えません。',
+  'Use Amazon Bedrock': 'Amazon Bedrock を使う',
+  'For a paid plan, signed in on another computer: what {cmd} prints there.': '有料プランにサインイン済みの別のパソコンで {cmd} を実行し、表示されたものを貼り付けます。',
+  'Which Claude account is used': 'Claude のどのアカウントを使うか',
+  'A project without a choice of its own uses the default one, in a paddock the one chosen for that. A key in your variables or secrets may be used instead: the row says so then.':
+    'プロジェクトで選んでいなければ「ふだん」の、パドックの中ではパドックで選んだアカウントを使います。変数やシークレットにキーがあると、そちらが使われることがあります（行に出ます）。',
+  'Chosen for the paddock’s projects, and your Home there': 'パドックの中のプロジェクトと、そこでの自分の Home のために選んだアカウント',
+  'The paddock’s projects, and your Home there: as by default': 'パドックの中のプロジェクトと、そこでの自分の Home（「ふだん」と同じ）',
+  'For your projects outside paddocks, and your Home': 'パドックの外のプロジェクトと、自分の Home で使います',
+  'For all of your projects, and your Home': '自分のすべてのプロジェクトと、Home で使います',
+  'The server’s own sign-in': 'サーバーのサインイン',
+  'Your sign-in': '自分のサインイン',
+  'With a ChatGPT plan: Plus, Pro, Business…': 'ChatGPT のプラン（Plus、Pro、Business など）を使います。',
+  'You pay OpenAI for what your agents use, instead of using a ChatGPT plan.': 'ChatGPT のプランではなく、エージェントが使った分を OpenAI に支払います。',
+  'With your Google account': 'Google アカウントを使います。',
+  'You pay Google for what your agents use, through the Gemini API key’s project.': 'エージェントが使った分を、Gemini API キーのプロジェクトを通じて Google に支払います。',
+  'The server’s own providers': 'サーバーのプロバイダ',
+  'A key for each model provider you use, for your projects outside paddocks and your Home.': '使うモデルのプロバイダごとのキーです。パドックの外のプロジェクトと、自分の Home で使います。',
+  'A key for each model provider you use, for all of your projects and your Home.': '使うモデルのプロバイダごとのキーです。自分のすべてのプロジェクトと、Home で使います。',
+  'Needs more': '足りない値があります',
+  'Replace the key': 'キーを入れ替える',
+  'With the key in your variables': '環境変数にあるキーを使います',
+  'Add another provider': '別のプロバイダを追加',
+  'You pay the provider for what your agents use.': 'エージェントが使った分を、プロバイダに支払います。',
+  'It signs in when it starts: then leave it with /exit': '起動するとサインインが始まります。済んだら /exit で終わります',
+  'If you installed an agent just now, choose Restart Collie in the menu of Collie’s icon, so that Collie finds it.':
+    'エージェントを今インストールしたなら、Collie のアイコンのメニューで「Collie を再起動」を選ぶと、Collie が見つけます。',
+  'Checking the code… If nothing comes of it, copy all of it and paste it again.': 'コードを確かめています… 何も起きなければ、コード全体をコピーして貼り直してください。',
+  'Checking the code…': 'コードを確かめています…',
+  'Sign-in': 'サインイン',
+  'You can close this window meanwhile: the sign-in goes on, and is here again when you come back.': 'このウィンドウは閉じてもかまいません。サインインは続き、戻ってくるとここに出ます。',
+  'Go on signing in': 'サインインを続ける',
+  'For projects without an account of their own, and Home.': '設定でアカウントを選んでいないプロジェクトと、Home で使います。',
+  'Sign out of Codex': 'Codex からサインアウト',
+  'Sign out of Antigravity': 'Antigravity からサインアウト',
 }
 export default ja
 

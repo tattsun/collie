@@ -1,3 +1,0 @@
-- **Needs you says what is asked**: the row of a session that waits for you now has the question, or what the agent wants to do, instead of only **Needs your input**. You see from the list what to answer first.
-  - An approval shows what the step is for, or the command itself: **Approval** Run the test suite. A question shows the first one and how many there are: **Question 1/2** Which colors should it use?
-  - Only you see it. Secret values are masked as in the chat, and notifications still say only that something waits, so nothing of it is on your lock screen.

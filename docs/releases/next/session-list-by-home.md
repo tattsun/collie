@@ -1,8 +1,0 @@
-- **The session list, sorted by who started what**: once you use Home, the many sessions it starts no longer bury the ones you opened yourself. Under **Needs you**, the list now has your conversations with Home, then your own sessions, then the other members of your group.
-  - Each conversation with Home is one row, with the sessions it started folded under it. Tap the arrow to unfold them, the name to open the conversation. The end of the row says what matters most in there: **1 needs you**, **2 working**, **3 new results**.
-  - Finished sessions are one line, such as **8 finished**. Unfold it, and **Archive…** archives several of them at once.
-  - Conversations you haven't used for 3 days are together under **Not used lately**, and the runs of a schedule share one row.
-  - In a group, each other member is one row. Tap it to see that person's sessions.
-  - If you don't use Home, your list stays as it is.
-- **Rows stay put while you reach for them**: the list no longer moves its rows while your finger or your pointer is on it, so you don't open another session than the one you meant.
-- **What is open stands out**: the row of the open session and the chosen tab are now easy to tell from the rest of the list, in every theme.

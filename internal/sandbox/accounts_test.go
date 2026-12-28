@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLegacyTokenMigratesToAccount(t *testing.T) {
@@ -164,8 +165,8 @@ func TestSecondSubscriptionAccount(t *testing.T) {
 }
 
 // A rename changes the name and nothing else: the token file stays as it
-// was, and only an account of the kind asked for, under a free name, is
-// renamed.
+// was, and when it was signed in, and only an account of the kind asked
+// for, under a free name, is renamed.
 func TestRenameAccountKeepsToken(t *testing.T) {
 	m := newTestManager(t)
 	sub, err := m.SaveSubscriptionToken("u1", "", "Personal", "sk-ant-oat01-keep", true)
@@ -177,6 +178,10 @@ func TestRenameAccountKeepsToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(m.AccountEnvPath("u1", sub))
+	signedIn := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(m.AccountEnvPath("u1", sub), signedIn, signedIn); err != nil {
+		t.Fatal(err)
+	}
 	from, err := m.RenameAccount("u1", sub, KindSubscription, "  Home plan ")
 	if err != nil || from != "Personal" {
 		t.Fatalf("rename: from %q, %v", from, err)
@@ -187,6 +192,9 @@ func TestRenameAccountKeepsToken(t *testing.T) {
 	v, _ := m.Accounts("u1")
 	if v.Accounts[0].ID != sub || v.Accounts[0].Name != "Home plan" || !v.Accounts[0].Secrets[EnvOAuthToken] || v.Default != sub {
 		t.Fatalf("after rename: %+v (default %s)", v.Accounts[0], v.Default)
+	}
+	if v.Accounts[0].SignedInAt != signedIn.UnixMilli() || v.Accounts[1].SignedInAt != 0 {
+		t.Fatalf("signed in at %d and %d, want %d and none", v.Accounts[0].SignedInAt, v.Accounts[1].SignedInAt, signedIn.UnixMilli())
 	}
 	// Its own name in another case is fine.
 	if _, err := m.RenameAccount("u1", sub, KindSubscription, "HOME PLAN"); err != nil {
@@ -210,6 +218,13 @@ func TestRenameAccountKeepsToken(t *testing.T) {
 	}
 	if env := readEnv(m.AccountEnvPath("u1", bed)); env["AWS_BEARER_TOKEN_BEDROCK"] != "tok" {
 		t.Fatalf("bedrock env: %v", env)
+	}
+	// Signed in again, which a page waiting for that tells by the time.
+	if _, err := m.SaveSubscriptionToken("u1", sub, "HOME PLAN", "sk-ant-oat01-again", false); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ = m.Accounts("u1"); v.Accounts[0].SignedInAt <= signedIn.UnixMilli() {
+		t.Fatalf("signed in again, and still signed in at %d", v.Accounts[0].SignedInAt)
 	}
 }
 

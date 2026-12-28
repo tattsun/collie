@@ -75,19 +75,20 @@ export function SettingSwitch(p: Said & { checked: boolean; disabled?: boolean; 
   )
 }
 
-/** Opens under itself, also when an address leads to it; with `open` it is
- *  open at first. What is in it is drawn once it is first opened, and stays
+/** Opens under itself, also when an address leads to it, and once `open`
+ *  says there is something to do in it. What is in it is drawn once it is first opened, and stays
  *  when it is closed again. */
 export function SettingRow(p: Said & { value?: ComponentChildren; unsaved?: boolean; open?: boolean; children: () => ComponentChildren }) {
   const marks = jumpTo.value
   const wanted = !!marks?.some((m) => p.at?.split(' ').includes(m))
   const [open, setOpen] = useState(wanted || !!p.open)
   const [drawn, setDrawn] = useState(open)
-  useEffect(() => {
-    if (!wanted) return
+  const show = () => {
     setDrawn(true)
     setOpen(true)
-  }, [marks])
+  }
+  useEffect(() => void (wanted && show()), [marks])
+  useEffect(() => void (p.open && show()), [!!p.open])
   const id = useId()
   return (
     <div class={cls('sr', open && 'open')} data-at={p.at}>
@@ -155,6 +156,37 @@ export function SettingLink(p: Omit<Said, 'at'> & { value?: ComponentChildren } 
           {inside}
         </button>
       )}
+    </div>
+  )
+}
+
+/** In a row's value: something is to be done. */
+export const Needs = ({ children }: { children: ComponentChildren }) => (
+  <span class="warn">
+    <IAlert size={12} /> {children}
+  </span>
+)
+
+/** Between the rows, what came of what I just did, until I close it. */
+export function SettingSaid({ children, onClose }: { children: ComponentChildren; onClose: () => void }) {
+  return (
+    <div class="sr sr-said small" role="status">
+      <span class="grow">{children}</span>
+      <button type="button" class="link-btn" onClick={onClose}>
+        {t('Close')}
+      </button>
+    </div>
+  )
+}
+
+/** In an open row, one of a few ways to do it: its button, and what it means. */
+export function SettingWay({ label, hint, primary, busy, disabled, onClick }: { label: string; hint: ComponentChildren; primary?: boolean; busy?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <div class="sr-way">
+      <button type="button" class={cls('btn small', primary && 'primary')} disabled={disabled} onClick={onClick}>
+        {busy && <Spinner size={12} />} {label}
+      </button>
+      <p class="dim small">{hint}</p>
     </div>
   )
 }

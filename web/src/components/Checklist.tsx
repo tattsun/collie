@@ -77,7 +77,7 @@ export function Checklist() {
       done: (accounts || 0) > 0 || claudeElsewhere,
       label: t('Connect your Claude account'),
       hint: t('Your agents work on your own account: a paid Claude plan (Pro, Max, Ultra, Team or Enterprise), or an API key or Bedrock from your company.'),
-      href: '#/account/agents',
+      href: '#/settings/accounts?at=claude',
     },
     ...(github
       ? [{ key: 'github', done: github.connected, label: t('Connect GitHub'), hint: t('So agents can push branches and open pull requests as you.'), href: '#/settings/github?at=github' }]
@@ -192,7 +192,7 @@ function ClaudeAccountLost({ p }: { p?: Project }) {
               {t('Choose an account')}
             </button>
           ) : (
-            <a class="btn primary small" href={`#/p/${p?.id}/settings`}>
+            <a class="btn primary small" href={`#/p/${p?.id}/settings?at=claude`}>
               {t('Choose an account')}
             </a>
           )}
@@ -215,7 +215,7 @@ export function ClaudeAccountNeeded({ projectId, sendAnyway }: { projectId: stri
         <b>{t('Connect your Claude account first')}</b>
         <span>{t('Agents run on your own Claude account. None is set up for this project yet, so a message would only fail.')}</span>
         <div class="row gap wrap">
-          <a class="btn primary small" href="#/account/agents">
+          <a class="btn primary small" href="#/settings/accounts?at=claude">
             {t('Set up an account')}
           </a>
           {sendAnyway && (

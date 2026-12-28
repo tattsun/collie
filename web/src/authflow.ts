@@ -4,6 +4,7 @@ import { createPasskey, getPasskey } from './webauthn'
 import { serverName } from './appname'
 import { cliRunning, dropPending } from './githubPending'
 import { dropDrafts, hasDraft } from './settingsDrafts'
+import { dropSignIns, endOnServer } from './signInsBegun'
 
 export interface AuthStatus {
   passkeys: boolean
@@ -93,9 +94,10 @@ export async function acceptInvite(code: string, name: string, displayName: stri
 export async function signOut() {
   if (hasDraft() && !confirm(t('Something you typed in Settings isn’t saved. Sign out without it?'))) return
   dropDrafts()
-  // What was begun on GitHub ends with the sign-in it was begun in.
+  // What was begun on GitHub or for an agent ends with the sign-in it was begun in.
   const cli = cliRunning()
   dropPending()
+  await endOnServer(dropSignIns())
   if (cli) await fetch(`/api/me/github/cli/${cli}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {})
   await post('/api/auth/logout').catch(() => {})
   location.href = '/'

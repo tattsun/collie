@@ -59,7 +59,7 @@ You can't find a model under **Model**, or the session says that OpenCode doesn'
 
 Why: OpenCode offers only the models of providers you have a key for, and each provider's models change over time.
 
-1. Open **Settings** → **Agent accounts** → **OpenCode**. If the model's provider isn't there, tap **Add an API key** ([Connect OpenCode](accounts.md#connect-opencode)). If it says **Doesn’t work yet**, add what is missing.
+1. Open **Settings** → **Agent accounts** → **OpenCode**. If the model's provider isn't there, open **Add another provider** and tap **Add an API key** ([Connect OpenCode](accounts.md#connect-opencode)). If its row says **Needs more**, open it and add what is missing.
 2. In the search under **Model**, tap **Refresh**. If OpenCode couldn't be asked, the bottom of the search says why.
 3. If the model still isn't there, type its whole ID, `provider/model`, and tap **Use “…”**. If OpenCode doesn't know that model either, an admin can rebuild the agent image for a newer OpenCode (**Settings** → **Containers and storage** → **Agent images** → **Collie standard** → **Details** → **Rebuild**).
 
@@ -72,7 +72,7 @@ The session says "Your Claude token was rejected — it may have been copied inc
 Why: Claude no longer accepts the sign-in Collie holds for that account. It may have been revoked, or a pasted token was cut short.
 
 1. Open **Settings** (under **More** on a phone, in the **Account** menu on a computer) → **Agent accounts** → **Claude Code**.
-2. Tap ✎ on that account, then **Sign in again** (or **Paste a token instead**), and follow the steps.
+2. Open that account's row, tap **Sign in again** and follow the steps. (To paste a new token instead, tap **Edit**.)
 3. Send your message again.
 
 ### The AWS sign-in has ended

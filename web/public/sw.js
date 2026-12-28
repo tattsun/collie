@@ -113,7 +113,7 @@ const COMMENT = {
 // Notifications about the user's account or the server open the page that
 // explains them.
 const PAGES = {
-  'aws-signin': '/#/account/agents',
+  'aws-signin': '/#/settings/accounts?at=claude',
   'recovery-approval': '/#/admin/users',
   'recovery-link': '/#/account',
   'recovery-used': '/#/account',

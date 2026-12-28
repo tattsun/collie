@@ -6,7 +6,8 @@
 // may not open must not be listed. The addresses settings had before have to
 // lead to them too, what is typed and not saved has to stay, and to be kept
 // nowhere, and what comes in late has to move nothing. Going to GitHub and
-// coming back is in github-rounds.mjs, How agents work in behavior-rounds.mjs.
+// coming back is in github-rounds.mjs, How agents work in behavior-rounds.mjs,
+// signing the agents in in accounts-rounds.mjs.
 //
 // Not part of `mise run test`: it needs Playwright and a browser (Linux).
 //   mise run settings-check   (or node scripts/settings-browser-check.mjs, run from web/)
@@ -25,6 +26,7 @@ import { parseArgs } from 'node:util'
 import { transformWithOxc } from 'vite'
 import { loadPlaywright, phone, sleep } from '../../tools/demo/common.mjs'
 import { buildCollie } from '../../tools/demo/stage.mjs'
+import { accountsRounds } from './accounts-rounds.mjs'
 import { behaviorRounds } from './behavior-rounds.mjs'
 import { gitHubRounds } from './github-rounds.mjs'
 import { makePasskey } from './settings-rounds.mjs'
@@ -703,7 +705,7 @@ for (const size of Object.keys(sizes)) {
   if (wanted(`secret, ${size}`)) jobs.push(() => secret(browser, servers.team, size))
   // (Each on a server of its own, and with a GitHub of its own.)
   const own = { opt, sizes, fail, standsOut, inList, server, bin, podman, work, whereKept }
-  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
+  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
 }
 const next = async () => {
   for (let j; (j = jobs.shift()); ) await j().catch((e) => fail('a round', e.stack || e))

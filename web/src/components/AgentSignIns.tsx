@@ -1,188 +1,20 @@
-import { Fragment } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
-import { appOnWindows } from '../desktopapp'
 import { t } from '../i18n'
 import { type AntigravityLogin, type AntigravityStatus, type OpenCodeStatus, antigravityStatusIn, openCodeStatusIn, setSignIn, signInBase, signInsPage, toast, toastError } from '../store'
-import { ago, cls, copyText } from '../util'
+import { ago, cls } from '../util'
 import { ProviderPicker, providerName, useProviders } from './ProviderPicker'
 import { IAlert, ICheck, Spinner } from './icons'
-import { Modal, rich } from './ui'
+import { SignInButton } from './SignInSteps'
+import { Modal, rich, useSomebodyElse } from './ui'
 
-// Antigravity's and OpenCode's sign-ins (Account → Agent accounts), kept
-// for all of my projects and Home outside paddocks; with a paddock, mine
-// for that paddock (its page): each paddock has its own.
-
-/** A Google sign-in Collie runs (`agy acp --login` in my Home container). */
-interface AgySignIn {
-  id: string
-  state: 'starting' | 'url' | 'checking' | 'done' | 'error'
-  /** Google's page to sign in on. */
-  url: string
-  reason?: 'setup' | 'expired' | 'refused' | 'failed'
-  /** What Antigravity or Collie said. */
-  detail?: string
-  antigravity?: AntigravityStatus
-}
+// Antigravity's and OpenCode's sign-ins: mine for all of my projects and
+// Home outside paddocks (Settings → Agent accounts), or with a paddock mine
+// for that one (its page): each paddock has its own.
 
 /** A sign-in in a few words: "Google account", "Gemini API key". */
 export function antigravityLoginLabel(l: AntigravityLogin): string {
   return l.kind === 'apiKey' ? t('Gemini API key') : t('Google account')
-}
-
-function agyError(l: AgySignIn): string {
-  switch (l.reason) {
-    case 'expired':
-      return t('The sign-in expired before you finished. Start again.')
-    case 'refused':
-      return t('Google didn’t take the code. Start again, and paste the whole code Google shows you.')
-    case 'setup':
-      return t('Collie couldn’t start Antigravity in your Home container: {detail}', { detail: l.detail || '' })
-  }
-  return t('The sign-in failed: {detail}', { detail: l.detail || t('unknown error') })
-}
-
-/** Signs Antigravity in with Google: Google's page, then the code it shows pasted back here. */
-export function AntigravitySignInModal({ onClose, paddock }: { onClose: () => void; paddock?: string }) {
-  const [run, setRun] = useState(0)
-  return <AntigravitySignIn key={run} paddock={paddock} onClose={onClose} again={() => setRun(run + 1)} />
-}
-
-function AntigravitySignIn({ onClose, again, paddock }: { onClose: () => void; again: () => void; paddock?: string }) {
-  const base = signInBase(paddock)
-  const [login, setLogin] = useState<AgySignIn | null>(null)
-  const [err, setErr] = useState('')
-  const [code, setCode] = useState('')
-  const [sending, setSending] = useState(false)
-  const idRef = useRef('')
-  const doneRef = useRef(false)
-
-  useEffect(() => {
-    let alive = true
-    let timer: number | undefined
-    const poll = async () => {
-      if (!alive || !idRef.current) return
-      try {
-        const l = await api<AgySignIn>('GET', `${base}/antigravity/login/${idRef.current}`)
-        if (!alive) return
-        setLogin(l)
-        if (l.state === 'done') {
-          doneRef.current = true
-          if (l.antigravity) setSignIn(paddock, 'antigravity', l.antigravity)
-          return
-        }
-        if (l.state === 'error') return
-      } catch (e) {
-        if (alive) setErr(String((e as Error).message || e))
-        return
-      }
-      timer = window.setTimeout(poll, 1500)
-    }
-    api<AgySignIn>('POST', `${base}/antigravity/login`)
-      .then((l) => {
-        if (!alive) {
-          api('DELETE', `${base}/antigravity/login/${l.id}`).catch(() => {})
-          return
-        }
-        idRef.current = l.id
-        setLogin(l)
-        timer = window.setTimeout(poll, 1000)
-      })
-      .catch((e) => alive && setErr(String(e.message || e)))
-    return () => {
-      alive = false
-      clearTimeout(timer)
-      if (idRef.current && !doneRef.current) api('DELETE', `${base}/antigravity/login/${idRef.current}`).catch(() => {})
-    }
-  }, [])
-
-  const send = async () => {
-    if (!code.trim() || sending) return
-    setSending(true)
-    try {
-      setLogin(await api<AgySignIn>('POST', `${base}/antigravity/login/${idRef.current}/code`, { code: code.trim() }))
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setSending(false)
-    }
-  }
-
-  const failed = err || (login?.state === 'error' ? agyError(login) : '')
-  const done = login?.state === 'done'
-  return (
-    <Modal title={t('Sign in to Antigravity with Google')} onClose={onClose}>
-      {failed && <div class="error-box">{failed}</div>}
-      {failed && login?.reason === 'refused' && login.detail && <p class="dim small">{login.detail}</p>}
-      {!failed && (!login || login.state === 'starting') && (
-        <p class="dim row gap">
-          <Spinner size={14} /> {t('Starting Antigravity in your Home… The first time can take a minute.')}
-        </p>
-      )}
-      {!failed && login?.state === 'url' && (
-        <div class="col gap">
-          <p>
-            <b>1.</b> {t('Open Google’s sign-in page and sign in with your Google account.')}
-          </p>
-          <div class="row gap wrap">
-            <a class="btn primary" href={login.url} target="_blank" rel="noopener noreferrer">
-              {t('Open sign-in page')}
-            </a>
-            <button class="btn" onClick={() => copyText(login.url).then((ok) => toast(ok ? t('Copied') : t('Copy failed')))}>
-              {t('Copy link')}
-            </button>
-          </div>
-          <p class="dim small">{rich(t('The page is on {host}.'), { host: <b class="mono">accounts.google.com</b> })}</p>
-          <p>
-            <b>2.</b> {t('Google then shows a code. Copy it and paste it here. (If the page it leaves you on doesn’t open, paste that page’s whole address instead.)')}
-          </p>
-          <input
-            class="input mono"
-            type="text"
-            autocomplete="off"
-            spellcheck={false}
-            value={code}
-            aria-label={t('Code from Google')}
-            placeholder={t('Code from Google')}
-            onInput={(e) => setCode((e.target as HTMLInputElement).value)}
-            onKeyDown={(e) => e.key === 'Enter' && send()}
-          />
-          <p class="dim small">{t('Paste a code only if you started this sign-in yourself. It works for this sign-in only.')}</p>
-        </div>
-      )}
-      {!failed && login?.state === 'checking' && (
-        <p class="dim row gap">
-          <Spinner size={14} /> {t('Signing in…')}
-        </p>
-      )}
-      {!failed && done && (
-        <p class="row gap">
-          <ICheck size={16} /> {paddock ? t('Signed in. Your Antigravity agents in this paddock use it from their next message.') : t('Signed in. Your Antigravity agents use it from their next message, in all of your projects.')}
-        </p>
-      )}
-      <div class="modal-actions">
-        {failed && (
-          <button class="btn" onClick={again}>
-            {t('Start again')}
-          </button>
-        )}
-        {done ? (
-          <button class="btn primary" onClick={onClose}>
-            {t('Close')}
-          </button>
-        ) : (
-          <button class="btn" onClick={onClose}>
-            {t('Cancel')}
-          </button>
-        )}
-        {!failed && login?.state === 'url' && (
-          <button class="btn primary" disabled={!code.trim() || sending} onClick={send}>
-            {sending && <Spinner size={12} />} {t('Sign in with this code')}
-          </button>
-        )}
-      </div>
-    </Modal>
-  )
 }
 
 /** Asks for an API key: for Antigravity's Gemini, or for one of OpenCode's providers. */
@@ -202,10 +34,12 @@ function KeyInput({ value, set, label, placeholder, onEnter }: { value: string; 
   )
 }
 
-/** Makes a Gemini API key my Antigravity sign-in. */
+/** Makes a Gemini API key my Antigravity sign-in. What is typed is in this
+ *  window only: closed, or left with its screen, it is gone. */
 export function AntigravityKeyModal({ onClose, paddock }: { onClose: () => void; paddock?: string }) {
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
+  if (useSomebodyElse(onClose)) return null
   const save = async () => {
     if (!key.trim() || busy) return
     setBusy(true)
@@ -241,23 +75,26 @@ export function AntigravityKeyModal({ onClose, paddock }: { onClose: () => void;
   )
 }
 
-/** My Antigravity sign-in (Account → Agent accounts), or mine for a paddock (its page). */
-export function AntigravityCard({ paddock }: { paddock?: string }) {
+/** Signs my Antigravity out: of all of my projects, or of a paddock. */
+export async function signAntigravityOut(paddock?: string) {
+  if (!confirm(paddock ? t('Sign Antigravity out of this paddock?') : t('Sign Antigravity out of all of your projects?'))) return
+  try {
+    await api('DELETE', `${signInBase(paddock)}/antigravity`)
+    setSignIn(paddock, 'antigravity', { login: null, elsewise: antigravityStatusIn(paddock)?.elsewise })
+  } catch (e) {
+    toastError(e)
+  }
+}
+
+/** My Antigravity sign-in for a paddock (its page). */
+export function AntigravityCard({ paddock }: { paddock: string }) {
   const st = antigravityStatusIn(paddock)
   const login = st?.login
-  const [modal, setModal] = useState<'google' | 'key' | null>(null)
+  const [key, setKey] = useState(false)
   const [busy, setBusy] = useState(false)
-  const signOut = async () => {
-    if (!confirm(paddock ? t('Sign Antigravity out of this paddock?') : t('Sign Antigravity out of all of your projects?'))) return
+  const signOut = () => {
     setBusy(true)
-    try {
-      await api('DELETE', `${signInBase(paddock)}/antigravity`)
-      setSignIn(paddock, 'antigravity', { login: null, elsewise: st?.elsewise })
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy(false)
-    }
+    void signAntigravityOut(paddock).finally(() => setBusy(false))
   }
   if (!st) {
     return (
@@ -286,52 +123,37 @@ export function AntigravityCard({ paddock }: { paddock?: string }) {
             {login.at > 0 && <span class="dim small"> · {t('updated {ago}', { ago: ago(login.at) })}</span>}
           </span>
           <button class="btn small" disabled={busy} onClick={signOut}>
-            {t('Sign out')}
+            {t('Sign out of Antigravity')}
           </button>
         </div>
       )}
       {!login && st.elsewise && <p class="dim small">{rich(t('Not signed in, but your environment gives Gemini an API key ({var}): your Antigravity agents use that.'), { var: <code>GEMINI_API_KEY</code> })}</p>}
       <div class="row gap wrap">
-        <button class={cls('btn', !login && 'primary')} onClick={() => setModal('google')}>
-          {login ? t('Sign in again with Google') : t('Sign in with Google')}
-        </button>
-        <button class="btn" onClick={() => setModal('key')}>
+        <SignInButton what="antigravity" of={paddock} primary={!login} label={login ? t('Sign in again with Google') : t('Sign in with Google')} title={t('Sign in to Antigravity with Google')} />
+        <button class="btn" onClick={() => setKey(true)}>
           {t('Use an API key')}
         </button>
       </div>
       <p class="dim small">
-        {paddock ? t('For this paddock’s projects and its Home only: your Google account, or a Gemini API key.') : t('One sign-in for all of your projects and Home: your Google account, or a Gemini API key.')}
+        {t('For this paddock’s projects and its Home only: your Google account, or a Gemini API key.')}
       </p>
       <details class="small">
         <summary class="dim">{t('Sign in from a terminal instead')}</summary>
         <p class="dim">
-          {paddock
-            ? rich(t('Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. While you have no sign-in for this paddock, Collie takes that one for it.'), {
-                cmd: <code>agy acp --login</code>,
-              })
-            : rich(t('Open any of your isolated projects → Terminal, run {cmd} and follow the link. While you have no sign-in here, Collie takes that one for all of your projects.'), {
-                cmd: <code>agy acp --login</code>,
-              })}
+          {rich(t('Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. While you have no sign-in for this paddock, Collie takes that one for it.'), {
+            cmd: <code>agy acp --login</code>,
+          })}
         </p>
       </details>
-      {modal === 'google' && <AntigravitySignInModal paddock={paddock} onClose={() => setModal(null)} />}
-      {modal === 'key' && <AntigravityKeyModal paddock={paddock} onClose={() => setModal(null)} />}
+      {key && <AntigravityKeyModal paddock={paddock} onClose={() => setKey(false)} />}
     </section>
   )
 }
 
 /** A button that signs Antigravity in with Google right here. */
-export function AntigravitySignInButton({ label, primary, paddock }: { label?: string; primary?: boolean; paddock?: string }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button class={cls('btn small', primary && 'primary')} onClick={() => setOpen(true)}>
-        {label || t('Sign in to Antigravity')}
-      </button>
-      {open && <AntigravitySignInModal paddock={paddock} onClose={() => setOpen(false)} />}
-    </>
-  )
-}
+export const AntigravitySignInButton = ({ label, paddock }: { label?: string; paddock?: string }) => (
+  <SignInButton what="antigravity" of={paddock} small primary label={label || t('Sign in to Antigravity')} title={t('Sign in to Antigravity with Google')} />
+)
 
 /** In place of sending, where my Antigravity agents would have no sign-in
  *  (see needsAntigravityLogin): the project's paddock's. sendAnyway is for
@@ -348,8 +170,8 @@ export function AntigravityLoginNeeded({ sendAnyway, paddock }: { sendAnyway?: (
             : t('Antigravity runs on your own Google account or Gemini API key. You haven’t signed in yet, so a message would only fail.')}
         </span>
         <div class="row gap wrap">
-          <AntigravitySignInButton primary paddock={paddock} label={t('Sign in with Google')} />
-          <a class="btn small" href={signInsPage(paddock)}>
+          <AntigravitySignInButton paddock={paddock} label={t('Sign in with Google')} />
+          <a class="btn small" href={signInsPage('antigravity', paddock)}>
             {t('Other ways')}
           </a>
           {sendAnyway && (
@@ -374,7 +196,7 @@ const KEY_LOOKS: Record<string, string> = {
   groq: 'gsk_…',
 }
 
-function providerHow(type: string): string {
+export function providerHow(type: string): string {
   switch (type) {
     case 'api':
       return t('API key')
@@ -386,13 +208,16 @@ function providerHow(type: string): string {
   return type
 }
 
-/** Gives my OpenCode an API key for a provider, with what else the provider takes. */
-function OpenCodeKeyModal({ onClose, paddock, has, first }: { onClose: () => void; paddock?: string; has: string[]; first?: string }) {
+/** Gives my OpenCode an API key for a provider, with what else the provider
+ *  takes. What is typed is in this window only: closed, or left with its
+ *  screen, it is gone. */
+export function OpenCodeKeyModal({ onClose, paddock, has, first }: { onClose: () => void; paddock?: string; has: string[]; first?: string }) {
   const providers = useProviders(true)
   const [id, setId] = useState(first || 'anthropic')
   const [key, setKey] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const gone = useSomebodyElse(onClose)
   const p = providers.find((x) => x.id === id)
   const name = providerName(id, providers)
   const signIn = !!p && !p.key
@@ -412,6 +237,7 @@ function OpenCodeKeyModal({ onClose, paddock, has, first }: { onClose: () => voi
       setBusy(false)
     }
   }
+  if (gone) return null
   return (
     <Modal title={t('Add an API key to OpenCode')} onClose={onClose}>
       <div class="col gap">
@@ -482,7 +308,7 @@ function OpenCodeKeyModal({ onClose, paddock, has, first }: { onClose: () => voi
 }
 
 /** What a provider I gave a key still lacks: without it, its models are listed but don't run. */
-function ProviderNeeds({ needs, onGive, paddock }: { needs?: string[]; onGive?: () => void; paddock?: string }) {
+export function ProviderNeeds({ needs, onGive, paddock }: { needs?: string[]; onGive?: () => void; paddock?: string }) {
   if (!needs?.length) return null
   const list = needs.map((n) => t(n)).join(', ')
   return (
@@ -502,27 +328,34 @@ function ProviderNeeds({ needs, onGive, paddock }: { needs?: string[]; onGive?: 
   )
 }
 
-/** My OpenCode providers (Account → Agent accounts), or mine for a paddock (its page). */
-export function OpenCodeCard({ paddock }: { paddock?: string }) {
+/** Asks how my OpenCode stands, once: a sign-in made in a terminal since shows up. */
+export function useOpenCodeNow(paddock?: string) {
+  useEffect(() => {
+    if (openCodeStatusIn(paddock)) api<OpenCodeStatus>('GET', `${signInBase(paddock)}/opencode`).then((v) => setSignIn(paddock, 'opencode', v), () => {})
+  }, [])
+}
+
+/** Takes a provider's key, or sign-in, from my OpenCode: in all of my projects, or in a paddock. */
+export async function removeProvider(id: string, name: string, paddock?: string) {
+  if (!confirm(paddock ? t('Remove {name} from OpenCode in this paddock?', { name }) : t('Remove {name} from OpenCode in all of your projects?', { name }))) return
+  try {
+    setSignIn(paddock, 'opencode', await api<OpenCodeStatus>('DELETE', `${signInBase(paddock)}/opencode/provider?id=${encodeURIComponent(id)}`))
+  } catch (e) {
+    toastError(e)
+  }
+}
+
+/** My OpenCode providers for a paddock (its page). */
+export function OpenCodeCard({ paddock }: { paddock: string }) {
   const st = openCodeStatusIn(paddock)
   const providers = useProviders(!!st)
   // The provider to give a key ('': one to choose).
   const [adding, setAdding] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
-  useEffect(() => {
-    // A sign-in made in a terminal since shows up.
-    if (st) api<OpenCodeStatus>('GET', `${signInBase(paddock)}/opencode`).then((v) => setSignIn(paddock, 'opencode', v), () => {})
-  }, [])
-  const remove = async (id: string) => {
-    if (!confirm(paddock ? t('Remove {name} from OpenCode in this paddock?', { name: providerName(id, providers) }) : t('Remove {name} from OpenCode in all of your projects?', { name: providerName(id, providers) }))) return
+  useOpenCodeNow(paddock)
+  const remove = (id: string) => {
     setBusy(id)
-    try {
-      setSignIn(paddock, 'opencode', await api<OpenCodeStatus>('DELETE', `${signInBase(paddock)}/opencode/provider?id=${encodeURIComponent(id)}`))
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy('')
-    }
+    void removeProvider(id, providerName(id, providers), paddock).finally(() => setBusy(''))
   }
   if (!st) {
     return (
@@ -573,55 +406,17 @@ export function OpenCodeCard({ paddock }: { paddock?: string }) {
         </button>
       </div>
       <p class="dim small">
-        {paddock
-          ? t('OpenCode works with many model providers. Keys added here, and providers you sign in to from a terminal in this paddock, are kept for this paddock’s projects and its Home only.')
-          : t('OpenCode works with many model providers. Keys added here, and providers you sign in to from a terminal, are kept for all of your projects and Home.')}
+        {t('OpenCode works with many model providers. Keys added here, and providers you sign in to from a terminal in this paddock, are kept for this paddock’s projects and its Home only.')}
       </p>
       <details class="small">
         <summary class="dim">{t('Sign in to a provider from a terminal')}</summary>
         <p class="dim">
-          {paddock
-            ? rich(t('For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open one of this paddock’s projects → Terminal and run {cmd}.'), {
-                cmd: <code>opencode auth login</code>,
-              })
-            : rich(t('For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open any of your isolated projects → Terminal and run {cmd}.'), {
-                cmd: <code>opencode auth login</code>,
-              })}
+          {rich(t('For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open one of this paddock’s projects → Terminal and run {cmd}.'), {
+            cmd: <code>opencode auth login</code>,
+          })}
         </p>
       </details>
       {adding !== null && <OpenCodeKeyModal paddock={paddock} first={adding} has={st.providers.map((p) => p.id)} onClose={() => setAdding(null)} />}
-    </section>
-  )
-}
-
-/** Account → Agent accounts in the desktop app, in the place of the cards
- *  for Claude Code, Codex, Antigravity and OpenCode: there the agents use
- *  their own sign-ins on the computer (on Windows, in the WSL distribution
- *  Collie runs in), as in a terminal, so this says what to run there. */
-export function DesktopSignInsCard() {
-  const cmds = [
-    ['Claude Code', 'claude'],
-    ['Codex', 'codex login'],
-    ['Antigravity', 'agy acp --login'],
-    ['OpenCode', 'opencode auth login'],
-  ]
-  return (
-    <section class="card col gap" data-at="desktop-sign-ins">
-      <h3>{t('Agents’ sign-ins')}</h3>
-      <p class="dim small">
-        {appOnWindows
-          ? rich(t('In the desktop app, agents use their own sign-ins in the WSL distribution Collie runs in, as in a terminal there. To sign one in, open that distribution ({cmd} and its name, in PowerShell or Command Prompt) and run:'), { cmd: <code>wsl -d</code> })
-          : t('In the desktop app, agents use their own sign-ins on this Mac, as in a terminal. To sign one in, run in Terminal:')}
-      </p>
-      <div class="kv">
-        {cmds.map(([name, cmd]) => (
-          <Fragment key={cmd}>
-            <span>{name}</span>
-            <code>{cmd}</code>
-          </Fragment>
-        ))}
-      </div>
-      <p class="dim small">{t('Claude Code signs in when it starts; then leave it with /exit. If you installed an agent just now, choose Restart Collie in the menu of Collie’s icon, so that Collie finds it.')}</p>
     </section>
   )
 }

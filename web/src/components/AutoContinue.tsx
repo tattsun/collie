@@ -1,15 +1,14 @@
 // Going on by itself after a usage limit: the notice where a turn stopped
-// at one, what is booked (there and in the lists), the message Collie then
-// sends, and the setting that books it every time.
+// at one, what is booked (there and in the lists), and the message Collie
+// then sends. (The setting that books it every time: SettingsAccounts.tsx.)
 import { useState } from 'preact/hooks'
 import type { Item, Session } from '../types'
 import { api } from '../api'
-import { clock, me, mine, sessionById, sessionPrefs, toastError, turnFailed, userName } from '../store'
+import { clock, me, mine, sessionById, toastError, turnFailed, userName } from '../store'
 import { t, ts } from '../i18n'
 import { clockTime, cls } from '../util'
 import { IClock, Spinner } from './icons'
-import { patchSessionPrefs } from './SessionPrefs'
-import { rich, Toggle } from './ui'
+import { rich } from './ui'
 
 /** As the server has it (maxAutoSent in internal/session/autosend.go). */
 const MAX_SENT = 3
@@ -69,7 +68,7 @@ export function LimitNotice({ at, sid, last }: { at?: number; sid: string; last?
       {booked ? (
         <span>
           {continuesText(s)}
-          {own && s.autoContinue!.bySetting && <> {rich(t('(Your setting, under {where}.)'), { where: <a href="#/account/agents">{t('Agent accounts')}</a> })}</>}
+          {own && s.autoContinue!.bySetting && <> {rich(t('(Your setting, under {where}.)'), { where: <a href="#/settings/accounts?at=auto-continue">{t('Agent accounts')}</a> })}</>}
         </span>
       ) : last && (
         <>
@@ -103,20 +102,5 @@ export function AutoMessage({ item }: { item: Item }) {
       </div>
       <div class="cn-detail whole">{ts(item.text || '').replace(/^(\[[^\]]*\]|［[^］]*］)\s*/, '')}</div>
     </div>
-  )
-}
-
-/** Account → Agent accounts: go on by itself after every usage limit. */
-export function AutoContinueCard() {
-  return (
-    <section class="card col gap" data-at="auto-continue">
-      <h3>{t('Usage limits')}</h3>
-      <Toggle
-        checked={!!sessionPrefs.value.autoContinue}
-        onChange={(v) => patchSessionPrefs({ autoContinue: v }).catch(toastError)}
-        label={t('Continue automatically once the limit resets')}
-        hint={t('When your plan’s usage limit stops one of your sessions and resets within hours, Collie then has its agent go on: up to 3 times in a row without a message from you. This uses your plan while you are away. In Home, and for a limit that is back only days later, such as the weekly one, choose it on the session.')}
-      />
-    </section>
   )
 }

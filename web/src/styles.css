@@ -6717,22 +6717,6 @@ a.cn-title:hover {
   gap: 2px;
   overflow-wrap: anywhere;
 }
-/* a way to connect an account: what it is called, and what it does */
-.gh-way {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-}
-/* what was connected or taken away just now, between the rows */
-.gh-said {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 10px 13px;
-  background: var(--bg2);
-  overflow-wrap: anywhere;
-}
 /* what to know before and after going to GitHub to connect */
 .gh-note {
   margin: 0;
@@ -7496,6 +7480,22 @@ a.cl-label {
   border-radius: 8px;
   background: var(--bg2);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* one of a few ways to do it: what it is called, and what it means */
+.sr-way {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+/* what came of what one just did, between the rows */
+.sr-said {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 13px;
+  background: var(--bg2);
   overflow-wrap: anywhere;
 }
 .sr-wait {

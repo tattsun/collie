@@ -1162,7 +1162,7 @@ export function Timeline({ session }: { session: Session }) {
   // there as earlier messages come in above (older), and, once the
   // scrolling has come to rest, whatever changes its height (held; in
   // browsers that don't do it themselves).
-  type Held = { el: Element; top: number; height: number }
+  type Held = { el: Element; top: number; height: number; y: number }
   const older = useRef<Held | null>(null)
   const held = useRef<Held | null>(null)
   // The item tapped or selected in: it stays where it is as its buttons
@@ -1271,7 +1271,7 @@ export function Timeline({ session }: { session: Session }) {
     if (held.current && !touching.current) keep(el, held.current)
     stick.current = look(el)
   }
-  const spot = (el: HTMLDivElement, it: Element): Held => ({ el: it, top: it.getBoundingClientRect().top - el.getBoundingClientRect().top, height: el.scrollHeight })
+  const spot = (el: HTMLDivElement, it: Element): Held => ({ el: it, top: it.getBoundingClientRect().top - el.getBoundingClientRect().top, height: el.scrollHeight, y: el.scrollTop })
   const hold = (el: HTMLDivElement): Held | null => {
     const y = el.getBoundingClientRect().top
     for (const it of inner.current?.querySelectorAll('.it') || []) if (it.getBoundingClientRect().bottom > y) return spot(el, it)
@@ -1279,12 +1279,17 @@ export function Timeline({ session }: { session: Session }) {
   }
   const stay = (it: Element | null | undefined) => (tapped.current = it && scroller.current ? spot(scroller.current, it) : null)
   const keep = (el: HTMLDivElement, h: Held) => {
+    // Scrolled since, with the scroll event still to come? It stays by that
+    // much further. (Not when there is less than was scrolled: the browser
+    // moved it then, as it does all the time where it keeps things in place.)
+    const end = el.scrollHeight - el.clientHeight
+    const top = ANCHORS || (h.y > end && el.scrollTop >= end - 1) ? h.top : h.top - (el.scrollTop - h.y)
     // (Gone into its sub-agent's card, which just came: by the heights then.)
-    const moved = h.el.isConnected ? h.el.getBoundingClientRect().top - el.getBoundingClientRect().top - h.top : el.scrollHeight - h.height
+    const moved = h.el.isConnected ? h.el.getBoundingClientRect().top - el.getBoundingClientRect().top - top : el.scrollHeight - h.height
     if (Math.abs(moved) >= 1) el.scrollTop += moved
     ours.current = el.scrollTop // (or the browser has moved it just now)
     // It is where it was: what changes next goes by that, too.
-    if (!ANCHORS) held.current = h.el.isConnected ? { ...h, height: el.scrollHeight } : hold(el)
+    if (!ANCHORS) held.current = h.el.isConnected ? { el: h.el, top, height: el.scrollHeight, y: el.scrollTop } : hold(el)
   }
 
   // New session opened: jump to the end, or to an open request (opened

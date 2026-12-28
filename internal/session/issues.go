@@ -186,6 +186,32 @@ func (m *Manager) ClientIssues(uid string) []model.Issue {
 	return m.actorIssues(Actor{ID: uid})
 }
 
+// BriefIssue is an issue without what only its own page shows, its
+// description and its history: a page that asks for them so has less to
+// load as it starts, and gets the whole issue (IssueFor) once it is
+// opened. Brief says that something was left out.
+type BriefIssue struct {
+	model.Issue
+	Brief bool `json:"brief,omitempty"`
+}
+
+// ClientBriefIssues are the issues the user sees, in brief.
+func (m *Manager) ClientBriefIssues(uid string) []BriefIssue {
+	xs := m.ClientIssues(uid)
+	out := make([]BriefIssue, len(xs))
+	for i, x := range xs {
+		out[i] = BriefIssue{Brief: x.Description != "" || len(x.Events) > 0}
+		x.Description, x.Events = "", nil
+		out[i].Issue = x
+	}
+	return out
+}
+
+// IssueFor is an issue the actor sees, all of it.
+func (m *Manager) IssueFor(a Actor, id string) (model.Issue, error) {
+	return m.visibleIssue(a, id)
+}
+
 // actorIssues are the issues a sees (issueReaches), with their keys.
 func (m *Manager) actorIssues(a Actor) []model.Issue {
 	out := []model.Issue{}

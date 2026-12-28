@@ -10635,6 +10635,10 @@ a.ichip:hover {
   align-items: center;
   gap: 4px;
 }
+.isection > .link-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .ish {
   display: flex;
   align-items: center;
@@ -10645,6 +10649,21 @@ a.ichip:hover {
 }
 .idesc {
   line-height: 1.6;
+}
+/* (Only once it takes long enough to be noticed.) */
+.iwait {
+  margin: 0;
+}
+.iwait.on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: iwait-in 0.2s 0.3s both;
+}
+@keyframes iwait-in {
+  from {
+    opacity: 0;
+  }
 }
 .idesc-in {
   resize: vertical;

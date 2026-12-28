@@ -1,0 +1,1 @@
+- **Archived sessions show sooner in the list**: about a quarter less waiting on a phone after **Show archived**.

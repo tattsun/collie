@@ -90,6 +90,7 @@ export function Archivable({ s, card, keep, children }: { s: Session; card?: boo
   const [drag, setDrag] = useState<number | null>(null)
   const [leaving, setLeaving] = useState(false) // slides away, or has
   const [closing, setClosing] = useState(false) // the rows below take its place
+  const [swiped, setSwiped] = useState(false) // at least once: there is something under it
   const open = openRow.value === token
 
   useEffect(() => {
@@ -170,6 +171,7 @@ export function Archivable({ s, card, keep, children }: { s: Session; card?: boo
         return
       }
       d.h = true
+      setSwiped(true)
       ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
       if (openRow.value && openRow.value !== token) openRow.value = null
     }
@@ -205,13 +207,16 @@ export function Archivable({ s, card, keep, children }: { s: Session; card?: boo
   const Icon = s.archived ? IUnarchive : IArchive
   return (
     <div ref={wrap} class={cls('sw', card && 'card-sw', drag !== null && 'dragging', (leaving || offset < 0) && 'swiped', closing && 'closing')}>
-      {/* the touch twin of .sw-btn, which is the one for keyboards and screen readers */}
-      <div class={cls('sw-under', armed && 'armed')} aria-hidden="true">
-        <button tabIndex={-1} class="sw-act" style={{ width: leaving ? '100%' : `${Math.max(ACT, -offset)}px` }} onClick={() => commit(true)}>
-          <Icon size={18} />
-          <span>{label}</span>
-        </button>
-      </div>
+      {/* The touch twin of .sw-btn, which is the one for keyboards and screen
+          readers. (Once there is a finger for it: long lists have many rows.) */}
+      {swiped && (
+        <div class={cls('sw-under', armed && 'armed')} aria-hidden="true">
+          <button tabIndex={-1} class="sw-act" style={{ width: leaving ? '100%' : `${Math.max(ACT, -offset)}px` }} onClick={() => commit(true)}>
+            <Icon size={18} />
+            <span>{label}</span>
+          </button>
+        </div>
+      )}
       <div
         class="sw-top"
         style={leaving ? { transform: 'translateX(-100%)' } : offset ? { transform: `translateX(${offset}px)` } : undefined}

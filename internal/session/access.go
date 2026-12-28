@@ -275,8 +275,8 @@ func (m *Manager) projectsChanged() {
 
 // Revalidate re-checks every client's view after users or groups changed:
 // it drops subscriptions the user lost access to and sends a fresh state
-// built by stateFor.
-func (m *Manager) Revalidate(stateFor func(uid string) any) {
+// built by stateFor (with the issues in brief for a page that has them so).
+func (m *Manager) Revalidate(stateFor func(uid string, briefIssues bool) any) {
 	m.hub.each(func(c *Client) {
 		c.mu.Lock()
 		subs := make([]string, 0, len(c.subs))
@@ -289,7 +289,7 @@ func (m *Manager) Revalidate(stateFor func(uid string) any) {
 				c.unsubscribe(sid)
 			}
 		}
-		st := stateFor(c.UserID)
+		st := stateFor(c.UserID, c.BriefIssues)
 		if st == nil { // the user is gone
 			go c.kill()
 			return

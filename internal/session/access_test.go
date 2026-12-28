@@ -238,8 +238,8 @@ func TestPagesHearAtOnceWhatTheyLose(t *testing.T) {
 		return m, acc, c
 	}
 	alice := Actor{ID: "alice", Name: "alice"}
-	state := func(m *Manager) func(string) any {
-		return func(uid string) any {
+	state := func(m *Manager) func(string, bool) any {
+		return func(uid string, _ bool) any {
 			ids := []string{}
 			for _, s := range m.ClientSessions(uid) {
 				ids = append(ids, s.ID)

@@ -48,7 +48,7 @@ func TestStateAgentsByRuntime(t *testing.T) {
 		s := newServer(t, mgr, users, Options{Owner: owner, Token: "the-setup-token"})
 		u, _ := users.User(owner)
 
-		b, _ := json.Marshal(s.stateFor(u, false)["agents"])
+		b, _ := json.Marshal(s.stateFor(u, false, false)["agents"])
 		var got struct{ Container, Host map[string]bool }
 		if err := json.Unmarshal(b, &got); err != nil {
 			t.Fatal(err)

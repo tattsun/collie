@@ -22,6 +22,7 @@ import (
 // long, and hold no tokens, sign-in codes or links. Add one only after a
 // look at everything its answer can hold.
 var zipped = []string{
+	"getIssue",          // GET /api/issues/{id} (which the state had, too)
 	"items",             // GET /api/sessions/{id}/items
 	"openCodeModels",    // GET /api/projects/{id}/opencode/models
 	"openCodeProviders", // GET /api/opencode/providers

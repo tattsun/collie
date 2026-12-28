@@ -1,6 +1,6 @@
 import { t } from './i18n'
 import { api, ApiError } from './api'
-import { applyState, authed, connect, reroute, seedHistory, sessionPrefs, stateLoaded, toast } from './store'
+import { STATE, applyState, authed, connect, reroute, seedHistory, sessionPrefs, stateLoaded, toast } from './store'
 import { loadModules } from './modules'
 import { fetchAuthStatus, inviteCode } from './authflow'
 import { syncPush } from './notify'
@@ -32,7 +32,7 @@ export async function boot() {
     // Only a whole state: a reply cut short (a phone put away while it
     // loads) reads as {}, and would leave the page with nothing, usage and
     // sessions gone, until a socket brought the state again.
-    const state = await api('GET', '/api/state')
+    const state = await api('GET', STATE)
     if (state?.t !== 'state') throw new Error('incomplete state')
     applyState(state)
     seedHistory()

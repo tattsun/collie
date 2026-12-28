@@ -16,6 +16,9 @@ type Client struct {
 	// login session (to disconnect it on sign-out).
 	UserID      string
 	SessionHash string
+	// BriefIssues: the page has the issues in brief in its state (BriefIssue).
+	// Set before it joins the hub.
+	BriefIssues bool
 
 	mu     sync.Mutex
 	subs   map[string]bool

@@ -1,14 +1,15 @@
 // One issue on its page: what it is, its checklist and sessions, what it
 // waits for, its history; its fields at the side (below, on a phone).
-import { useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Issue, IssueEvent, IssueStatus } from '../types'
 import { api } from '../api'
 import { t } from '../i18n'
+import { hasDetails } from '../issueDetails'
 import { renderMarkdown } from '../markdown'
 import { AttachTextarea, AttachedMarkdown, uploadingIn } from './AttachText'
-import { back, epicById, go, issueById, issues, me, projectById, projectManager, putIssue, sessionById, toastError, userName } from '../store'
+import { back, conn, epicById, getDetails, go, issueById, issues, me, projectById, projectManager, putIssue, sessionById, toastError, userName } from '../store'
 import { ago, cls } from '../util'
-import { IBack, IEdit, IExternal, IMore, IPlay, IPlus, ISend, IX } from './icons'
+import { IBack, IEdit, IExternal, IMore, IPlay, IPlus, ISend, IX, Spinner } from './icons'
 import { Menu } from './ui'
 import { Avatar, BranchChip, EpicChip, PriorityIcon, STATUSES, SessionLine, StatusIcon, Who, epicsFor, patchIssue, priorityLabel, projectPeople, statusLabel, waitingFor } from './Issues'
 
@@ -27,7 +28,36 @@ export function IssuePage({ id }: { id: string }) {
   return <IssueBody key={x.id} x={x} />
 }
 
+/** Gets the issue's details (issueDetails.ts) when the page has it in brief,
+ *  again when it changed, and once a lost connection is back. Says whether
+ *  they are there to show, what to say of them, and whether what is below the
+ *  description shows: it waits for it, not to be pushed down by it just as it
+ *  is tapped, but shows (and stays) when the description can't be had now. */
+export function useDetails(x: Issue) {
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
+  // Until it is online again, not only until it tries to be.
+  const lost = useRef(false)
+  if (conn.value !== 'connecting') lost.current = conn.value === 'offline'
+  useEffect(() => {
+    if (!x.brief || lost.current) return
+    let current = true
+    setFailed(false)
+    getDetails(x.id).catch(() => current && setFailed(true))
+    return () => {
+      current = false
+    }
+  }, [x.id, x.brief, x.updatedAt, lost.current, tries])
+  const here = hasDetails(x)
+  const state = !x.brief ? '' : lost.current ? 'lost' : failed ? 'failed' : 'loading'
+  const rest = useRef(false)
+  if (here || state !== 'loading') rest.current = true
+  // (What there is shows while it is asked for again.)
+  return { here, note: here && state === 'loading' ? '' : state, rest: rest.current, again: () => setTries((n) => n + 1) }
+}
+
 function IssueBody({ x }: { x: Issue }) {
+  const details = useDetails(x)
   const p = projectById.value.get(x.projectId)
   const mayDelete = x.createdBy === me.value?.id || (p && projectManager(p))
   const remove = async () => {
@@ -75,11 +105,16 @@ function IssueBody({ x }: { x: Issue }) {
         </div>
         <div class="issue-layout">
           <div class="issue-main">
-            <Description x={x} />
-            <Checklist x={x} />
-            <Sessions x={x} />
-            <EpicPart x={x} />
-            <Activity x={x} />
+            {details.here && <Description x={x} />}
+            {details.note && <DetailsNote note={details.note} again={details.again} />}
+            {details.rest && (
+              <>
+                <Checklist x={x} />
+                <Sessions x={x} />
+                <EpicPart x={x} />
+                <Activity x={x} />
+              </>
+            )}
           </div>
           <aside class="issue-side">
             <Fields x={x} />
@@ -87,6 +122,26 @@ function IssueBody({ x }: { x: Issue }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** What is to be said of the description and the activity (useDetails). */
+function DetailsNote({ note, again }: { note: string; again: () => void }) {
+  if (note === 'loading')
+    return (
+      <p class="iwait on dim" role="status">
+        <Spinner /> {t('Loading…')}
+      </p>
+    )
+  return (
+    <p class="iwait dim" role="status">
+      {note === 'lost' ? t('No connection: the description and the activity show once it is back.') : t('The description and the activity couldn’t be loaded.')}{' '}
+      {note === 'failed' && (
+        <button type="button" class="link-btn" onClick={again}>
+          {t('Try again')}
+        </button>
+      )}
+    </p>
   )
 }
 
@@ -179,7 +234,7 @@ function Description({ x }: { x: Issue }) {
       ) : (
         <p class="dim">{t('No description.')}</p>
       )}
-      <button type="button" class="link-btn small" onClick={() => setEdit(x.description || '')}>
+      <button type="button" class="link-btn small" onClick={() => setEdit(x.description || '')} disabled={x.brief}>
         <IEdit size={12} /> {t('Edit description')}
       </button>
     </div>
@@ -561,6 +616,7 @@ function Activity({ x }: { x: Issue }) {
   return (
     <section class="isection">
       <h3 class="ish">{t('Activity')}</h3>
+      {!hasDetails(x) && <p class="dim small">{t('Not loaded yet.')}</p>}
       <ol class="iactivity">
         {events.map((ev, i) =>
           ev.kind === 'comment' || ev.kind === 'summary' ? (

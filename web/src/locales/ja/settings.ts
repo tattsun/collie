@@ -139,7 +139,7 @@ const ja: Record<string, string> = {
   'New group': '新しいグループ',
   'To share projects and sessions with others': 'プロジェクトとセッションを、ほかの人と一緒に使う',
   'A group’s members': 'グループのメンバー',
-  'Who is in it, who owns it, and leaving it': '入っている人、オーナー、抜けるとき',
+  'Who is in it, and who owns it': '入っている人と、オーナー',
   'A group’s projects': 'グループのプロジェクト',
   'Those its members share': 'メンバーが一緒に使うもの',
   'Once it has no projects': 'プロジェクトがなくなってから',

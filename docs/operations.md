@@ -120,4 +120,4 @@ Deleting someone removes:
 
 It keeps their shared sessions in group projects, read-only, as the group's history.
 
-Someone who is a group's only owner can't be deleted. Make another member an owner (Groups), or delete the group, first.
+Someone who is a group's only owner can't be deleted. Make another member an owner (**Settings** → **Groups**), or delete the group, first.

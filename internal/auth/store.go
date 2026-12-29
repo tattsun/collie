@@ -1361,9 +1361,26 @@ func (s *Store) CreateGroup(name, ownerID string) (Group, error) {
 	return out, err
 }
 
+// ErrRoleChanged: what the user is in the group isn't what the change was
+// made from.
+var ErrRoleChanged = errors.New("this was changed on another device meanwhile")
+
 // SetMember adds/updates (role != "") or removes (role == "") a member.
 // A group always keeps at least one owner.
 func (s *Store) SetMember(groupID, userID, role string) error {
+	return s.setMember(groupID, userID, role, nil)
+}
+
+// SetMemberFrom is SetMember from a page that showed the user as was (""
+// for one who isn't in the group). With something else there by now it
+// changes nothing (ErrRoleChanged): someone taken out of the group
+// meanwhile isn't put back into it by a new role, nor an owner made a
+// member by being added.
+func (s *Store) SetMemberFrom(groupID, userID, role, was string) error {
+	return s.setMember(groupID, userID, role, &was)
+}
+
+func (s *Store) setMember(groupID, userID, role string, was *string) error {
 	err := s.update(func(d *data) error {
 		g := d.group(groupID)
 		if g == nil {
@@ -1374,6 +1391,9 @@ func (s *Store) SetMember(groupID, userID, role string) error {
 		}
 		if role != "" && role != RoleOwner && role != RoleMember {
 			return errors.New("role must be owner or member")
+		}
+		if now := g.Members[userID]; was != nil && now != *was && now != role {
+			return ErrRoleChanged
 		}
 		if g.Members[userID] == RoleOwner && role != RoleOwner {
 			owners := 0

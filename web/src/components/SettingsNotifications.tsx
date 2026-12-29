@@ -133,7 +133,8 @@ function Bedtime() {
 /** A time, saved as it is changed: what is typed next waits for that, and
  *  the last one is what stays. */
 function TimeOfDay({ name, sub, saved, save }: { name: string; sub?: string; saved: string; save: (v: string) => Promise<void> }) {
-  /** What the field shows while that isn't what is saved ('': one is typing). */
+  /** What the field shows while that isn't what is saved ('': one is typing).
+   *  With nothing to save it is null: another device may change it. */
   const [typed, setTyped] = useState<string | null>(null)
   const last = useRef('')
   const saving = useRef(false)
@@ -158,8 +159,9 @@ function TimeOfDay({ name, sub, saved, save }: { name: string; sub?: string; sav
         value={typed ?? saved}
         onChange={(e) => {
           const v = (e.target as HTMLInputElement).value
+          if (!saving.current && v === saved) return setTyped(null)
           setTyped(v)
-          if (v && v !== (saving.current ? last.current : saved)) void put(v)
+          if (v && !(saving.current && v === last.current)) void put(v)
         }}
         onBlur={() => typed === '' && setTyped(null)}
       />

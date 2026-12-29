@@ -401,6 +401,22 @@ export function devicesRounds({ opt, sizes, fail, standsOut, server, bin, podman
     await from.fill('')
     await from.blur()
     if (!(await soon(async () => (await from.inputValue()) === '20:30')) || got.length !== 3) fail(where, 'bedtime: an empty time doesn’t go back to what is set')
+    // Emptied, and typed as it was: nothing to save, and another device's time still shows.
+    const there = async (start) => {
+      await srv.api('erin', 'PATCH', '/api/me/session-prefs', { bedtime: { start } })
+      if (!(await soon(async () => (await from.inputValue()) === start, 4000))) fail(where, `bedtime: ${start} was set on another device, and the page says ${await from.inputValue()}`)
+    }
+    await from.fill('')
+    await from.fill('20:30')
+    await p.page.waitForTimeout(200)
+    if (got.length !== 3) fail(where, 'bedtime: a time typed as it was is sent')
+    await there('19:15')
+    // (A time that was set before is one like any other.)
+    status = 200
+    await from.fill('20:30')
+    await answered(4)
+    if (!(await soon(async () => (await srv.api('erin', 'GET', '/api/state')).prefs.bedtime.start === '20:30'))) fail(where, 'bedtime: back to a time it was before isn’t saved')
+    await there('18:45')
     await p.ctx.close()
     console.log(where + ': done')
   }

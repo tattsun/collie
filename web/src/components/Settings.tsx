@@ -1,8 +1,8 @@
 // Settings: the one way in to every setting, by topic or by typing what one
 // calls it. A topic is a page here (PAGES), or for now leads to the screens
-// its settings are on (Admin, a project's and a group's page),
-// each with the way back up (ToSettings in ui.tsx). A paddock's page is in
-// the topic of the paddocks.
+// its settings are on (Admin, a project's page), each with the way back up
+// (ToSettings in ui.tsx). A paddock's page is in the topic of the paddocks,
+// and a group's in that of the groups.
 // What there is, and where, is in settingsIndex.ts.
 import type { ComponentType } from 'preact'
 import { computed } from '@preact/signals'
@@ -18,6 +18,7 @@ import { adminTabs, screens, sections } from '../modules'
 import { addedSettings, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS, type Can, type ProjectCan, type Setting } from '../settingsIndex'
 import { hitsIn, searchSettings, type Findable } from '../settingsSearch'
 import { highlightParts } from '../fuzzy'
+import { groupMine } from '../groupSave'
 import { slashForFilter } from '../side'
 import { cls, isTouch } from '../util'
 import type { Project } from '../types'
@@ -31,6 +32,7 @@ import { SettingLink, Unsaved } from './SettingRow'
 import { AccountsTopic } from './SettingsAccounts'
 import { BehaviorTopic } from './SettingsBehavior'
 import { DevicesTopic } from './SettingsDevices'
+import { GroupIn, GroupsTopic } from './SettingsGroups'
 import { LookTopic } from './SettingsLook'
 import { NotificationsTopic } from './SettingsNotifications'
 import { PaddockIn, PaddocksTopic } from './SettingsPaddocks'
@@ -53,7 +55,10 @@ const PAGES: Record<string, ComponentType> = {
   env: EnvTopic,
   projects: ProjectsTopic,
   paddocks: PaddocksTopic,
+  groups: GroupsTopic,
 }
+/** Those whose things have a page each. */
+const ONES: Record<string, ComponentType<{ id: string; onBack: () => void }>> = { paddocks: PaddockIn, groups: GroupIn }
 
 const can = computed<Can>(() => ({
   admin: !!me.value?.admin,
@@ -86,7 +91,7 @@ function placesOf(s: Setting): Place[] {
   const c = can.value
   if (s.project) return projects.value.filter((p) => s.project!(projectCan(p), c))
   if (s.paddock) return paddocks.value.filter((p) => s.paddock!({ mine: paddockMine(p), group: !!p.ownerGroup }, c))
-  if (s.group) return groups.value.filter((g) => s.group!({ manage: g.myRole === 'owner' || c.admin }, c))
+  if (s.group) return groups.value.filter((g) => s.group!({ manage: groupMine(g), member: !!g.myRole }, c))
   return []
 }
 
@@ -320,7 +325,7 @@ function useKeptRow(ref: { current: HTMLElement | null }, inTopic = false) {
 /** The topic opened last: on a computer, Settings opens with it. */
 const LAST = 'collie.settings.topic'
 
-/** id: the one of them whose own page is open, in the topic of the paddocks. */
+/** id: the one of them whose own page is open, in the topic of the paddocks or the groups. */
 export function SettingsPage({ topic, id }: { topic?: string; id?: string }) {
   const uid = me.value?.id
   useEffect(() => void (uid && askMyGitHub().catch(() => {})), [uid])
@@ -372,11 +377,12 @@ function TopicPage({ x, id }: { x: TopicShown; id?: string }) {
   useKeptRow(rows, true)
   // "/" goes to the search, which is on Settings.
   useEffect(() => (narrow.value ? onSlash(() => go('#/settings')) : undefined), [])
-  if (id && x.id === 'paddocks')
+  const One = ONES[x.id]
+  if (id && One)
     return (
       <div class="set-main">
         <ToSettings />
-        <PaddockIn id={id} onBack={() => back()} />
+        <One id={id} onBack={() => back()} />
       </div>
     )
   return (

@@ -13,7 +13,6 @@ import { inviteCode } from './authflow'
 import { InvitePage, LoginPage, PasskeyBanner, VerifyDialog } from './components/Auth'
 import { SettingsPage } from './components/Settings'
 import { Jump } from './jump'
-import { GroupsPage } from './components/Groups'
 import { AdminPage } from './components/Admin'
 import { SchedulesPage } from './components/Schedules'
 import { IssuesPage } from './components/Issues'
@@ -45,8 +44,6 @@ function Main() {
       return <ProjectPage key={r.id} id={r.id!} />
     case 'settings':
       return <SettingsPage topic={r.tab} id={r.id} />
-    case 'groups':
-      return <GroupsPage key={r.id || ''} />
     case 'admin':
       return <AdminPage />
     case 'schedules':

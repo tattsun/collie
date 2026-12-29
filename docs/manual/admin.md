@@ -9,7 +9,7 @@ Admins run Collie for everyone: they invite people, decide who else is an admin,
 Admins manage people, groups and the server. They don't get to read other people's work:
 
 - Other people's personal projects and conversations are invisible to admins too.
-- A group's projects and sessions are visible to its members only. Admins see every group on the **Groups** page and can change its members; an admin who manages a group they don't own shows up as such in the activity log.
+- A group's projects and sessions are visible to its members only. Admins see every group under **Settings** → **Groups** and can change its members; an admin who manages a group they don't own shows up as such in the activity log.
 - A session someone else started is view-only for an admin, as for everyone ([Working as a team](teams.md)).
 - Admin screens show names and sizes (containers, disk use), not file contents or conversations.
 
@@ -18,7 +18,7 @@ Admins manage people, groups and the server. They don't get to read other people
 
 ## Open the Admin screen
 
-Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)** open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **Storage**, **Metrics**, **Updates** and **Activity**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **Storage** and **Updates**: it has no other people or containers.
+Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)** open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **Storage**, **Metrics** and **Updates**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **Storage** and **Updates**: it has no other people or containers.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 

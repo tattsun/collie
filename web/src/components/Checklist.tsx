@@ -104,7 +104,7 @@ export function Checklist() {
             hint: myGroups.length
               ? t('You are in {names}. Their projects and shared sessions are in your lists.', { names: myGroups.map((g) => g.name).join(', ') })
               : t('You are not in a group yet. Ask an admin to add you to your team’s group.'),
-            href: '#/groups',
+            href: '#/settings/groups',
           },
         ]),
     ...(home

@@ -6,7 +6,7 @@ import type { CatalogPlugin, EffectivePlugin, MarketplaceSource, PluginLevel, Pl
 import { cls } from '../util'
 import { useDraft } from './Editors'
 import { IPlus, ITrash, Spinner } from './icons'
-import { ChangedElsewhere, SaveBar } from './SettingRow'
+import { ChangedElsewhere, SaveBar, SettingFailed } from './SettingRow'
 
 // Claude Code plugins: each level (global, group, personal, project) is a
 // PluginSet edited here; the server installs the merged result into the
@@ -140,18 +140,22 @@ const NEW_MARKETPLACE = { name: '', src: '' }
 export function PluginsEditor({ url, draft: key, was: told, readOnlyNote, onSaved }: { url: string; draft?: string; was?: boolean; readOnlyNote?: string; onSaved?: () => void }) {
   const [saved, setSaved] = useState<FullSet | null>(null)
   const [canEdit, setCanEdit] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const draft = useDraft(saved ? key : undefined, saved ?? EMPTY)
   const added = useDraft(key && key + '/marketplace', NEW_MARKETPLACE)
-  useEffect(() => {
+  const load = () => {
     setSaved(null)
+    setFailed(false)
     api<{ plugins: PluginSet; canEdit: boolean }>('GET', url)
       .then((r) => {
         setSaved(full(r.plugins))
         setCanEdit(r.canEdit)
       })
-      .catch(toastError)
-  }, [url])
+      .catch(() => setFailed(true))
+  }
+  useEffect(load, [url])
+  if (failed) return <SettingFailed onRetry={load}>{t('This can’t be read right now.')}</SettingFailed>
   if (!saved) return <Spinner />
   const set = draft.value
   const { name: mkName, src: mkSrc } = added.value

@@ -90,7 +90,7 @@ interface Overview {
   users: { id: string; name: string; displayName: string; admin?: boolean; disabled?: boolean; passkeys: number; createdAt: number; lastSeen?: number }[]
   invites: { hash: string; admin?: boolean; userId?: string; note?: string; groups?: Record<string, Role>; expiresAt: number }[]
   containers: { projectId: string; userId: string; project: string; user: string; running: boolean; outdated?: boolean; mem?: string; cpu?: string; pids?: string; limitsEnforced?: boolean }[]
-  settings: { adminGroups?: boolean; room?: boolean; name?: string }
+  settings: { room?: boolean; name?: string }
 }
 
 /** Recovery links waiting for a second admin: approve (you get the link), decline, or withdraw your own. */
@@ -281,19 +281,6 @@ export function AdminPage() {
           {moving && <TransferDialog user={moving} users={d.users} onClose={() => setMoving(null)} onDone={load} />}
           <RecoveryRequests run={run} setLink={setLink} />
           <HeldHomes names={Object.fromEntries(d.users.map(u => [u.id, u.displayName || u.name]))} />
-          <section class="card col gap" data-at="admin-groups">
-            <h3>{t('Groups')}</h3>
-            <label class="row gap">
-              <input
-                type="checkbox"
-                checked={!!d.settings?.adminGroups}
-                disabled={!!busy}
-                onChange={(e) => run('set', () => api('PATCH', '/api/admin/settings', { adminGroups: (e.target as HTMLInputElement).checked }))()}
-              />
-              <span>{t('Only admins can create groups')}</span>
-            </label>
-            <p class="dim small">{t('A group’s owners can add anyone to it. Its plugins and its projects’ repository hooks run in every member’s containers with that member’s accounts and tokens, so make only people you trust owners.')}</p>
-          </section>
           {d.invites.length > 0 && (
             <section class="card col gap" data-at="open-invites">
               <h3>{t('Open invitations & links')}</h3>

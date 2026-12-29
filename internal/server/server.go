@@ -154,7 +154,8 @@ type Server struct {
 	bed         bedtimes       // users' bedtimes (bedtime.go)
 	health      health         // /healthz (health.go)
 	restartMu   sync.Mutex
-	restartSeen string // the restart everyone was last told about (ops.go)
+	pluginsMu   sync.Mutex // the server's, a person's and a group's plugins are read and written in one go
+	restartSeen string     // the restart everyone was last told about (ops.go)
 
 	// cmTimer: a claudeMissing refresh is due (see claudeMissingSoon).
 	cmMu     sync.Mutex

@@ -826,6 +826,8 @@ func (s *Server) setMember(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		User string `json:"user"` // user name or id
 		Role string `json:"role"`
+		// Was: what they were on the page ("": not in the group).
+		Was *string `json:"was"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
@@ -842,7 +844,17 @@ func (s *Server) setMember(w http.ResponseWriter, r *http.Request) {
 		req.Role = auth.RoleMember
 	}
 	byAdmin := s.asAdmin(r, gid)
-	if err := s.users.SetMember(gid, u.ID, req.Role); err != nil {
+	var err error
+	if req.Was != nil {
+		err = s.users.SetMemberFrom(gid, u.ID, req.Role, *req.Was)
+	} else {
+		err = s.users.SetMember(gid, u.ID, req.Role)
+	}
+	if errors.Is(err, auth.ErrRoleChanged) {
+		changedSince(w, err, s.users.Role(gid, u.ID))
+		return
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -857,8 +869,8 @@ func (s *Server) setMember(w http.ResponseWriter, r *http.Request) {
 func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 	gid, uid := r.PathValue("id"), r.PathValue("uid")
 	me := current(r)
-	if !s.canManageGroup(r, gid) && uid != me.ID { // anyone may leave
-		fail(w, forbiddenOr404(s.users.Role(gid, me.ID) != ""))
+	if in := s.users.Role(gid, me.ID) != ""; !s.canManageGroup(r, gid) && (uid != me.ID || !in) { // anyone in it may leave
+		fail(w, forbiddenOr404(in))
 		return
 	}
 	if uid != me.ID && !s.verified(w, r) {
@@ -892,6 +904,11 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	if n := len(s.m.GroupProjects(gid)); n > 0 {
 		httpError(w, 400, "delete or move the group's projects first")
+		return
+	}
+	// Its paddocks go with it, and every member's Home there: a check, as
+	// for deleting a paddock.
+	if s.m.GroupPaddocks(gid) > 0 && !s.verified(w, r) {
 		return
 	}
 	e := s.groupEntry(gid, audit.Entry{Action: audit.GroupDelete, Detail: map[string]any{}})

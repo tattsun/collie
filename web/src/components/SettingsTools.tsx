@@ -6,6 +6,7 @@
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
+import { groupKey, groupMine } from '../groupSave'
 import { t } from '../i18n'
 import { paddockKey } from '../paddockSave'
 import { draftKey } from '../projectSave'
@@ -53,12 +54,9 @@ function Levels({ children }: { children: (levels: ToolLevels | null, reload: ()
 
 const count = (n: Names) => n.names.length + n.others
 /** null, when it can't be read: nothing is said. */
-const pluginsText = (p: PluginNames | null | undefined) => {
-  if (!p) return undefined
-  const [on, off] = [count(p.on), count(p.off)]
-  if (!on && !off) return t('None')
-  return off ? t('{n} on, {m} off', { n: on, m: off }) : t('{n} on', { n: on })
-}
+const pluginsText = (p: PluginNames | null | undefined) => (p ? onOffText(count(p.on), count(p.off)) : undefined)
+/** So many plugins of a level: installed, and turned off. */
+export const onOffText = (on: number, off: number) => (!on && !off ? t('None') : off ? t('{n} on, {m} off', { n: on, m: off }) : t('{n} on', { n: on }))
 const hasPlugins = (p: PluginNames | null | undefined) => !!p && count(p.on) + count(p.off) > 0
 const envText = (n: number | undefined) => (n === undefined ? undefined : !n ? t('None') : n === 1 ? t('1 variable') : t('{n} variables', { n }))
 const skillsText = (l: ProfileLevel | undefined) => (!l ? undefined : !count(l.skills) && !count(l.mcp) ? t('None') : t('Skills {n} · MCP {m}', { n: count(l.skills), m: count(l.mcp) }))
@@ -187,10 +185,11 @@ function Tools({ levels, load }: Shown) {
           <PlaceRows
             kind="group"
             places={groups.value}
-            mine={(g) => g.myRole === 'owner' || !!me.value?.admin}
+            mine={groupMine}
             own={(g) => hasPlugins(levels?.groups[g.id])}
             value={(g) => pluginsText(levels?.groups[g.id])}
-            href={(g) => `#/groups/${g.id}?at=plugins`}
+            href={(g) => `#/settings/groups/${g.id}?at=plugins`}
+            unsaved={(g) => hasDraft(groupKey(g, 'plugins'))}
             chip={t('This group only')}
           />
           <SettingRow at="my-plugins" name={t('You')} sub={t('For your Claude Code in all of your isolated projects')} value={pluginsText(levels?.me.plugins)} unsaved={hasDraft('tools/plugins-me')}>

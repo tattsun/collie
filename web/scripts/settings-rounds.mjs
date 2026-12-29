@@ -95,10 +95,11 @@ export function roundTools({ opt, sizes, fail }) {
         for (const k of Object.keys(wanted)) if (got[k] !== wanted[k]) fail(where, `${op.what}, ${what}: ${{ said: 'the question before is', asked: 'a passkey is asked for:', did: 'it is changed:', sends: 'it sends' }[k]} ${JSON.stringify(got[k])}, not ${JSON.stringify(wanted[k])} (it says: ${got.toasts.join(' | ')})`)
       }
       const said = op.says || ''
-      const sends = op.sends && { sends: of(op.sends).map((x) => JSON.stringify(x)).join('\n') }
-      if (op.says) check('having said no', await time(`${who} 60`, { yes: false }), { said, asked: false, did: false, ...(sends && { sends: '' }) })
+      // (Known once it is done: before() may have made what it is of.)
+      const sends = () => op.sends && { sends: of(op.sends).map((x) => JSON.stringify(x)).join('\n') }
+      if (op.says) check('having said no', await time(`${who} 60`, { yes: false }), { said, asked: false, did: false, ...(op.sends && { sends: '' }) })
       const old = !!op.passkey
-      check('an hour after the last check', await time(`${who} 60`), { said, asked: old, did: !old, ...sends })
+      check('an hour after the last check', await time(`${who} 60`), { said, asked: old, did: !old, ...sends() })
       const soonAfter = op.passkey === 2
       check('5 minutes after the last check', await time(`${who} 5`), { said, asked: soonAfter, did: !soonAfter })
       // (Only Chromium lets a script have a passkey.)

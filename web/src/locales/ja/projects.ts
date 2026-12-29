@@ -271,6 +271,8 @@ const ja: Record<string, string> = {
   Background: '裏で実行中',
   'New reply': '新しい返事',
   'New result': '新しい結果',
+  'Continues {time}': '{time} に続行',
+  ', ': '、',
   '1 needs you': '要対応 1',
   '{n} need you': '要対応 {n}',
   '{n} working': '作業中 {n}',

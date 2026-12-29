@@ -61,7 +61,7 @@ export function PaddockMark({ project, link, size = 11 }: { project?: Project; l
   return (
     <span class="pd-mark" title={t('In the paddock {name}: only its Home sees it', { name })}>
       <ILock size={size} />
-      {name}
+      <span>{name}</span>
     </span>
   )
 }

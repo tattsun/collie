@@ -11,7 +11,8 @@ import { rowState, type Branch, type Conversation, type Groups, type Person } fr
 import { homeChat, homeProject, mine, projectById, route, scheduleById, shownStatus, turnFailed, userById, userName } from '../store'
 import { describeTiming } from '../schedule'
 import { t } from '../i18n'
-import { ago, clockTime, cls } from '../util'
+import { clockTime, cls } from '../util'
+import { Ago } from './Ago'
 import { Archivable } from './Archive'
 import { continuesText, failedText } from './AutoContinue'
 import { PaddockHomes } from './HomeRows'
@@ -54,7 +55,7 @@ interface View {
 
 // ---------------------------------------------------------------- what a row says at its end
 
-function stateWord(s: Session, st: ListState): ComponentChildren {
+function stateWord(s: Session, st: ListState): string {
   switch (st) {
     case 'needs':
       return t('Needs you')
@@ -65,15 +66,12 @@ function stateWord(s: Session, st: ListState): ComponentChildren {
     case 'working':
       return s.status === 'idle' || s.status === 'stopped' ? t('Background') : t('Working')
     case 'later':
-      return (
-        <>
-          <IClock size={11} /> {clockTime(s.resetsAt || s.autoContinue!.at)}
-        </>
-      )
+      // (In words: next to it is another time, when it stopped.)
+      return t('Continues {time}', { time: clockTime(s.resetsAt || s.autoContinue!.at) })
     case 'new':
       return homeChat(s) ? t('New reply') : t('New result')
     default:
-      return ago(s.updatedAt)
+      return ''
   }
 }
 
@@ -95,7 +93,25 @@ function countWord(st: ListState, n: number): string {
   }
 }
 
-const Count = ({ b }: { b: Branch }) => (b.n ? <span class={cls('lrow-state', 'is-' + b.state)}>{countWord(b.state, b.n)}</span> : null)
+/** The end of every row: its state in a word, when there is one to speak of,
+ *  and always how long ago something last happened in it. (Only the time makes
+ *  room for the button to archive. The comma is for screen readers: "2 new
+ *  results, 5m".) */
+function End({ st, word, title, at }: { st: ListState; word: string; title?: string; at: number }) {
+  return (
+    <>
+      {word && (
+        <span class={cls('lrow-state', 'is-' + st)} title={title}>
+          {word}
+        </span>
+      )}
+      <span class="lrow-time sw-hide">
+        <span class="sr-only">{t(', ')}</span>
+        <Ago at={at} />
+      </span>
+    </>
+  )
+}
 
 function CommentMark({ n }: { n?: number }) {
   if (!n) return null
@@ -134,16 +150,18 @@ const Kid = memo(function Kid({ s, active, project, keep }: { s: Session; active
         )}
         <PullMark s={s} />
         <CommentMark n={s.commentsUnread} />
-        {project && <span class="lrow-chip">{project}</span>}
+        {project && (
+          <span class="lrow-chip">
+            <span>{project}</span>
+          </span>
+        )}
         {sharedByMe(s) && (
           <span class="lrow-chip shared" title={sharedTitle(s)}>
             <IUsers size={11} />
             <span>{t('Shared')}</span>
           </span>
         )}
-        <span class={cls('lrow-state sw-hide', 'is-' + st)} title={stateTitle(s, st)}>
-          {stateWord(s, st)}
-        </span>
+        <End st={st} word={stateWord(s, st)} title={stateTitle(s, st)} at={s.updatedAt} />
       </a>
     </Archivable>
   )
@@ -219,7 +237,8 @@ function ConversationRow({ c, view }: { c: Conversation; view: View }) {
   const has = c.live.length + c.done.length > 0
   const { state, n } = rowState(c)
   const sched = s.schedule ? scheduleById.value.get(s.schedule) : undefined
-  const when = s.schedule ? (sched ? describeTiming(sched) : t('Started by a schedule')) : ''
+  // (Said of the clock, not written next to it: "5 12 29 12 *", cut short, read as 5 minutes ago.)
+  const when = s.schedule ? [t('Started by a schedule'), sched && describeTiming(sched)].filter(Boolean).join(' · ') : ''
   const active = s.id === view.active
   return (
     <div class="lgroup">
@@ -247,18 +266,13 @@ function ConversationRow({ c, view }: { c: Conversation; view: View }) {
             {has && c.own !== 'done' && <Dot s={s} />}
             <PaddockMark project={projectById.value.get(s.projectId)} />
             {when && (
-              <span class="lrow-chip sched" title={when}>
+              <span class="lrow-sched" role="img" title={when} aria-label={when}>
                 <IClock size={11} />
-                <span>{when}</span>
               </span>
             )}
             <span class="grow" />
             <CommentMark n={c.comments + (s.commentsUnread || 0)} />
-            {state !== 'done' && (
-              <span class={cls('lrow-state sw-hide', 'is-' + state)} title={n ? undefined : stateTitle(s, state)}>
-                {n ? countWord(state, n) : stateWord(s, state)}
-              </span>
-            )}
+            <End st={state} word={n ? countWord(state, n) : stateWord(s, state)} title={n ? undefined : stateTitle(s, state)} at={c.at} />
           </a>
         </div>
       </Archivable>
@@ -277,7 +291,7 @@ function LooseRow({ b, view }: { b: Branch; view: View }) {
       <FoldRow k="loose" id={id}>
         <span class="lrow-title">{name}</span>
         <CommentMark n={b.comments} />
-        <Count b={b} />
+        <End st={b.state} word={countWord(b.state, b.n)} at={b.at} />
       </FoldRow>
       <Under id={id} k="loose" b={b} label={name} open={openRows.value.has('loose')} tidy view={view} />
     </div>
@@ -349,7 +363,7 @@ export function PersonRow({ p, view }: { p: Person; view: View }) {
         </span>
         <span class="lrow-title">{name}</span>
         <CommentMark n={p.comments} />
-        <Count b={p} />
+        <End st={p.state} word={countWord(p.state, p.n)} at={p.at} />
       </FoldRow>
       <Under id={id} k={k} b={p} label={t('{name}’s sessions', { name })} open={openRows.value.has(k)} view={view} />
     </div>

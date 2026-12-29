@@ -1458,8 +1458,18 @@ button.lrow,
   text-align: start;
   text-decoration: none;
 }
+/* (no gap of its own besides those of its neighbours) */
+.lrow-go > .grow {
+  margin-inline-start: -8px;
+}
+/* Where a row is too narrow for all it says: the project's name goes first,
+   then the word Shared and the paddock's name (their icons stay), then the
+   title is cut, down to 4.5em, and last the word for its state. The other
+   marks stay whole, as does the time. (Each gives way whole before the next:
+   with less between their shares, the next would lose a fraction of a pixel,
+   and its last letter with it.) */
 .lrow-title {
-  flex: 0 1 auto;
+  flex: 0 1e5 auto;
   min-width: 4.5em;
   font-weight: 500;
   overflow: hidden;
@@ -1471,7 +1481,7 @@ button.lrow,
 }
 .lrow.fold > .lrow-title,
 .lrow.kid > .lrow-title {
-  flex: 1;
+  flex-grow: 1;
 }
 .lrow .avatar {
   flex: none;
@@ -1501,10 +1511,8 @@ button.lrow,
   font-weight: 400;
 }
 .lrow-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 11em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1526,30 +1534,71 @@ button.lrow,
 .lrow-state.is-new {
   color: var(--green);
 }
-.lrow-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: 0 4 auto;
-  min-width: 1.4em;
-  max-width: 8em;
-  overflow: hidden;
+/* The end of every row, in one line down the list. As wide as two digits of
+   minutes, so that what is before it stays put as they pass. */
+.lrow-time {
+  position: relative; /* (for its .sr-only: it stays in the list's own scroll) */
+  flex: none;
+  min-width: calc(2ch + 1em);
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
   white-space: nowrap;
+}
+.lrow-time:lang(ja) {
+  min-width: calc(2ch + 2em);
+}
+.lrow-sched {
+  display: inline-flex;
+  flex: none;
+  color: var(--faint);
+}
+/* A word that doesn't fit, not even 4em of it, goes to a second line, which
+   isn't seen. (The gap before it is its own, to go with it.) */
+.lrow-chip {
+  display: flex;
+  flex: 0 1e15 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: calc(8em + 8px);
+  height: 18px;
+  margin-inline-start: -8px;
+  padding-inline-start: 8px;
+  overflow: hidden;
   color: var(--faint);
   font-size: 11.5px;
+  line-height: 18px;
 }
-.lrow-chip > span,
-.lrow-chip:not(:has(> span)) {
+.lrow-chip.shared {
+  flex-shrink: 1e10;
+  min-width: 19px;
+}
+.lrow-chip::before {
+  content: '';
+  height: 18px;
+}
+.lrow-chip > span {
+  flex: 1 1 4em;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.lrow-chip .icon {
+.lrow-chip > .icon {
   flex: none;
 }
+.lrow-chip > .icon + span {
+  margin-inline-start: 3px;
+}
 .lrow .pd-mark {
-  flex: 0 2 auto;
-  min-width: 1.4em;
+  flex: 0 1e10 auto;
+  min-width: 11px;
   max-width: 7em;
+}
+.lrow .pd-mark > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* The list's heading for Home, in place of the sidebar's Home: its page,
    and a new conversation. */
@@ -1776,8 +1825,9 @@ button.lrow,
   opacity: 1;
   pointer-events: auto;
 }
+/* (Not seen, but still part of what a screen reader says of the row.) */
 .sw:has(:focus-visible) .sw-hide {
-  visibility: hidden;
+  opacity: 0;
 }
 @media (hover: hover) {
   .sw:hover .sw-btn {
@@ -1785,7 +1835,7 @@ button.lrow,
     pointer-events: auto;
   }
   .sw:hover .sw-hide {
-    visibility: hidden;
+    opacity: 0;
   }
   /* the row still looks hovered while the pointer is on its button */
   .sw:hover .srow:not(.active),

@@ -17,6 +17,9 @@ export interface Branch {
   n: number
   /** unread comments on them */
   comments: number
+  /** when something last happened in one of them (for a conversation, itself
+   *  included): what its row says, and conversations are sorted by (ms) */
+  at: number
 }
 
 /** A Home conversation. Those a schedule starts are one row, the latest
@@ -78,17 +81,22 @@ export function rowState(c: Conversation): { state: ListState; n: number } {
   return c.state === 'done' || (own >= 0 && own < PRESSING.indexOf(c.state)) ? { state: c.own, n: 0 } : { state: c.state, n: c.n }
 }
 
-function summary(list: Session[], state: GroupInput['state']): Pick<Branch, 'state' | 'n' | 'comments'> {
+function summary(list: Session[], state: GroupInput['state']): Pick<Branch, 'state' | 'n' | 'comments' | 'at'> {
   const n = new Map<ListState, number>()
   let comments = 0
+  let at = 0
   for (const s of list) {
     const st = state(s)
     n.set(st, (n.get(st) || 0) + 1)
     comments += s.commentsUnread || 0
+    at = Math.max(at, s.updatedAt)
   }
   const top = PRESSING.find((st) => n.has(st))
-  return { state: top || 'done', n: top ? n.get(top)! : 0, comments }
+  return { state: top || 'done', n: top ? n.get(top)! : 0, comments, at }
 }
+
+/** A conversation, with what is under it. */
+const headed = (s: Session, b: Branch, state: GroupInput['state']): Conversation => ({ ...b, s, own: state(s), at: Math.max(s.updatedAt, b.at) })
 
 /** The latest active first. A session's updatedAt moves when it is sent a
  *  message, waits, or its turn ends, not while its agent writes: rows don't
@@ -148,21 +156,18 @@ export function groupSessions(x: GroupInput): Groups {
 
   const home: Conversation[] = []
   const quiet: Conversation[] = []
-  const last = new Map<Conversation, number>()
   for (const s of convs) {
     const list = under.get(s.id) || []
     // (A filter that leaves the conversation out still has it as the head
     // of the sessions it lets through.)
     if (row.get(s.id) !== s.id || (!x.match(s) && !list.length)) continue
-    const c: Conversation = { s, own: state(s), ...branch(list, state) }
-    const at = list.reduce((t, k) => Math.max(t, k.updatedAt), s.updatedAt)
-    last.set(c, at)
+    const c = headed(s, branch(list, state), state)
     const still = c.own === 'done' && !s.commentsUnread && !c.live.length && !s.archived
     const open = s.id === x.active || list.some((k) => k.id === x.active)
-    ;(still && !open && x.now - at > QUIET_AFTER ? quiet : home).push(c)
+    ;(still && !open && x.now - c.at > QUIET_AFTER ? quiet : home).push(c)
   }
   // By when something last happened in them, or in a session under them.
-  const byLast = (a: Conversation, b: Conversation) => last.get(b)! - last.get(a)! || b.s.createdAt - a.s.createdAt
+  const byLast = (a: Conversation, b: Conversation) => b.at - a.at || b.s.createdAt - a.s.createdAt
   return {
     needs,
     home: home.sort(byLast),
@@ -196,7 +201,7 @@ export function inPlace(g: Groups, get: (id: string) => Session | undefined, sta
   const convs = (l: Conversation[]) =>
     l.flatMap((c) => {
       const s = get(c.s.id)
-      return s ? [{ ...fresh(c), s, own: state(s) }] : []
+      return s ? [headed(s, fresh(c), state)] : []
     })
   return { needs: now(g.needs), home: convs(g.home), quiet: convs(g.quiet), loose: fresh(g.loose), own: now(g.own), people: g.people.map(fresh) }
 }

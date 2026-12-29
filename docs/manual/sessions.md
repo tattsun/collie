@@ -33,12 +33,13 @@ Once you have a conversation with [Home](home.md), the list sorts your sessions 
   - The conversation where something happened last is at the top, whether in the conversation itself or in a session under it. The sessions under a row are in the same order. What counts is a message, a question or an approval, and the end of a turn: while an agent works on, its row stays where it is.
   - Tap the arrow to unfold the row, and the name to open the conversation. Each device remembers which rows you unfolded.
   - The end of the row sums up the sessions under it: the most pressing state, and how many are in it. Those that need you come first, then errors, then the ones at work, then new results.
+  - Last on every row is how long ago something happened there, such as **5m**. For a conversation, that is the latest in it or in a session under it, the same as the order goes by. A session that waits for your plan's usage limit to reset also says when it goes on, such as **Continues 15:00**.
   - The finished ones, with nothing running and nothing left for you to read, are one line, such as **8 finished**. Unfold it, and **Archive…** archives several of that conversation's sessions at once ([Archive the finished sessions](changes.md#archive-the-finished-sessions)).
-  - When a [schedule](schedules.md) starts conversations with Home, its runs share one row. The row opens the latest run, and the earlier ones are under it.
+  - When a [schedule](schedules.md) starts conversations with Home, its runs share one row, marked with a clock (point at it to see when the schedule runs). The row opens the latest run, and the earlier ones are under it.
   - Conversations where nothing has happened for 3 days are together under **Not used lately**.
   - **Other sessions Home started** has those whose conversation you archived or deleted, and the runs of the schedules Home made.
 - **Sessions** are the ones you opened yourself, with the same rows as before.
-- **Other members**, in a group, has a row for each person whose sessions you can see ([Teams](teams.md#share-a-session-or-keep-it-private)).
+- **Other members**, in a group, has a row for each person whose sessions you can see, with when something last happened in one of them ([Teams](teams.md#share-a-session-or-keep-it-private)).
 
 The session on your screen stays in the list also when its row is folded.
 

@@ -554,17 +554,18 @@ Podman や nftables などのパッケージは入ったまま残ります。
 
 ## GPU
 
-プロジェクトのコンテナで、サーバーの GPU を使えます。Collie は Podman の CDI の仕組みで GPU を渡すので、サーバーには GPU のドライバと、その GPU を書いた CDI の spec が要ります。NVIDIA の場合:
+プロジェクトのコンテナと、管理者自身の Home で、サーバーの GPU を使えます。Collie は Podman の CDI の仕組みで GPU を渡すので、サーバーには GPU のドライバと、その GPU を書いた CDI の spec が要ります。NVIDIA の場合:
 
 1. NVIDIA のドライバ（Ubuntu なら `sudo ubuntu-drivers install --gpgpu` のあと再起動）と [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) をインストールします。`nvidia-smi` に GPU が出れば大丈夫です。
 2. `nvidia-ctk cdi list` に `nvidia.com/gpu=all` が出ることを確かめます。Toolkit 1.18 以降は、インストールしたときとドライバが変わったときに spec を書きます（`nvidia-cdi-refresh` サービス）。それより古い Toolkit では `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml` を実行し、ドライバを更新するたびにもう一度実行します。
 3. 管理者がプロジェクト → 設定 → **GPU** で GPU を選んで保存します（パスキーの確認があります）。プロジェクトのコンテナは、次に再起動したときに GPU を受け取ります。プロジェクトの **ターミナル** で `nvidia-smi` を実行すると GPU が出ます。
+4. 自分の Home の分は、管理者が設定 → **動き方** → **Home の GPU** で選びます。パドックの中の自分の Home の分は、そのパドックのページ（設定 → **パドック**）で選びます。Home との会話の **ターミナル** で `nvidia-smi` を実行すると GPU が出ます。先に、[それで何に手が届くようになるか](security.ja.md#守られていないもの)を読んでください。
 
 - Collie が読む spec は、Podman が標準で使う `/etc/cdi` と `/var/run/cdi` のものです。
-- 同じ GPU を選んだプロジェクトは、その GPU を共有します。プロジェクトのメモリの上限に GPU のメモリは含まれません。
+- 同じ GPU を選んだプロジェクトと Home は、その GPU を共有します。コンテナのメモリの上限に GPU のメモリは含まれないので、Home のプログラムが GPU のメモリを使い切ると、プロジェクトの分がなくなります。
 - ドライバのライブラリと `nvidia-smi` は spec がコンテナに入れます。CUDA のライブラリはプロジェクト側で用意します（たとえば PyTorch の wheel には含まれています）。
 - プロジェクトの[クリーンチェック](how-it-works.ja.md#クリーンチェック)にも GPU が渡ります。プロジェクトのコンテナの中で起動したコンテナには渡りません。
-- spec に GPU が書かれていない状態（ドライバを外したときなど）では、spec が戻るか管理者が GPU をオフにするまで、プロジェクトのコンテナは起動しません。
+- spec に GPU が書かれていない状態（ドライバを外したときなど）では、spec が戻るか GPU を「なし」にするまで、プロジェクトのコンテナや Home は起動しません。プロジェクトの GPU は管理者が、Home の GPU は本人が「なし」にします。どの GPU がなく、どこで「なし」にするかは、セッションに出ます。
 
 ## ホスト実行のプロジェクト（任意）
 

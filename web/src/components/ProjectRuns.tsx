@@ -9,7 +9,7 @@ import { api } from '../api'
 import { t } from '../i18n'
 import { RESTARTS, useChoice, useProjectSave, WORKING } from '../projectSave'
 import { draftOver } from '../settingsDrafts'
-import type { Saved } from '../settingsSave'
+import type { Choice, Saved } from '../settingsSave'
 import { mayStopAll, me, projectSandbox, runtimeKnown, toast, toastError } from '../store'
 import type { ContainerInfo, Project } from '../types'
 import { cls } from '../util'
@@ -170,21 +170,31 @@ export function gpusOf(p: Project): string[] {
 }
 
 export function Gpu({ p }: { p: Project }) {
-  const gpus = gpusOf(p)
   const c = useChoice(p, 'gpu', p.gpu || '', { less: (v) => !v, said: RESTARTS() })
   return (
+    <GpuChoice c={c} label={t('GPU')} saved={p.gpu} gpus={gpusOf(p)} where={p.elsewhere?.name}>
+      <p class="dim small">{t('The containers get this GPU of the server’s, shared with every project that has it. Agents then reach the GPU’s kernel driver, so give it only to projects whose agents and images you trust.')}</p>
+    </GpuChoice>
+  )
+}
+
+/** One of the GPUs to choose from, the one that is saved, or none. there:
+ *  those the server has, when not all of them can be chosen; where: another
+ *  server's name; children: what there is to say of it. */
+export function GpuChoice({ c, label, saved, gpus, there = gpus, where, children }: { c: Choice<string>; label: string; saved?: string; gpus: string[]; there?: string[]; where?: string; children: ComponentChildren }) {
+  return (
     <>
-      <select class="select" value={c.value} aria-label={t('GPU')} onChange={(e) => c.pick((e.target as HTMLSelectElement).value)}>
+      <select class="select" value={c.value} aria-label={label} onChange={(e) => c.pick((e.target as HTMLSelectElement).value)}>
         <option value="">{t('None')}</option>
-        {[...new Set([...gpus, ...(p.gpu ? [p.gpu] : [])])].map((d) => (
+        {[...new Set([...gpus, ...(saved ? [saved] : [])])].map((d) => (
           <option key={d} value={d}>
             {d}
-            {gpus.includes(d) ? '' : ' ' + (p.elsewhere ? t('(not on {name})', { name: p.elsewhere.name }) : t('(not on this server)'))}
+            {there.includes(d) ? '' : ' ' + (where ? t('(not on {name})', { name: where }) : t('(not on this server)'))}
           </option>
         ))}
       </select>
-      <p class="dim small">{t('The containers get this GPU of the server’s, shared with every project that has it. Agents then reach the GPU’s kernel driver, so give it only to projects whose agents and images you trust.')}</p>
-      <ChoiceSave c={c} now={p.gpu || t('None')} />
+      {children}
+      <ChoiceSave c={c} now={saved || t('None')} />
     </>
   )
 }

@@ -24,6 +24,7 @@ const testGPU = "nvidia.com/gpu=0"
 //	team   a group's: carol owns it, bob and alice (an admin) are in it
 //	host   alice's, run on the server itself
 //	inside bob's, in a paddock of his
+//	home   alice's Home, and bobhome bob's
 //
 // dave sees none of them.
 func projectPeople(t *testing.T) (*testServer, map[string]reqOpt) {
@@ -60,6 +61,8 @@ func projectPeople(t *testing.T) (*testServer, map[string]reqOpt) {
 	put(model.Project{ID: "host", OwnerUser: alice.ID, Runtime: "host"})
 	s.m.Store().PutPaddock(model.Paddock{ID: "pd", Name: "Client A", OwnerUser: bob.ID})
 	put(model.Project{ID: "inside", OwnerUser: bob.ID, Runtime: "container", Paddock: "pd", Network: model.NetAllowlist, NetAllow: []string{"example.com"}})
+	put(model.Project{ID: "home", OwnerUser: alice.ID, Runtime: "container", Home: true})
+	put(model.Project{ID: "bobhome", OwnerUser: bob.ID, Runtime: "container", Home: true})
 	as := map[string]reqOpt{}
 	for name, id := range map[string]string{"alice": alice.ID, "bob": bob.ID, "carol": carol.ID, "dave": dave.ID} {
 		as[name] = s.signIn(t, id)
@@ -166,6 +169,8 @@ func TestProjectSettingsPasskey(t *testing.T) {
 		{"alice", "PATCH", "/api/projects/mine", `{"nested":false}`, none},
 		{"alice", "PATCH", "/api/projects/mine", `{"gpu":"` + testGPU + `"}`, quarter},
 		{"alice", "PATCH", "/api/projects/mine", `{"gpu":""}`, none},
+		{"alice", "PATCH", "/api/projects/home", `{"gpu":"` + testGPU + `"}`, quarter},
+		{"alice", "PATCH", "/api/projects/home", `{"gpu":""}`, none},
 		{"alice", "PATCH", "/api/projects/mine", `{"memory":"8g","cpus":"2","pids":512}`, none},
 		{"bob", "PATCH", "/api/projects/bobs", `{"network":"allowlist","netAllow":["example.com"]}`, none},
 		{"bob", "PATCH", "/api/projects/bobs", `{"network":""}`, none},
@@ -198,6 +203,69 @@ func TestProjectSettingsPasskey(t *testing.T) {
 				s.m.Store().UpdateProject(id, func(p *model.Project) { *p = was; p.Nested = strings.Contains(c.body, `"nested":false`) })
 			}
 		}
+	}
+}
+
+// A Home's GPU is for its user alone to change, whom it takes to be an admin
+// to give it one, and not to take it away. The activity says who did.
+func TestHomeGPUByRole(t *testing.T) {
+	s, as := projectPeople(t)
+	gpu := func(id string) string { p, _ := s.m.Store().Project(id); return p.GPU }
+	const give, take = `{"gpu":"` + testGPU + `"}`, `{"gpu":""}`
+	for _, c := range []struct {
+		who, id, body string
+		code          int
+		then          string
+	}{
+		{"bob", "bobhome", give, 400, ""},
+		{"alice", "bobhome", give, 404, ""}, // (an admin doesn't see it either)
+		{"bob", "home", give, 404, ""},
+		{"alice", "home", `{"gpu":"nvidia.com/gpu=9"}`, 400, ""},
+		{"alice", "home", `{"gpu":"` + testGPU + `","nested":true}`, 400, ""},
+		{"alice", "home", `{"gpu":"` + testGPU + `","was":{"gpu":"nvidia.com/gpu=all"}}`, 409, ""},
+		{"alice", "home", give, 200, testGPU},
+		{"bob", "home", take, 404, testGPU},
+		{"alice", "home", take, 200, ""},
+	} {
+		if w := s.do("PATCH", "/api/projects/"+c.id, c.body, as[c.who]); w.Code != c.code || gpu(c.id) != c.then {
+			t.Errorf("%s: %s, %s: %d %s, and its GPU is %q", c.who, c.id, c.body, w.Code, w.Body, gpu(c.id))
+		}
+	}
+	// bob gave his Home the GPU while he was an admin.
+	s.m.Store().UpdateProject("bobhome", func(p *model.Project) { p.GPU = testGPU })
+	for _, c := range []struct {
+		body string
+		code int
+		then string
+	}{
+		{`{"gpu":"","memory":"64g"}`, 400, testGPU},
+		{give, 400, testGPU},
+		{take, 200, ""},
+		{give, 400, ""},
+	} {
+		if w := s.do("PATCH", "/api/projects/bobhome", c.body, as["bob"]); w.Code != c.code || gpu("bobhome") != c.then {
+			t.Errorf("bob, no admin any more: %s: %d %s, and its GPU is %q", c.body, w.Code, w.Body, gpu("bobhome"))
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(s.data, "audit", "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var e struct {
+			Action, Target string
+			Detail         struct{ GPU *string }
+		}
+		if err := json.Unmarshal([]byte(l), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Action == "project.settings" && e.Detail.GPU != nil {
+			said = append(said, e.Target+"="+*e.Detail.GPU)
+		}
+	}
+	if got, want := strings.Join(said, " "), "project:home="+testGPU+" project:home= project:bobhome="; got != want {
+		t.Errorf("the activity has %q, want %q", got, want)
 	}
 }
 

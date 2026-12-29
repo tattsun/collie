@@ -554,17 +554,18 @@ Podman, nftables and the other packages stay installed.
 
 ## GPUs
 
-A project's containers can use a GPU of the server's. Collie passes it in through Podman's CDI support, so the server needs the GPU's driver and a CDI spec that describes the GPU. For NVIDIA:
+A project's containers, and an admin's own Home, can use a GPU of the server's. Collie passes it in through Podman's CDI support, so the server needs the GPU's driver and a CDI spec that describes the GPU. For NVIDIA:
 
 1. Install the NVIDIA driver (on Ubuntu, `sudo ubuntu-drivers install --gpgpu`, then reboot) and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). `nvidia-smi` should list the GPU.
 2. `nvidia-ctk cdi list` should show `nvidia.com/gpu=all`. Toolkit 1.18 and later writes the spec when it is installed and again when the driver changes (the `nvidia-cdi-refresh` service). With an older toolkit, run `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, and again after each driver update.
 3. In Project → Settings → **GPU**, an admin picks the GPU and saves (after a passkey check). The project's containers get it when they next restart. `nvidia-smi` in the project's **Terminal** shows it.
+4. For their own Home, an admin picks it in Settings → **How agents work** → **GPU for Home**, and for their Home in a paddock on that paddock's page (Settings → **Paddocks**). `nvidia-smi` in the **Terminal** of a conversation with Home shows it. Read [what that opens](security.md#what-is-not-protected) first.
 
 - Collie reads the specs in `/etc/cdi` and `/var/run/cdi`, the folders Podman uses by default.
-- Every project with the GPU shares it. The project's memory limit doesn't count GPU memory.
+- Every project and Home with the GPU shares it. A container's memory limit doesn't count GPU memory, so a program in Home that fills it leaves none for the projects.
 - The spec brings the driver's libraries and `nvidia-smi` into the container. CUDA libraries come from the project; PyTorch's wheels, for example, bring their own.
 - The project's [clean checks](how-it-works.md#clean-check) get the GPU too. Containers started inside the project's container don't.
-- If the spec no longer describes the GPU (a driver removed, say), the project's containers don't start until it does again or an admin turns the GPU off.
+- If the spec no longer describes the GPU (a driver removed, say), the project's containers, or the Home, don't start until it does again or the GPU is turned off: by an admin for a project, by its user for a Home. The session says which GPU is missing and where to turn it off.
 
 ## Host-run projects (optional)
 

@@ -120,6 +120,14 @@ Why: Collie checks every hour that agents can't reach your network, the server i
 
 Tell an admin. They see a warning at the top of Collie, run the setup again on the server, then tap **Check again** ([The firewall warning](../setup.md#the-firewall-warning)).
 
+### Home doesn't start because its GPU is not on this server
+
+The message says "Home's GPU … is not on this server", with where to turn it off.
+
+Why: Home is set to use a GPU ([Give Home a GPU](home.md#give-home-a-gpu)), and the server no longer lists that GPU. This happens when its driver was updated or removed, or the card was taken out. Collie doesn't start Home without it, as Home would look as if it had one.
+
+Either have an admin bring the GPU back on the server ([GPUs](../setup.md#gpus)), or choose **None** under **GPU for Home** in **Settings** → **How agents work** (for a paddock's Home, on the paddock's page). Then send your message again: the conversation goes on. For a project that says the same, an admin does this in the project's **Settings**.
+
 ### The project says the clone failed
 
 The project's page shows **The clone failed**, with the reason, and no session can start in it.

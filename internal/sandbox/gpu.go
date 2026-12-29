@@ -10,12 +10,14 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/tattsun/collie/internal/model"
 )
 
-// GPUs: a project's containers can get a GPU of the server's, which
-// Podman passes in by its CDI name ("nvidia.com/gpu=all"). The GPU's
-// toolkit describes its devices in CDI spec files (the NVIDIA Container
-// Toolkit: `nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`),
+// GPUs: a project's containers, or a Home's, can get a GPU of the
+// server's, which Podman passes in by its CDI name ("nvidia.com/gpu=all").
+// The GPU's toolkit describes its devices in CDI spec files (the NVIDIA
+// Container Toolkit: `nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`),
 // which Collie reads to offer them.
 
 // CDIDirs are where Podman looks for CDI specs (a variable for tests).
@@ -67,9 +69,18 @@ func GPUs() []string {
 // HasGPU reports whether the server's CDI specs describe the device.
 func HasGPU(device string) bool { return slices.Contains(GPUs(), device) }
 
-// ErrGPUGone: a project's GPU is no longer described on the server.
-func errGPUGone(device string) error {
-	return fmt.Errorf("the project's GPU %s is not on this server (no CDI spec describes it): regenerate the spec (nvidia-ctk cdi generate), or an admin turns the GPU off in Project → Settings", device)
+// errGPUGone: a project's or a Home's GPU is no longer described on the
+// server. A Home's is its user's to turn off, admin or not, where its
+// setting is (a paddock's Home has it on the paddock's page).
+func errGPUGone(p model.Project) error {
+	whose, off := "the project's GPU", "an admin turns the GPU off in Project → Settings"
+	if p.Home {
+		whose, off = "Home's GPU", "turn the GPU off in Settings → How agents work → GPU for Home"
+		if p.Paddock != "" {
+			off = "turn GPU for Home off on this paddock's page in Settings → Paddocks"
+		}
+	}
+	return fmt.Errorf("%s %s is not on this server (no CDI spec describes it): regenerate the spec (nvidia-ctk cdi generate), or %s", whose, p.GPU, off)
 }
 
 // cdiDevices reads the device names out of a CDI spec ("kind=name").

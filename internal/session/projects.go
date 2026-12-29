@@ -579,7 +579,8 @@ var limitRe = regexp.MustCompile(`^(|[0-9]+(\.[0-9]+)?[kmgKMG]?)$`)
 // agents run is an admin decision. Moving the project or changing its
 // network stops its agents (they resume in the new environment on the
 // next message); its limits, image and containers inside apply to each
-// container once nothing is at work in it.
+// container once nothing is at work in it. Of a Home, only its limits and
+// its GPU change here, its user's own.
 func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.Project, error) {
 	if req.Runtime != nil && *req.Runtime != "container" || req.Network != nil || req.NetAllow != nil {
 		// Not while it moves into a paddock, where it mustn't run on the
@@ -593,7 +594,7 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	if err != nil {
 		return p, err
 	}
-	if p.Home && (req.Name != nil || req.Runtime != nil || req.Nested != nil || req.GPU != nil || req.Network != nil || req.NetAllow != nil || req.Image != nil) {
+	if p.Home && (req.Name != nil || req.Runtime != nil || req.Nested != nil || req.Network != nil || req.NetAllow != nil || req.Image != nil) {
 		return p, errHomeFixed
 	}
 	if p.Home && req.CheckCommand != nil {
@@ -602,7 +603,11 @@ func (m *Manager) PatchProject(a Actor, id string, req PatchProjectReq) (model.P
 	if !m.ProjectManageable(a.ID, p) {
 		return p, ErrForbidden
 	}
-	envReq := req.Runtime != nil || req.Memory != nil || req.CPUs != nil || req.Pids != nil || req.Nested != nil || req.GPU != nil
+	// A Home is only its user's to see, so what an admin gave their own Home
+	// is theirs to take away also once they are no admin any more: nobody
+	// else could.
+	homeGPUOff := p.Home && req.GPU != nil && strings.TrimSpace(*req.GPU) == ""
+	envReq := req.Runtime != nil || req.Memory != nil || req.CPUs != nil || req.Pids != nil || req.Nested != nil || req.GPU != nil && !homeGPUOff
 	if envReq && !a.Admin {
 		return p, errors.New("only admins can change where agents run and their limits")
 	}

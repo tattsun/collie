@@ -288,11 +288,19 @@ export default ja
 export const patterns: [RegExp, string][] = [
   // going on by itself after a usage limit (session/autocontinue.go)
   [/^Collie couldn't continue this automatically: ([\s\S]*)$/, '自動で続けられませんでした: $1'],
-  // GPUs (sandbox/gpu.go, session/projects.go)
+  // GPUs (sandbox/gpu.go, session/projects.go): also as what keeps a container from starting
   [/^no GPU "(.+)" on this server$/, 'このサーバーに GPU「$1」はありません'],
   [
-    /^the project's GPU (\S+) is not on this server \(no CDI spec describes it\): regenerate the spec \(nvidia-ctk cdi generate\), or an admin turns the GPU off in Project → Settings$/,
+    /^(?:start project container: )?the project's GPU (\S+) is not on this server \(no CDI spec describes it\): regenerate the spec \(nvidia-ctk cdi generate\), or an admin turns the GPU off in Project → Settings$/,
     'プロジェクトの GPU $1 がこのサーバーにありません（CDI の spec に書かれていません）。spec を作り直す（nvidia-ctk cdi generate）か、管理者がプロジェクト → 設定で GPU をオフにしてください',
+  ],
+  [
+    /^(?:start project container: )?Home's GPU (\S+) is not on this server \(no CDI spec describes it\): regenerate the spec \(nvidia-ctk cdi generate\), or turn the GPU off in Settings → How agents work → GPU for Home$/,
+    'Home を起動できません。Home の GPU $1 がこのサーバーにありません（CDI の spec に書かれていません）。spec を作り直す（nvidia-ctk cdi generate）か、設定 → 動き方 → Home の GPU で「なし」にしてください',
+  ],
+  [
+    /^(?:start project container: )?Home's GPU (\S+) is not on this server \(no CDI spec describes it\): regenerate the spec \(nvidia-ctk cdi generate\), or turn GPU for Home off on this paddock's page in Settings → Paddocks$/,
+    'Home を起動できません。Home の GPU $1 がこのサーバーにありません（CDI の spec に書かれていません）。spec を作り直す（nvidia-ctk cdi generate）か、設定 → パドックで、このパドックのページの「Home の GPU」を「なし」にしてください',
   ],
   // clean checks (session/checks.go, sandbox/check.go)
   [/^branch (\S+) is not there$/, 'ブランチ $1 がありません'],

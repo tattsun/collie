@@ -1,5 +1,6 @@
 // Settings → How agents work: what my new sessions start with, what every
-// agent of mine is told, and which questions Home may answer for me.
+// agent of mine is told, which questions Home may answer for me, and Home's
+// GPU.
 import { useState } from 'preact/hooks'
 import { ApiError } from '../api'
 import { t } from '../i18n'
@@ -9,6 +10,7 @@ import { sessionPrefs, toast, toastError } from '../store'
 import type { Agent, AgentDefaults } from '../types'
 import { AGENTS, agentName } from '../util'
 import { HomeAnswerRules } from './HomeAnswers'
+import { HomeContainer } from './HomeGpu'
 import { ModelEffortFields, patchSessionPrefs } from './SessionPrefs'
 import { ChangedElsewhere, SaveBar, SettingBlock, SettingRow } from './SettingRow'
 
@@ -40,6 +42,7 @@ export function BehaviorTopic() {
         </SettingRow>
       </SettingBlock>
       <HomeAnswerRules />
+      <HomeContainer />
     </>
   )
 }

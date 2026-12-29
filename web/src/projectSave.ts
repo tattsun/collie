@@ -7,7 +7,7 @@ import { api, ApiError } from './api'
 import { t } from './i18n'
 import { dropDrafts, hasDraft } from './settingsDrafts'
 import { type Choice, type Saved, useChosen } from './settingsSave'
-import { projects, toast, toastError } from './store'
+import { homeProject, paddockHomes, projects, toast, toastError } from './store'
 import type { Project } from './types'
 
 /** What can be changed of a project (session.PatchProjectReq). */
@@ -35,28 +35,38 @@ effect(() => {
   for (const p of projects.value) if (p.runtime !== 'container' && hasDraft(`projects/${p.id}`)) for (const x of WALLS) if (hasDraft(draftKey(p, x))) dropDrafts(draftKey(p, x))
 })
 
-/** What the server says these are now, before its news of it comes. */
+/** What the server says these are now, before its news of it comes: of a
+ *  project, or of a Home of mine. */
 export function takeProject(id: string, keys: string[], now: Project) {
   const those = Object.fromEntries(keys.map((k) => [k, now[k as keyof Project]]))
-  projects.value = projects.value.map((p) => (p.id === id ? { ...p, ...those } : p))
+  const take = (p: Project) => (p.id === id ? { ...p, ...those } : p)
+  if (homeProject.value?.id === id) homeProject.value = take(homeProject.value)
+  else if (paddockHomes.value.some((h) => h.id === id)) paddockHomes.value = paddockHomes.value.map(take)
+  else projects.value = projects.value.map(take)
+}
+
+/** Saves these; was: what each was where it was changed. */
+export async function saveProject(id: string, set: ProjectSet, was: ProjectSet, said: string): Promise<Saved> {
+  try {
+    takeProject(id, Object.keys(set), await api<Project>('PATCH', `/api/projects/${id}`, { ...set, was }))
+    toast(said)
+    return 'saved'
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409 && e.data?.now) {
+      takeProject(id, Object.keys(was), e.data.now)
+      return 'changed'
+    }
+    toastError(e)
+    return 'failed'
+  }
 }
 
 export function useProjectSave(p: Project) {
   const [busy, setBusy] = useState(false)
-  /** Saves these; was: what each was where it was changed. */
   const save = async (set: ProjectSet, was: ProjectSet, said: string): Promise<Saved> => {
     setBusy(true)
     try {
-      takeProject(p.id, Object.keys(set), await api<Project>('PATCH', `/api/projects/${p.id}`, { ...set, was }))
-      toast(said)
-      return 'saved'
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && e.data?.now) {
-        takeProject(p.id, Object.keys(was), e.data.now)
-        return 'changed'
-      }
-      toastError(e)
-      return 'failed'
+      return await saveProject(p.id, set, was, said)
     } finally {
       setBusy(false)
     }

@@ -27,6 +27,7 @@ import { ActivityTopic } from './Activity'
 import { askMyGitHub, GitHubTopic, myGitHub, shortName, useGitHubChanges, waitingForGitHub } from './GitHub'
 import { IAlert, IBack, IChevron, ISearch, IX, Spinner } from './icons'
 import { hasIssues } from './Issues'
+import { hasHomeGpu } from './HomeGpu'
 import { mayHavePaddock } from './Paddocks'
 import { from, PICK, PickPlace, type Kind, type Place } from './PickPlace'
 import { SettingLink, Unsaved } from './SettingRow'
@@ -75,6 +76,7 @@ const can = computed<Can>(() => ({
   paddocks: paddocks.value.length > 0,
   // (A project shows its connection only where there is a way to have one.)
   github: !!(myGitHub.value?.app || myGitHub.value?.cli || myGitHub.value?.conns?.length),
+  homeGpu: hasHomeGpu(),
 }))
 
 function projectCan(p: Project): ProjectCan {
@@ -97,7 +99,7 @@ const kindOf = (s: Setting): Kind | null => (s.project ? 'project' : s.paddock ?
 function placesOf(s: Setting): Place[] {
   const c = can.value
   if (s.project) return projects.value.filter((p) => s.project!(projectCan(p), c))
-  if (s.paddock) return paddocks.value.filter((p) => s.paddock!({ mine: paddockMine(p), group: !!p.ownerGroup }, c))
+  if (s.paddock) return paddocks.value.filter((p) => s.paddock!({ mine: paddockMine(p), group: !!p.ownerGroup, homeGpu: hasHomeGpu(p.id) }, c))
   if (s.group) return groups.value.filter((g) => s.group!({ manage: groupMine(g), member: !!g.myRole }, c))
   return []
 }

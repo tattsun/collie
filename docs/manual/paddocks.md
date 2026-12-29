@@ -239,6 +239,8 @@ The list of paddocks starts folded, so that many customers don't push the rest o
 
 Collie makes your Home in a paddock the first time you open it. Its agent can be Claude Code, Codex or OpenCode. Antigravity runs there only when the paddock's Home is on the [whole internet](#put-a-paddocks-home-on-the-whole-internet), because its web search works from Google's servers, past the wall. Signing Antigravity in for the paddock runs in your Home there; on the allowlist, Collie takes the sign-in out of that Home once signing in ends, so that its agent can't run Antigravity itself.
 
+On a server with a GPU, admins can also [give their Home in the paddock one](home.md#give-home-a-gpu), apart from their other Homes.
+
 The sessions that Home starts, the issues and epics it makes and the schedules it creates all stay inside the paddock. Its epics are the paddock's owner's: yours in your own paddock, the group's in a group's. Its **Notification from Collie** messages are about the sessions in the paddock only.
 
 ## What stays inside a paddock

@@ -31,7 +31,8 @@ type Project struct {
 	Nested bool `json:"nested,omitempty"`
 	// GPU is a device of the server's the project's containers get, by its
 	// CDI name ("nvidia.com/gpu=all"; see sandbox/gpu.go), "" none. An
-	// admin decision, as it lets agents reach the GPU's kernel driver.
+	// admin decision, as it lets agents reach the GPU's kernel driver; a
+	// Home's is its user's, who has to be an admin to give it one.
 	GPU string `json:"gpu,omitempty"`
 	// Network is what the project's containers can connect to: "" the
 	// internet (as far as the server's firewall allows), NetAllowlist only

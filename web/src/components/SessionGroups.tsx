@@ -11,7 +11,7 @@ import { rowState, type Branch, type Conversation, type Groups, type Person } fr
 import { homeChat, homeProject, mine, projectById, route, scheduleById, shownStatus, turnFailed, userById, userName } from '../store'
 import { describeTiming } from '../schedule'
 import { t } from '../i18n'
-import { clockTime, cls } from '../util'
+import { clockOrDay, cls } from '../util'
 import { Ago } from './Ago'
 import { Archivable } from './Archive'
 import { continuesText, failedText } from './AutoContinue'
@@ -66,8 +66,8 @@ function stateWord(s: Session, st: ListState): string {
     case 'working':
       return s.status === 'idle' || s.status === 'stopped' ? t('Background') : t('Working')
     case 'later':
-      // (In words: next to it is another time, when it stopped.)
-      return t('Continues {time}', { time: clockTime(s.resetsAt || s.autoContinue!.at) })
+      // (In words: next to it is another time, when it stopped. The tooltip has the day and the time.)
+      return t('Continues {time}', { time: clockOrDay(s.resetsAt || s.autoContinue!.at) })
     case 'new':
       return homeChat(s) ? t('New reply') : t('New result')
     default:

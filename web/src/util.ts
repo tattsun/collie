@@ -48,13 +48,19 @@ export function until(ms: number): string {
 /** A length of time ("5m", "3h", "2d" / "5分"…), or '' from a week up. */
 export const spanOf = (ms: number) => span(Math.max(60, ms / 1000))
 
+const timeOfDay = (d: Date) => format(d, { hour: '2-digit', minute: '2-digit' })
+const dayOf = (d: Date) => format(d, { month: 'numeric', day: 'numeric' })
+
 /** A time of day ("15:00"), with the date when it is not today ("12/3 15:00"). */
 export function clockTime(ms: number): string {
   const d = new Date(ms)
-  const time = format(d, { hour: '2-digit', minute: '2-digit' })
+  const time = timeOfDay(d)
   if (d.toDateString() === new Date().toDateString()) return time
-  return `${format(d, { month: 'numeric', day: 'numeric' })} ${time}`
+  return `${dayOf(d)} ${time}`
 }
+
+/** The same where there is little room: the time of day of what is less than a day away, else the date alone. */
+export const clockOrDay = (ms: number) => (ms - Date.now() < 86400_000 ? timeOfDay : dayOf)(new Date(ms))
 
 export function duration(ms?: number): string {
   if (!ms) return ''

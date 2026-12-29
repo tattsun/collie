@@ -426,9 +426,12 @@ check('a conversation a schedule starts has a clock alone on its row, which says
 })
 
 check('one that goes on by itself says when in words, apart from its time', async () => {
-  const at = new Date(2026, 5, 15, 21, 0).getTime()
-  await draw([conv('lead', 1), kid('paused', 'lead', 3, { failed: 'limit', resetsAt: at, autoContinue: { at } })], { language: 'ja' })
-  assert.match(end('paused'), /^(6\/15 )?21:00 に続行、3時間前$/) // (the date, too, on any other day)
+  const later = (h) => ({ failed: 'limit', resetsAt: NOW + h * 3600_000, autoContinue: { at: NOW + h * 3600_000 } })
+  await draw([conv('lead', 1), kid('paused', 'lead', 3, later(3)), kid('past midnight', 'lead', 4, later(8)), kid('for days', 'lead', 5, later(69))], { language: 'ja' })
+  assert.equal(end('paused'), '21:00 に続行、3時間前')
+  // The time or the day, never both: they don't fit, and a time cut short is another time.
+  assert.equal(end('past midnight'), '02:00 に続行、4時間前')
+  assert.equal(end('for days'), '6/18 に続行、5時間前')
   assert.equal(only(row('paused'), '.lrow-state').children.length, 0, 'no clock: that is the mark of a schedule')
 })
 

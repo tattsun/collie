@@ -35,6 +35,18 @@ const (
 	FirewallOff     = "off"
 )
 
+// Right after the server boots, it is no news that containers have no
+// resolver of their own: setup-host.sh's firewall loads before the network
+// is up and finds none, and collie-firewall-onlink.timer fills them in 30
+// to 90 seconds after the boot, or some 2 minutes later when the network is
+// slow. While that is all that is wrong, the check is made again every
+// firewallRecheck, and says so only once the server has been up for
+// firewallSettles.
+const (
+	firewallSettles = 10 * time.Minute
+	firewallRecheck = 2 * time.Minute
+)
+
 type firewallState struct {
 	Checked  bool     `json:"checked"`
 	State    string   `json:"state"`
@@ -54,6 +66,28 @@ type firewallCheck struct {
 	running bool
 	kick    chan struct{}
 	check   func(context.Context) sandbox.FirewallReport
+	uptime  func() (time.Duration, error) // nil: the server's (tests have their own)
+}
+
+// justBooted reports whether the server started only a moment ago (not when
+// that can't be told).
+func (f *firewallCheck) justBooted() bool {
+	uptime := f.uptime
+	if uptime == nil {
+		uptime = serverUptime
+	}
+	up, err := uptime()
+	return err == nil && up < firewallSettles
+}
+
+// serverUptime is how long ago the server booted.
+func serverUptime() (time.Duration, error) {
+	b, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return 0, err
+	}
+	secs, _, _ := strings.Cut(string(b), " ")
+	return time.ParseDuration(secs + "s")
 }
 
 func (f *firewallCheck) state() firewallState {
@@ -136,16 +170,12 @@ func (s *Server) firewallLoop(f *firewallCheck) {
 		case <-time.After(next):
 		case <-f.kick:
 		}
-		if s.runFirewallCheck(f) {
-			next = time.Hour
-		} else {
-			next = 5 * time.Minute // e.g. the agent image is still being built
-		}
+		next = s.runFirewallCheck(f)
 	}
 }
 
-// runFirewallCheck runs one check; false when it couldn't be made yet.
-func (s *Server) runFirewallCheck(f *firewallCheck) bool {
+// runFirewallCheck runs one check and says when to make the next one.
+func (s *Server) runFirewallCheck(f *firewallCheck) time.Duration {
 	f.mu.Lock()
 	f.running = true
 	prev := f.st
@@ -156,10 +186,19 @@ func (s *Server) runFirewallCheck(f *firewallCheck) bool {
 	cancel()
 	st := firewallState{Checked: rep.State != "", State: rep.State, At: time.Now().UnixMilli(), Problems: rep.Problems,
 		Error: rep.Error, Direct: rep.Direct}
-	checked := st.Checked
+	checked, next := st.Checked, time.Hour
 	switch {
 	case !checked:
-		st = prev // not checked yet: keep what was known
+		st = prev              // not checked yet: keep what was known
+		next = 5 * time.Minute // e.g. the agent image is still being built
+	case rep.NoResolver && f.justBooted():
+		next = firewallRecheck
+		// (After a check that found a way out, that this one didn't counts
+		// at once: it lets isolated projects start again.)
+		if prev.State != sandbox.FirewallExposed {
+			log.Printf("firewall check: no resolver for containers yet, and the server has just started: checking again in %s", next)
+			checked, st, st.Error = false, prev, ""
+		}
 	case st.State == sandbox.FirewallError && prev.Checked && prev.State != sandbox.FirewallError:
 		// The check itself failed: what the last one found still holds, a
 		// block included (a broken check must not let projects start).
@@ -197,7 +236,7 @@ func (s *Server) runFirewallCheck(f *firewallCheck) bool {
 	f.running = false
 	f.mu.Unlock()
 	s.pushSecurity()
-	return checked
+	return next
 }
 
 // The last check's findings are kept in a file of their own, so that a

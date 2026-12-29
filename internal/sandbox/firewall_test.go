@@ -165,6 +165,36 @@ func TestFirewallVerdicts(t *testing.T) {
 	}
 }
 
+// The report tells a missing resolver on its own (right after the server
+// boots it passes by itself) from one that comes with anything else.
+func TestOnlyTheResolverIsMissing(t *testing.T) {
+	r := func(outcome string) []netprobe.Result {
+		return []netprobe.Result{{Target: netprobe.Target{Kind: netprobe.IMDS, Addr: "x"}, Outcome: outcome}}
+	}
+	none, v6 := FirewallConfig{Version: 2}, FirewallConfig{Version: 2, DNS: []string{"fd00::53"}}
+	for _, c := range []struct {
+		name    string
+		fc      FirewallConfig
+		outcome string
+		canary  int
+		unit    string
+		want    bool
+	}{
+		{"none yet", none, netprobe.Refused, 0, "active", true},
+		{"only an IPv6 one yet", v6, netprobe.Refused, 0, "active", true},
+		{"there is one", FirewallConfig{Version: 2, DNS: []string{"192.0.2.53"}}, netprobe.Refused, 0, "active", false},
+		{"and something wasn't turned away", none, netprobe.Timeout, 0, "active", false},
+		{"and something got through", none, netprobe.Connected, 0, "active", false},
+		{"and the canary got a connection", none, netprobe.Refused, 1, "active", false},
+		{"and the firewall isn't loaded", none, netprobe.Refused, 0, "inactive", false},
+		{"an older setup-host.sh", FirewallConfig{}, netprobe.Refused, 0, "active", false},
+	} {
+		if rep := classify(c.fc, r(c.outcome), c.canary, c.unit); rep.NoResolver != c.want {
+			t.Errorf("%s: %+v", c.name, rep)
+		}
+	}
+}
+
 // A server on Wi-Fi whose only IPv6 address is the tailnet's: the IPv4
 // attempts are turned away at once, the one to its own IPv6 address isn't
 // (in time), and nothing reached the canary. Collie reported that as

@@ -96,6 +96,10 @@ type FirewallReport struct {
 	Problems []string          `json:"problems,omitempty"`
 	Results  []netprobe.Result `json:"results,omitempty"`
 	Error    string            `json:"error,omitempty"`
+	// NoResolver: all that is wrong is that setup-host.sh names no IPv4
+	// resolver for containers. Right after the server boots that passes by
+	// itself.
+	NoResolver bool `json:"noResolver,omitempty"`
 	// Direct: tried from Collie's own process (no Podman), as host-run
 	// agents would.
 	Direct bool `json:"direct,omitempty"`
@@ -284,6 +288,7 @@ func classify(fc FirewallConfig, results []netprobe.Result, canaryHits int, unit
 	}
 	if fc.Version >= 2 && !slices.ContainsFunc(fc.DNS, func(d string) bool { a, err := netip.ParseAddr(d); return err == nil && a.Is4() }) {
 		rep.Problems = append(rep.Problems, "setup-host.sh chose no IPv4 resolver for containers, so they use this server's, which may answer for your tailnet: run it again with --dns")
+		rep.NoResolver = !exposed && !unverified
 		unverified = true
 	}
 	switch {

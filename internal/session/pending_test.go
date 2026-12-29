@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/tattsun/collie/internal/agent"
 	"github.com/tattsun/collie/internal/model"
+	"github.com/tattsun/collie/internal/sandbox"
 )
 
 // running gives a session a fake agent process that, like a real one,
@@ -339,6 +342,53 @@ func TestPendingSettingsApplyWhenFree(t *testing.T) {
 	}
 	if pending() || f.get("state") != "exited" || !slices.Equal(closed, []string{key}) {
 		t.Errorf("after the restart: pending %v, state %s, terminals closed %v", pending(), f.get("state"), closed)
+	}
+}
+
+// Right after the server boots, setup-host.sh's list of resolvers can still
+// be empty, and a container started then uses the server's own. Once the
+// list is filled it is a changed setting like any other: the agent at work
+// goes on, and when nothing is at work any more the container stops, so
+// that the next start gets the resolver chosen for containers.
+func TestContainerFromBeforeTheResolversIsMadeAnew(t *testing.T) {
+	old := sandbox.FirewallConfigPath
+	sandbox.FirewallConfigPath = filepath.Join(t.TempDir(), "firewall.json")
+	t.Cleanup(func() { sandbox.FirewallConfigPath = old })
+	resolvers := func(list string) {
+		t.Helper()
+		if err := os.WriteFile(sandbox.FirewallConfigPath, []byte(`{"version":2,"dns":[`+list+`],"allow":[]}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolvers("")
+	m, p, f := isolatedWithPodman(t, "missing")
+	if err := m.ensureContainer(p, "alice", nil); err != nil {
+		t.Fatal(err)
+	}
+	if f.count("run") != 1 || strings.Contains(f.get("log"), "--dns-host") {
+		t.Fatalf("started without a resolver of its own; log:\n%s", f.get("log"))
+	}
+	m.ctrEnsured[p.ID+"/alice"] = time.Now().Add(-time.Minute) // not started just now
+	m.st.PutSession(model.Session{ID: "s1", ProjectID: p.ID, Owner: "alice", Title: "work", Cwd: p.Path, Status: model.StatusIdle})
+	running(t, m, "s1")
+	m.setStatus("s1", model.StatusRunning)
+
+	resolvers(`"192.0.2.53"`)
+	m.applyPendingIn("") // (as the reaper does every minute)
+	if np, _ := m.st.Project(p.ID); f.count("stop") != 0 || f.get("state") != "running" || !slices.Contains(np.Pending, "alice") {
+		t.Fatalf("an agent at work: state %s, pending %v", f.get("state"), np.Pending)
+	}
+	m.updateSession("s1", func(s *model.Session) { s.Status = model.StatusIdle })
+	m.applyPendingIn("")
+	if f.get("state") != "exited" {
+		t.Fatalf("nothing at work: state %s", f.get("state"))
+	}
+	f.set("log", "")
+	if err := m.ensureContainer(p, "alice", nil); err != nil {
+		t.Fatal(err)
+	}
+	if f.count("run") != 1 || !strings.Contains(f.get("log"), "--dns-host,192.0.2.53") {
+		t.Errorf("the next start; log:\n%s", f.get("log"))
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/tattsun/collie/internal/auth"
 	"github.com/tattsun/collie/internal/model"
 	"github.com/tattsun/collie/internal/ops"
+	"github.com/tattsun/collie/internal/push"
 	"github.com/tattsun/collie/internal/sandbox"
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
@@ -566,13 +567,113 @@ func TestFirewallCheck(t *testing.T) {
 	}
 	// Not checked yet (no image): what was known stays.
 	rep = sandbox.FirewallReport{Error: sandbox.ErrNoProbeImage.Error()}
-	if s.runFirewallCheck(s.firewall.Load()) {
-		t.Error("reported as checked")
+	if next := s.runFirewallCheck(s.firewall.Load()); next >= time.Hour {
+		t.Errorf("the next try is in %s", next)
 	}
 	if fw := s.security(t, root).Firewall; fw.State != sandbox.FirewallExposed {
 		t.Errorf("forgot the last result: %+v", fw)
 	}
 	time.Sleep(10 * time.Millisecond)
+}
+
+// Right after the server boots, setup-host.sh's list of resolvers can still
+// be empty. When that is all the check finds, nobody hears of it unless it
+// stays so; anything else counts at once, and so does the same finding on
+// a server that has been up for a while.
+func TestFirewallCheckRightAfterBoot(t *testing.T) {
+	noResolver := sandbox.FirewallReport{State: sandbox.FirewallUnverified, NoResolver: true, Problems: []string{"no IPv4 resolver for containers"}}
+	passes := sandbox.FirewallReport{State: sandbox.FirewallOK}
+	exposed := sandbox.FirewallReport{State: sandbox.FirewallExposed, Problems: []string{"agents can reach a host on this server's network"}}
+	doubt := sandbox.FirewallReport{State: sandbox.FirewallUnverified, Problems: []string{"collie-firewall.service is inactive", "no IPv4 resolver for containers"}}
+	type step struct {
+		up     time.Duration // since the server booted (-1: can't be told)
+		rep    sandbox.FirewallReport
+		state  string // what admins see then
+		next   time.Duration
+		pushes int // the notifications they got for it
+	}
+	const soon, sec, min = firewallRecheck, time.Second, time.Minute
+	ok, unverified, out := sandbox.FirewallOK, sandbox.FirewallUnverified, sandbox.FirewallExposed
+	for _, c := range []struct {
+		name   string
+		before string // what the last check before the reboot found
+		steps  []step
+	}{
+		{"the resolvers come", ok, []step{{25 * sec, noResolver, ok, soon, 0}, {145 * sec, passes, ok, time.Hour, 0}}},
+		{"the first start after installing", "", []step{{25 * sec, noResolver, "", soon, 0}, {145 * sec, passes, ok, time.Hour, 0}}},
+		{"they never come", ok, []step{{25 * sec, noResolver, ok, soon, 0}, {firewallSettles - sec, noResolver, ok, soon, 0},
+			{firewallSettles, noResolver, unverified, time.Hour, 1}, {firewallSettles + time.Hour, noResolver, unverified, time.Hour, 0}}},
+		{"they were missing before", unverified, []step{{25 * sec, noResolver, unverified, soon, 0}, {firewallSettles, noResolver, unverified, time.Hour, 0}}},
+		{"the server has been up for a while", ok, []step{{30 * min, noResolver, unverified, time.Hour, 1}}},
+		{"when it booted can't be told", ok, []step{{-1, noResolver, unverified, time.Hour, 1}}},
+		{"something else is wrong too", ok, []step{{25 * sec, doubt, unverified, time.Hour, 1}}},
+		{"a way out", ok, []step{{25 * sec, exposed, out, time.Hour, 1}}},
+		{"a way out, found while it waits", ok, []step{{25 * sec, noResolver, ok, soon, 0}, {145 * sec, exposed, out, time.Hour, 1}}},
+		// Nothing gets through any more: projects start again at once.
+		{"a way out before the reboot", out, []step{{25 * sec, noResolver, unverified, soon, 1}, {145 * sec, passes, ok, time.Hour, 0}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ps, err := push.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := fakePushService(t, ps)
+			s := newAuditedServer(t, Options{Push: ps})
+			root := s.signIn(t, s.owner)
+			if _, err := ps.Add(push.Subscription{UserID: s.owner, Endpoint: "https://fcm.googleapis.com/fcm/send/phone",
+				P256dh: browserKeysP256(t), Auth: browserKeysAuth(t), Lang: "en"}); err != nil {
+				t.Fatal(err)
+			}
+			f := &firewallCheck{mode: FirewallEnforce, kick: make(chan struct{}, 1), st: firewallState{Checked: c.before != "", State: c.before}}
+			s.firewall.Store(f)
+			s.applyFirewallBlock(f)
+			records := 0
+			for i, x := range c.steps {
+				f.check = func(context.Context) sandbox.FirewallReport { return x.rep }
+				f.uptime = func() (time.Duration, error) {
+					if x.up < 0 {
+						return 0, os.ErrNotExist
+					}
+					return x.up, nil
+				}
+				was := f.state().State
+				if next := s.runFirewallCheck(f); next != x.next {
+					t.Errorf("check %d: the next one in %s, want %s", i+1, next, x.next)
+				}
+				fw := s.security(t, root).Firewall
+				if x.state == "" {
+					if fw != nil {
+						t.Errorf("check %d: admins see %+v", i+1, fw)
+					}
+				} else if fw == nil || fw.State != x.state || fw.Blocking != (x.state == out) || fw.Running {
+					t.Errorf("check %d: admins see %+v, want %s", i+1, fw, x.state)
+				}
+				if x.state != was {
+					records++
+				}
+				if n := len(s.entries(t, audit.Filter{Actions: []string{audit.Firewall}})); n != records {
+					t.Errorf("check %d: %d entries in the audit log, want %d", i+1, n, records)
+				}
+				for range x.pushes {
+					select {
+					case p := <-got:
+						if p.topic != "firewall" {
+							t.Errorf("check %d: pushed %+v", i+1, p)
+						}
+					case <-time.After(10 * time.Second):
+						t.Fatalf("check %d: no notification", i+1)
+					}
+				}
+			}
+			// (A push goes out on its own, so one too many shows here. The
+			// audit log above has already ruled out most.)
+			select {
+			case p := <-got:
+				t.Errorf("one notification too many: %+v", p)
+			case <-time.After(20 * time.Millisecond):
+			}
+		})
+	}
 }
 
 func errors_Is_unavailable(err error) bool { return err == sandbox.ErrUnavailable }

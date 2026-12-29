@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Agent, Schedule, ScheduleRun } from '../types'
 import { api } from '../api'
 import { agentAvail, back, clock, go, groupById, homeProject, modes, projectById, projects, reportConvs, reportsTo, route, scheduleById, schedules, sessionById, sessionPrefs, toast, toastError } from '../store'
-import { ago, cls, shortMode, spanOf } from '../util'
+import { cls, shortMode, spanOf } from '../util'
+import { Ago } from './Ago'
 import { ProjectPicker, noteProjectUsed, projectItems } from './ProjectPicker'
 import { browserTZ, clockIn, defaultTiming, describeCron, describeTiming, fmtWhen, isDone, nextDate, onceAt, pausedPast, timeZones, timingOf, toCron, toOnce, weekday, type Freq, type Timing } from '../schedule'
 import { t, ts } from '../i18n'
@@ -222,7 +223,9 @@ function RunRow({ r, tz, once }: { r: ScheduleRun; tz: string; once: boolean }) 
         <div class="run-top">
           <span class="b">{triggerLabel(r, once)}</span>
           <span class="dim small">{fmtWhen(r.at)}</span>
-          <span class="run-ago small">{ago(r.at)}</span>
+          <span class="run-ago small">
+            <Ago at={r.at} />
+          </span>
         </div>
         {r.status !== 'skipped' && <div class={cls('small', r.status === 'error' ? 'err' : 'dim')}>{runLabel(r)}{s && r.status === 'running' && s.status === 'waiting' ? ' · ' + t('Needs your input') : ''}</div>}
         {r.error && <div class="small dim run-err">{ts(r.error)}</div>}

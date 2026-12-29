@@ -6,9 +6,10 @@ import { api } from '../api'
 import { t } from '../i18n'
 import { hasDetails } from '../issueDetails'
 import { renderMarkdown } from '../markdown'
+import { Ago } from './Ago'
 import { AttachTextarea, AttachedMarkdown, uploadingIn } from './AttachText'
 import { back, conn, epicById, getDetails, go, issueById, issues, me, projectById, projectManager, putIssue, sessionById, toastError, userName } from '../store'
-import { ago, cls } from '../util'
+import { cls } from '../util'
 import { IBack, IEdit, IExternal, IMore, IPlay, IPlus, ISend, IX, Spinner } from './icons'
 import { Menu } from './ui'
 import { Avatar, BranchChip, EpicChip, PriorityIcon, STATUSES, SessionLine, StatusIcon, Who, epicsFor, patchIssue, priorityLabel, projectPeople, statusLabel, waitingFor } from './Issues'
@@ -304,7 +305,9 @@ function Sessions({ x }: { x: Issue }) {
                   <SessionLine s={s!} />
                   <BranchChip s={s!} />
                   {s!.owner !== me.value?.id && <span>{userName(s!.owner)}</span>}
-                  <span>{ago(s!.updatedAt)}</span>
+                  <span>
+                    <Ago at={s!.updatedAt} />
+                  </span>
                 </div>
               </div>
             </a>
@@ -517,7 +520,7 @@ function Fields({ x }: { x: Issue }) {
       <div class="ifield dim small">
         <span class="ifield-l">{t('Created')}</span>
         <span class="ifield-v">
-          {userName(x.createdBy)} · {ago(x.createdAt)}
+          {userName(x.createdBy)} · <Ago at={x.createdAt} />
         </span>
       </div>
     </div>
@@ -629,7 +632,9 @@ function Activity({ x }: { x: Issue }) {
                     {sessionById.value.get(ev.session)!.title}
                   </a>
                 )}
-                <span class="dim small">{ago(ev.at)}</span>
+                <span class="dim small">
+                  <Ago at={ev.at} />
+                </span>
               </div>
               <AttachedMarkdown src={ev.text || ''} />
             </li>
@@ -646,7 +651,9 @@ function Activity({ x }: { x: Issue }) {
                   </>
                 )}
               </span>
-              <span class="dim small">{ago(ev.at)}</span>
+              <span class="dim small">
+                <Ago at={ev.at} />
+              </span>
             </li>
           ),
         )}

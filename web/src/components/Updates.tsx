@@ -6,7 +6,8 @@ import { t, ts } from '../i18n'
 import { renderMarkdown } from '../markdown'
 import { go, toastError, updateStatus } from '../store'
 import type { UpdateStatus } from '../types'
-import { ago, cls } from '../util'
+import { cls } from '../util'
+import { Ago } from './Ago'
 import { Spinner } from './icons'
 import { hasUnreadNotes, NOTES_HASH } from '../relnotes'
 import { Needs, SettingBlock, SettingRow, SettingSwitch, SettingWay } from './SettingRow'
@@ -104,6 +105,13 @@ export function UpdatesTopic() {
   )
 }
 
+/** How the last update went, and when. */
+function lastText({ from, to, ok, rollback, error }: NonNullable<UpdateStatus['last']>, time: string) {
+  if (rollback) return t('Rolled back by hand from v{from} to v{to} · {time}', { from, to, time })
+  if (ok) return t('Updated from v{from} to v{to} · {time}', { from, to, time })
+  return t('The update to v{to} failed and Collie went back to v{from} · {time}: {error}', { to, from, time, error: ts(error || '') })
+}
+
 /** What runs here, whether it is the latest, and how the last update went. */
 function Version({ u, busy, onCheck }: { u: UpdateStatus; busy: string; onCheck: () => void }) {
   const wentWrong = !!u.last && !u.last.ok && !u.last.rollback
@@ -124,16 +132,7 @@ function Version({ u, busy, onCheck }: { u: UpdateStatus; busy: string; onCheck:
         <>
           {u.last && (
             <p class={cls('small', !u.last.ok && 'err')}>
-              {u.last.rollback
-                ? t('Rolled back by hand from v{from} to v{to} · {time}', { from: u.last.from, to: u.last.to, time: ago(u.last.at) })
-                : u.last.ok
-                  ? t('Updated from v{from} to v{to} · {time}', { from: u.last.from, to: u.last.to, time: ago(u.last.at) })
-                  : t('The update to v{to} failed and Collie went back to v{from} · {time}: {error}', {
-                      to: u.last.to,
-                      from: u.last.from,
-                      time: ago(u.last.at),
-                      error: ts(u.last.error || ''),
-                    })}
+              <Ago at={u.last.at} says={(time) => lastText(u.last!, time)} />
             </p>
           )}
           {u.checkError && <div class="error-box">{ts(u.checkError)}</div>}
@@ -145,7 +144,7 @@ function Version({ u, busy, onCheck }: { u: UpdateStatus; busy: string; onCheck:
                   <a class="mono" href={releaseURL(u.repo || '', u.latest)} target="_blank" rel="noopener noreferrer">
                     v{u.latest}
                   </a>
-                  {u.published ? <span class="dim"> · {ago(u.published)}</span> : null}
+                  {u.published ? <span class="dim"> · <Ago at={u.published} /></span> : null}
                 </>
               ) : (
                 <span class="dim">{t('not checked yet')}</span>
@@ -154,7 +153,9 @@ function Version({ u, busy, onCheck }: { u: UpdateStatus; busy: string; onCheck:
             {u.checkedAt ? (
               <>
                 <span>{t('Last checked')}</span>
-                <span>{ago(u.checkedAt)}</span>
+                <span>
+                  <Ago at={u.checkedAt} />
+                </span>
               </>
             ) : null}
           </div>

@@ -12,7 +12,8 @@ import { beginSignIn, cancelSignIn, useSignIn } from '../signIns'
 import type { What } from '../signInsBegun'
 import { antigravityStatusIn, claudeMissing, clock, codexStatusIn, desktop, openCodeStatusIn, type OpenCodeStatus, paddocks, projects, sessionPrefs, toast, toastError, varsSaved } from '../store'
 import type { Paddock } from '../types'
-import { ago, cls } from '../util'
+import { cls } from '../util'
+import { Ago } from './Ago'
 import { AntigravityKeyModal, antigravityLoginLabel, OpenCodeKeyModal, providerHow, ProviderNeeds, removeProvider, signAntigravityOut, useOpenCodeNow } from './AgentSignIns'
 import { AccountForm, awsMethodLabel, claudeText, claudeUseText, deleteText, endTime, kindLabel, newName, RoleRefused, ssoStatusText } from './ClaudeAccounts'
 import { CodexKeyModal, signCodexOut } from './Codex'
@@ -353,7 +354,11 @@ function CodexBody({ pd, onKey }: { pd: string; onKey: () => void }) {
   const { busy, begin } = useBegin('codex', pd)
   return (
     <>
-      {login && (login.email || login.at > 0) && <p class="dim small">{[login.email, login.at > 0 && t('updated {ago}', { ago: ago(login.at) })].filter(Boolean).join(' · ')}</p>}
+      {login && (login.email || login.at > 0) && (
+        <p class="dim small">
+          <Ago at={login.at} says={(ago) => [login.email, login.at > 0 && t('updated {ago}', { ago })].filter(Boolean).join(' · ')} />
+        </p>
+      )}
       {login?.refused && <p class="warn small">{t('OpenAI refused this sign-in to one of your agents: it may have ended or been signed out, or the key may be wrong. Sign in again.')}</p>}
       {!login && st?.elsewise && <p class="dim small">{t('Not signed in, but your environment or Codex config may give Codex a key of its own.')}</p>}
       <SettingWay
@@ -422,7 +427,11 @@ function AntigravityBody({ pd, onKey }: { pd: string; onKey: () => void }) {
   const { busy, begin } = useBegin('antigravity', pd)
   return (
     <>
-      {!!login?.at && <p class="dim small">{t('updated {ago}', { ago: ago(login.at) })}</p>}
+      {!!login?.at && (
+        <p class="dim small">
+          <Ago at={login.at} says={(ago) => t('updated {ago}', { ago })} />
+        </p>
+      )}
       {!login && st?.elsewise && <p class="dim small">{rich(t('Not signed in, but your environment gives Gemini an API key ({var}): your Antigravity agents use that.'), { var: <code>GEMINI_API_KEY</code> })}</p>}
       <SettingWay
         primary={!login}

@@ -2,8 +2,9 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Paddock, PaddockGitHub, PaddockMove, Project } from '../types'
 import { api, ApiError } from '../api'
 import { go, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, sandbox, toast, toastError } from '../store'
-import { ago, cls } from '../util'
+import { cls } from '../util'
 import { t, ts } from '../i18n'
+import { Ago } from './Ago'
 import { HomeClaudeAccount, MoveClaudeAccount } from './ClaudeAccounts'
 import { connName, GitHubFit, loadMyGitHub, type MyGitHub } from './GitHub'
 import { IGlobe, IHome, ILock, Spinner } from './icons'
@@ -240,7 +241,11 @@ function MoveDialog({ p, to, onClose }: { p: Project; to: string; onClose: () =>
                   />
                   <span class="tidy-main">
                     <span class="tidy-title">{c.title || t('(untitled)')}</span>
-                    {!!c.updatedAt && <span class="dim small">{ago(c.updatedAt)}</span>}
+                    {!!c.updatedAt && (
+                      <span class="dim small">
+                        <Ago at={c.updatedAt} />
+                      </span>
+                    )}
                     {c.archived && <span class="dim small">{t('Archived · that Home still reads it')}</span>}
                   </span>
                 </label>

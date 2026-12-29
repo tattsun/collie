@@ -14,7 +14,7 @@ import { paddockKey, paddockMine } from '../paddockSave'
 import { dropDrafts, hasDraft } from '../settingsDrafts'
 import { type Saved, useChosen } from '../settingsSave'
 import { answerRules, claudeMissing, desktop, go, groupById, loadPaddockSignIns, paddocks, paddockSignIns, projects, sandbox, toast, toastError } from '../store'
-import { ago } from '../util'
+import { Ago } from './Ago'
 import { claudeUseText, PaddockClaudeAccount, useClaudeUse } from './ClaudeAccounts'
 import { EnvEditor } from './Editors'
 import { askMyGitHub, connName, GitHubFit, GitHubTokenModal, isToken, myGitHub, TokenInstead, useGitHubUse, useText, type GitHubUse, type MyGitHub } from './GitHub'
@@ -155,7 +155,11 @@ export function PaddockPageOf({ pd }: { pd: Paddock }) {
           )}
         </div>
       )}
-      {pd.updatedAt > 0 && <p class="dim small sb-lead">{t('updated {ago}', { ago: ago(pd.updatedAt) })}</p>}
+      {pd.updatedAt > 0 && (
+        <p class="dim small sb-lead">
+          <Ago at={pd.updatedAt} says={(ago) => t('updated {ago}', { ago })} />
+        </p>
+      )}
     </>
   )
 }

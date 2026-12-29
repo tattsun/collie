@@ -9,8 +9,8 @@ import { t, ts } from '../i18n'
 import { draftKeys, draftOf, dropDrafts } from '../settingsDrafts'
 import { desktop, legacyLogin, passkeyCount, toast, toastError } from '../store'
 import type { AuditEntry } from '../types'
-import { ago } from '../util'
 import { passkeyError, passkeysSupported } from '../webauthn'
+import { Ago } from './Ago'
 import { askRecentChanges, RecentChanges } from './Activity'
 import { Spinner } from './icons'
 import { LinkBox } from './LinkBox'
@@ -117,7 +117,8 @@ function PasskeyRow({ p, only, load }: { p: Passkey; only: boolean; load: () => 
       name={p.name}
       sub={
         <>
-          {[t('added {time} ago', { time: ago(p.createdAt) }), p.lastUsed && t('used {time} ago', { time: ago(p.lastUsed) })].filter(Boolean).join(' · ')}
+          <Ago at={p.createdAt} says={(time) => t('added {time} ago', { time })} />
+          {!!p.lastUsed && <Ago at={p.lastUsed} says={(time) => ' · ' + t('used {time} ago', { time })} />}
           {p.via && (
             <>
               <br />
@@ -204,7 +205,7 @@ function Devices({ list, load }: { list: SignedIn[]; load: () => Promise<void> }
       {sorted.map((s) => {
         const sub = (
           <>
-            {t('since {time}', { time: ago(s.createdAt) })} · {t('active {time}', { time: ago(s.lastSeen) })}
+            <Ago at={s.createdAt} says={(time) => t('since {time}', { time })} /> · <Ago at={s.lastSeen} says={(time) => t('active {time}', { time })} />
             {(s.lastIp || s.ip) && <span class="sr-line mono">{s.lastIp || s.ip}</span>}
           </>
         )

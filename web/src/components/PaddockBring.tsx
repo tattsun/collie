@@ -8,6 +8,7 @@ import { hasDraft } from '../settingsDrafts'
 import { type Saved, useChosen, useSwitches } from '../settingsSave'
 import { toast, toastError } from '../store'
 import { ago } from '../util'
+import { Ago } from './Ago'
 import { Spinner } from './icons'
 import { ChoiceSave, Needs, SettingFixed, SettingLink, SettingRow, SwitchesSave } from './SettingRow'
 import { Toggle } from './ui'
@@ -100,6 +101,7 @@ function PinsEnd({ dropped, checked, scope, can, some, a }: { dropped: DroppedPi
   return (
     <>
       {dropped.length > 0 && (
+        // (Read out as it changes: the time in it stays as it was, not to be read out each minute.)
         <div role="status" class="small">
           {dropped.map((d) => (
             <p key={d.id + d.at}>
@@ -115,7 +117,7 @@ function PinsEnd({ dropped, checked, scope, can, some, a }: { dropped: DroppedPi
       )}
       {some && (
         <p class="dim small">
-          {checked ? t('Checked for updates {ago}.', { ago: ago(checked) }) : t('Not checked for updates yet.')}{' '}
+          {checked ? <Ago at={checked} says={(ago) => t('Checked for updates {ago}.', { ago })} /> : t('Not checked for updates yet.')}{' '}
           <button type="button" class="link-btn" disabled={!!a.busy} onClick={a.check}>
             {a.busy === 'check' ? <Spinner size={12} /> : t('Check now')}
           </button>

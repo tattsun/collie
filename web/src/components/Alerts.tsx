@@ -2,8 +2,8 @@ import { useState } from 'preact/hooks'
 import { api } from '../api'
 import { lang, t } from '../i18n'
 import { fullName, go, recoveriesForMe, route, security, toastError } from '../store'
-import { ago, until } from '../util'
 import type { Notice } from '../types'
+import { Ago, Until } from './Ago'
 import { IAlert, IRefresh, IShield, Spinner } from './icons'
 import { WhatsNewCard } from './ReleaseNotes'
 
@@ -12,22 +12,24 @@ export function firewallDocs() {
   return `https://github.com/tattsun/collie/blob/main/docs/${lang.value === 'ja' ? 'security.ja.md' : 'security.md'}${lang.value === 'ja' ? '#ファイアウォールの確認' : '#firewall-check'}`
 }
 
-/** What a recovery passkey or link notice says. */
-export function noticeText(n: Notice) {
+/** What a recovery passkey or link notice says. time: how long a link still
+ *  works, or how long ago a passkey was added. */
+function noticeText(n: Notice, time: string) {
   if (n.kind === 'recovery-link') {
-    if (n.via === 'server') return t('A link that adds a passkey to your account was made on the server. It works for {time}.', { time: until(n.expires || 0) })
+    if (n.via === 'server') return t('A link that adds a passkey to your account was made on the server. It works for {time}.', { time })
     return n.approved
-      ? t('{by} made a link that adds a passkey to your account ({approved} approved it). It works for {time}.', { by: n.by, approved: n.approved, time: until(n.expires || 0) })
-      : t('{by} made a link that adds a passkey to your account. It works for {time}.', { by: n.by, time: until(n.expires || 0) })
+      ? t('{by} made a link that adds a passkey to your account ({approved} approved it). It works for {time}.', { by: n.by, approved: n.approved, time })
+      : t('{by} made a link that adds a passkey to your account. It works for {time}.', { by: n.by, time })
   }
-  if (n.via === 'server') return t('The passkey “{name}” was added to your account {time} ago with a link made on the server.', { name: n.name, time: ago(n.at) })
+  if (n.via === 'server') return t('The passkey “{name}” was added to your account {time} ago with a link made on the server.', { name: n.name, time })
   return n.approved
-    ? t('The passkey “{name}” was added to your account {time} ago with a recovery link made by {by} and approved by {approved}.', { name: n.name, time: ago(n.at), by: n.by, approved: n.approved })
-    : t('The passkey “{name}” was added to your account {time} ago with a recovery link made by {by}.', { name: n.name, time: ago(n.at), by: n.by })
+    ? t('The passkey “{name}” was added to your account {time} ago with a recovery link made by {by} and approved by {approved}.', { name: n.name, time, by: n.by, approved: n.approved })
+    : t('The passkey “{name}” was added to your account {time} ago with a recovery link made by {by}.', { name: n.name, time, by: n.by })
 }
 
 function NoticeBanner({ n }: { n: Notice }) {
   const [busy, setBusy] = useState(false)
+  const says = (time: string) => noticeText(n, time)
   const ack = async () => {
     setBusy(true)
     try {
@@ -42,7 +44,7 @@ function NoticeBanner({ n }: { n: Notice }) {
     <div class="banner warn wrap">
       <IShield size={15} />
       <span class="grow">
-        {noticeText(n)}{' '}
+        {n.kind === 'recovery-link' ? <Until at={n.expires || 0} says={says} /> : <Ago at={n.at} says={says} />}{' '}
         {n.kind === 'recovery-used'
           ? t('If you didn’t do this, delete that passkey and tell another admin.')
           : t('If you didn’t ask for it, tell another admin.')}
@@ -116,7 +118,9 @@ function FirewallBanner({ full }: { full: boolean }) {
         </ul>
       </div>
       <div class="banner-actions">
-        <span class="dim small">{t('checked {time}', { time: ago(fw.at) })}</span>
+        <span class="dim small">
+          <Ago at={fw.at} says={(time) => t('checked {time}', { time })} />
+        </span>
         <button class="btn small" onClick={again} disabled={busy || fw.running}>
           {busy || fw.running ? <Spinner size={12} /> : <IRefresh size={13} />} {t('Check again')}
         </button>

@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Check, Project, Session } from '../types'
 import { api } from '../api'
 import { projectManager, sandbox, toast, toastError } from '../store'
-import { ago, cls, duration } from '../util'
+import { cls, duration } from '../util'
 import { t, ts } from '../i18n'
 import { draftKey, useProjectSave } from '../projectSave'
 import { draftOver } from '../settingsDrafts'
+import { Ago } from './Ago'
 import { ICheck, IDownload, IPlay, IX, Spinner } from './icons'
 import { ChangedElsewhere, SaveBar } from './SettingRow'
 
@@ -136,7 +137,7 @@ function CheckRow({ s, c, latest, own, command }: { s: Session; c: Check; latest
         </span>
         <span class="check-outcome">{outcome(c)}</span>
         <span class="dim small check-meta">
-          {[short(c.commit), duration(took), !running && ago(c.endedAt || c.startedAt)].filter(Boolean).join(' · ')}
+          <Ago at={c.endedAt || c.startedAt} says={(ago) => [short(c.commit), duration(took), !running && ago].filter(Boolean).join(' · ')} />
         </span>
         <span class="grow" />
         {running && own && (

@@ -3,7 +3,7 @@
 // gets lost of; the rules for what Home may answer, each saved on its own and
 // covering just what it did; and what asks first.
 import { sleep } from '../../tools/demo/common.mjs'
-import { oldSignIns, roundTools } from './settings-rounds.mjs'
+import { oldSignIns, roundTools, setRules } from './settings-rounds.mjs'
 
 const PAGE = '#/settings/behavior'
 
@@ -231,7 +231,7 @@ export function behaviorRounds({ opt, sizes, fail, server, bin, podman, whereKep
     const ids = await idsOf(api)
     /** As it is before each: a rule for all, one for shop, and some instructions. */
     const before = async () => {
-      await api('PUT', '/api/me/home-answers', { paddock: '', rules: [{ id: '', text: 'Everywhere.', project: '' }, { id: '', text: 'In shop.', project: ids.shop }] })
+      await setRules(api, '', [['Everywhere.'], ['In shop.', ids.shop]])
       await api('PATCH', '/api/me/session-prefs', { instructions: 'Be brief.', agents: { claude: { model: '', effort: '' } } })
     }
     // (The ids are others each time.)

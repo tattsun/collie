@@ -45,9 +45,11 @@ type ProjectLevel struct {
 
 type PaddockLevel struct {
 	// Env: how many variables I have for it; Secrets: how many it has for
-	// everyone in it.
+	// everyone in it; Own: how many of my own MCP servers and plugins I
+	// bring in.
 	Env     int `json:"env"`
 	Secrets int `json:"secrets"`
+	Own     int `json:"own"`
 }
 
 type ToolLevels struct {
@@ -146,6 +148,13 @@ func (m *Manager) ToolLevels(a Actor, groups []string) (ToolLevels, error) {
 		}
 		if v, err := m.PaddockSecrets(a, pd.ID); err == nil {
 			l.Secrets = len(v.Keys)
+		}
+		if v, err := m.PaddockBring(a, pd.ID); err == nil {
+			for _, it := range v.Items {
+				if it.On {
+					l.Own++
+				}
+			}
 		}
 		out.Paddocks[pd.ID] = l
 	}

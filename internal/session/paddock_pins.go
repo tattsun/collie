@@ -61,6 +61,9 @@ func (m *Manager) prePinGroup(a Actor, id string, req PaddockReq) (map[string]sa
 	if !m.PaddockManageable(a.ID, pd) {
 		return nil, fmt.Errorf("%w: %v", ErrForbidden, errPaddockMakers)
 	}
+	if req.overwrites(pd) {
+		return nil, ErrPaddockChanged
+	}
 	list, err := m.groupPluginsFor(pd, *req.GroupPlugins)
 	if err != nil {
 		return nil, err
@@ -86,12 +89,17 @@ func (m *Manager) prePinGroup(a Actor, id string, req PaddockReq) (map[string]sa
 // paddock (or on again, as they are now), before SetPaddockBring takes
 // the lock.
 func (m *Manager) prePinOwn(a Actor, id string, req PaddockBringReq) (map[string]sandbox.PinnedPlugin, error) {
-	if len(req.Plugins) == 0 || m.sb == nil {
+	if req.Plugins == nil || len(*req.Plugins) == 0 || m.sb == nil {
 		return nil, nil
 	}
 	pd, err := m.visiblePaddock(a.ID, id)
 	if err != nil {
 		return nil, err
+	}
+	if req.Was != nil {
+		if v, err := m.bringView(a.ID, pd); err == nil && req.overwrites(v) {
+			return nil, ErrPaddockChanged
+		}
 	}
 	was, _ := m.sb.PaddockBring(a.ID, pd.ID)
 	hash := map[string]string{}
@@ -101,7 +109,7 @@ func (m *Manager) prePinOwn(a Actor, id string, req PaddockBringReq) (map[string
 		}
 	}
 	var need []string
-	for _, n := range req.Plugins {
+	for _, n := range *req.Plugins {
 		h, ok := hash[n]
 		if !ok {
 			return nil, fmt.Errorf("your profile has no plugin %q turned on", n)

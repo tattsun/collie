@@ -107,7 +107,7 @@ With one Claude account, every project uses it. With several:
 
 - Your default account is used in every project that has no choice of its own. Choose it under **Which Claude account is used** → **By default**. Your first account becomes the default by itself.
 - To use another account in one project: open the project, tap **Settings**, and choose it under **Claude account**. **Default** follows your default.
-- To use another account for a customer's [paddock](paddocks.md), its Home and all of its projects: open the paddock's page and choose it under **Claude Code** ([Choose the Claude account for a paddock](paddocks.md#choose-the-claude-account-for-a-paddock)). A project in it follows that choice unless it has one of its own.
+- To use another account for a customer's [paddock](paddocks.md), its Home and all of its projects: open the paddock's page (**Settings** → **Paddocks**) and choose it under **Claude account** ([Choose the Claude account for a paddock](paddocks.md#choose-the-claude-account-for-a-paddock)). A project in it follows that choice unless it has one of its own.
 
 In a group project, each member chooses their own account there. Your choice doesn't change which account anyone else's agents use.
 

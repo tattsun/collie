@@ -6,7 +6,7 @@
 // The screens load what they show, each card on its own, so the place may
 // come only after a while, and what comes in above it then moves it: it is
 // waited for, and kept in view until it is still or one does something.
-import { useEffect } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { jumpTo, toast } from './store'
 import { t } from './i18n'
 import { SETTINGS } from './settingsIndex'
@@ -111,6 +111,12 @@ function go(marks: string[]): () => void {
 /** Goes to the place the address asked for, once the screen is drawn. */
 export function Jump() {
   const marks = jumpTo.value
-  useEffect(() => (marks ? go(marks) : undefined), [marks])
+  const stop = useRef<(() => void) | null>(null)
+  // (Left at once: the next screen may have a place with the same mark, which
+  // nobody asked for.)
+  useLayoutEffect(() => () => stop.current?.(), [marks])
+  useEffect(() => {
+    if (marks) stop.current = go(marks)
+  }, [marks])
   return null
 }

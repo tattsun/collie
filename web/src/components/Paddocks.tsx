@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Paddock, PaddockGitHub, PaddockMove, Project } from '../types'
-import { api } from '../api'
-import { go, groupById, groups, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, sandbox, toast, toastError } from '../store'
+import { api, ApiError } from '../api'
+import { go, homeProject, paddockById, paddockHomes, paddocks, projectManager, projects, sandbox, toast, toastError } from '../store'
 import { ago, cls } from '../util'
 import { t, ts } from '../i18n'
 import { HomeClaudeAccount, MoveClaudeAccount } from './ClaudeAccounts'
 import { connName, GitHubFit, loadMyGitHub, type MyGitHub } from './GitHub'
-import { IChevron, IGlobe, IHome, ILock, Spinner } from './icons'
+import { IGlobe, IHome, ILock, Spinner } from './icons'
 import { openInPaddock, OpenInPaddock } from './NetworkSettings'
 import { Modal } from './ui'
 
@@ -90,11 +90,11 @@ export function PaddockHomeIntro({ p }: { p: Project }) {
         )}
         <HomeClaudeAccount p={p} />
         <li>
-          {t('It uses the GitHub connection you chose for {name}, none until you do.', { name })} <a href={`#/account/paddocks/${p.paddock}`}>{t('Paddock settings')}</a>
+          {t('It uses the GitHub connection you chose for {name}, none until you do.', { name })} <a href={`#/settings/paddocks/${p.paddock}`}>{t('Paddock settings')}</a>
         </li>
       </ul>
       <p class="dim small">
-        <a href="#/account/paddocks">{t('Paddocks')}</a> ·{' '}
+        <a href="#/settings/paddocks">{t('Paddocks')}</a> ·{' '}
         <button type="button" class="link-btn" onClick={() => openPaddockHome('')}>
           <IHome size={11} /> {t('Your Home in the default paddock')}
         </button>
@@ -133,7 +133,7 @@ export function ProjectPaddock({ p }: { p: Project }) {
             ))}
             {cur && !choices.some((pd) => pd.id === cur) && <option value={cur}>{paddockName(cur)}</option>}
           </select>
-          <a class="btn small" href="#/account/paddocks">
+          <a class="btn small" href="#/settings/paddocks">
             {t('Manage paddocks')}
           </a>
         </div>
@@ -419,11 +419,13 @@ function MoveGitHub({ to, name, owners }: { to: string; name: string; owners: st
   const use = async () => {
     setBusy(true)
     try {
-      await api('PUT', `/api/paddocks/${to}/github`, { id: conn || 'none' })
+      await api('PUT', `/api/paddocks/${to}/github`, { id: conn || 'none', was: saved })
       toast(conn ? t('Your agents in {name} use it from now on', { name }) : t('Your agents in {name} get no GitHub connection', { name }))
       await load()
     } catch (e) {
       toastError(e)
+      // (Another one was chosen on another device: here it is.)
+      if (e instanceof ApiError && e.status === 409) await load()
     } finally {
       setBusy(false)
     }
@@ -455,94 +457,5 @@ function MoveGitHub({ to, name, owners }: { to: string; name: string; owners: st
       {fit && <GitHubFit f={fit} />}
       {fit && more && <p class="dim">{t('Compared with the repositories {name} has now. After the move, with this project’s too.', { name })}</p>}
     </div>
-  )
-}
-
-// ---- managing paddocks (Account → Paddocks) ----
-
-const lines = (s: string) =>
-  s
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-
-/** My paddocks and my groups': made, renamed, given hosts and deleted by
- *  their owner (me, or the group's owners). */
-export function PaddocksTab() {
-  const owned = groups.value.filter((g) => g.myRole === 'owner')
-  const [name, setName] = useState('')
-  const [owner, setOwner] = useState('')
-  const [hosts, setHosts] = useState('')
-  const [busy, setBusy] = useState(false)
-  const create = async () => {
-    setBusy(true)
-    try {
-      const pd = await api<Paddock>('POST', '/api/paddocks', { name, group: owner, netAllow: lines(hosts) })
-      if (!paddocks.value.some((x) => x.id === pd.id)) paddocks.value = [...paddocks.value, pd]
-      setName('')
-      setHosts('')
-      toast(t('Paddock {name} made', { name: pd.name }))
-      go(`#/account/paddocks/${pd.id}`)
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const sorted = [...paddocks.value].sort((a, b) => (a.ownerGroup || '').localeCompare(b.ownerGroup || '') || a.name.localeCompare(b.name))
-  return (
-    <div class="col gap-l">
-      <section class="card col gap" data-at="paddocks">
-        <h3>
-          <ILock size={16} /> {t('Paddocks')}
-        </h3>
-        <p class="dim small">{t('A paddock keeps a customer’s projects apart from the rest. You get a Home of its own there, which sees only its projects and has no internet of its own (only your agents’ services and the hosts you allow). Your other Homes don’t see its projects. In it, your agents get only the GitHub connection you choose for that paddock. You still see everything in Collie.')}</p>
-        <p class="dim small">{t('Put a project in a paddock in its Settings. A group’s projects go in the group’s paddocks, which its owners make.')}</p>
-        {!sandbox.value.available && <div class="warn small">{t('Paddocks need containers (Podman) on the server.')}</div>}
-      </section>
-      {sorted.map((pd) => (
-        <PaddockRow key={pd.id} pd={pd} />
-      ))}
-      {sandbox.value.available && (
-        <section class="card col gap" data-at="new-paddock">
-          <h3>{t('New paddock')}</h3>
-          <input class="input" maxLength={60} placeholder={t('e.g. Acme')} aria-label={t('Name')} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-          {owned.length > 0 && (
-            <select class="select" value={owner} aria-label={t('Whose')} onChange={(e) => setOwner((e.target as HTMLSelectElement).value)}>
-              <option value="">{t('Mine')}</option>
-              {owned.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {t('Group {name}', { name: g.name })}
-                </option>
-              ))}
-            </select>
-          )}
-          <label class="col gap-s">
-            <span class="small">{t('Hosts its Home may reach, besides your agents’ services (one per line, *.example.com for subdomains)')}</span>
-            <textarea class="input mono" rows={3} value={hosts} placeholder={'api.acme.example'} onInput={(e) => setHosts((e.target as HTMLTextAreaElement).value)} />
-          </label>
-          <div class="modal-actions">
-            <button type="button" class="btn primary" disabled={busy || !name.trim()} onClick={create}>
-              {busy && <Spinner size={12} />} {t('Make the paddock')}
-            </button>
-          </div>
-        </section>
-      )}
-    </div>
-  )
-}
-
-/** A paddock in the list: its page has the rest. */
-function PaddockRow({ pd }: { pd: Paddock }) {
-  const n = projects.value.filter((p) => p.paddock === pd.id && !p.home).length
-  return (
-    <a class="card row gap pd-row" href={`#/account/paddocks/${pd.id}`}>
-      <ILock size={15} />
-      <b class="grow ellipsis">{pd.name}</b>
-      <span class="dim small">
-        {pd.ownerGroup ? t('Group {name}', { name: groupById.value.get(pd.ownerGroup)?.name || '' }) : t('Mine')} · {t('{n} project(s)', { n })}
-      </span>
-      <IChevron size={14} />
-    </a>
   )
 }

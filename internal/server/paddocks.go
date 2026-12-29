@@ -80,6 +80,8 @@ func (s *Server) paddockGitHub(w http.ResponseWriter, r *http.Request) {
 func (s *Server) setPaddockGitHub(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
+		// Was: the one the page had ("" none).
+		Was *string `json:"was"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
@@ -88,7 +90,11 @@ func (s *Server) setPaddockGitHub(w http.ResponseWriter, r *http.Request) {
 	if req.ID != "" && req.ID != github.None && !s.freshlyVerified(w, r) {
 		return
 	}
-	f, err := s.m.SetPaddockGitHub(actor(r), r.PathValue("id"), req.ID)
+	f, err := s.m.SetPaddockGitHub(actor(r), r.PathValue("id"), req.ID, req.Was)
+	if errors.Is(err, session.ErrPaddockChanged) {
+		changedSince(w, err, map[string]string{"conn": f.Conn})
+		return
+	}
 	if err != nil {
 		gitHubError(w, err)
 		return
@@ -168,6 +174,11 @@ func (s *Server) paddockEnv(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// ?names=1: only what they are called, for a page that says how many
+	// there are.
+	if r.URL.Query().Get("names") == "1" {
+		v.Env = ""
+	}
 	writeJSON(w, v)
 }
 
@@ -180,12 +191,20 @@ func (s *Server) setPaddockEnv(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Env string `json:"env"`
+		// Was: the variables as the page had them.
+		Was *string `json:"was"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
-	if err := s.m.SetPaddockEnv(actor(r), r.PathValue("id"), req.Env); err != nil {
+	err := s.m.SetPaddockEnv(actor(r), r.PathValue("id"), req.Env, req.Was)
+	if errors.Is(err, session.ErrPaddockChanged) {
+		now, _ := s.m.PaddockEnv(actor(r), r.PathValue("id"))
+		changedSince(w, err, now)
+		return
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -217,6 +236,11 @@ func (s *Server) setPaddockSecrets(w http.ResponseWriter, r *http.Request) {
 	req.Fresh = s.opt.NoAuth || verifiedWithin(r, moveCheck)
 	pd, err := s.m.SetPaddockSecrets(actor(r), r.PathValue("id"), req)
 	if s.widenRefused(w, err) {
+		return
+	}
+	if errors.Is(err, session.ErrPaddockChanged) {
+		now, _ := s.m.PaddockSecrets(actor(r), r.PathValue("id"))
+		changedSince(w, err, now)
 		return
 	}
 	if err != nil {
@@ -290,6 +314,10 @@ func (s *Server) setPaddockBring(w http.ResponseWriter, r *http.Request) {
 	if s.widenRefused(w, err) {
 		return
 	}
+	if errors.Is(err, session.ErrPaddockChanged) {
+		changedSince(w, err, v)
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -352,6 +380,10 @@ func (s *Server) patchPaddock(w http.ResponseWriter, r *http.Request) {
 	req.Fresh = s.opt.NoAuth || verifiedWithin(r, moveCheck)
 	pd, err := s.m.PatchPaddock(actor(r), r.PathValue("id"), req)
 	if s.widenRefused(w, err) {
+		return
+	}
+	if errors.Is(err, session.ErrPaddockChanged) {
+		changedSince(w, err, pd)
 		return
 	}
 	if err != nil {

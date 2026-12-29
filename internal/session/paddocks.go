@@ -288,10 +288,59 @@ type PaddockReq struct {
 	AllowOwn        *bool     `json:"allowOwn"`
 	AllowConnectors *bool     `json:"allowConnectors"`
 	GroupPlugins    *[]string `json:"groupPlugins"`
+	// Was (changing one) is what the page had when the user began to
+	// change it, of what the request changes: anything else there now was
+	// saved meanwhile, on another device or by another owner
+	// (ErrPaddockChanged).
+	Was *PaddockWas `json:"was"`
 	// Fresh: the request's session made a passkey check within the
 	// server's moveCheck, which a change that lets more out of the
 	// paddock needs (ErrFreshWiden).
 	Fresh bool `json:"-"`
+}
+
+// PaddockWas is some of a paddock's settings as a page had them (see
+// PaddockReq.Was).
+type PaddockWas struct {
+	Name            *string   `json:"name"`
+	NetAllow        *[]string `json:"netAllow"`
+	HomeNet         *string   `json:"homeNet"`
+	GitHubFitOnly   *bool     `json:"githubFitOnly"`
+	AllowOwn        *bool     `json:"allowOwn"`
+	AllowConnectors *bool     `json:"allowConnectors"`
+	GroupPlugins    *[]string `json:"groupPlugins"`
+}
+
+// ErrPaddockChanged: what the user changed of a paddock, or of their own
+// there, isn't any more what they changed it from. Nothing is saved.
+var ErrPaddockChanged = errors.New("this was changed on another device meanwhile")
+
+// meanwhile reports whether now is neither what the page had (was, nil: it
+// doesn't say) nor what it is to be (to): what is there already as it is to
+// be is no loss.
+func meanwhile[T comparable](was, to *T, now T) bool {
+	return was != nil && *was != now && (to == nil || *to != now)
+}
+
+// meanwhileList is meanwhile for lists, whatever their order.
+func meanwhileList(was, to *[]string, now []string) bool {
+	same := func(l *[]string) bool {
+		return slices.Equal(slices.Sorted(slices.Values(*l)), slices.Sorted(slices.Values(now)))
+	}
+	return was != nil && !same(was) && (to == nil || !same(to))
+}
+
+// overwrites reports whether the request would take the place of something
+// in pd that its page hadn't seen.
+func (req PaddockReq) overwrites(pd model.Paddock) bool {
+	w := req.Was
+	return w != nil && (meanwhile(w.Name, req.Name, pd.Name) ||
+		meanwhileList(w.NetAllow, req.NetAllow, pd.NetAllow) ||
+		meanwhile(w.HomeNet, req.HomeNet, pd.HomeNet) ||
+		meanwhile(w.GitHubFitOnly, req.GitHubFitOnly, pd.GitHubFitOnly) ||
+		meanwhile(w.AllowOwn, req.AllowOwn, pd.AllowOwn) ||
+		meanwhile(w.AllowConnectors, req.AllowConnectors, pd.AllowConnectors) ||
+		meanwhileList(w.GroupPlugins, req.GroupPlugins, pd.GroupPlugins))
 }
 
 func homeNetOf(s string) (string, error) {
@@ -461,12 +510,14 @@ func (m *Manager) CreatePaddock(a Actor, req PaddockReq) (model.Paddock, error) 
 // made from a paddock read before another change landed would otherwise
 // put back what that change took away (a rename from before the Homes
 // came off the whole internet would put them back on it, with no
-// passkey).
+// passkey). With req.Was, what another device saved meanwhile stays
+// (ErrPaddockChanged, with the paddock as it is).
 func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddock, error) {
 	// The group's plugins it adds are pinned first: that takes a while.
 	pins, err := m.prePinGroup(a, id, req)
 	if err != nil {
-		return model.Paddock{}, err
+		pd, _ := m.visiblePaddock(a.ID, id)
+		return pd, err
 	}
 	m.paddockMu.Lock()
 	defer m.paddockMu.Unlock()
@@ -479,6 +530,9 @@ func (m *Manager) PatchPaddock(a Actor, id string, req PaddockReq) (model.Paddoc
 	}
 	if req.Group != nil {
 		return pd, errors.New("a paddock stays with its owner")
+	}
+	if req.overwrites(pd) {
+		return pd, ErrPaddockChanged
 	}
 	next := pd
 	var changed []string

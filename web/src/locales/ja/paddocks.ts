@@ -52,20 +52,16 @@ const ja: Record<string, string> = {
   'Moving asks for your passkey, unless you confirmed it in the last 2 minutes, and is recorded in the activity log.': '移すときは、2 分以内に確かめていなければパスキーの確認があり、アクティビティに記録されます。',
   'Move it': '移す',
   'Paddock {name} made': 'パドック「{name}」を作りました',
-  'Put a project in a paddock in its Settings. A group’s projects go in the group’s paddocks, which its owners make.':
-    'プロジェクトをパドックに入れるのは、そのプロジェクトの「設定」からです。グループのプロジェクトは、グループのオーナーが作ったグループのパドックに入れます。',
   'Paddocks need containers (Podman) on the server.': 'パドックを使うには、サーバーにコンテナ（Podman）が必要です。',
   'New paddock': '新しいパドック',
   'e.g. Acme': '例: A社',
   'Group {name}': 'グループ {name}',
-  'Hosts its Home may reach, besides your agents’ services (one per line, *.example.com for subdomains)': 'エージェントのサービスのほかに、Home が出られるホスト（1 行に 1 つ。サブドメインは *.example.com）',
   'Make the paddock': 'パドックを作る',
   'Delete the paddock {name}?\n\nIts Homes are deleted with it: every member’s conversations there, its workspace and its memory. Its epics stay, for people.':
     'パドック「{name}」を削除しますか？\n\nそのパドックの Home も一緒に削除されます。メンバー全員のそこでの会話、作業フォルダ、メモリが消えます。Epic は人のために残ります。',
   'Paddock {name} deleted': 'パドック「{name}」を削除しました',
   '{n} project(s)': 'プロジェクト {n} 件',
   'Move its projects out first': '先にプロジェクトをほかへ移してください',
-  'Its Home may reach: {hosts}': 'Home が出られる先: {hosts}',
   'only your agents’ services': 'エージェントのサービスだけ',
   'All projects in this paddock': 'このパドックのすべてのプロジェクト',
 
@@ -121,19 +117,13 @@ const ja: Record<string, string> = {
   'confirm it’s you with your passkey to move the project': 'プロジェクトを移すには、パスキーで本人確認をしてください',
   "confirm it's you with your passkey to move the project": 'プロジェクトを移すには、パスキーで本人確認をしてください',
   // A paddock's own page (PaddockPage.tsx) and GitHub in paddocks.
-  'Runs on the server': 'サーバー上で直接動く',
   Allowlist: '許可リスト',
   'Whole internet': 'インターネット全体',
   'Allowlist (recommended)': '許可リスト（おすすめ）',
-  'Hosts for the allowlists of new projects here (one per line, *.example.com for subdomains)': 'このパドックの新しいプロジェクトの許可リストに入れるホスト（1 行に 1 つ。サブドメインは *.example.com）',
   'The same way out as your Home in the default paddock: any host on the internet (not your LAN, tailnet or this server), web search and fetch, and Antigravity. It still sees only this paddock’s projects and gets only the GitHub connection and sign-ins chosen for it, and connectors only if allowed here, but what it reads and the keys it gets can go to any host.':
     'デフォルトのパドックの Home と同じ出口です。インターネットのどのホストにも出られ（LAN、tailnet、このサーバーには出られません）、Web 検索、Web の取得、Antigravity も使えます。見えるのはこのパドックのプロジェクトだけで、使うのはこのパドック用に選んだ GitHub の接続とサインインだけ、コネクタはここで許したときだけですが、読んだものと渡ったキーはどのホストにも送れます。',
   'Only your agents’ services and the hosts below. Web search and fetch are off, and Antigravity doesn’t run there.':
     'エージェントのサービスと、下のホストだけに出られます。Web 検索と Web の取得はオフで、Antigravity は動きません。',
-  'Whole internet, with web search and fetch. Hosts for new projects: {hosts}': 'インターネット全体（Web 検索と Web の取得も使えます）。新しいプロジェクトのホスト: {hosts}',
-  'New projects’ network': '新しいプロジェクトのネットワーク',
-  'Projects made in this paddock or moved into it start on an allowlist with the hosts above (and a cloned one with the host it is cloned from). Each project’s can be changed later, in its Settings.':
-    'このパドックに作るプロジェクトと移すプロジェクトは、上のホストを引き継いだ許可リストで始まります（clone したものには、clone 元のホストも入ります）。あとからプロジェクトごとに、その設定で変えられます。',
   'A Home of this paddock is at work. Saving stops it, to start again on the new network. Continue?':
     'このパドックの Home が動いています。保存すると止まり、新しいネットワークで始め直します。続けますか？',
   'Saved — its Homes start again on the new network': '保存しました。Home は新しいネットワークで始め直します',
@@ -147,39 +137,25 @@ const ja: Record<string, string> = {
   'Noted again': '確かめ直しました',
   'The paddock of the group {name}': 'グループ「{name}」のパドック',
   'Your paddock': 'あなたのパドック',
-  'The group’s owners manage it': 'グループのオーナーが管理しています',
   'Move one in or out from its Settings → Paddock.': '移すのは、プロジェクトの 設定 → パドック から。',
   'None yet.': 'まだありません。',
   'The whole paddock': 'パドック全体',
   'The group’s owners decide': 'グループのオーナーが決める',
-  'Its owner decides': '持ち主が決める',
-  'View only': '見るだけ',
   'Home’s network': 'Home のネットワーク',
   'Web search and fetch are off there.': 'Web 検索と Web の取得はオフです。',
-  'Your settings': 'あなたの設定',
-  'Yours only': 'あなただけ',
-  'Each member’s own': 'メンバーそれぞれ',
-  'Agent sign-ins': 'エージェントのサインイン',
-  'Codex, Antigravity and OpenCode have sign-ins of their own in each paddock. Those on your Agent accounts page and those for your other paddocks don’t come in, and one made here isn’t used in any other paddock. Claude Code runs on one of your Claude accounts.':
-    'Codex、Antigravity、OpenCode には、パドックごとに専用のサインインがあります。「エージェントのアカウント」のサインインもほかのパドックのサインインも入ってこず、ここでしたサインインがほかのパドックで使われることもありません。Claude Code は、あなたの Claude アカウントのどれか 1 つで動きます。',
   'GitHub connection': 'GitHub の接続',
   'This paddock’s Home and its projects whose connection is “The paddock’s” use it. A project here can have one of its own instead; one chosen for it before it moved in was dropped with the move.':
     'このパドックの Home と、接続を「パドックの接続」にしているプロジェクトのセッションが使います。プロジェクトで個別に選ぶこともできます。移し入れる前にプロジェクト用に選んでいた接続は、移したときに外れています。',
   'Agents here get no GitHub token from Collie: they can’t clone or push private repositories.':
     'ここのエージェントは、Collie から GitHub のトークンを受け取りません。非公開のリポジトリの clone や push はできません。',
-  'The repositories of this paddock’s projects belong to: {owners}.': 'このパドックのプロジェクトのリポジトリの持ち主: {owners}。',
   'No project here has a GitHub remote yet.': 'このパドックには、GitHub のリモートを持つプロジェクトがまだありません。',
   'Look at their remotes again': 'リモートを確かめ直す',
   'Add a token connection (fine-grained: it can be limited to one organization)': 'トークンの接続を足す（fine-grained。1 つの Org に絞れます）',
-  'Changes that let more out of the paddock ask for your passkey, unless you confirmed it in the last 2 minutes, and apply at once.': '出口を広げる変更には、2 分以内に確かめていなければパスキーの確認があります。変更はすぐに効きます。',
-  'Delete the paddock (only when empty)': 'パドックを削除（空のときだけ）',
   'Web search and fetch are off.': 'Web 検索と Web の取得はオフです。',
   'It uses the GitHub connection you chose for {name}, none until you do.': 'GitHub は、{name} 用に選んだ接続を使います。選ぶまでは GitHub なしです。',
   'Paddock settings': 'パドックの設定',
   'Which of your Homes sees this project. The Home of a paddock sees only its projects and, unless its owner put it on the whole internet, reaches only your agents’ services and the hosts allowed for it; the default paddock’s Home sees all the rest. In a paddock, agents get the GitHub connection each member chose for it, none until they do. People see everything as before.':
     'このプロジェクトをどの Home が見るかを決めます。パドックの Home は、そのパドックのプロジェクトだけを見ます。持ち主がインターネット全体にしていなければ、出られるのはエージェントのサービスと、そのパドックで許可したホストだけです。デフォルトのパドックの Home は、それ以外をすべて見ます。パドックの中のエージェントが使う GitHub の接続は、メンバーそれぞれがそのパドック用に選んだものです。選ぶまでは GitHub なしです。人の画面は今までどおり、全部見えます。',
-  'A paddock keeps a customer’s projects apart from the rest. You get a Home of its own there, which sees only its projects and has no internet of its own (only your agents’ services and the hosts you allow). Your other Homes don’t see its projects. In it, your agents get only the GitHub connection you choose for that paddock. You still see everything in Collie.':
-    'パドックは、顧客のプロジェクトをほかから切り離します。パドックには専用の Home ができます。その Home が見るのはパドックのプロジェクトだけで、自分のインターネット接続はなく、出られるのはエージェントのサービスと、許可したホストだけです。あなたのほかの Home からは、そのプロジェクトが見えません。パドックの中のエージェントが使う GitHub の接続は、そのパドック用に選んだものだけです。Collie の画面では、今までどおり全部見えます。',
   'Clones with this account, which your agents then use in the project. In a paddock, the default is the connection you chose for the paddock (none until you do); another one asks for your passkey.':
     'この接続で clone し、そのあともエージェントはこのプロジェクトでこの接続を使います。パドックでは、パドック用に選んだ接続が既定です（選ぶまではなし）。ほかの接続を選ぶと、パスキーの確認があります。',
   'Paste a new token': '新しいトークンを貼り付ける',
@@ -214,8 +190,6 @@ const ja: Record<string, string> = {
     'この接続は {n} 件より多くのリポジトリに届きます。Collie が数えた分はすべて {owners} のものでしたが、残りがほかの顧客のものかどうかは分かりません。',
   'this connection is used in a paddock: renewing it takes a fresh passkey check': 'この接続はパドックで使われています。新しくするには、パスキーの確認が必要です',
   'Environment variables (this paddock)': '環境変数（このパドック用）',
-  'My environment doesn’t reach this paddock’s Home and sessions. Set what they need here, as KEY=VALUE lines.':
-    '自分の環境変数は、このパドックの Home とセッションには渡りません。ここで必要なものを KEY=VALUE の形で 1 行に 1 つずつ設定します。',
   'From My environment, only your agents’ own sign-in and model settings come in: {keys}.':
     '自分の環境変数のうち、ここに渡るのはエージェント自身のサインインとモデルの設定だけです: {keys}',
   'Your Claude account’s other variables don’t come in either: {keys}.': 'Claude アカウントのほかの変数も渡りません: {keys}',
@@ -265,12 +239,8 @@ const ja: Record<string, string> = {
   'look at what it does first: reload the page and try again': '先に何が変わるかを確かめてください。ページを読み込み直してから、もう一度試してください',
   'Their remotes say the same as noted.': 'リモートの持ち主は、書き留めたものと同じです。',
   // What comes in besides the paddock's own (PaddockBring.tsx).
-  'What members may bring in': 'メンバーに許すこと',
-  'What may come in here': 'このパドックで許すこと',
-  'Bring their own MCP servers and plugins': '自分の MCP サーバーとプラグインを持ち込む',
-  'Bring your own MCP servers and plugins': '自分の MCP サーバーとプラグインを持ち込む',
-  'Each member then turns on those of theirs that come in here.': '許すと、各自が自分のものから選んでオンにできます。',
-  'You then turn on those of yours that come in here.': '許すと、下の「あなたの設定」で、自分のものから選んでオンにできます。',
+  'Each member then turns on those of theirs that come in here.': '入れるものは、メンバーがそれぞれ自分のものから選びます。',
+  'You then turn on those of yours that come in here.': '入れるものは、上の「MCP サーバーとプラグイン」で選びます。',
   'claude.ai connectors and Codex apps': 'claude.ai のコネクタと Codex のアプリ',
   'They reach the data of the whole account they belong to (Gmail, Drive, Linear…), through Anthropic’s and OpenAI’s servers.':
     'コネクタ（Gmail、Drive、Linear など）は、アカウント全体のデータに届きます。Anthropic と OpenAI のサーバーを通ります。',
@@ -279,14 +249,8 @@ const ja: Record<string, string> = {
   'Turned off, what you had turned on goes off too: allowed again, nothing comes in until you turn it on again.':
     'オフにすると、オンにしていたものもオフになります。もう一度許しても、オンにし直すまでは入りません。',
   'The group’s plugins': 'グループのプラグイン',
-  'Those of the group’s plugins that this paddock’s projects get. Members’ Homes here get none of them.':
-    'グループのプラグインのうち、このパドックのプロジェクトで使うもの。メンバーの Home には入りません。',
   'The group has no plugins turned on.': 'グループでオンにしているプラグインはありません。',
   'The group has it off now': '今はグループでオフになっています',
-  'Each comes in as it was when chosen: pinned to that version. An update from its marketplace comes in only once the paddock’s owners take it in.':
-    'どれも選んだときの版に固定して入ります。マーケットプレイスの更新は、パドックのオーナーが取り込むまで入りません。',
-  'A plugin comes in pinned to its version when you turn it on: an update from its marketplace comes in once you take it in.':
-    'プラグインは、オンにしたときの版に固定して入ります。マーケットプレイスの更新は、あなたが取り込むと入ります。',
   'Pinned at {at}': '{at} に固定',
   'Not pinned: it stays out until it is (check for updates).': '固定されていないので入りません（更新を確認すると固定できるようになります）',
   'Update available: {at}': '更新があります: {at}',
@@ -313,36 +277,16 @@ const ja: Record<string, string> = {
   'Claude Code only': 'Claude Code だけ',
   'MCP server (remote · {host})': 'MCP サーバー（リモート · {host}）',
   'MCP server (local)': 'MCP サーバー（ローカル）',
-  'Of your own, only those you turn on come into this paddock’s Home and sessions, as they are when you turn them on. Those an admin set for everyone, and a project’s own, come in too.':
-    'あなたのもののうち、オンにしたものだけが、オンにしたときのまま、このパドックの Home とセッションに入ります。管理者が全員向けに設定したものと、プロジェクト自身のものも入ります。',
   'You have none of your own (Settings → Skills, MCP and plugins).': '自分のものはありません（設定 → skill・MCP・プラグイン）。',
   'Changed in your profile since you turned it on: it stays out until you turn it on again.': 'オンにしたあとで、プロフィールの中身が変わりました。もう一度オンにするまでは入りません。',
-  'Can’t come in': '持ち込めません',
-  'The paddock’s owners don’t let members bring their own in.': 'このパドックでは、オーナーが持ち込みを許していません。',
-  'To bring yours in, allow it above.': '持ち込むには、上で許してください。',
   'Use my connectors and Codex apps in this paddock': 'このパドックで自分のコネクタと Codex のアプリを使う',
   'In its Home and its projects’ sessions. A connector reaches the data of the whole account it belongs to, other customers’ included.':
     'Home とプロジェクトのセッションで使えます。コネクタは、ほかの顧客のものも含め、アカウント全体のデータに届きます。',
-  'Not allowed in this paddock (its owners decide): off in its Home and its projects’ sessions.':
-    'このパドックでは許されていません（オーナーが決めます）。Home でもプロジェクトのセッションでもオフです。',
-  'Off in this paddock, in its Home and its projects’ sessions. To use yours, allow them above.':
-    'このパドックでは、Home でもプロジェクトのセッションでもオフです。使うには、上で許してください。',
   'Agents are at work in this paddock. Saving stops those it changes what comes in for, to start again with what comes in then. Continue?':
     'このパドックで動いているエージェントがあります。保存すると、入れるものが変わるエージェントは止まり、次は変えたあとのもので始まります。続けますか？',
   'Saved — agents at work here start again with what comes in now': '保存しました。動いていたエージェントは、今入れるもので始め直します',
   // Paddock secrets, and which GitHub connections are used (PaddockShared.tsx).
   'Paddock secrets (shared)': 'パドックのシークレット（共有）',
-  'Variables for every member’s Home and sessions in this paddock: a project’s secrets, for the whole paddock. Collie shows no value again, you included: to change one, replace it. Every member’s agents and terminals here get them, so members can print them there. A project’s own secrets win over them.':
-    'このパドックの全メンバーの Home とセッションに渡る変数です。プロジェクトのシークレットを、パドック全体に設定するものです。Collie は値を、あなたにも二度と表示しません。変えるときは置き換えます。全メンバーのここでのエージェントとターミナルには値が渡るので、メンバーはそこで値を表示できます。プロジェクト自身のシークレットに同じ名前があれば、そちらが使われます。',
-  'Set by the group’s owners for every member’s Home and sessions here. Collie doesn’t show their values, but your agents and terminals here get them.':
-    'グループのオーナーが、ここでの全メンバーの Home とセッション向けに設定したものです。Collie は値を表示しませんが、あなたのここでのエージェントとターミナルには渡ります。',
-  'Set for your Home and sessions here. Collie doesn’t show their values again.': 'ここでのあなたの Home とセッション向けの変数です。Collie は値を二度と表示しません。',
-  'hidden value': '値は非表示',
-  'Projects only': 'プロジェクトだけ',
-  'Members’ Homes here get only those named like credentials: ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _DSN or _ID. The others reach the paddock’s projects only.':
-    'メンバーの Home に渡るのは、資格情報の名前のもの（_KEY、_TOKEN、_SECRET、_PASSWORD、_DSN、_ID で終わるもの）だけです。ほかは、パドックのプロジェクトにだけ渡ります。',
-  'Your Home here gets only those named like credentials: ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _DSN or _ID. The others reach the paddock’s projects only.':
-    'ここでのあなたの Home に渡るのは、資格情報の名前のもの（_KEY、_TOKEN、_SECRET、_PASSWORD、_DSN、_ID で終わるもの）だけです。ほかは、パドックのプロジェクトにだけ渡ります。',
   Replace: '置き換える',
   'Remove them': '削除する',
   Value: '値',
@@ -350,21 +294,12 @@ const ja: Record<string, string> = {
     '{name} をパドックのシークレットから削除しますか？ これから起動するエージェントとシェルには渡らなくなります。',
   'Ignored: {names}. A paddock’s secrets can’t set an agent’s account or keys, its proxy or certificates, or what makes tools run code.':
     '無視しています: {names}。パドックのシークレットでは、エージェントのアカウントやキー、プロキシ、証明書、ツールにコードを実行させるものは設定できません。',
-  'Giving a value asks for your passkey, unless you confirmed it in the last 2 minutes. It reaches agents and shells started from then on.':
-    '値を設定するときは、2 分以内に確かめていなければパスキーの確認があります。設定した値は、そのあと起動するエージェントとシェルに渡ります。',
-  'GitHub connections used here': 'ここで使う GitHub の接続',
   'Only connections that reach just this paddock’s repositories': 'このパドックのリポジトリにだけ届く接続に限る',
   'Each member’s chosen connection': '各メンバーが選んだ接続',
-  'A connection that also reaches other repositories (⚠), or that Collie hasn’t checked yet, isn’t used here: that member’s agents get no GitHub token. Nor is a GitHub token from a member’s variables for this paddock, their Claude account or a project’s secrets; one in the paddock’s secrets is. Owners of repositories are added only from projects the paddock’s owner makes, clones or moves in here, or when they look at the remotes again.':
-    'ほかのリポジトリにも届く接続（⚠）や、Collie がまだ確かめていない接続は、ここでは使いません。そのメンバーのエージェントには GitHub のトークンが渡りません。メンバーのこのパドック用の環境変数、Claude アカウント、プロジェクトのシークレットにある GitHub のトークンも使いません。パドックのシークレットにあるものは使います。リポジトリの持ち主が増えるのは、パドックのオーナーがここで作った・clone した・移し入れたプロジェクトからと、オーナーがリモートを確かめ直したときだけです。',
-  'Each member’s chosen connection is used, also one that reaches other customers’ repositories (⚠).':
-    '各メンバーが選んだ接続を使います。ほかの顧客のリポジトリにも届く接続（⚠）でも使います。',
   'Members’ connections': 'メンバーの接続',
-  '✓ Reaches only this paddock’s repositories': '✓ このパドックのリポジトリにだけ届く',
-  '⚠ Reaches other repositories too': '⚠ ほかのリポジトリにも届く',
   'No connection': '接続なし',
   'not used': '使われていません',
-  'You see how each fits, not which connection it is or where it reaches.': '見えるのは合っているかどうかだけです。どの接続か、どこに届くかは見えません。',
+  'You see how each fits, not which connection it is or where it reaches.': '見えるのは、このパドックに合っているかどうかだけです。どの接続か、どこに届くかは見えません。',
   'The paddock’s secrets have a GitHub token: agents here use it instead of each member’s connection.':
     'パドックのシークレットに GitHub のトークンがあります。ここのエージェントは、各メンバーの接続の代わりにそれを使います。',
   'Not used here: this paddock takes only connections that reach just its repositories. Its agents get no GitHub token from this one.':
@@ -443,6 +378,77 @@ const ja: Record<string, string> = {
   "there is a folder where its workspace goes back: see the server's log": '作業フォルダを戻す場所に、別のフォルダがあります。サーバーのログを見てください',
   "Collie keeps your earlier Home here for the admins and couldn't move it away: ask an admin": '前の Home を管理者のために残していますが、それを移せませんでした。管理者に連絡してください',
   'you are not allowed to do that: only admins can': 'これができるのは管理者だけです',
+  // Its page in Settings: my own rows, then what holds for all of it (PaddockPage.tsx).
+  'For your agents in its Home and projects. The other members choose their own; nobody sees yours.': 'このパドックの Home とプロジェクトで、あなたのエージェントが使います。ほかのメンバーはそれぞれ自分で選び、あなたの選択は見えません。',
+  'For your agents in its Home and projects. What is set for elsewhere stays out.': 'このパドックの Home とプロジェクトで、あなたのエージェントが使います。ほかで設定したものは入りません。',
+  'My environment doesn’t reach in here': '「自分の環境変数」は、ここには届きません',
+  'One KEY=VALUE to a line, for your agents and shells in this paddock, such as {var}.': '1 行に 1 つ、KEY=VALUE の形で書きます（{var} など）。このパドックの自分のエージェントとシェルに渡ります。',
+  'You decide these for every member, with the group’s other owners.': 'グループのオーナーが、メンバー全員の分を決めます。',
+  'What this paddock lets in and out.': 'このパドックに入れるもの、外へ出られる範囲です。',
+  'The group’s owners decide these.': '決めるのはグループのオーナーです。',
+  'Delete the paddock': 'パドックを削除',
+  'With its Homes: every member’s conversations and notes there': 'Home も消えます（メンバー全員の会話とメモ）',
+  'Allowed hosts': '許可するホスト',
+  '1 host': '1 件',
+  '{n} hosts': '{n} 件',
+  'For its Home, and for the allowlists new projects here start with': 'Home と、ここで新しく作るプロジェクトの許可リストの初めの値',
+  'For the allowlists new projects here start with': 'ここで新しく作るプロジェクトの許可リストの初めの値',
+  'One host to a line; *.example.com for its subdomains. Agents’ own services are always reached. Each project’s own list can be changed later, in its Settings.':
+    '1 行に 1 つ書きます。サブドメインは *.example.com です。エージェントのサービスには、いつでもつながります。プロジェクトごとの許可リストは、あとからそのプロジェクトの設定で変えられます。',
+  'What its Home may reach besides your agents’ services: one host to a line; *.example.com for its subdomains. It can be changed later.':
+    'エージェントのサービスのほかに、Home がつなげるホストです。1 行に 1 つ、サブドメインは *.example.com と書きます。あとで変えられます。',
+  'Owners of its repositories': 'リポジトリの持ち主',
+  'A GitHub connection used here should reach only theirs': 'ここで使う GitHub の接続が届くのは、この持ち主のものだけが望ましい',
+  'Noted when a project is made, cloned or moved in here. A remote added later isn’t, until you look again.': 'プロジェクトをここで作る、クローンする、ここへ移すときに書き留めます。あとから足したリモートは、見直すまで入りません。',
+  'GitHub connections allowed': '使える GitHub の接続',
+  'Any': '制限なし',
+  'Only those that fit': 'パドック内だけ',
+  'One that also reaches other repositories isn’t used here': 'ほかのリポジトリにも届く接続は、ここでは使われません',
+  'Also those that reach other repositories': 'ほかのリポジトリにも届く接続も使えます',
+  'A connection that also reaches other repositories, or that Collie hasn’t checked yet, isn’t used here: that member’s agents get no GitHub token. Nor is a GitHub token from a member’s variables for this paddock, their Claude account or a project’s secrets; one in the paddock’s secrets is.':
+    'ほかのリポジトリにも届く接続と、Collie がまだ確かめていない接続は使われず、そのメンバーのエージェントに GitHub のトークンは渡りません。このパドック用の自分の環境変数、Claude アカウント、プロジェクトのシークレットにある GitHub のトークンも使われません。パドックのシークレットにあるものは使われます。',
+  'Each member’s chosen connection is used, also one that reaches other customers’ repositories.': 'メンバーがそれぞれ選んだ接続を使います。ほかの顧客のリポジトリに届くものも使えます。',
+  'Reaches only this paddock’s repositories': 'このパドックのリポジトリだけに届く',
+  'Reaches other repositories too': 'ほかのリポジトリにも届く',
+  'Not allowed': '許可していない',
+  'May come in': '許可している',
+  'Members’ own MCP servers and plugins': 'メンバーの MCP サーバーとプラグイン',
+  'Your own MCP servers and plugins': '自分の MCP サーバーとプラグイン',
+  'Members may bring in their own': 'メンバーが自分のものを持ち込める',
+  'You may bring in your own': '自分のものを持ち込める',
+  'Connectors and Codex apps': 'コネクタと Codex のアプリ',
+  'Members may use theirs here': 'メンバーが自分のものをここで使える',
+  'You may use yours here': '自分のものをここで使える',
+  'Allow it for the paddock first': '先にパドックで許可してください',
+  'The paddock’s owners don’t allow it': 'パドックのオーナーが許可していません',
+  'Of your own, only those you turn on come in': '自分のもののうち、オンにしたものだけが入ります',
+  'They come into this paddock’s Home and sessions as they are when you turn them on. Those an admin set for everyone, and a project’s own, come in too.':
+    'オンにした時点の内容で、このパドックの Home とセッションに入ります。管理者が全員に入れたものと、プロジェクトにあるものも入ります。',
+  'For its projects, not for the Homes here': 'プロジェクトだけに入り、Home には入りません',
+  'Those turned on here come in pinned to the version of now. An update from the marketplace comes in only once the paddock’s owners take it in.':
+    'オンにしたプラグインは、そのときのバージョンに固定して入ります。マーケットプレイスの更新は、パドックのオーナーが取り込むまで入りません。',
+  'For every member’s agents and terminals here': 'ここのメンバー全員のエージェントとターミナルに渡ります',
+  'For your agents and terminals here': '自分のエージェントとターミナルに渡ります',
+  '1 member': 'メンバー 1 人',
+  '{n} members': 'メンバー {n} 人',
+  'Every member’s agents and terminals here get them, so members can print them there. Collie shows no value again, you included: to change one, replace it. A project’s own secrets win over them.':
+    'ここのメンバー全員のエージェントとターミナルに渡るので、メンバーはそこで値を表示できます。Collie の画面には、あなたにも値を表示しません。変えるときは入れ直してください。同じ名前がプロジェクトのシークレットにあれば、そちらを使います。',
+  'Collie doesn’t show their values, but your agents and terminals here get them.': '値は表示しませんが、ここのあなたのエージェントとターミナルには渡ります。',
+  'For its projects only, not for the Homes here': 'プロジェクトだけに渡り、Home には渡りません',
+  'Add a secret': 'シークレットを追加',
+  'New value': '新しい値',
+  'Another value, which Collie doesn’t show': '別の値（表示しません）',
+  'There is one with this name already: open its row to replace it.': '同じ名前のシークレットがあります。値を変えるときは、その行を開いてください。',
+  'The Homes here get only those named like credentials: ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _DSN or _ID.': 'Home に渡るのは、名前の終わりが _KEY、_TOKEN、_SECRET、_PASSWORD、_DSN、_ID のものだけです。',
+
+  // Settings → Paddocks (SettingsPaddocks.tsx).
+  'No paddocks yet': 'パドックはまだありません',
+  'In one, you have a Home of its own, which sees only its projects. Your other Homes don’t see them. You still see everything in Collie.':
+    'パドックには専用の Home があり、その中のプロジェクトだけが見えます。ほかの Home からは見えません。あなたの画面には、これまでどおり全部が出ます。',
+  '1 project': '1 プロジェクト',
+  'Its Home: {network}': 'Home は{network}',
+  '{n} projects on the whole internet': 'インターネット全体に出られるプロジェクト {n} 件',
+  'A group’s projects go in the group’s paddocks, which its owners make.': 'グループのプロジェクトは、グループのパドックに入れます。作れるのはグループのオーナーです。',
 }
 export default ja
 

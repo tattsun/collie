@@ -211,7 +211,6 @@ const ja: Record<string, string> = {
   '1 provider': 'プロバイダ 1 件',
   '{n} providers': 'プロバイダ {n} 件',
   'no provider': 'プロバイダなし',
-  'Your environment also gives keys for: {list}.': '環境変数からもキーが渡っています: {list}',
   'Add an API key': 'API キーを追加',
   'Sign in to a provider from a terminal': 'ターミナルからプロバイダにサインインする',
   'For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open any of your isolated projects → Terminal and run {cmd}.':
@@ -225,8 +224,6 @@ const ja: Record<string, string> = {
   'You pay OpenAI for what your agents use, instead of using a ChatGPT plan. The key replaces your Codex sign-in in this paddock only.':
     'ChatGPT のプランの代わりに、エージェントが使った分を OpenAI に支払います。キーは、このパドックでだけ Codex のサインインの代わりになります。',
   'Sign Codex out of this paddock?': 'このパドックで Codex からサインアウトしますか？',
-  'For this paddock’s projects and its Home only: a ChatGPT plan (Plus, Pro, Business…) or an OpenAI API key.':
-    'このパドックのプロジェクトと Home だけで使われます。ChatGPT のプラン（Plus、Pro、Business など）か、OpenAI の API キーを使います。',
   'Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. The login is kept for this paddock.':
     'このパドックのプロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。サインインはこのパドックで使われます。',
   'Codex runs on your own ChatGPT plan or OpenAI API key, signed in for each paddock. You haven’t signed in for this one yet, so a message would only fail.':
@@ -236,8 +233,6 @@ const ja: Record<string, string> = {
   'You pay Google for what your agents use, through the key’s project. The key replaces your Antigravity sign-in in this paddock only, and only Antigravity gets it.':
     'エージェントが使った分は、キーのプロジェクトを通じて Google に支払います。キーは、このパドックでだけ Antigravity のサインインの代わりになり、Antigravity にだけ渡ります。',
   'Sign Antigravity out of this paddock?': 'このパドックで Antigravity からサインアウトしますか？',
-  'For this paddock’s projects and its Home only: your Google account, or a Gemini API key.':
-    'このパドックのプロジェクトと Home だけで使われます。Google アカウントか、Gemini の API キーを使います。',
   'Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. While you have no sign-in for this paddock, Collie takes that one for it.':
     'このパドックのプロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行して、表示されるリンクの指示に従ってください。このパドックでまだサインインしていなければ、Collie はそのサインインをこのパドックで使います。',
   'Antigravity runs on your own Google account or Gemini API key, signed in for each paddock. You haven’t signed in for this one yet, so a message would only fail.':
@@ -245,8 +240,6 @@ const ja: Record<string, string> = {
   'You pay the provider for what your agents use. The key is kept for this paddock only, and replaces one OpenCode had for this provider here.':
     'エージェントが使った分はプロバイダに支払います。キーはこのパドックでだけ使われ、ここでこのプロバイダに設定済みのものがあれば置き換えます。',
   'Remove {name} from OpenCode in this paddock?': 'このパドックで OpenCode から {name} を削除しますか？',
-  'OpenCode works with many model providers. Keys added here, and providers you sign in to from a terminal in this paddock, are kept for this paddock’s projects and its Home only.':
-    'OpenCode はさまざまなモデルのプロバイダで動きます。ここで追加したキーと、このパドックのターミナルからサインインしたプロバイダは、このパドックのプロジェクトと Home だけで使われます。',
   'For providers you sign in to instead of giving a key (GitHub Copilot, a ChatGPT plan…): open one of this paddock’s projects → Terminal and run {cmd}.':
     'キーではなくサインインで使うプロバイダ（GitHub Copilot、ChatGPT のプランなど）は、このパドックのプロジェクトのいずれかで「ターミナル」を開き、{cmd} を実行してください。',
 
@@ -1030,17 +1023,13 @@ const ja: Record<string, string> = {
   '{who} revoked Home’s answer to a question in {session} and answered again': '{who}が{session}の質問への Home の回答を取り消し、答え直しました',
   'Saved. Home never answers questions that mention “{word}”, whatever a rule says, so those still come to you.': '保存しました。「{word}」を含む質問には、ルールにかかわらず Home は答えません。そうした質問はこれまでどおりあなたに届きます。',
   'Questions Home may answer for you': 'Home が代わりに答えてよい質問',
-  'When a session your Home agent watches asks a question one of these rules covers, Home may answer it for you, and tells you what it answered and under which rule. You can revoke its answer in the session and answer again.': 'Home エージェントが見ているセッションが、ここのルールに当たる質問をしたら、Home が代わりに答えることがあります。何と答えたか、どのルールによったかは Home が伝えます。Home の回答はセッションで取り消して、答え直せます。',
-  'Approvals always come to you, and so do questions about deleting, publishing or releasing, money, permissions or secrets, whatever a rule says.': '承認はいつもあなたに届きます。削除、公開やリリース、お金、権限や秘密情報にかかわる質問も、ルールにかかわらずあなたに届きます。',
   'Off: your Home runs directly on the server, not in a container, so it could change these rules itself.': 'オフになっています。Home がコンテナではなくサーバー上で直接動いているため、Home 自身がこのルールを書き換えられてしまうからです。',
-  'No rules yet: every question comes to you.': 'ルールはまだありません。質問はすべてあなたに届きます。',
   'Rule': 'ルール',
   'e.g. Assigning protocol numbers: take the next free one.': '例: プロトコル番号の割り当て。空いている次の番号でよい。',
   'Where it applies': '対象',
   'All my projects': '自分のすべてのプロジェクト',
   '(a project you no longer see)': '（見られなくなったプロジェクト）',
   'Add a rule': 'ルールを追加',
-  'Adding a rule or changing one asks for your passkey; deleting one, or narrowing it to one project, doesn’t.': 'ルールを追加したり変えたりするときはパスキーで確認します。削除や、1つのプロジェクトに絞るだけなら確認はありません。',
   'Paste a Claude token': 'Claude のトークンを貼り付ける',
   'Use Claude on Amazon Bedrock': 'Amazon Bedrock で Claude を使う',
   'Use an Anthropic API key': 'Anthropic の API キーを使う',
@@ -1098,6 +1087,8 @@ const ja: Record<string, string> = {
   'For projects without an account of their own, and Home.': '設定でアカウントを選んでいないプロジェクトと、Home で使います。',
   'Sign out of Codex': 'Codex からサインアウト',
   'Sign out of Antigravity': 'Antigravity からサインアウト',
+  'Used in this paddock only.': 'このパドックだけで使います。',
+  'A key for each model provider you use, for this paddock only.': '使うモデルのプロバイダごとに、API キーを入れます。このパドックだけで使います。',
 }
 export default ja
 

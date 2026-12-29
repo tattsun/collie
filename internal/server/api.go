@@ -88,7 +88,6 @@ func (s *Server) apiRoutes() {
 	mx.HandleFunc("PATCH /api/me/session-prefs", s.patchSessionPrefs)
 	mx.HandleFunc("POST /api/me/bedtime/skip", s.skipBedtime)
 	mx.HandleFunc("GET /api/me/home-answers", s.getHomeAnswers)
-	mx.HandleFunc("PUT /api/me/home-answers", s.putHomeAnswers)
 	mx.HandleFunc("POST /api/me/home-answers", s.addHomeAnswer)
 	mx.HandleFunc("PUT /api/me/home-answers/{id}", s.changeHomeAnswer)
 	mx.HandleFunc("DELETE /api/me/home-answers/{id}", s.deleteHomeAnswer)
@@ -791,26 +790,11 @@ func (s *Server) getHomeAnswers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// putHomeAnswers saves the user's rules. Their Home agent answers for
-// them by these, and a stolen sign-in could widen them to steer the
-// user's sessions through it: adding or widening a rule takes a recent
-// passkey check, like the instructions for all sessions. Deleting or
-// narrowing one doesn't.
-func (s *Server) putHomeAnswers(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		// Paddock: the rules of that paddock's Home ("" the default one).
-		Paddock string                 `json:"paddock"`
-		Rules   []session.AnswerRuleIn `json:"rules"`
-	}
-	if err := decode(r, &req); err != nil {
-		httpError(w, 400, err.Error())
-		return
-	}
-	saved, err := s.m.SetAnswerRules(current(r).ID, req.Paddock, req.Rules, s.opt.NoAuth || Verified(r))
-	s.savedAnswerRules(w, r, saved, err)
-}
-
-// The same for one rule: what the page doesn't know of the others stays.
+// Each rule is added, changed and deleted by itself: what the page doesn't
+// know of the others stays. The user's Home agent answers for them by these,
+// and a stolen sign-in could widen them to steer the user's sessions through
+// it: adding or widening a rule takes a recent passkey check, like the
+// instructions for all sessions. Deleting or narrowing one doesn't.
 
 func (s *Server) addHomeAnswer(w http.ResponseWriter, r *http.Request) {
 	var req struct {

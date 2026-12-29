@@ -1,221 +1,197 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { BringItem, DroppedPin, Paddock, PaddockBring, PaddockPins, PinView, PluginSet } from '../types'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { t, ts } from '../i18n'
+import { atWorkIn, paddockKey, usePaddockSave } from '../paddockSave'
+import { hasDraft } from '../settingsDrafts'
+import { type Saved, useChosen, useSwitches } from '../settingsSave'
+import { toast, toastError } from '../store'
 import { ago } from '../util'
-import { ICheck, Spinner } from './icons'
+import { Spinner } from './icons'
+import { ChoiceSave, Needs, SettingFixed, SettingLink, SettingRow, SwitchesSave } from './SettingRow'
+import { Toggle } from './ui'
 
-// What comes into a paddock besides its own (session/paddock_bring.go):
-// what its owner lets members bring in, which of its group's plugins its
-// projects get, and what each member turns on of their own. The page
-// keeps the choices until Save.
+// On a paddock's page, the MCP servers, plugins and connectors that come in
+// (session/paddock_bring.go): which of its group's plugins its projects get,
+// and what each member turns on of their own.
 
-/** An item's key in the page's choice. */
-export const bringKey = (it: { kind: string; name: string }) => it.kind + ':' + it.name
+const stopsAll = (pd: Paddock) => (atWorkIn(pd, 'all') ? t('Agents are at work in this paddock. Saving stops those it changes what comes in for, to start again with what comes in then. Continue?') : undefined)
+const stopsProjects = (pd: Paddock) => (atWorkIn(pd, 'projects') ? t('Agents are at work in this paddock. Saving stops those it changes what comes in for, to start again with what comes in then. Continue?') : undefined)
+const COMES_IN = () => t('Saved — agents at work here start again with what comes in now')
 
 // ---- pinned plugins (session/paddock_pins.go) ----
 
-/** What the page does with pinned plugins: take an update in, clear what
- *  was dropped, check for updates now. */
-export interface PinActions {
-  pins: PaddockPins | null
+/** The pinned plugins there, and what is done with them: an update taken in,
+ *  what was dropped cleared, updates looked for. */
+export interface Pins {
+  all: PaddockPins | null
   busy: string
-  take: (scope: 'group' | 'own', id: string) => void
+  load: () => Promise<void>
+  take: (scope: 'group' | 'own', p: PinView) => void
   forget: (scope: 'group' | 'own') => void
   check: () => void
 }
 
-const at = (version?: string, commit?: string) => [version, (commit || '').slice(0, 7)].filter(Boolean).join(' · ')
-
-/** A pinned plugin's line: what it came in at, an update to take in. */
-function PinLine({ p, scope, can, a }: { p?: PinView; scope: 'group' | 'own'; can: boolean; a: PinActions }) {
-  if (!p || p.out) return null
-  return (
-    <span class="col pd-pin">
-      {p.pinned ? (
-        <span class="dim small">{t('Pinned at {at}', { at: at(p.version, p.commit) })}</span>
-      ) : (
-        !p.update && <span class="warn small">{t('Not pinned: it stays out until it is (check for updates).')}</span>
-      )}
-      {p.update && (
-        <span class="row gap-s wrap pd-pin-update">
-          <span class="warn small">
-            {p.pinned ? t('Update available: {at}', { at: at(p.update.version, p.update.commit) }) : t('Not pinned: it can be at {at}', { at: at(p.update.version, p.update.commit) })}
-          </span>
-          {can && p.update.source && (
-            <span class={p.update.moved ? 'warn small' : 'dim small'}>
-              {p.update.moved ? t('From another place than now: {source}', { source: p.update.source }) : t('From {source}', { source: p.update.source })}
-            </span>
-          )}
-          {can ? (
-            <button type="button" class="btn small" disabled={!!a.busy} onClick={() => a.take(scope, p.id)}>
-              {a.busy === 'take:' + scope + ':' + p.id ? <Spinner size={12} /> : t('Take it in')}
-            </button>
-          ) : (
-            <span class="dim small">{t('The paddock’s owners take it in.')}</span>
-          )}
-        </span>
-      )}
-      {p.problem && <span class="dim small">{t('Couldn’t check: {why}', { why: ts(p.problem) })}</span>}
-    </span>
-  )
+export function usePins(pd: Paddock): Pins {
+  const [all, setAll] = useState<PaddockPins | null>(null)
+  const [busy, setBusy] = useState('')
+  const url = `/api/paddocks/${pd.id}/plugins`
+  const load = () => api<PaddockPins>('GET', url).then(setAll)
+  const run = async (what: string, f: () => Promise<PaddockPins>, done?: string) => {
+    setBusy(what)
+    try {
+      setAll(await f())
+      if (done) toast(done)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  return {
+    all,
+    busy,
+    load,
+    take: (scope, p) => {
+      if (atWorkIn(pd, scope === 'own' ? 'all' : 'projects') && !confirm(t('Agents are at work in this paddock. Taking it in stops those it comes in for, to start again with it. Continue?'))) return
+      // Just the update the page shows: another found since takes nothing in.
+      const want = { [p.id]: p.update?.hash || '' }
+      void run(`take:${scope}:${p.id}`, () => api<PaddockPins>('POST', url, scope === 'group' ? { group: want } : { own: want }), t('Taken in')).then(() => load().catch(() => {}))
+    },
+    forget: (scope) => void run('forget', () => api<PaddockPins>('POST', url, { forget: scope })),
+    check: () => void run('check', () => api<PaddockPins>('POST', url + '/check'), t('Checked')),
+  }
 }
 
-/** What was dropped, as its marketplace no longer lists it. */
-function PinsDropped({ list, scope, can, a }: { list: DroppedPin[]; scope: 'group' | 'own'; can: boolean; a: PinActions }) {
-  if (!list.length) return null
+/** One stays out until something is done, or was taken out: Collie shows it until I say I have seen it. */
+const wantsMe = (pins: PinView[] | undefined, dropped: DroppedPin[] | undefined) => !!dropped?.length || !!pins?.some((p) => !p.pinned && !p.out)
+
+const at = (version?: string, commit?: string) => [version, (commit || '').slice(0, 7)].filter(Boolean).join(' · ')
+
+/** Under a pinned plugin: what it came in at, an update to take in. */
+function PinLine({ p, scope, can, a }: { p?: PinView; scope: 'group' | 'own'; can: boolean; a: Pins }) {
+  if (!p || p.out) return null
+  const u = p.update
   return (
-    <div class="col gap-s pd-dropped" role="status">
-      {list.map((d) => (
-        <p key={d.id + d.at} class="warn small">
-          {t('{id} was taken out: its marketplace no longer lists it. It was at {at}, {when}.', { id: d.id, at: at(d.version, d.commit), when: ago(d.at) })}
-        </p>
-      ))}
-      {can && (
-        <div>
-          <button type="button" class="link-btn" disabled={!!a.busy} onClick={() => a.forget(scope)}>
-            {t('Dismiss')}
-          </button>
-        </div>
+    <div class="pd-pin small">
+      {p.pinned ? <p class="dim">{t('Pinned at {at}', { at: at(p.version, p.commit) })}</p> : !u && <p><Needs>{t('Not pinned: it stays out until it is (check for updates).')}</Needs></p>}
+      {u && (
+        <>
+          <p>{p.pinned ? t('Update available: {at}', { at: at(u.version, u.commit) }) : <Needs>{t('Not pinned: it can be at {at}', { at: at(u.version, u.commit) })}</Needs>}</p>
+          {can && u.source && <p class={u.moved ? undefined : 'dim'}>{u.moved ? <Needs>{t('From another place than now: {source}', { source: u.source })}</Needs> : t('From {source}', { source: u.source })}</p>}
+          {can ? (
+            <button type="button" class="btn small" disabled={!!a.busy} onClick={() => a.take(scope, p)}>
+              {a.busy === `take:${scope}:${p.id}` && <Spinner size={12} />} {t('Take it in')}
+            </button>
+          ) : (
+            <p class="dim">{t('The paddock’s owners take it in.')}</p>
+          )}
+        </>
       )}
+      {p.problem && <p class="dim">{t('Couldn’t check: {why}', { why: ts(p.problem) })}</p>}
     </div>
   )
 }
 
-/** When they were last checked, and a check now. */
-function PinsCheck({ checked, a }: { checked?: number; a: PinActions }) {
+/** What was dropped, as its marketplace no longer lists it, and when they
+ *  were last checked. */
+function PinsEnd({ dropped, checked, scope, can, some, a }: { dropped: DroppedPin[]; checked?: number; scope: 'group' | 'own'; can: boolean; some: boolean; a: Pins }) {
   return (
-    <p class="dim small">
-      {checked ? t('Checked for updates {ago}.', { ago: ago(checked) }) : t('Not checked for updates yet.')}{' '}
-      <button type="button" class="link-btn" disabled={!!a.busy} onClick={a.check}>
-        {a.busy === 'check' ? <Spinner size={12} /> : t('Check now')}
-      </button>
-    </p>
+    <>
+      {dropped.length > 0 && (
+        <div role="status" class="small">
+          {dropped.map((d) => (
+            <p key={d.id + d.at}>
+              <Needs>{t('{id} was taken out: its marketplace no longer lists it. It was at {at}, {when}.', { id: d.id, at: at(d.version, d.commit), when: ago(d.at) })}</Needs>
+            </p>
+          ))}
+          {can && (
+            <button type="button" class="link-btn" disabled={!!a.busy} onClick={() => a.forget(scope)}>
+              {t('Dismiss')}
+            </button>
+          )}
+        </div>
+      )}
+      {some && (
+        <p class="dim small">
+          {checked ? t('Checked for updates {ago}.', { ago: ago(checked) }) : t('Not checked for updates yet.')}{' '}
+          <button type="button" class="link-btn" disabled={!!a.busy} onClick={a.check}>
+            {a.busy === 'check' ? <Spinner size={12} /> : t('Check now')}
+          </button>
+        </p>
+      )}
+    </>
   )
 }
 
-/** What its owner lets members bring in (members read it). */
-export function PaddockAllowCard({
-  pd,
-  mine,
-  group,
-  allowOwn,
-  setAllowOwn,
-  allowConn,
-  setAllowConn,
-  groupPlugins,
-  setGroupPlugins,
-  pinned,
-}: {
-  pd: Paddock
-  mine: boolean
-  group: boolean
-  allowOwn: boolean
-  setAllowOwn: (v: boolean) => void
-  allowConn: boolean
-  setAllowConn: (v: boolean) => void
-  groupPlugins: string[]
-  setGroupPlugins: (v: string[]) => void
-  pinned: PinActions
-}) {
-  // The group's plugins that are on, for its owners to choose from.
-  const [offered, setOffered] = useState<string[] | null>(null)
-  useEffect(() => {
-    if (!pd.ownerGroup || !mine) return
-    api<{ plugins: PluginSet }>('GET', `/api/groups/${pd.ownerGroup}/plugins`)
-      .then((r) =>
-        setOffered(
-          Object.entries(r.plugins?.enabledPlugins || {})
-            .filter(([, on]) => on)
-            .map(([id]) => id)
-            .sort(),
-        ),
-      )
-      .catch(() => setOffered([]))
-  }, [pd.ownerGroup, mine])
-  const chosen = (pd.groupPlugins || []).slice().sort()
-  const list = Array.from(new Set([...(offered || []), ...chosen])).sort()
-  const pinOf = (id: string) => pinned.pins?.group.find((p) => p.id === id)
-  const toggle = (id: string, on: boolean) => setGroupPlugins(on ? [...groupPlugins.filter((x) => x !== id), id].sort() : groupPlugins.filter((x) => x !== id))
-  const ro = (on: boolean, label: string) => (
-    <p class="small">
-      {on ? <ICheck size={12} /> : <span class="dim">✕</span>} {label}
-    </p>
-  )
+const onText = (n: number) => (n ? t('{n} on', { n }) : t('None'))
+
+// ---- the group's plugins, for the paddock's projects ----
+
+export function GroupPluginsRow({ pd, mine, pins }: { pd: Paddock; mine: boolean; pins: Pins }) {
+  const n = pd.groupPlugins?.length || 0
+  const look = mine && !!pins.all?.canTake && wantsMe(pins.all?.group, pins.all?.groupDropped)
   return (
-    <section class={mine ? 'card col gap' : 'card col gap pd-ro'} data-at="allow">
-      <h3>{group ? t('What members may bring in') : t('What may come in here')}</h3>
-      {mine ? (
-        <>
-          <label class="row gap-s pd-check">
-            <input type="checkbox" checked={allowOwn} onChange={(e) => setAllowOwn((e.target as HTMLInputElement).checked)} />
-            <span class="col">
-              <span>{group ? t('Bring their own MCP servers and plugins') : t('Bring your own MCP servers and plugins')}</span>
-              <span class="dim small">{group ? t('Each member then turns on those of theirs that come in here.') : t('You then turn on those of yours that come in here.')}</span>
-            </span>
-          </label>
-          <label class="row gap-s pd-check">
-            <input type="checkbox" checked={allowConn} onChange={(e) => setAllowConn((e.target as HTMLInputElement).checked)} />
-            <span class="col">
-              <span>{t('claude.ai connectors and Codex apps')}</span>
-              <span class="dim small">{t('They reach the data of the whole account they belong to (Gmail, Drive, Linear…), through Anthropic’s and OpenAI’s servers.')}</span>
-            </span>
-          </label>
-          <p class="dim small">
-            {group
-              ? t('Turned off, what each member had turned on goes off too: allowed again, nothing comes in until they turn it on again.')
-              : t('Turned off, what you had turned on goes off too: allowed again, nothing comes in until you turn it on again.')}
-          </p>
-        </>
-      ) : (
-        <>
-          {ro(!!pd.allowOwn, t('Bring their own MCP servers and plugins'))}
-          {ro(!!pd.allowConnectors, t('claude.ai connectors and Codex apps'))}
-        </>
-      )}
-      {group && (
-        <>
-          <h3>{t('The group’s plugins')}</h3>
-          <p class="dim small">{t('Those of the group’s plugins that this paddock’s projects get. Members’ Homes here get none of them.')}</p>
-          <p class="dim small">{t('Each comes in as it was when chosen: pinned to that version. An update from its marketplace comes in only once the paddock’s owners take it in.')}</p>
-          {!mine ? (
-            chosen.length ? (
-              <div class="col gap-s">
-                {chosen.map((id) => (
-                  <span key={id} class="col">
-                    <code class="ellipsis small">{id}</code>
-                    <PinLine p={pinOf(id)} scope="group" can={false} a={pinned} />
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p class="dim small">{t('None')}</p>
-            )
-          ) : offered === null ? (
-            <Spinner />
-          ) : list.length === 0 ? (
-            <p class="dim small">{t('The group has no plugins turned on.')}</p>
-          ) : (
-            <div class="col gap-s">
-              {list.map((id) => (
-                <label key={id} class="row gap-s pd-check">
-                  <input type="checkbox" checked={groupPlugins.includes(id)} onChange={(e) => toggle(id, (e.target as HTMLInputElement).checked)} />
-                  <span class="col">
-                    <code class="ellipsis">{id}</code>
-                    {!offered.includes(id) && <span class="dim small">{t('The group has it off now')}</span>}
-                    {chosen.includes(id) && <PinLine p={pinOf(id)} scope="group" can={!!pinned.pins?.canTake} a={pinned} />}
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
-          {pinned.pins && <PinsDropped list={pinned.pins.groupDropped} scope="group" can={mine} a={pinned} />}
-          {chosen.length > 0 && pinned.pins && <PinsCheck checked={pinned.pins.groupChecked} a={pinned} />}
-        </>
-      )}
-    </section>
+    <SettingRow
+      at="group-plugins"
+      name={t('The group’s plugins')}
+      sub={t('For its projects, not for the Homes here')}
+      value={look ? <Needs>{t('Needs a look')}</Needs> : onText(n)}
+      unsaved={hasDraft(paddockKey(pd, 'groupPlugins'))}
+    >
+      {() => <GroupPlugins pd={pd} mine={mine} pins={pins} />}
+    </SettingRow>
   )
 }
+
+function GroupPlugins({ pd, mine, pins }: { pd: Paddock; mine: boolean; pins: Pins }) {
+  // The group's plugins that are on, for its owners to choose from.
+  const [offered, setOffered] = useState<string[] | null>(null)
+  const { save } = usePaddockSave(pd)
+  useEffect(() => {
+    if (!mine) return
+    api<{ plugins: PluginSet }>('GET', `/api/groups/${pd.ownerGroup}/plugins`)
+      .then((r) => setOffered(Object.entries(r.plugins?.enabledPlugins || {}).flatMap(([id, on]) => (on ? [id] : []))))
+      .catch(() => setOffered([]))
+  }, [pd.ownerGroup, mine])
+  const saved = (pd.groupPlugins || []).slice().sort()
+  const list = mine ? [...new Set([...(offered || []), ...saved])].sort() : saved
+  const s = useSwitches(paddockKey(pd, 'groupPlugins'), saved, offered && list, {
+    ask: () => stopsProjects(pd),
+    put: async (now, was) => {
+      const came = await save({ groupPlugins: now.slice().sort() }, { groupPlugins: was }, COMES_IN())
+      if (came === 'saved') void pins.load().catch(() => {})
+      return came
+    },
+  })
+  return (
+    <>
+      <p class="dim small">{t('Those turned on here come in pinned to the version of now. An update from the marketplace comes in only once the paddock’s owners take it in.')}</p>
+      {mine && !offered ? (
+        <Spinner />
+      ) : !list.length ? (
+        <p class="dim small">{mine ? t('The group has no plugins turned on.') : t('None')}</p>
+      ) : (
+        <div class="pd-list">
+          {list.map((id) => (
+            <div key={id}>
+              {mine ? <Toggle checked={s.on(id)} disabled={s.busy} onChange={(v) => s.flip(id, v)} label={id} hint={offered && !offered.includes(id) ? t('The group has it off now') : undefined} /> : <span class="ellipsis">{id}</span>}
+              {saved.includes(id) && s.on(id) && <PinLine p={pins.all?.group.find((p) => p.id === id)} scope="group" can={!!pins.all?.canTake} a={pins} />}
+            </div>
+          ))}
+        </div>
+      )}
+      <SwitchesSave s={s} />
+      {pins.all && <PinsEnd dropped={pins.all.groupDropped} checked={pins.all.groupChecked} scope="group" can={mine} some={saved.length > 0} a={pins} />}
+    </>
+  )
+}
+
+// ---- my own ----
+
+/** An item's key in the choice. */
+const keyOf = (it: { kind: string; name: string }) => it.kind + ':' + it.name
 
 function itemKind(it: BringItem) {
   if (it.kind === 'plugin') return t('Plugin')
@@ -223,89 +199,117 @@ function itemKind(it: BringItem) {
   return (it.remote ? t('MCP server (remote · {host})', { host: it.remote }) : t('MCP server (local)')) + only
 }
 
-/** My own MCP servers and plugins, and which come in here. */
-/** others: its owners are others, who decide what may come in. */
-export function PaddockBringCard({
-  view,
-  on,
-  setOn,
-  others,
-  pinned,
-}: {
+interface MineProps {
+  pd: Paddock
+  /** Its owners are me too: what isn't allowed, I may allow. */
+  mine: boolean
   view: PaddockBring | null
-  on: Set<string>
-  setOn: (v: Set<string>) => void
-  others: boolean
-  pinned: PinActions
-}) {
-  const allowed = !!view?.allowOwn
-  const pinOf = (name: string) => pinned.pins?.own.find((p) => p.id === name)
-  const ownPlugins = !!view?.items.some((it) => it.kind === 'plugin' && it.on)
-  const flip = (k: string, v: boolean) => {
-    const next = new Set(on)
-    if (v) next.add(k)
-    else next.delete(k)
-    setOn(next)
+  onView: (v: PaddockBring) => void
+}
+
+/** Saves some of what I bring in, and nothing of the rest. */
+const putBring = (pd: Paddock, onView: (v: PaddockBring) => void) => async (body: unknown): Promise<Saved> => {
+  try {
+    onView(await api<PaddockBring>('PUT', `/api/paddocks/${pd.id}/bring`, body))
+    toast(COMES_IN())
+    return 'saved'
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409 && e.data?.now) {
+      onView(e.data.now)
+      return 'changed'
+    }
+    toastError(e)
+    return 'failed'
   }
+}
+
+/** Not allowed: who decides, or the way to where I do. */
+const NotAllowed = ({ at: mark, name, pd, mine, row }: { at: string; name: string; pd: Paddock; mine: boolean; row: string }) =>
+  mine ? (
+    <SettingLink at={mark} name={name} sub={t('Allow it for the paddock first')} value={t('Not allowed')} href={`#/settings/paddocks/${pd.id}?at=${row}`} />
+  ) : (
+    <SettingFixed at={mark} name={name} sub={t('The paddock’s owners don’t allow it')} value={t('Not allowed')} />
+  )
+
+export function BringRow({ pd, mine, view, onView, pins }: MineProps & { pins: Pins }) {
+  const name = t('MCP servers and plugins')
+  if (!pd.allowOwn) return <NotAllowed at="bring" name={name} pd={pd} mine={mine} row="allow" />
+  const items = view?.items
+  const look = !!items?.some((it) => it.changed && !it.on) || wantsMe(pins.all?.own, pins.all?.ownDropped)
   return (
-    <section class="card col gap" data-at="bring">
-      <h3>{t('MCP servers and plugins')}</h3>
-      <p class="dim small">{t('Of your own, only those you turn on come into this paddock’s Home and sessions, as they are when you turn them on. Those an admin set for everyone, and a project’s own, come in too.')}</p>
-      {!view ? (
-        <Spinner />
-      ) : view.items.length === 0 ? (
-        <p class="dim small">{t('You have none of your own (Settings → Skills, MCP and plugins).')}</p>
-      ) : (
-        <div class="pd-secrets">
-          {view.items.map((it) => {
-            const k = bringKey(it)
-            return (
-              <label key={k} class={allowed ? 'pd-secret pd-bring' : 'pd-secret pd-bring dim'}>
-                <input type="checkbox" disabled={!allowed} checked={allowed && on.has(k)} onChange={(e) => flip(k, (e.target as HTMLInputElement).checked)} />
-                <span class="grow col pd-secret-name">
-                  <span class="ellipsis">{it.name}</span>
-                  <span class="dim small">{itemKind(it)}</span>
-                  {it.changed && !on.has(k) && <span class="warn small">{t('Changed in your profile since you turned it on: it stays out until you turn it on again.')}</span>}
-                  {it.kind === 'plugin' && it.on && <PinLine p={pinOf(it.name)} scope="own" can a={pinned} />}
-                </span>
-                {!allowed && <span class="dim small">{t('Can’t come in')}</span>}
-              </label>
-            )
-          })}
-        </div>
-      )}
-      {view && !allowed && <p class="dim small">{others ? t('The paddock’s owners don’t let members bring their own in.') : t('To bring yours in, allow it above.')}</p>}
-      {view && allowed && view.items.some((it) => it.kind === 'plugin') && (
-        <p class="dim small">{t('A plugin comes in pinned to its version when you turn it on: an update from its marketplace comes in once you take it in.')}</p>
-      )}
-      {pinned.pins && <PinsDropped list={pinned.pins.ownDropped} scope="own" can a={pinned} />}
-      {ownPlugins && pinned.pins && <PinsCheck checked={pinned.pins.ownChecked} a={pinned} />}
-    </section>
+    <SettingRow at="bring" name={name} sub={t('Of your own, only those you turn on come in')} value={items && (look ? <Needs>{t('Needs a look')}</Needs> : onText(items.filter((it) => it.on).length))} unsaved={hasDraft(paddockKey(pd, 'bring'))}>
+      {() => (view ? <Bring pd={pd} view={view} onView={onView} pins={pins} /> : <Failed />)}
+    </SettingRow>
   )
 }
 
-/** My claude.ai connectors and Codex apps here. */
-export function PaddockConnectorsCard({ view, on, setOn, others }: { view: PaddockBring | null; on: boolean; setOn: (v: boolean) => void; others: boolean }) {
+function Bring({ pd, view, onView, pins }: { pd: Paddock; view: PaddockBring; onView: (v: PaddockBring) => void; pins: Pins }) {
+  const saved = view.items.filter((it) => it.on).map(keyOf)
+  const put = putBring(pd, onView)
+  const s = useSwitches(paddockKey(pd, 'bring'), saved, view.items.map(keyOf), {
+    ask: () => stopsAll(pd),
+    put: async (now, was) => {
+      // (Of the two kinds, what isn't changed isn't sent.)
+      const of = (list: string[], kind: string) => list.filter((k) => k.startsWith(kind + ':')).map((k) => k.slice(kind.length + 1)).sort()
+      const parts = ([['mcp', 'mcp'], ['plugin', 'plugins']] as const).filter(([kind]) => of(now, kind).join('\n') !== of(was, kind).join('\n'))
+      const as = (list: string[]) => Object.fromEntries(parts.map(([kind, field]) => [field, of(list, kind)]))
+      const came = await put({ ...as(now), was: as(was) })
+      if (came === 'saved') void pins.load().catch(() => {})
+      return came
+    },
+  })
+  if (!view.items.length) return <p class="dim small">{t('You have none of your own (Settings → Skills, MCP and plugins).')}</p>
   return (
-    <section class="card col gap" data-at="connectors">
-      <h3>{t('claude.ai connectors')}</h3>
-      {!view ? (
-        <Spinner />
-      ) : view.allowConnectors ? (
-        <>
-          <label class="row gap-s pd-check">
-            <input type="checkbox" checked={on} onChange={(e) => setOn((e.target as HTMLInputElement).checked)} />
-            <span>{t('Use my connectors and Codex apps in this paddock')}</span>
-          </label>
-          <p class="dim small">{t('In its Home and its projects’ sessions. A connector reaches the data of the whole account it belongs to, other customers’ included.')}</p>
-        </>
-      ) : (
-        <p class="dim small">
-          {others
-            ? t('Not allowed in this paddock (its owners decide): off in its Home and its projects’ sessions.')
-            : t('Off in this paddock, in its Home and its projects’ sessions. To use yours, allow them above.')}
-        </p>
-      )}
-    </section>
+    <>
+      <p class="dim small">{t('They come into this paddock’s Home and sessions as they are when you turn them on. Those an admin set for everyone, and a project’s own, come in too.')}</p>
+      <div class="pd-list">
+        {view.items.map((it) => {
+          const k = keyOf(it)
+          return (
+            <div key={k}>
+              <Toggle checked={s.on(k)} disabled={s.busy} onChange={(v) => s.flip(k, v)} label={it.name} hint={itemKind(it)} />
+              {it.changed && !s.on(k) && (
+                <p class="pd-pin small">
+                  <Needs>{t('Changed in your profile since you turned it on: it stays out until you turn it on again.')}</Needs>
+                </p>
+              )}
+              {it.kind === 'plugin' && it.on && s.on(k) && <PinLine p={pins.all?.own.find((p) => p.id === it.name)} scope="own" can a={pins} />}
+            </div>
+          )
+        })}
+      </div>
+      <SwitchesSave s={s} />
+      {pins.all && <PinsEnd dropped={pins.all.ownDropped} checked={pins.all.ownChecked} scope="own" can some={view.items.some((it) => it.kind === 'plugin' && it.on)} a={pins} />}
+    </>
   )
 }
+
+export function ConnectorsRow({ pd, mine, view, onView }: MineProps) {
+  const name = t('claude.ai connectors and Codex apps')
+  if (!pd.allowConnectors) return <NotAllowed at="connectors" name={name} pd={pd} mine={mine} row="allow-connectors" />
+  return (
+    <SettingRow at="connectors" name={name} value={view && onOff(view.connectors)} unsaved={hasDraft(paddockKey(pd, 'connectors'))}>
+      {() => (view ? <Connectors pd={pd} view={view} onView={onView} /> : <Failed />)}
+    </SettingRow>
+  )
+}
+const onOff = (on: boolean) => (on ? t('On') : t('Off'))
+
+function Connectors({ pd, view, onView }: { pd: Paddock; view: PaddockBring; onView: (v: PaddockBring) => void }) {
+  const put = putBring(pd, onView)
+  const c = useChosen(paddockKey(pd, 'connectors'), view.connectors, { less: (v) => !v, ask: () => stopsAll(pd), put: (connectors, was) => put({ connectors, was: { connectors: was } }) })
+  return (
+    <>
+      <Toggle
+        checked={c.value}
+        disabled={c.busy}
+        onChange={c.pick}
+        label={t('Use my connectors and Codex apps in this paddock')}
+        hint={t('In its Home and its projects’ sessions. A connector reaches the data of the whole account it belongs to, other customers’ included.')}
+      />
+      <ChoiceSave c={c} now={onOff(view.connectors)} />
+    </>
+  )
+}
+
+export const Failed = ({ children }: { children?: ComponentChildren }) => <p class="dim small">{children || t('This can’t be read right now.')}</p>

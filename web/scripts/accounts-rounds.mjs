@@ -134,7 +134,7 @@ export function accountsRounds({ opt, sizes, fail, inList, server, bin, podman, 
       await ctx.close()
       console.log(`${where}: ${begun()} sign-ins`)
     }
-    return { ...p, st, srv, pd, api, aws, front, to, kept, going, paste, kinds, begun, signing, over }
+    return { ...p, st, srv, ids, pd, api, aws, front, to, kept, going, paste, kinds, begun, signing, over }
   }
 
   /** Every way to sign in, begun and left in every way there is. */
@@ -281,7 +281,7 @@ export function accountsRounds({ opt, sizes, fail, inList, server, bin, podman, 
   /** Cancelled; done elsewhere than where it was begun; and by somebody else. */
   async function elsewhere(browser, size) {
     const where = `accounts-elsewhere, ${size}`
-    const { ctx, page, row, go, st, srv, pd, api, to, kept, going, paste, kinds, begun, over } = await stage(browser, where, size, true)
+    const { ctx, page, row, go, st, srv, ids, pd, api, to, kept, going, paste, kinds, begun, over } = await stage(browser, where, size, true)
     const [claude, , work_, , codex, antigravity] = kinds
 
     // -- Cancel ends it, on the server too
@@ -316,26 +316,30 @@ export function accountsRounds({ opt, sizes, fail, inList, server, bin, podman, 
     if (!(await soon(async () => !(await going())))) fail(where, 'done in another window, it is still kept that one is signing in')
     if ((await accounts(api)).filter((a) => a.kind === 'subscription').length !== 2) fail(where, 'done in another window, the account isn’t there')
 
-    // -- begun in a paddock's page or before a message, in a window: it goes on in Settings
+    // -- begun on a paddock's page: it goes on in the window before a message there
     const paddock = page.locator('.main [data-at="codex"]')
     const dialog = page.getByRole('dialog')
-    await go(`#/account/paddocks/${pd}?at=codex`)
+    await go(`#/settings/paddocks/${pd}?at=codex`)
     await paddock.getByRole('button', { name: 'Sign in with ChatGPT' }).click()
-    if (!(await shows(dialog.getByText('WXYZ-12345')))) fail(where, `the window on a paddock’s page doesn’t show the code: ${await dialog.allInnerTexts()}`)
-    await dialog.getByRole('button', { name: 'Close' }).first().click()
-    if (!(await shows(paddock.getByRole('button', { name: 'Go on signing in' })))) fail(where, 'its window closed, the paddock’s page can’t go on with it')
-    await go(PAGE)
-    const inPaddock = page.locator(`.set-main a[href="#/account/paddocks/${pd}?at=codex"]`)
-    if (!(await shows(inPaddock.getByText('Signing in…')))) fail(where, 'the paddock’s row doesn’t say that one is signing in')
-    await inPaddock.click()
+    if (!(await shows(paddock.getByText('WXYZ-12345')))) fail(where, 'a paddock’s page doesn’t show the code')
     const n = begun()
-    await paddock.getByRole('button', { name: 'Go on signing in' }).click()
+    await go(PAGE)
+    const inPaddock = page.locator(`.set-main a[href="#/settings/paddocks/${pd}?at=codex"]`)
+    if (!(await shows(inPaddock.getByText('Signing in…')))) fail(where, 'the paddock’s row doesn’t say that one is signing in')
+    await go(`#/new?project=${ids.client}`)
+    await page.locator('.adv-title').click()
+    await page.locator('.agent-opt.codex').click()
+    const more = page.locator('.need-account').getByRole('button', { name: 'Go on signing in' })
+    await more.click()
+    if (!(await shows(dialog.getByText('WXYZ-12345')))) fail(where, `the window before a message doesn’t show the code: ${await dialog.allInnerTexts()}`)
+    await dialog.getByRole('button', { name: 'Close' }).first().click()
+    await more.click()
     if (!(await shows(dialog.getByText('WXYZ-12345')))) fail(where, 'the window opened again has lost the code')
     st.codex(true)
-    if (!(await shows(dialog.getByText('Your Codex agents in this paddock use it')))) fail(where, 'done, the window doesn’t say so')
-    if (begun() !== n) fail(where, 'the window opened again begins another sign-in')
-    await dialog.getByRole('button', { name: 'Close' }).last().click()
-    if (!(await shows(paddock.getByText('ChatGPT Plus')))) fail(where, 'done, the paddock’s page doesn’t have it')
+    await page.locator('.need-account').waitFor({ state: 'detached' }).catch(() => fail(where, 'done, a message still can’t be sent'))
+    if (begun() !== n) fail(where, 'going on begins another sign-in')
+    await go(`#/settings/paddocks/${pd}?at=codex`)
+    if (!(await shows(paddock.locator('.sr-btn').getByText('ChatGPT Plus')))) fail(where, 'done, the paddock’s page doesn’t have it')
 
     // -- somebody else gets nothing of it all
     await go(PAGE)
@@ -529,7 +533,7 @@ export function accountsRounds({ opt, sizes, fail, inList, server, bin, podman, 
         await api('PUT', `${at}/opencode/key`, { provider: 'openrouter', key: 'sk-or-example', fields: {} })
       }
     }
-    const page = `#/account/paddocks/${pd}`
+    const page = `#/settings/paddocks/${pd}`
     const inDialog = async (p, fields) => {
       const d = p.page.getByRole('dialog')
       for (const [label, x] of Object.entries(fields)) await fieldOf(d, label).fill(x)
@@ -566,7 +570,11 @@ export function accountsRounds({ opt, sizes, fail, inList, server, bin, podman, 
         { what: 'removing a provider', passkey: 0, says: 'Remove OpenRouter from OpenCode in all of your projects?', on: PAGE, run: inAccount('OpenRouter', 'Remove'), now: providers('/api/me') },
         { what: 'signing out of Codex in a paddock', passkey: 0, says: 'Sign Codex out of this paddock?', on: page + '?at=codex', run: button('codex', 'Sign out of Codex'), now: signedOut(`/api/paddocks/${pd}`, 'codex') },
         { what: 'signing out of Antigravity in a paddock', passkey: 0, says: 'Sign Antigravity out of this paddock?', on: page + '?at=antigravity', run: button('antigravity', 'Sign out of Antigravity'), now: signedOut(`/api/paddocks/${pd}`, 'antigravity') },
-        { what: 'removing a provider in a paddock', passkey: 0, says: 'Remove OpenRouter from OpenCode in this paddock?', on: page + '?at=opencode', run: button('opencode', 'Remove'), now: providers(`/api/paddocks/${pd}`) },
+        { what: 'removing a provider in a paddock', passkey: 0, says: 'Remove OpenRouter from OpenCode in this paddock?', on: page + '?at=opencode', run: async (p) => {
+          const r = p.at('opencode').locator('.sb-rows .sr', { hasText: 'OpenRouter' })
+          await p.opened(r)
+          await r.getByRole('button', { name: 'Remove', exact: true }).click()
+        }, now: providers(`/api/paddocks/${pd}`) },
       ],
       others: [
         { what: 'signing in to Codex', passkey: 15, on: PAGE, run: inRow('codex', 'Sign in again with ChatGPT'), now: signing },

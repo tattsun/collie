@@ -182,7 +182,7 @@ export function ProjectSettings({ p }: { p: Project }) {
           </SettingRow>
         )}
         {isolated && <SettingLink at="skills" name={t('Skills & MCP')} sub={t('The server’s, yours, and what is in the repository')} href="#/settings/tools?at=my-skills" />}
-        <SettingRow at="home-answers" name={t('Questions Home may answer for you')} sub={ownRules ? <OwnChip>{ownRules === rules.length ? t('This project only') : t('{n} for this project only', { n: ownRules })}</OwnChip> : t('As usual')} value={answerRules.value ? rulesText(rules.length) : undefined} unsaved={rulesUnsaved(p)}>
+        <SettingRow at="home-answers" name={t('Questions Home may answer for you')} sub={ownRules ? <OwnChip>{ownRules === rules.length ? t('This project only') : t('{n} for this project only', { n: ownRules })}</OwnChip> : t('As usual')} value={answerRules.value ? rulesText(rules.length) : undefined} unsaved={rulesUnsaved({ project: p })}>
           {() => (
             <>
               <p class="dim small">

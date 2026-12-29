@@ -1,6 +1,8 @@
 package sandbox
 
 import (
+	"cmp"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"log"
@@ -540,6 +542,42 @@ func (m *Manager) PaddockSecretKeys(paddock string) (keys, ignored []string) {
 	return keys, ignored
 }
 
+// paddockSecretsRevs is where it is kept which value of each of the
+// paddock's secrets is the current one, by a number drawn when it was set:
+// it says nothing of the value.
+func (m *Manager) paddockSecretsRevs(paddock string) string {
+	return filepath.Join(m.cfg.DataDir, "paddocks", paddock, "secrets-revs.json")
+}
+
+// PaddockSecretRevs tells the values of a paddock's secrets apart without
+// saying what they are: another one for a name each time it is given a value
+// ("0" for one set before Collie kept them). For those who may change them:
+// what one replaces is what they saw there.
+func (m *Manager) PaddockSecretRevs(paddock string) map[string]string {
+	path := m.PaddockSecretsPath(paddock)
+	if path == "" {
+		return map[string]string{}
+	}
+	l := m.secretsLock(paddock)
+	l.Lock()
+	defer l.Unlock()
+	return m.secretRevs(paddock, readEnv(path))
+}
+
+// secretRevs is PaddockSecretRevs of the secrets vals, with the paddock's
+// secretsLock held.
+func (m *Manager) secretRevs(paddock string, vals map[string]string) map[string]string {
+	kept := map[string]string{}
+	if b, err := os.ReadFile(m.paddockSecretsRevs(paddock)); err == nil {
+		_ = json.Unmarshal(b, &kept)
+	}
+	out := make(map[string]string, len(vals))
+	for k := range vals {
+		out[k] = cmp.Or(kept[k], "0")
+	}
+	return out
+}
+
 // SetPaddockSecrets changes a paddock's secrets: set gives new values (and
 // new names), drop names those to remove; the others keep their values,
 // which Collie never hands back. It returns the names it has now.
@@ -552,18 +590,30 @@ func (m *Manager) SetPaddockSecrets(paddock string, set map[string]string, drop 
 	l.Lock()
 	defer l.Unlock()
 	vals := readEnv(path)
+	revs := m.secretRevs(paddock, vals)
 	for _, k := range drop {
 		delete(vals, k)
+		delete(revs, k)
 	}
 	maps.Copy(vals, set)
+	for k := range set {
+		revs[k] = rand.Text()
+	}
 	defer m.refreshCopies(paddock)
 	if len(vals) == 0 {
+		_ = os.Remove(m.paddockSecretsRevs(paddock))
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
 		return nil, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	// (First: should the values then fail to be written, whoever looks
+	// again is told that they changed, not that they didn't.)
+	b, _ := json.Marshal(revs)
+	if err := fsutil.WriteFile(m.paddockSecretsRevs(paddock), b, 0o600); err != nil {
 		return nil, err
 	}
 	if err := writeEnvAtomic(path, vals); err != nil {

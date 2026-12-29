@@ -45,7 +45,7 @@ function Main() {
     case 'project':
       return <ProjectPage key={r.id} id={r.id!} />
     case 'settings':
-      return <SettingsPage topic={r.tab} />
+      return <SettingsPage topic={r.tab} id={r.id} />
     case 'account':
       return <AccountPage />
     case 'groups':

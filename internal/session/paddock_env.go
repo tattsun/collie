@@ -19,6 +19,8 @@ import (
 // environment that reach inside it all the same.
 type PaddockEnvView struct {
 	Env string `json:"env"`
+	// Keys are what Env sets, by name.
+	Keys []string `json:"keys"`
 	// FromMine are the agents' sign-in and model settings from My
 	// environment, which reach every paddock.
 	FromMine []string `json:"fromMine"`
@@ -37,13 +39,13 @@ func (m *Manager) PaddockEnv(a Actor, id string) (PaddockEnvView, error) {
 	if m.sb == nil {
 		return PaddockEnvView{}, errors.New("isolation is not available")
 	}
-	v := PaddockEnvView{FromMine: []string{}}
+	v := PaddockEnvView{Keys: []string{}, FromMine: []string{}}
 	if path := m.sb.PaddockEnvPath(a.ID, pd.ID); path != "" {
 		b, err := os.ReadFile(path)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return v, err
 		}
-		v.Env = string(b)
+		v.Env, v.Keys = string(b), noNil(sandbox.EnvKeys(string(b)))
 	}
 	mine, _ := m.UserEnv(a.ID)
 	if keys := sandbox.AgentKeys(mine); keys != nil {
@@ -59,7 +61,9 @@ func (m *Manager) PaddockEnv(a Actor, id string) (PaddockEnvView, error) {
 // SetPaddockEnv saves the user's own variables for a paddock they see.
 // The server has checked a fresh passkey: they reach inside it. Like My
 // environment, they reach the agents and terminals started from now on.
-func (m *Manager) SetPaddockEnv(a Actor, id, content string) error {
+// was, if not nil, is what the user changed them from: with something else
+// there by now they stay (ErrPaddockChanged).
+func (m *Manager) SetPaddockEnv(a Actor, id, content string, was *string) error {
 	pd, err := m.visiblePaddock(a.ID, id)
 	if err != nil {
 		return err
@@ -83,6 +87,15 @@ func (m *Manager) SetPaddockEnv(a Actor, id, content string) error {
 	}
 	m.paddockEnvMu.Lock()
 	defer m.paddockEnvMu.Unlock()
+	if was != nil {
+		b, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if meanwhile(was, &content, string(b)) {
+			return ErrPaddockChanged
+		}
+	}
 	if err := writeEnvFile(path, content); err != nil {
 		return err
 	}

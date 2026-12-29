@@ -5,7 +5,8 @@ import { effect } from '@preact/signals'
 import { useState } from 'preact/hooks'
 import { api, ApiError } from './api'
 import { t } from './i18n'
-import { draftOver, dropDrafts, hasDraft, same } from './settingsDrafts'
+import { dropDrafts, hasDraft } from './settingsDrafts'
+import { type Choice, type Saved, useChosen } from './settingsSave'
 import { projects, toast, toastError } from './store'
 import type { Project } from './types'
 
@@ -40,9 +41,6 @@ export function takeProject(id: string, keys: string[], now: Project) {
   projects.value = projects.value.map((p) => (p.id === id ? { ...p, ...those } : p))
 }
 
-/** What came of it: failed also when I didn't confirm that it is me. */
-export type Saved = 'saved' | 'changed' | 'failed'
-
 export function useProjectSave(p: Project) {
   const [busy, setBusy] = useState(false)
   /** Saves these; was: what each was where it was changed. */
@@ -67,62 +65,20 @@ export function useProjectSave(p: Project) {
 }
 
 type Choices = Pick<Required<ProjectSet>, 'runtime' | 'nested' | 'gpu' | 'network' | 'image'>
-export interface Choice<T> {
-  /** What is chosen, or else what is saved. */
-  value: T
-  busy: boolean
-  /** Chosen: saved at once if that lets agents do less, else once Save is tapped (waits). */
-  pick: (v: T) => void
-  waits: boolean
-  save: () => void
-  drop: () => void
-  /** Another device has saved something else since it was chosen. */
-  changed: boolean
-  saveOver: () => void
-}
 
 /** A choice of a few, of which some let agents do less than what is set
- *  (less). When it isn't saved, as after a question or a passkey check that
- *  was left, it is what is saved again. ask: the question before; also: what
- *  goes with it, and what that was. */
+ *  (less). ask: the question before; also: what goes with it, and what that
+ *  was. */
 export function useChoice<K extends keyof Choices>(p: Project, key: K, saved: Choices[K], o: { less?: (v: Choices[K]) => boolean; ask?: string; said: string; also?: (v: Choices[K]) => [ProjectSet, ProjectSet] }): Choice<Choices[K]> {
-  type T = Choices[K]
-  const d = draftOver<T>(draftKey(p, key), saved)
-  const { busy, save } = useProjectSave(p)
-  /** The one being saved at once. */
-  const [going, setGoing] = useState<{ v: T } | null>(null)
-  const put = async (v: T, over: T): Promise<Saved> => {
-    if (o.ask && !confirm(o.ask)) return 'failed'
-    const [set, was] = o.also?.(v) || [{}, {}]
-    return save({ [key]: v, ...set }, { [key]: over, ...was }, o.said)
-  }
-  const atOnce = async (v: T) => {
-    d.drop()
-    setGoing({ v })
-    if ((await put(v, saved)) === 'changed') toast(t('This was changed on another device meanwhile. Here is what it is now.'), 'error')
-    setGoing(null)
-  }
-  const asChosen = async (over: T) => {
-    const v = d.value
-    const came = await put(v, over)
-    if (came === 'saved') d.done(v)
-    // (Changed meanwhile: what it is now is shown next to it.)
-    else if (came === 'failed') d.drop()
-  }
-  return {
-    value: going ? going.v : d.value,
-    busy,
-    pick: (v) => {
-      if (busy) return
-      if (!same(v, saved) && o.less?.(v)) void atOnce(v)
-      else d.set(v)
+  const { save } = useProjectSave(p)
+  return useChosen(draftKey(p, key), saved, {
+    less: o.less,
+    ask: () => o.ask,
+    put: (v, over) => {
+      const [set, was] = o.also?.(v) || [{}, {}]
+      return save({ [key]: v, ...set }, { [key]: over, ...was }, o.said)
     },
-    waits: d.dirty,
-    save: () => void asChosen(d.was),
-    drop: d.drop,
-    changed: d.changed && !busy,
-    saveOver: () => void asChosen(saved),
-  }
+  })
 }
 
 export const RESTARTS = () => t('Saved — each container applies it when it next restarts')

@@ -2,12 +2,11 @@ import { useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
 import { type CodexStatus, codexStatusIn, setSignIn, signInBase, signInsPage, toast, toastError } from '../store'
-import { ago } from '../util'
-import { IAlert, ICheck, Spinner } from './icons'
-import { codexLoginLabel, SignInButton } from './SignInSteps'
-import { Modal, rich, useSomebodyElse } from './ui'
+import { IAlert, Spinner } from './icons'
+import { SignInButton } from './SignInSteps'
+import { Modal, useSomebodyElse } from './ui'
 
-// Each card and modal here is about my Codex login outside paddocks (no
+// Each window here is about my Codex login outside paddocks (no
 // paddock), or about mine for a paddock: each paddock has its own.
 
 /** Makes an OpenAI API key my Codex login. What is typed is in this window
@@ -70,74 +69,6 @@ export async function signCodexOut(paddock?: string) {
   } catch (e) {
     toastError(e)
   }
-}
-
-/** My Codex login for a paddock (its page). */
-export function CodexCard({ paddock }: { paddock: string }) {
-  const st = codexStatusIn(paddock)
-  const login = st?.login
-  const [key, setKey] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const signOut = () => {
-    setBusy(true)
-    void signCodexOut(paddock).finally(() => setBusy(false))
-  }
-  if (!st) {
-    return (
-      <section class="card col gap" data-at="codex">
-        <h3>Codex</h3>
-        <p class="dim small">{rich(t('Codex runs on this server with the server user’s own login: run {cmd} there.'), { cmd: <code>codex login --device-auth</code> })}</p>
-      </section>
-    )
-  }
-  return (
-    <section class="card col gap" data-at="codex">
-      <h3>
-        Codex{' '}
-        {login && !login.refused && (
-          <span class="chip ok-chip">
-            <ICheck size={11} /> {t('signed in')}
-          </span>
-        )}
-        {login?.refused && <span class="chip warn-chip">{t('Sign-in needed')}</span>}
-        {!login && <span class="chip">{t('not signed in')}</span>}
-      </h3>
-      {login && (
-        <div class="row gap list-row">
-          <span class="grow">
-            <b>{codexLoginLabel(login)}</b>
-            {login.email && <span class="dim small"> · {login.email}</span>}
-            {login.at > 0 && <span class="dim small"> · {t('updated {ago}', { ago: ago(login.at) })}</span>}
-          </span>
-          <button class="btn small" disabled={busy} onClick={signOut}>
-            {t('Sign out of Codex')}
-          </button>
-        </div>
-      )}
-      {login?.refused && (
-        <p class="warn small row gap">
-          <IAlert size={14} /> {t('OpenAI refused this sign-in to one of your agents: it may have ended or been signed out, or the key may be wrong. Sign in again.')}
-        </p>
-      )}
-      {!login && st.elsewise && <p class="dim small">{t('Not signed in, but your environment or Codex config may give Codex a key of its own.')}</p>}
-      <div class="row gap wrap">
-        <SignInButton what="codex" of={paddock} primary={!login || login.refused} label={login ? t('Sign in again with ChatGPT') : t('Sign in with ChatGPT')} title={t('Sign in to Codex with ChatGPT')} />
-        <button class="btn" onClick={() => setKey(true)}>
-          {t('Use an API key')}
-        </button>
-      </div>
-      <p class="dim small">
-        {t('For this paddock’s projects and its Home only: a ChatGPT plan (Plus, Pro, Business…) or an OpenAI API key.')}
-      </p>
-      <details class="small">
-        <summary class="dim">{t('Sign in from a terminal instead')}</summary>
-        <p class="dim">
-          {rich(t('Open one of this paddock’s projects → Terminal, run {cmd} and follow the link. The login is kept for this paddock.'), { cmd: <code>codex login --device-auth</code> })}
-        </p>
-      </details>
-      {key && <CodexKeyModal paddock={paddock} onClose={() => setKey(false)} />}
-    </section>
-  )
 }
 
 /** A button that signs Codex in with ChatGPT right here. */

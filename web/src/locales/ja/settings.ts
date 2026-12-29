@@ -92,10 +92,7 @@ const ja: Record<string, string> = {
   // skills, MCP and plugins
   'For everyone’s agents in isolated projects': '隔離したプロジェクトの、全員のエージェントに',
   'For your agents in all of your isolated projects': '自分の、隔離したすべてのプロジェクトのエージェントに',
-  'What may come into a paddock': 'パドックに持ち込んでよいもの',
-  'Members’ own MCP servers and plugins, and connectors': 'メンバー自身の MCP サーバーとプラグイン、コネクタ',
   'Which of your own come into a paddock': '自分のもののうち、パドックに持ち込むもの',
-  'Whether yours, and Codex apps, are used in a paddock': '自分のコネクタと Codex のアプリを、パドックで使うか',
   'What agents get in one project, and where it is from': '1 つのプロジェクトのエージェントに渡るものと、その出どころ',
   'For everyone’s Claude Code in isolated projects': '隔離したプロジェクトの、全員の Claude Code に',
   'For every member in a group’s projects': 'グループのプロジェクトで、メンバー全員に',
@@ -134,8 +131,6 @@ const ja: Record<string, string> = {
   'Rename it': '名前を変える',
   'A paddock’s projects': 'パドックのプロジェクト',
   'What is in it, and how each reaches the network': '入っているプロジェクトと、それぞれのネットワーク',
-  'Which hosts a paddock’s Home may reach': 'パドックの Home がつないでよい接続先',
-  'What projects made in a paddock start with': 'パドックで作ったプロジェクトの、最初のネットワーク',
   'With its Homes and their conversations': 'Home とその会話ごと',
 
   // groups
@@ -236,9 +231,6 @@ const ja: Record<string, string> = {
   Installed: '入れるもの',
   'Turned off': 'オフにするもの',
   'Inside a paddock': 'パドックの中',
-  'Your MCP servers and plugins stay out, but for those chosen on the paddock’s page.': '自分の MCP サーバーとプラグインは入りません。パドックのページで選んだものだけが入ります。',
-  'What may come in, and what you bring': '持ち込んでよいものと、自分が持ち込むもの',
-  'Those chosen': '選んだもの',
   'Environment variables': '環境変数',
   'For agents and shells, in containers and on the server. Of the same name, the row further down is used.': 'エージェントとシェルに渡します（コンテナの中でも、サーバー上でも）。同じ名前なら、下の行の値を使います。',
   'For everyone’s agents and shells': '全員のエージェントとシェル',
@@ -246,8 +238,6 @@ const ja: Record<string, string> = {
   'For all of your agents and shells': '自分のすべてのエージェントとシェル',
   'One KEY=VALUE to a line, such as {var} for pushing, which also lets you clone private GitHub repositories.': '1 行に 1 つ、KEY=VALUE の形で書きます。たとえば {var} を入れると、push と、非公開の GitHub リポジトリの clone ができます。',
   'Of yours, only your agents’ own sign-in and model settings come in: the rest is set on the paddock’s page.': '自分の環境変数のうち、入るのはエージェントのサインインとモデルの設定だけです。ほかはパドックのページで決めます。',
-  'For everyone in it, and just for you': '全員で共有するものと、自分だけのもの',
-  '{n} shared · {m} yours': '共有 {n} · 自分 {m}',
   'This can’t be read right now.': '読み込めませんでした。',
   // SettingsBehavior.tsx, HomeAnswers.tsx: how agents work
   'For the sessions you start, unless something else is chosen for one. Default leaves it to the agent.': '自分が始めるセッションで、ほかを選ばなければ使うものです。「デフォルト」はエージェントに任せます。',
@@ -272,5 +262,16 @@ const ja: Record<string, string> = {
   'Each paddock’s Home has rules of its own. Those above don’t reach in.': 'パドックの Home には、それぞれ別のルールがあります。上のルールは中では使いません。',
   '1 rule': '1 個',
   '{n} rules': '{n} 個',
+  'Of your own MCP servers and plugins, only those you turn on for a paddock come in, where its owners allow it.': '自分の MCP サーバーとプラグインは、パドックごとにオンにしたものだけが入ります（パドックで許可されている場合）。',
+  'Those of yours that come in': '自分のもののうち、中に入るもの',
+  'For everyone in it': '全員で共有',
+  'Whose repositories a paddock’s connections should reach': 'パドックで使う接続が届くとよいリポジトリの持ち主',
+  'Whether they may come into a paddock': 'パドックに持ち込めるかどうか',
+  'Whether they may be used in a paddock': 'パドックで使えるかどうか',
+  'Which of them a paddock’s projects get': 'パドックのプロジェクトに入るもの',
+  'Whether yours are used in a paddock': '自分のものをパドックで使うかどうか',
+  'Only the allowed hosts, or the whole internet': '許可したホストだけか、インターネット全体か',
+  'For a paddock’s Home, and what new projects there start with': 'パドックの Home と、新しいプロジェクトの初めの値',
+  'With its Homes and their conversations, once it has no projects': 'Home とその会話も消えます。プロジェクトがないときだけ削除できます',
 }
 export default ja

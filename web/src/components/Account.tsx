@@ -2,14 +2,12 @@ import { TabLink, ToSettings } from './ui'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { addPasskey, deviceName, lastVerified, signOut } from '../authflow'
-import { back, desktop, me, paddocks, route, sandbox, toast, toastError } from '../store'
+import { back, desktop, me, route, toast, toastError } from '../store'
 import { ago, copyText } from '../util'
 import { t } from '../i18n'
 import { passkeyError, passkeysSupported } from '../webauthn'
 import { NotificationsCard } from './Notifications'
 import { BedtimeCard } from './Bedtime'
-import { PaddocksTab } from './Paddocks'
-import { PaddockPage } from './PaddockPage'
 import { ActivityList, RecentChangesCard } from './Activity'
 import { IBack, IPlus, IShield, ITrash, IX, Spinner } from './icons'
 
@@ -41,12 +39,6 @@ export function LinkBox({ url, onClose }: { url: string; onClose: () => void }) 
 }
 
 export function AccountPage() {
-  // One paddock's own page (Account → Paddocks → a paddock).
-  if (route.value.tab === 'paddocks' && route.value.id) return <PaddockPage id={route.value.id} />
-  return <AccountTabs />
-}
-
-function AccountTabs() {
   // (Plugins, skills and MCP are for agents in containers, which the
   // desktop app on a Mac has none of.)
   const tab = route.value.tab || 'account'
@@ -107,11 +99,6 @@ function AccountTabs() {
         <TabLink href="#/account" on={tab === 'account'}>
           {t('Account')}
         </TabLink>
-        {sandbox.value.available || paddocks.value.length > 0 ? (
-          <TabLink href="#/account/paddocks" on={tab === 'paddocks'}>
-            {t('Paddocks')}
-          </TabLink>
-        ) : null}
         <TabLink href="#/account/activity" on={tab === 'activity'}>
           {t('Activity')}
         </TabLink>
@@ -231,7 +218,6 @@ function AccountTabs() {
       )}
 
       {tab === 'activity' && <ActivityList />}
-      {tab === 'paddocks' && <PaddocksTab />}
     </div>
   )
 }

@@ -446,6 +446,8 @@ func (m *Manager) TransferUser(from string, req TransferReq) (TransferResult, er
 		nsc, _ := m.st.UpdateSchedule(sc.ID, func(x *model.Schedule) bool {
 			x.Owner, x.Paused, x.NextAt, x.UpdatedAt = schedOwner, true, 0, now
 			x.Waits, x.NotRun = false, "" // (resumed with a new time, if its own has passed)
+			x.Tell = ""                   // (the old owner's Home)
+			noteTell(x, false)
 			if p.OwnerGroup == "" {
 				x.Shared = false
 			}

@@ -350,6 +350,21 @@ const deps = [
   { say: 'One update: **stripe-go v82.1.0 → v82.3.0** (bug fixes only). Updated it and all tests pass; it is on this run’s branch, ready for review in **Changes**.' },
 ]
 
+// Home, asked to hear how the schedule's runs went, and then told of one.
+const reportHere = [{ say: 'I will. After each run you’ll find here what it did, and whether you need to do anything.' }]
+const reported = [
+  {
+    say: [
+      'The weekly dependency check is done:',
+      '',
+      '- **stripe-go** went from v82.1.0 to v82.3.0, with bug fixes only.',
+      '- All tests pass. The update is on the run’s own branch.',
+      '',
+      'Shall I have it open a pull request?',
+    ].join('\n'),
+  },
+]
+
 // Home: what is going on across the projects, then a session started for
 // the user (list_sessions reads the sessions as they are).
 const homeLP = [
@@ -390,6 +405,8 @@ const publish = [
 
 export function pickScenario(prompt) {
   const steps =
+    (/^\[Collie\] How runs of schedules/.test(prompt) && reported) ||
+    (/^(Tell me here|結果をここで)/.test(prompt) && reportHere) ||
     (/across my projects|プロジェクト全体/.test(prompt) && homeLP) ||
     (/Publish the recipe site|サイトを公開して/.test(prompt) && publish) ||
     (/Postgres 17/.test(prompt) && postgres) ||

@@ -18,6 +18,7 @@ import { PortsView } from './Ports'
 import { FilesView } from './Files'
 import { AgentBadge, Menu, Modal, StatusPill, TabLink, Toggle } from './ui'
 import { SessionMeter } from './Usage'
+import { FollowsButton } from './Follows'
 import { EffortHint, ModelSelect, defaultEffortLabel, effortFor, effortOptions } from './SessionPrefs'
 import { useModels } from '../openCodeModels'
 import { PendingBanner } from './Pending'
@@ -593,6 +594,7 @@ export function SessionView({ id }: { id: string }) {
             <ModelEffort s={s} />
           </div>
         </div>
+        {isHome && own && <FollowsButton s={s} />}
         <StatusPill status={shownStatus(s)} bg={!!s.tasks?.length} failed={turnFailed(s)} />
         <Menu
           align="right"

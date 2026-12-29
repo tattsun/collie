@@ -5498,6 +5498,84 @@ a.cn-title:hover {
 .cn-stop {
   margin-top: 2px;
 }
+.cn-row.limit .cn-event,
+.cn-row.stopped .cn-event {
+  color: var(--amber);
+}
+.cn-row.notstarted .cn-event,
+.cn-row.skipped .cn-event,
+.cn-row.paused .cn-event,
+.cn-row.unfinished .cn-event {
+  color: var(--red);
+}
+.cn-clock {
+  align-self: center;
+  flex: none;
+  margin-right: -3px;
+  color: var(--faint);
+}
+.cn-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+/* What Collie tells a Home conversation about: the bell in its header, with
+   how many, and the list it opens. */
+.follows-btn {
+  position: relative;
+}
+.follows-n {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border2);
+  color: var(--text);
+  font-size: 10px;
+  line-height: 13px;
+  text-align: center;
+}
+.follows-note {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.follows + .follows {
+  margin-top: 16px;
+}
+.follows h3 {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.follows-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.follows-row > svg {
+  flex: none;
+  color: var(--dim);
+}
+.follows-row > a {
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+  text-decoration: none;
+}
+.follows-row > a:hover .b {
+  text-decoration: underline;
+}
+.follows-row > .btn {
+  flex: none;
+}
 .sub-item.watched {
   color: var(--accent);
 }
@@ -6500,6 +6578,39 @@ a.cn-title:hover {
   flex-wrap: wrap;
   font-size: 12.5px;
   color: var(--dim);
+}
+.sched-tell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--dim);
+  text-decoration: none;
+}
+a.sched-tell:hover {
+  color: var(--text);
+}
+.sched-tell > svg {
+  flex: none;
+}
+.sched-tell > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sched-tell.warn {
+  flex-wrap: wrap;
+  color: var(--amber);
+}
+.sched-tell.warn > span {
+  flex: 1 1 240px;
+}
+.sched-tell > .btn {
+  flex: none;
+  margin-left: auto;
+}
+.sched-form .field-l.as-is {
+  text-transform: none;
 }
 .sched-prompt {
   white-space: pre-wrap;

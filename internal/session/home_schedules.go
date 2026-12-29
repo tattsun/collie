@@ -37,12 +37,25 @@ var scheduleToolDefs = []map[string]any{
 			"effort":   prop("string", effortHelp),
 			"worktree": prop("boolean", "Each run works on its own git branch and checkout (default: on for git projects, as in Schedules; false works in the project's folder)"),
 			"title":    prop("string", "Short name for the schedule and its sessions (default: from the prompt)"),
+			"tell_me": prop("boolean", "Collie tells this conversation how each run goes, successes too (default: false). "+
+				"Turn it on when the user wants the results checked or reported back; each run then costs you a turn. Only in a turn the user started"),
 		}, "project", "prompt"),
+	},
+	{
+		"name": "report_schedule",
+		"description": "Have one of the user's schedules report to this conversation, or no longer: Collie then tells you how each of its runs goes (also one going on now), or that it couldn't start or was skipped. " +
+			"Turn it on when the user wants the results checked or reported back, and only in a turn the user started. A schedule reports to one conversation at most: this one takes the place of another. " +
+			"The schedule itself stays as it is; the user changes it in Collie.",
+		"inputSchema": obj(map[string]any{
+			"schedule": prop("string", "Schedule id (see list_schedules)"),
+			"on":       prop("boolean", "false: stop reporting to this conversation (default: true)"),
+		}, "schedule"),
 	},
 	{
 		"name": "list_schedules",
 		"description": "List the user's schedules: id, project, when (cron, or `at` for those that run a single time, and time zone), next run, whether paused, and the latest runs with their status and session id (read one with read_session). " +
-			"`done`: it ran, and won't again. `didNotRun`: its time passed without a run, and why; the user can run it now or choose a new time in Collie.",
+			"`done`: it ran, and won't again. `didNotRun`: its time passed without a run, and why; the user can run it now or choose a new time in Collie. " +
+			"`reportsTo`: the Home conversation Collie tells how its runs go (see report_schedule).",
 		"inputSchema": obj(map[string]any{}),
 	},
 	{
@@ -53,7 +66,8 @@ var scheduleToolDefs = []map[string]any{
 }
 
 // callScheduleTool runs a schedule tool; handled is false for other tools.
-func (m *Manager) callScheduleTool(a Actor, name string, raw json.RawMessage) (text string, handled bool, err error) {
+func (m *Manager) callScheduleTool(tc *toolConn, name string, raw json.RawMessage) (text string, handled bool, err error) {
+	a := m.scopeActor(tc.scope)
 	switch name {
 	case "create_schedule":
 		var p struct {
@@ -68,14 +82,31 @@ func (m *Manager) callScheduleTool(a Actor, name string, raw json.RawMessage) (t
 			Effort   string `json:"effort"`
 			Worktree *bool  `json:"worktree"`
 			Title    string `json:"title"`
+			TellMe   bool   `json:"tell_me"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", true, err
 		}
-		text, err = m.toolCreateSchedule(a, p.Project, p.Prompt, p.Cron, p.At, p.TZ, p.Agent, p.Mode, p.Model, p.Effort, p.Title, p.Worktree)
+		tell := ""
+		if p.TellMe {
+			if tell, err = m.askingConv(tc); err != nil {
+				return "", true, err
+			}
+		}
+		text, err = m.toolCreateSchedule(a, p.Project, p.Prompt, p.Cron, p.At, p.TZ, p.Agent, p.Mode, p.Model, p.Effort, p.Title, p.Worktree, tell)
+		return text, true, err
+	case "report_schedule":
+		var p struct {
+			Schedule string `json:"schedule"`
+			On       *bool  `json:"on"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return "", true, err
+		}
+		text, err = m.toolReportSchedule(tc, p.Schedule, p.On == nil || *p.On)
 		return text, true, err
 	case "list_schedules":
-		text, err = m.toolListSchedules(a)
+		text, err = m.toolListSchedules(a, tc.conv())
 		return text, true, err
 	case "delete_schedule":
 		var p struct {
@@ -142,7 +173,77 @@ func (m *Manager) homeSchedule(a Actor, id string) (model.Schedule, error) {
 	return sc, nil
 }
 
-func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, at, tz, agentName, mode, mdl, effort, title string, worktree *bool) (string, error) {
+// conv is the Home conversation asking ("" if not known).
+func (tc *toolConn) conv() string {
+	if tc.elsewhere {
+		return tc.farConv
+	}
+	return tc.session
+}
+
+// askingConv is the conversation asking, if a schedule may be set to report
+// to it now (another server's Home asks there: homeToolWhere).
+func (m *Manager) askingConv(tc *toolConn) (string, error) {
+	conv := tc.conv()
+	switch {
+	case tc.elsewhere && m.reportsFar == nil:
+		return "", errReportFar
+	case conv == "":
+		return "", errReportNowhere
+	case tc.elsewhere:
+		return conv, nil
+	}
+	return conv, m.mayReportHere(conv)
+}
+
+// toolReportSchedule has a schedule report to the conversation asking, or
+// no longer. It changes nothing else of the schedule: what it runs is the
+// user's.
+func (m *Manager) toolReportSchedule(tc *toolConn, id string, on bool) (string, error) {
+	a := m.scopeActor(tc.scope)
+	sc, err := m.homeSchedule(a, id)
+	if err != nil {
+		return "", fmt.Errorf("no schedule %q (see list_schedules)", id)
+	}
+	name, conv := scheduleName(sc), tc.conv()
+	if !on {
+		switch sc.Tell {
+		case "":
+			return fmt.Sprintf("The schedule %q reports to no conversation.", name), nil
+		case conv:
+			none := ""
+			if _, err := m.PatchSchedule(a, sc.ID, ScheduleReq{Tell: &none}); err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("The schedule %q no longer reports to this conversation. Its runs go on; the user's devices tell them how they went.", name), nil
+		}
+		return "", fmt.Errorf("the schedule %q reports to %s, not to this one: the user can change that there, or in Collie under Schedules", name, m.convName(a, sc.Tell))
+	}
+	if conv, err = m.askingConv(tc); err != nil {
+		return "", err
+	}
+	if sc.Tell == conv {
+		return fmt.Sprintf("The schedule %q reports to this conversation already.", name), nil
+	}
+	if _, err := m.PatchSchedule(a, sc.ID, ScheduleReq{Tell: &conv}); err != nil {
+		return "", err
+	}
+	text := fmt.Sprintf("The schedule %q now reports to this conversation: Collie tells you how each run goes.", name)
+	if sc.Tell != "" {
+		text += fmt.Sprintf(" It reported to %s until now, and no longer does: tell the user.", m.convName(a, sc.Tell))
+	}
+	return text, nil
+}
+
+// convName names another Home conversation of the user's.
+func (m *Manager) convName(a Actor, id string) string {
+	if s, ok := m.st.Session(id); ok && m.reachesSession(a, s) {
+		return fmt.Sprintf("the conversation %q (%s)", s.Title, id)
+	}
+	return "another conversation"
+}
+
+func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, at, tz, agentName, mode, mdl, effort, title string, worktree *bool, tell string) (string, error) {
 	p, err := m.scheduleProject(a, project)
 	if err != nil {
 		return "", err
@@ -164,12 +265,12 @@ func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, at, tz,
 	}
 	wt := worktreeOr(worktree, p)
 	req := ScheduleReq{ProjectID: &p.ID, Prompt: &prompt, Cron: given(cronExpr), Once: given(at), Worktree: &wt,
-		TZ: given(tz), Agent: given(agentName), Mode: given(mode), Model: given(mdl), Effort: given(effort), Title: given(title), fromHome: true}
+		TZ: given(tz), Agent: given(agentName), Mode: given(mode), Model: given(mdl), Effort: given(effort), Title: given(title), Tell: given(tell), fromHome: true}
 	sc, err := m.CreateSchedule(a, req)
 	if err != nil {
 		return "", err
 	}
-	out := m.scheduleSummary(a, sc, 3)
+	out := m.scheduleSummary(a, sc, 3, tell)
 	out["note"] = "Tell the user when it first runs. They can pause, change or run it now in Collie (Schedules)."
 	if sc.Once != "" {
 		out["note"] = "Tell the user when it runs. They can pause, change or run it now in Collie (Schedules)."
@@ -177,10 +278,10 @@ func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, at, tz,
 	return pretty(out), nil
 }
 
-func (m *Manager) toolListSchedules(a Actor) (string, error) {
+func (m *Manager) toolListSchedules(a Actor, conv string) (string, error) {
 	list := []map[string]any{}
 	for _, sc := range m.homeSchedules(a) {
-		list = append(list, m.scheduleSummary(a, sc, 1))
+		list = append(list, m.scheduleSummary(a, sc, 1, conv))
 	}
 	if len(list) == 0 {
 		return "The user has no schedules.", nil
@@ -195,9 +296,9 @@ func scheduleName(sc model.Schedule) string {
 	return deriveTitle(sc.Prompt)
 }
 
-// scheduleSummary describes a schedule for the Home agent a, with times in
-// the schedule's time zone.
-func (m *Manager) scheduleSummary(a Actor, sc model.Schedule, next int) map[string]any {
+// scheduleSummary describes a schedule for the Home agent a, in the
+// conversation conv, with times in the schedule's time zone.
+func (m *Manager) scheduleSummary(a Actor, sc model.Schedule, next int, conv string) map[string]any {
 	loc, err := time.LoadLocation(sc.TZ)
 	if err != nil {
 		loc = time.UTC
@@ -224,6 +325,15 @@ func (m *Manager) scheduleSummary(a Actor, sc model.Schedule, next int) map[stri
 	}
 	if sc.Worktree {
 		out["worktree"] = true
+	}
+	if sc.Tell != "" {
+		out["reportsTo"] = "this conversation"
+		if sc.Tell != conv {
+			out["reportsTo"] = m.convName(a, sc.Tell)
+		}
+		if err := m.checkTell(sc, sc.Tell); err != nil {
+			out["reportsTo"] = "nobody: the Home conversation it reported to is archived or gone, or is in another paddock"
+		}
 	}
 	if sc.Paused {
 		out["paused"] = true

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Agent, Schedule, ScheduleRun } from '../types'
 import { api } from '../api'
-import { agentAvail, back, clock, go, groupById, homeProject, modes, projectById, projects, route, scheduleById, schedules, sessionById, sessionPrefs, toast, toastError } from '../store'
+import { agentAvail, back, clock, go, groupById, homeProject, modes, projectById, projects, reportConvs, reportsTo, route, scheduleById, schedules, sessionById, sessionPrefs, toast, toastError } from '../store'
 import { ago, cls, shortMode, spanOf } from '../util'
 import { ProjectPicker, noteProjectUsed, projectItems } from './ProjectPicker'
 import { browserTZ, clockIn, defaultTiming, describeCron, describeTiming, fmtWhen, isDone, nextDate, onceAt, pausedPast, timeZones, timingOf, toCron, toOnce, weekday, type Freq, type Timing } from '../schedule'
 import { t, ts } from '../i18n'
-import { IAlert, IBack, IBranch, IChat, IChevron, IClock, IEdit, IHome, IPause, IPlay, IPlus, ITrash, Spinner } from './icons'
+import { IAlert, IBack, IBell, IBranch, IChat, IChevron, IClock, IEdit, IHome, IPause, IPlay, IPlus, ITrash, Spinner } from './icons'
 import { AgentBadge, Segmented, StatusDot, Toggle } from './ui'
 import { AgentMissing, agentOptions, projectGroups, useStartChoices } from './NewSession'
 import { EffortHint, ModelSelect, effortFor, effortOptions, modelOptions } from './SessionPrefs'
@@ -243,8 +243,8 @@ function RunRow({ r, tz, once }: { r: ScheduleRun; tz: string; once: boolean }) 
 
 function ScheduleDetail({ id }: { id: string }) {
   const s = scheduleById.value.get(id)
-  // ('time': to choose a new one, of one that runs once)
-  const [editing, setEditing] = useState<boolean | 'time'>(route.value.query.get('edit') === '1')
+  // (Opened at a field: a new time, of one that runs once, or whom it reports to.)
+  const [editing, setEditing] = useState<boolean | At>(route.value.query.get('edit') === '1')
   const [busy, setBusy] = useState('')
   if (!s) {
     return (
@@ -284,6 +284,7 @@ function ScheduleDetail({ id }: { id: string }) {
   // Its one time is over, by a run or without one: another run takes a new time.
   const over = !!s.once && (s.paused ? pausedPast(s, clock.value) : !s.nextAt)
   const p = projectById.value.get(s.projectId)
+  const conv = reportsTo(s)
   return (
     <div class="page page-pad narrow">
       <div class="page-head">
@@ -293,7 +294,7 @@ function ScheduleDetail({ id }: { id: string }) {
         <h1 class="ellipsis grow">{editing ? t('Edit schedule') : s.title || t('Schedule')}</h1>
       </div>
       {editing ? (
-        <ScheduleForm sc={s} newTime={editing === 'time'} onDone={() => setEditing(false)} />
+        <ScheduleForm sc={s} at={editing === true ? undefined : editing} onDone={() => setEditing(false)} />
       ) : (
         <>
           <div class="card sched-summary">
@@ -318,6 +319,21 @@ function ScheduleDetail({ id }: { id: string }) {
                 </span>
               )}
             </div>
+            {conv && (
+              <a class="sched-tell" href={`#/s/${conv.id}`}>
+                <IBell size={13} />
+                <span>{t('Reports to “{title}” in Home', { title: conv.title })}</span>
+              </a>
+            )}
+            {s.tell && !conv && (
+              <div class="sched-tell warn">
+                <IAlert size={13} />
+                <span>{t('Nobody to report to: that Home conversation is archived or gone, or this project is behind another paddock’s wall.')}</span>
+                <button class="btn small" onClick={() => setEditing('tell')}>
+                  {t('Choose another')}
+                </button>
+              </div>
+            )}
             <div class="sched-prompt">{s.prompt}</div>
           </div>
           <div class="sched-actions">
@@ -372,10 +388,16 @@ const FREQS: { value: Freq; label: string }[] = [
 // Modes that run without stopping to ask (the rest may wait for the user).
 const UNATTENDED = new Set(['auto', 'bypassPermissions', 'dontAsk', 'full'])
 
+/** (So that the time after it still shows.) */
+const clipTitle = (s: string) => (s.length > 40 ? s.slice(0, 39) + '…' : s)
+
 const pref = (k: string, d = '') => localStorage.getItem('collie.new.' + k) ?? d
 
-/** newTime: it opens at the time, for one that runs once to run again. */
-function ScheduleForm({ sc, newTime, onDone }: { sc?: Schedule; newTime?: boolean; onDone: (s: Schedule) => void }) {
+type At = 'time' | 'tell'
+
+/** at: the field it opens at ('time': for one that runs once to run again). */
+function ScheduleForm({ sc, at, onDone }: { sc?: Schedule; at?: At; onDone: (s: Schedule) => void }) {
+  const newTime = at === 'time'
   const q = route.value.query
   const [projectId, setProjectId] = useState(() => {
     if (sc) return sc.projectId
@@ -400,12 +422,19 @@ function ScheduleForm({ sc, newTime, onDone }: { sc?: Schedule; newTime?: boolea
   // New schedules work in a copy of their own, as new sessions do.
   const [worktree, setWorktree] = useState(sc ? !!sc.worktree : true)
   const [shared, setShared] = useState(sc ? !!sc.shared : true)
+  const [tell, setTell] = useState(sc?.tell || '')
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState<{ times?: number[]; error?: string }>({})
   const ta = useRef<HTMLTextAreaElement>(null)
   const timeAt = useRef<HTMLDivElement>(null)
+  const tellAt = useRef<HTMLSelectElement>(null)
 
   const project = projectById.value.get(projectId)
+  // Whom it reports to: nobody in a project they can't be told of. One that
+  // is gone stays shown until another is chosen.
+  const convs = reportConvs(projectId, sc)
+  const lost = !!sc?.tell && tell === sc.tell && projectId === sc.projectId && !convs.some((h) => h.id === tell)
+  const conv = lost || convs.some((h) => h.id === tell) ? tell : ''
   const cron = toCron(timing)
   const once = toOnce(timing)
   // The time it had, now over: other changes leave it as it is.
@@ -436,6 +465,10 @@ function ScheduleForm({ sc, newTime, onDone }: { sc?: Schedule; newTime?: boolea
   }, [cron, once, tz, spent])
 
   useEffect(() => {
+    if (at === 'tell') {
+      tellAt.current?.scrollIntoView({ block: 'center' })
+      tellAt.current?.focus({ preventScroll: true })
+    }
     if (!newTime) return
     timeAt.current?.scrollIntoView({ block: 'center' })
     timeAt.current?.querySelector<HTMLInputElement>('input[type=date]')?.focus({ preventScroll: true })
@@ -487,6 +520,7 @@ function ScheduleForm({ sc, newTime, onDone }: { sc?: Schedule; newTime?: boolea
         once,
         tz,
         paused: resumes ? false : undefined,
+        tell: conv === (sc?.tell || '') ? undefined : conv,
       }
       const out = sc ? await api<Schedule>('PATCH', `/api/schedules/${sc.id}`, body) : await api<Schedule>('POST', '/api/schedules', body)
       noteProjectUsed(projectId)
@@ -717,6 +751,26 @@ function ScheduleForm({ sc, newTime, onDone }: { sc?: Schedule; newTime?: boolea
           />
         </div>
       )}
+
+      <label class="field">
+        <span class="field-l as-is">{t('Home conversation to report to')}</span>
+        <select ref={tellAt} class="select" value={conv} onChange={(e) => setTell((e.target as HTMLSelectElement).value)}>
+          <option value="">{t('Don’t report')}</option>
+          {lost && <option value={tell}>{t('(archived or gone)')}</option>}
+          {convs.map((h) => (
+            <option key={h.id} value={h.id}>
+              {t('{title} · {when}', { title: clipTitle(h.title), when: fmtWhen(h.updatedAt) })}
+            </option>
+          ))}
+        </select>
+        {lost ? (
+          <span class="field-h warn">{t('Nobody hears how its runs go: choose another conversation.')}</span>
+        ) : (
+          <span class="field-h">
+            {convs.length ? t('Collie tells it how each run went, or that one didn’t start. Home takes one turn for each, which uses your plan.') : t('You have no conversation in Home to choose yet.')}
+          </span>
+        )}
+      </label>
 
       <div class="modal-actions">
         {sc && (

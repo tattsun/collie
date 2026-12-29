@@ -65,7 +65,7 @@ type Runtime struct {
 	// act: what the agent does now, going on the session (activity.go).
 	act activityState
 
-	queue chan queued
+	queue chan delivery
 	once  sync.Once
 }
 
@@ -76,8 +76,15 @@ type queued struct {
 	files []model.File
 }
 
+// delivery is a message for the worker; sent, if any, is told once the agent
+// has it, or why it doesn't (not when Collie stops first).
+type delivery struct {
+	queued
+	sent func(error)
+}
+
 func newRuntime(m *Manager, id string) *Runtime {
-	return &Runtime{m: m, id: id, idx: map[string]int{}, lastActive: time.Now(), queue: make(chan queued, 64)}
+	return &Runtime{m: m, id: id, idx: map[string]int{}, lastActive: time.Now(), queue: make(chan delivery, 64)}
 }
 
 // ensureLoaded must be called with r.mu held.
@@ -238,13 +245,15 @@ func (r *Runtime) page(before, limit int) ([]*model.Item, int) {
 func (r *Runtime) worker() {
 	stop := r.m.bg.stopped()
 	for {
-		var q queued
+		var q delivery
 		select {
 		case q = <-r.queue:
 		case <-stop:
 			return
 		}
-		r.deliver(q)
+		if err := r.deliver(q.queued); q.sent != nil && (err == nil || !r.m.shutdown.Load()) {
+			q.sent(err)
+		}
 	}
 }
 
@@ -252,7 +261,7 @@ func (r *Runtime) worker() {
 // isn't removed (or its session deleted) meanwhile: it is made again
 // first if it was removed, and once the agent has the message, it is at
 // work (see sessionBusy).
-func (r *Runtime) deliver(q queued) {
+func (r *Runtime) deliver(q queued) error {
 	if s, ok := r.m.st.Session(r.id); ok && s.Worktree {
 		unlock := r.m.wtLock(r.id)
 		defer unlock()
@@ -264,21 +273,26 @@ func (r *Runtime) deliver(q queued) {
 		if !r.m.shutdown.Load() {
 			r.fail(err)
 		}
-		return
+		return err
 	}
 	in, err := r.m.stageInput(r.id, q)
+	if err == nil {
+		err = d.Send(in)
+	}
 	if err != nil {
 		r.fail(err)
-		return
 	}
-	if err := d.Send(in); err != nil {
-		r.fail(err)
-	}
+	return err
 }
 
 func (r *Runtime) enqueue(in agent.Input, files []model.File) {
+	r.enqueueThen(in, files, nil)
+}
+
+// enqueueThen is enqueue, telling sent how it went (see delivery).
+func (r *Runtime) enqueueThen(in agent.Input, files []model.File, sent func(error)) {
 	r.once.Do(func() { r.m.goBg(r.worker) })
-	r.queue <- queued{in, files}
+	r.queue <- delivery{queued{in, files}, sent}
 }
 
 // sentBy notes who sent a message to the agent (via, as on the item: "home"

@@ -12,7 +12,7 @@ const file = path.resolve(import.meta.dirname, '../src/schedule.ts')
 const { code } = await transformWithOxc(fs.readFileSync(file, 'utf8'), file, { lang: 'ts' })
 // (Its texts as they are written, in English.)
 const i18n = `const lang = { value: 'en' }; const t = (s, v = {}) => s.replace(/\\{(\\w+)\\}/g, (_, k) => v[k]);\n`
-const { clockIn, fmtWhen, isDone, momentOf, nextDate, onceAt, pausedPast, timingOf, toCron, toOnce } = await import(
+const { clockIn, fmtWhen, isDone, momentOf, nextDate, onceAt, pausedPast, reportChoices, timingOf, toCron, toOnce } = await import(
   'data:text/javascript,' + encodeURIComponent(i18n + code.replace(/^import .*$/gm, ''))
 )
 
@@ -55,5 +55,19 @@ assert.equal(onceAt(ran), Date.parse('2026-12-28T03:05Z'))
 assert.ok(pausedPast({ ...once, paused: true }, onceAt(ran)))
 assert.ok(!pausedPast({ ...once, paused: true }, onceAt(ran) - 1))
 assert.ok(!pausedPast(once, onceAt(ran)))
+
+// The conversations it can report to: in the Home of its project's paddock, none archived or
+// that a schedule started; the latest active first.
+const chats = [
+  { id: 'old', projectId: 'home', updatedAt: 1 },
+  { id: 'new', projectId: 'home', updatedAt: 3 },
+  { id: 'archived', projectId: 'home', updatedAt: 4, archived: true },
+  { id: 'run', projectId: 'home', updatedAt: 5, schedule: 's1' },
+  { id: 'acme', projectId: 'acme-home', updatedAt: 2 },
+  { id: 'work', projectId: 'shop', updatedAt: 6 },
+]
+const homeIn = (s) => ({ home: '', 'acme-home': 'acme' })[s.projectId]
+assert.deepEqual(reportChoices(chats, homeIn, '').map((s) => s.id), ['new', 'old'])
+assert.deepEqual(reportChoices(chats, homeIn, 'acme').map((s) => s.id), ['acme'])
 
 console.log('schedule-check: ok')

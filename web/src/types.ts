@@ -630,6 +630,11 @@ export interface Schedule {
   failures?: number
   /** next planned run (unix ms) */
   nextAt?: number
+  /** the Home conversation told how its runs go (it may be gone: reportsTo) */
+  tell?: string
+  /** made by a Home agent, in this paddock */
+  fromHome?: boolean
+  paddock?: string
   createdAt: number
   updatedAt: number
   /** newest first */
@@ -831,18 +836,45 @@ export interface AttachedFile {
   size: number
 }
 
-/** A change in a session a Home agent watches, as Collie told it. */
+/** What Collie told a Home agent: a change in a session it watches, or how a
+ *  run of a schedule that reports to its conversation went (schedule is set). */
 export interface Note {
+  /** '' for a run without one */
   session: string
   title: string
   project?: string
-  event: 'done' | 'failed' | 'background' | 'waiting' | 'question' | 'error' | 'unwatched' | 'issue'
+  event:
+    | 'done'
+    | 'failed'
+    | 'background'
+    | 'waiting'
+    | 'question'
+    | 'error'
+    | 'unwatched'
+    | 'issue'
+    // of a run
+    | 'stopped'
+    | 'limit'
+    | 'unfinished'
+    | 'notstarted'
+    | 'skipped'
+    | 'paused'
+    | 'more'
   detail?: string
   /** the session's issue is done (as told to the Home agent) */
   issue?: string
   /** question: the rules under which Home may answer it, and until when my notification waited */
   rules?: { id: string; text: string }[]
+  /** limit: when it goes on by itself */
   until?: number
+  schedule?: string
+  run?: string
+  trigger?: ScheduleRun['trigger']
+  at?: number
+  once?: boolean
+  /** more: how many runs, and how many of them failed or didn't run */
+  count?: number
+  failed?: number
 }
 
 export type IssueStatus = 'triage' | 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled'

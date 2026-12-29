@@ -3,7 +3,7 @@ import { createContext, type ComponentChildren } from 'preact'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks'
 import { computed, type ReadonlySignal } from '@preact/signals'
 import type { Item, Session, Ask, PlanStep, Note, Question, Reaction, Thread } from '../types'
-import { antigravityStatusIn, clock, codexStatusIn, go, me, mine, projectById, projectPaddock, sessionById, signInsPage, timeline, toast, toastError, userName } from '../store'
+import { antigravityStatusIn, clock, codexStatusIn, go, me, mine, projectById, projectPaddock, scheduleById, sessionById, signInsPage, timeline, toast, toastError, userName } from '../store'
 import { api } from '../api'
 import { mathReady, renderBlocks } from '../markdown'
 import { showBlocks } from '../blocks'
@@ -18,8 +18,10 @@ import { ancestors, arrange, type Tree } from '../timelineTree'
 import { followsAfter, placeAt, type Place, type Stick } from '../timelineScroll'
 import { clockTime, cls, copyText, duration, firstLine, isTouch, shortMode } from '../util'
 import { AutoMessage, LimitNotice } from './AutoContinue'
+import { stopReports, unwatch } from './Follows'
+import { fmtWhen } from '../schedule'
 import { t, ts } from '../i18n'
-import { ICheck, IX, IChevron, IBrain, IShield, IDown, IStop, IBell, IBot, Spinner } from './icons'
+import { ICheck, IX, IChevron, IBrain, IShield, IDown, IStop, IBell, IBot, IClock, Spinner } from './icons'
 import { MediaCard, Thumbstrip, imagesAsMedia, openMedia } from './Media'
 import { FileChips } from './attach'
 import { rich, Shimmer } from './ui'
@@ -252,44 +254,113 @@ function noteLabel(n: Note) {
       return t('No longer watched (too many notifications)')
     case 'issue':
       return t('Its issue is done')
+    case 'stopped':
+      return t('Stopped before it finished')
+    case 'limit':
+      return n.until ? t('Stopped at the usage limit; goes on by itself around {when}', { when: fmtWhen(n.until) }) : t('Stopped at the usage limit')
+    case 'unfinished':
+      return t('Didn’t go on after the usage limit')
+    case 'notstarted':
+      return t('Couldn’t start')
+    case 'skipped':
+      return n.once ? t('Didn’t run') : t('Skipped')
+    case 'paused':
+      return t('Paused by Collie')
+    case 'more':
+      return t('Earlier runs: {n}, of which {failed} failed or didn’t run', { n: n.count || 0, failed: n.failed || 0 })
   }
   return n.event
 }
 
-/** What Collie told the Home agent about the sessions it watches (sid is the Home conversation). */
+/** What Collie told the Home agent about the sessions it watches and the runs
+ *  of the schedules that report here (sid is the Home conversation). */
 function CollieNote({ item, sid }: { item: Item; sid: string }) {
   const watching = sessionById.value.get(sid)?.watching || []
-  const unwatch = (id: string) => api('DELETE', `/api/sessions/${sid}/watching/${id}`).catch(toastError)
+  const notes = item.notes || []
   return (
-    <div class="collie-note" title={t('Collie told your Home agent how the sessions it watches are doing.')}>
+    <div
+      class="collie-note"
+      title={notes.some((n) => n.schedule) ? t('Collie told your Home agent how runs of schedules that report here went.') : t('Collie told your Home agent how the sessions it watches are doing.')}
+    >
       <div class="cn-head">
         <IBell size={12} /> {t('Notification from Collie')}
       </div>
-      {(item.notes || []).map((n) => {
-        const s = sessionById.value.get(n.session)
-        return (
-          <div key={n.session + n.event} class={cls('cn-row', n.event)}>
-            <div class="cn-line">
-              {s ? (
-                <a class="cn-title" href={`#/s/${n.session}`}>
-                  {s.title || n.title}
-                </a>
-              ) : (
-                <span class="cn-title">{n.title}</span>
-              )}
-              {n.project && <span class="dim">{n.project}</span>}
-              <span class="cn-event">{noteLabel(n)}</span>
-            </div>
-            {n.detail && <div class="cn-detail">{n.detail}</div>}
-            {n.issue && n.event !== 'issue' && <div class="cn-detail">{t('Its issue is done')}</div>}
-            {n.event !== 'unwatched' && watching.includes(n.session) && (
-              <button class="btn ghost small cn-stop" onClick={() => unwatch(n.session)}>
-                {t('Stop watching')}
-              </button>
-            )}
-          </div>
-        )
-      })}
+      {notes.map((n, i) =>
+        n.schedule ? (
+          <ReportRow key={n.schedule + n.run + n.event} n={n} stop={scheduleById.value.get(n.schedule)?.tell === sid && !notes.slice(i + 1).some((x) => x.schedule === n.schedule)} />
+        ) : (
+          <WatchRow key={n.session + n.event} n={n} stop={n.event !== 'unwatched' && watching.includes(n.session) ? () => unwatch(sid, n.session) : undefined} />
+        ),
+      )}
+    </div>
+  )
+}
+
+function WatchRow({ n, stop }: { n: Note; stop?: () => void }) {
+  const s = sessionById.value.get(n.session)
+  return (
+    <div class={cls('cn-row', n.event)}>
+      <div class="cn-line">
+        {s ? (
+          <a class="cn-title" href={`#/s/${n.session}`}>
+            {s.title || n.title}
+          </a>
+        ) : (
+          <span class="cn-title">{n.title}</span>
+        )}
+        {n.project && <span class="dim">{n.project}</span>}
+        <span class="cn-event">{noteLabel(n)}</span>
+      </div>
+      {n.detail && <div class="cn-detail">{n.detail}</div>}
+      {n.issue && n.event !== 'issue' && <div class="cn-detail">{t('Its issue is done')}</div>}
+      {stop && (
+        <button class="btn ghost small cn-stop" onClick={stop}>
+          {t('Stop watching')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** How a run of a schedule went. stop: the schedule still reports here. */
+function ReportRow({ n, stop }: { n: Note; stop: boolean }) {
+  const sc = scheduleById.value.get(n.schedule!)
+  const ran = !!n.session && sessionById.value.has(n.session)
+  return (
+    <div class={cls('cn-row', n.event)}>
+      <div class="cn-line">
+        <IClock size={12} class="cn-clock" />
+        {sc ? (
+          <a class="cn-title" href={`#/schedules/${n.schedule}`}>
+            {n.title}
+          </a>
+        ) : (
+          <span class="cn-title">{n.title}</span>
+        )}
+        {n.project && <span class="dim">{n.project === 'Home' ? t('Home') : n.project}</span>}
+        {!!n.at && (
+          <span class="dim">
+            {n.trigger === 'manual' ? t('Run now') + ' · ' : n.trigger === 'catchup' ? t('Late run') + ' · ' : ''}
+            {fmtWhen(n.at)}
+          </span>
+        )}
+        <span class="cn-event">{noteLabel(n)}</span>
+      </div>
+      {n.detail && <div class="cn-detail">{ts(n.detail)}</div>}
+      {(ran || stop) && (
+        <div class="cn-acts">
+          {ran && (
+            <a class="btn small" href={`#/s/${n.session}`}>
+              {t('Open session')}
+            </a>
+          )}
+          {stop && (
+            <button class="btn ghost small" onClick={() => stopReports(n.schedule!)}>
+              {t('Stop reports')}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

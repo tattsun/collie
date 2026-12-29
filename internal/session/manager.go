@@ -56,9 +56,12 @@ type Manager struct {
 	// notesFar: another server's Home watches sessions here
 	// (home_watch_elsewhere.go).
 	notesFar NotesElsewhere
-	acc      Access
-	gh       GitHubChoices // which GitHub connection a user's agents use where (github.go)
-	help     *help.Library // the docs Home agents get (home_help.go)
+	// reportsFar: schedules here report to Home conversations on another
+	// server (schedule_reports.go).
+	reportsFar ReportsElsewhere
+	acc        Access
+	gh         GitHubChoices // which GitHub connection a user's agents use where (github.go)
+	help       *help.Library // the docs Home agents get (home_help.go)
 	// hostOwner owns the server user's own agent state (the first admin);
 	// only their isolated homes inherit it.
 	hostOwner string
@@ -122,6 +125,9 @@ type Manager struct {
 	noteMu sync.Mutex
 	notes  map[string]*noteBox
 	held   map[string]*heldTurn // turn ends held back, by watched session
+	// runWork is when the background work of a schedule's session last ended
+	// (noteRunWork).
+	runWork map[string]time.Time
 
 	mu  sync.Mutex
 	rts map[string]*Runtime
@@ -839,7 +845,7 @@ func (m *Manager) setStatusOutcome(sid, status string, f turnFail) {
 			goOn = m.continueAfter(cur, f)
 		}
 		if turnEnds(cur.Status, status) {
-			homeTells = m.homeTells(cur, f)
+			homeTells = m.homeTells(cur, f) || status == model.StatusIdle && f.kind == "" && m.reportsRun(cur)
 		}
 		if status == model.StatusWaiting && cur.Status != model.StatusWaiting {
 			homeMay = m.homeMayAnswerUntil(cur)
@@ -1609,6 +1615,7 @@ func (m *Manager) deleteSessionLocked(sid string, removeWorktree bool) error {
 	m.stopChecks(s)
 	_ = os.RemoveAll(m.checksDir(sid))
 	m.st.DeleteSession(sid)
+	m.runDeleted(s)
 	m.dropBook(sid)
 	m.dropWtLock(sid)
 	m.pushSessionDeleted(sid)

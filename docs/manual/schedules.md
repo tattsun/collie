@@ -2,7 +2,7 @@
 
 **English** | [日本語](schedules.ja.md) · [Contents](README.md)
 
-A schedule starts an agent with the same instructions at set times: every morning, every Friday evening, once a month. Use it for recurring work such as checking for dependency updates or summing up the week. A schedule can also run just once, at a date and time you choose, such as tomorrow morning after tonight's deploy. This chapter shows how to make one, what each run is, and what Collie does when a run can't go ahead: when the previous one is still going, when Collie was down, when a run waits for your approval, or when runs keep failing.
+A schedule starts an agent with the same instructions at set times: every morning, every Friday evening, once a month. Use it for recurring work such as checking for dependency updates or summing up the week. A schedule can also run just once, at a date and time you choose, such as tomorrow morning after tonight's deploy. This chapter shows how to make one, what each run is, and what Collie does when a run can't go ahead: when the previous one is still going, when Collie was down, when a run waits for your approval, or when runs keep failing. It also shows how to have Home tell you how the runs went.
 
 ## What a schedule does
 
@@ -26,7 +26,8 @@ At each planned time, Collie starts a new session in the project you chose, with
 9. Leave **Model** and **Effort** at **Your default** to use your defaults for new sessions as they are at each run, or pick one. **Other…** takes a model id that isn't listed; OpenCode's models have a search ([Choose one of OpenCode's models](sessions.md#choose-one-of-opencodes-models)). If an OpenCode run's model doesn't take the effort, the run goes on with the model's own default and says so.
 10. Leave **Worktree** on, in a git project, so each run works on a new branch in its own checkout.
 11. In a group project, choose whether the group's members can view the runs' sessions. Only you can instruct them, and the schedule itself stays yours.
-12. Tap **Create schedule**. The schedule's page opens.
+12. Under **Home conversation to report to**, choose a conversation if Home should tell you how each run went ([below](#have-home-tell-you-how-the-runs-went)).
+13. Tap **Create schedule**. The schedule's page opens.
 
 ![The new schedule form](images/schedule.webp)
 
@@ -61,7 +62,7 @@ Open the schedule from **Schedules**. Its page shows when it runs next, its sett
 - A new session, marked with a clock in the session list. In the session's header, **Scheduled** leads back to the schedule.
 - A run counts as done when its session's first turn ends: it **Succeeded** if that turn ended without an error, and **Failed** if it ended with one or the agent stopped first.
 - You can carry on in a run's session like in any other: send it a message to ask for more or to fix something.
-- You are notified about the run's session as for any session of yours: when it needs you, finishes or stops with an error ([Notifications and your phone](notifications.md)).
+- You are notified about the run's session as for any session of yours: when it needs you, finishes or stops with an error ([Notifications and your phone](notifications.md)). If the schedule reports to Home, you hear from Home that it finished.
 
 ## Read the history
 
@@ -74,6 +75,39 @@ The schedule's **History** lists its latest runs, newest first. Each one says ho
 - **Didn't run**: the same, for a schedule that runs once.
 
 and how it went: **Running**, **Succeeded** or **Failed**, with the reason when there is one. Tap a run to open its session.
+
+## Have Home tell you how the runs went
+
+Instead of opening each run yourself, you can have a schedule report to one of your conversations with [Home](home.md). After each run, Home hears how it went, sums it up for you, and takes the work further if you want.
+
+1. Open the schedule and tap **Edit**, or do this while you make it.
+2. Under **Home conversation to report to**, choose a conversation. Next to its title you see when it was last active, and the latest come first.
+3. Tap **Save**.
+
+Or ask Home in the conversation where you want to hear it: "Tell me here each time how the nightly deploy check went."
+
+![Diagram: how you hear about the runs. When a run of the schedule finished, Home is told in the conversation you chose, and Home's reply notifies your devices. When a run needs you, for an approval or a question, or went wrong, because it failed or couldn't start, Home is told too, and your devices are notified directly as well: that doesn't wait for Home.](images/schedule-reports.svg)
+
+![A conversation with Home that was told of a run: Collie's notification, then Home's summary](images/schedule-report.webp)
+
+Collie writes to the conversation, as a **Notification from Collie**, when a run
+
+- finished, failed, or was stopped before it finished
+- waits for your approval or your answer: once, and then again when it is over
+- couldn't start, or was skipped (of several skipped in a row, only the first), and when the schedule paused itself after failing
+- finished its turn, but something it started, such as a dev server, is still running 10 minutes later
+- stopped at your plan's usage limit. It says whether the run goes on by itself after the reset; if it does, Home hears how that went, too.
+
+Good to know:
+
+- **Each run makes Home take a turn**, which uses your plan, also when all went well: whether the work itself went well, Home only knows once it has read about it.
+- What comes while Home is at work waits until its turn is over, and arrives as one message. After a long time, it tells of the latest 10 runs and only counts the ones before.
+- You can choose among your own conversations with Home that aren't archived. Those that a schedule started aren't in the list. For a project in a [paddock](paddocks.md), they are the conversations with that paddock's Home.
+- To see everything a conversation is told about, tap the bell at its top. **Stop reports** there, or on a notification, ends it. So does **Don't report** in the schedule's form.
+- If you archive or delete the conversation, Collie tells nobody else in its place: the runs notify you on your devices as they would without it, and the schedule's page says **Nobody to report to**. Tap **Choose another** there.
+
+> [!NOTE]
+> **How it works:** Home can set this up only when you ask it to in a message, not while it is dealing with a notification from Collie. And a conversation that a schedule started can't be reported to. Otherwise schedules and Home could go on setting each other off without you.
 
 ## Runs never overlap
 

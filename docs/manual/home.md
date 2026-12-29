@@ -49,7 +49,7 @@ Home watches the sessions it starts, and others you ask it to watch.
 2. Home reads the session and what it changed.
 3. Home then moves the work on: it tells you in a line or two what happened and what comes next, has the session fix what is missing, or starts the next step you asked for.
 
-While Home watches a session, the session's header shows a bell with **Home**.
+While Home watches a session, the session's header shows a bell with **Home**. The bell at the top of the Home conversation lists all that Collie tells it about: the sessions Home watches, and the schedules that report there ([Schedules through Home](#schedules-through-home)).
 
 > [!NOTE]
 > **How it works:** When Home started a turn (it started the session or sent the message), you hear how that turn ended from Home's reply, not from a separate notification, so you aren't told twice. For the same reason, the number in the tab's title counts the Home conversation and not that session, unless the turn ended with an error. Approvals, questions, your plan's usage limit and agents stopped by Collie still notify you directly: only you can act on those. Home can't answer approvals. It tells you what the session is asking, and you answer in that session ([Approvals and "Needs you"](approvals.md)). The same goes for questions, except those your rules let Home answer ([below](#let-home-answer-some-questions-for-you)).
@@ -67,6 +67,7 @@ Good to know:
 Any of these:
 
 - Tap **Stop watching** on a **Notification from Collie** in the Home conversation.
+- Tap the bell at the top of the Home conversation, then **Stop watching** next to the session.
 - In the session, open the **⋯** menu and tap **Stop Home from watching**.
 - Ask Home: "Stop watching the sample2 session."
 
@@ -205,6 +206,7 @@ Tell Home what should happen and when: "Every weekday at 9:00, check for depende
 - It uses your browser's time zone unless you name another.
 - A single run starts 5 minutes from now at the earliest. For something to do right away, ask Home to start a session.
 - A schedule can also run in Home itself, for work across projects, such as a weekly summary.
+- Home can tell you how each run went. Ask for it when you ask for the schedule, or later: "… and tell me here how it went." Collie then writes to this conversation after each run, and Home sums it up for you ([Have Home tell you how the runs went](schedules.md#have-home-tell-you-how-the-runs-went)). Home does this only when you ask, as each run makes it take a turn. To end it, ask Home, or tap **Stop reports** on a notification.
 - Home can list your schedules, with how their latest runs went, and delete them. To pause, edit or run one now, or to choose a new time, use **Schedules** (a tab on a phone, in the sidebar on a computer) ([Schedules](schedules.md)).
 
 ---

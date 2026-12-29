@@ -15,9 +15,9 @@ import { answerRules, back, claudeMissing, issues, me, paddockById, projectManag
 import { copyText } from '../util'
 import { askMyClaude, myClaude } from '../myClaude'
 import { ProjectCheck } from './Checks'
-import { claudeLevels, claudeUseText, ProjectClaudeAccount, useClaudeUse } from './ClaudeAccounts'
+import { claudeText, ProjectClaudeAccount, useClaudeUse } from './ClaudeAccounts'
 import { EnvEditor } from './Editors'
-import { askMyGitHub, gitHubLevels, isToken, myGitHub, ProjectGitHub, useGitHubUse, useText } from './GitHub'
+import { askMyGitHub, gitHubLevels, gitHubText, isToken, myGitHub, ProjectGitHub, useGitHubUse } from './GitHub'
 import { AnswerRules, AnswersLead, askAnswerRules, rulesFor, rulesText, rulesUnsaved } from './HomeAnswers'
 import { ProjectImage, projectImageText } from './Images'
 import { Spinner } from './icons'
@@ -62,15 +62,16 @@ export function ProjectSettings({ p }: { p: Project }) {
   const pd = p.elsewhere ? '' : p.paddock || ''
   const active = sessions.value.some((s) => s.projectId === p.id && (s.status === 'running' || s.status === 'waiting' || s.status === 'starting'))
 
-  const [env, setEnv] = useState<string[] | null>(null)
-  const [plugins, setPlugins] = useState<EffectivePlugin[] | null>(null)
-  const [ctrs, setCtrs] = useState<ProjectContainer[] | null>(null)
+  // (null: it couldn't be read.)
+  const [env, setEnv] = useState<string[] | null>()
+  const [plugins, setPlugins] = useState<EffectivePlugin[] | null>()
+  const [ctrs, setCtrs] = useState<ProjectContainer[] | null>()
   const [key, setKey] = useState<string | null>(null)
   const [memory, setMemory] = useState<OldMemoryOf | null>(null)
   // (The names alone: their values are asked for once the row is opened.)
-  const loadEnv = () => api<{ keys: string[] }>('GET', `/api/projects/${p.id}/env?names=1`).then((r) => setEnv(r.keys || []))
-  const loadPlugins = async () => isolated && setPlugins((await api<{ plugins: EffectivePlugin[] }>('GET', `/api/projects/${p.id}/plugins/effective`)).plugins)
-  const loadCtrs = async () => isolated && setCtrs(await api<ProjectContainer[]>('GET', `/api/projects/${p.id}/container`))
+  const loadEnv = () => read(setEnv, async () => (await api<{ keys: string[] }>('GET', `/api/projects/${p.id}/env?names=1`)).keys || [])
+  const loadPlugins = async () => isolated && read(setPlugins, async () => (await api<{ plugins: EffectivePlugin[] }>('GET', `/api/projects/${p.id}/plugins/effective`)).plugins)
+  const loadCtrs = async () => isolated && read(setCtrs, () => api<ProjectContainer[]>('GET', `/api/projects/${p.id}/container`))
   const reload = (f: () => Promise<unknown>) => () => void f().catch(() => {})
   // The rows come all at once, when it is known what they say: nothing comes
   // in above what one is looking at.
@@ -103,6 +104,13 @@ export function ProjectSettings({ p }: { p: Project }) {
     if (!ready) return
     for (const f of [loadPlugins, loadCtrs, askMyGitHub]) reload(f)()
   }, [isolated, pd])
+  // (What the server running it couldn't say while it was offline.)
+  const offline = !!p.elsewhere?.offline
+  const wasOffline = useRef(offline)
+  useEffect(() => {
+    if (wasOffline.current && !offline) for (const f of [loadEnv, loadPlugins, loadCtrs]) reload(f)()
+    wasOffline.current = offline
+  }, [offline])
 
   const claude = myClaude.value
   const claudeUsed = useClaudeUse('projects', p.id, `${isolated} ${pd}`)
@@ -123,10 +131,11 @@ export function ProjectSettings({ p }: { p: Project }) {
   const unsaved = (...what: string[]) => what.some((x) => hasDraft(draftKey(p, x)))
   const usual = (by: string) => (by === 'paddock' ? t('As in {name}', { name: paddockById.value.get(pd)?.name || t('the paddock') }) : undefined)
   const cl = claude && accountIn(claude, pd, p.id)
-  // (What agents get is known only for the projects of this server.)
-  const clText = claudeUsed ? claudeUseText(claudeUsed, claude?.accounts || []) : { value: p.elsewhere && claude ? (claudeLevels(claude, p).account?.name ?? t('None')) : undefined, why: undefined }
+  const clText = claude ? claudeText(p, claudeUsed, claude) : {}
   const g = gh && (gh.app || gh.cli || !!gh.conns?.length) ? gitHubLevels(gh, p) : null
-  const ghText = ghUsed ? useText(ghUsed, gh?.conns || []) : { value: p.elsewhere ? g?.text : undefined, why: undefined }
+  const ghText = gh ? gitHubText(p, ghUsed, gh) : {}
+  // What couldn't be read isn't as usual: it isn't known.
+  const unread = (x: unknown) => (offline ? t('Can’t be read right now (offline)') : x === null && t('Can’t be read right now'))
   const on = plugins?.filter((x) => x.enabled)
   const ownPlugins = plugins?.filter((x) => x.from === 'project').length || 0
   const running = ctrs?.filter((c) => c.running).length || 0
@@ -137,6 +146,8 @@ export function ProjectSettings({ p }: { p: Project }) {
   const mayRun = admin && manager
   const byWhom = admin ? t('An owner of its group who is an admin changes this') : t('Admins change this')
   const gpus = gpusOf(p)
+  const limits = limitsText(p)
+  const noLimits = unread(answered ? null : undefined)
 
   return (
     <div class="page-pad narrow psettings">
@@ -152,14 +163,14 @@ export function ProjectSettings({ p }: { p: Project }) {
             {() => <ProjectGitHub p={p} d={gh} used={ghUsed} />}
           </SettingRow>
         )}
-        <SettingRow at="secrets" name={t('Environment and secrets')} sub={<Whose own={!!env?.length} />} value={env ? (!env.length ? t('None') : env.length === 1 ? t('1 variable') : t('{n} variables', { n: env.length })) : undefined} unsaved={unsaved('secrets')}>
-          {() => (manager ? <Secrets p={p} onSaved={reload(loadEnv)} /> : <SecretNames keys={env} />)}
+        <SettingRow at="secrets" name={t('Environment and secrets')} sub={env ? <Whose own={!!env.length} /> : unread(env)} value={env ? (!env.length ? t('None') : env.length === 1 ? t('1 variable') : t('{n} variables', { n: env.length })) : undefined} unsaved={unsaved('secrets')}>
+          {() => (manager ? <Secrets p={p} onSaved={reload(loadEnv)} /> : <SecretNames keys={env ?? null} />)}
         </SettingRow>
         {isolated && (
           <SettingRow
             at="plugins"
             name={t('Plugins')}
-            sub={<Whose own={ownPlugins > 0} />}
+            sub={plugins ? <Whose own={ownPlugins > 0} /> : unread(plugins)}
             value={on ? (on.length ? t('{n} on', { n: on.length }) : t('None')) : undefined}
             unsaved={unsaved('plugins')}
           >
@@ -213,22 +224,22 @@ export function ProjectSettings({ p }: { p: Project }) {
             <SettingFixed at="network" name={t('Network')} sub={t('The project’s owner manages this setting.')} value={networkText(p)} />
           ))}
         {isolated && (
-          <SettingRow at="containers" name={t('Containers')} value={ctrs ? (running ? t('{n} running', { n: running }) : t('None running')) : undefined}>
+          <SettingRow at="containers" name={t('Containers')} sub={!ctrs && unread(ctrs)} value={ctrs ? (running ? t('{n} running', { n: running }) : t('None running')) : undefined}>
             {(open) => (
               <>
                 <Every ms={5000} when={open} f={reload(loadCtrs)} />
-                <Containers p={p} list={ctrs} reload={reload(loadCtrs)} />
+                <Containers p={p} list={ctrs ?? null} reload={reload(loadCtrs)} />
               </>
             )}
           </SettingRow>
         )}
         {isolated &&
           (mayRun ? (
-            <SettingRow at="limits" name={t('Memory, CPUs and processes')} sub={<Whose own={!!(p.memory || p.cpus || p.pids)} />} value={limitsText(p)} unsaved={unsaved('memory', 'cpus', 'pids')}>
+            <SettingRow at="limits" name={t('Memory, CPUs and processes')} sub={limits ? <Whose own={!!(p.memory || p.cpus || p.pids)} /> : noLimits} value={limits} unsaved={unsaved('memory', 'cpus', 'pids')}>
               {() => <Limits p={p} />}
             </SettingRow>
           ) : (
-            <SettingFixed at="limits" name={t('Memory, CPUs and processes')} sub={byWhom} value={limitsText(p)} />
+            <SettingFixed at="limits" name={t('Memory, CPUs and processes')} sub={limits ? byWhom : noLimits} value={limits} />
           ))}
         {isolated &&
           (!!sb.images?.length || !!p.image) &&
@@ -294,6 +305,17 @@ export function ProjectSettings({ p }: { p: Project }) {
 }
 
 const Failed = () => <p class="dim small">{t('This can’t be read right now.')}</p>
+
+/** Asks for something the page shows. What an earlier time brought stays when it fails. */
+async function read<T>(set: (f: (x: T | null | undefined) => T | null) => void, ask: () => Promise<T>) {
+  try {
+    const now = await ask()
+    set(() => now)
+  } catch (e) {
+    set((x) => x ?? null)
+    throw e
+  }
+}
 
 /** Does f again every so often, while it is on. */
 function Every({ ms, when, f }: { ms: number; when: boolean; f: () => void }) {

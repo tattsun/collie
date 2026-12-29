@@ -10,7 +10,7 @@ import { t } from '../i18n'
 import { RESTARTS, useChoice, useProjectSave, WORKING } from '../projectSave'
 import { draftOver } from '../settingsDrafts'
 import type { Saved } from '../settingsSave'
-import { mayStopAll, me, projectSandbox, toast, toastError } from '../store'
+import { mayStopAll, me, projectSandbox, runtimeKnown, toast, toastError } from '../store'
 import type { ContainerInfo, Project } from '../types'
 import { cls } from '../util'
 import { IAlert, Spinner } from './icons'
@@ -76,8 +76,10 @@ export interface LimitsSet {
 export const limitsIn = (l: LimitsSet) =>
   [memoryText(l.memory), l.cpus && l.cpus !== '0' && t('{n} CPUs', { n: l.cpus }), l.pids && t('{n} procs', { n: l.pids })].filter(Boolean).join(' · ') || t('No limits')
 
-/** What a container of the project may take, with what is as for the others. */
-export function limitsText(p: Project): string {
+/** What a container of the project may take, with what is as for the others:
+ *  nothing, while the server running it hasn't said what that is. */
+export function limitsText(p: Project): string | undefined {
+  if (!(p.memory || p.cpus || p.pids) && !runtimeKnown(p)) return
   const sb = projectSandbox(p)
   return limitsIn({ memory: p.memory || sb.memory, cpus: p.cpus || sb.cpus, pids: p.pids })
 }

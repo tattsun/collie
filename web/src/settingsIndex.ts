@@ -1196,6 +1196,12 @@ export const SCREENS_GROUP = { id: 'screens', name: tr('Other screens') }
 
 const topics = new Set(GROUPS.flatMap((g) => g.topics.map((x) => x.id)))
 
+/** What is typed on a tab another build adds, and not saved yet, is a draft
+ *  (settingsDrafts.ts) under this. */
+export const addedDrafts = (id: string) => 'added/' + id
+/** Under what the drafts of a topic are: any of them marks it in the list. */
+export const draftsOf = (topic: string, tabs: { id: string; topic?: string }[]) => [topic, ...tabs.filter((x) => addedTopic(x) === topic).map((x) => addedDrafts(x.id))]
+
 /** What another build adds, as settings: what it has for admins is a topic of
  *  its own unless it says which one it goes with, a card is with the updates
  *  it is shown above, and a screen is with the other screens. name and hint

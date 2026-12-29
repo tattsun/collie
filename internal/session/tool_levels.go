@@ -58,6 +58,10 @@ type ToolLevels struct {
 	Groups   map[string]*PluginNames `json:"groups"`
 	Projects map[string]ProjectLevel `json:"projects"`
 	Paddocks map[string]PaddockLevel `json:"paddocks"`
+	// Unread: the names of other servers (model.Elsewhere) whose projects
+	// aren't among Projects, for a build that shows those: they couldn't be
+	// read. The page says so. Never set here.
+	Unread []string `json:"unread,omitempty"`
 }
 
 var (

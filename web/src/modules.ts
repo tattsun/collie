@@ -33,7 +33,9 @@ export interface Screen extends Described {
 }
 
 /** Settings of the build's own, which only admins see, under Collie's of the
- *  topic they go with, or on a page of their own. */
+ *  topic they go with, or on a page of their own. What is typed there and not
+ *  saved yet, kept as a draft (settingsDrafts.ts) under added/<id>/…, marks
+ *  the topic in the list as not saved. */
 export interface AdminTab extends Described {
   /** Without a topic, the page is at #/settings/<id>. (#/admin/<id>, where
    *  it used to be, leads there or to its topic.) */

@@ -5,7 +5,7 @@ import { api, ApiError } from '../api'
 import { connecting, creating, TTL, type Connecting, type Ended } from '../githubPending'
 import { t, ts } from '../i18n'
 import { draftOf, dropDrafts, hasDraft, same } from '../settingsDrafts'
-import { authed, desktop, go, me, paddockById, paddocks, projects, toast, toastError, varsSaved } from '../store'
+import { authed, desktop, go, me, onlyChosen, paddockById, paddocks, projects, toast, toastError, varsSaved } from '../store'
 import type { PaddockGitHub, Project } from '../types'
 import { copyText } from '../util'
 import { IAlert, ICheck, IExternal, Spinner } from './icons'
@@ -747,6 +747,15 @@ export function useText(u: GitHubUse | undefined, conns: Conn[]): { value?: Comp
   }
 }
 
+/** What a project's row says of it, as for Claude accounts (claudeText). */
+export function gitHubText(p: Project, used: GitHubUse | null | undefined, d: MyGitHub): { value?: ComponentChildren; why?: string } {
+  const conns = d.conns || []
+  if (used || !p.elsewhere) return useText(used || undefined, conns)
+  const c = conns.find((x) => x.id === (d.projects?.[p.id] || d.default))
+  const { value, why } = useText({ from: c && !c.broken ? 'connection' : '', conn: c?.id, off: c?.broken ? 'broken' : undefined }, conns)
+  return { value, why: why || onlyChosen(p.elsewhere.name) }
+}
+
 function GitHubRows({ d, used, load }: { d: MyGitHub; used: GitHubUsed; load: () => void }) {
   // What was connected last: GitHub picks the account signed in there,
   // which may not be the one meant.
@@ -818,11 +827,11 @@ function GitHubRows({ d, used, load }: { d: MyGitHub; used: GitHubUsed; load: ()
         {(d.app || d.cli || conns.length > 0) && (
           <PlaceRows
             kind="project"
-            places={projects.value.filter((p) => !p.home && !p.elsewhere)}
+            places={projects.value.filter((p) => !p.home)}
             mine={() => conns.length > 0}
             own={(p) => !!d.projects?.[p.id] || (!!used.projects[p.id] && !same(used.projects[p.id], (p.paddock && used.paddocks[p.paddock]) || used.default))}
-            value={(p) => useText(used.projects[p.id], conns).value}
-            why={(p) => useText(used.projects[p.id], conns).why}
+            value={(p) => gitHubText(p, used.projects[p.id], d).value}
+            why={(p) => gitHubText(p, used.projects[p.id], d).why}
             href={(p) => `#/p/${p.id}/settings?at=github`}
             chip={t('This project only')}
           />
@@ -1022,7 +1031,6 @@ export function gitHubLevels(d: MyGitHub, p: Project) {
   const up = name(defaultConn(d, pd))
   return {
     own: !!own,
-    text: mine || up || t('None'),
     list: [
       { name: t('This project only'), value: mine || undefined, used: !!own },
       { name: pd ? t('For the paddock {name}', { name: paddockById.value.get(pd)?.name || t('the paddock') }) : t('By default'), value: up, used: !own && !!up },

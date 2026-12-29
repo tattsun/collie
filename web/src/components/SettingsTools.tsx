@@ -95,6 +95,9 @@ export function PlaceRows<P extends Place>({ kind, places, mine, own, value, why
   )
 }
 
+/** The servers whose projects aren't among the rows. */
+const unreadText = (l: ToolLevels | null) => !!l?.unread?.length && t('{names} couldn’t be read: what is set for projects there isn’t listed.', { names: l.unread.join(', ') })
+
 /** What an admin gives everyone, to those who can't change it: by name. */
 function Named({ list }: { list: [string, Names | undefined][] }) {
   const some = list.flatMap(([what, x]) => (x && count(x) ? [[what, x] as const] : []))
@@ -167,7 +170,7 @@ function Tools({ levels, load }: Shown) {
       </SettingBlock>
 
       {!desktop.value && (
-        <SettingBlock title={t('Plugins')} lead={t('For Claude Code. Agents get those of all rows; a row further down can turn off one from above.')}>
+        <SettingBlock title={t('Plugins')} lead={t('For Claude Code. Agents get those of all rows; a row further down can turn off one from above.')} note={unreadText(levels)}>
           <SettingRow at="global-plugins" name={t('The whole server')} sub={t('For everyone’s Claude Code in isolated projects')} value={pluginsText(server?.plugins)} unsaved={hasDraft('tools/plugins-global')}>
             {() =>
               admin ? (
@@ -239,7 +242,7 @@ function Env({ levels, load }: Shown) {
   const saved = t('Saved — applies to agents and shells started from now on')
   return (
     <>
-      <SettingBlock title={t('Environment variables')} lead={t('For agents and shells, in containers and on the server. Of the same name, the row further down is used.')}>
+      <SettingBlock title={t('Environment variables')} lead={t('For agents and shells, in containers and on the server. Of the same name, the row further down is used.')} note={unreadText(levels)}>
         {!desktop.value &&
           (admin ? (
             <SettingRow at="global-env" name={t('The whole server')} sub={t('For everyone’s agents and shells')} value={envText(levels?.server.env)} unsaved={hasDraft('env/global')}>

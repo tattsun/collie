@@ -7395,6 +7395,12 @@ a.cl-label {
   font-size: 13px;
   line-height: 1.5;
 }
+.sb-note {
+  margin: 8px 3px 0;
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
 .sb-rows {
   border: 1px solid var(--border);
   border-radius: var(--radius);

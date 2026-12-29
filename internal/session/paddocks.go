@@ -1089,7 +1089,7 @@ func (m *Manager) movePlan(a Actor, p model.Project, to string) PaddockMove {
 		}
 	}
 	for _, sc := range m.st.Schedules() {
-		if sc.ProjectID == p.ID && sc.FromHome && sc.Paddock == from && !sc.Paused {
+		if sc.ProjectID == p.ID && sc.FromHome && sc.Paddock == from && !sc.Paused && !onceOver(sc) {
 			mv.Schedules = append(mv.Schedules, scheduleName(sc))
 		}
 	}
@@ -1320,9 +1320,9 @@ func (m *Manager) MoveToPaddock(a Actor, pid, to string, req MoveReq) (PaddockMo
 	// Home's schedules there pause: their instructions were written in
 	// the paddock it left.
 	for _, sc := range m.st.Schedules() {
-		if sc.ProjectID == p.ID && sc.FromHome && sc.Paddock == from && !sc.Paused {
+		if sc.ProjectID == p.ID && sc.FromHome && sc.Paddock == from && !sc.Paused && !onceOver(sc) {
 			if nsc, ok := m.st.UpdateSchedule(sc.ID, func(x *model.Schedule) bool {
-				x.Paused, x.PausedWhy, x.NextAt, x.UpdatedAt = true, pausedMoved, 0, model.NowMs()
+				x.Paused, x.PausedWhy, x.NextAt, x.Waits, x.UpdatedAt = true, pausedMoved, 0, false, model.NowMs()
 				return true
 			}); ok {
 				m.pushSchedule(nsc)

@@ -20,8 +20,9 @@ import (
 )
 
 // Schedules start a session with the same instructions at set times (a
-// cron expression read in a time zone). Each belongs to the user who made
-// it: nobody else sees or changes it, and its sessions are theirs.
+// cron expression read in a time zone), or once, at a date and time (see
+// schedule_once.go for what differs then). Each belongs to the user who
+// made it: nobody else sees or changes it, and its sessions are theirs.
 //
 //   - Runs never overlap: a planned time that comes while the previous run
 //     is still going (working, waiting for the user, or with background work
@@ -69,8 +70,9 @@ var (
 	errNoInstructions   = errors.New("the instructions are empty")
 )
 
-// ScheduleReq creates a schedule (ProjectID, Prompt and Cron are required)
-// or changes one (nil fields are left as they are).
+// ScheduleReq creates a schedule (ProjectID, Prompt and either Cron or Once
+// are required) or changes one (nil fields are left as they are). Cron makes
+// a schedule that ran once recur, and Once the other way round.
 type ScheduleReq struct {
 	ProjectID *string `json:"projectId"`
 	Title     *string `json:"title"`
@@ -82,6 +84,7 @@ type ScheduleReq struct {
 	Worktree  *bool   `json:"worktree"`
 	Shared    *bool   `json:"shared"`
 	Cron      *string `json:"cron"`
+	Once      *string `json:"once"` // "2026-12-28T12:05", in TZ
 	TZ        *string `json:"tz"`
 	Paused    *bool   `json:"paused"`
 
@@ -118,7 +121,7 @@ func (m *Manager) ownSchedule(uid, id string) (model.Schedule, error) {
 func (m *Manager) CreateSchedule(a Actor, req ScheduleReq) (model.Schedule, error) {
 	m.schedMu.Lock()
 	defer m.schedMu.Unlock()
-	if len(m.Schedules(a.ID)) >= maxSchedules {
+	if m.liveSchedules(a.ID) >= maxSchedules {
 		return model.Schedule{}, errTooManySchedules
 	}
 	now := m.now()
@@ -127,7 +130,7 @@ func (m *Manager) CreateSchedule(a Actor, req ScheduleReq) (model.Schedule, erro
 	if req.fromHome {
 		sc.Paddock = a.Paddock
 	}
-	if req.ProjectID == nil || req.Prompt == nil || req.Cron == nil {
+	if req.ProjectID == nil || req.Prompt == nil || !given(req.Cron) && !given(req.Once) {
 		return model.Schedule{}, errors.New("a schedule needs a project, instructions and a time")
 	}
 	if err := m.applySchedule(a, &sc, req, true); err != nil {
@@ -135,8 +138,12 @@ func (m *Manager) CreateSchedule(a Actor, req ScheduleReq) (model.Schedule, erro
 	}
 	m.st.PutSchedule(sc)
 	m.pushSchedule(sc)
-	m.record(a, audit.Entry{Action: audit.ScheduleCreate, Scope: audit.ScopePersonal, Target: "schedule:" + sc.ID,
-		Detail: map[string]any{"project": sc.ProjectID, "agent": sc.Agent, "mode": sc.Mode, "cron": sc.Cron, "paused": sc.Paused}})
+	detail := map[string]any{"project": sc.ProjectID, "agent": sc.Agent, "mode": sc.Mode, "cron": sc.Cron, "paused": sc.Paused}
+	if sc.Once != "" {
+		delete(detail, "cron")
+		detail["once"], detail["tz"] = sc.Once, sc.TZ
+	}
+	m.record(a, audit.Entry{Action: audit.ScheduleCreate, Scope: audit.ScopePersonal, Target: "schedule:" + sc.ID, Detail: detail})
 	return sc, nil
 }
 
@@ -161,15 +168,21 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 	if err != nil {
 		return sc, err
 	}
-	was := sc.ProjectID
+	was, done := sc.ProjectID, sc.Done()
 	if err := m.applySchedule(a, &sc, req, false); err != nil {
 		return model.Schedule{}, err
+	}
+	if done && !sc.Done() && m.liveSchedules(a.ID) >= maxSchedules {
+		return model.Schedule{}, errTooManySchedules
 	}
 	// Its runs so far were in another project: their sessions and what
 	// went wrong in them are that project's, and go nowhere it doesn't
 	// (list_schedules shows the runs to the Homes of its project's
 	// paddock, also after it moved to another one).
 	moved := sc.ProjectID != was
+	if moved && sc.NotRun != "" {
+		sc.NotRun = notRunMoved
+	}
 	sc.UpdatedAt = m.now().UnixMilli()
 	// Keep runs noted since sc was read, and what they counted (or a pause
 	// they caused), unless the owner pauses or resumes it now.
@@ -232,11 +245,11 @@ func (m *Manager) pauseProjectSchedules(projectID string) {
 	defer m.schedMu.Unlock()
 	now := m.now().UnixMilli()
 	for _, sc := range m.st.Schedules() {
-		if sc.ProjectID != projectID || sc.Paused {
+		if sc.ProjectID != projectID || sc.Paused || onceOver(sc) {
 			continue
 		}
 		sc, _ = m.st.UpdateSchedule(sc.ID, func(x *model.Schedule) bool {
-			x.Paused, x.NextAt, x.UpdatedAt, x.PausedWhy = true, 0, now, whyHostRun
+			x.Paused, x.NextAt, x.Waits, x.UpdatedAt, x.PausedWhy = true, 0, false, now, whyHostRun
 			return true
 		})
 		m.pushSchedule(sc)
@@ -375,14 +388,23 @@ func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, cr
 		sc.Shared = false
 	}
 	retime := create
-	if req.Cron != nil {
-		sc.Cron = strings.Join(strings.Fields(*req.Cron), " ")
+	if given(req.Cron) && given(req.Once) {
+		return errCronAndOnce
+	}
+	was := *sc
+	if given(req.Once) {
+		sc.Once, sc.Cron = strings.TrimSpace(*req.Once), ""
+	} else if req.Cron != nil {
+		sc.Once, sc.Cron = "", strings.Join(strings.Fields(*req.Cron), " ")
 		retime = true
 	}
 	if req.TZ != nil {
 		sc.TZ = strings.TrimSpace(*req.TZ)
-		retime = true
+		retime = retime || sc.Once == ""
 	}
+	// (One that has run keeps its time while something else is changed.)
+	newTime := sc.Once != was.Once || sc.TZ != was.TZ
+	retime = retime || newTime
 	if req.Paused != nil {
 		// The owner decides now: Collie's reason to pause, and the failures
 		// that led to it, are over.
@@ -392,12 +414,16 @@ func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, cr
 			retime = true
 		}
 	}
-	if retime {
+	switch {
+	case !retime:
+	case sc.Once != "":
+		return m.timeOnce(sc, newTime, req.fromHome)
+	default:
 		times, err := ScheduleTimes(sc.Cron, sc.TZ, m.now(), 1)
 		if err != nil {
 			return err
 		}
-		sc.NextAt = times[0].UnixMilli()
+		sc.NextAt, sc.Waits, sc.NotRun = times[0].UnixMilli(), false, ""
 		if sc.Paused {
 			sc.NextAt = 0
 		}
@@ -411,14 +437,19 @@ func parseSchedule(expr, tz string) (*cron.Expr, *time.Location, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	loc, err := scheduleZone(tz)
+	return e, loc, err
+}
+
+func scheduleZone(tz string) (*time.Location, error) {
 	if tz == "" || strings.EqualFold(tz, "local") {
-		return nil, nil, errors.New("a schedule needs a time zone")
+		return nil, errors.New("a schedule needs a time zone")
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil {
-		return nil, nil, fmt.Errorf("unknown time zone %q", tz)
+		return nil, fmt.Errorf("unknown time zone %q", tz)
 	}
-	return e, loc, nil
+	return loc, nil
 }
 
 // ScheduleTimes lists the next n times a schedule would run after from, and
@@ -524,11 +555,16 @@ func (m *Manager) runDue(now time.Time) time.Time {
 			earliest = t
 		}
 	}
-	for _, sc := range m.st.Schedules() {
+	list := m.st.Schedules()
+	m.trimDone(list)
+	for _, sc := range list {
 		if sc.Paused || sc.NextAt == 0 {
 			continue
 		}
 		if now.UnixMilli() >= sc.NextAt {
+			if m.onceWaits(sc, now) {
+				continue // looked at again every scheduleTick
+			}
 			if catchUp(sc, now) {
 				// One make-up run at a time; the others wait their turn.
 				if turn := m.lastCatchUp.Add(catchUpGap); now.Before(turn) {
@@ -553,6 +589,9 @@ func catchUp(sc model.Schedule, now time.Time) bool {
 	if now.Sub(due) > catchUpAfter {
 		return true
 	}
+	if sc.Once != "" {
+		return false
+	}
 	e, loc, err := parseSchedule(sc.Cron, sc.TZ)
 	if err != nil {
 		return false
@@ -565,6 +604,9 @@ func catchUp(sc model.Schedule, now time.Time) bool {
 // next planned time and starts one run, however many planned times have
 // passed (more than one only when Collie was not running).
 func (m *Manager) fire(sc model.Schedule, now time.Time) model.Schedule {
+	if sc.Once != "" {
+		return m.fireOnce(sc, now)
+	}
 	due := time.UnixMilli(sc.NextAt)
 	e, loc, err := parseSchedule(sc.Cron, sc.TZ)
 	var next time.Time
@@ -593,12 +635,12 @@ func (m *Manager) fire(sc model.Schedule, now time.Time) model.Schedule {
 	case err != nil:
 		m.addRun(sc.ID, model.ScheduleRun{Trigger: trigger, At: now.UnixMilli(), Planned: due.UnixMilli(), Status: model.RunError, Error: err.Error()})
 		m.failedToStart(sc.ID)
-	case m.UserActive != nil && !m.UserActive(sc.Owner):
+	case !m.userActive(sc.Owner):
 		m.addRun(sc.ID, model.ScheduleRun{Trigger: trigger, At: now.UnixMilli(), Planned: due.UnixMilli(), Missed: missed,
-			Status: model.RunSkipped, Error: "Your account is disabled."})
+			Status: model.RunSkipped, Error: skippedDisabled})
 	case m.settle(sc.ID, false):
 		m.addRun(sc.ID, model.ScheduleRun{Trigger: trigger, At: now.UnixMilli(), Planned: due.UnixMilli(), Missed: missed,
-			Status: model.RunSkipped, Error: "The previous run was still running."})
+			Status: model.RunSkipped, Error: skippedBusy})
 	case m.awsSkip(sc):
 		m.addRun(sc.ID, model.ScheduleRun{Trigger: trigger, At: now.UnixMilli(), Planned: due.UnixMilli(), Missed: missed,
 			Status: model.RunSkipped, Error: scheduleAWSSkipped})
@@ -608,6 +650,12 @@ func (m *Manager) fire(sc model.Schedule, now time.Time) model.Schedule {
 	sc, _ = m.st.Schedule(sc.ID)
 	return sc
 }
+
+// Why a planned time was skipped (see also scheduleAWSSkipped).
+const (
+	skippedDisabled = "Your account is disabled."
+	skippedBusy     = "The previous run was still running."
+)
 
 // scheduleSessionReq is the session a run starts, for the schedule's owner.
 // A model or effort left empty is the owner's default at the time of the
@@ -642,6 +690,7 @@ func (m *Manager) launch(sc model.Schedule, trigger string, planned int64, misse
 	}
 	s, err := m.createSession(who, req, "schedule")
 	if err == nil {
+		m.onceRan(sc.ID)
 		m.goBg(func() { m.trimScheduleRuns(sc.ID) })
 		return run
 	}
@@ -658,12 +707,16 @@ func (m *Manager) launch(sc model.Schedule, trigger string, planned int64, misse
 		}
 		r.Status, r.Error, r.EndedAt = model.RunError, err.Error(), now
 	})
+	if sc.Once != "" && planned != 0 {
+		m.setNotRun(sc.ID, err.Error())
+	}
 	m.failedToStart(sc.ID)
 	return run
 }
 
 // failedToStart counts a run that couldn't start, and tells the owner (no
-// session does): that it failed, or that the schedule is paused now.
+// session does): that it failed (of one that runs once, Schedule.NotRun says
+// more), or that the schedule is paused now.
 func (m *Manager) failedToStart(id string) {
 	sc, paused := m.countRun(id, model.RunError)
 	if notify := m.NotifySchedule; !paused && sc.ID != "" && notify != nil {
@@ -693,7 +746,11 @@ func (m *Manager) countRun(id, outcome string) (model.Schedule, bool) {
 // countOutcome counts a finished run: failures in a row, until a run
 // succeeds. maxFailures of them pause the schedule, with a reason its
 // owner sees and an entry in its history. It reports whether it paused it.
+// One that runs once doesn't go on failing by itself: nothing to pause.
 func countOutcome(x *model.Schedule, outcome string, now int64) bool {
+	if x.Once != "" {
+		return false
+	}
 	switch outcome {
 	case model.RunOK:
 		x.Failures = 0
@@ -732,7 +789,8 @@ func (m *Manager) addRun(id string, run model.ScheduleRun) {
 		run.ID = model.NewID()
 	}
 	sc, changed := m.st.UpdateSchedule(id, func(x *model.Schedule) bool {
-		if run.Status == model.RunSkipped && len(x.Runs) > 0 {
+		spendOnce(x, run)
+		if run.Status == model.RunSkipped && len(x.Runs) > 0 && x.Once == "" {
 			if top := &x.Runs[0]; top.Status == model.RunSkipped && top.Error == run.Error {
 				top.Count = max(top.Count, 1) + 1
 				top.At, top.Planned = run.At, run.Planned

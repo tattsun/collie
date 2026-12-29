@@ -2,7 +2,7 @@
 
 **English** | [日本語](schedules.ja.md) · [Contents](README.md)
 
-A schedule starts an agent with the same instructions at set times: every morning, every Friday evening, once a month. Use it for recurring work such as checking for dependency updates or summing up the week. This chapter shows how to make one, what each run is, and what Collie does when a run can't go ahead: when the previous one is still going, when Collie was down, when a run waits for your approval, or when runs keep failing.
+A schedule starts an agent with the same instructions at set times: every morning, every Friday evening, once a month. Use it for recurring work such as checking for dependency updates or summing up the week. A schedule can also run just once, at a date and time you choose, such as tomorrow morning after tonight's deploy. This chapter shows how to make one, what each run is, and what Collie does when a run can't go ahead: when the previous one is still going, when Collie was down, when a run waits for your approval, or when runs keep failing.
 
 ## What a schedule does
 
@@ -19,8 +19,8 @@ At each planned time, Collie starts a new session in the project you chose, with
 2. Tap **New schedule**.
 3. In **Instructions**, write what each run's agent should do. For example: "Check for outdated dependencies. If any can be updated safely, update them, run the tests and open a pull request."
 4. Under **Project**, choose where it runs. As on the New session screen, you can type part of its name to find it. Choose **Home** for work that spans projects, such as a weekly summary.
-5. Under **When**, choose **Every day**, **Weekdays**, **Weekly** (then tap the days), **Monthly** (then the day), **Hourly** (then the minutes past the hour) or **Custom (cron)**, and set the time.
-6. Check the time zone below it. It starts as your browser's. **Next runs:** shows the next few times, so you can see the setting is right.
+5. Under **When**, choose **Once** (then the date; see [Run something once](#run-something-once)), **Every day**, **Weekdays**, **Weekly** (then tap the days), **Monthly** (then the day), **Hourly** (then the minutes past the hour) or **Custom (cron)**, and set the time.
+6. Check the time zone below it. It starts as your browser's. The line under it shows when it runs, so you can see the setting is right: the next few times, or for **Once** the date and how long until then.
 7. Give it a **Name** if you like. It also becomes the title of each run's session.
 8. Choose the **Agent** and its **Permissions** (see [Approvals in scheduled runs](#approvals-in-scheduled-runs)). The agent starts as the one a new session in that project would start with ([Advanced settings](sessions.md#advanced-settings)); the permissions always start as the agent's default.
 9. Leave **Model** and **Effort** at **Your default** to use your defaults for new sessions as they are at each run, or pick one. **Other…** takes a model id that isn't listed; OpenCode's models have a search ([Choose one of OpenCode's models](sessions.md#choose-one-of-opencodes-models)). If an OpenCode run's model doesn't take the effort, the run goes on with the model's own default and says so.
@@ -32,12 +32,27 @@ At each planned time, Collie starts a new session in the project you chose, with
 
 **Custom (cron)** takes a standard cron expression, "minute hour day-of-month month day-of-week". For example, `30 8 * * 1-5` runs on weekdays at 8:30.
 
+## Run something once
+
+Choose **Once** under **When** for work that should happen a single time, later: check a deploy tomorrow morning, or start something long tonight. It gets a new session at that time, like any run.
+
+![Diagram: a schedule that runs once. A schedule for December 28 at 12:05 in the project “shop”. When that time comes, one of four things happens. Usually a new session starts, and the schedule moves to Already run. If a run of it from before is still going, it waits and starts when that one ends. If Collie isn't running, it starts when Collie runs again. If it can't start, for example because an AWS sign-in has ended, it shows as Didn't run: you are notified and told why, and you choose Run now or New time.](images/schedule-once.svg)
+
+- **Run now** before its time starts an extra run. The planned one still runs at its time, and the page says so.
+- Once it has run, it moves to **Already run** at the bottom of **Schedules**. Tap it to see how it went; the button beside it opens its session.
+- To have it run again, open its page and tap **New time**.
+
+If it couldn't run, nothing makes up for it later on its own, so Collie tells you: you get a notification, and it shows as **Didn't run** at the top of **Schedules**, with the reason. That happens when it can't start (the server's disk is full, for example), when your AWS sign-in has ended, or when a run from before was still going a whole day later. Put right what went wrong, then tap **Run now** or **New time** on its page.
+
+> [!NOTE]
+> **How it works:** A recurring schedule can skip a time, because the next one comes soon. One that runs once has no next time, so it waits for the run before it instead of skipping. It doesn't start by itself hours or days late for any other reason than Collie being down: whether that still makes sense is yours to decide.
+
 ## Run it now, pause, change or delete it
 
 Open the schedule from **Schedules**. Its page shows when it runs next, its settings and instructions, and its history.
 
 - **Run now** starts a run right away and opens its session. It is greyed out while the previous run is still going.
-- **Pause** stops the planned runs; **Resume** starts them again.
+- **Pause** stops the planned runs; **Resume** starts them again. One that runs once and was paused at its time needs a **New time** instead. Saving it turns the schedule on again.
 - **Edit** changes anything you set when you made it.
 - The bin button deletes the schedule. The sessions it already started are kept.
 
@@ -56,12 +71,13 @@ The schedule's **History** lists its latest runs, newest first. Each one says ho
 - **Run now**: you started it.
 - **Late run**: Collie wasn't running at the planned time (see below).
 - **Skipped**, or **Skipped** with a count: a planned time didn't run, with the reason under it.
+- **Didn't run**: the same, for a schedule that runs once.
 
 and how it went: **Running**, **Succeeded** or **Failed**, with the reason when there is one. Tap a run to open its session.
 
 ## Runs never overlap
 
-A planned time is skipped while the previous run is still working, waiting for you, or has work left in the background. The skip is noted in the history.
+A planned time is skipped while the previous run is still working, waiting for you, or has work left in the background. The skip is noted in the history. A schedule that runs once waits for the previous run to end instead, for a day at most.
 
 > [!NOTE]
 > **How it works:** Two runs of the same instructions at once would work on the same things and get in each other's way, and a slow run would pile up behind itself. So a schedule runs one at a time, and a run that takes longer than the gap only means the next planned time is skipped.
@@ -81,7 +97,7 @@ Runs start while you may be away. If the run's permission mode asks first, the a
 > [!NOTE]
 > **How it works:** Six hours is long enough for someone who looks at Collie a few times a working day to answer, and short enough that a daily schedule doesn't skip day after day while you are away.
 
-If your Claude account reaches Claude through Amazon Bedrock with an AWS sign-in, and that sign-in has ended, runs are skipped until you sign in again in **Settings** → **Agent accounts**. You are reminded once. These skips don't count as failures.
+If your Claude account reaches Claude through Amazon Bedrock with an AWS sign-in, and that sign-in has ended, runs are skipped until you sign in again in **Settings** → **Agent accounts**. You are reminded once. These skips don't count as failures. A schedule that runs once then shows as **Didn't run** ([Run something once](#run-something-once)).
 
 ## When runs fail
 
@@ -106,10 +122,10 @@ Its branch is deleted with it only when the default branch already has all of it
 
 ## Limits and good to know
 
-- A schedule runs at most every 5 minutes. You can have up to 50.
-- A time that a daylight-saving change skips doesn't run that day; a time it repeats runs once.
+- A schedule runs at most every 5 minutes. You can have up to 50, not counting those under **Already run**. Of those, the latest 20 are kept. Older ones are deleted, and their sessions stay.
+- A time that a daylight-saving change skips doesn't run that day; a time it repeats runs once. For **Once**, the form refuses a skipped time and uses the first of a repeated one.
 - **Monthly** on the 29th, 30th or 31st doesn't run in months without that day.
-- Moving a project to run directly on the server pauses its schedules. Check them, then turn them back on in **Schedules**.
+- Moving a project to run directly on the server pauses its schedules. Check them, then turn them back on in **Schedules**. Those that already ran once stay as they are.
 - A run that hits your plan's usage limit counts as failed. With **Continue automatically once the limit resets** on, its session goes on after the reset, unless the next run comes first ([When you reach the usage limit](accounts.md#when-you-reach-the-usage-limit)). The history still says **Failed**.
 - You can also ask Home to make a schedule ([Home](home.md#schedules-through-home)). Home can't make one in **Bypass** or **Full access**, and schedules Home made never run in a project that runs directly on the server. A schedule a paddock's Home made stays in that [paddock](paddocks.md): you can't change it to a project of another one.
 - Changing a schedule's project starts its history anew.

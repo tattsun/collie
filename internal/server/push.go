@@ -37,7 +37,7 @@ type pushPayload struct {
 	// account's AWS sign-in ended; Title is the account's name), test,
 	// bedtime (the user's bedtime ended and N sessions need them),
 	// system (Kind says what happened, see package ops; N is a number it
-	// shows), schedule (Kind: failed | paused, about the Schedule with
+	// shows), schedule (Kind: failed | missed | paused, about the Schedule with
 	// Title), comment (Kind: comment | reply | mention, a comment By
 	// someone in the session), or notice (another build's news: Title,
 	// Body, URL, Tag; see Notify).
@@ -316,7 +316,8 @@ func (s *Server) notifySchedule(sc model.Schedule, event string) {
 }
 
 // NotifySchedule tells a schedule's owner that a run couldn't start
-// ("failed") or that it paused ("paused"), as notifySchedule does. project
+// ("failed"; "missed" on their devices when it was to run once and didn't)
+// or that it paused ("paused"), as notifySchedule does. project
 // names the schedule's project when this server doesn't keep the
 // schedule (a build shows it from elsewhere, see session.RemoteSchedules).
 func (s *Server) NotifySchedule(sc model.Schedule, project, event string) {
@@ -331,8 +332,11 @@ func (s *Server) NotifySchedule(sc model.Schedule, project, event string) {
 	if title == "" {
 		title = project
 	}
+	if event == "failed" && sc.NotRun != "" {
+		event = "missed" // it was to run once: no later run makes up for it
+	}
 	urgency := "normal"
-	if event == "paused" {
+	if event != "failed" {
 		urgency = "high"
 	}
 	s.pushTo(u, push.Message{TTL: 24 * time.Hour, Urgency: urgency, Topic: "schedule-" + sc.ID}, func(lang string) []byte {

@@ -12,12 +12,14 @@ import (
 )
 
 // The Home agent's schedule tools: the user asks Home for recurring work
-// ("every Friday at 18:00, sum up the week's merges") and it sets it up.
+// ("every Friday at 18:00, sum up the week's merges") or work at a later
+// time ("tomorrow at 9:00, check the deploy") and it sets it up.
 
 var scheduleToolDefs = []map[string]any{
 	{
 		"name": "create_schedule",
-		"description": "Schedule an agent session that starts at set times with the same instructions, e.g. every weekday at 9:00 or every Friday at 18:00. " +
+		"description": "Schedule an agent session that starts at set times with the same instructions, e.g. every weekday at 9:00 or every Friday at 18:00 (`cron`), " +
+			"or a single time, e.g. tomorrow at 9:00 (`at`). Give one of the two. " +
 			"Each run is a new session; its agent does not see this conversation, so make the prompt self-contained. " +
 			"Runs never overlap: a time is skipped while the previous run is still going. Returns the schedule and its next run times.",
 		"inputSchema": obj(map[string]any{
@@ -25,6 +27,8 @@ var scheduleToolDefs = []map[string]any{
 			"prompt":  prop("string", "Instructions for each run's agent"),
 			"cron": prop("string", `When, as a cron expression "minute hour day-of-month month day-of-week": "0 9 * * *" every day at 9:00, `+
 				`"0 9 * * 1-5" weekdays at 9:00, "0 18 * * 5" Fridays at 18:00, "30 8 1 * *" the 1st of every month at 8:30. At most every 5 minutes`),
+			"at": prop("string", `Instead of cron, to run a single time: the date and time as "2026-12-28T12:05", in the time zone below (no offset), at least 5 minutes from now. `+
+				"For work that repeats, use cron rather than a run that schedules the next one"),
 			"timezone": prop("string", "IANA time zone of that time, e.g. Asia/Tokyo or America/New_York (default: that of the user's browser, else of their other schedules, else the server's)"),
 			"agent":    map[string]any{"type": "string", "enum": agent.Names, "description": "Which agent (default claude)"},
 			"mode": prop("string", modeHelp+". "+
@@ -33,11 +37,12 @@ var scheduleToolDefs = []map[string]any{
 			"effort":   prop("string", effortHelp),
 			"worktree": prop("boolean", "Each run works on its own git branch and checkout (default: on for git projects, as in Schedules; false works in the project's folder)"),
 			"title":    prop("string", "Short name for the schedule and its sessions (default: from the prompt)"),
-		}, "project", "prompt", "cron"),
+		}, "project", "prompt"),
 	},
 	{
-		"name":        "list_schedules",
-		"description": "List the user's schedules: id, project, when (cron and time zone), next run, whether paused, and the latest runs with their status and session id (read one with read_session).",
+		"name": "list_schedules",
+		"description": "List the user's schedules: id, project, when (cron, or `at` for those that run a single time, and time zone), next run, whether paused, and the latest runs with their status and session id (read one with read_session). " +
+			"`done`: it ran, and won't again. `didNotRun`: its time passed without a run, and why; the user can run it now or choose a new time in Collie.",
 		"inputSchema": obj(map[string]any{}),
 	},
 	{
@@ -55,6 +60,7 @@ func (m *Manager) callScheduleTool(a Actor, name string, raw json.RawMessage) (t
 			Project  string `json:"project"`
 			Prompt   string `json:"prompt"`
 			Cron     string `json:"cron"`
+			At       string `json:"at"`
 			TZ       string `json:"timezone"`
 			Agent    string `json:"agent"`
 			Mode     string `json:"mode"`
@@ -66,7 +72,7 @@ func (m *Manager) callScheduleTool(a Actor, name string, raw json.RawMessage) (t
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return "", true, err
 		}
-		text, err = m.toolCreateSchedule(a, p.Project, p.Prompt, p.Cron, p.TZ, p.Agent, p.Mode, p.Model, p.Effort, p.Title, p.Worktree)
+		text, err = m.toolCreateSchedule(a, p.Project, p.Prompt, p.Cron, p.At, p.TZ, p.Agent, p.Mode, p.Model, p.Effort, p.Title, p.Worktree)
 		return text, true, err
 	case "list_schedules":
 		text, err = m.toolListSchedules(a)
@@ -136,7 +142,7 @@ func (m *Manager) homeSchedule(a Actor, id string) (model.Schedule, error) {
 	return sc, nil
 }
 
-func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, agentName, mode, mdl, effort, title string, worktree *bool) (string, error) {
+func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, at, tz, agentName, mode, mdl, effort, title string, worktree *bool) (string, error) {
 	p, err := m.scheduleProject(a, project)
 	if err != nil {
 		return "", err
@@ -153,8 +159,11 @@ func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, age
 		}
 		return &v
 	}
+	if strings.TrimSpace(cronExpr) == "" && strings.TrimSpace(at) == "" {
+		return "", errors.New("say when it runs: `cron` for set times, or `at` for a single time")
+	}
 	wt := worktreeOr(worktree, p)
-	req := ScheduleReq{ProjectID: &p.ID, Prompt: &prompt, Cron: &cronExpr, Worktree: &wt,
+	req := ScheduleReq{ProjectID: &p.ID, Prompt: &prompt, Cron: given(cronExpr), Once: given(at), Worktree: &wt,
 		TZ: given(tz), Agent: given(agentName), Mode: given(mode), Model: given(mdl), Effort: given(effort), Title: given(title), fromHome: true}
 	sc, err := m.CreateSchedule(a, req)
 	if err != nil {
@@ -162,6 +171,9 @@ func (m *Manager) toolCreateSchedule(a Actor, project, prompt, cronExpr, tz, age
 	}
 	out := m.scheduleSummary(a, sc, 3)
 	out["note"] = "Tell the user when it first runs. They can pause, change or run it now in Collie (Schedules)."
+	if sc.Once != "" {
+		out["note"] = "Tell the user when it runs. They can pause, change or run it now in Collie (Schedules)."
+	}
 	return pretty(out), nil
 }
 
@@ -197,7 +209,12 @@ func (m *Manager) scheduleSummary(a Actor, sc model.Schedule, next int) map[stri
 	}
 	out := map[string]any{
 		"id": sc.ID, "title": scheduleName(sc), "project": project, "agent": sc.Agent, "mode": sc.Mode,
-		"cron": sc.Cron, "timezone": sc.TZ,
+		"timezone": sc.TZ,
+	}
+	if sc.Once != "" {
+		out["at"] = sc.Once
+	} else {
+		out["cron"] = sc.Cron
 	}
 	// What its runs start with now (an empty setting follows the user's defaults).
 	mdl, effort := m.ResolveModelEffort(sc.Owner, sc.Agent, sc.Model, sc.Effort)
@@ -210,6 +227,18 @@ func (m *Manager) scheduleSummary(a Actor, sc model.Schedule, next int) map[stri
 	}
 	if sc.Paused {
 		out["paused"] = true
+	} else if sc.Once != "" {
+		switch {
+		case sc.NextAt != 0:
+			out["nextRuns"] = []string{when(sc.NextAt)}
+			if sc.Waits {
+				out["waits"] = "its time has come; it starts when the run before it ends"
+			}
+		case sc.NotRun != "":
+			out["didNotRun"] = sc.NotRun
+		case sc.Done():
+			out["done"] = true
+		}
 	} else if times, err := ScheduleTimes(sc.Cron, sc.TZ, m.now(), next); err == nil {
 		var s []string
 		for _, t := range times {

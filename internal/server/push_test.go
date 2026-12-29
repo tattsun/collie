@@ -449,6 +449,18 @@ func TestScheduleNotifications(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("nothing pushed for a run that couldn't start")
 	}
+	// It was to run once: nothing makes up for it, and their devices say so.
+	missed := sc
+	missed.Once, missed.NotRun = "2026-12-28T12:05", "the disk is full"
+	s.m.NotifySchedule(missed, "failed")
+	select {
+	case p := <-got:
+		if p.urgency != "high" {
+			t.Fatalf("pushed %+v", p)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("nothing pushed for a single run that didn't happen")
+	}
 	yes := true
 	if _, err := s.users.CreateUser("other-admin", "Other", true); err != nil {
 		t.Fatal(err)

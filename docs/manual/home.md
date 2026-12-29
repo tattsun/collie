@@ -200,11 +200,12 @@ Your message reaches Home with a link to that page, and Home reads it before it 
 
 ## Schedules through Home
 
-Tell Home what should happen and when: "Every weekday at 9:00, check for dependency updates in sample2 and open a pull request if any are safe." Home creates the schedule and tells you when it first runs.
+Tell Home what should happen and when: "Every weekday at 9:00, check for dependency updates in sample2 and open a pull request if any are safe." Home creates the schedule and tells you when it first runs. It can also be a single time: "Tomorrow at 9:00, check in sample2 that last night's deploy went through."
 
 - It uses your browser's time zone unless you name another.
+- A single run starts 5 minutes from now at the earliest. For something to do right away, ask Home to start a session.
 - A schedule can also run in Home itself, for work across projects, such as a weekly summary.
-- Home can list your schedules and delete them. To pause, edit or run one now, use **Schedules** (a tab on a phone, in the sidebar on a computer) ([Schedules](schedules.md)).
+- Home can list your schedules, with how their latest runs went, and delete them. To pause, edit or run one now, or to choose a new time, use **Schedules** (a tab on a phone, in the sidebar on a computer) ([Schedules](schedules.md)).
 
 ---
 

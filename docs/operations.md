@@ -105,7 +105,7 @@ When someone leaves, do it in this order:
 3. **Move their projects and schedules** (**Move projects & schedules…** in the same row) to another person or a group, if they should stay:
    - Projects keep their folder on disk and their settings, project secrets included, which the new owner can then read.
    - The sessions they started in those projects stay private to them, and are deleted with their account. When the projects go to a group, you can share those sessions with the group instead. Members can read them but not instruct them; to carry the work on, a member starts a session of their own from one (**Continue as my own session**).
-   - Schedules arrive paused, because they would run on the new owner's agent accounts. The new owner checks them and turns them on. A schedule only moves to someone who can see its project; for a group, choose the member who gets them.
+   - Schedules arrive paused, because they would run on the new owner's agent accounts. The new owner checks them and turns them on. A schedule only moves to someone who can see its project; for a group, choose the member who gets them. Those that already ran once stay behind.
    - Projects that run directly on the server can't go to a group. Move them to a person.
    - Their [paddocks](security.md#paddocks) go along with the projects, and the paddocks' Homes go back to the allowlist. Their own Homes there don't go along: they are deleted with their account.
 4. **Delete** them (**Delete…** there). The dialog lists what goes and what stays, and asks you to type their name.

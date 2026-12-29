@@ -45,7 +45,7 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 
 ## Schedules
 
-**Schedules** (in the sidebar, or a tab on a phone) start a session with the same instructions at set times: every day, on weekdays, on chosen days of the week, monthly, hourly, or any cron expression, in the time zone you pick. "Run now" starts one right away.
+**Schedules** (in the sidebar, or a tab on a phone) start a session with the same instructions at set times: every day, on weekdays, on chosen days of the week, monthly, hourly, or any cron expression, in the time zone you pick. Or once, at a date and time you pick. "Run now" starts one right away.
 
 - Each run is a new session, marked with a clock in the session list. It runs with your agent accounts and your instructions for all sessions, and only you see or change the schedule.
 - The sessions of the latest 10 runs are kept (admins can change the number). Older ones are deleted with their worktrees, unless you continued them by sending a message, their agent is at work, or their worktree has uncommitted changes.
@@ -54,8 +54,16 @@ A clean check runs a command you choose, such as your tests, on a session's comm
 - If Collie is not running at a planned time (stopped, restarting for an update), it runs once when it starts again, however many times were missed. These make-up runs start 30 seconds apart, not all at once.
 - Runs start while you may be away. With a permission mode that asks first, a run stops at the first approval and waits in **Needs you**, and the next planned times are skipped until it ends. After 6 hours of waiting, the next planned time runs anyway. The waiting session stays in **Needs you**, and you can still answer it.
 - After 3 failed runs in a row, the schedule pauses itself and you get a notification. A run that couldn't start at all (the project is gone, the server's disk is full …) counts too, and you are notified of each one. A run that you stopped doesn't count. Turning the schedule on again starts the count over.
+- One that runs once isn't skipped, since no later run makes up for it:
+  - If a run of it from before is still going, it waits and starts when that one ends, up to 24 hours after its time.
+  - If Collie isn't running at its time, it runs when Collie starts again, like any schedule.
+  - If it can't start, your AWS sign-in has ended or your account is disabled, it doesn't run, now or later by itself. It shows as **Didn't run** with the reason and, unless your account is disabled, you get a notification. **Run now** takes its place, or choose a new time.
+  - Paused past its time, it can't be resumed: choose a new time, or **Run now**.
+  - **Run now** before its time is an extra run: the planned one still runs.
+  - Failed runs don't pause it.
+- Schedules that ran once are listed under **Already run**: the latest 20, which don't count towards the limit of 50 schedules. Older ones are deleted; their sessions stay.
 - Schedules that Home makes for you use your browser's time zone, unless you name another. Collie remembers the time zone of the browser you last opened it in.
-- A schedule runs at most every 5 minutes. Times that a daylight-saving change skips don't run that day; times it repeats run once.
+- A schedule runs at most every 5 minutes, and a single run that Home plans starts at least 5 minutes later. Times that a daylight-saving change skips don't run that day; times it repeats run once. For a schedule that runs once, a skipped time is refused, and a repeated one means the first.
 - Moving a project to the host (Project → Settings) pauses its schedules. Turn them back on in **Schedules** once you've checked them. Schedules that Home made never run there.
 
 ## Issues and epics
@@ -296,7 +304,7 @@ Project → Settings shows which plugins your agents get there and which level d
 
 - "What did I do this week?" or "How does auth work in sample2?" It reads your projects, session history and code to answer.
 - "Start a session in sample2 to fix the tests." It can start sessions and send instructions to your existing ones.
-- "Every Friday at 18:00, sum up what was merged this week." It can create, list and delete your schedules.
+- "Every Friday at 18:00, sum up what was merged this week," or "Tomorrow at 9:00, check the deploy." It can create, list and delete your schedules.
 - "Tell me when it's done, and check the diff first." Home follows the sessions it starts. When one finishes its turn, waits for you, or fails, Collie wakes Home with a short notification. Home then reads the session and its changes and takes the work forward. It can also stop and archive your sessions.
 - "Plan the passkey sign-in across api-server and web-client." Home can create an epic with its contract and one issue in each project, in the order they must be done, and start sessions from them ([Issues and epics](#issues-and-epics)).
 - "Archive the finished sessions in collie." Home lists the finished ones with the same check as **Archive sessions…**, and archives several in one go.

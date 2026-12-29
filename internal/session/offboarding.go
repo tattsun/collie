@@ -183,7 +183,7 @@ func (m *Manager) OffboardingPreview(uid string) Offboarding {
 		}
 	}
 	for _, sc := range m.st.Schedules() {
-		if sc.Owner == uid {
+		if sc.Owner == uid && !ranOnce(sc) {
 			out.Schedules = append(out.Schedules, OffboardSchedule{ID: sc.ID, Title: sc.Title, Project: projectName(sc.ProjectID), Paused: sc.Paused})
 		}
 	}
@@ -335,7 +335,7 @@ func (m *Manager) TransferUser(from string, req TransferReq) (TransferResult, er
 	}
 	var schedules []model.Schedule
 	for _, sc := range m.st.Schedules() {
-		if sc.Owner == from {
+		if sc.Owner == from && !ranOnce(sc) {
 			schedules = append(schedules, sc)
 		}
 	}
@@ -431,7 +431,7 @@ func (m *Manager) TransferUser(from string, req TransferReq) (TransferResult, er
 	}
 
 	now := m.now().UnixMilli()
-	count := len(m.Schedules(schedOwner))
+	count := m.liveSchedules(schedOwner)
 	for _, sc := range schedules {
 		p, ok := m.st.Project(sc.ProjectID)
 		switch {
@@ -445,6 +445,7 @@ func (m *Manager) TransferUser(from string, req TransferReq) (TransferResult, er
 		count++
 		nsc, _ := m.st.UpdateSchedule(sc.ID, func(x *model.Schedule) bool {
 			x.Owner, x.Paused, x.NextAt, x.UpdatedAt = schedOwner, true, 0, now
+			x.Waits, x.NotRun = false, "" // (resumed with a new time, if its own has passed)
 			if p.OwnerGroup == "" {
 				x.Shared = false
 			}

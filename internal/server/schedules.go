@@ -67,9 +67,19 @@ func (s *Server) runSchedule(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, run)
 }
 
-// scheduleTimes previews when a cron expression runs (?cron=…&tz=…).
+// scheduleTimes previews when a cron expression runs (?cron=…&tz=…), or the
+// moment of a single run (?once=…&tz=…).
 func (s *Server) scheduleTimes(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if once := q.Get("once"); once != "" {
+		at, err := session.OnceTime(once, q.Get("tz"), time.Now())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"times": []int64{at.UnixMilli()}})
+		return
+	}
 	times, err := session.ScheduleTimes(q.Get("cron"), q.Get("tz"), time.Now(), 3)
 	if err != nil {
 		fail(w, err)

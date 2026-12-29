@@ -15,7 +15,7 @@ About the sessions you started:
 And also:
 
 - Comments: a comment in a session of yours, a reply in a thread you wrote in, and a comment that mentions you (`@` and your user name).
-- Your schedules: a run that couldn't start, and a schedule that paused itself after failing several times in a row ([Schedules](schedules.md)).
+- Your schedules: a run that couldn't start, one that was to run once and didn't, and a schedule that paused itself after failing several times in a row ([Schedules](schedules.md)).
 - Amazon Bedrock: the AWS sign-in of one of your Bedrock accounts is about to end, or has ended ([Connecting your accounts](accounts.md)).
 - Your account's security, such as a passkey added to your account with a recovery link.
 - Collie restarting soon for an update.

@@ -9,7 +9,7 @@ import type { Session } from '../types'
 import { listState, type ListState } from '../attention'
 import { rowState, type Branch, type Conversation, type Groups, type Person } from '../sessionGroups'
 import { homeChat, homeProject, mine, projectById, route, scheduleById, shownStatus, turnFailed, userById, userName } from '../store'
-import { describeCron } from '../schedule'
+import { describeTiming } from '../schedule'
 import { t } from '../i18n'
 import { ago, clockTime, cls } from '../util'
 import { Archivable } from './Archive'
@@ -219,7 +219,7 @@ function ConversationRow({ c, view }: { c: Conversation; view: View }) {
   const has = c.live.length + c.done.length > 0
   const { state, n } = rowState(c)
   const sched = s.schedule ? scheduleById.value.get(s.schedule) : undefined
-  const when = s.schedule ? (sched ? describeCron(sched.cron) : t('Started by a schedule')) : ''
+  const when = s.schedule ? (sched ? describeTiming(sched) : t('Started by a schedule')) : ''
   const active = s.id === view.active
   return (
     <div class="lgroup">

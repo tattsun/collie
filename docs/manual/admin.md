@@ -110,7 +110,7 @@ To change the default limits for every project:
 2. Press **Save**. Collie refuses values it can't use, such as more memory or CPUs than the server has, or less than 512 MB of memory.
 3. Each container applies the change at its next restart, as with a project's own limits ([When changes take effect](project-settings.md#when-changes-take-effect)).
 
-The change is recorded in **Settings** → **Activity**, with who made it and what each value was before.
+The change is recorded in **Settings** → **Activity**, under **Everyone**, with who made it and what each value was before.
 
 > [!NOTE]
 > **How it works:** a project's own limits come first, then these defaults, then the server's own: its `--container-*` settings when Collie started, or else what suits the server's size ([Memory](../operations.md#memory)). You can set these defaults for every project, also the ones you can't see.
@@ -176,7 +176,7 @@ Admins get a banner in Collie, and a notification, when the disk is filling up, 
 
 The warnings about the firewall that keeps agents off your network are the most important ones: "Agents can reach places they must never reach." or "Collie couldn’t confirm the firewall that keeps agents off your network." Run the setup again on the server, then tap **Check again** ([The firewall warning](../setup.md#the-firewall-warning)).
 
-**Settings** → **Activity** shows sign-ins, users, groups, group projects and server settings for everyone, filtered by person or by kind. People's own projects, sessions and settings aren't there; each person sees theirs on the **Activity** tab of their account page. The full audit log is on the server ([Audit log](../security.md#audit-log)).
+**Settings** → **Activity**, under **Everyone**, shows sign-ins, users, groups, group projects and server settings for everyone, filtered by person or by kind. People's own projects, sessions and settings aren't there; each person sees theirs in their own **Settings** → **Activity**. The full audit log is on the server ([Audit log](../security.md#audit-log)).
 
 ## Backups and commands on the server
 

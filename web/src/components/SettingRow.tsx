@@ -129,9 +129,23 @@ export function SettingFixed(p: Said & { value: ComponentChildren }) {
   )
 }
 
+/** Says what is, with one thing to do about it: a button in the row, which
+ *  is read out with what it is for (of). */
+export function SettingAct(p: Said & { label: string; of: string; busy?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <div class="sr sr-fixed" data-at={p.at}>
+      <Head {...p} />
+      <button type="button" class="btn small" aria-label={`${p.label}: ${p.of}`} disabled={p.disabled} onClick={p.onClick}>
+        {p.busy && <Spinner size={12} />} {p.label}
+      </button>
+    </div>
+  )
+}
+
 /** Leads elsewhere, where it is changed: another screen, or with onClick a
- *  question first. danger: that is about what is gone then. */
-export function SettingLink(p: Said & { value?: ComponentChildren; unsaved?: boolean; danger?: boolean } & ({ href: string } | { onClick: () => void })) {
+ *  question first, or (now) nowhere: it is done as it is tapped. danger:
+ *  that is about what is gone then. */
+export function SettingLink(p: Said & { value?: ComponentChildren; unsaved?: boolean; danger?: boolean } & ({ href: string } | { onClick: () => void; now?: boolean })) {
   const link = useRef<HTMLAnchorElement>(null)
   // Coming back from there: on the row it was opened from.
   useLayoutEffect(() => {
@@ -144,7 +158,7 @@ export function SettingLink(p: Said & { value?: ComponentChildren; unsaved?: boo
         {p.unsaved && <Unsaved />}
         <span class="sr-text">{p.value}</span>
       </span>
-      <IChevron size={15} />
+      {!('now' in p && p.now) && <IChevron size={15} />}
     </>
   )
   return (
@@ -154,7 +168,7 @@ export function SettingLink(p: Said & { value?: ComponentChildren; unsaved?: boo
           {inside}
         </a>
       ) : (
-        <button type="button" class="sr-btn sr-go" aria-haspopup="dialog" onClick={p.onClick}>
+        <button type="button" class="sr-btn sr-go" aria-haspopup={p.now ? undefined : 'dialog'} onClick={p.onClick}>
           {inside}
         </button>
       )}
@@ -167,6 +181,16 @@ export const Needs = ({ children }: { children: ComponentChildren }) => (
   <span class="warn">
     <IAlert size={12} /> {children}
   </span>
+)
+
+/** In the place of rows that couldn't be read: why, and to ask again. */
+export const SettingFailed = ({ children, onRetry }: { children: ComponentChildren; onRetry: () => void }) => (
+  <p class="warn small" role="alert">
+    <IAlert size={12} /> {children}{' '}
+    <button type="button" class="link-btn" onClick={onRetry}>
+      {t('Try again')}
+    </button>
+  </p>
 )
 
 /** Between the rows, what came of what I just did, until I close it. */

@@ -3,7 +3,7 @@
 // browser is registered for Web Push: the server sends, public/sw.js shows.
 // The desktop app (Mac, Windows) has no Web Push: the page there shows them
 // while the app runs (desktopapp.ts).
-import { signal } from '@preact/signals'
+import { computed, signal } from '@preact/signals'
 import { api } from './api'
 import { lang, t, ts } from './i18n'
 import { appNotify, appOnWindows, inApp } from './desktopapp'
@@ -26,7 +26,7 @@ export function pushBlock(): PushBlock {
   return ok ? '' : 'unsupported'
 }
 
-/** The last failure registering this device, shown on the account page. */
+/** The last failure registering this device, shown in Settings → Notifications. */
 export const pushError = signal('')
 
 function errText(e: unknown): string {
@@ -87,8 +87,23 @@ async function unsubscribe() {
   await sub.unsubscribe().catch(() => {})
 }
 
+/** What they are being turned to, while the browser asks. */
+const turning = signal<boolean | null>(null)
+/** What a switch for them shows: where the browser refuses, off again. */
+export const notifyShown = computed(() => turning.value ?? notifyEnabled.value)
+
 /** Turns notifications on this device on or off. Call it from a tap: browsers only ask for permission then. */
 export async function setNotify(on: boolean) {
+  if (turning.peek() !== null) return
+  turning.value = on
+  try {
+    await turn(on)
+  } finally {
+    turning.value = null
+  }
+}
+
+async function turn(on: boolean) {
   if (inApp) {
     // macOS asks whether Collie may notify at the first one; Windows lets
     // it until turned off in its Settings.

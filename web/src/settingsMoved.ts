@@ -13,6 +13,17 @@ const MOVED: Record<string, string> = {
   '#/account?at=language': '#/settings/look?at=language',
   '#/account?at=display-name': '#/settings/look?at=display-name',
   '#/account?at=room': '#/settings/look?at=room',
+  '#/account?at=passkeys': '#/settings/devices?at=passkeys',
+  '#/account?at=devices': '#/settings/devices?at=devices',
+  '#/account?at=add-device': '#/settings/devices?at=add-device',
+  '#/account?at=recent-changes': '#/settings/devices?at=recent-changes',
+  '#/account?at=sign-out': '#/settings/devices?at=sign-out',
+  '#/account?at=notifications': '#/settings/notifications?at=notifications',
+  '#/account?at=comment-notifications': '#/settings/notifications?at=comment-notifications',
+  '#/account?at=bedtime': '#/settings/notifications?at=bedtime',
+  '#/account': '#/settings',
+  '#/account/activity': '#/settings/log?at=my-activity',
+  '#/admin/activity': '#/settings/log?at=activity',
   '#/admin/users?at=room-for-all': '#/settings/look?at=room-for-all',
   '#/admin/users?at=server-name': '#/settings/look?at=server-name',
   '#/account/profile': '#/settings/tools?at=my-skills',
@@ -45,6 +56,7 @@ export function movedTo(hash: string): string {
   const path = project ? '#/p/{project}' : here
   const paddocks = /^#\/account(\/paddocks(?:\/[^/]+)?)$/.exec(here)?.[1]
   if (paddocks) return '#/settings' + paddocks + hash.slice(here.length) // (whatever place on it is asked for)
-  const to = (at && MOVED[`${path}?at=${at}`]) || MOVED[path]
+  // (Nothing is left of that screen, whatever was on it.)
+  const to = (at && MOVED[`${path}?at=${at}`]) || MOVED[path] || (here.startsWith('#/account/') ? '#/settings' : '')
   return to ? to.replace('{project}', project || '') : hash
 }

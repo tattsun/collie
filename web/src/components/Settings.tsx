@@ -1,6 +1,6 @@
 // Settings: the one way in to every setting, by topic or by typing what one
 // calls it. A topic is a page here (PAGES), or for now leads to the screens
-// its settings are on (Account, Admin, a project's and a group's page),
+// its settings are on (Admin, a project's and a group's page),
 // each with the way back up (ToSettings in ui.tsx). A paddock's page is in
 // the topic of the paddocks.
 // What there is, and where, is in settingsIndex.ts.
@@ -21,6 +21,7 @@ import { highlightParts } from '../fuzzy'
 import { slashForFilter } from '../side'
 import { cls, isTouch } from '../util'
 import type { Project } from '../types'
+import { ActivityTopic } from './Activity'
 import { askMyGitHub, GitHubTopic, myGitHub, shortName, useGitHubChanges, waitingForGitHub } from './GitHub'
 import { IAlert, IBack, IChevron, ISearch, IX, Spinner } from './icons'
 import { hasIssues } from './Issues'
@@ -29,7 +30,9 @@ import { from, PICK, PickPlace, type Kind, type Place } from './PickPlace'
 import { SettingLink, Unsaved } from './SettingRow'
 import { AccountsTopic } from './SettingsAccounts'
 import { BehaviorTopic } from './SettingsBehavior'
+import { DevicesTopic } from './SettingsDevices'
 import { LookTopic } from './SettingsLook'
+import { NotificationsTopic } from './SettingsNotifications'
 import { PaddockIn, PaddocksTopic } from './SettingsPaddocks'
 import { ProjectsTopic } from './SettingsProjects'
 import { EnvTopic, ToolsTopic } from './SettingsTools'
@@ -38,7 +41,19 @@ import { ToSettings } from './ui'
 // ---------------------------------------------------------------- what is there for me
 
 /** The topics that are pages here. */
-const PAGES: Record<string, ComponentType> = { look: LookTopic, accounts: AccountsTopic, github: GitHubTopic, behavior: BehaviorTopic, tools: ToolsTopic, env: EnvTopic, projects: ProjectsTopic, paddocks: PaddocksTopic }
+const PAGES: Record<string, ComponentType> = {
+  devices: DevicesTopic,
+  notifications: NotificationsTopic,
+  look: LookTopic,
+  log: ActivityTopic,
+  accounts: AccountsTopic,
+  github: GitHubTopic,
+  behavior: BehaviorTopic,
+  tools: ToolsTopic,
+  env: EnvTopic,
+  projects: ProjectsTopic,
+  paddocks: PaddocksTopic,
+}
 
 const can = computed<Can>(() => ({
   admin: !!me.value?.admin,

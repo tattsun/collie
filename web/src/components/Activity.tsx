@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
-import { t } from '../i18n'
-import { me, projectById, sessionById, toastError, users } from '../store'
+import { t, ts } from '../i18n'
+import { desktop, jumpTo, keepHere, keptHere, me, projectById, sessionById, toastError, users } from '../store'
 import { ago } from '../util'
 import type { AuditEntry } from '../types'
 import { Spinner } from './icons'
+import { SettingBlock, SettingFailed } from './SettingRow'
+import { Segmented } from './ui'
 
 // The audit log as people read it (internal/audit/actions.go lists the
 // actions; keep the two in step).
@@ -441,9 +443,9 @@ export function whereFrom(e: AuditEntry) {
 export function EntryRow({ e }: { e: AuditEntry }) {
   const from = whereFrom(e)
   return (
-    <div class="list-row col">
+    <div class="sr sr-entry">
       <span>{describe(e)}</span>
-      <span class="dim small">
+      <span class="sr-sub">
         {ago(e.t)}
         {from && <span class="mono">{' · ' + from}</span>}
       </span>
@@ -451,22 +453,33 @@ export function EntryRow({ e }: { e: AuditEntry }) {
   )
 }
 
-/** The user's changes of the last 7 days that keep working after a device is signed out. */
-export function RecentChangesCard() {
-  const [list, setList] = useState<AuditEntry[] | null>(null)
-  useEffect(() => {
-    api<{ entries: AuditEntry[] }>('GET', '/api/me/audit?recent=1&limit=50')
-      .then((r) => setList(r.entries))
-      .catch(toastError)
-  }, [])
+/** My changes of the last 7 days that keep working after a device is signed out. */
+export const askRecentChanges = () => api<{ entries: AuditEntry[] }>('GET', '/api/me/audit?recent=1&limit=50').then((r) => r.entries)
+
+/** How many of them are shown at first: what is under them stays near. */
+const FEW = 5
+
+export function RecentChanges({ list }: { list: AuditEntry[] }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? list : list.slice(0, FEW)
   return (
-    <section class="card col gap" data-at="recent-changes">
-      <h3>{t('Recent changes to your account')}</h3>
-      <p class="dim small">{t('Changes from the last 7 days that keep working after a device is signed out. If you see one you didn’t make, undo it, and sign out the device it came from.')}</p>
-      {!list && <Spinner />}
-      {list && list.length === 0 && <div class="dim small">{t('No changes in the last 7 days.')}</div>}
-      {list?.map((e, i) => <EntryRow key={i} e={e} />)}
-    </section>
+    <SettingBlock
+      at="recent-changes"
+      title={t('Recent changes to your account')}
+      lead={t('Changes from the last 7 days that keep working after a device is signed out. If you see one you didn’t make, undo it, and sign out the device it came from.')}
+    >
+      {!list.length && <p class="sr sr-none dim small">{t('No changes in the last 7 days.')}</p>}
+      {shown.map((e, i) => (
+        <EntryRow key={i} e={e} />
+      ))}
+      {shown.length < list.length && (
+        <div class="sr">
+          <button type="button" class="sr-btn sr-all" onClick={() => setAll(true)}>
+            {t('Show all {n}', { n: list.length })}
+          </button>
+        </div>
+      )}
+    </SettingBlock>
   )
 }
 
@@ -490,40 +503,86 @@ function kinds(admin: boolean): [string, string][] {
   return all.filter(([, , forAdmin]) => !admin || forAdmin).map(([l, v]) => [l, v])
 }
 
+/** Settings → Activity: what I did, and for admins what everyone's sign-ins
+ *  and changes of the server were. An address (?at=) opens one of the two,
+ *  and coming back to the page the one it was left at. */
+export function ActivityTopic() {
+  const both = !!me.value?.admin && !desktop.value
+  const marks = jumpTo.value
+  const [everyone, setEveryone] = useState(() => !!(keptHere() as { everyone?: boolean } | undefined)?.everyone)
+  const show = (v: boolean) => {
+    setEveryone(v)
+    keepHere({ everyone: v })
+  }
+  useLayoutEffect(() => {
+    if (marks?.includes('activity')) show(true)
+    else if (marks?.includes('my-activity')) show(false)
+  }, [marks])
+  const all = both && everyone
+  return (
+    <div class="sb-page" data-at={all ? 'activity' : 'my-activity'}>
+      {both && (
+        <Segmented<'me' | 'everyone'>
+          label={t('Whose activity')}
+          value={everyone ? 'everyone' : 'me'}
+          onChange={(v) => show(v === 'everyone')}
+          options={[
+            { value: 'me', label: t('You') },
+            { value: 'everyone', label: t('Everyone') },
+          ]}
+        />
+      )}
+      {all ? (
+        <SettingBlock title={t('Everyone’s activity')} lead={t('Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs on this page.')}>
+          <Entries key="everyone" admin />
+        </SettingBlock>
+      ) : (
+        <SettingBlock title={t('Your activity')} lead={t('What you did, and what admins did to your account. Names of keys and files are kept, never their values or what was said in a session.')}>
+          <Entries key="me" />
+        </SettingBlock>
+      )}
+    </div>
+  )
+}
+
 /** The audit log: everyone's server, user and group events (admin), or the user's own. */
-export function ActivityList({ admin }: { admin?: boolean }) {
+function Entries({ admin }: { admin?: boolean }) {
   const [type, setType] = useState('')
   const [who, setWho] = useState('')
   const [entries, setEntries] = useState<AuditEntry[] | null>(null)
   const [more, setMore] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState('')
+  const asked = useRef(0)
   const load = async (before = 0) => {
+    // (What an earlier choice of the filters finds comes too late.)
+    const mine = ++asked.current
     setBusy(true)
+    setFailed('')
     const q = new URLSearchParams({ limit: '100' })
     if (type) q.set('type', type)
     if (admin && who) q.set('user', who)
     if (before) q.set('before', String(before))
     try {
       const r = await api<{ entries: AuditEntry[]; more: boolean }>('GET', `/api/${admin ? 'admin' : 'me'}/audit?${q}`)
+      if (mine !== asked.current) return
       setEntries((prev) => (before && prev ? [...prev, ...r.entries] : r.entries))
       setMore(r.more)
     } catch (e) {
-      toastError(e)
+      if (mine !== asked.current) return
+      // (What is there is of other filters: only older ones are missing.)
+      if (before) return toastError(e)
+      setEntries(null)
+      setMore(false)
+      setFailed(ts(String((e as Error).message || e)))
     } finally {
-      setBusy(false)
+      if (mine === asked.current) setBusy(false)
     }
   }
-  useEffect(() => {
-    load()
-  }, [type, who])
+  useEffect(() => void load(), [type, who])
   return (
-    <section class="card col gap" data-at="activity">
-      <p class="dim small">
-        {admin
-          ? t('Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs in Settings → Devices and sign-in → Your activity.')
-          : t('What you did, and what admins did to your account. Names of keys and files are kept, never their values or what was said in a session.')}
-      </p>
-      <div class="row gap wrap">
+    <>
+      <div class="sr sr-filters">
         <select class="select" value={type} onChange={(e) => setType((e.target as HTMLSelectElement).value)} aria-label={t('Type')}>
           <option value="">{t('Everything')}</option>
           {kinds(!!admin).map(([label, v]) => (
@@ -543,14 +602,18 @@ export function ActivityList({ admin }: { admin?: boolean }) {
           </select>
         )}
       </div>
-      {!entries && <Spinner />}
-      {entries && entries.length === 0 && <div class="dim small">{t('Nothing recorded yet.')}</div>}
-      {entries?.map((e, i) => <EntryRow key={i} e={e} />)}
-      {more && (
-        <button class="btn small" disabled={busy} onClick={() => entries && load(entries[entries.length - 1].t)}>
-          {busy && <Spinner size={12} />} {t('Older')}
-        </button>
+      {!entries && <div class="sr sr-wait">{failed ? <SettingFailed onRetry={() => void load()}>{failed}</SettingFailed> : <Spinner />}</div>}
+      {entries?.length === 0 && <p class="sr sr-none dim small">{t('Nothing recorded yet.')}</p>}
+      {entries?.map((e, i) => (
+        <EntryRow key={i} e={e} />
+      ))}
+      {more && entries && (
+        <div class="sr">
+          <button type="button" class="sr-btn sr-all" disabled={busy} onClick={() => void load(entries[entries.length - 1].t)}>
+            {busy && <Spinner size={12} />} {t('Older')}
+          </button>
+        </div>
       )}
-    </section>
+    </>
   )
 }

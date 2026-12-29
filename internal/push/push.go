@@ -67,8 +67,8 @@ type Message struct {
 	// Topic, if set, replaces a still undelivered message with the same
 	// topic (up to 32 base64url characters).
 	Topic string
-	// Asked: the user asked for this push just now (the test from their
-	// account page), so the hold (SetHold) doesn't hold it back.
+	// Asked: the user asked for this push just now (the test in
+	// Settings → Notifications), so the hold (SetHold) doesn't hold it back.
 	Asked bool
 	// Keep: if the hold holds it back, it is still news later (it warns
 	// of something no page shows by itself), for whoever set the hold.

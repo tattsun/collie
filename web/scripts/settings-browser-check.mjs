@@ -8,7 +8,8 @@
 // nowhere, and what comes in late has to move nothing. Going to GitHub and
 // coming back is in github-rounds.mjs, How agents work in behavior-rounds.mjs,
 // signing the agents in in accounts-rounds.mjs, a
-// project's in project-rounds.mjs, and a paddock's in paddock-rounds.mjs.
+// project's in project-rounds.mjs, a paddock's in paddock-rounds.mjs, and
+// passkeys, devices, notifications and the activity in devices-rounds.mjs.
 //
 // Not part of `mise run test`: it needs Playwright and a browser (Linux).
 //   mise run settings-check   (or node scripts/settings-browser-check.mjs, run from web/)
@@ -29,6 +30,7 @@ import { loadPlaywright, phone, sleep } from '../../tools/demo/common.mjs'
 import { buildCollie } from '../../tools/demo/stage.mjs'
 import { accountsRounds } from './accounts-rounds.mjs'
 import { behaviorRounds } from './behavior-rounds.mjs'
+import { devicesRounds } from './devices-rounds.mjs'
 import { gitHubRounds } from './github-rounds.mjs'
 import { paddockPageRounds } from './paddock-page-rounds.mjs'
 import { paddockRounds } from './paddock-rounds.mjs'
@@ -107,9 +109,11 @@ const freePort = async () => {
   })
 }
 
-async function server(name, bin, { names, args = [], projects, setup, env = {}, signIns, passkeys }) {
+/** edit: changes auth.json before the server reads it. */
+async function server(name, bin, { names, args = [], projects, setup, env = {}, signIns, passkeys, edit }) {
   const dir = path.join(work, name)
   const auth = people(names, { signIns, withPasskeys: passkeys })
+  edit?.(auth.file)
   for (const d of ['data', 'projects', 'home', 'tmp']) fs.mkdirSync(path.join(dir, d), { recursive: true })
   fs.writeFileSync(path.join(dir, 'data/auth.json'), JSON.stringify(auth.file), { mode: 0o600 })
   for (const p of projects) {
@@ -598,7 +602,7 @@ async function keys(browser, srv) {
   await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'en'))
   const page = await ctx.newPage()
   const active = () => page.evaluate(() => ({ cls: document.activeElement?.className || '', id: document.activeElement?.dataset?.id, at: document.activeElement?.dataset?.at }))
-  await page.goto(srv.base + '/#/account')
+  await page.goto(srv.base + '/#/admin/users')
   await page.locator('.to-settings').focus()
   await page.keyboard.press('Enter')
   await box(page).waitFor()
@@ -711,7 +715,7 @@ for (const size of Object.keys(sizes)) {
   if (wanted(`secret, ${size}`)) jobs.push(() => secret(browser, servers.team, size))
   // (Each on a server of its own, and with a GitHub of its own.)
   const own = { opt, sizes, fail, standsOut, inList, server, bin, podman, work, whereKept }
-  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own), ...projectRounds(own), ...projectPageRounds(own), ...paddockRounds(own), ...paddockPageRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
+  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own), ...projectRounds(own), ...projectPageRounds(own), ...paddockRounds(own), ...paddockPageRounds(own), ...devicesRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
 }
 const next = async () => {
   for (let j; (j = jobs.shift()); ) await j().catch((e) => fail('a round', e.stack || e))

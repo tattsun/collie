@@ -16,10 +16,10 @@ import { ago, cls } from '../util'
 import { AntigravityKeyModal, antigravityLoginLabel, OpenCodeKeyModal, providerHow, ProviderNeeds, removeProvider, signAntigravityOut, useOpenCodeNow } from './AgentSignIns'
 import { AccountForm, awsMethodLabel, claudeUseText, deleteText, endTime, kindLabel, newName, RoleRefused, ssoStatusText } from './ClaudeAccounts'
 import { CodexKeyModal, signCodexOut } from './Codex'
-import { IAlert, Spinner } from './icons'
+import { Spinner } from './icons'
 import { providerName, useProviders } from './ProviderPicker'
 import { patchSessionPrefs } from './SessionPrefs'
-import { Needs, SettingBlock, SettingField, SettingFixed, SettingLink, SettingRow, SettingSwitch, SettingWay } from './SettingRow'
+import { Needs, SettingBlock, SettingFailed, SettingField, SettingFixed, SettingLink, SettingRow, SettingSwitch, SettingWay } from './SettingRow'
 import { PlaceRows } from './SettingsTools'
 import { codexLoginLabel, SignedInSaid, SignInRow, signInValue } from './SignInSteps'
 import { rich } from './ui'
@@ -55,14 +55,7 @@ function Accounts() {
       </>
     )
   if (!failed) return <Spinner />
-  return (
-    <p class="warn small" role="alert">
-      <IAlert size={12} /> {failed}{' '}
-      <button type="button" class="link-btn" onClick={load}>
-        {t('Try again')}
-      </button>
-    </p>
-  )
+  return <SettingFailed onRetry={load}>{failed}</SettingFailed>
 }
 
 function UsageLimits() {

@@ -9,7 +9,7 @@ import { authed, desktop, go, me, paddockById, paddocks, projects, toast, toastE
 import type { PaddockGitHub, Project } from '../types'
 import { copyText } from '../util'
 import { IAlert, ICheck, IExternal, Spinner } from './icons'
-import { Levels, Needs, SaveBar, SettingBlock, SettingField, SettingFixed, SettingLink, SettingRow, SettingSaid, SettingWay } from './SettingRow'
+import { Levels, Needs, SaveBar, SettingBlock, SettingFailed, SettingField, SettingFixed, SettingLink, SettingRow, SettingSaid, SettingWay } from './SettingRow'
 import { PlaceRows } from './SettingsTools'
 import { Modal, rich, useSomebodyElse } from './ui'
 
@@ -714,14 +714,7 @@ export function GitHubTopic() {
   useGitHubChanges(load)
   if (d && used) return <GitHubRows d={d} used={used} load={load} />
   if (!failed) return <Spinner />
-  return (
-    <p class="warn small" role="alert">
-      <IAlert size={12} /> {failed}{' '}
-      <button type="button" class="link-btn" onClick={load}>
-        {t('Try again')}
-      </button>
-    </p>
-  )
+  return <SettingFailed onRetry={load}>{failed}</SettingFailed>
 }
 
 /** A connection's name where there is little room. */

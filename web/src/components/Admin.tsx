@@ -4,10 +4,9 @@ import { api } from '../api'
 import { t } from '../i18n'
 import { back, desktop, groups, me, route, security, toast, toastError } from '../store'
 import { ago, cls, until } from '../util'
-import { LinkBox } from './Account'
+import { LinkBox } from './LinkBox'
 import { AgentImages } from './Images'
 import { UpdatesPanel } from './Updates'
-import { ActivityList } from './Activity'
 import { adminTabs } from '../modules'
 import { addedMark } from '../settingsIndex'
 import { ContainerDefaults, ContainerLimit, StoragePanel } from './Ops'
@@ -133,10 +132,10 @@ function RecoveryRequests({ run, setLink }: { run: (key: string, fn: () => Promi
 
 // (profile, plugins, env and github are in Settings now, and their addresses lead there.)
 const builtinTabs = ['users', 'containers', 'profile', 'plugins', 'env', 'github', 'storage', 'metrics', 'updates', 'activity']
-// Not in the desktop app, for one person on a Mac: the other people (and
-// everyone's activity, which is yours in Account), the containers, and the
-// metrics, which Collie reads from Linux (a Mac has Activity Monitor).
-const notOnDesktop = ['users', 'containers', 'metrics', 'activity']
+// Not in the desktop app, for one person on a Mac: the other people, the
+// containers, and the metrics, which Collie reads from Linux (a Mac has
+// Activity Monitor).
+const notOnDesktop = ['users', 'containers', 'metrics']
 
 export function AdminPage() {
   const shown = (k: string) => !desktop.value || !notOnDesktop.includes(k)
@@ -190,7 +189,6 @@ export function AdminPage() {
           ['metrics', t('Metrics')],
           ['updates', t('Updates')],
           ...extraTabs.map((m) => [m.id, m.label()]),
-          ['activity', t('Activity')],
         ]
           .filter(([k]) => shown(k))
           .map(([k, label]) => (
@@ -199,7 +197,7 @@ export function AdminPage() {
             </TabLink>
           ))}
       </nav>
-      {!d && !extra && tab !== 'updates' && tab !== 'storage' && tab !== 'metrics' && tab !== 'activity' && <Spinner />}
+      {!d && !extra && tab !== 'updates' && tab !== 'storage' && tab !== 'metrics' && <Spinner />}
 
       {d && tab === 'users' && (
         <div class="col gap-l">
@@ -370,7 +368,6 @@ export function AdminPage() {
       {tab === 'storage' && <StoragePanel />}
       {tab === 'metrics' && <MetricsView admin />}
       {tab === 'updates' && <UpdatesPanel />}
-      {tab === 'activity' && <ActivityList admin />}
       {extra && (
         <div data-at={addedMark(extra.id)}>
           <extra.view />

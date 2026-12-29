@@ -1,5 +1,5 @@
-import { back, canSeeMetrics, desktop, me, notifyEnabled, roomOn, version } from '../store'
-import { setNotify } from '../notify'
+import { back, canSeeMetrics, desktop, me, roomOn, version } from '../store'
+import { notifyShown, setNotify } from '../notify'
 import { signOut } from '../authflow'
 import { t } from '../i18n'
 import { screens } from '../modules'
@@ -55,7 +55,7 @@ export function MorePage() {
           </a>
         )}
         <div class="more-row more-toggle">
-          <Toggle checked={notifyEnabled.value} onChange={(on) => void setNotify(on)} label={t('Notifications')} />
+          <Toggle checked={notifyShown.value} onChange={(on) => void setNotify(on)} label={t('Notifications')} />
         </div>
       </div>
       <div class="more-group">

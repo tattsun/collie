@@ -9,10 +9,10 @@ import (
 	"github.com/tattsun/collie/internal/audit"
 )
 
-// The audit log, as people read it: everyone their own entries (Account →
-// Activity, and the recent security changes there), admins the server's,
-// users' and groups' entries of everyone (Admin → Activity), never anyone's
-// personal ones.
+// The audit log, as people read it: everyone their own entries (Settings →
+// Activity, and the recent security changes under Devices and sign-in),
+// admins the server's, users' and groups' entries of everyone (Activity,
+// too), never anyone's personal ones.
 
 func (s *Server) auditRoutes() {
 	s.mux.HandleFunc("GET /api/me/audit", s.myAudit)

@@ -1,13 +1,13 @@
 {
-  "passkeys": ["#/account?at=passkeys"],
-  "devices": ["#/account?at=devices"],
-  "add-device": ["#/account?at=add-device"],
-  "recent-changes": ["#/account?at=recent-changes"],
-  "my-activity": ["#/account/activity?at=activity"],
-  "sign-out": ["#/account?at=sign-out"],
-  "notifications": ["#/account?at=notifications"],
-  "comment-notifications": ["#/account?at=comment-notifications"],
-  "bedtime": ["#/account?at=bedtime"],
+  "passkeys": ["#/account?at=passkeys", "#/settings/devices?at=passkeys"],
+  "devices": ["#/account?at=devices", "#/settings/devices?at=devices"],
+  "add-device": ["#/account?at=add-device", "#/settings/devices?at=add-device"],
+  "recent-changes": ["#/account?at=recent-changes", "#/settings/devices?at=recent-changes"],
+  "my-activity": ["#/account/activity?at=activity", "#/settings/log?at=my-activity"],
+  "sign-out": ["#/account?at=sign-out", "#/settings/devices?at=sign-out"],
+  "notifications": ["#/account?at=notifications", "#/settings/notifications?at=notifications"],
+  "comment-notifications": ["#/account?at=comment-notifications", "#/settings/notifications?at=comment-notifications"],
+  "bedtime": ["#/account?at=bedtime", "#/settings/notifications?at=bedtime"],
   "theme": ["#/account?at=theme", "#/settings/look?at=theme"],
   "language": ["#/account?at=language", "#/settings/look?at=language"],
   "display-name": ["#/account?at=display-name", "#/settings/look?at=display-name"],
@@ -98,5 +98,5 @@
   "version": ["#/admin/updates?at=version"],
   "update-now": ["#/admin/updates?at=update-now,version"],
   "auto-update": ["#/admin/updates?at=auto-update"],
-  "activity": ["#/admin/activity?at=activity"]
+  "activity": ["#/admin/activity?at=activity", "#/settings/log?at=activity"]
 }

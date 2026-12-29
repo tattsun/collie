@@ -63,7 +63,7 @@ Whoever makes a change that users notice writes its notes, in the same pull requ
 
 How to write them:
 
-- A Markdown list, an item for each thing users notice. Start with what it is, in bold, then say what they can do now, with the screens and buttons named as Collie names them: `- **Bedtime mode**: on your account page, …`. Details go in sub-items, indented by two spaces.
+- A Markdown list, an item for each thing users notice. Start with what it is, in bold, then say what they can do now, with the screens and buttons named as Collie names them: `- **Bedtime mode**: in Settings → Notifications, …`. Details go in sub-items, indented by two spaces.
 - No links, images or HTML. The notes are read in Collie, on GitHub and by Home, and a link that works in one of them leads nowhere in another. Name the place in Collie instead.
 - What only admins need goes last, under the heading `## For admins` (in the Japanese file, `## 管理者向け`). Collie shows it only to admins; the page under Help and Home have it for everyone.
 - Both files say the same things. `mise run test` checks their form.

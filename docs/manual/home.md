@@ -97,7 +97,7 @@ Home never answers these, whatever your rules say:
 - **A fourth question in a row** in one session. Once you answer a question yourself or send the session a message, Home may answer again.
 - Questions in sessions Home doesn't watch, in other members' sessions or in host-run projects, and anything at all when your Home runs directly on the server rather than in a container.
 
-Whether a rule really covers a question is Home's judgment. Collie checks what it can (the list above) and records each answer in **Settings** → **Devices and sign-in** → **Your activity**, but read what Home tells you.
+Whether a rule really covers a question is Home's judgment. Collie checks what it can (the list above) and records each answer in **Settings** → **Activity**, but read what Home tells you.
 
 Good to know:
 

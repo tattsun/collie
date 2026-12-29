@@ -55,14 +55,10 @@ const ja: Record<string, string> = {
   'Needs your approval': '承認待ちです',
   Finished: '完了しました',
   'Stopped with an error': 'エラーで停止しました',
-  'on for this device': 'この端末でオン',
   'When a session needs your approval or an answer, finishes, or stops with an error — also while Collie is closed. They show only the project, the session’s title and its state, never what was said.':
     'セッションが承認や回答を待っているとき、完了したとき、エラーで止まったときに通知します。Collie を閉じていても届きます。表示されるのはプロジェクト名・セッションのタイトル・状態だけで、会話の内容は含まれません。',
   'A comment in a session of yours, a reply in a thread you wrote in, or a comment that mentions you. On all your devices; they say who wrote it, not what.':
     '自分のセッションへのコメント、自分が書いたスレッドへの返信、自分へのメンションを通知します。すべての端末に届きます。誰が書いたかは表示されますが、内容は含まれません。',
-  'Turn on on this device': 'この端末で通知をオンにする',
-  'Turn off on this device': 'この端末で通知をオフにする',
-  'Send a test notification': 'テスト通知を送る',
   'Test notification sent. It should arrive in a few seconds.': 'テスト通知を送りました。数秒で届くはずです。',
   'Test notification sent. It should arrive in a few seconds; others wait until bedtime ends.':
     'テスト通知を送りました。数秒で届くはずです。ほかの通知は、おやすみモードの時間帯が終わるまで送りません。',

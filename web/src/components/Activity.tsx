@@ -3,6 +3,7 @@ import { api } from '../api'
 import { t, ts } from '../i18n'
 import { desktop, jumpTo, keepHere, keptHere, me, projectById, sessionById, toastError, users } from '../store'
 import { ago } from '../util'
+import { fmtWhen, momentOf } from '../schedule'
 import type { AuditEntry } from '../types'
 import { Spinner } from './icons'
 import { SettingBlock, SettingFailed } from './SettingRow'
@@ -371,6 +372,7 @@ export function describe(e: AuditEntry): string {
     case 'container.kill':
       return t('{who} killed a container of {user}', { who, user })
     case 'schedule.create':
+      if (d.once) return t('{who} scheduled a single run ({when}, mode {mode})', { who, when: fmtWhen(momentOf(d.once, d.tz), d.tz), mode: d.mode || '-' })
       return t('{who} created a schedule ({cron}, mode {mode})', { who, cron: d.cron, mode: d.mode || '-' })
     case 'schedule.change':
       return t('{who} changed a schedule ({what})', { who, what: list(d.changed) })

@@ -878,6 +878,7 @@ const ja: Record<string, string> = {
   '{who} changed a Claude account ({keys})': '{who}が Claude アカウントを変更しました（{keys}）',
   '{who} renamed the Claude account “{from}” to “{name}”': '{who}が Claude アカウント「{from}」の名前を「{name}」に変えました',
   '{who} deleted a Claude account': '{who}が Claude アカウントを削除しました',
+  '{who} scheduled a single run ({when}, mode {mode})': '{who}が 1 回だけの実行を予定しました（{when}、モード {mode}）',
   '{who} created a schedule ({cron}, mode {mode})': '{who}がスケジュールを作りました（{cron}、モード {mode}）',
   '{who} changed a schedule ({what})': '{who}がスケジュールを変更しました（{what}）',
   '{who} deleted a schedule': '{who}がスケジュールを削除しました',

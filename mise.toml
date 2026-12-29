@@ -227,6 +227,7 @@ run = [
   "cd web && node scripts/button-check.mjs",
   "cd web && node scripts/aws-config-check.mjs",
   "cd web && node scripts/bedtime-check.mjs",
+  "cd web && node scripts/schedule-check.mjs",
   "cd web && node scripts/usage-check.mjs",
   "cd web && node scripts/fuzzy-check.mjs",
   "cd web && node scripts/model-search-check.mjs",

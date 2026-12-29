@@ -575,9 +575,9 @@ func (s Settings) ScheduleRunsKept() int {
 	return s.KeepScheduleRuns
 }
 
-// Schedule starts a session with the same instructions at set times. It
-// belongs to the user who made it: only they see it, and its sessions run
-// with their agent accounts.
+// Schedule starts a session with the same instructions at set times (Cron),
+// or once (Once). It belongs to the user who made it: only they see it, and
+// its sessions run with their agent accounts.
 type Schedule struct {
 	ID        string `json:"id"`
 	Owner     string `json:"owner"`
@@ -590,9 +590,20 @@ type Schedule struct {
 	Mode      string `json:"mode"`
 	Worktree  bool   `json:"worktree,omitempty"`
 	Shared    bool   `json:"shared,omitempty"` // group projects: its sessions are visible to the group
-	Cron      string `json:"cron"`             // five fields, see package cron
-	TZ        string `json:"tz"`               // IANA time zone the expression is read in
+	Cron      string `json:"cron"`             // five fields, see package cron; "" when it runs once
+	TZ        string `json:"tz"`               // IANA time zone the expression (or Once) is read in
 	Paused    bool   `json:"paused,omitempty"`
+	// Once is when a schedule that runs a single time does: the clock's
+	// time in TZ, "2026-12-28T12:05". NextAt is that moment until the run
+	// starts, or can't. (A Collie from before Once finds no expression
+	// then: it notes one failed run, and never runs it.)
+	Once string `json:"once,omitempty"`
+	// Waits: Once came while an earlier run of the schedule was still
+	// going; it starts when that one is over.
+	Waits bool `json:"waits,omitempty"`
+	// NotRun says why there was no run at Once. Cleared by a run started
+	// by hand, or a new time.
+	NotRun string `json:"notRun,omitempty"`
 	// PausedWhy says why Collie paused the schedule ("" if its owner did,
 	// or it isn't paused). Cleared when the owner pauses or resumes it.
 	PausedWhy string `json:"pausedWhy,omitempty"`
@@ -610,6 +621,19 @@ type Schedule struct {
 	Paddock  string `json:"paddock,omitempty"`
 	// Runs are the latest runs, newest first.
 	Runs []ScheduleRun `json:"runs,omitempty"`
+}
+
+// Done: it was to run once, and has.
+func (s Schedule) Done() bool {
+	if s.Once == "" || s.NextAt != 0 || s.Paused || s.NotRun != "" {
+		return false
+	}
+	for _, r := range s.Runs {
+		if r.Status == RunRunning {
+			return false
+		}
+	}
+	return true
 }
 
 // Schedule run triggers and states.

@@ -342,6 +342,7 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	// why they stopped.
 	m.restarted, m.restartedBg = m.interruptedByRestart()
 	m.endInterruptedChecks()
+	m.mendOnce()
 	m.settleAll()
 	// What a move left of old container homes when Collie stopped
 	// (sandbox/renew.go).

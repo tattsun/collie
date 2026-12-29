@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Agent, Schedule, ScheduleRun } from '../types'
 import { api } from '../api'
-import { agentAvail, back, go, groupById, homeProject, modes, projectById, projects, route, scheduleById, schedules, sessionById, sessionPrefs, toast, toastError } from '../store'
-import { ago, cls, shortMode, until } from '../util'
+import { agentAvail, back, clock, go, groupById, homeProject, modes, projectById, projects, route, scheduleById, schedules, sessionById, sessionPrefs, toast, toastError } from '../store'
+import { ago, cls, shortMode, spanOf } from '../util'
 import { ProjectPicker, noteProjectUsed, projectItems } from './ProjectPicker'
-import { browserTZ, defaultTiming, describeCron, fmtWhen, fromCron, timeZones, toCron, weekday, type Freq, type Timing } from '../schedule'
+import { browserTZ, clockIn, defaultTiming, describeCron, describeTiming, fmtWhen, isDone, nextDate, onceAt, pausedPast, timeZones, timingOf, toCron, toOnce, weekday, type Freq, type Timing } from '../schedule'
 import { t, ts } from '../i18n'
-import { IBack, IBranch, IChevron, IClock, IEdit, IHome, IPause, IPlay, IPlus, ITrash, Spinner } from './icons'
+import { IAlert, IBack, IBranch, IChat, IChevron, IClock, IEdit, IHome, IPause, IPlay, IPlus, ITrash, Spinner } from './icons'
 import { AgentBadge, Segmented, StatusDot, Toggle } from './ui'
 import { AgentMissing, agentOptions, projectGroups, useStartChoices } from './NewSession'
 import { EffortHint, ModelSelect, effortFor, effortOptions, modelOptions } from './SessionPrefs'
@@ -24,11 +24,39 @@ const projectName = (pid: string) => {
   return p ? (p.home ? t('Home') : p.name) : t('(project not available)')
 }
 
+const isRunning = (s: Schedule) => !!s.runs?.some((r) => r.status === 'running')
+
+/** What comes next, or why nothing does. */
 function nextLabel(s: Schedule): string {
+  if (s.once) return onceLabel(s, fmtWhen(onceAt(s), s.tz))
   if (s.paused) return t('Paused')
   if (!s.nextAt) return t('No upcoming run')
-  return t('Next: {when} (in {left})', { when: fmtWhen(s.nextAt, s.tz), left: until(s.nextAt) })
+  const when = fmtWhen(s.nextAt, s.tz)
+  const left = timeLeft(s.nextAt)
+  return left ? t('Next: {when} (in {left})', { when, left }) : t('Next: {when}', { when })
 }
+
+/** The same of one that runs once, with its time, or without it where that is right above. */
+function onceLabel(s: Schedule, when?: string): string {
+  if (pausedPast(s, clock.value)) return when ? t('Paused. Its time has passed: {when}', { when }) : t('Paused. Its time has passed.')
+  if (s.paused) return when ? t('Paused. Its time: {when}', { when }) : t('Paused')
+  if (s.notRun) return when ? t('Didn’t run at {when}', { when }) : t('Didn’t run')
+  if (s.waits) return t('Starts when the run before it ends')
+  if (!s.nextAt) return isDone(s) ? t('Already run') : t('Running')
+  const left = timeLeft(s.nextAt)
+  if (!when) return left ? t('Runs in {left}', { left }) : t('Still to run')
+  return runsLabel(s.nextAt, s.tz)
+}
+
+/** "Runs Mon, 12/28, 12:05 (in 3h)" */
+function runsLabel(ms: number, tz: string): string {
+  const when = fmtWhen(ms, tz)
+  const left = timeLeft(ms)
+  return left ? t('Runs {when} (in {left})', { when, left }) : t('Runs {when}', { when })
+}
+
+/** "3h", '' from a week up (the date says it). */
+const timeLeft = (ms: number) => spanOf(ms - clock.value)
 
 /** A run's state: running runs show their session's. */
 function RunDot({ run }: { run: ScheduleRun }) {
@@ -38,7 +66,15 @@ function RunDot({ run }: { run: ScheduleRun }) {
 }
 
 function ScheduleList() {
-  const list = useMemo(() => [...schedules.value].sort((a, b) => (a.paused ? 1 : 0) - (b.paused ? 1 : 0) || (a.nextAt || 0) - (b.nextAt || 0)), [schedules.value])
+  // Those that didn't run first: they wait for me. Those that ran once last, the latest first.
+  const [list, done] = useMemo(() => {
+    const rank = (s: Schedule) => (s.notRun ? 0 : s.paused ? 2 : 1)
+    const ranAt = (s: Schedule) => s.runs?.[0]?.at || s.updatedAt
+    return [
+      schedules.value.filter((s) => !isDone(s)).sort((a, b) => rank(a) - rank(b) || (a.nextAt || 0) - (b.nextAt || 0)),
+      schedules.value.filter(isDone).sort((a, b) => ranAt(b) - ranAt(a)),
+    ]
+  }, [schedules.value])
   return (
     <div class="page page-pad narrow">
       <div class="page-head">
@@ -51,21 +87,22 @@ function ScheduleList() {
           <IPlus size={15} /> {t('New schedule')}
         </button>
       </div>
-      <p class="dim small sched-intro">{t('Start an agent with the same instructions at set times. Each run is a new session; a run never starts while the previous one is still going.')}</p>
+      <p class="dim small sched-intro">{t('Start an agent with the same instructions at set times, or once at a time you choose. Each run is a new session; a run never starts while the previous one is still going.')}</p>
       <div class="plist">
         {list.map((s) => {
           const last = s.runs?.[0]
           return (
-            <a key={s.id} href={`#/schedules/${s.id}`} class={cls('card prow-card sched-card', s.paused && 'paused')}>
-              {s.paused ? <IPause size={18} /> : <IClock size={18} />}
+            <a key={s.id} href={`#/schedules/${s.id}`} class={cls('card prow-card sched-card', s.paused && 'paused', s.notRun && 'not-run')}>
+              <TimingIcon s={s} size={18} />
               <div class="grow minw0">
                 <div class="b ellipsis">{s.title || s.prompt}</div>
                 <div class="dim small ellipsis">
-                  {describeCron(s.cron)} · {projectName(s.projectId)}
+                  {s.once ? t('Once') : describeCron(s.cron)} · {projectName(s.projectId)}
                 </div>
-                <div class="small sched-next ellipsis">{nextLabel(s)}</div>
+                <div class={cls('small sched-next', !s.once && 'ellipsis')}>{nextLabel(s)}</div>
+                {s.notRun && <div class="small dim sched-why">{ts(s.notRun)}</div>}
               </div>
-              {last && (
+              {last && !s.notRun && (
                 <span class="sched-last" title={runLabel(last)}>
                   <RunDot run={last} />
                 </span>
@@ -75,15 +112,57 @@ function ScheduleList() {
           )
         })}
       </div>
-      {list.length === 0 && (
+      {done.length > 0 && (
+        <>
+          <h2 class="sched-h sched-done-h">{t('Already run')}</h2>
+          <div class="card run-list">
+            {done.map((s) => (
+              <DoneRow key={s.id} s={s} />
+            ))}
+          </div>
+        </>
+      )}
+      {list.length + done.length === 0 && (
         <div class="card sched-empty">
           <p>{t('For example:')}</p>
           <ul>
             <li>{t('Every morning at 9:00, check for dependency updates and open a PR if needed')}</li>
             <li>{t('Every Friday at 18:00, sum up what was merged this week')}</li>
+            <li>{t('Tomorrow at 7:00, once, check last night’s deploy')}</li>
           </ul>
           <p class="dim small">{t('You can also ask your Home agent: “every Friday at 6pm, summarize the week”.')}</p>
         </div>
+      )}
+    </div>
+  )
+}
+
+const TimingIcon = ({ s, size }: { s: Schedule; size: number }) => (s.notRun ? <IAlert size={size} /> : s.paused ? <IPause size={size} /> : <IClock size={size} />)
+
+/** One that ran, once: how it went, and the way to its session. */
+function DoneRow({ s }: { s: Schedule }) {
+  const run = s.runs?.[0]
+  const session = run?.sessionId ? sessionById.value.get(run.sessionId) : undefined
+  return (
+    <div class="run-row done-row">
+      <a class="done-go" href={`#/schedules/${s.id}`}>
+        {run && <RunDot run={run} />}
+        <span class="grow minw0">
+          <span class="b ellipsis">{s.title || s.prompt}</span>
+          <span class="dim small ellipsis">
+            {run && (
+              <>
+                <span class={cls(run.status === 'error' && 'err')}>{runLabel(run)}</span> · {fmtWhen(run.at, s.tz)} ·{' '}
+              </>
+            )}
+            {projectName(s.projectId)}
+          </span>
+        </span>
+      </a>
+      {session && (
+        <a class="icon-btn" href={`#/s/${session.id}`} title={t('Open session')} aria-label={t('Open the session of “{name}”', { name: s.title || s.prompt.slice(0, 40) })}>
+          <IChat size={17} />
+        </a>
       )}
     </div>
   )
@@ -115,27 +194,33 @@ function runLabel(r: ScheduleRun): string {
   return t('Skipped')
 }
 
-function triggerLabel(r: ScheduleRun): string {
+/** Later than this, it wasn't on time (the server's catchUpAfter). */
+const LATE = 2 * 60_000
+
+function triggerLabel(r: ScheduleRun, once: boolean): string {
+  if (once && r.planned && r.status === 'skipped') return t('Didn’t run')
   if (r.status === 'skipped') return r.count && r.count > 1 ? t('Skipped {n} times', { n: r.count }) : t('Skipped')
   if (r.trigger === 'manual') return t('Run now')
   if (r.trigger === 'catchup') return t('Late run')
   return t('On schedule')
 }
 
-function RunRow({ r, tz }: { r: ScheduleRun; tz: string }) {
+function RunRow({ r, tz, once }: { r: ScheduleRun; tz: string; once: boolean }) {
   const s = r.sessionId ? sessionById.value.get(r.sessionId) : undefined
   const note =
     r.trigger === 'catchup' && r.planned
       ? r.missed && r.missed > 1
         ? t('Collie was not running at {when}; {n} planned runs were made up with this one.', { when: fmtWhen(r.planned, tz), n: r.missed })
         : t('Collie was not running at {when}.', { when: fmtWhen(r.planned, tz) })
-      : ''
+      : once && r.trigger === 'schedule' && r.sessionId && r.planned && r.at - r.planned > LATE
+        ? t('Planned for {when}. It started when the run before it had ended.', { when: fmtWhen(r.planned, tz) })
+        : ''
   const body = (
     <>
       <RunDot run={r} />
       <div class="grow minw0">
         <div class="run-top">
-          <span class="b">{triggerLabel(r)}</span>
+          <span class="b">{triggerLabel(r, once)}</span>
           <span class="dim small">{fmtWhen(r.at)}</span>
           <span class="run-ago small">{ago(r.at)}</span>
         </div>
@@ -158,7 +243,8 @@ function RunRow({ r, tz }: { r: ScheduleRun; tz: string }) {
 
 function ScheduleDetail({ id }: { id: string }) {
   const s = scheduleById.value.get(id)
-  const [editing, setEditing] = useState(route.value.query.get('edit') === '1')
+  // ('time': to choose a new one, of one that runs once)
+  const [editing, setEditing] = useState<boolean | 'time'>(route.value.query.get('edit') === '1')
   const [busy, setBusy] = useState('')
   if (!s) {
     return (
@@ -183,7 +269,7 @@ function ScheduleDetail({ id }: { id: string }) {
   const runNow = () =>
     act('run', async () => {
       const run = await api<ScheduleRun>('POST', `/api/schedules/${id}/run`)
-      toast(t('Started'))
+      toast(s.once && s.nextAt ? t('Started. It still runs at its time too: {when}', { when: fmtWhen(s.nextAt, s.tz) }) : t('Started'))
       if (run.sessionId) go(`#/s/${run.sessionId}`)
     })
   const togglePause = () => act('pause', () => api('PATCH', `/api/schedules/${id}`, { paused: !s.paused }))
@@ -194,7 +280,9 @@ function ScheduleDetail({ id }: { id: string }) {
       back()
     })
   }
-  const running = s.runs?.some((r) => r.status === 'running')
+  const running = isRunning(s)
+  // Its one time is over, by a run or without one: another run takes a new time.
+  const over = !!s.once && (s.paused ? pausedPast(s, clock.value) : !s.nextAt)
   const p = projectById.value.get(s.projectId)
   return (
     <div class="page page-pad narrow">
@@ -205,16 +293,17 @@ function ScheduleDetail({ id }: { id: string }) {
         <h1 class="ellipsis grow">{editing ? t('Edit schedule') : s.title || t('Schedule')}</h1>
       </div>
       {editing ? (
-        <ScheduleForm sc={s} onDone={() => setEditing(false)} />
+        <ScheduleForm sc={s} newTime={editing === 'time'} onDone={() => setEditing(false)} />
       ) : (
         <>
           <div class="card sched-summary">
             <div class="sched-when">
-              {s.paused ? <IPause size={16} /> : <IClock size={16} />}
-              <span class="b">{describeCron(s.cron)}</span>
+              <TimingIcon s={s} size={16} />
+              <span class="b">{describeTiming(s)}</span>
               <span class="dim small">{s.tz}</span>
             </div>
-            <div class={cls('small', s.paused ? 'warn' : 'dim')}>{nextLabel(s)}</div>
+            <div class={cls('small', s.paused || s.notRun ? 'warn' : 'dim')}>{s.once ? onceLabel(s) : nextLabel(s)}</div>
+            {s.notRun && <div class="small warn">{ts(s.notRun)}</div>}
             {s.paused && s.pausedWhy && <div class="small warn">{ts(s.pausedWhy)}</div>}
             <div class="sched-meta">
               {p?.home && <IHome size={12} />}
@@ -235,9 +324,15 @@ function ScheduleDetail({ id }: { id: string }) {
             <button class="btn primary" onClick={runNow} disabled={!!busy || running} title={running ? t('The previous run is still running') : undefined}>
               {busy === 'run' ? <Spinner size={12} /> : <IPlay size={14} />} {t('Run now')}
             </button>
-            <button class="btn" onClick={togglePause} disabled={!!busy}>
-              {s.paused ? <IPlay size={14} /> : <IPause size={14} />} {s.paused ? t('Resume') : t('Pause')}
-            </button>
+            {over ? (
+              <button class="btn" onClick={() => setEditing('time')} disabled={!!busy}>
+                <IClock size={14} /> {t('New time')}
+              </button>
+            ) : (
+              <button class="btn" onClick={togglePause} disabled={!!busy}>
+                {s.paused ? <IPlay size={14} /> : <IPause size={14} />} {s.paused ? t('Resume') : t('Pause')}
+              </button>
+            )}
             <button class="btn" onClick={() => setEditing(true)} disabled={!!busy}>
               <IEdit size={14} /> {t('Edit')}
             </button>
@@ -245,11 +340,14 @@ function ScheduleDetail({ id }: { id: string }) {
               <ITrash size={14} />
             </button>
           </div>
+          {s.once && (s.nextAt || over) && !isDone(s) && !running && (
+            <p class="dim small sched-hint">{over ? t('Run it now, or choose a new time.') : t('Run now starts an extra run: this one still runs at its time.')}</p>
+          )}
           <h2 class="sched-h">{t('History')}</h2>
           {s.runs?.length ? (
             <div class="card run-list">
               {s.runs.map((r) => (
-                <RunRow key={r.id} r={r} tz={s.tz} />
+                <RunRow key={r.id} r={r} tz={s.tz} once={!!s.once} />
               ))}
             </div>
           ) : (
@@ -262,6 +360,7 @@ function ScheduleDetail({ id }: { id: string }) {
 }
 
 const FREQS: { value: Freq; label: string }[] = [
+  { value: 'once', label: 'Once' },
   { value: 'daily', label: 'Every day' },
   { value: 'weekdays', label: 'Weekdays' },
   { value: 'weekly', label: 'Weekly' },
@@ -275,7 +374,8 @@ const UNATTENDED = new Set(['auto', 'bypassPermissions', 'dontAsk', 'full'])
 
 const pref = (k: string, d = '') => localStorage.getItem('collie.new.' + k) ?? d
 
-function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => void }) {
+/** newTime: it opens at the time, for one that runs once to run again. */
+function ScheduleForm({ sc, newTime, onDone }: { sc?: Schedule; newTime?: boolean; onDone: (s: Schedule) => void }) {
   const q = route.value.query
   const [projectId, setProjectId] = useState(() => {
     if (sc) return sc.projectId
@@ -284,8 +384,11 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
   })
   const [title, setTitle] = useState(sc?.title || '')
   const [prompt, setPrompt] = useState(sc?.prompt || '')
-  const [timing, setTiming] = useState<Timing>(() => (sc ? fromCron(sc.cron) : defaultTiming()))
   const [tz, setTz] = useState(sc?.tz || browserTZ())
+  const [timing, setTiming] = useState<Timing>(() => {
+    const x = sc ? timingOf(sc) : defaultTiming()
+    return newTime ? { ...x, date: nextDate(x.time, tz) } : x
+  })
   // A new one starts with the agent a new session in its project would; one
   // being changed keeps its own, whatever its project is changed to.
   const start = useStartChoices(projectId, !!prompt.trim())
@@ -300,9 +403,14 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState<{ times?: number[]; error?: string }>({})
   const ta = useRef<HTMLTextAreaElement>(null)
+  const timeAt = useRef<HTMLDivElement>(null)
 
   const project = projectById.value.get(projectId)
   const cron = toCron(timing)
+  const once = toOnce(timing)
+  // The time it had, now over: other changes leave it as it is.
+  const spent = !!sc?.once && once === sc.once && tz === sc.tz && !sc.nextAt && (!sc.paused || pausedPast(sc, clock.value))
+  const resumes = !!sc?.paused && !!once && (once !== sc.once || tz !== sc.tz)
   const modeList = modes.value[agent] || []
   const effMode = modeList.some((m) => m.id === mode) ? mode : modeList[0]?.id || ''
   // '' follows my defaults at each run; 'default' is the agent's own.
@@ -314,14 +422,24 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
 
   // When it would run, as the server reads it.
   useEffect(() => {
-    if (!cron) return setPreview({})
+    if ((!cron && !once) || spent) return setPreview({})
+    let stale = false
     const h = setTimeout(() => {
-      api<{ times: number[] }>('GET', `/api/schedules/times?cron=${encodeURIComponent(cron)}&tz=${encodeURIComponent(tz)}`)
-        .then((r) => setPreview({ times: r.times }))
-        .catch((e) => setPreview({ error: ts(e instanceof Error ? e.message : String(e)) }))
+      api<{ times: number[] }>('GET', `/api/schedules/times?${once ? 'once' : 'cron'}=${encodeURIComponent(once || cron)}&tz=${encodeURIComponent(tz)}`)
+        .then((r) => !stale && setPreview({ times: r.times }))
+        .catch((e) => !stale && setPreview({ error: ts(e instanceof Error ? e.message : String(e)) }))
     }, 250)
-    return () => clearTimeout(h)
-  }, [cron, tz])
+    return () => {
+      stale = true
+      clearTimeout(h)
+    }
+  }, [cron, once, tz, spent])
+
+  useEffect(() => {
+    if (!newTime) return
+    timeAt.current?.scrollIntoView({ block: 'center' })
+    timeAt.current?.querySelector<HTMLInputElement>('input[type=date]')?.focus({ preventScroll: true })
+  }, [])
 
   useEffect(() => {
     const el = ta.current
@@ -342,7 +460,13 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
   }, [agent])
 
   const set = (patch: Partial<Timing>) => setTiming({ ...timing, ...patch })
-  const canSave = !!project && !!prompt.trim() && !!cron && !preview.error && !busy
+  const pickFreq = (freq: Freq) =>
+    set({
+      freq,
+      cron: timing.freq === 'custom' ? timing.cron : cron || timing.cron,
+      date: timing.date || nextDate(timing.time, tz),
+    })
+  const canSave = !!project && !!prompt.trim() && !!(cron || once) && !preview.error && !busy
 
   const save = async (e: Event) => {
     e.preventDefault()
@@ -360,7 +484,9 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
         worktree: worktree && !!project?.git,
         shared: project?.ownerGroup ? shared : undefined,
         cron,
+        once,
         tz,
+        paused: resumes ? false : undefined,
       }
       const out = sc ? await api<Schedule>('PATCH', `/api/schedules/${sc.id}`, body) : await api<Schedule>('POST', '/api/schedules', body)
       noteProjectUsed(projectId)
@@ -400,7 +526,7 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
         />
       </div>
 
-      <div class="field">
+      <div class="field" ref={timeAt}>
         <span class="field-l">{t('When')}</span>
         <div class="chips" role="radiogroup">
           {FREQS.map((f) => (
@@ -410,7 +536,7 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
               role="radio"
               aria-checked={timing.freq === f.value}
               class={cls('chip-opt', timing.freq === f.value && 'on')}
-              onClick={() => set({ freq: f.value, cron: timing.freq === 'custom' ? timing.cron : cron })}
+              onClick={() => pickFreq(f.value)}
             >
               {t(f.label)}
             </button>
@@ -435,6 +561,17 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
           </div>
         )}
         <div class="row gap wrap sched-time">
+          {timing.freq === 'once' && (
+            <input
+              class="input date"
+              type="date"
+              required
+              min={spent ? undefined : clockIn(clock.value, tz).slice(0, 10)}
+              value={timing.date}
+              onInput={(e) => set({ date: (e.target as HTMLInputElement).value })}
+              aria-label={t('Date')}
+            />
+          )}
           {timing.freq === 'monthly' && (
             <label class="row gap">
               <span class="dim small">{t('Day')}</span>
@@ -481,10 +618,17 @@ function ScheduleForm({ sc, onDone }: { sc?: Schedule; onDone: (s: Schedule) => 
         <div class={cls('sched-preview small', preview.error ? 'err' : 'dim')}>
           {preview.error
             ? preview.error
-            : preview.times?.length
-              ? t('Next runs: {times}', { times: preview.times.map((x) => fmtWhen(x, tz)).join(' · ') })
-              : ' '}
+            : spent
+              ? t('This time has passed. Choose a new one to have it run again.')
+              : timing.freq === 'once' && !once
+                ? t('Choose a date and a time.')
+                : !preview.times?.length
+                  ? ' '
+                  : timing.freq === 'once'
+                    ? runsLabel(preview.times[0], tz)
+                    : t('Next runs: {times}', { times: preview.times.map((x) => fmtWhen(x, tz)).join(' · ') })}
         </div>
+        {resumes && <span class="field-h">{t('It is paused. Saving the new time turns it on again.')}</span>}
       </div>
 
       <label class="field">

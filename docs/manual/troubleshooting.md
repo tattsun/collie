@@ -292,6 +292,14 @@ Why: Collie pauses a schedule rather than keep running something that fails, or 
 
 Open the latest run, fix what went wrong, then turn the schedule on again in **Schedules** ([Schedules](schedules.md)).
 
+### A schedule that runs once didn't run
+
+**Schedules** shows it at the top as "Didn't run at …", with the reason.
+
+Why: the run couldn't start at its time. No later run makes up for it, and Collie doesn't start it late by itself.
+
+Put right what the reason says, then open the schedule and tap **Run now** or **New time** ([Schedules](schedules.md#run-something-once)).
+
 ## Notifications don't arrive
 
 1. On that device, open **Settings** (under **More** on a phone, in the **Account** menu on a computer) → **Notifications**, and tap **Send** next to **Test notification**.

@@ -290,6 +290,8 @@ export const homeChat = (s: Session) =>
   (!!homeProject.value && s.projectId === homeProject.value.id) || paddockHomes.value.some((h) => h.id === s.projectId)
 export const sessionById = computed(() => new Map(sessions.value.map((s) => [s.id, s])))
 export const scheduleById = computed(() => new Map(schedules.value.map((s) => [s.id, s])))
+/** Schedules that were to run once and didn't: I run them now or choose a new time. */
+export const notRun = computed(() => schedules.value.filter((s) => s.notRun))
 export const issueById = computed(() => new Map(issues.value.map((x) => [x.id, x])))
 export const epicById = computed(() => new Map(epics.value.map((e) => [e.id, e])))
 

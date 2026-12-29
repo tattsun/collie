@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import type { JSX } from 'preact'
-import { attention, epicById, homeChat, homeProject, issueById, paddockHomes, parentOf, parseHash, projectById, route, sessionById, sessions, switchTo, updateStatus, waitsForAnswer, type Route } from '../store'
+import { attention, epicById, homeChat, homeProject, issueById, notRun, paddockHomes, parentOf, parseHash, projectById, route, sessionById, sessions, switchTo, updateStatus, waitsForAnswer, type Route } from '../store'
 import { t } from '../i18n'
 import { cls, isTouch } from '../util'
 import { IClock, IHome, IIssues, IList, IMore } from './icons'
@@ -158,7 +158,7 @@ export function TabBar() {
       <TabButton tab="sessions" label={t('Sessions')} icon={<IList size={22} />} badge={waiting} on={tab === 'sessions'} />
       {h && <TabButton tab="home" label={t('Home')} icon={<IHome size={22} />} badge={homeWaiting} on={tab === 'home'} />}
       <TabButton tab="issues" label={t('Issues')} icon={<IIssues size={22} />} badge={issuesForMe()} on={tab === 'issues'} />
-      <TabButton tab="schedules" label={t('Schedules')} icon={<IClock size={22} />} on={tab === 'schedules'} />
+      <TabButton tab="schedules" label={t('Schedules')} icon={<IClock size={22} />} dot={notRun.value.length > 0} on={tab === 'schedules'} />
       <TabButton tab="more" label={t('More')} icon={<IMore size={22} />} dot={(!!u && (u.available || !!u.phase)) || hasUnreadNotes.value} on={tab === 'more'} />
     </nav>
   )

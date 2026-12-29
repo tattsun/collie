@@ -85,10 +85,12 @@ const SYSTEM = {
 const SCHEDULE = {
   en: {
     failed: 'Scheduled run couldn’t start',
+    missed: 'It didn’t run at its time. Open it to run it now or choose a new time.',
     paused: 'Schedule paused after failing several times in a row',
   },
   ja: {
     failed: '定期実行を開始できませんでした',
+    missed: '決めた日時に実行できませんでした。開いて、今すぐ実行するか、日時を選び直してください。',
     paused: '続けて失敗したため、定期実行を一時停止しました',
   },
 }
@@ -151,7 +153,7 @@ self.addEventListener('push', (e) => {
   }
   if (d.status === 'schedule') {
     const st = SCHEDULE[d.lang] || SCHEDULE.en
-    const kind = d.kind === 'paused' ? 'paused' : 'failed'
+    const kind = Object.hasOwn(st, d.kind) ? d.kind : 'failed'
     const id = /^[0-9a-f]{1,64}$/.test(String(d.schedule || '')) ? d.schedule : ''
     e.waitUntil(
       self.registration.showNotification(d.title || 'Collie', {

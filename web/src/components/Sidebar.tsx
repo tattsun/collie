@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact'
 import { memo } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Session } from '../types'
-import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, waitsForAnswer, whereLabel } from '../store'
+import { attention, canSeeMetrics, clock, conn, desktop, failed, go, groupById, homeChat, homeProject, issues, me, mine, notRun, notifyEnabled, projectById, projects, roomOn, route, schedules, sessionById, sessions, shownStatus, turnFailed, userName, users, version, waitsForAnswer, whereLabel } from '../store'
 import { busy, listState } from '../attention'
 import { groupSessions, inPlace, orderOf, usesHome, type GroupInput, type Groups } from '../sessionGroups'
 import { setNotify } from '../notify'
@@ -470,7 +470,11 @@ function SchedulesRow() {
       <IClock size={15} />
       <span class="srow-title">{t('Schedules')}</span>
       {running && <Spinner size={11} />}
-      <span class="srow-time">{next ? t('next {when}', { when: fmtWhen(next.nextAt!) }) : schedules.value.length ? '' : t('Run at set times')}</span>
+      {notRun.value.length > 0 ? (
+        <span class="srow-time warn">{t('{n} didn’t run', { n: notRun.value.length })}</span>
+      ) : (
+        <span class="srow-time">{next ? t('next {when}', { when: fmtWhen(next.nextAt!) }) : schedules.value.length ? '' : t('Run at set times')}</span>
+      )}
     </a>
   )
 }

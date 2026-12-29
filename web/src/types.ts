@@ -601,7 +601,7 @@ export interface Reply {
   cut?: boolean
 }
 
-/** Starts a session with the same instructions at set times (mine only). */
+/** Starts a session with the same instructions at set times, or once (mine only). */
 export interface Schedule {
   id: string
   owner: string
@@ -614,9 +614,15 @@ export interface Schedule {
   mode: string
   worktree?: boolean
   shared?: boolean
-  /** five-field cron expression, read in tz */
+  /** five-field cron expression, read in tz ('' when it runs once) */
   cron: string
   tz: string
+  /** the date and time it runs at, once: "2026-12-28T12:05", in tz */
+  once?: string
+  /** once: its time came while an earlier run was going; it starts after that one */
+  waits?: boolean
+  /** once: why it didn't run at its time */
+  notRun?: string
   paused?: boolean
   /** why Collie paused it (not set when its owner did) */
   pausedWhy?: string

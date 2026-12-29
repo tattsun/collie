@@ -25,7 +25,7 @@ What changed in each version of Collie is under **Help** → **Release notes** (
 8. [Reviewing and landing the work](changes.md): the Changes, Files, Terminal and Preview tabs, then merging, pushing or opening a pull request.
 9. [Notifications and your phone](notifications.md): turning them on for each device, iPhone, and what you are told about.
 10. [Home](home.md): your assistant across all your projects, and what to ask it.
-11. [Schedules](schedules.md): running a task at set times.
+11. [Schedules](schedules.md): running a task at set times, or once later.
 12. [Issues and epics](issues.md): boards of each project's work, sessions started from issues, and features across projects.
 13. [Paddocks](paddocks.md): keeping customers' projects apart, each with a Home of its own that sees only them.
 

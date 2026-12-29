@@ -333,6 +333,8 @@ export function projectPageRounds({ opt, sizes, fail, standsOut, server, bin, po
     await answers('**/api/settings/tools', (v) => ({ ...v, ...levels, projects: { ...v.projects, ...levels.projects } }))
     const visit = async (hash, project) => {
       await p.go('#/settings/look')
+      // (Its rows are there once the page has heard what there is.)
+      await p.page.locator('.set-main .sb').first().waitFor()
       await hear(p, { t: 'project', project })
       await p.page.evaluate((h) => void (location.hash = h), hash)
     }

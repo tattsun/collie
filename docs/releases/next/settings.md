@@ -1,0 +1,47 @@
+- **All settings are in one place**: the account, group and admin screens are gone, and what was on them is in **Settings**, on a page for each topic. On a computer with a wide enough window, the topics and the page are side by side. Links to the old screens lead to the new places.
+- **You see what is set without opening it**: the list of topics and the rows of their pages show what is set now, such as your theme, whether notifications are on and which accounts are connected. Tap a row to change it. A project's **Settings** tab and the pages of paddocks and groups work the same way.
+- **Each setting is saved on its own, and what you type stays**: go to another screen, and what you typed is still there until you save it or undo it. Its row says **Not saved yet**. It is kept only while Collie is open, and is gone when you sign out (Collie asks you first).
+  - **Instructions for all sessions** also stay when you load the page again.
+- **Changes from another device aren't saved over**: if the same setting was changed meanwhile, Collie says so before it saves anything, and shows what it is now. This goes for the settings of projects, paddocks and groups, your instructions for all sessions, and your rules for Home.
+- **Letting agents do less takes one tap**: setting a project's network back to **Allowlist only**, for example, is saved as you choose it. What lets them do more takes **Save**, and asks for your passkey where it did before.
+  - Making someone an owner of a group now takes **Save**, too.
+- **A project's settings from a list**: **Settings** → **Projects** lists your projects, with where their agents run and what they reach. If you open **Settings** from a project, that project's settings are at the top.
+- **You see which account is used**: **Settings** → **Agent accounts** says it for Claude, and **Settings** → **GitHub** for GitHub connections: which one is used by default, in each paddock, and in each project that differs. It also says when a key or token in a variable is used instead.
+- **You see all that your agents get**: **Settings** → **Skills, MCP and plugins** and **Settings** → **Environment and secrets** list what comes from the whole server, your groups, yourself and each project. Everyone can now see the names of what admins have set for everyone (of variables, only how many there are).
+- **Signing in no longer starts over**: while you are signing in to Claude, AWS, OpenAI, Google or GitHub CLI, you can look at another screen, and your phone may load Collie again. When you come back, you go on where you were. **Cancel** ends it.
+- **Rules for Home, one at a time**: each rule for the questions Home may answer for you is now saved on its own. Collie asks before a rule for one project covers all of them, and before one is deleted.
+- **Where to find what has moved**:
+  - **Sign out**, passkeys and signed-in devices: **Settings** → **Devices and sign-in**. You can still sign out from the account menu and **More**, too.
+  - **Bedtime mode**: **Settings** → **Notifications**.
+  - **Remove project**: at the bottom of the project's **Settings** tab. It was below the list of its sessions.
+  - Model and effort, instructions for all sessions, and rules for Home: **Settings** → **How agents work**.
+  - Your skills, MCP servers and plugins, and your variables: the rows **You** in **Settings** → **Skills, MCP and plugins** and **Settings** → **Environment and secrets**.
+  - Paddocks and groups: **Settings** → **Paddocks** and **Settings** → **Groups**. **Leave the group** is near the bottom of the group's page.
+- **What now asks first, or for your passkey**:
+  - Signing out all your other devices asks first.
+  - Giving up being an owner of a group asks first, as you can't undo that yourself.
+  - Changing **Home’s network** in a paddock while a Home is at work there asks first, as it stops that Home.
+  - Deleting a group that has paddocks asks for your passkey. Collie also tells you first that its paddocks, and every member's Home in them, are deleted with it.
+- **You see why your last passkey can't be deleted**: **Delete** can't be tapped until you have added another one. Before, you were told only after you tried.
+- **The switch goes back off when notifications weren't allowed**: under **More**, **Notifications** still looked on when the browser hadn't allowed them.
+
+## For admins
+
+- **Where to find what was on the admin screen**:
+  - Users, invitations and recovery links: **Settings** → **Users**.
+  - Containers, storage and metrics: **Settings** → **Containers and storage**.
+  - Updates: **Settings** → **Updates**.
+  - The GitHub App: at the bottom of **Settings** → **GitHub**.
+  - Global skills, MCP servers, plugins and variables: the rows **The whole server** in **Settings** → **Skills, MCP and plugins** and **Settings** → **Environment and secrets**.
+  - The server's name, and **Show the Room to everyone**: **Settings** → **Look and language**.
+  - **Only admins can create groups**: **Settings** → **Groups**.
+  - Everyone's activity: **Everyone** in **Settings** → **Activity**.
+- **You see at a glance how the server is**: **Settings** → **Containers and storage** shows how many containers run, the free space and how busy the server is. **Default limits per container** also lists the projects with limits of their own, among those you see.
+- **What now takes Save**:
+  - What lets people do more: making someone an admin, letting everyone create groups, allowing more running containers per person, and letting everyone see the server's metrics.
+  - What deletes more by itself: keeping fewer sessions per schedule, and deleting archived sessions sooner.
+- **What now asks first, or for your passkey**:
+  - Disabling a user, giving up being an admin yourself, and choosing **Now** for an update ask first.
+  - Deleting a group you aren't in always asks for your passkey.
+- **Admins don't save over each other**: if another admin has changed a setting in **Containers and storage** or an agent image meanwhile, Collie says so before it saves anything, and shows what it is now.
+- **Projects of a group you don't own**: you see what their limits, Podman and GPU are set to. Before, there was a form that Collie then refused to save.

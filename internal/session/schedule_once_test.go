@@ -414,9 +414,6 @@ func TestDoneSchedulesAreTrimmed(t *testing.T) {
 	}
 }
 
-// An update taken back: a Collie from before Once reads and writes the data
-// without its fields. It must not run such a schedule again and again, and
-// the next update finds it as it was.
 // Its owner's AWS sign-in has ended: it doesn't run, now or by itself after
 // they sign in again; they run it by hand.
 func TestOnceWithoutAnAWSSignIn(t *testing.T) {
@@ -451,6 +448,9 @@ func TestOnceWithoutAnAWSSignIn(t *testing.T) {
 	}
 }
 
+// An update taken back: a Collie from before Once reads and writes the data
+// without its fields. It must not run such a schedule again and again, and
+// the next update finds it as it was.
 func TestOnceAfterAnOlderCollie(t *testing.T) {
 	m, now := newScheduleTestManager(t, "2026-11-27 08:00")
 	waiting := newOnce(t, m, alice, "pa", "2026-12-28T12:05")

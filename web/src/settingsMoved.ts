@@ -58,6 +58,9 @@ export function movedTo(hash: string): string {
   // (All of the paddocks' and the groups' screens, whatever place on them is asked for.)
   const list = /^#(?:\/account(\/paddocks(?:\/[^/]+)?)|(\/groups(?:\/[^/]+)?))\/?$/.exec(here)
   if (list) return '#/settings' + (list[1] || list[2]) + hash.slice(here.length)
+  // (Of Admin: a topic of its own now, with the same places on it.)
+  const same = /^#\/admin\/(users)\/?$/.exec(here)
+  if (same && !MOVED[`${path}?at=${at}`]) return `#/settings/${same[1]}${hash.slice(here.length)}`
   // (Nothing is left of that screen, whatever was on it.)
   const to = (at && MOVED[`${path}?at=${at}`]) || MOVED[path] || (here.startsWith('#/account/') ? '#/settings' : '')
   return to ? to.replace('{project}', project || '') : hash

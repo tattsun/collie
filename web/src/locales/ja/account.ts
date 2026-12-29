@@ -282,23 +282,14 @@ const ja: Record<string, string> = {
 
   // ---- admin (Admin.tsx)
   'Admins only.': '管理者専用です。',
-  'Who is this admin invite for? (note)': 'この管理者招待は誰宛てですか？（メモ）',
-  'Who is this invite for? (note)': 'この招待は誰宛てですか？（メモ）',
   Refresh: '更新',
   Users: 'ユーザー',
   Containers: 'コンテナ',
   'Global skills & MCP': '全体共通の skill・MCP',
   'Global environment': '全体共通の環境変数',
-  'Invite member': 'メンバーを招待',
-  'Invite admin': '管理者を招待',
   admin: '管理者',
   disabled: '無効',
-  '{n} passkey(s)': 'パスキー {n} 個',
   'seen {time}': '最終アクセス: {time}',
-  'Actions…': '操作…',
-  'Remove admin': '管理者から外す',
-  'Make admin': '管理者にする',
-  'Passkey recovery link': 'パスキー復旧リンク',
   Enable: '有効化',
   Disable: '無効化',
   'Delete…': '削除…',
@@ -790,8 +781,6 @@ const ja: Record<string, string> = {
   '(former member)': '（退会したメンバー）',
   'The person who started this session has left or is disabled, so it is read-only: its agent ran on their accounts.':
     'このセッションを始めた人は退会したか無効化されているため、読み取り専用です（エージェントはその人のアカウントで動いていました）。',
-  'When someone leaves: disable them, replace any token of theirs in project secrets and environments, move their projects and schedules, then delete them.':
-    'メンバーが抜けるときは、無効化し、プロジェクトのシークレットや環境変数にあるその人のトークンを差し替え、プロジェクトと定期実行を引き継いでから削除します。',
   Deleted: '削除しました',
   'Deleted with them': '削除されるもの',
   'Delete {name}?': '{name} を削除しますか？',
@@ -904,7 +893,6 @@ const ja: Record<string, string> = {
     'ブラウザのタブ、一覧の見出し、サインイン画面で「Collie」の代わりに出ます。ホーム画面に追加したときのアプリ名にもなります。空にすると Collie に戻ります。',
   'A recovery link lets whoever opens it sign in as that person. Approve only if they asked for it, for example by phone.':
     '復旧リンクを開いた人は、その人としてログインできます。本人から（電話などで）頼まれた場合だけ承認してください。',
-  '{who} asks for a link for {user}': '{who}が {user} のリンクを申請',
   Approve: '承認',
   Withdraw: '取り下げ',
   Decline: '却下',

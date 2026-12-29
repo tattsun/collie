@@ -1,0 +1,5 @@
+- **Users are under Settings**: **Settings** → **Users** has everyone, each with what they are and when they were last here. Tap one to make them an admin, make a recovery link, disable them, move what they have, or delete them. Invitations are there too, and the Homes kept of those who left a group. Links to the old page lead there.
+- **Making someone an admin takes Save**: taking it away is saved as you choose it. Collie asks before you stop being an admin yourself, as you can't undo that.
+- **Disabling someone asks first**: it signs them out and stops their agents at once, and until now it was one tap.
+- **An invitation you were writing stays**: leave the page and come back, and what you typed and chose is still there.
+- **An admin who isn't in a group always needs a passkey to delete it**: until now, being asked or not told them whether the group had a paddock.

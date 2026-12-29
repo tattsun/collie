@@ -346,8 +346,6 @@ const ja: Record<string, string> = {
   'this token is for another GitHub account than the connection it was to renew': 'このトークンは、新しくしようとした接続とは別の GitHub アカウントのものです',
   // Leaving a group (HeldHomes.tsx, Activity.tsx)
   'Homes kept after leaving a group': 'グループを抜けた人の Home',
-  'When someone leaves a group, or is removed from it, Collie keeps their Home in each of its paddocks: its conversations, files and memory. They no longer see it, also if they join again. Only admins can download it, give it back or delete it, each with your passkey; all of it is in the activity log.':
-    'グループを抜けた人（外された人）の、そのグループのパドックの Home は、会話、ファイル、メモリごと Collie が残しています。本人からは見えず、グループに入り直しても見えません。ダウンロード、本人に戻す、削除ができるのは管理者だけで、どれもパスキーで確かめ、アクティビティに残ります。',
   'left {time}': '{time}に抜けた',
   '{n} conversation(s)': '会話 {n} 件',
   'paddock deleted': 'パドックは削除済み',

@@ -143,7 +143,6 @@ export const SCREENS: [string, string[]][] = [
   ['#/settings/paddocks/{paddock}', [tr('Paddocks'), '{paddock}']],
   ['#/settings/groups/{group}', [tr('Groups'), '{group}']],
   ['#/p/{project}/settings', ['{project}', tr('Settings')]],
-  ['#/admin/users', [tr('Admin'), tr('Users')]],
   ['#/admin/containers', [tr('Admin'), tr('Containers')]],
   ['#/admin/storage', [tr('Admin'), tr('Storage')]],
   ['#/admin/metrics', [tr('Admin'), tr('Metrics')]],
@@ -985,7 +984,7 @@ export const SETTINGS: Setting[] = [
     when: server,
   },
 
-  // ---- Users
+  // ---- Users (SettingsUsers.tsx)
   {
     id: 'users',
     topic: 'users',
@@ -993,7 +992,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Make admins, disable, delete, hand projects over'),
     words: 'people members accounts admin role disable delete transfer passkey recovery locked out メンバー 管理者 権限 役割 無効 削除 退職 引き継ぎ 移す 復旧 ログインできない',
     scope: 'server',
-    to: '#/admin/users?at=users',
+    to: '#/settings/users?at=users',
     when: server,
   },
   {
@@ -1003,7 +1002,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('A link to join this server, and maybe a group'),
     words: 'add user member link new 招待 追加 ユーザー 新しい人 リンク',
     scope: 'server',
-    to: '#/admin/users?at=invite',
+    to: '#/settings/users?at=invite',
     when: server,
   },
   {
@@ -1013,7 +1012,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Not used yet: revoke them here'),
     words: 'invite cancel revoke expire 招待 取り消し 取り消す 期限',
     scope: 'server',
-    to: '#/admin/users?at=open-invites,users',
+    to: '#/settings/users?at=open-invites,users',
     when: server,
   },
   {
@@ -1023,7 +1022,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Another admin asked to let someone back in'),
     words: 'passkey lost approve パスキー なくした 承認 復旧',
     scope: 'server',
-    to: '#/admin/users?at=recoveries,users',
+    to: '#/settings/users?at=recoveries,users',
     when: server,
   },
   {
@@ -1033,7 +1032,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Download them, give them back or delete them'),
     words: 'left offboarding paddock 退職 脱退 抜けた 保管 返す パドック',
     scope: 'server',
-    to: '#/admin/users?at=held-homes,users',
+    to: '#/settings/users?at=held-homes,users',
     when: server,
   },
 

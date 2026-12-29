@@ -1,8 +1,9 @@
-// Admin → Users: deleting someone (with what it removes and keeps) and
+// Settings → Users: deleting someone (with what it removes and keeps) and
 // handing their projects and schedules to someone else.
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t, ts } from '../i18n'
+import { draftOf } from '../settingsDrafts'
 import { groups, toastError } from '../store'
 import type { UserInfo } from '../types'
 import { Modal, Toggle, rich } from './ui'
@@ -171,20 +172,27 @@ interface TransferResult {
   skipped: { kind: 'project' | 'schedule'; name: string; project: string; why: string }[]
 }
 
+/** The key of what is chosen in TransferDialog, until they are moved. */
+const moveKey = (u: AdminUser) => `users/${u.id}/move`
+
 /** Hand the user's personal projects and schedules to another user or a group. */
 export function TransferDialog({ user, users, onClose, onDone }: { user: AdminUser; users: AdminUser[]; onClose: () => void; onDone: () => void }) {
-  const [to, setTo] = useState('')
-  const [schedOwner, setSchedOwner] = useState('')
-  const [share, setShare] = useState(false)
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<TransferResult | null>(null)
   const others = users.filter((u) => u.id !== user.id && !u.disabled)
-  const group = to.startsWith('group:') ? groups.value.find((g) => g.id === to.slice(6)) : undefined
+  // What is chosen is there again if this was closed by mistake.
+  const d = draftOf(moveKey(user), { to: '', schedOwner: '', share: false })
+  const group = d.value.to.startsWith('group:') ? groups.value.find((g) => g.id === d.value.to.slice(6)) : undefined
   const members: UserInfo[] = group ? others.filter((u) => group.members[u.id]) : []
+  // (Nobody who is gone or disabled by now.)
+  const to = group || others.some((u) => `user:${u.id}` === d.value.to) ? d.value.to : ''
+  const schedOwner = members.some((u) => u.id === d.value.schedOwner) ? d.value.schedOwner : ''
+  const share = !!group && d.value.share
   const go = async () => {
     setBusy(true)
     try {
       setRes(await api<TransferResult>('POST', `/api/admin/users/${user.id}/transfer`, { to, scheduleOwner: schedOwner, shareSessions: share }))
+      d.drop()
       onDone()
     } catch (e) {
       toastError(e)
@@ -222,7 +230,7 @@ export function TransferDialog({ user, users, onClose, onDone }: { user: AdminUs
         <div class="col gap">
           <label class="field">
             <span class="field-l">{t('Move to')}</span>
-            <select class="select" value={to} onChange={(e) => (setTo((e.target as HTMLSelectElement).value), setSchedOwner(''))}>
+            <select class="select" value={to} onChange={(e) => d.set({ to: (e.target as HTMLSelectElement).value, schedOwner: '', share: false })}>
               <option value="">{t('Choose…')}</option>
               <optgroup label={t('Users')}>
                 {others.map((u) => (
@@ -246,7 +254,7 @@ export function TransferDialog({ user, users, onClose, onDone }: { user: AdminUs
             <>
               <label class="field">
                 <span class="field-l">{t('Who gets the schedules')}</span>
-                <select class="select" value={schedOwner} onChange={(e) => setSchedOwner((e.target as HTMLSelectElement).value)}>
+                <select class="select" value={schedOwner} onChange={(e) => d.set({ to, schedOwner: (e.target as HTMLSelectElement).value, share })}>
                   <option value="">{t('Choose a member…')}</option>
                   {members.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -257,7 +265,7 @@ export function TransferDialog({ user, users, onClose, onDone }: { user: AdminUs
               </label>
               <Toggle
                 checked={share}
-                onChange={setShare}
+                onChange={(v) => d.set({ to, schedOwner, share: v })}
                 label={t('Share their sessions in these projects with the group')}
                 hint={t('Off: their conversations stay private to them, and are deleted with their account. On: the group can read them; nobody can continue them once they are disabled or deleted.')}
               />
@@ -270,7 +278,13 @@ export function TransferDialog({ user, users, onClose, onDone }: { user: AdminUs
             {!group && <li>{t('Their sessions in these projects stay private to them, and are deleted with their account.')}</li>}
           </ul>
           <div class="modal-actions">
-            <button class="btn" onClick={onClose}>
+            <button
+              class="btn"
+              onClick={() => {
+                d.drop()
+                onClose()
+              }}
+            >
               {t('Cancel')}
             </button>
             <button class="btn primary" disabled={busy || !to} onClick={go}>

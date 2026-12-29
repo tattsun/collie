@@ -91,6 +91,8 @@ export const users = signal<UserInfo[]>([])
 export const groups = signal<GroupInfo[]>([])
 // signed in with the legacy token (no passkey yet): prompt to add one
 export const security = signal<SecurityAlerts>({ notices: [] })
+/** The recovery links another admin asks for that are mine to approve: not for my own account. */
+export const recoveriesForMe = computed(() => (security.value.recoveries || []).filter((x) => x.requestedBy !== me.value?.id && x.user !== me.value?.id))
 /** Whether this user may create groups (admins can keep that to themselves). */
 export const canCreateGroups = signal(true)
 /** The room for those who haven't chosen: on, unless an admin turned it off. */
@@ -321,7 +323,7 @@ export function parseHash(hash = location.hash): Route {
   if (parts[0] === 'p' && parts[1]) return { name: 'project', id: parts[1], tab: parts[2] || 'sessions', query }
   if (parts[0] === 'projects') return { name: 'projects', query }
   if (parts[0] === 'settings') return { name: 'settings', tab: parts[1], id: parts[2], query }
-  if (parts[0] === 'admin') return { name: 'admin', tab: parts[1] || 'users', query }
+  if (parts[0] === 'admin') return { name: 'admin', tab: parts[1], query }
   if (parts[0] === 'schedules') return { name: 'schedules', id: parts[1], query }
   if (parts[0] === 'issues') return { name: 'issues', tab: parts[1] || 'mine', query }
   if (parts[0] === 'i' && parts[1]) return { name: 'issue', id: parts[1], query }

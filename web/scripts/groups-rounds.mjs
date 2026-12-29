@@ -37,7 +37,7 @@ export function groupsRounds({ opt, sizes, fail, standsOut, server, bin, podman 
     const srv = await server(name, bin, { names: ['alice', 'bob', 'dave', 'erin', 'frank'], args: ['--podman', podman], projects: [], ...more })
     const admin = (...a) => srv.api(more.signIns ? 'alice sets' : 'alice', ...a)
     const erin = (...a) => srv.api(more.signIns ? 'erin sets' : 'erin', ...a)
-    const ids = Object.fromEntries((await admin('GET', '/api/admin/overview')).users.map((u) => [u.name, u.id]))
+    const ids = Object.fromEntries((await admin('GET', '/api/admin/users')).users.map((u) => [u.name, u.id]))
     await admin('PATCH', `/api/admin/users/${ids.frank}`, { admin: true })
     const groups = async () => (await admin('GET', '/api/state')).groups
     const who = (g) => Object.entries(g?.members || {}).map(([id, role]) => `${Object.keys(ids).find((n) => ids[n] === id)}:${role}`).sort().join(' ') || 'gone'
@@ -102,12 +102,14 @@ export function groupsRounds({ opt, sizes, fail, standsOut, server, bin, podman 
       { what: 'deleting it', passkey: 0, says: 'Delete the group acme?', on: at('delete'), now: members, sends: del, run: (p) => p.at('delete').getByRole('button').click() },
       { what: 'deleting it, with a paddock', paddock: true, passkey: 15, says: 'Delete the group acme?\n\nIts paddocks are deleted with it (Client A), and every member’s Home in them: conversations, workspace and memory.', on: at('delete'), now: async () => `${await members()} ${(await erin('GET', '/api/state')).paddocks.some((x) => x.id === paddock)}`, sends: del, run: (p) => p.at('delete').getByRole('button').click() },
     ]
-    // An admin who isn't in it: the same checks, and what they can't see is said as it may be.
+    // An admin who isn't in it: the same checks, and what they can't see is
+    // said as it may be, and asked for whether it is there or not.
     const other = 'The paddocks it has are deleted with it, and every member’s Home in them: conversations, workspace and memory.'
     const admins = [
       { what: 'an admin adding someone', passkey: 15, on: at('members'), now: members, sends: post('dave', 'member', ''), run: within('Add a member', async (r) => (await chosen(r, ids.dave), await press('Add', r))) },
       { what: 'an admin removing someone', ...bob, passkey: 15, says: `Remove Bob from acme?\n\nTheir ${STOPS}\n\n${HOMES}`, sends: gone('bob'), run: remove },
       { what: 'an admin deleting it, with a paddock', paddock: true, passkey: 15, says: `Delete the group acme?\n\n${other}`, on: at('delete'), now: members, sends: del, run: (p) => p.at('delete').getByRole('button').click() },
+      { what: 'an admin deleting it, without one', passkey: 15, says: `Delete the group acme?\n\n${other}`, on: at('delete'), now: members, sends: del, run: (p) => p.at('delete').getByRole('button').click() },
       { what: 'only admins making groups', passkey: 15, on: () => LIST + '?at=admin-groups', now: only, stays: onlyThem, sends: [['PATCH', '/api/admin/settings', { adminGroups: true }]], run: flip },
       { what: 'everyone making groups', only: true, passkey: 15, on: () => LIST + '?at=admin-groups', now: only, stays: onlyThem, sends: [['PATCH', '/api/admin/settings', { adminGroups: false }]], run: async (p) => (await flip(p), await press('Save', p.at('admin-groups'))) },
     ]
@@ -412,7 +414,7 @@ export function groupsRounds({ opt, sizes, fail, standsOut, server, bin, podman 
     await a.go(page(g, 'members'))
     await a.opened(a.row('Add a member'))
     await a.row('Add a member').getByRole('link', { name: 'Invite someone' }).click()
-    if (!(await soon(async () => (await hash(a)).startsWith('#/admin/users')))) fail(where, `inviting someone leads to ${await hash(a)}`)
+    if (!(await soon(async () => (await hash(a)).startsWith('#/settings/users')))) fail(where, `inviting someone leads to ${await hash(a)}`)
     if (await a.at('admin-groups').count()) fail(where, 'who may make groups is in two places')
     await a.ctx.close()
 

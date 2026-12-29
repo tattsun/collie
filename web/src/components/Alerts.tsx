@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api'
 import { lang, t } from '../i18n'
-import { go, me, route, security, toastError } from '../store'
+import { go, recoveriesForMe, route, security, toastError } from '../store'
 import { ago, until } from '../util'
 import type { Notice } from '../types'
 import { IAlert, IRefresh, IShield, Spinner } from './icons'
@@ -93,7 +93,7 @@ function FirewallBanner({ full }: { full: boolean }) {
       <div class="banner warn">
         <IAlert size={15} />
         <b class="grow">{text}</b>
-        <button class="btn small" onClick={() => go('#/admin/users')}>
+        <button class="btn small" onClick={() => go('#/admin/containers')}>
           {t('Details')}
         </button>
       </div>
@@ -128,7 +128,7 @@ function FirewallBanner({ full }: { full: boolean }) {
  *  every page, and what's new in Collie after an update. */
 export function AlertBanners() {
   const a = security.value
-  const waiting = (a.recoveries || []).filter((x) => x.requestedBy !== me.value?.id && x.user !== me.value?.id)
+  const waiting = recoveriesForMe.value
   return (
     <>
       {a.notices.map((n) => (
@@ -140,7 +140,7 @@ export function AlertBanners() {
           <span class="grow">
             {t('{who} asks for a passkey recovery link for {user}, which needs another admin’s approval.', { who: waiting[0].requestedByName, user: waiting[0].userName })}
           </span>
-          <button class="btn small" onClick={() => go('#/admin/users')}>
+          <button class="btn small" onClick={() => go('#/settings/users?at=recoveries')}>
             {t('Review')}
           </button>
         </div>

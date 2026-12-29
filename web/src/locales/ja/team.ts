@@ -79,8 +79,52 @@ const ja: Record<string, string> = {
   'Show details': '詳細を表示',
   'Hide details': '詳細を隠す',
 
-  // ---- Admin: invitations
-  'Invite…': '招待…',
+  // ---- Settings → Users (SettingsUsers.tsx)
+  Invitations: '招待',
+  'An invitation that isn’t used yet is here until it expires, after 7 days. A link for a device or for recovery works for 30 minutes.':
+    'まだ使われていない招待が、期限の 7 日が過ぎるまでここに出ます。端末追加と復旧のリンクの期限は 30 分です。',
+  Revoked: '取り消しました',
+  'Waiting for approval': '承認待ち',
+  'waits for you': 'あなたの承認待ち',
+  'for your account': 'あなたのアカウント',
+  'asked for by {who}': '{who} が申請',
+  'You get the link, to hand to them. It works once, for 30 minutes.': 'リンクはあなたに表示されるので、本人に渡してください。30 分以内に 1 回だけ使えます。',
+  'No link is made.': 'リンクは作られません。',
+  'It lets whoever opens it sign in as you. Only another admin can approve it: decline it if you didn’t ask for it.':
+    '開いた人があなたとしてログインできるリンクです。承認できるのはほかの管理者だけです。頼んだ覚えがなければ却下してください。',
+  'The link for {user}': '{user} のリンク',
+  'The recovery link waits for another admin.': '復旧リンクは、ほかの管理者の承認待ちです。',
+  'Stop being an admin?': '管理者をやめますか？',
+  'Only another admin can make you one again.': 'もう一度管理者に戻せるのは、ほかの管理者だけです。',
+  '{user} is an admin now': '{user} を管理者にしました',
+  '{user} is no longer an admin': '{user} を管理者から外しました',
+  'The only admin. The server needs one: make someone else an admin first.': 'ただ 1 人の管理者です。管理者は 1 人以上必要なので、先にほかの人を管理者にしてください。',
+  'Disable {user}?': '{user} を無効にしますか？',
+  'Disable your own account?': '自分のアカウントを無効にしますか？',
+  'They are signed out everywhere, their agents and terminals are stopped at once, and their GitHub connections end. Nothing else of theirs is deleted.':
+    'すべての端末からログアウトさせ、エージェントとターミナルをすぐに止め、GitHub の接続を切ります。ほかには何も削除しません。',
+  'You are signed out everywhere, your agents and terminals are stopped at once, and your GitHub connections end. Only another admin can enable you again.':
+    'すべての端末からログアウトし、エージェントとターミナルはすぐに止まり、GitHub の接続も切れます。もう一度有効にできるのは、ほかの管理者だけです。',
+  'They can’t sign in, and their agents stop. What they made is kept.': 'ログインできなくなり、エージェントも止まります。作ったものは残ります。',
+  'You are signed out everywhere, until another admin enables you again.': 'すべての端末からログアウトし、ほかの管理者が有効にするまで入れません。',
+  'They can sign in again, with the passkeys they have.': '今あるパスキーで、またログインできるようになります。',
+  '{user} is disabled': '{user} を無効にしました',
+  '{user} can sign in again': '{user} を有効にしました',
+  'If they left: replace any token of theirs in project secrets and environment variables, move their projects and schedules, then delete them.':
+    'もう使わない人なら、プロジェクトのシークレットと環境変数にあるその人のトークンを置き換え、プロジェクトと定期実行を移してから、削除してください。',
+  'To another user or a group. What isn’t moved is deleted with them.': 'ほかの人かグループに移します。移さなかったものは、削除するときに一緒に消えます。',
+  'You see first what is deleted and what is kept.': '消えるものと残るものを、先に確かめられます。',
+  'Make a recovery link': '復旧リンクを作る',
+  'Withdraw the recovery link': '復旧リンクの申請を取り下げる',
+  'For someone who lost their passkeys: it adds one to their account.': 'パスキーをなくした人のアカウントに、パスキーを追加するリンクです。',
+  'Another admin has to approve it, and gets the link.': 'ほかの管理者の承認が必要です。リンクは承認した人に表示されます。',
+  'When someone leaves a group, Collie keeps the Homes they had in its paddocks, with their conversations, files and memory. They no longer see them, also if they join again.':
+    'グループを抜けた人が、そのグループのパドックで使っていた Home です。会話、ファイル、メモリごと残しています。本人からは、入り直しても見えません。',
+  'A ZIP file with its conversations, files and memory.': '会話、ファイル、メモリの入った ZIP ファイルです。',
+  'They see its conversations, files and memory again.': '会話、ファイル、メモリが、また本人に見えるようになります。',
+  'For good. Download it first if you may need it.': '元に戻せません。必要になりそうなら、先にダウンロードしてください。',
+
+  // ---- inviting someone
   'Invite someone': 'メンバーを招待',
   Administrator: '管理者',
   'Who is it for? (note)': '誰あての招待？（メモ）',

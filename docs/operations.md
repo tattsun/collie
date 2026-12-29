@@ -100,15 +100,15 @@ Settings → Containers and storage → **Metrics** shows how loaded the server 
 
 When someone leaves, do it in this order:
 
-1. **Disable** them (Settings → Users → Users → Actions… → Disable, or `collie disable NAME` on the server when the web UI can't be reached). This signs them out on every device and stops their agents, terminals and containers, within a few seconds when done from the command line. It also ends all of their GitHub connections, and revokes at GitHub those made through Collie's GitHub App. Nothing else is deleted: you can enable them again, and they then connect GitHub again.
+1. **Disable** them (Settings → Users, in their row, or `collie disable NAME` on the server when the web UI can't be reached). This signs them out on every device and stops their agents, terminals and containers, within a few seconds when done from the command line. It also ends all of their GitHub connections, and revokes at GitHub those made through Collie's GitHub App. Nothing else is deleted: you can enable them again, and they then connect GitHub again.
 2. **Replace their tokens.** Agents read the tokens people put in project secrets (Project → Settings), the global environment (Settings → Environment and secrets → Environment variables → The whole server) and their own environment. Disabling keeps their own environment out of every container, but a token of theirs in a project's secrets or the global environment still works for everyone, and so does a token that was ever visible to an agent. A GitHub connection made with GitHub CLI's sign-in or a pasted token only leaves Collie: it keeps working on GitHub. Revoke those at the provider (GitHub, cloud accounts …) and put new ones in.
-3. **Move their projects and schedules** (Actions → Move projects & schedules) to another person or a group, if they should stay:
+3. **Move their projects and schedules** (**Move projects & schedules…** in the same row) to another person or a group, if they should stay:
    - Projects keep their folder on disk and their settings, project secrets included, which the new owner can then read.
    - The sessions they started in those projects stay private to them, and are deleted with their account. When the projects go to a group, you can share those sessions with the group instead. Members can read them but not instruct them; to carry the work on, a member starts a session of their own from one (**Continue as my own session**).
    - Schedules arrive paused, because they would run on the new owner's agent accounts. The new owner checks them and turns them on. A schedule only moves to someone who can see its project; for a group, choose the member who gets them.
    - Projects that run directly on the server can't go to a group. Move them to a person.
    - Their [paddocks](security.md#paddocks) go along with the projects, and the paddocks' Homes go back to the allowlist. Their own Homes there don't go along: they are deleted with their account.
-4. **Delete** them (Actions → Delete). The dialog lists what goes and what stays, and asks you to type their name.
+4. **Delete** them (**Delete…** there). The dialog lists what goes and what stays, and asks you to type their name.
 
 Deleting someone removes:
 

@@ -51,7 +51,7 @@ func TestInviteWithGroups(t *testing.T) {
 	code := u.Query().Get("invite")
 
 	// The admin's list says where it leads.
-	w = s.do("GET", "/api/admin/overview", "", me)
+	w = s.do("GET", "/api/admin/users", "", me)
 	var ov struct {
 		Invites []struct {
 			Groups map[string]string `json:"groups"`
@@ -59,7 +59,7 @@ func TestInviteWithGroups(t *testing.T) {
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &ov)
 	if len(ov.Invites) != 1 || ov.Invites[0].Groups[team.ID] != "member" || ov.Invites[0].Groups[ops.ID] != "owner" {
-		t.Fatalf("overview invites: %s", w.Body.String())
+		t.Fatalf("invites: %s", w.Body.String())
 	}
 	// The invite page names the groups (signed out).
 	w = s.do("GET", "/api/auth/invite?code="+url.QueryEscape(code), "")

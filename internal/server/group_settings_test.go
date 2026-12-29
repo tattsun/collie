@@ -195,7 +195,8 @@ func TestLeaveGroup(t *testing.T) {
 
 // Who is in a group, its plugins, and deleting it with its paddocks take a
 // passkey check from the last 15 minutes; one's own leaving, making a group
-// and deleting one that has no paddocks take none.
+// and an owner's deleting one that has no paddocks take none. An admin who
+// isn't in it is always asked: whether they are doesn't tell what it has.
 func TestGroupSettingsPasskey(t *testing.T) {
 	s, as, gid, ids := groupPeople(t)
 	at := "/api/groups/" + gid
@@ -254,8 +255,20 @@ func TestGroupSettingsPasskey(t *testing.T) {
 	if _ = json.Unmarshal(w.Body.Bytes(), &g); w.Code != http.StatusOK || g.MyRole != auth.RoleOwner {
 		t.Fatalf("a new one: %d %s", w.Code, w.Body)
 	}
+	if w := s.do("DELETE", "/api/groups/"+g.ID, "", as["alice"]); !reauthAsked(w) || s.roles(g.ID) != "carol:owner" || strings.Contains(w.Body.String(), "paddock") {
+		t.Errorf("one without paddocks, by an admin who isn't in it: %d %s, now %s", w.Code, w.Body, s.roles(g.ID))
+	}
 	if w := s.do("DELETE", "/api/groups/"+g.ID, "", as["carol"]); w.Code != http.StatusOK {
 		t.Errorf("one without paddocks: %d %s", w.Code, w.Body)
+	}
+	// One who is in it sees that it has none.
+	w = s.do("POST", "/api/groups", `{"name":"plain"}`, as["carol"])
+	_ = json.Unmarshal(w.Body.Bytes(), &g)
+	if err := s.users.SetMember(g.ID, ids["erin"], auth.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if w := s.do("DELETE", "/api/groups/"+g.ID, "", as["erin"]); w.Code != http.StatusOK {
+		t.Errorf("one without paddocks, by an admin who is in it: %d %s", w.Code, w.Body)
 	}
 }
 

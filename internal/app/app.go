@@ -1391,7 +1391,7 @@ func subcommand(name string, args []string) int {
 		}
 		cliRecord(*dataDir, audit.Entry{Action: audit.PasskeysReset, Scope: audit.ScopeUsers})
 		fmt.Println("Done. Open Collie at its new address, sign in with the setup token (`collie --print-token`) and create your passkey right away.\n" +
-			"Then give everyone else a link to add theirs: Settings → Users → Users → Actions… → Passkey recovery link.")
+			"Then give everyone else a link to add theirs: Settings → Users, in each one's row.")
 		return 0
 	}
 	usage()

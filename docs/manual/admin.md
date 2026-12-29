@@ -18,35 +18,35 @@ Admins manage people, groups and the server. They don't get to read other people
 
 ## Open the Admin screen
 
-Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)** open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **Storage**, **Metrics** and **Updates**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **Storage** and **Updates**: it has no other people or containers.
+Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. **Users** under **Server (admins)** is a page there; the other topics under it open the **Admin** screen at the right place, as the search does. Its tabs are **Containers**, **Storage**, **Metrics** and **Updates**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **Storage** and **Updates**: it has no other people or containers.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
 ## Invite people
 
-1. Open **Settings** → **Users** → **Invite someone**, and press **Invite…**.
+1. Open **Settings** → **Users** → **Invite someone**.
 2. Under **Who is it for? (note)**, write who the link is for, for example "Hanako (design)", so you can tell the open invitations apart.
 3. Choose the **Role**: **Member** or **Administrator**.
-4. Under **Groups to join**, choose **Member** or **Owner** for each group they should be in from the start, or leave **Not a member**.
+4. Under **Groups to join**, choose **member** or **owner** for each group they should be in from the start, or leave **Not a member**.
 5. Press **Create invitation link**, then **Copy**.
 6. Send them the link, and tell them to open it in Safari or Chrome. The browsers built into LINE, Slack and similar apps often can't create passkeys.
 
 They choose a user name and create a passkey on their device ([Signing in and your devices](sign-in.md)). Then each person connects their own Claude account (their agents run, and are billed, on it), GitHub and notifications ([Connecting your accounts](accounts.md)).
 
-- An invitation works for 7 days, for anyone who has the link, until it is used. **Open invitations & links** lists the ones not used yet; the trash icon revokes one.
+- An invitation works for 7 days, for anyone who has the link, until it is used. **Open invitations & links** lists the ones not used yet; **Revoke** ends one.
 - Skip inviting on a Mac, where people you invite can sign in but can't start anything ([On a Mac](../setup.md#on-a-mac)), and over plain HTTP, which has no passkeys.
 
 ## Make someone an admin
 
-In **Settings** → **Users** → **Users**, open **Actions…** next to the person and choose **Make admin** (or **Remove admin**). There must always be at least one admin who isn't disabled.
+In **Settings** → **Users**, open the person's row, choose **admin** and press **Save**. Choosing **member** takes it back at once. There must always be at least one admin who isn't disabled.
 
 Group roles (owner and member) are separate from this: each group's owners manage them ([Working as a team](teams.md#add-members-and-choose-owners)).
 
 ## Help someone who lost their passkey
 
-1. In **Settings** → **Users** → **Users**, open **Actions…** next to the person and choose **Passkey recovery link**.
+1. In **Settings** → **Users**, open the person's row and press **Make a recovery link**.
 2. Confirm. Whoever opens the link can sign in as them.
-3. Either you get the link, or Collie says another admin has to approve it. In that case the other admin opens **Settings** → **Users** → **Recovery links waiting for approval**, presses **Approve**, and gets the link.
+3. Either you get the link, or Collie says another admin has to approve it. In that case the other admin opens **Settings** → **Users** → **Recovery links waiting for approval**, presses **Approve**, and gets the link. Until then the person's row says that it waits, and you can withdraw it there.
 4. Give the link to the person over a channel where you know it's them, such as a phone call. It works for 30 minutes.
 
 The person is notified when the link is made and when it is used, and Collie shows them a notice until they confirm the new passkey is theirs. A link for an admin, or for yourself, may have to be made on the server: `collie link --user NAME` ([Lost passkeys](../setup.md#lost-passkeys)).
@@ -58,10 +58,12 @@ The person is notified when the link is made and when it is used, and Collie sho
 
 Do it in this order. [Offboarding](../operations.md#offboarding) has the details.
 
-1. **Disable** them: **Actions…** → **Disable**. This signs them out everywhere, stops their agents, terminals and containers, and revokes their GitHub connections. Nothing is deleted; **Enable** brings them back.
+In **Settings** → **Users**, open their row.
+
+1. **Disable** them: press **Disable**. This signs them out everywhere, stops their agents, terminals and containers, and revokes their GitHub connections. Nothing is deleted; **Enable** brings them back.
 2. **Replace their tokens** at the provider (GitHub, cloud accounts) if any of theirs are in project secrets or the global environment, or were ever visible to an agent.
-3. **Move their projects and schedules**: **Actions…** → **Move projects & schedules…**, choose who gets them under **Move to**, and press **Move**. Schedules arrive paused, for the new owner to check.
-4. **Delete** them: **Actions…** → **Delete…**. The dialog lists what goes and what stays; type their user name to confirm.
+3. **Move their projects and schedules**: press **Move projects & schedules…**, choose who gets them under **Move to**, and press **Move**. Schedules arrive paused, for the new owner to check.
+4. **Delete** them: press **Delete…**. The dialog lists what goes and what stays; type their user name to confirm.
 
 Their shared sessions in group projects stay as the group's read-only history. Someone who is a group's only owner can't be deleted until another member is made an owner. When the web UI can't be reached, `collie disable NAME` on the server does step 1.
 
@@ -69,12 +71,14 @@ Their shared sessions in group projects stay as the group's read-only history. S
 
 When someone leaves a group, or is removed from it, Collie keeps their Home in each of the group's paddocks: its conversations, files and memory. They no longer see it, also if they join again. Admins see these Homes in **Settings** → **Users** → **Homes kept after leaving a group**, with who it was, which paddock and when they left.
 
-1. To keep a copy, press **Download** next to the Home and confirm with your passkey. You get a zip with its conversations and their attachments (`conversations/`), its files (`folder/`) and Claude Code's memory (`memory/`).
+Open the Home's row there.
+
+1. To keep a copy, press **Download** and confirm with your passkey. You get a zip with its conversations and their attachments (`conversations/`), its files (`folder/`) and Claude Code's memory (`memory/`).
 2. To give it back to someone who is in the group again, press **Give back** and confirm. If they have opened a new Home there since, that one is kept here in its place.
-3. To delete it for good, press the trash icon and confirm.
+3. To delete it for good, press **Delete** and confirm.
 
 > [!NOTE]
-> **How it works:** that Home holds what the person did for the group's customer, so it stays with the server rather than with them. Each of these steps asks for your passkey unless you confirmed it in the last 2 minutes, and is in the activity log, which the person it is about can read too. The download leaves out the sign-ins in its container's home, the agents' own transcripts, and files of the memory with another name too (hard links). If Collie couldn't move a Home's files away from the person's folder, its line says so and you get an alert: until it can, they can't open a new Home in that paddock. Deleting the person deletes their kept Homes as well: the deletion dialog says so. [Leaving a group](../security.md#leaving-a-group) has the details.
+> **How it works:** that Home holds what the person did for the group's customer, so it stays with the server rather than with them. Each of these steps asks for your passkey unless you confirmed it in the last 2 minutes, and is in the activity log, which the person it is about can read too. The download leaves out the sign-ins in its container's home, the agents' own transcripts, and files of the memory with another name too (hard links). If Collie couldn't move a Home's files away from the person's folder, its row says so and you get an alert: until it can, they can't open a new Home in that paddock. Deleting the person deletes their kept Homes as well: the deletion dialog says so. [Leaving a group](../security.md#leaving-a-group) has the details.
 
 ## Settings for every agent
 

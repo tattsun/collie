@@ -7,7 +7,7 @@
 import type { ComponentType } from 'preact'
 import { computed } from '@preact/signals'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, route, sandbox, stateLoaded, updateStatus, users, version } from '../store'
+import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, recoveriesForMe, route, sandbox, stateLoaded, updateStatus, users, version } from '../store'
 import { paddockMine } from '../paddockSave'
 import { hasDraft } from '../settingsDrafts'
 import { signingIn } from '../signIns'
@@ -38,6 +38,7 @@ import { NotificationsTopic } from './SettingsNotifications'
 import { PaddockIn, PaddocksTopic } from './SettingsPaddocks'
 import { ProjectsTopic } from './SettingsProjects'
 import { EnvTopic, ToolsTopic } from './SettingsTools'
+import { UsersTopic } from './SettingsUsers'
 import { ToSettings } from './ui'
 
 // ---------------------------------------------------------------- what is there for me
@@ -56,6 +57,7 @@ const PAGES: Record<string, ComponentType> = {
   projects: ProjectsTopic,
   paddocks: PaddocksTopic,
   groups: GroupsTopic,
+  users: UsersTopic,
 }
 /** Those whose things have a page each. */
 const ONES: Record<string, ComponentType<{ id: string; onBack: () => void }>> = { paddocks: PaddockIn, groups: GroupIn }
@@ -574,7 +576,7 @@ function valueOf(id: string): { text: string; warn?: boolean } | undefined {
     case 'groups':
       return { text: String(groups.value.length) }
     case 'users':
-      return { text: String(users.value.length) }
+      return recoveriesForMe.value.length ? { text: t('Waiting for approval'), warn: true } : { text: String(users.value.length) }
     case 'updates':
       return { text: updateStatus.value?.available ? t('{version} is out', { version: updateStatus.value.latest }) : version.value }
   }

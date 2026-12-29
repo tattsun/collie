@@ -252,6 +252,8 @@ async function round(browser, srv, r, size, lang) {
   for (const id of r.not) if (names.has(id)) fail(where, `${id} is found, and isn't theirs to open`)
 
   let opened = 0
+  // Whose page each opened: what its {project}, {paddock} or {group} is.
+  const whose = new Map()
   for (const [id, name] of names) {
     const s = byId.get(id)
     if (!s) continue
@@ -272,10 +274,12 @@ async function round(browser, srv, r, size, lang) {
     const [to, at] = s.to.split('?at=')
     const marks = at.split(',')
     // (Its address, with whichever project's id where it has {project}.)
-    const wanted = new RegExp('^' + to.split(/\{\w+\}/).map(escaped).join('[^/]+') + '$')
+    const wanted = new RegExp('^' + to.split(/\{\w+\}/).map(escaped).join('([^/]+)') + '$')
     const ok = await standsOut(page, marks)
     const hash = await page.evaluate(() => location.hash)
-    if (!wanted.test(hash)) fail(where, `${id} opened ${hash}, not ${to}`)
+    const found = wanted.exec(hash)
+    if (!found) fail(where, `${id} opened ${hash}, not ${to}`)
+    whose.set(id, Object.fromEntries([...to.matchAll(/\{(\w+)\}/g)].map((m, i) => [m[1], found?.[i + 1]])))
     // (Shown only while there is one: then that is said.)
     const said = !ok && sometimes.includes(id) && (await page.locator('.toast').count())
     if (said) opened++
@@ -312,12 +316,13 @@ async function round(browser, srv, r, size, lang) {
   let old = 0
   for (const id of names.keys()) {
     const s = byId.get(id)
-    if (!s || s.to.includes('{')) continue
-    for (const was of addresses[id].filter((x) => x !== s.to)) {
+    if (!s || sometimes.includes(id)) continue
+    const mine = (a) => a.replace(/\{(\w+)\}/g, (_, of) => whose.get(id)[of])
+    for (const was of addresses[id].filter((x) => x !== s.to).map(mine)) {
       await page.goto(`${srv.base}/?${id}${old++}${was}`)
       const ok = await standsOut(page, s.to.split('?at=')[1].split(','))
       const hash = await page.evaluate(() => location.hash)
-      if (!ok || hash !== s.to.split('?')[0]) fail(where, `${was}, where ${id} was, opens ${hash}${ok ? '' : ', and nothing stands out there'}`)
+      if (!ok || hash !== mine(s.to.split('?')[0])) fail(where, `${was}, where ${id} was, opens ${hash}${ok ? '' : ', and nothing stands out there'}`)
     }
   }
   if (errors.length) fail(where, 'errors on the page: ' + errors.slice(0, 3).join(' | '))

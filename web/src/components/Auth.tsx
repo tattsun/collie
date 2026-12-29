@@ -69,7 +69,7 @@ export function LoginPage() {
         </button>
         {err && <div class="err small">{ts(err)}</div>}
         <p class="dim small">
-          {rich(t('New device? Open “Add another device” from your account on a signed-in device, ask an admin for a link, or run {cmd} on the server.'), {
+          {rich(t('New device? On a device that is signed in, open Settings → Devices and sign-in → Add another device. Or ask an admin for a link, or run {cmd} on the server.'), {
             cmd: <code>collie link</code>,
           })}
         </p>
@@ -262,7 +262,7 @@ export function PasskeyBanner() {
       await addPasskey(deviceName())
       legacyLogin.value = false
       await boot()
-      go('#/account')
+      go('#/settings/devices?at=passkeys')
     } catch (e) {
       alert(passkeyError(e))
     } finally {

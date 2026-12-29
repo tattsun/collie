@@ -294,7 +294,7 @@ Open the latest run, fix what went wrong, then turn the schedule on again in **S
 
 ## Notifications don't arrive
 
-1. On that device, open **Settings** (under **More** on a phone, in the **Account** menu on a computer) → **Notifications** → **Notifications on this device**, and tap **Send a test notification**.
+1. On that device, open **Settings** (under **More** on a phone, in the **Account** menu on a computer) → **Notifications**, and tap **Send** next to **Test notification**.
 2. Follow the steps in [Notifications and your phone](notifications.md). On an iPhone, Collie has to be on the Home Screen, and notifications turned on from there.
 
 Some notifications don't come, on purpose:

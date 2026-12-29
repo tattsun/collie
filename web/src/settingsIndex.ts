@@ -1,8 +1,8 @@
 // The contents of Settings (components/Settings.tsx): every setting there
 // is, by topic, with what else people call it, whom or what it is for, and
 // where it is: on its topic's page in Settings (#/settings/<topic>), or on
-// a screen of its own, which Settings then leads to (Account, Admin, a
-// project's Settings, a group's page). A paddock's own page is in the topic
+// a screen of its own, which Settings then leads to (Admin, a project's
+// Settings, a group's page). A paddock's own page is in the topic
 // of the paddocks.
 //
 // `to` is the address, with ?at= and the mark of its place on the screen,
@@ -101,6 +101,7 @@ export const GROUPS: { id: string; name: string; topics: Topic[] }[] = [
       { id: 'devices', name: tr('Devices and sign-in'), lead: tr('How you get into Collie, from this device and others.') },
       { id: 'notifications', name: tr('Notifications'), lead: tr('What reaches you, and when nothing should.') },
       { id: 'look', name: tr('Look and language'), lead: tr('How Collie looks to you.') },
+      { id: 'log', name: tr('Activity'), lead: tr('What was done and changed, when, and from where.') },
     ],
   },
   {
@@ -130,7 +131,6 @@ export const GROUPS: { id: string; name: string; topics: Topic[] }[] = [
       { id: 'users', name: tr('Users'), lead: tr('Who can get into this server.') },
       { id: 'resources', name: tr('Containers and storage'), lead: tr('What the server has, and tidying it up.') },
       { id: 'updates', name: tr('Updates'), lead: tr('Collie’s version, and new ones.') },
-      { id: 'log', name: tr('Activity'), lead: tr('Everyone’s sign-ins and changes of settings.') },
     ],
   },
 ]
@@ -138,8 +138,6 @@ export const GROUPS: { id: string; name: string; topics: Topic[] }[] = [
 /** What the screens are called, for where a setting is: the first one its address starts with. */
 export const SCREENS: [string, string[]][] = [
   ['#/settings/paddocks/{paddock}', [tr('Paddocks'), '{paddock}']],
-  ['#/account/activity', [tr('Account'), tr('Activity')]],
-  ['#/account', [tr('Account')]],
   ['#/groups/{group}', [tr('Groups'), '{group}']],
   ['#/groups', [tr('Groups')]],
   ['#/p/{project}/settings', ['{project}', tr('Settings')]],
@@ -148,7 +146,6 @@ export const SCREENS: [string, string[]][] = [
   ['#/admin/storage', [tr('Admin'), tr('Storage')]],
   ['#/admin/metrics', [tr('Admin'), tr('Metrics')]],
   ['#/admin/updates', [tr('Admin'), tr('Updates')]],
-  ['#/admin/activity', [tr('Admin'), tr('Activity')]],
   ['#/admin', [tr('Admin')]],
 ]
 
@@ -160,15 +157,15 @@ const people = (c: Can) => !c.desktop
 const isolated = (c: Can) => c.isolation
 
 export const SETTINGS: Setting[] = [
-  // ---- Devices and sign-in
+  // ---- Devices and sign-in (SettingsDevices.tsx)
   {
     id: 'passkeys',
     topic: 'devices',
     name: tr('Passkeys'),
     hint: tr('Signing in with your fingerprint, your face or a security key'),
-    words: 'login log in sign in password fingerprint face touch id key security ログイン サインイン パスワード 指紋 顔 認証 鍵 セキュリティ 登録',
+    words: 'login log in sign in add another passkey password fingerprint face touch id key security ログイン サインイン パスワード 指紋 顔 認証 鍵 セキュリティ 登録 パスキーを追加 別のパスキーを追加',
     scope: 'me',
-    to: '#/account?at=passkeys',
+    to: '#/settings/devices?at=passkeys',
     when: people,
   },
   {
@@ -178,7 +175,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Where you are signed in, and signing out there'),
     words: 'sign out log out browser phone sessions lost stolen サインアウト ログアウト 端末 デバイス セッション スマホ なくした 紛失',
     scope: 'me',
-    to: '#/account?at=devices',
+    to: '#/settings/devices?at=devices',
     when: people,
   },
   {
@@ -188,7 +185,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('A link that works once, for your phone or another computer'),
     words: 'phone tablet computer new link qr sign in スマホ タブレット パソコン PC リンク ログイン 新しい端末',
     scope: 'me',
-    to: '#/account?at=add-device',
+    to: '#/settings/devices?at=add-device',
     when: people,
   },
   {
@@ -198,16 +195,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('The last 7 days: check that they were all yours'),
     words: 'history security suspicious audit 履歴 セキュリティ 不審 確認',
     scope: 'me',
-    to: '#/account?at=recent-changes',
-  },
-  {
-    id: 'my-activity',
-    topic: 'devices',
-    name: tr('Your activity'),
-    hint: tr('What you did, and what admins did to your account'),
-    words: 'activity history log audit アクティビティ 履歴 ログ 記録 監査',
-    scope: 'me',
-    to: '#/account/activity?at=activity',
+    to: '#/settings/devices?at=recent-changes',
   },
   {
     id: 'sign-out',
@@ -216,11 +204,11 @@ export const SETTINGS: Setting[] = [
     hint: tr('On this device'),
     words: 'log out logout leave サインアウト 終了',
     scope: 'device',
-    to: '#/account?at=sign-out',
+    to: '#/settings/devices?at=sign-out',
     when: people,
   },
 
-  // ---- Notifications
+  // ---- Notifications (SettingsNotifications.tsx)
   {
     id: 'notifications',
     topic: 'notifications',
@@ -228,16 +216,16 @@ export const SETTINGS: Setting[] = [
     hint: tr('When a session needs you, finishes or fails'),
     words: 'push alerts sound test iphone android プッシュ お知らせ 音 テスト 届かない スマホ',
     scope: 'device',
-    to: '#/account?at=notifications',
+    to: '#/settings/notifications?at=notifications',
   },
   {
     id: 'comment-notifications',
     topic: 'notifications',
     name: tr('Notifications about comments'),
     hint: tr('Comments in your sessions, replies and mentions'),
-    words: 'push alerts mention reply group プッシュ メンション 返信 グループ お知らせ',
+    words: 'push alerts what you hear about mention reply group プッシュ 知らせるもの メンション 返信 グループ お知らせ',
     scope: 'me',
-    to: '#/account?at=comment-notifications',
+    to: '#/settings/notifications?at=comment-notifications',
   },
   {
     id: 'bedtime',
@@ -246,7 +234,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('No notifications between two times, and a question whether to go on'),
     words: 'night sleep quiet hours do not disturb dnd mute silence schedule 夜 寝る 睡眠 静か 通知を止める マナーモード 時間 夜間 深夜 every night 毎晩',
     scope: 'me',
-    to: '#/account?at=bedtime',
+    to: '#/settings/notifications?at=bedtime',
   },
 
   // ---- Look and language (SettingsLook.tsx)
@@ -1161,7 +1149,16 @@ export const SETTINGS: Setting[] = [
     when: admin,
   },
 
-  // ---- Activity
+  // ---- Activity (Activity.tsx)
+  {
+    id: 'my-activity',
+    topic: 'log',
+    name: tr('Your activity'),
+    hint: tr('What you did, and what admins did to your account'),
+    words: 'activity history log audit アクティビティ 履歴 ログ 記録 監査',
+    scope: 'me',
+    to: '#/settings/log?at=my-activity',
+  },
   {
     id: 'activity',
     topic: 'log',
@@ -1169,7 +1166,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Sign-ins, users, groups and server settings'),
     words: 'activity audit log history アクティビティ 監査 ログ 履歴 記録',
     scope: 'server',
-    to: '#/admin/activity?at=activity',
+    to: '#/settings/log?at=activity',
     when: server,
   },
 ]

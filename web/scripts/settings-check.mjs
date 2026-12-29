@@ -43,10 +43,12 @@ const bad = (s) => {
 
 /** Each settings screen: its address in the contents, and where its content
  *  starts: a component, or the part of one shown for a tab. */
-const account = (tab) => ({ of: 'AccountPage', tab })
 const admin = (tab) => ({ of: 'AdminPage', tab })
 const screens = {
+  '#/settings/devices': { of: 'DevicesTopic' },
+  '#/settings/notifications': { of: 'NotificationsTopic' },
   '#/settings/look': { of: 'LookTopic' },
+  '#/settings/log': { of: 'ActivityTopic' },
   '#/settings/accounts': { of: 'AccountsTopic' },
   '#/settings/tools': { of: 'Tools' },
   '#/settings/env': { of: 'Env' },
@@ -55,8 +57,6 @@ const screens = {
   '#/settings/projects': { of: 'ProjectsTopic' },
   '#/settings/paddocks': { of: 'PaddocksTopic' },
   '#/settings/paddocks/{paddock}': { of: 'PaddockPageOf' },
-  '#/account': account('account'),
-  '#/account/activity': account('activity'),
   '#/p/{project}/settings': { of: 'ProjectSettings' },
   '#/groups': { of: 'GroupsPage', not: ['GroupDetail'] },
   '#/groups/{group}': { of: 'GroupDetail' },
@@ -65,7 +65,6 @@ const screens = {
   '#/admin/storage': admin('storage'),
   '#/admin/metrics': admin('metrics'),
   '#/admin/updates': admin('updates'),
-  '#/admin/activity': admin('activity'),
 }
 /** Components whose insides are not settings of their own: dialogs, what is
  *  put into a card, and what is shown for a moment. */
@@ -74,7 +73,7 @@ const inside = new Set(['Modal', 'LinkBox', 'PendingBanner', 'ToSettings', 'TabL
  *  read, and not they themselves. One that only says something, or leads to
  *  where it is set, needs no place. */
 const rows = new Set(['SettingRow', 'SettingField', 'SettingSwitch'])
-const parts = new Set([...rows, 'SettingBlock', 'SettingFixed', 'SettingLink', 'OwnChip', 'SaveBar', 'Unsaved'])
+const parts = new Set([...rows, 'SettingBlock', 'SettingFixed', 'SettingAct', 'SettingFailed', 'SettingLink', 'OwnChip', 'SaveBar', 'Unsaved'])
 
 const walk = (n, f) => {
   if (!n || typeof n !== 'object') return

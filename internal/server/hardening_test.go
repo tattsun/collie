@@ -272,7 +272,7 @@ func TestRecoveryLinks(t *testing.T) {
 	if n := s.security(t, pat).Notices; len(n) != 1 || n[0].Kind != "recovery-link" || n[0].By != "admin" {
 		t.Fatalf("member's notices: %+v", n)
 	}
-	// Not for themselves: that is Account → Add another device.
+	// Not for themselves: that is Settings → Devices and sign-in → Add another device.
 	if w := link(root, s.owner); w.Code != http.StatusBadRequest {
 		t.Fatalf("own link: %d", w.Code)
 	}
@@ -606,7 +606,7 @@ func TestFailedSignInsCantFloodTheAuditLog(t *testing.T) {
 
 func itoa(i int) string { return strconv.Itoa(i) }
 
-// Account's recent changes are the user's own account's: an admin's
+// The recent changes in Settings are the user's own account's: an admin's
 // links for other people aren't, and what an admin did to theirs shows
 // who, not from where.
 func TestRecentChangesAreYourAccounts(t *testing.T) {

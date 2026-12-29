@@ -303,7 +303,7 @@ export const attention = computed(() => sessions.value.filter((s) => mine(s) && 
 // ---------------------------------------------------------------- routing
 
 export interface Route {
-  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'settings' | 'account' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'metrics' | 'module'
+  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'settings' | 'groups' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'metrics' | 'module'
   /** In Settings, whose page of the topic in tab it is. A module's screen:
    *  its path (modules.ts), with the rest of the address in tab. */
   id?: string
@@ -321,7 +321,6 @@ export function parseHash(hash = location.hash): Route {
   if (parts[0] === 'p' && parts[1]) return { name: 'project', id: parts[1], tab: parts[2] || 'sessions', query }
   if (parts[0] === 'projects') return { name: 'projects', query }
   if (parts[0] === 'settings') return { name: 'settings', tab: parts[1], id: parts[2], query }
-  if (parts[0] === 'account') return { name: 'account', tab: parts[1], id: parts[2], query }
   if (parts[0] === 'groups') return { name: 'groups', id: parts[1], query }
   if (parts[0] === 'admin') return { name: 'admin', tab: parts[1] || 'users', query }
   if (parts[0] === 'schedules') return { name: 'schedules', id: parts[1], query }
@@ -338,7 +337,7 @@ export function parseHash(hash = location.hash): Route {
 }
 
 /** The screens Settings leads to (settingsIndex.ts), and Settings. */
-export const isSettings = (r: Route) => r.name === 'settings' || r.name === 'account' || r.name === 'admin' || r.name === 'groups' || (r.name === 'project' && r.tab === 'settings')
+export const isSettings = (r: Route) => r.name === 'settings' || r.name === 'admin' || r.name === 'groups' || (r.name === 'project' && r.tab === 'settings')
 
 /** The place on a settings screen to go to (jump.ts): the marks to look for, the likeliest first. */
 export const jumpTo = signal<string[] | null>(null)
@@ -435,7 +434,6 @@ export function parentOf(r: Route): string {
       return r.id ? '#/groups' : settings
     case 'help':
       return r.tab ? '#/help' : more
-    case 'account':
     case 'admin':
       return settings
     case 'room':

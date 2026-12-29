@@ -71,7 +71,7 @@ export function Checklist() {
   const myGroups = groups.value.filter((g) => g.myRole)
   const steps: Step[] = [
     // (The desktop app signs its one user in by itself.)
-    ...(desktop.value ? [] : [{ key: 'passkey', done: passkeyCount.value > 0, label: t('Create a passkey'), href: '#/account' }]),
+    ...(desktop.value ? [] : [{ key: 'passkey', done: passkeyCount.value > 0, label: t('Create a passkey'), href: '#/settings/devices?at=passkeys' }]),
     {
       key: 'claude',
       done: (accounts || 0) > 0 || claudeElsewhere,
@@ -92,7 +92,7 @@ export function Checklist() {
           : inApp
             ? t('Hear when an agent needs you or finishes, also while the window is closed.')
             : t('Hear when an agent needs you or finishes, also while Collie is closed.'),
-      ...(block === 'ios-install' || block === 'ios-old' ? { href: '#/account' } : { action: { label: t('Turn on'), run: () => setNotify(true) } }),
+      ...(block === 'ios-install' || block === 'ios-old' ? { href: '#/settings/notifications?at=notifications' } : { action: { label: t('Turn on'), run: () => setNotify(true) } }),
     },
     ...(desktop.value
       ? []

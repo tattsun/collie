@@ -44,13 +44,13 @@ function NoticeBanner({ n }: { n: Notice }) {
       <span class="grow">
         {noticeText(n)}{' '}
         {n.kind === 'recovery-used'
-          ? t('If you didn’t do this, delete that passkey in Account and tell another admin.')
+          ? t('If you didn’t do this, delete that passkey and tell another admin.')
           : t('If you didn’t ask for it, tell another admin.')}
       </span>
       {n.kind === 'recovery-used' && (
         <div class="banner-actions">
-          <button class="btn small" onClick={() => go('#/account')}>
-            {t('Account')}
+          <button class="btn small" onClick={() => go('#/settings/devices?at=passkeys')}>
+            {t('Passkeys')}
           </button>
           <button class="btn small primary" onClick={ack} disabled={busy}>
             {busy && <Spinner size={12} />} {t('It was me')}

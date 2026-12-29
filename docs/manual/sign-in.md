@@ -92,7 +92,7 @@ Each device you use needs a passkey for Collie, or a way to reach one.
 - **A link from a signed-in device:** otherwise, add a passkey to the new device with a one-time link:
 
 1. On a device where you are signed in, open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
-2. Tap **Devices and sign-in** → **Add another device**, then **Add another device…**. Collie may ask for your passkey first ([below](#when-collie-asks-for-your-passkey-again)).
+2. Tap **Devices and sign-in** → **Add another device**, then **Make a link**. Collie may ask for your passkey first ([below](#when-collie-asks-for-your-passkey-again)).
 3. A link appears. Tap **Copy** and get the link to the new device, for example by sending it to yourself.
 4. On the new device, open the link. The page says it adds a passkey on this device for you.
 5. Tap **Create passkey** and confirm on the device.
@@ -106,8 +106,10 @@ If you have no signed-in device left, see [If you lose your passkey](#if-you-los
 
 Losing your only passkey locks you out until an admin helps. So keep at least two: say, one on your phone and one on your computer, or a security key.
 
-- **Add a passkey on this device** (under **Passkeys** on your account page) adds one on the device you are using, for example on a security key.
-- Each passkey is listed with its device, when it was added and when it was last used. ✎ renames it, and the bin deletes it.
+Your passkeys are in **Settings** → **Devices and sign-in** → **Passkeys**.
+
+- **Add another passkey** → **Add a passkey on this device** adds one on the device you are using, for example on a security key.
+- Each passkey is listed with its device, when it was added and when it was last used. Tap one to rename or delete it.
 - Your last passkey can't be deleted. Add another one first.
 
 ## When Collie asks for your passkey again
@@ -129,14 +131,14 @@ Some browsers allow only one passkey prompt per tap. If Collie says it has confi
 
 ## Check your signed-in devices
 
-**Signed-in devices**, on your account page (**Settings** → **Devices and sign-in**), lists every browser that is signed in as you: what kind of device it is, when it signed in, when it was last active, and the network address it was last used from. **this device** marks the one you are using.
+**Settings** → **Devices and sign-in** → **Signed-in devices** lists every browser that is signed in as you: what kind of device it is, when it signed in, when it was last active, and the network address it was last used from. **this device** marks the one you are using.
 
 - **Sign out** next to a device signs that device out.
-- **Sign out all other devices** signs out everything except the device you are using.
+- **Sign out** next to **All other devices** signs out everything except the device you are using.
 
 If you don't recognize a device or an address, sign it out. Then check your passkeys, **Recent changes to your account** (below the devices) and your schedules.
 
-**Recent changes to your account** lists what changed in the last 7 days that keeps working after a device is signed out: passkeys, links that add one, your environment, skills & MCP, instructions for all sessions, plugins, Claude accounts, Codex's, Antigravity's and OpenCode's sign-ins and API keys, GitHub connections (also those chosen for a paddock or for a project in one), schedules, the questions Home may answer for you, and paddocks, with your variables for them. Each shows the device and address it came from. Undo anything you didn't do. The **Activity** tab of your account page lists what you did, and what admins did to your account.
+**Recent changes to your account** lists what changed in the last 7 days that keeps working after a device is signed out: passkeys, links that add one, your environment, skills & MCP, instructions for all sessions, plugins, Claude accounts, Codex's, Antigravity's and OpenCode's sign-ins and API keys, GitHub connections (also those chosen for a paddock or for a project in one), schedules, the questions Home may answer for you, and paddocks, with your variables for them. Each shows the device and address it came from. Undo anything you didn't do. **Settings** → **Activity** lists what you did, and what admins did to your account.
 
 > [!NOTE]
 > **How it works:** Signing a device out ends its sign-in at once and stops its notifications. But what was done from it stays: a schedule made from it keeps running your agents, for example. That is why you check the recent changes and your schedules too.
@@ -146,7 +148,7 @@ If you don't recognize a device or an address, sign it out. Then check your pass
 1. On a phone, tap **More**. On a computer, tap **Account** at the bottom of the sidebar.
 2. Tap **Sign out**.
 
-Your account page also has **Sign out** at the top. Signing out also stops the notifications on that device.
+**Sign out** is also at the bottom of **Settings** → **Devices and sign-in**. Signing out also stops the notifications on that device.
 
 ## If you lose your passkey
 

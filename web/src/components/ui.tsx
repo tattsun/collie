@@ -254,9 +254,9 @@ export function AgentBadge({ agent, small }: { agent: Agent; small?: boolean }) 
   return <span class={cls('agent', agent, small && 'small')}>{agentName(agent, true)}</span>
 }
 
-export function Segmented<T extends string>({ value, options, onChange, class: c }: { value: T; options: { value: T; label: ComponentChildren; disabled?: boolean }[]; onChange: (v: T) => void; class?: string }) {
+export function Segmented<T extends string>({ value, options, onChange, class: c, label }: { value: T; options: { value: T; label: ComponentChildren; disabled?: boolean }[]; onChange: (v: T) => void; class?: string; label?: string }) {
   return (
-    <div class={cls('seg', c)} role="radiogroup">
+    <div class={cls('seg', c)} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           type="button"

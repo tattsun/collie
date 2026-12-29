@@ -115,8 +115,8 @@ const COMMENT = {
 const PAGES = {
   'aws-signin': '/#/settings/accounts?at=claude',
   'recovery-approval': '/#/admin/users',
-  'recovery-link': '/#/account',
-  'recovery-used': '/#/account',
+  'recovery-link': '/#/settings/devices?at=passkeys',
+  'recovery-used': '/#/settings/devices?at=passkeys',
   firewall: '/#/admin/users',
 }
 

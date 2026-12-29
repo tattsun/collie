@@ -32,7 +32,7 @@ const ja: Record<string, string> = {
   'Containers and storage': 'コンテナと容量',
   'What the server has, and tidying it up.': 'サーバーの空きと、その片づけです。',
   'Collie’s version, and new ones.': 'Collie の版と、新しい版です。',
-  'Everyone’s sign-ins and changes of settings.': '全員のログインと、設定の変更の記録です。',
+  'What was done and changed, when, and from where.': 'したことと変わったことを、いつ、どこからかと一緒に残します。',
   'Other screens': 'そのほかの画面',
 
   // devices and sign-in

@@ -13,7 +13,7 @@ const ja: Record<string, string> = {
   'Display name': '表示名',
   'Create passkey': 'パスキーを作成',
 
-  // ---- bedtime mode (Bedtime.tsx)
+  // ---- bedtime mode (Bedtime.tsx, SettingsNotifications.tsx)
   'It’s time to sleep. Continue?': 'もう寝る時間です。続けますか？',
   'Collie sends no notifications until {time}. Agents keep working; approvals and questions wait until you’re back.':
     '{time} までは通知を送りません。エージェントは作業を続け、承認や質問はあなたが戻るまで待ちます。',
@@ -26,10 +26,16 @@ const ja: Record<string, string> = {
   'Every night': '毎晩',
   'Each time you open Collie between these times, it asks whether you want to continue. No notifications go to any of your devices then. Agents, schedules and Home keep working; approvals and questions wait for you.':
     'この時間帯に Collie を開くたびに、続けるかどうかを確認します。そのあいだは、どの端末にも通知を送りません。エージェント・スケジュール・Home は止まらず、承認や質問はあなたを待ちます。',
+  // ---- notifications (SettingsNotifications.tsx)
+  'What you hear about': '知らせるもの',
+  'This device is set up for them.': 'この端末は通知を受け取れます。',
+  'Test notification': 'テスト通知',
+
   From: '開始',
   Until: '終了',
-  'Times on your clock ({zone}), for all your devices. “Not tonight” stops the question for the rest of the night; notifications stay off until bedtime ends either way. If anything came up in the night, one notification then says how many sessions need you.':
-    '時刻はあなたの時計（{zone}）で読み、すべての端末に効きます。「今夜は出さない」で止まるのはその夜の確認だけで、通知はどちらにしても時間帯が終わるまで止まります。夜のあいだに何かあれば、終わったときに要対応のセッションの数を 1 回だけ通知します。',
+  'On your clock ({zone})': '{zone} の時刻',
+  '“Not tonight” stops the question for the rest of the night; notifications stay off until bedtime ends either way. If anything came up in the night, one notification then says how many sessions need you.':
+    '「今夜は出さない」で止まるのはその夜の確認だけで、通知はどちらにしても時間帯が終わるまで止まります。夜のあいだに何かあれば、終わったときに要対応のセッションの数を 1 回だけ通知します。',
 
   // ---- plugins (Plugins.tsx, and their sections in Admin / Account / Groups)
   Plugins: 'プラグイン',
@@ -58,7 +64,7 @@ const ja: Record<string, string> = {
   Global: '全体',
   Repository: 'リポジトリ',
 
-  // ---- account (Account.tsx)
+  // ---- devices and sign-in (SettingsDevices.tsx, LinkBox.tsx)
   'One-time link. Open it on the other device; anyone with it can use it until it expires.':
     '1 回限りのリンクです。追加する端末で開いてください。有効期限までは、このリンクを知っている人なら誰でも使えます。',
   'Passkey added': 'パスキーを追加しました',
@@ -79,15 +85,23 @@ const ja: Record<string, string> = {
   Name: '名前',
   'Delete passkey “{name}”?': 'パスキー「{name}」を削除しますか？',
   'Add a passkey on this device': 'この端末にパスキーを追加',
-  'Add another device…': '別の端末を追加…',
+  'Add a passkey': 'パスキーを追加',
+  'Add another passkey': '別のパスキーを追加',
+  'Your fingerprint, your face, the device’s PIN or a security key. For a device that isn’t signed in yet, use “Add another device” below.':
+    '指紋、顔、端末の PIN、セキュリティキーのどれかを使います。まだログインしていない端末は、下の「別の端末を追加」から追加してください。',
+  'Your last passkey can’t be deleted. Add another one first.': '最後のパスキーは削除できません。先に別のパスキーを追加してください。',
+  'Make a link': 'リンクを作る',
+  Link: 'リンク',
+  'Open it on your phone or another computer: it adds a passkey there and signs you in. It works once, for 30 minutes.':
+    'スマホや別のパソコンで開くと、そこでパスキーを追加してログインできます。使えるのは 1 回だけで、有効期限は 30 分です。',
   'Signed-in devices': 'ログイン中の端末',
   'this device': 'この端末',
   'since {time}': 'ログイン: {time}',
   'active {time}': '最終アクセス: {time}',
-  'Sign out all other devices': '他の端末をすべてログアウト',
+  'All other devices': 'ほかのすべての端末',
+  'Sign out all other devices?': 'ほかの端末をすべてログアウトしますか？',
+  'Signed out there': 'ログアウトしました',
   'Sign out “{device}”?': '「{device}」をログアウトしますか？',
-  'Don’t recognize a device or address? Sign it out, and check your passkeys above.':
-    '心当たりのない端末やアドレスがあればログアウトさせ、上のパスキー一覧も確認してください。',
   'Confirmed. Tap “Add a passkey on this device” again.': '確認できました。もう一度「この端末にパスキーを追加」をタップしてください。',
   'Confirm it’s you': '本人確認',
   'Use your passkey to make this change. Collie asks again before changes that could let someone in or reach beyond your own projects.':
@@ -249,8 +263,8 @@ const ja: Record<string, string> = {
     'この端末のパスキー（Face ID、指紋認証、セキュリティキー）でログインします。',
   'This browser cannot use passkeys here (HTTPS is required).': 'このブラウザではここでパスキーを使えません（HTTPS が必要です）。',
   'Sign in with passkey': 'パスキーでログイン',
-  'New device? Open “Add another device” from your account on a signed-in device, ask an admin for a link, or run {cmd} on the server.':
-    '新しい端末の場合は、ログイン済みの端末でアカウント画面の「別の端末を追加」を開くか、管理者にリンクを依頼するか、サーバで {cmd} を実行してください。',
+  'New device? On a device that is signed in, open Settings → Devices and sign-in → Add another device. Or ask an admin for a link, or run {cmd} on the server.':
+    '新しい端末の場合は、ログイン済みの端末で「設定 → 端末とサインイン → 別の端末を追加」を開いてください。管理者にリンクを頼むか、サーバで {cmd} を実行する方法もあります。',
   'First-time setup: sign in with the access token printed by the server{br}({cmd}), then create your passkey.':
     '初回セットアップ: サーバが表示したアクセストークン{br}（{cmd}）でログインしてから、パスキーを作成してください。',
   'Access token': 'アクセストークン',
@@ -878,7 +892,7 @@ const ja: Record<string, string> = {
     '{time}に、{by} が作り {approved} が承認した復旧リンクで、あなたのアカウントにパスキー「{name}」が追加されました。',
   'The passkey “{name}” was added to your account {time} ago with a recovery link made by {by}.':
     '{time}に、{by} が作った復旧リンクで、あなたのアカウントにパスキー「{name}」が追加されました。',
-  'If you didn’t do this, delete that passkey in Account and tell another admin.': '自分でしたものでなければ、アカウント画面でそのパスキーを削除し、別の管理者に知らせてください。',
+  'If you didn’t do this, delete that passkey and tell another admin.': '自分でしたものでなければ、そのパスキーを削除し、別の管理者に知らせてください。',
   'If you didn’t ask for it, tell another admin.': '頼んだ覚えがなければ、別の管理者に知らせてください。',
   'It was me': '自分です',
   'Agents can reach places they must never reach, so isolated projects don’t start.': 'エージェントが本来届かないはずの場所に届きます。そのため隔離実行のプロジェクトは起動しません。',
@@ -996,14 +1010,15 @@ const ja: Record<string, string> = {
   'Firewall check: agents could get through': 'ファイアウォールの確認: エージェントが通り抜けられました',
   'Firewall check: the firewall couldn’t be confirmed': 'ファイアウォールの確認: ファイアウォールを確認できませんでした',
   'Firewall check failed': 'ファイアウォールを確認できませんでした',
+  'Whose activity': '誰のアクティビティ',
   'Sign-ins': 'ログイン',
   'Passkeys and links': 'パスキーとリンク',
   'Settings and environments': '設定と環境変数',
   'Sessions and approvals': 'セッションと承認',
   'Containers and images': 'コンテナとイメージ',
   'Firewall check': 'ファイアウォールの確認',
-  'Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs in Settings → Devices and sign-in → Your activity.':
-    '全員のログイン、ユーザー、グループ、サーバーの設定です。各自のプロジェクト・セッション・設定はここには出ません。それぞれが 設定 → 端末とサインイン → 自分のアクティビティ で見られます。',
+  'Sign-ins, users, groups and server settings, for everyone. People’s own projects, sessions and settings aren’t shown here: each person sees theirs on this page.':
+    '全員のログイン、ユーザー、グループ、サーバーの設定の記録です。それぞれの人のプロジェクト、セッション、設定はここには出ません。本人がこのページで見られます。',
   'What you did, and what admins did to your account. Names of keys and files are kept, never their values or what was said in a session.':
     'あなたがしたことと、管理者があなたのアカウントにしたことです。キーやファイルの名前は残りますが、その値やセッションでのやりとりは残りません。',
   Type: '種類',

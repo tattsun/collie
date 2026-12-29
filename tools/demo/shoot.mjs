@@ -501,7 +501,7 @@ const manualText = {
     newSession: 'Add a print button to each recipe card that prints only that recipe',
     schedule: 'Check the dependencies for updates. If any can be updated safely, update them, run the tests and open a pull request.',
     scheduleName: 'Weekly dependency check',
-    notifications: 'Notifications',
+    notifications: 'This device',
     bedtime: 'Bedtime mode',
     comment: 'Search as soon as the page opens, too, if the box has text in it',
     tz: 'UTC', // the browser's (manualContext)
@@ -522,7 +522,7 @@ const manualText = {
     newSession: 'レシピのカードごとに印刷ボタンを付けて、そのレシピだけを印刷できるようにしてください',
     schedule: '依存パッケージの更新を確かめてください。安全に更新できるものがあれば更新し、テストを実行してプルリクエストを作ってください。',
     scheduleName: '依存パッケージの週次チェック',
-    notifications: '通知',
+    notifications: 'この端末',
     bedtime: 'おやすみモード',
     comment: 'ボックスに文字が入っていたら、ページを開いたときにも検索して',
     tz: 'Asia/Tokyo',
@@ -657,9 +657,9 @@ const manualShots = [
   },
   {
     name: 'notifications',
-    clip: (page, text) => page.locator('section.card', { has: page.locator('h3', { hasText: text.notifications }) }).first(),
+    clip: (page, text) => page.locator('.sb', { has: page.locator('h2', { hasText: text.notifications }) }),
     async ready({ page, show, text }) {
-      await show('#/account')
+      await show('#/settings/notifications')
       await scrollToTop(this.clip(page, text))
     },
   },
@@ -717,12 +717,13 @@ const manualShots = [
   // Last: from here on the page's clock is stopped in the evening.
   {
     name: 'bedtime-settings',
-    clip: (page, text) => page.locator('section.card', { has: page.locator('h3', { hasText: text.bedtime }) }).first(),
+    height: 1100,
+    clip: (page, text) => page.locator('.sb', { has: page.locator('h2', { hasText: text.bedtime }) }),
     async ready({ page, show, demo, text }) {
       await demo.api('PATCH', '/api/me/session-prefs', { bedtime: { on: true, start: '23:00', end: '06:00' } })
-      // Before bedtime: the card, without the question over it.
+      // Before bedtime: its settings, without the question over it.
       await page.clock.setFixedTime(nextClockTime(text.tz, 21, 30))
-      await show('#/account')
+      await show('#/settings/notifications')
       await scrollToTop(this.clip(page, text))
     },
   },
@@ -855,7 +856,9 @@ async function manualIn(b, lang, shots) {
       let clip = { x: 0, y: 0, ...view }
       if (s.clip) {
         const box = await s.clip(page, text).boundingBox()
-        clip.height = Math.min(view.height, Math.ceil(box.y + box.height + 12))
+        // (At the end of a page it can't be scrolled to the top.)
+        clip.y = Math.max(0, Math.floor(box.y) - 14)
+        clip.height = Math.min(view.height, Math.ceil(box.y + box.height + 12)) - clip.y
       }
       webp(await page.screenshot({ clip }), path.join(manualDir, `${s.name}${lang === 'ja' ? '.ja' : ''}.webp`))
     }

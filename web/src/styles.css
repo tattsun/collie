@@ -2643,12 +2643,6 @@ button.lrow,
     justify-content: center;
   }
 }
-.bedtime-times .field {
-  flex: 0 0 auto;
-}
-.bedtime-card .toggle-text .small {
-  text-wrap: pretty;
-}
 .kv {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -5587,7 +5581,6 @@ a.cn-title:hover {
   overflow-x: auto;
   scrollbar-width: none;
 }
-.account .card,
 .admin .card {
   margin-bottom: 0;
 }
@@ -7423,6 +7416,10 @@ a.cl-label {
   min-width: 0;
   text-overflow: ellipsis;
 }
+/* (Two under each other are as wide as each other, whatever they say.) */
+.sr-field .input.time {
+  width: 142px;
+}
 .sr-field.toggle:focus-within:has(:focus-visible) {
   outline: 2px solid var(--blue);
   outline-offset: -2px;
@@ -7523,9 +7520,43 @@ a.cl-label {
   background: var(--bg2);
   overflow-wrap: anywhere;
 }
-.sr-wait {
+.sr-wait,
+.sr-none {
   margin: 0;
   padding: 14px 13px;
+}
+/* one of several things a row says of itself, each on lines of its own */
+.sr-line {
+  display: block;
+}
+/* what happened, and when: read only */
+.sr-entry {
+  display: grid;
+  gap: 1px;
+  padding: 9px 13px;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sr-btn.sr-all {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--accent);
+}
+.sr-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 13px;
+}
+.sr-filters .select {
+  flex: 1 1 130px;
+  width: auto;
+  min-width: 0;
+  max-width: 300px;
+  text-overflow: ellipsis;
 }
 .sb-off {
   display: block;

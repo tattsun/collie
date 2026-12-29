@@ -11,7 +11,6 @@ import { Spinner } from './components/icons'
 import { cls } from './util'
 import { inviteCode } from './authflow'
 import { InvitePage, LoginPage, PasskeyBanner, VerifyDialog } from './components/Auth'
-import { AccountPage } from './components/Account'
 import { SettingsPage } from './components/Settings'
 import { Jump } from './jump'
 import { GroupsPage } from './components/Groups'
@@ -46,8 +45,6 @@ function Main() {
       return <ProjectPage key={r.id} id={r.id!} />
     case 'settings':
       return <SettingsPage topic={r.tab} id={r.id} />
-    case 'account':
-      return <AccountPage />
     case 'groups':
       return <GroupsPage key={r.id || ''} />
     case 'admin':

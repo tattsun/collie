@@ -134,6 +134,23 @@ export function japanese(devPort) {
     'Update stripe-go and run the tests': 'stripe-go を更新してテストを実行',
     'One update: **stripe-go v82.1.0 → v82.3.0** (bug fixes only). Updated it and all tests pass; it is on this run’s branch, ready for review in **Changes**.':
       '更新は 1 つ: **stripe-go v82.1.0 → v82.3.0** (バグ修正のみ)。更新してテストはすべて通りました。この実行のブランチにあり、**変更** タブで確認できます。',
+    'I will. After each run you’ll find here what it did, and whether you need to do anything.':
+      'わかりました。実行のたびに、何をしたかと、あなたの対応が要るかをここでお伝えします。',
+    [[
+      'The weekly dependency check is done:',
+      '',
+      '- **stripe-go** went from v82.1.0 to v82.3.0, with bug fixes only.',
+      '- All tests pass. The update is on the run’s own branch.',
+      '',
+      'Shall I have it open a pull request?',
+    ].join('\n')]: [
+      '依存パッケージの週次チェックが終わりました。',
+      '',
+      '- **stripe-go** を v82.1.0 から v82.3.0 に更新しました。バグ修正だけの版です。',
+      '- テストはすべて通りました。更新はこの実行のブランチにあります。',
+      '',
+      'プルリクエストを出してもらいましょうか？',
+    ].join('\n'),
     [[
       'Three sessions are waiting for you:',
       '',

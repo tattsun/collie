@@ -81,6 +81,12 @@ func (m *Manager) homeToolWhere(tc *toolConn, name string, raw json.RawMessage, 
 			}
 			call = rf.CallToolWithFiles
 		}
+		if name == "create_schedule" || name == "report_schedule" {
+			var err error
+			if raw, err = m.convArg(tc, raw, name == "create_schedule"); err != nil {
+				return "", err
+			}
+		}
 		if text, found, err := call(a, name, orEmpty(raw)); found {
 			if err == nil && watches {
 				text = m.watchStarted(a, tc.session, text)
@@ -92,9 +98,33 @@ func (m *Manager) homeToolWhere(tc *toolConn, name string, raw json.RawMessage, 
 		if err != nil {
 			return "", err
 		}
+		if name == "list_schedules" {
+			raw = withField(orEmpty(raw), convField, tc.session)
+		}
 		return mergeLists(text, rt.ToolLists(a, name, orEmpty(raw))), nil
 	}
 	return m.homeToolHere(tc, name, raw)
+}
+
+// convField names, in the arguments of a schedule tool that goes to another
+// server, the Home conversation asking: a schedule there may report to it
+// (see ReportsElsewhere).
+const convField = "collie_conversation"
+
+// convArg sets convField, once it is checked here, where the conversation
+// is, that a schedule may be set to report to it now, if that is asked.
+func (m *Manager) convArg(tc *toolConn, raw json.RawMessage, create bool) (json.RawMessage, error) {
+	var p struct {
+		TellMe bool  `json:"tell_me"`
+		On     *bool `json:"on"`
+	}
+	_ = json.Unmarshal(orEmpty(raw), &p)
+	if create && p.TellMe || !create && (p.On == nil || *p.On) {
+		if err := m.mayReportHere(tc.session); err != nil {
+			return nil, err
+		}
+	}
+	return withField(orEmpty(raw), convField, tc.session), nil
 }
 
 // issueProjectArg names, in start_session's arguments with an issue but
@@ -136,7 +166,7 @@ func toolRef(name string, raw json.RawMessage) (kind, ref string) {
 		return "session", strings.TrimSpace(p.Session)
 	case "start_session", "create_schedule", "list_sessions":
 		return "project", strings.TrimSpace(p.Project)
-	case "delete_schedule":
+	case "delete_schedule", "report_schedule":
 		return "schedule", strings.TrimSpace(p.Schedule)
 	}
 	return "", ""
@@ -303,6 +333,7 @@ func (m *Manager) CallToolHere(uid, name string, args json.RawMessage) (text str
 	kind, ref := toolRef(name, args)
 	var o map[string]json.RawMessage
 	_ = json.Unmarshal(args, &o)
+	_ = json.Unmarshal(o[convField], &tc.farConv)
 	switch {
 	case !homeToolNames[name]:
 		return "", true, fmt.Errorf("unknown tool %q", name)

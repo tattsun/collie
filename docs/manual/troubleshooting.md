@@ -300,6 +300,14 @@ Why: the run couldn't start at its time. No later run makes up for it, and Colli
 
 Put right what the reason says, then open the schedule and tap **Run now** or **New time** ([Schedules](schedules.md#run-something-once)).
 
+### A schedule has nobody to report to
+
+The schedule's page says "Nobody to report to: that Home conversation is archived or gone, or this project is behind another paddock’s wall."
+
+Why: the schedule was to tell a conversation with Home how its runs went, and that conversation can't be told any more. The schedule goes on running, and its runs notify you on your devices.
+
+Tap **Choose another** and pick a conversation, or **Don’t report** ([Schedules](schedules.md#have-home-tell-you-how-the-runs-went)). Or take the conversation out of the archive: from then on, it is told again.
+
 ## Notifications don't arrive
 
 1. On that device, open **Settings** (under **More** on a phone, in the **Account** menu on a computer) → **Notifications**, and tap **Send** next to **Test notification**.

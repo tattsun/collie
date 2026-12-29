@@ -198,6 +198,9 @@ type toolConn struct {
 	// elsewhere: another server's Home calls (CallToolHere), so the
 	// user's Home conversations here are left out.
 	elsewhere bool
+	// farConv is the conversation asking then, if that server said (see
+	// convArg).
+	farConv string
 }
 
 // toolSocket starts the scope's tools socket (once per process) and

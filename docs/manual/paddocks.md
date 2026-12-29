@@ -194,7 +194,7 @@ A new project can go straight into a paddock:
 3. Collie shows what moving it means:
    - your Home conversations on the side it leaves that may have read the project, all ticked. Archived ones are listed too, as **Archived · that Home still reads it**
    - whether that Home's workspace and memory may hold notes about it, and how many other members have a Home there that may have read it (tell them)
-   - the schedules Home made for it there, which pause, and your answer rules for it there, which are deleted
+   - the schedules Home made for it there, which pause, and your answer rules for it there, which are deleted. (Schedules you made yourself go on, but no longer report to a conversation with that Home.)
    - epics that move along with it, with their description, contract and notes
    - whose repositories its GitHub remotes are: the paddock notes them as its own, for the [GitHub check](#choose-a-github-connection-for-a-paddock)
    - how many people chose a GitHub connection for the project alone: the move drops those choices, and the project then uses the connection each chose for the paddock it goes to, or none (in the default paddock, their default)
@@ -247,7 +247,7 @@ The sessions that Home starts, the issues and epics it makes and the schedules i
 - **Issues and epics.** An epic holds the projects of one paddock only, and an issue waits only for issues of its own paddock. Collie refuses links across the wall. An epic in a paddock is seen only by those who see the paddock, and stays in it. An epic of the default paddock goes into a paddock with its first project or issue only while nothing is written in it but its name.
 - **Files.** Home passes files only to sessions in its paddock, and gets attachments only from them. The files it gives you in its conversations stay in the paddock too: your other Homes can't read them.
 - **Answer rules.** Each Home answers questions under its own rules. Set a paddock's rules on its page in **Settings** → **Paddocks**, under **Questions Home may answer for you**, or in the **Settings** of one of its projects. The other rules in **Settings** → **How agents work** are for your Home in the default paddock.
-- **Notification from Collie.** A session in a paddock wakes only that paddock's Home.
+- **Notification from Collie.** A session in a paddock wakes only that paddock's Home, and so does a schedule that reports to Home.
 - **Claude account.** Claude Code runs on the account you [choose for the paddock](#choose-the-claude-account-for-a-paddock), and on your default until you choose one.
 - **Agents' sign-ins.** Codex, Antigravity and OpenCode use your [sign-ins for the paddock](#sign-your-agents-in-for-a-paddock), and one made in the paddock isn't used in any other.
 - **What you set for all of your projects stays out.** The paddock's Home and its projects' agents and terminals get your [variables for the paddock](#set-variables-for-a-paddock) instead of My environment, and of your own MCP servers, plugins and claude.ai connectors only those you [bring in](#bring-your-own-mcp-servers-and-plugins-into-a-paddock). Of your groups' plugins, only those a group's owners choose for its paddock reach its projects.

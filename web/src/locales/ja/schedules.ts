@@ -92,6 +92,19 @@ const ja: Record<string, string> = {
   "Agent's default": 'エージェントのデフォルト',
   'Your default follows what you set for new sessions, at each run.': '「あなたの既定」は、実行のたびに新しいセッションの既定値の設定に従います。',
   'Members can view its sessions; only you instruct them. The schedule itself stays yours.': 'メンバーも起動したセッションを閲覧できます（指示できるのはあなただけです）。定期実行の設定はあなただけのものです。',
+  'Home conversation to report to': '結果を知らせる Home の会話',
+  'Don’t report': '知らせない',
+  '(archived or gone)': '（アーカイブ済みか、なくなった会話）',
+  '{title} · {when}': '{title} · {when}',
+  'Nobody hears how its runs go: choose another conversation.': '知らせ先がありません。別の会話を選んでください。',
+  'Collie tells it how each run went, or that one didn’t start. Home takes one turn for each, which uses your plan.':
+    '各回がどう終わったか、または始められなかったことを、Collie がこの会話に知らせます。1 回ごとに Home が 1 度動き、その分の使用量がかかります。',
+  'You have no conversation in Home to choose yet.': '選べる Home の会話がまだありません。',
+  // ---- whom it reports to
+  'Reports to “{title}” in Home': '結果を Home の会話「{title}」に知らせます',
+  'Nobody to report to: that Home conversation is archived or gone, or this project is behind another paddock’s wall.':
+    '知らせ先がありません。Home の会話がアーカイブされたか、削除されたか、プロジェクトが別のパドックに移されました。',
+  'Choose another': '選び直す',
   // ---- describing the timing (schedule.ts)
   'Every day at {time}': '毎日 {time}',
   'Weekdays at {time}': '平日 {time}',
@@ -107,6 +120,10 @@ const ja: Record<string, string> = {
   'Sent on your schedule': 'あなたの定期実行から送信',
   '{name} · on a schedule': '{name} · 定期実行',
   // ---- server messages
+  'choose one of your own Home conversations': '自分の Home の会話を選んでください',
+  'that Home conversation is archived': 'その Home の会話はアーカイブされています',
+  "a schedule started that conversation: schedules can't report to it, or they could go on setting each other off": '定期実行で始まった会話には知らせられません（定期実行どうしが起こし合うのを防ぐためです）',
+  "that Home conversation is in another paddock than the schedule's project": 'その Home の会話は、定期実行のプロジェクトとは別のパドックにあります',
   'the schedule never runs': 'この設定では一度も実行されません',
   'a schedule can run at most every 5 minutes': '定期実行の間隔は 5 分以上にしてください',
   'the previous run is still running': '前回の実行がまだ動いています',

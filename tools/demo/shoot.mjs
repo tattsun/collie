@@ -501,6 +501,7 @@ const manualText = {
     newSession: 'Add a print button to each recipe card that prints only that recipe',
     schedule: 'Check the dependencies for updates. If any can be updated safely, update them, run the tests and open a pull request.',
     scheduleName: 'Weekly dependency check',
+    report: ['Weekly checks', 'Tell me here each time how the weekly dependency check went'],
     notifications: 'This device',
     bedtime: 'Bedtime mode',
     comment: 'Search as soon as the page opens, too, if the box has text in it',
@@ -522,6 +523,7 @@ const manualText = {
     newSession: 'レシピのカードごとに印刷ボタンを付けて、そのレシピだけを印刷できるようにしてください',
     schedule: '依存パッケージの更新を確かめてください。安全に更新できるものがあれば更新し、テストを実行してプルリクエストを作ってください。',
     scheduleName: '依存パッケージの週次チェック',
+    report: ['週次チェックの報告', '結果をここで毎回教えて。依存パッケージの週次チェックの分'],
     notifications: 'この端末',
     bedtime: 'おやすみモード',
     comment: 'ボックスに文字が入っていたら、ページを開いたときにも検索して',
@@ -713,6 +715,26 @@ const manualShots = [
       await waitStatus(demo, s.id, (st) => st === 'waiting')
       await show(`#/s/${s.id}`)
       await page.locator('.ask-masked').waitFor()
+    },
+  },
+  {
+    // A conversation with Home that was told of a run of the schedule. (Near
+    // the end: it adds sessions.)
+    name: 'schedule-report',
+    after: true,
+    async ready({ page, show, demo, text }) {
+      const home = (await demo.api('GET', '/api/state')).projects.find((p) => p.home)
+      const [title, prompt] = text.report
+      const h = await demo.api('POST', '/api/sessions', { projectId: home.id, agent: 'claude', title, prompt })
+      await waitStatus(demo, h.id, (s) => s === 'idle')
+      const { id } = (await demo.api('GET', '/api/state')).schedules.find((s) => s.title === text.scheduleName)
+      await demo.api('PATCH', `/api/schedules/${id}`, { tell: h.id })
+      await demo.api('POST', `/api/schedules/${id}/run`, {})
+      await show(`#/s/${h.id}`)
+      // (Collie looks for ended runs every 15 seconds.)
+      await page.locator('.collie-note').waitFor({ timeout: 60_000 })
+      await sleep(1500)
+      await waitStatus(demo, h.id, (s) => s === 'idle')
     },
   },
   // Last: from here on the page's clock is stopped in the evening.

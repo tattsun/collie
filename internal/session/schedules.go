@@ -87,6 +87,8 @@ type ScheduleReq struct {
 	Once      *string `json:"once"` // "2026-12-28T12:05", in TZ
 	TZ        *string `json:"tz"`
 	Paused    *bool   `json:"paused"`
+	// Tell is the Home conversation told how its runs go ("" none).
+	Tell *string `json:"tell"`
 
 	fromHome bool // made by the user's Home agent
 }
@@ -168,7 +170,7 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 	if err != nil {
 		return sc, err
 	}
-	was, done := sc.ProjectID, sc.Done()
+	before, was, done := sc, sc.ProjectID, sc.Done()
 	if err := m.applySchedule(a, &sc, req, false); err != nil {
 		return model.Schedule{}, err
 	}
@@ -183,17 +185,23 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 	if moved && sc.NotRun != "" {
 		sc.NotRun = notRunMoved
 	}
+	// Nobody is told of its runs so far any more: their owner is, at least.
+	var unheard []model.Note
+	if before.Tell != "" && (moved || sc.Tell == "") {
+		unheard = m.dueReports(before)
+	}
 	sc.UpdatedAt = m.now().UnixMilli()
 	// Keep runs noted since sc was read, and what they counted (or a pause
 	// they caused), unless the owner pauses or resumes it now.
 	sc, _ = m.st.UpdateSchedule(sc.ID, func(x *model.Schedule) bool {
-		runs, failures := x.Runs, x.Failures
+		runs, untold, failures := x.Runs, x.Untold, x.Failures
 		paused, why := x.Paused, x.PausedWhy
 		*x = sc
-		x.Runs = runs
+		x.Runs, x.Untold = runs, untold
 		if moved {
-			x.Runs, failures = nil, 0
+			x.Runs, x.Untold, failures = nil, nil, 0
 		}
+		noteTell(x, x.Tell != before.Tell)
 		if req.Paused == nil {
 			x.Failures = failures
 			if paused && why != "" {
@@ -203,6 +211,7 @@ func (m *Manager) PatchSchedule(a Actor, id string, req ScheduleReq) (model.Sche
 		return true
 	})
 	m.pushSchedule(sc)
+	m.notifyInstead(unheard)
 	detail := map[string]any{"project": sc.ProjectID, "changed": req.changed()}
 	if req.Mode != nil {
 		detail["mode"] = sc.Mode
@@ -387,6 +396,13 @@ func (m *Manager) applySchedule(a Actor, sc *model.Schedule, req ScheduleReq, cr
 	if p.OwnerGroup == "" {
 		sc.Shared = false
 	}
+	if req.Tell != nil {
+		if sc.Tell = strings.TrimSpace(*req.Tell); sc.Tell != "" {
+			if err := m.checkTell(*sc, sc.Tell); err != nil {
+				return err
+			}
+		}
+	}
 	retime := create
 	if given(req.Cron) && given(req.Once) {
 		return errCronAndOnce
@@ -532,6 +548,7 @@ func (m *Manager) runSchedules() {
 	stop := m.bg.stopped()
 	for {
 		next := m.runDue(m.now())
+		m.tellRuns()
 		wait := scheduleTick
 		if !next.IsZero() {
 			wait = min(wait, max(time.Until(next), time.Second))
@@ -657,6 +674,12 @@ const (
 	skippedBusy     = "The previous run was still running."
 )
 
+// How a run is closed that nothing else ends.
+const (
+	runStopped     = "Stopped before it finished."
+	runSessionGone = "The session was deleted before the run finished."
+)
+
 // scheduleSessionReq is the session a run starts, for the schedule's owner.
 // A model or effort left empty is the owner's default at the time of the
 // run ("default": the agent's own), so schedules follow changed defaults.
@@ -765,10 +788,8 @@ func countOutcome(x *model.Schedule, outcome string, now int64) bool {
 	}
 	why := fmt.Sprintf("Paused after %d failed runs in a row. Check the latest one, then turn the schedule on again.", x.Failures)
 	x.Paused, x.NextAt, x.UpdatedAt, x.PausedWhy = true, 0, now, why
-	x.Runs = append([]model.ScheduleRun{{ID: model.NewID(), Trigger: model.RunScheduled, At: now, Status: model.RunSkipped, Error: why}}, x.Runs...)
-	if len(x.Runs) > maxScheduleRuns {
-		x.Runs = x.Runs[:maxScheduleRuns]
-	}
+	x.Runs = append([]model.ScheduleRun{{ID: model.NewID(), Trigger: model.RunScheduled, At: now, Status: model.RunSkipped, Error: why, Report: reports(x)}}, x.Runs...)
+	trimRuns(x)
 	return true
 }
 
@@ -797,10 +818,9 @@ func (m *Manager) addRun(id string, run model.ScheduleRun) {
 				return true
 			}
 		}
+		run.Report = reports(x)
 		x.Runs = append([]model.ScheduleRun{run}, x.Runs...)
-		if len(x.Runs) > maxScheduleRuns {
-			x.Runs = x.Runs[:maxScheduleRuns]
-		}
+		trimRuns(x)
 		return true
 	})
 	if changed {
@@ -883,7 +903,7 @@ func (m *Manager) settle(id string, restarted bool) (busy bool) {
 		var e end
 		switch {
 		case r.SessionID == "" || !ok:
-			e = end{model.RunError, "The session was deleted before the run finished.", false}
+			e = end{model.RunError, runSessionGone, false}
 		case restarted && r.Result == "":
 			e = end{model.RunError, "Collie restarted before the run finished.", false}
 		case restarted:
@@ -965,6 +985,7 @@ func (m *Manager) trackRun(before, s model.Session) {
 	if s.Schedule == "" || s.Status == before.Status && len(s.Tasks) == len(before.Tasks) {
 		return
 	}
+	m.noteRunWork(before, s)
 	var outcome, why string
 	// Someone stopping a run is not the schedule failing: that doesn't
 	// count towards pausing it.
@@ -980,7 +1001,7 @@ func (m *Manager) trackRun(before, s model.Session) {
 		switch before.Status {
 		case model.StatusIdle:
 		case model.StatusStarting, model.StatusRunning, model.StatusWaiting:
-			outcome, why, count = model.RunError, "Stopped before it finished.", false
+			outcome, why, count = model.RunError, runStopped, false
 		default:
 			return // just created
 		}

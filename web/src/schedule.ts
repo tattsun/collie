@@ -3,7 +3,7 @@
 // them. Anything else is a custom expression the server checks. A schedule
 // that runs once has a date and time on the clock instead.
 import { lang, t } from './i18n'
-import type { Schedule } from './types'
+import type { Schedule, Session } from './types'
 
 export type Freq = 'once' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'hourly' | 'custom'
 
@@ -112,6 +112,12 @@ export const isDone = (s: Schedule) => !!s.once && !s.nextAt && !s.paused && !s.
 
 /** It is paused, and the time it was to run once has passed: it takes a new one. */
 export const pausedPast = (s: Schedule, now: number) => !!s.once && !!s.paused && momentOf(s.once, s.tz) <= now
+
+/** The conversations a schedule in a project of the paddock can report to (as
+ *  the server's reportHome), the latest active first. homeIn: the paddock of
+ *  the Home of mine a conversation is in, undefined for other sessions. */
+export const reportChoices = (all: Session[], homeIn: (s: Session) => string | undefined, paddock: string) =>
+  all.filter((s) => homeIn(s) === paddock && !s.archived && !s.schedule).sort((a, b) => b.updatedAt - a.updatedAt)
 
 const locale = () => (lang.value === 'ja' ? 'ja-JP' : 'en-US')
 

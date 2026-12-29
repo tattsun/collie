@@ -619,8 +619,20 @@ type Schedule struct {
 	// paddock, as Home could.
 	FromHome bool   `json:"fromHome,omitempty"`
 	Paddock  string `json:"paddock,omitempty"`
+	// Tell is the owner's Home conversation (a session id) that is told how
+	// the runs go (see session/schedule_reports.go); "" none. It may be gone.
+	Tell string `json:"tell,omitempty"`
+	// Untold counts the runs that left the history below before that
+	// conversation could be told of them.
+	Untold *UntoldRuns `json:"untold,omitempty"`
 	// Runs are the latest runs, newest first.
 	Runs []ScheduleRun `json:"runs,omitempty"`
+}
+
+// UntoldRuns counts runs, and those of them that failed or didn't run.
+type UntoldRuns struct {
+	Runs   int `json:"runs"`
+	Failed int `json:"failed,omitempty"`
 }
 
 // Done: it was to run once, and has.
@@ -664,6 +676,21 @@ type ScheduleRun struct {
 	// when it ends; the run is over once nothing is left running.
 	Result  string `json:"result,omitempty"`
 	EndedAt int64  `json:"endedAt,omitempty"`
+	// Report: the schedule's Home conversation (Schedule.Tell) is still to
+	// be told how the run goes; nil when it has been, or there was none to
+	// tell. Replaced as a whole, never edited in place: copies share it.
+	Report *RunReport `json:"report,omitempty"`
+}
+
+// RunReport is what a Home conversation has been told of a run that may
+// still have more to tell.
+type RunReport struct {
+	// Told: "waiting" (it waited for the user), "background" (its turn was
+	// over, with work left running), "limit" (it stopped at a usage limit)
+	// and "goes-on" (...and Collie was to have it go on by itself).
+	Told []string `json:"told,omitempty"`
+	// Turn is when the turn last told of ended (unix ms).
+	Turn int64 `json:"turn,omitempty"`
 }
 
 // Task is one piece of background work. Drivers replace Session.Tasks as a
@@ -875,16 +902,21 @@ func (t *Thread) Clone() *Thread {
 	return &c
 }
 
-// Note is a change in a session a Home agent watches, as Collie told it.
+// Note is what Collie told a Home agent: a change in a session it watches,
+// or how a run of a schedule went (Schedule is set) that reports to its
+// conversation.
 type Note struct {
-	Session string `json:"session"`
-	Title   string `json:"title"`
+	Session string `json:"session"` // "" for a run without one
+	Title   string `json:"title"`   // the session's, or the schedule's name
 	Project string `json:"project,omitempty"`
 	// Event: done (its turn finished), failed (the turn ended in an error),
 	// background (its turn finished a while ago, with work still running
 	// in the background), waiting (for an approval), question, error (the
 	// agent stopped), or unwatched (Collie stopped watching it after many
-	// notifications).
+	// notifications). Of a run also: stopped (before it finished), limit (it
+	// stopped at a usage limit; Collie has it go on by itself at Until, if
+	// set), unfinished (after that, it didn't), notstarted, skipped, paused
+	// (Collie paused the schedule), or more (runs only counted, see Runs).
 	Event  string `json:"event"`
 	Detail string `json:"detail,omitempty"`
 	// Background (event background) is the work still running.
@@ -897,6 +929,24 @@ type Note struct {
 	// notification of it (unix ms; 0: it doesn't).
 	Rules []NoteRule `json:"rules,omitempty"`
 	Until int64      `json:"until,omitempty"`
+	// Of a run: its schedule and its id there, what started it (as
+	// ScheduleRun has it) and when, for how many planned times it stands
+	// (Missed), when the turn told of ended, whether the schedule runs only
+	// once, when it runs next (0: not planned) and its time zone.
+	Schedule string `json:"schedule,omitempty"`
+	Run      string `json:"run,omitempty"`
+	Trigger  string `json:"trigger,omitempty"`
+	At       int64  `json:"at,omitempty"`
+	Missed   int    `json:"missed,omitempty"`
+	Turn     int64  `json:"turn,omitempty"`
+	Once     bool   `json:"once,omitempty"`
+	Next     int64  `json:"next,omitempty"`
+	TZ       string `json:"tz,omitempty"`
+	// Event more: how many runs it counts, how many of those failed or
+	// didn't run, and those among them still in the schedule's history.
+	Count  int      `json:"count,omitempty"`
+	Failed int      `json:"failed,omitempty"`
+	Runs   []string `json:"runs,omitempty"`
 }
 
 // NoteRule is one of the user's rules for their Home agent, as a

@@ -56,6 +56,10 @@ type noteBox struct {
 	// far are the notifications about sessions on another server, as
 	// that server made them (see NotesFromElsewhere).
 	far map[string]model.Note
+	// A message with schedules' reports is on its way to the agent, and
+	// those that it couldn't be given (see schedule_reports.go).
+	sending bool
+	failed  map[string]bool
 }
 
 // box must be called with m.noteMu held.
@@ -102,8 +106,13 @@ func (m *Manager) noteChange(before, s model.Session) {
 	m.noteMu.Lock()
 	defer m.noteMu.Unlock()
 	// A Home conversation's turn ended: deliver what was held for it.
-	if b := m.notes[s.ID]; moved && b != nil && len(b.order) > 0 && b.timer == nil && settled(s.Status) {
-		m.scheduleNote(s.ID, b)
+	if b := m.notes[s.ID]; moved && b != nil {
+		if len(b.order) > 0 && b.timer == nil && settled(s.Status) {
+			m.scheduleNote(s.ID, b)
+		}
+		if s.Status == model.StatusIdle {
+			b.failed = nil // its agent works (again)
+		}
 	}
 	var ev string
 	if moved {
@@ -259,6 +268,14 @@ func (m *Manager) flushNotes(home string) {
 	if !settled(h.Status) {
 		return
 	}
+	// How its schedules' runs went goes along (schedule_reports.go).
+	runs := m.takeReports(h, b)
+	if runs.again != nil {
+		if err := m.resend(h, runs); err != nil {
+			log.Printf("home %s: notify again: %v", home, err)
+		}
+		return // the rest once that turn is over
+	}
 	m.noteMu.Lock()
 	order, events, far := b.order, b.events, b.far
 	b.order, b.events, b.far = nil, map[string]string{}, nil
@@ -273,11 +290,11 @@ func (m *Manager) flushNotes(home string) {
 			notes = append(notes, n) // counted where it was made
 			continue
 		}
-		if n, ok := m.noteFor(m.homeActor(h), sid, events[sid]); ok {
+		if n, ok := m.noteFor(m.homeActor(h), sid, events[sid]); ok && !m.reportedAnyway(h.ID, n, runs.notes) {
 			notes = append(notes, n)
 		}
 	}
-	if len(notes) == 0 {
+	if len(notes)+len(runs.notes) == 0 {
 		return
 	}
 	var capped, farDone []string
@@ -307,7 +324,11 @@ func (m *Manager) flushNotes(home string) {
 			}
 		}
 	}
-	if err := m.deliverNotes(h, notes); err != nil {
+	var sent func(error)
+	if len(runs.notes) > 0 {
+		sent = func(err error) { m.reportsSent(home, runs, err) }
+	}
+	if err := m.deliverNotes(h, append(notes, runs.notes...), sent); err != nil {
 		log.Printf("home %s: notify: %v", home, err)
 	}
 }
@@ -445,13 +466,16 @@ func lastError(items []*model.Item) string {
 }
 
 // turnOutcome reads how the last turn ended: its result, and the agent's
-// last words.
+// last words. (The agent may have taken turns of its own since the last
+// message to it, when its background work ended: only the latest counts.)
 func turnOutcome(items []*model.Item) (event, detail string) {
 	var said string
+	ended := false
 	for i := len(items) - 1; i >= 0 && items[i].Kind != model.KindUser; i-- {
 		it := items[i]
 		switch {
-		case it.Kind == model.KindResult && it.Result != nil:
+		case it.Kind == model.KindResult && it.Result != nil && !ended:
+			ended = true
 			st := it.Result.Status
 			interrupted := st == "interrupted" || st == "error_during_execution"
 			if !interrupted && (it.Result.IsError || (st != "" && st != "success" && st != "completed")) {
@@ -466,8 +490,14 @@ func turnOutcome(items []*model.Item) (event, detail string) {
 
 // deliverNotes puts the notification on the Home conversation's timeline
 // and hands it to its agent, like a message from the user (which wakes the
-// agent if it was stopped).
-func (m *Manager) deliverNotes(h model.Session, notes []model.Note) error {
+// agent if it was stopped). sent, if any, is told once the agent has it, or
+// why it doesn't; not when Collie stops first.
+func (m *Manager) deliverNotes(h model.Session, notes []model.Note, sent func(error)) (err error) {
+	defer func() {
+		if err != nil && sent != nil {
+			sent(err)
+		}
+	}()
 	if err := m.wakeable(h); err != nil {
 		return err
 	}
@@ -482,7 +512,20 @@ func (m *Manager) deliverNotes(h model.Session, notes []model.Note) error {
 	r.put(it)
 	r.mu.Unlock()
 	m.updateSession(h.ID, func(s *model.Session) { s.UpdatedAt = model.NowMs() })
-	r.enqueue(agent.Input{ItemID: it.ID, Text: text}, nil)
+	r.enqueueThen(agent.Input{ItemID: it.ID, Text: text}, nil, sent)
+	return nil
+}
+
+// resend gives the agent a notification that is on the conversation's
+// timeline, but that it didn't get.
+func (m *Manager) resend(h model.Session, out outgoing) error {
+	r, err := m.runtime(h.ID)
+	if err != nil {
+		m.reportsSent(h.ID, out, err)
+		return err
+	}
+	r.enqueueThen(agent.Input{ItemID: out.again.ID, Text: out.again.Text}, nil,
+		func(err error) { m.reportsSent(h.ID, out, err) })
 	return nil
 }
 
@@ -522,8 +565,25 @@ func (m *Manager) homeFollows(s model.Session) bool {
 // noteText is the notification as the Home agent reads it.
 func noteText(notes []model.Note) string {
 	var b strings.Builder
-	b.WriteString("[Collie] Update on sessions you watch (an automatic notification, not a message from the user):\n")
+	var runs []model.Note
+	what := "Update on sessions you watch"
 	for _, n := range notes {
+		if n.Schedule != "" {
+			runs = append(runs, n)
+		}
+	}
+	switch len(runs) {
+	case 0:
+	case len(notes):
+		what = "How runs of schedules that report to this conversation went"
+	default:
+		what = "Update on sessions you watch, and on schedules that report to this conversation"
+	}
+	b.WriteString("[Collie] " + what + " (an automatic notification, not a message from the user):\n")
+	for _, n := range notes {
+		if n.Schedule != "" {
+			continue // below
+		}
 		fmt.Fprintf(&b, "- %q (session %s, project %s) ", n.Title, n.Session, n.Project)
 		switch n.Event {
 		case "done":
@@ -555,7 +615,13 @@ func noteText(notes []model.Note) string {
 		}
 		b.WriteString("\n")
 	}
+	for _, n := range runs {
+		b.WriteString(reportLine(n) + "\n")
+	}
 	b.WriteString("Follow up as needed (read_session, read_diff), then tell the user briefly. Approvals are for the user to answer in that session, and so are questions, unless a rule of theirs covers one (answer_question).")
+	if len(runs) > 0 {
+		b.WriteString(" When the user no longer wants to hear of a schedule here, stop it with report_schedule (`on: false`).")
+	}
 	return b.String()
 }
 
@@ -978,10 +1044,20 @@ func (m *Manager) watchList(a Actor, home string) string {
 		p, _ := m.st.Project(s.ProjectID)
 		fmt.Fprintf(&b, "- %q (%s) in %s: %s, updated %s\n", s.Title, s.ID, p.Name, s.Status, ago(s.UpdatedAt))
 	}
-	if b.Len() == 0 {
-		return "You watch no sessions."
+	list := "You watch no sessions."
+	if b.Len() > 0 {
+		list = "You watch:\n" + b.String()
 	}
-	return "You watch:\n" + b.String()
+	b.Reset()
+	for _, sc := range m.homeSchedules(a) {
+		if sc.Tell == home {
+			fmt.Fprintf(&b, "- %q (%s)\n", scheduleName(sc), sc.ID)
+		}
+	}
+	if b.Len() > 0 {
+		list = strings.TrimSuffix(list, "\n") + "\nThese schedules report to this conversation (report_schedule stops that):\n" + b.String()
+	}
+	return list
 }
 
 // ---- read_diff ----

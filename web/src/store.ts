@@ -15,6 +15,7 @@ import { sockCheck } from './sockCheck'
 import { wantsMe } from './attention'
 import { lastOf, openDoneAsks, prepend, rejoin, settled, type Loaded } from './timelineTree'
 import { clockTime } from './util'
+import { reportChoices } from './schedule'
 import { dropPending } from './githubPending'
 import { draftsOf, dropDrafts } from './settingsDrafts'
 import { dropSignIns } from './signInsBegun'
@@ -299,6 +300,15 @@ export const sessionById = computed(() => new Map(sessions.value.map((s) => [s.i
 export const scheduleById = computed(() => new Map(schedules.value.map((s) => [s.id, s])))
 /** Schedules that were to run once and didn't: I run them now or choose a new time. */
 export const notRun = computed(() => schedules.value.filter((s) => s.notRun))
+/** The Home conversations a schedule in the project can report to. */
+export const reportConvs = (projectId: string, s?: Schedule) => {
+  const paddock = projectById.value.get(projectId)?.paddock || ''
+  // (What a Home wrote stays in its paddock.)
+  if (s?.fromHome && (s.paddock || '') !== paddock) return []
+  return reportChoices(sessions.value, (h) => (homeChat(h) ? projectById.value.get(h.projectId)?.paddock || '' : undefined), paddock)
+}
+/** The Home conversation the schedule reports to, if it (still) can. */
+export const reportsTo = (s: Schedule) => (s.tell ? reportConvs(s.projectId, s).find((h) => h.id === s.tell) : undefined)
 export const issueById = computed(() => new Map(issues.value.map((x) => [x.id, x])))
 export const epicById = computed(() => new Map(epics.value.map((e) => [e.id, e])))
 

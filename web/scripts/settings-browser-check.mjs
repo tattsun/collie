@@ -9,8 +9,8 @@
 // coming back is in github-rounds.mjs, How agents work in behavior-rounds.mjs,
 // signing the agents in in accounts-rounds.mjs, a
 // project's in project-rounds.mjs, a paddock's in paddock-rounds.mjs, groups
-// in groups-rounds.mjs, and passkeys, devices, notifications and the activity
-// in devices-rounds.mjs.
+// in groups-rounds.mjs, passkeys, devices, notifications and the activity in
+// devices-rounds.mjs, and the accounts of a server in users-rounds.mjs.
 //
 // Not part of `mise run test`: it needs Playwright and a browser (Linux).
 //   mise run settings-check   (or node scripts/settings-browser-check.mjs, run from web/)
@@ -39,6 +39,7 @@ import { paddockRounds } from './paddock-rounds.mjs'
 import { projectPageRounds } from './project-page-rounds.mjs'
 import { projectRounds } from './project-rounds.mjs'
 import { makePasskey } from './settings-rounds.mjs'
+import { usersRounds } from './users-rounds.mjs'
 
 const { values: opt } = parseArgs({ options: { only: { type: 'string', default: '' }, shots: { type: 'string', default: '' }, keep: { type: 'boolean', default: false }, bin: { type: 'string', default: '' }, browser: { type: 'string', default: 'chromium' } } })
 const load = async (f) => import('data:text/javascript;base64,' + Buffer.from((await transformWithOxc(fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'), f)).code).toString('base64'))
@@ -216,6 +217,9 @@ async function round(browser, srv, r, size, lang) {
         return was.apply(this, a)
       }
     }
+    // Once the page has drawn where Back led, with the focus where it belongs.
+    window.__backs = 0
+    addEventListener('popstate', () => requestAnimationFrame(() => setTimeout(() => window.__backs++, 20)))
     // Each place that stood out, as it does: it goes away again.
     new MutationObserver((ms) => {
       for (const m of ms) if (m.target.hasAttribute('data-flash')) window.__marks.push(m.target.getAttribute('data-at'))
@@ -223,6 +227,12 @@ async function round(browser, srv, r, size, lang) {
   }, lang)
   const page = await ctx.newPage()
   page.setDefaultTimeout(8000)
+  /** (The browser is back before the page is: typing right then would be cut off by the focus.) */
+  const goBack = async () => {
+    const n = await page.evaluate(() => window.__backs)
+    await page.goBack()
+    await page.waitForFunction((n) => window.__backs > n, n)
+  }
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto(srv.base + '/#/settings')
@@ -272,7 +282,7 @@ async function round(browser, srv, r, size, lang) {
     // What says no more than "not for you" is no place to lead to.
     if (await page.locator('.main .center-page').count()) fail(where, `${id} leads to "${await page.locator('.main .center-page').innerText()}"`)
     // Back: the search as it was, on the row.
-    await page.goBack()
+    await goBack()
     await box(page).waitFor()
     if ((await box(page).inputValue()) !== name) fail(where, `${id}: back on Settings, "${name}" isn't in the search any more`)
     const focused = await page.evaluate(() => document.activeElement?.dataset?.id)
@@ -292,7 +302,7 @@ async function round(browser, srv, r, size, lang) {
     // On a computer it is beside the list, in which it is marked; Back leaves Settings.
     if (size === 'computer' && hash.startsWith('#/settings/')) {
       if ((await inList(page).and(page.locator('[aria-current="page"]')).getAttribute('data-id')) !== id) fail(where, `the topic ${id} isn't marked in the list`)
-    } else await page.goBack()
+    } else await goBack()
     await box(page).waitFor()
   }
 
@@ -327,7 +337,7 @@ async function unsaved(browser, srv, size) {
   const button = (mark) => at(mark).locator('.sr-btn')
   const field = at('display-name').locator('input')
   const typed = async (when, { open = true } = {}) => {
-    if (!(await at('display-name').locator('.sr-unsaved').count())) fail(where, `${when}, its row doesn't say that it isn't saved`)
+    if (!(await at('display-name').locator('.sr-unsaved').waitFor({ state: 'attached', timeout: 3000 }).then(() => true, () => false))) fail(where, `${when}, its row doesn't say that it isn't saved`)
     if (open && (await button('display-name').getAttribute('aria-expanded')) !== 'true') await button('display-name').click()
     if ((await field.inputValue()) !== 'Robert') fail(where, `${when}, what was typed is gone`)
   }
@@ -604,7 +614,7 @@ async function keys(browser, srv) {
   await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'en'))
   const page = await ctx.newPage()
   const active = () => page.evaluate(() => ({ cls: document.activeElement?.className || '', id: document.activeElement?.dataset?.id, at: document.activeElement?.dataset?.at }))
-  await page.goto(srv.base + '/#/admin/users')
+  await page.goto(srv.base + '/#/admin/storage')
   await page.locator('.to-settings').focus()
   await page.keyboard.press('Enter')
   await box(page).waitFor()
@@ -717,7 +727,7 @@ for (const size of Object.keys(sizes)) {
   if (wanted(`secret, ${size}`)) jobs.push(() => secret(browser, servers.team, size))
   // (Each on a server of its own, and with a GitHub of its own.)
   const own = { opt, sizes, fail, standsOut, inList, server, bin, podman, work, whereKept }
-  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own), ...projectRounds(own), ...projectPageRounds(own), ...paddockRounds(own), ...paddockPageRounds(own), ...devicesRounds(own), ...groupsRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
+  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own), ...projectRounds(own), ...projectPageRounds(own), ...paddockRounds(own), ...paddockPageRounds(own), ...devicesRounds(own), ...groupsRounds(own), ...usersRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
 }
 const next = async () => {
   for (let j; (j = jobs.shift()); ) await j().catch((e) => fail('a round', e.stack || e))

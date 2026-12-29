@@ -5597,12 +5597,6 @@ a.cn-title:hover {
   padding: 4px 26px 4px 8px;
   font-size: 12.5px;
 }
-/* (sized like its label, not its longest option, so the user's details
-   keep the room on a phone) */
-.select.user-actions {
-  flex: none;
-  max-width: 9em;
-}
 .icon-btn.tiny {
   width: 26px;
   height: 26px;

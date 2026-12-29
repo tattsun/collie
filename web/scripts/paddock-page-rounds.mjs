@@ -24,7 +24,7 @@ export function paddockPageRounds({ opt, sizes, fail, standsOut, server, bin, wo
     const { podman, list } = pinningPodman(path.join(work, name, 'bin'))
     const srv = await server(name, bin, { names: ['alice', 'bob', 'erin', 'frank'], args: ['--podman', podman], projects: [] })
     const api = (...a) => srv.api('erin', ...a)
-    const people = Object.fromEntries((await srv.api('alice', 'GET', '/api/admin/overview')).users.map((u) => [u.name, u.id]))
+    const people = Object.fromEntries((await srv.api('alice', 'GET', '/api/admin/users')).users.map((u) => [u.name, u.id]))
     await srv.api('alice', 'PATCH', `/api/admin/users/${people.frank}`, { admin: true })
     const g = await api('POST', '/api/groups', { name: 'acme' })
     for (const who of ['bob', 'frank']) await api('POST', `/api/groups/${g.id}/members`, { user: who, role: 'member' })

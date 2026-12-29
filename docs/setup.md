@@ -376,7 +376,7 @@ Good to know:
 1. **Connect your Claude account**: **Settings** → **Agent accounts**. A Claude subscription means a paid plan (Pro, Max, Ultra, Team or Enterprise); the free plan doesn't work with Claude Code. Amazon Bedrock works with keys or by [signing in to AWS](bedrock.md) (AWS SSO or `aws login`), and an Anthropic API key works too. Connect Codex, Antigravity (a Google account or Gemini API key) and OpenCode (model providers' API keys) on the same screen if you use them ([Connecting your accounts](manual/accounts.md#sign-in-to-antigravity)). With several Claude accounts, choose one per project in Project → Settings → **Claude account**.
 2. **GitHub** (skip if agents won't work with GitHub): [Connect GitHub](github.md).
 3. **Notifications**: on each device, turn on **Settings** → **Notifications** → **Notifications on this device**, then tap **Send** next to **Test notification**. On iPhone, first add Collie to the Home Screen (Share → Add to Home Screen) and open it from there ([Notifications](how-it-works.md#notifications)).
-4. **Invite people** (skip on a Mac and over plain HTTP): Settings → Users → Invite someone → **Invite…**. You can choose the groups they join. Send them the link and tell them to open it in Safari or Chrome: the browsers inside LINE, Slack and similar apps often can't create passkeys. Their agents run on their own accounts (Claude, Codex, Google, their OpenCode provider), so each person pays for their own usage, and each does steps 1 to 3 for themselves. Behind Cloudflare Access, check first that the Access policy lets their address through.
+4. **Invite people** (skip on a Mac and over plain HTTP): Settings → Users → **Invite someone**. You can choose the groups they join. Send them the link and tell them to open it in Safari or Chrome: the browsers inside LINE, Slack and similar apps often can't create passkeys. Their agents run on their own accounts (Claude, Codex, Google, their OpenCode provider), so each person pays for their own usage, and each does steps 1 to 3 for themselves. Behind Cloudflare Access, check first that the Access policy lets their address through.
 5. **Try it**: start a session in a new project and ask the agent to start a small web app and keep it running. Its **Preview** tab lists the server; tap it to open it. Where it opens depends on your way, as its guide says.
 
 ## Previews
@@ -487,7 +487,7 @@ Passkeys work only on the address they were created on. To move Collie, for exam
 1. Do the new way's preparation from its guide, then [run the setup again](#running-the-setup-again) and choose the new way.
 2. As `collie`, run `collie reset-passkeys --yes`. This removes everyone's passkeys and signs everyone out.
 3. Open the new address with the setup token (`https://<new address>/?token=<the output of collie --print-token>`) and create your passkey right away. Until you do, the setup token is the only key.
-4. Give everyone else a link to add a passkey: Settings → Users → Users → **Actions…** → **Passkey recovery link**. For other admins, run `collie link --user NAME` on the server.
+4. Give everyone else a link to add a passkey: Settings → Users, open their row and press **Make a recovery link**. For other admins, run `collie link --user NAME` on the server.
 5. If you created a GitHub App, change its **Callback URL** and **Setup URL** to the new address, keeping their paths, in the app's settings on GitHub.
 6. Everyone turns notifications on again, and adds the Home Screen app again, from the new address.
 7. Take the old way down:
@@ -499,7 +499,7 @@ Moving from Tailscale to Tailscale Funnel, or back, keeps the address, so passke
 
 ## Lost passkeys
 
-- Another user: Settings → Users → Users → **Actions…** → **Passkey recovery link**. If the server has another admin besides you and that user, they approve it in Settings → Users → **Recovery links waiting for approval** and get the link ([Security](security.md#passkey-recovery-links)).
+- Another user: Settings → Users, open their row and press **Make a recovery link**. If the server has another admin besides you and that user, they approve it in Settings → Users → **Recovery links waiting for approval** and get the link ([Security](security.md#passkey-recovery-links)).
 - You, or another admin when there is no third admin to approve: run `collie link --user NAME` on the server as `collie`. Without `--user`, the link is for the admin whose account is oldest.
 
 ## Troubleshooting

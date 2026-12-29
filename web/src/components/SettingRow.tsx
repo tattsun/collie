@@ -205,11 +205,12 @@ export function SettingSaid({ children, onClose }: { children: ComponentChildren
   )
 }
 
-/** In an open row, one of a few ways to do it: its button, and what it means. */
-export function SettingWay({ label, hint, primary, busy, disabled, onClick }: { label: string; hint: ComponentChildren; primary?: boolean; busy?: boolean; disabled?: boolean; onClick: () => void }) {
+/** In an open row, one of a few ways to do it: its button, and what it means.
+ *  danger: that is about what is gone then. */
+export function SettingWay({ label, hint, primary, danger, busy, disabled, onClick }: { label: string; hint: ComponentChildren; primary?: boolean; danger?: boolean; busy?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
     <div class="sr-way">
-      <button type="button" class={cls('btn small', primary && 'primary')} disabled={disabled} onClick={onClick}>
+      <button type="button" class={cls('btn small', primary && 'primary', danger && 'danger')} disabled={disabled} onClick={onClick}>
         {busy && <Spinner size={12} />} {label}
       </button>
       <p class="dim small">{hint}</p>
@@ -266,13 +267,13 @@ export function ChangedElsewhere({ now, busy, onTake, onSave }: { now: Component
 
 /** Under what is typed in an open row: back to what is saved, or save it.
  *  Without onSave it submits the form it is in. */
-export function SaveBar({ dirty, ready = true, busy, label, onDrop, onSave }: { dirty: boolean; /** all it takes is there */ ready?: boolean; busy: boolean; label?: string; onDrop: () => void; onSave?: () => void }) {
+export function SaveBar({ dirty, asIs, ready = true, busy, label, onDrop, onSave }: { dirty: boolean; /** also with nothing typed */ asIs?: boolean; /** all it takes is there */ ready?: boolean; busy: boolean; label?: string; onDrop: () => void; onSave?: () => void }) {
   return (
     <div class="sr-save">
       <button type="button" class="btn ghost" disabled={!dirty || busy} onClick={onDrop}>
         {t('Undo')}
       </button>
-      <button type={onSave ? 'button' : 'submit'} class="btn primary" disabled={!dirty || !ready || busy} onClick={onSave}>
+      <button type={onSave ? 'button' : 'submit'} class="btn primary" disabled={(!dirty && !asIs) || !ready || busy} onClick={onSave}>
         {busy && <Spinner size={12} />} {label || t('Save')}
       </button>
     </div>

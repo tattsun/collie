@@ -66,7 +66,8 @@ func (s *Server) authRoutes() {
 	mx.HandleFunc("DELETE /api/groups/{id}", s.deleteGroup)
 
 	// administration
-	mx.HandleFunc("GET /api/admin/overview", s.adminOverview)
+	mx.HandleFunc("GET /api/admin/users", s.adminUsers)
+	mx.HandleFunc("GET /api/admin/containers", s.adminContainers)
 	mx.HandleFunc("POST /api/admin/invites", s.offOnDesktop(s.createInvite))
 	mx.HandleFunc("DELETE /api/admin/invites/{hash}", s.revokeInvite)
 	mx.HandleFunc("PATCH /api/admin/users/{id}", s.patchUser)
@@ -907,8 +908,9 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Its paddocks go with it, and every member's Home there: a check, as
-	// for deleting a paddock.
-	if s.m.GroupPaddocks(gid) > 0 && !s.verified(w, r) {
+	// for deleting a paddock. An admin who isn't in it doesn't see whether it
+	// has any, and isn't told by being asked, or not: they always are.
+	if (s.m.GroupPaddocks(gid) > 0 || s.users.Role(gid, current(r).ID) == "") && !s.verified(w, r) {
 		return
 	}
 	e := s.groupEntry(gid, audit.Entry{Action: audit.GroupDelete, Detail: map[string]any{}})
@@ -928,7 +930,9 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 
 // ---- administration ----
 
-func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
+// adminUsers is everyone who has an account here, and the invitations and
+// links that aren't used yet.
+func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) {
 		return
 	}
@@ -948,7 +952,16 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		invites = append(invites, map[string]any{"hash": inv.Hash, "admin": inv.Admin, "userId": inv.UserID, "note": inv.Note, "expiresAt": inv.ExpiresAt,
 			"groups": inv.Groups})
 	}
-	// Containers: names and owners only — admins do not see project content.
+	writeJSON(w, map[string]any{"users": users, "invites": invites})
+}
+
+// adminContainers is every container and what it uses, with the names of
+// its project and of whose it is: admins do not see what is in them. (It
+// asks podman about each of those that run.)
+func (s *Server) adminContainers(w http.ResponseWriter, r *http.Request) {
+	if !requireAdmin(w, r) {
+		return
+	}
 	projects := map[string]string{}
 	for _, p := range s.m.AllProjects() {
 		owner := ""
@@ -969,8 +982,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 				"user": u.Name, "running": c.Running, "outdated": c.Outdated, "mem": c.Mem, "cpu": c.CPU, "pids": c.Pids, "limitsEnforced": c.LimitsEnforced})
 		}
 	}
-	writeJSON(w, map[string]any{"users": users, "invites": invites, "containers": containers, "groups": s.groupsFor(current(r)),
-		"sandbox": s.sandboxStatus(true), "settings": map[string]any{"adminGroups": s.users.Settings().AdminGroups, "room": s.m.Store().Settings().RoomOn(), "name": s.m.Store().Settings().Name}})
+	writeJSON(w, map[string]any{"containers": containers})
 }
 
 func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {

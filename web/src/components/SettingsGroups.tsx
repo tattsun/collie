@@ -315,7 +315,7 @@ function AddMember({ g }: { g: GroupInfo }) {
           <p class="dim small">
             {me.value?.admin ? (
               <>
-                {t('Someone who isn’t on this server yet joins with an invitation, which can put them into the group.')} <a href="#/admin/users?at=invite">{t('Invite someone')}</a>
+                {t('Someone who isn’t on this server yet joins with an invitation, which can put them into the group.')} <a href="#/settings/users?at=invite">{t('Invite someone')}</a>
               </>
             ) : (
               t('Someone who isn’t on this server yet joins with an invitation from an admin, which can put them into the group.')

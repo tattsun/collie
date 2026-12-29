@@ -18,7 +18,7 @@ export function projectPageRounds({ opt, sizes, fail, standsOut, server, bin, po
   async function stage(name) {
     const srv = await server(name, bin, { names: ['alice', 'bob', 'erin', 'frank'], args: ['--podman', podman], projects: ['shop', 'site', 'client-web', 'acme-app', 'notes'] })
     const api = (...a) => srv.api('alice', ...a)
-    const people = Object.fromEntries((await api('GET', '/api/admin/overview')).users.map((u) => [u.name, u.id]))
+    const people = Object.fromEntries((await api('GET', '/api/admin/users')).users.map((u) => [u.name, u.id]))
     await api('PATCH', `/api/admin/users/${people.frank}`, { admin: true })
     const g = await api('POST', '/api/groups', { name: 'acme' })
     for (const [who, role] of [['erin', 'owner'], ['bob', 'member'], ['frank', 'member']]) await api('POST', `/api/groups/${g.id}/members`, { user: who, role })

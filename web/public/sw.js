@@ -114,10 +114,10 @@ const COMMENT = {
 // explains them.
 const PAGES = {
   'aws-signin': '/#/settings/accounts?at=claude',
-  'recovery-approval': '/#/admin/users',
+  'recovery-approval': '/#/settings/users?at=recoveries,users',
   'recovery-link': '/#/settings/devices?at=passkeys',
   'recovery-used': '/#/settings/devices?at=passkeys',
-  firewall: '/#/admin/users',
+  firewall: '/#/admin/containers',
 }
 
 // The server sends only {sid, project, title, status, lang} (for the

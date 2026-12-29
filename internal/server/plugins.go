@@ -50,8 +50,8 @@ func readPlugins(w http.ResponseWriter, path string, canEdit bool) {
 	writeJSON(w, pluginsReply{Plugins: set, CanEdit: canEdit})
 }
 
-// pluginsReq is a level's plugins, and what they were on the page (a
-// project's: see SetProjectPlugins).
+// pluginsReq is a level's plugins, and what they were on the page: with
+// others there by now nothing is changed (a project's: SetProjectPlugins).
 type pluginsReq struct {
 	Plugins sandbox.PluginSet  `json:"plugins"`
 	Was     *sandbox.PluginSet `json:"was"`
@@ -71,7 +71,18 @@ func (s *Server) writePlugins(w http.ResponseWriter, r *http.Request, path strin
 	if !found {
 		return
 	}
-	if err := sandbox.WritePluginSet(path, req.Plugins); err != nil {
+	s.pluginsMu.Lock()
+	now, err := sandbox.ReadPluginSet(path)
+	changed := req.Was != nil && err == nil && !now.Same(*req.Was) && !now.Same(req.Plugins)
+	if req.Was == nil || err == nil && !changed {
+		err = sandbox.WritePluginSet(path, req.Plugins)
+	}
+	s.pluginsMu.Unlock()
+	if changed {
+		changedSince(w, session.ErrProjectChanged, now)
+		return
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}

@@ -57,9 +57,9 @@ const screens = {
   '#/settings/projects': { of: 'ProjectsTopic' },
   '#/settings/paddocks': { of: 'PaddocksTopic' },
   '#/settings/paddocks/{paddock}': { of: 'PaddockPageOf' },
+  '#/settings/groups': { of: 'GroupsTopic' },
+  '#/settings/groups/{group}': { of: 'GroupPageOf' },
   '#/p/{project}/settings': { of: 'ProjectSettings' },
-  '#/groups': { of: 'GroupsPage', not: ['GroupDetail'] },
-  '#/groups/{group}': { of: 'GroupDetail' },
   '#/admin/users': admin('users'),
   '#/admin/containers': admin('containers'),
   '#/admin/storage': admin('storage'),
@@ -148,7 +148,7 @@ function read(screen) {
   const seen = new Set()
   const go = (name, marks, inCard = []) => {
     const c = components.get(name)
-    if (!c || inside.has(name) || parts.has(name) || screen.not?.includes(name) || seen.has(name + marks)) return
+    if (!c || inside.has(name) || parts.has(name) || seen.has(name + marks)) return
     seen.add(name + marks)
     const visit = (root, marks, inCard) =>
       walk(root, (n) => {
@@ -347,6 +347,11 @@ check('a project’s: network, memory', () => {
   finds('network', 'network')
   finds('メモリ不足', null, 'limits', 'default-limits')
   finds('out of memory', null, 'limits', 'default-limits')
+})
+check('a group’s: leaving it, who is in it, who may make one', () => {
+  for (const q of ['抜ける', '脱退', 'leave', 'leave a group']) finds(q, null, 'group-leave')
+  for (const q of ['メンバー', 'オーナー', 'members', 'owner']) finds(q, null, 'group-members')
+  finds('グループを作る', null, 'new-group', 'admin-groups')
 })
 check('updates', () => {
   finds('更新', null, 'version', 'update-now', 'auto-update')

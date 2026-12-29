@@ -19,33 +19,33 @@ Several people can share one Collie. A **group** lets a team work in the same pr
 ## Create a group
 
 1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. Tap **Groups**, then **New group**.
-2. Type a name for the group (lowercase letters, digits and `-`).
+2. Type a name for the group (lowercase letters, digits, `-` and `_`). It can't be changed later.
 3. Press **Create**. The group's page opens, and you are its owner.
 
-If the page says "On this server, only admins create groups.", ask an admin to create it and make you an owner.
+If **New group** says "On this server, only admins create groups.", ask an admin to create it and make you an owner.
 
 ## Add members and choose owners
 
-On the group's page (**Settings** → **Groups** → **Your groups** → the group), the owners manage the members:
+In **Settings** → **Groups**, tap the group. On its page, the owners manage the members:
 
-1. Under **Members**, open **Add a member…** and choose a person.
-2. Press **Add**. They join as a **member**.
-3. To make someone an owner, change **member** to **owner** next to their name.
-4. To remove someone, tap the trash icon next to their name.
+1. Under **Members**, tap **Add a member** and choose a person.
+2. Tap **Add**. They join as a **member**.
+3. To make someone an owner, tap their name, change **member** to **owner** and tap **Save**. Back to **member** needs no **Save**.
+4. To remove someone, tap their name, then **Remove from the group**, and confirm.
 
-Adding and removing members and changing roles ask for your passkey again ([why](troubleshooting.md#collie-asks-for-your-passkey-again)). A group always keeps at least one owner. To leave a group yourself, tap the trash icon next to your own name; that needs no passkey. An admin can also put new people straight into groups when inviting them ([For admins](admin.md#invite-people)).
+Adding and removing members and changing roles ask for your passkey again ([why](troubleshooting.md#collie-asks-for-your-passkey-again)). A group always keeps at least one owner. To leave a group yourself, tap **Leave the group** at the bottom of its page and confirm; that needs no passkey. An admin can also put new people straight into groups when inviting them ([For admins](admin.md#invite-people)).
 
 What each role can do:
 
 - **Members** see the group's projects and shared sessions, start sessions, create group projects (also in one of the group's paddocks), and stop or restart their own containers. They see, change and comment on the issues of the group's projects, and see and change the group's epics ([Issues and epics](issues.md)).
-- **Owners** can also add and remove members, choose the group's plugins, and manage the group's projects: their network, agent image, clean check, project secrets, plugins and issue key, stopping everyone's containers, and removing a project. They can also delete any issue of the group's projects, and any of the group's epics. They make, change and delete the group's [paddocks](paddocks.md), and move the group's projects between them. They delete the group once it has no projects left (**Delete group**).
+- **Owners** can also add and remove members, choose the group's plugins, and manage the group's projects: their network, agent image, clean check, project secrets, plugins and issue key, stopping everyone's containers, and removing a project. They can also delete any issue of the group's projects, and any of the group's epics. They make, change and delete the group's [paddocks](paddocks.md), and move the group's projects between them. They delete the group once it has no projects left (**Delete the group**, at the bottom of its page). If it has paddocks, they are deleted with it, and every member's Home in them: then Collie asks for your passkey again.
 
 > [!WARNING]
 > A group's owners decide the plugins that run in every member's containers, and a group project's repository can hold hooks that run there too. Both run with each member's own accounts and tokens. Make only people you trust owners.
 
 ## Start a group project
 
-1. On the group's page, press **Group project**. (Or, in **Projects** → **New project**, choose **Group:** and the group's name under **Owner**.)
+1. On the group's page, tap **New group project** under **Projects**. (Or, in **Projects** → **New project**, choose **Group:** and the group's name under **Owner**.)
 2. Fill in the form as for any project and create it ([Projects](projects.md)).
 
 Group projects always run in isolated containers: each member gets a container of their own for the project, and sees only their own sessions' worktrees in it.

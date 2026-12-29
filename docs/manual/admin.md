@@ -9,7 +9,7 @@ Admins run Collie for everyone: they invite people, decide who else is an admin,
 Admins manage people, groups and the server. They don't get to read other people's work:
 
 - Other people's personal projects and conversations are invisible to admins too.
-- A group's projects and sessions are visible to its members only. Admins see every group on the **Groups** page and can change its members; an admin who manages a group they don't own shows up as such in the activity log.
+- A group's projects and sessions are visible to its members only. Admins see every group under **Settings** → **Groups** and can change its members; an admin who manages a group they don't own shows up as such in the activity log.
 - A session someone else started is view-only for an admin, as for everyone ([Working as a team](teams.md)).
 - Admin screens show names and sizes (containers, disk use), not file contents or conversations.
 

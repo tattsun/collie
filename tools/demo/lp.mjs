@@ -925,9 +925,9 @@ const teamShots = [
   {
     name: 'team-group-desktop',
     device: 'desktop',
-    about: 'Multi-user: the shop-team group, its four members (made up) and their roles. Its Projects card says “No group projects yet”: group projects run in containers, which the demo has none of.',
+    about: 'Multi-user: the shop-team group, its four members (made up) and their roles. Its projects say “No group projects yet”: group projects run in containers, which the demo has none of.',
     async ready({ page, show, demo }) {
-      await show(`#/groups/${demo.group.id}`)
+      await show(`#/settings/groups/${demo.group.id}`)
       await sleep(500)
     },
   },

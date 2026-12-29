@@ -2,8 +2,8 @@
 // is, by topic, with what else people call it, whom or what it is for, and
 // where it is: on its topic's page in Settings (#/settings/<topic>), or on
 // a screen of its own, which Settings then leads to (Admin, a project's
-// Settings, a group's page). A paddock's own page is in the topic
-// of the paddocks.
+// Settings). A paddock's own page is in the topic of the paddocks, and a
+// group's in that of the groups.
 //
 // `to` is the address, with ?at= and the mark of its place on the screen,
 // the data-at of an element there (jump.ts goes to it). A setting that moves
@@ -62,7 +62,10 @@ export interface PaddockCan {
   group: boolean
 }
 export interface GroupCan {
+  /** Its owner's, and an admin's. */
   manage: boolean
+  /** I am in it: an admin need not be. */
+  member: boolean
 }
 
 export interface Setting {
@@ -138,8 +141,7 @@ export const GROUPS: { id: string; name: string; topics: Topic[] }[] = [
 /** What the screens are called, for where a setting is: the first one its address starts with. */
 export const SCREENS: [string, string[]][] = [
   ['#/settings/paddocks/{paddock}', [tr('Paddocks'), '{paddock}']],
-  ['#/groups/{group}', [tr('Groups'), '{group}']],
-  ['#/groups', [tr('Groups')]],
+  ['#/settings/groups/{group}', [tr('Groups'), '{group}']],
   ['#/p/{project}/settings', ['{project}', tr('Settings')]],
   ['#/admin/users', [tr('Admin'), tr('Users')]],
   ['#/admin/containers', [tr('Admin'), tr('Containers')]],
@@ -633,7 +635,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('For every member in a group’s projects'),
     words: 'plugin claude code marketplace プラグイン マーケットプレイス チーム',
     scope: 'group',
-    to: '#/groups/{group}?at=plugins',
+    to: '#/settings/groups/{group}?at=plugins',
     group: (_, c) => c.isolation && !c.desktop,
   },
   {
@@ -911,7 +913,7 @@ export const SETTINGS: Setting[] = [
     paddock: (p) => p.mine,
   },
 
-  // ---- Groups
+  // ---- Groups (SettingsGroups.tsx)
   {
     id: 'groups',
     topic: 'groups',
@@ -919,7 +921,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Those you are in, each with a page of its own'),
     words: 'groups team share members チーム 共有 メンバー 一覧',
     scope: 'group',
-    to: '#/groups?at=groups',
+    to: '#/settings/groups?at=groups',
     when: people,
   },
   {
@@ -929,17 +931,17 @@ export const SETTINGS: Setting[] = [
     hint: tr('To share projects and sessions with others'),
     words: 'create add team share 作る 作成 追加 チーム 共有',
     scope: 'group',
-    to: '#/groups?at=new-group',
+    to: '#/settings/groups?at=new-group',
     when: (c) => people(c) && c.createGroups,
   },
   {
     id: 'group-members',
     topic: 'groups',
     name: tr('A group’s members'),
-    hint: tr('Who is in it, who owns it, and leaving it'),
-    words: 'members owner add remove leave role invite メンバー オーナー 追加 外す 抜ける 脱退 役割 招待 チーム',
+    hint: tr('Who is in it, and who owns it'),
+    words: 'members owner add remove role invite メンバー オーナー 追加 外す 役割 招待 チーム',
     scope: 'group',
-    to: '#/groups/{group}?at=members',
+    to: '#/settings/groups/{group}?at=members',
     group: (_, c) => people(c),
   },
   {
@@ -949,17 +951,27 @@ export const SETTINGS: Setting[] = [
     hint: tr('Those its members share'),
     words: 'projects share プロジェクト 共有',
     scope: 'group',
-    to: '#/groups/{group}?at=projects',
+    to: '#/settings/groups/{group}?at=projects',
     group: (_, c) => people(c),
+  },
+  {
+    id: 'group-leave',
+    topic: 'groups',
+    name: tr('Leave the group'),
+    hint: tr('You no longer see its projects and sessions'),
+    words: 'leave quit out 抜ける 脱退 やめる 退会',
+    scope: 'group',
+    to: '#/settings/groups/{group}?at=leave',
+    group: (g, c) => people(c) && g.member,
   },
   {
     id: 'group-delete',
     topic: 'groups',
-    name: tr('Delete group'),
+    name: tr('Delete the group'),
     hint: tr('Once it has no projects'),
     words: 'remove 消す 解散',
     scope: 'group',
-    to: '#/groups/{group}?at=delete',
+    to: '#/settings/groups/{group}?at=delete',
     group: (g, c) => people(c) && g.manage,
   },
   {
@@ -967,9 +979,9 @@ export const SETTINGS: Setting[] = [
     topic: 'groups',
     name: tr('Only admins can create groups'),
     hint: tr('Or everyone can'),
-    words: 'groups restrict permission 権限 制限 作成 作る',
+    words: 'groups restrict permission the whole server 権限 制限 作成 作る サーバー全体',
     scope: 'server',
-    to: '#/admin/users?at=admin-groups',
+    to: '#/settings/groups?at=admin-groups',
     when: server,
   },
 

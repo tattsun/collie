@@ -449,7 +449,7 @@ function webp(png, file) {
 async function manualContext(b, demo, lang) {
   const ja = lang === 'ja'
   // The UI's language comes from the browser's (until one is picked under
-  // Account → Language), as on a phone set to Japanese.
+  // Settings → Look and language), as on a phone set to Japanese.
   const ctx = await newContext({ ...phone, bypassCSP: true, locale: ja ? 'ja-JP' : 'en-US', timezoneId: manualText[lang].tz }, 'light', b)
   await ctx.addInitScript(systemFont, { font: inter(), then: "'Noto Sans CJK JP', sans-serif" })
   // Notifications are allowed in the browser, not turned on in Collie yet.
@@ -770,7 +770,7 @@ async function manual() {
     // A browser of its own for each language, with the Japanese font: its
     // own controls (a time field) follow the browser's language, not the
     // page's. Not the headless shell, whose notifications are always
-    // blocked (Account → Notifications says so).
+    // blocked (Settings → Notifications says so).
     const ja = lang === 'ja'
     const b = await chromium.launch({ channel: 'chromium', args: [`--lang=${ja ? 'ja' : 'en-US'}`], env: { ...env, LANG: ja ? 'ja_JP.UTF-8' : 'en_US.UTF-8' } })
     try {

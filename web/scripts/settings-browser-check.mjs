@@ -8,8 +8,9 @@
 // nowhere, and what comes in late has to move nothing. Going to GitHub and
 // coming back is in github-rounds.mjs, How agents work in behavior-rounds.mjs,
 // signing the agents in in accounts-rounds.mjs, a
-// project's in project-rounds.mjs, a paddock's in paddock-rounds.mjs, and
-// passkeys, devices, notifications and the activity in devices-rounds.mjs.
+// project's in project-rounds.mjs, a paddock's in paddock-rounds.mjs, groups
+// in groups-rounds.mjs, and passkeys, devices, notifications and the activity
+// in devices-rounds.mjs.
 //
 // Not part of `mise run test`: it needs Playwright and a browser (Linux).
 //   mise run settings-check   (or node scripts/settings-browser-check.mjs, run from web/)
@@ -32,6 +33,7 @@ import { accountsRounds } from './accounts-rounds.mjs'
 import { behaviorRounds } from './behavior-rounds.mjs'
 import { devicesRounds } from './devices-rounds.mjs'
 import { gitHubRounds } from './github-rounds.mjs'
+import { groupsRounds } from './groups-rounds.mjs'
 import { paddockPageRounds } from './paddock-page-rounds.mjs'
 import { paddockRounds } from './paddock-rounds.mjs'
 import { projectPageRounds } from './project-page-rounds.mjs'
@@ -163,11 +165,11 @@ const admins = settingsOf((s) => s.when && !s.when({ admin: false, desktop: fals
 const containers = ['global-skills', 'global-plugins', 'my-skills', 'my-plugins', 'project-skills', 'project-plugins', 'limits', 'nested', 'gpu', 'network', 'project-image', 'project-containers', 'containers', 'agent-images', 'container-limit', 'default-limits', 'new-paddock', 'clean-check']
 const inPaddocks = settingsOf((s) => s.to.includes('/paddocks'))
 const sometimes = ['old-memory']
-const inGroups = settingsOf((s) => s.to.startsWith('#/groups'))
+const inGroups = settingsOf((s) => s.to.startsWith('#/settings/groups'))
 
 const rounds = [
-  { name: 'admin', on: 'team', as: 'alice', must: ['github-app', 'users', 'agent-images', 'nested', 'paddock-name', 'group-delete', 'remove-project', 'network', 'global-env', 'new-paddock'], not: ['desktop-sign-ins', 'gpu'] },
-  { name: 'member', on: 'team', as: 'bob', must: ['passkeys', 'theme', 'claude', 'network', 'project-secrets', 'paddock-allow', 'group-members', 'my-plugins'], not: [...admins, 'nested', 'gpu', 'paddock-name', 'paddock-delete', 'group-delete', 'remove-project', 'desktop-sign-ins'] },
+  { name: 'admin', on: 'team', as: 'alice', must: ['github-app', 'users', 'agent-images', 'nested', 'paddock-name', 'group-leave', 'group-delete', 'remove-project', 'network', 'global-env', 'new-paddock'], not: ['desktop-sign-ins', 'gpu'] },
+  { name: 'member', on: 'team', as: 'bob', must: ['passkeys', 'theme', 'claude', 'network', 'project-secrets', 'paddock-allow', 'group-members', 'group-leave', 'my-plugins'], not: [...admins, 'nested', 'gpu', 'paddock-name', 'paddock-delete', 'group-delete', 'remove-project', 'desktop-sign-ins'] },
   { name: 'alone', on: 'alone', as: 'carol', must: ['users', 'passkeys', 'runtime', 'project-secrets', 'disks', 'version'], not: [...containers, ...inPaddocks, 'desktop-sign-ins'] },
   { name: 'desktop', on: 'desktop', as: 'dave', must: ['desktop-sign-ins', 'theme', 'project-secrets', 'disks', 'version', 'github-app'], not: [...containers, ...inPaddocks, ...inGroups, 'users', 'invite', 'server-name', 'global-env', 'metrics', 'activity', 'passkeys', 'devices', 'sign-out', 'claude'] },
 ]
@@ -715,7 +717,7 @@ for (const size of Object.keys(sizes)) {
   if (wanted(`secret, ${size}`)) jobs.push(() => secret(browser, servers.team, size))
   // (Each on a server of its own, and with a GitHub of its own.)
   const own = { opt, sizes, fail, standsOut, inList, server, bin, podman, work, whereKept }
-  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own), ...projectRounds(own), ...projectPageRounds(own), ...paddockRounds(own), ...paddockPageRounds(own), ...devicesRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
+  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own), ...projectRounds(own), ...projectPageRounds(own), ...paddockRounds(own), ...paddockPageRounds(own), ...devicesRounds(own), ...groupsRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
 }
 const next = async () => {
   for (let j; (j = jobs.shift()); ) await j().catch((e) => fail('a round', e.stack || e))

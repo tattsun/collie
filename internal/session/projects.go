@@ -1058,5 +1058,16 @@ func (m *Manager) GroupProjects(groupID string) []model.Project {
 	return out
 }
 
+// GroupPaddocks counts the group's paddocks: they are deleted with it.
+func (m *Manager) GroupPaddocks(gid string) int {
+	n := 0
+	for _, pd := range m.st.Paddocks() {
+		if pd.OwnerGroup == gid {
+			n++
+		}
+	}
+	return n
+}
+
 // AllProjects is for admin overviews (names and owners only).
 func (m *Manager) AllProjects() []model.Project { return m.st.Projects() }

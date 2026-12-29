@@ -26,6 +26,7 @@ const MOVED: Record<string, string> = {
   '#/admin/activity': '#/settings/log?at=activity',
   '#/admin/users?at=room-for-all': '#/settings/look?at=room-for-all',
   '#/admin/users?at=server-name': '#/settings/look?at=server-name',
+  '#/admin/users?at=admin-groups': '#/settings/groups?at=admin-groups',
   '#/account/profile': '#/settings/tools?at=my-skills',
   '#/account/plugins': '#/settings/tools?at=my-plugins',
   '#/admin/profile': '#/settings/tools?at=global-skills',
@@ -54,8 +55,9 @@ export function movedTo(hash: string): string {
   // (A project's own: the same for each of them.)
   const project = /^#\/p\/([^/]+)$/.exec(here)?.[1]
   const path = project ? '#/p/{project}' : here
-  const paddocks = /^#\/account(\/paddocks(?:\/[^/]+)?)$/.exec(here)?.[1]
-  if (paddocks) return '#/settings' + paddocks + hash.slice(here.length) // (whatever place on it is asked for)
+  // (All of the paddocks' and the groups' screens, whatever place on them is asked for.)
+  const list = /^#(?:\/account(\/paddocks(?:\/[^/]+)?)|(\/groups(?:\/[^/]+)?))\/?$/.exec(here)
+  if (list) return '#/settings' + (list[1] || list[2]) + hash.slice(here.length)
   // (Nothing is left of that screen, whatever was on it.)
   const to = (at && MOVED[`${path}?at=${at}`]) || MOVED[path] || (here.startsWith('#/account/') ? '#/settings' : '')
   return to ? to.replace('{project}', project || '') : hash

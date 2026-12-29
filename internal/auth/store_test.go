@@ -191,6 +191,36 @@ func TestInvites(t *testing.T) {
 	}
 }
 
+// A role given from what a page showed changes nothing once that isn't so.
+func TestSetMemberFrom(t *testing.T) {
+	s, _ := open(t)
+	owner, _ := s.EnsureBootstrapAdmin("admin")
+	m, _ := s.CreateUser("member", "", false)
+	g, err := s.CreateGroup("team", owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		uid, role, was, then string
+		err                  error
+	}{
+		{m.ID, RoleOwner, RoleMember, "", ErrRoleChanged}, // out of it
+		{m.ID, RoleMember, "", RoleMember, nil},
+		{m.ID, RoleMember, "", RoleMember, nil}, // added twice
+		{m.ID, "", RoleOwner, RoleMember, ErrRoleChanged},
+		{m.ID, RoleOwner, RoleMember, RoleOwner, nil},
+		{m.ID, RoleMember, "", RoleOwner, ErrRoleChanged}, // added, an owner by now
+		{m.ID, "", RoleOwner, "", nil},
+	} {
+		if err := s.SetMemberFrom(g.ID, c.uid, c.role, c.was); !errors.Is(err, c.err) || s.Role(g.ID, c.uid) != c.then {
+			t.Errorf("%q from %q: %v, now %q", c.role, c.was, err, s.Role(g.ID, c.uid))
+		}
+	}
+	if err := s.SetMemberFrom(g.ID, owner, RoleMember, RoleOwner); err == nil || errors.Is(err, ErrRoleChanged) || s.Role(g.ID, owner) != RoleOwner {
+		t.Errorf("the only owner: %v", err)
+	}
+}
+
 func TestGroups(t *testing.T) {
 	s, _ := open(t)
 	owner, _ := s.EnsureBootstrapAdmin("admin")

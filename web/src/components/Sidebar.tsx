@@ -9,10 +9,11 @@ import { busy, listState } from '../attention'
 import { groupSessions, inPlace, orderOf, usesHome, type GroupInput, type Groups } from '../sessionGroups'
 import { setNotify } from '../notify'
 import { showSide, SIDE, SIDE_ARIA_KEY, SIDE_CLOSE, SIDE_KEY, SIDE_OPEN, sideKey, slashForFilter, toggleSide } from '../side'
-import { ago, cls, home, isTouch } from '../util'
+import { cls, home, isTouch } from '../util'
 import { IArchive, IBell, IBellOff, IBox, IChevron, IClock, IComment, IFolder, IGrid, IHelp, IIssues, IPlus, IBranch, IRoom, ISearch, ISidebar, ITrash, IUsers, IX, Spinner } from './icons'
 import { issuesForMe } from './Issues'
 import { AgentBadge, Menu, StatusDot } from './ui'
+import { Ago } from './Ago'
 import { Archivable } from './Archive'
 import { ArchiveSessionsModal, RemoveWorktreesModal } from './Tidy'
 import { signOut } from '../authflow'
@@ -92,7 +93,9 @@ const SessionRow = memo(function SessionRow({ s, active, project, home, keep, pj
         <div class="srow-main">
           <div class="srow-top">
             <span class="srow-title">{s.title}</span>
-            <span class="srow-time sw-hide">{ago(s.updatedAt)}</span>
+            <span class="srow-time sw-hide">
+              <Ago at={s.updatedAt} />
+            </span>
           </div>
           <div class="srow-meta">
             {home && <HomeChip />}

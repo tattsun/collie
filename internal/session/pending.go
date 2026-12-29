@@ -459,7 +459,7 @@ func (m *Manager) interruptedByRestart() (cut, bg []string) {
 // their background work are told to the Home conversations watching them
 // as a turn end, as when their agent is stopped (see holdBackground): one
 // may have been held until that work ended, and that hold went with the
-// restart. The server calls it once it is set up.
+// restart. Collie calls it once the server is set up.
 func (m *Manager) ReportRestart() {
 	m.restartMu.Lock()
 	ids, bg := m.restarted, m.restartedBg

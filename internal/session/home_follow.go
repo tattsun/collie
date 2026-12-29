@@ -271,7 +271,7 @@ func (m *Manager) flushNotes(home string) {
 	// How its schedules' runs went goes along (schedule_reports.go).
 	runs := m.takeReports(h, b)
 	if runs.again != nil {
-		if err := m.resend(h, runs); err != nil {
+		if err := m.resend(h, runs, func(err error) { m.reportsSent(h.ID, runs, err) }); err != nil {
 			log.Printf("home %s: notify again: %v", home, err)
 		}
 		return // the rest once that turn is over
@@ -517,15 +517,14 @@ func (m *Manager) deliverNotes(h model.Session, notes []model.Note, sent func(er
 }
 
 // resend gives the agent a notification that is on the conversation's
-// timeline, but that it didn't get.
-func (m *Manager) resend(h model.Session, out outgoing) error {
+// timeline, but that it didn't get, and tells sent how that went.
+func (m *Manager) resend(h model.Session, out outgoing, sent func(error)) error {
 	r, err := m.runtime(h.ID)
 	if err != nil {
-		m.reportsSent(h.ID, out, err)
+		sent(err)
 		return err
 	}
-	r.enqueueThen(agent.Input{ItemID: out.again.ID, Text: out.again.Text}, nil,
-		func(err error) { m.reportsSent(h.ID, out, err) })
+	r.enqueueThen(agent.Input{ItemID: out.again.ID, Text: out.again.Text}, nil, sent)
 	return nil
 }
 
@@ -1052,6 +1051,17 @@ func (m *Manager) watchList(a Actor, home string) string {
 	for _, sc := range m.homeSchedules(a) {
 		if sc.Tell == home {
 			fmt.Fprintf(&b, "- %q (%s)\n", scheduleName(sc), sc.ID)
+		}
+	}
+	if rt, ok := m.remote.(RemoteTools); ok && m.reachesFar(a) {
+		for _, l := range m.schedulesFar(rt, a, nil, home) {
+			var items []struct{ ID, Title, ReportsTo string }
+			_ = json.Unmarshal([]byte(l.Text), &items)
+			for _, it := range items {
+				if it.ReportsTo == reportsToThis {
+					fmt.Fprintf(&b, "- %q (%s, on %s)\n", it.Title, it.ID, l.Where)
+				}
+			}
 		}
 	}
 	if b.Len() > 0 {

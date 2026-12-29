@@ -104,6 +104,9 @@ type Manager struct {
 	restartMu   sync.Mutex
 	restarted   []string
 	restartedBg []string
+	// schedGo closes when schedules may run and be told of (StartSchedules).
+	schedGo     chan struct{}
+	schedGoOnce sync.Once
 	// shutdown: Collie is stopping, so agents that end leave their
 	// sessions as they were (see interruptedByRestart).
 	shutdown atomic.Bool
@@ -319,7 +322,8 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 	m := &Manager{cfg: cfg, st: st, hub: hub, sb: sb, rts: map[string]*Runtime{},
 		caps: map[string]map[string]model.Caps{}, probed: map[string]model.Caps{},
 		usage:     map[string]map[string]model.Usage{},
-		ctrActive: map[string]time.Time{}, ctrEnsured: map[string]time.Time{}, hostOwner: cfg.HostOwner, toolLn: map[string]net.Listener{}}
+		ctrActive: map[string]time.Time{}, ctrEnsured: map[string]time.Time{}, hostOwner: cfg.HostOwner, toolLn: map[string]net.Listener{},
+		schedGo: make(chan struct{})}
 	if sb != nil {
 		sb.SetNetRules(m.netProject)
 		sb.SetWalled(m.walledHome)
@@ -403,7 +407,11 @@ func NewManager(cfg Config, st *store.Store, hub *Hub, sb *sandbox.Manager) *Man
 		// make up for missed times, nor of sessions that go on after a
 		// usage limit.
 		m.goBg(m.runContinues)
-		m.runSchedules()
+		select {
+		case <-m.schedGo: // (see StartSchedules)
+			m.runSchedules()
+		case <-m.bg.stopped():
+		}
 	})
 	return m
 }

@@ -231,7 +231,6 @@ func New(m *session.Manager, terms *term.Manager, users *auth.Store, opt Options
 	}
 	m.Audit = opt.Audit
 	s.recordOps()
-	m.ReportRestart()
 	if sb := m.Sandbox(); sb != nil {
 		sb.OnChange = func() {
 			m.Hub().Each(func(c *session.Client) {

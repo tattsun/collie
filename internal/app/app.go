@@ -690,6 +690,10 @@ func Main(o Options) {
 		Routes: routes, State: ext.State, Intercept: ext.Intercept, PreviewElsewhere: ext.Preview, TermsElsewhere: ext.Terms, ClaudeMissingElsewhere: ext.ClaudeMissing, Help: helpDocs,
 		Metrics: sampler, MetricsElsewhere: ext.Metrics})
 	notify.Store(srv)
+	// Now that the server and a build's parts hear of it (a build's also
+	// pass on to the server).
+	mgr.ReportRestart()
+	mgr.StartSchedules()
 	go gh.Run(context.Background(), 10*time.Minute) // once the server has handed it to the sandbox
 	// Before serving: every request reads the firewall check's state.
 	srv.StartFirewallCheck(*firewallCheck)

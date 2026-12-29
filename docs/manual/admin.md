@@ -18,7 +18,7 @@ Admins manage people, groups and the server. They don't get to read other people
 
 ## Open the Admin screen
 
-Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)** open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **Storage**, **Metrics**, **Updates** and **Activity**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **Storage** and **Updates**: it has no other people or containers.
+Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. The topics under **Server (admins)** open the **Admin** screen at the right place, as the search does. Its tabs are **Users**, **Containers**, **Storage**, **Metrics** and **Updates**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **Storage** and **Updates**: it has no other people or containers.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 

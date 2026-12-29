@@ -542,6 +542,13 @@ func localTZ() string {
 
 // ---- running ----
 
+// StartSchedules has the schedules run from now on. Collie calls it once the
+// server is set up, along with what a build adds: until then nobody would
+// hear of a run that was missed or couldn't start, and a conversation on
+// another server (SetReportsElsewhere) would look like one that is gone,
+// with nothing kept for it.
+func (m *Manager) StartSchedules() { m.schedGoOnce.Do(func() { close(m.schedGo) }) }
+
 // runSchedules starts runs as they come due. Its first pass makes up for
 // the times missed while Collie was not running.
 func (m *Manager) runSchedules() {

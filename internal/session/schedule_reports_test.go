@@ -1122,6 +1122,34 @@ func TestScheduleReportsElsewhereOutlastARestart(t *testing.T) {
 	})
 }
 
+// After a restart nothing is done about the runs before the server, and what
+// a build adds to it, is set up: a conversation on another server would look
+// like one that is gone.
+func TestSchedulesWaitForTheServer(t *testing.T) {
+	m, far, _, sc, link := farFixture(t)
+	putRun(far, sc, "r1", model.StatusStarting)
+	ends(t, far, "r1", "All good.", "")
+	home := attach(t, m, "h1")
+	if err := far.st.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(far.st.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	far = NewManager(Config{ClaudeBin: "/nonexistent/claude", CodexBin: "/nonexistent/codex", ProjectRoot: t.TempDir()}, st, NewHub(), nil)
+	closeAtEnd(t, far)
+	time.Sleep(60 * time.Millisecond)
+	if len(far.reportsTo("h1")) != 1 {
+		t.Errorf("given up before the server was set up: %+v", schedule(t, far, sc.ID))
+	}
+	far.SetAccess(fakeAccess{})
+	far.SetReportsElsewhere(link)
+	far.StartSchedules()
+	far.StartSchedules()
+	says(t, received(t, home, 2*time.Second).Text, "All good.")
+}
+
 // While the conversation can't be told soon, the owner's devices hear of runs
 // elsewhere, as of those here.
 func TestScheduleReportsElsewhereHeldUp(t *testing.T) {

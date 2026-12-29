@@ -8737,7 +8737,7 @@ button.pd-mark:hover {
 .pd-list > div {
   padding: 4px 0;
 }
-.pd-list > div + div {
+.pd-list > div:not(:first-child) {
   border-top: 1px solid var(--border);
 }
 .pd-list .toggle {

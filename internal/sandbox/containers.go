@@ -304,7 +304,7 @@ func (m *Manager) ensure(sp Spec, recreate bool) error {
 		m.dropHomeSignIns(p.ID, sp.UserID)
 	}
 	if p.GPU != "" && !HasGPU(p.GPU) {
-		return errGPUGone(p.GPU)
+		return errGPUGone(p)
 	}
 	m.adoptWorktrees(sp)
 	full := append([]string{"run", "-d", "--label", "collie.config=" + want}, args...)

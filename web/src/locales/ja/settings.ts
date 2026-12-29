@@ -111,6 +111,8 @@ const ja: Record<string, string> = {
   'Memory, CPUs and processes': 'メモリ、CPU、プロセス数',
   'The most a project’s containers may take': 'プロジェクトのコンテナが使える上限',
   'For projects that run docker compose, say': 'docker compose を使うプロジェクトなどに',
+  'Give your Home agent one of the server’s': 'サーバーの GPU を、自分の Home のエージェントに渡す',
+  'For your Home in a paddock': 'パドックの中の、自分の Home に渡す',
   'Give a project’s containers one of the server’s': 'サーバーの GPU を、プロジェクトのコンテナに渡す',
   'Which hosts agents may reach': 'エージェントがつないでよい接続先',
   'What is installed in a project’s containers': 'プロジェクトのコンテナに入っているもの',
@@ -267,6 +269,17 @@ const ja: Record<string, string> = {
   'Each paddock’s Home has rules of its own. Those above don’t reach in.': 'パドックの Home には、それぞれ別のルールがあります。上のルールは中では使いません。',
   '1 rule': '1 個',
   '{n} rules': '{n} 個',
+  // HomeGpu.tsx: the GPU of Home's container
+  'GPU for Home': 'Home の GPU',
+  'Home’s container': 'Home のコンテナ',
+  'For the Home outside paddocks. A paddock’s Home has its own, on the paddock’s page.': 'パドックの外の Home の設定です。パドックの Home の分は、そのパドックのページにあります。',
+  'Home’s container gets this GPU of the server’s, shared with every project and Home that has it. Your Home agent then reaches the GPU’s kernel driver, so give it one only if you trust what Home reads and runs.':
+    'Home のコンテナにサーバーのこの GPU を渡します。同じ GPU を持つプロジェクトやほかの Home と共有します。Home のエージェントが GPU のカーネルドライバに触れるようになるので、Home に読ませるものと動かすものを信頼できるときだけ渡してください。',
+  'It applies when Home’s container next restarts: by itself, once nothing is at work in Home. Until then you can restart it here. Conversations go on with your next message.':
+    'Home のコンテナが次に再起動したときに反映します。Home で何も動いていなければ自動で再起動します。待っている間は、ここから今すぐ再起動することもできます。会話は次のメッセージから続きます。',
+  'Only an admin can give their Home a GPU. You can take yours away.': 'Home に GPU を渡せるのは管理者だけです。自分の Home から外すことはできます。',
+  'Take the GPU away from Home? Only an admin can give their Home one, so you can’t choose it again.': 'Home から GPU を外しますか？ Home に GPU を渡せるのは管理者だけなので、もう一度選ぶことはできません。',
+  'Saved — Home applies it when it next restarts': '保存しました。Home の次の再起動で反映されます',
   'Of your own MCP servers and plugins, only those you turn on for a paddock come in, where its owners allow it.': '自分の MCP サーバーとプラグインは、パドックごとにオンにしたものだけが入ります（パドックで許可されている場合）。',
   'Those of yours that come in': '自分のもののうち、中に入るもの',
   'For everyone in it': '全員で共有',

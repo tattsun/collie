@@ -88,7 +88,7 @@ func (m *Manager) RunCheck(ctx context.Context, cs CheckSpec) (CheckResult, erro
 	var devices []string
 	if p.GPU != "" {
 		if !HasGPU(p.GPU) {
-			return CheckResult{}, errGPUGone(p.GPU)
+			return CheckResult{}, errGPUGone(p)
 		}
 		devices = []string{p.GPU}
 	}

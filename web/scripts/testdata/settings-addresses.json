@@ -36,6 +36,8 @@
   "home-answers": ["#/account/agents?at=home-answers", "#/settings/behavior?at=home-answers"],
   "project-home-answers": ["#/p/{project}/settings?at=home-answers"],
   "paddock-home-answers": ["#/account/paddocks/{paddock}?at=home-answers", "#/settings/paddocks/{paddock}?at=home-answers"],
+  "home-gpu": ["#/settings/behavior?at=home-gpu"],
+  "paddock-home-gpu": ["#/settings/paddocks/{paddock}?at=home-gpu"],
   "global-skills": ["#/admin/profile?at=skills", "#/settings/tools?at=global-skills"],
   "my-skills": ["#/account/profile?at=skills", "#/settings/tools?at=my-skills"],
   "paddock-github-owners": ["#/settings/paddocks/{paddock}?at=github-owners"],

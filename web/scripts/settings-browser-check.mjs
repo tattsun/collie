@@ -165,14 +165,14 @@ async function server(name, bin, { names, args = [], projects, setup, env = {}, 
 
 const settingsOf = (test) => SETTINGS.filter(test).map((s) => s.id)
 const admins = settingsOf((s) => s.when && !s.when({ admin: false, desktop: false, isolation: true, createGroups: true, paddocks: true, github: true }))
-const containers = ['global-skills', 'global-plugins', 'my-skills', 'my-plugins', 'project-skills', 'project-plugins', 'limits', 'nested', 'gpu', 'network', 'project-image', 'project-containers', 'containers', 'agent-images', 'container-limit', 'default-limits', 'new-paddock', 'clean-check']
+const containers = ['global-skills', 'global-plugins', 'my-skills', 'my-plugins', 'project-skills', 'project-plugins', 'limits', 'nested', 'gpu', 'home-gpu', 'network', 'project-image', 'project-containers', 'containers', 'agent-images', 'container-limit', 'default-limits', 'new-paddock', 'clean-check']
 const inPaddocks = settingsOf((s) => s.to.includes('/paddocks'))
 const sometimes = ['old-memory']
 const inGroups = settingsOf((s) => s.to.startsWith('#/settings/groups'))
 
 const rounds = [
-  { name: 'admin', on: 'team', as: 'alice', must: ['github-app', 'users', 'agent-images', 'nested', 'paddock-name', 'group-leave', 'group-delete', 'remove-project', 'network', 'global-env', 'new-paddock'], not: ['desktop-sign-ins', 'gpu'] },
-  { name: 'member', on: 'team', as: 'bob', must: ['passkeys', 'theme', 'claude', 'network', 'project-secrets', 'paddock-allow', 'group-members', 'group-leave', 'my-plugins'], not: [...admins, 'nested', 'gpu', 'paddock-name', 'paddock-delete', 'group-delete', 'remove-project', 'desktop-sign-ins'] },
+  { name: 'admin', on: 'team', as: 'alice', must: ['github-app', 'users', 'agent-images', 'nested', 'paddock-name', 'group-leave', 'group-delete', 'remove-project', 'network', 'global-env', 'new-paddock'], not: ['desktop-sign-ins', 'gpu', 'home-gpu', 'paddock-home-gpu'] },
+  { name: 'member', on: 'team', as: 'bob', must: ['passkeys', 'theme', 'claude', 'network', 'project-secrets', 'paddock-allow', 'group-members', 'group-leave', 'my-plugins'], not: [...admins, 'nested', 'gpu', 'paddock-home-gpu', 'paddock-name', 'paddock-delete', 'group-delete', 'remove-project', 'desktop-sign-ins'] },
   { name: 'alone', on: 'alone', as: 'carol', must: ['users', 'passkeys', 'runtime', 'project-secrets', 'disks', 'version'], not: [...containers, ...inPaddocks, 'desktop-sign-ins'] },
   { name: 'desktop', on: 'desktop', as: 'dave', must: ['desktop-sign-ins', 'theme', 'project-secrets', 'disks', 'version', 'github-app'], not: [...containers, ...inPaddocks, ...inGroups, 'users', 'invite', 'server-name', 'global-env', 'metrics', 'activity', 'passkeys', 'devices', 'sign-out', 'claude'] },
 ]

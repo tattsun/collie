@@ -234,7 +234,7 @@ func (s *Server) patchProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// So does a GPU: agents reach its kernel driver.
+	// So does a GPU, for a Home as well: agents reach its kernel driver.
 	if req.GPU != nil && *req.GPU != "" && actor(r).Admin {
 		if p, ok := s.m.Store().Project(r.PathValue("id")); ok && p.GPU != *req.GPU && !s.verified(w, r) {
 			return

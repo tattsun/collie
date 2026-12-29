@@ -114,6 +114,23 @@ Good to know:
 > [!NOTE]
 > **How it works:** By then the agent has gone on with Home's answer, so it can't be undone in place. Collie sends your answer as a message from you: it says that Home's answer is taken back, gives yours, and asks the agent to change what it did based on Home's. Like any message, it reaches the agent once its turn is over, and if the agent is waiting for an approval then, the message declines it. Check what the agent did in the meantime.
 
+## Give Home a GPU
+
+On a server with a GPU, an admin can let their own Home use it, for a quick calculation or to try a model without a project for it.
+
+1. Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**.
+2. Tap **How agents work**, and under **Home's container** tap **GPU for Home**. For your Home in a [paddock](paddocks.md), tap **Paddocks**, then the paddock: the row is under **Just for you**.
+3. Choose the GPU and tap **Save**. If your last passkey check is more than 15 minutes old, Collie asks for your passkey first.
+
+Home gets it when its container next restarts. When nothing is at work in Home, Collie restarts it by itself. Otherwise the row says **waiting to restart**, and Collie waits for Home to finish; to have it at once, tap **Restart now** there, which stops Home's agents at work. Either way your conversations go on with your next message. To check, run `nvidia-smi` in the **Terminal** of a conversation with Home.
+
+To take the GPU away, choose **None**: that is saved at once, and applies the same way. Without a GPU chosen, Home has none.
+
+> [!NOTE]
+> **How it works:** Only an admin can give a GPU, and only to their own Home, because it lets Home's agent reach a part of the server's kernel that is otherwise closed to it, the GPU's driver, and Home reads all of your projects and pages on the web. Choose one only if you trust what your Home reads ([Security](../security.md#what-is-not-protected)). If you stop being an admin, Home keeps the GPU, and you can still take it away, but not choose one again. Every project and Home with the same GPU shares it, its memory included.
+
+If Home doesn't start and says that its GPU is not on this server, see [Troubleshooting](troubleshooting.md#home-doesnt-start-because-its-gpu-is-not-on-this-server).
+
 ## What Home doesn't do
 
 - **Edit your projects.** It reads them; the sessions it starts do the editing. In a git project those sessions work in a worktree of their own, as with **New session**, unless you ask Home for none.

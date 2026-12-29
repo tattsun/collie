@@ -19,6 +19,7 @@ import { claudeUseText, PaddockClaudeAccount, useClaudeUse } from './ClaudeAccou
 import { EnvEditor } from './Editors'
 import { askMyGitHub, connName, GitHubFit, GitHubTokenModal, isToken, myGitHub, TokenInstead, useGitHubUse, useText, type GitHubUse, type MyGitHub } from './GitHub'
 import { AnswerRules, AnswersLead, askAnswerRules, paddockRules, rulesText, rulesUnsaved } from './HomeAnswers'
+import { HomeGpuRow } from './HomeGpu'
 import { IHome, IPlus, Spinner } from './icons'
 import { networkText, openInPaddock } from './NetworkSettings'
 import { BringRow, ConnectorsRow, Failed, GroupPluginsRow, usePins } from './PaddockBring'
@@ -125,6 +126,7 @@ export function PaddockPageOf({ pd }: { pd: Paddock }) {
             </>
           )}
         </SettingRow>
+        <HomeGpuRow paddock={pd.id} />
       </SettingBlock>
 
       <SettingBlock title={t('The whole paddock')} lead={mine ? (group ? t('You decide these for every member, with the group’s other owners.') : t('What this paddock lets in and out.')) : t('The group’s owners decide these.')}>

@@ -95,6 +95,48 @@ func TestGPUArgs(t *testing.T) {
 	}
 }
 
+// A Home's container gets its GPU as a project's does. One the server no
+// longer describes keeps the container from starting, and the reason says
+// where whoever may do so turns it off.
+func TestHomeGPU(t *testing.T) {
+	was := CDIDirs
+	CDIDirs = []string{t.TempDir()}
+	t.Cleanup(func() { CDIDirs = was })
+	const gpu = "nvidia.com/gpu=0"
+	_ = os.WriteFile(filepath.Join(CDIDirs[0], "nvidia.yaml"), []byte("kind: nvidia.com/gpu\ndevices:\n- name: \"0\"\n"), 0o644)
+	m := newTestManager(t)
+	home := model.Project{ID: "h1", Path: t.TempDir(), Home: true, GPU: gpu}
+	args := m.runArgs(Spec{Project: home, UserID: "u1"}, nil)
+	if i := slices.Index(args, "--device"); i < 0 || args[i+1] != gpu {
+		t.Errorf("no GPU in %q", args)
+	}
+	home.GPU = ""
+	if without := m.runArgs(Spec{Project: home, UserID: "u1"}, nil); slices.Contains(without, "--device") || len(without) != len(args)-2 {
+		t.Errorf("without a GPU: %q", without)
+	}
+
+	m.cfg.Podman, m.available = fakePodman(t, "0"), true
+	for _, c := range []struct {
+		p         model.Project
+		whose, at string
+	}{
+		{model.Project{ID: "p1"}, "the project's GPU ", "an admin turns the GPU off in Project → Settings"},
+		{model.Project{ID: "h1", Home: true}, "Home's GPU ", "or turn the GPU off in Settings → How agents work → GPU for Home"},
+		{model.Project{ID: "h2", Home: true, Paddock: "pd"}, "Home's GPU ", "or turn GPU for Home off on this paddock's page in Settings → Paddocks"},
+	} {
+		c.p.Path = t.TempDir()
+		c.p.GPU = gpu
+		if err := m.Ensure(Spec{Project: c.p, UserID: "u1"}, true); err != nil {
+			t.Errorf("%s with its GPU there: %v", c.p.ID, err)
+		}
+		c.p.GPU = "nvidia.com/gpu=7"
+		err := m.Ensure(Spec{Project: c.p, UserID: "u1"}, true)
+		if err == nil || !strings.HasPrefix(err.Error(), c.whose+c.p.GPU+" is not on this server") || !strings.HasSuffix(err.Error(), c.at) {
+			t.Errorf("%s without: %v", c.p.ID, err)
+		}
+	}
+}
+
 // TestGPURealPodman passes a CDI device to a real container: a stand-in
 // "GPU" whose spec sets a variable and mounts a file (rootless Podman
 // binds device nodes at their own path, so a made-up one can't be used),

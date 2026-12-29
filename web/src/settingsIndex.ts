@@ -41,6 +41,8 @@ export interface Can {
   paddocks: boolean
   /** There is a way to connect to GitHub. */
   github: boolean
+  /** There is a GPU to give my Home (the one outside paddocks), or it has one. */
+  homeGpu: boolean
 }
 
 /** What a project has, and whether it is mine to change. */
@@ -60,6 +62,8 @@ export interface ProjectCan {
 export interface PaddockCan {
   mine: boolean
   group: boolean
+  /** As Can.homeGpu, for my Home there. */
+  homeGpu: boolean
 }
 export interface GroupCan {
   /** Its owner's, and an admin's. */
@@ -529,6 +533,26 @@ export const SETTINGS: Setting[] = [
     scope: 'paddock',
     to: '#/settings/paddocks/{paddock}?at=home-answers',
     paddock: () => true,
+  },
+  {
+    id: 'home-gpu',
+    topic: 'behavior',
+    name: tr('GPU for Home'),
+    hint: tr('Give your Home agent one of the server’s'),
+    words: 'home’s container cuda nvidia graphics machine learning Home のコンテナ 機械学習 グラフィック',
+    scope: 'me',
+    to: '#/settings/behavior?at=home-gpu',
+    when: (c) => c.homeGpu,
+  },
+  {
+    id: 'paddock-home-gpu',
+    topic: 'behavior',
+    name: tr('GPU for Home'),
+    hint: tr('For your Home in a paddock'),
+    words: 'home’s container cuda nvidia graphics machine learning customer Home のコンテナ 機械学習 グラフィック 顧客',
+    scope: 'paddock',
+    to: '#/settings/paddocks/{paddock}?at=home-gpu',
+    paddock: (p) => p.homeGpu,
   },
 
   // ---- Skills, MCP and plugins (SettingsTools.tsx)

@@ -135,7 +135,7 @@ Turn it on only for projects whose agents and images you trust: it gives them mo
 
 ## Give the project a GPU
 
-On a server with a GPU, admins see **GPU** in the project's **Settings**. Choose the GPU and **Save** (Collie asks for the passkey again). The containers get it at their next restart; `nvidia-smi` in the project's **Terminal** shows it. Every project with the GPU shares it. The server needs the GPU's driver and setup first ([GPUs](../setup.md#gpus)).
+On a server with a GPU, admins see **GPU** in the project's **Settings**. Choose the GPU and **Save** (Collie asks for the passkey again). The containers get it at their next restart; `nvidia-smi` in the project's **Terminal** shows it. Every project with the GPU shares it. The server needs the GPU's driver and setup first ([GPUs](../setup.md#gpus)). Home has no **Settings** of its own: [give your Home a GPU](home.md#give-home-a-gpu) in Collie's **Settings**.
 
 ## Set a clean check
 

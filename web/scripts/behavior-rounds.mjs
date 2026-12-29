@@ -1,8 +1,10 @@
 // Settings → How agents work in a real browser, for settings-browser-check.mjs:
 // the instructions for all sessions, which nothing typed or saved elsewhere
 // gets lost of; the rules for what Home may answer, each saved on its own and
-// covering just what it did; and what asks first.
+// covering just what it did; what asks first; and Home's GPU, also a
+// paddock's.
 import { sleep } from '../../tools/demo/common.mjs'
+import { hear, sockets } from './project-rounds.mjs'
 import { oldSignIns, roundTools, setRules } from './settings-rounds.mjs'
 
 const PAGE = '#/settings/behavior'
@@ -279,5 +281,88 @@ export function behaviorRounds({ opt, sizes, fail, server, bin, podman, whereKep
     console.log(`${where}: ${done} changes`)
   }
 
-  return { behavior, 'behavior-asks': asks }
+  /** Home's GPU, here and on a paddock's page: no row where there is none to
+   *  give; given with Save, and taken away at once, each Home its own. (This
+   *  server has no GPU: the page hears of one, and what it sends is answered
+   *  here.) */
+  async function homeGpu(browser, size) {
+    const where = `behavior-gpu, ${size}`
+    const srv = await server(`behavior-gpu-${size}`, bin, { names: ['alice', 'bob'], args: ['--podman', podman], projects: ['shop', 'site', 'client-web'], setup: setup(true) })
+    const [gpu, other] = ['nvidia.com/gpu=0', 'nvidia.com/gpu=1']
+    for (const who of ['alice', 'bob']) {
+      const state = () => srv.api(who, 'GET', '/api/state')
+      const st = await state()
+      const home = st.projects.find((x) => x.home)
+      const pd = st.paddocks[0]
+      const p = await open(browser, srv, size, who, { workers: false, init: sockets })
+      const sent = []
+      const has = {}
+      await p.page.route(/\/api\/projects\/[^/]+$/, async (r) => {
+        const id = new URL(r.request().url()).pathname.split('/').pop()
+        const body = r.request().postDataJSON()
+        sent.push([r.request().method(), id, JSON.stringify(body)].join(' '))
+        has[id] = body.gpu
+        return r.fulfill({ json: { ...(await state()).projects.find((x) => x.id === id), gpu: body.gpu } })
+      })
+      const said = []
+      p.page.on('dialog', async (d) => (said.push(d.message()), said.length > 1 ? await d.accept() : await d.dismiss()))
+      const row = p.at('home-gpu')
+      const pick = row.locator('select')
+      const visit = async (hash, sandbox = {}) => {
+        await p.go(hash)
+        await p.page.locator('.set-main .sr').first().waitFor()
+        await hear(p, { t: 'sandbox', sandbox: { ...st.sandbox, ...sandbox } })
+        await sleep(200)
+      }
+      const gpus = { gpus: [gpu, other] }
+      await visit(PAGE)
+      if (await row.count()) fail(where, `${who}: a row for a GPU the server hasn’t`)
+      await visit(PAGE, gpus)
+      if (who === 'bob') {
+        // Nothing to give for who is no admin; one from when they were can go.
+        if (await row.count()) fail(where, 'a member is offered a GPU for Home')
+        await hear(p, { t: 'project', project: { ...home, gpu } })
+        await p.opened(row)
+        if ((await pick.locator('option').allTextContents()).join() !== `None,${gpu}`) fail(where, `a member can choose ${await pick.locator('option').allTextContents()}`)
+        await pick.selectOption('')
+        if (!(await soon(async () => said.length === 1 && (await pick.inputValue()) === gpu)) || sent.length) fail(where, `having said no, it is taken away: ${sent}`)
+        await pick.selectOption('')
+        if (!(await soon(async () => !(await row.count())))) fail(where, 'a member can’t take the GPU away')
+        if (sent.join() !== `PATCH ${home.id} ${JSON.stringify({ gpu: '', was: { gpu } })}`) fail(where, `a member sends ${sent}`)
+        await p.ctx.close()
+        continue
+      }
+      await p.opened(row)
+      await pick.selectOption(gpu)
+      if (sent.length || !(await row.locator('.sr-btn .sr-unsaved').count())) fail(where, `a GPU is given without Save: ${sent}`)
+      await row.getByRole('button', { name: 'Save', exact: true }).click()
+      if (!(await shows(row.locator('.sr-text', { hasText: gpu })))) fail(where, 'the row doesn’t say which GPU Home has')
+      // At work, it waits, and says how it can be had at once.
+      await hear(p, { t: 'project', project: { ...home, gpu, pending: [st.me.id] } })
+      if (!(await shows(row.getByRole('button', { name: 'Restart now' }))) || !(await row.locator('.sr-sub', { hasText: 'waiting to restart' }).count())) fail(where, 'the row doesn’t say that Home waits to restart')
+      await pick.selectOption('')
+      if (!(await soon(async () => sent.length === 2)) || said.length) fail(where, `taking the GPU away takes more than choosing None: ${said}`)
+      const patch = (id, body) => `PATCH ${id} ${JSON.stringify(body)}`
+      if (sent.join('\n') !== [patch(home.id, { gpu, was: { gpu: '' } }), patch(home.id, { gpu: '', was: { gpu } })].join('\n')) fail(where, `it sends\n${sent.join('\n')}`)
+      // One the server no longer has can still go.
+      await visit(PAGE)
+      await hear(p, { t: 'project', project: { ...home, gpu } })
+      await p.opened(row)
+      if (!(await pick.locator('option').allTextContents()).includes(`${gpu} (not on this server)`)) fail(where, `one that is gone: ${await pick.locator('option').allTextContents()}`)
+      // The paddock's Home, made with it.
+      sent.length = 0
+      await visit(`#/settings/paddocks/${pd.id}?at=home-gpu`, gpus)
+      await p.opened(row)
+      await pick.selectOption(other)
+      const inPaddock = async () => (await state()).projects.find((x) => x.home && x.paddock === pd.id)
+      if (await inPaddock()) fail(where, 'choosing a GPU makes a Home before it is saved')
+      await row.getByRole('button', { name: 'Save', exact: true }).click()
+      if (!(await shows(row.locator('.sr-text', { hasText: other })))) fail(where, 'the paddock’s row doesn’t say which GPU its Home has')
+      if (sent.join() !== patch((await inPaddock())?.id, { gpu: other, was: { gpu: '' } })) fail(where, `for the paddock’s Home it sends ${sent}`)
+      await p.ctx.close()
+    }
+    console.log(where + ': done')
+  }
+
+  return { behavior, 'behavior-asks': asks, 'behavior-gpu': homeGpu }
 }

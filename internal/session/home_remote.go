@@ -99,7 +99,7 @@ func (m *Manager) homeToolWhere(tc *toolConn, name string, raw json.RawMessage, 
 			return "", err
 		}
 		if name == "list_schedules" {
-			raw = withField(orEmpty(raw), convField, tc.session)
+			return mergeLists(text, m.schedulesFar(rt, a, raw, tc.session)), nil
 		}
 		return mergeLists(text, rt.ToolLists(a, name, orEmpty(raw))), nil
 	}
@@ -110,6 +110,36 @@ func (m *Manager) homeToolWhere(tc *toolConn, name string, raw json.RawMessage, 
 // server, the Home conversation asking: a schedule there may report to it
 // (see ReportsElsewhere).
 const convField = "collie_conversation"
+
+// tellField is, in list_schedules' answer of another server, the id of the
+// Home conversation here that a schedule there reports to, when that isn't
+// the one asking.
+const tellField = "collie_reports_to"
+
+// schedulesFar are the answers elsewhere to list_schedules for the Home
+// conversation conv, naming the conversations here that schedules report to.
+func (m *Manager) schedulesFar(rt RemoteTools, a Actor, raw json.RawMessage, conv string) []RemoteList {
+	lists := rt.ToolLists(a, "list_schedules", withField(orEmpty(raw), convField, conv))
+	for i, l := range lists {
+		var items []map[string]json.RawMessage
+		if json.Unmarshal([]byte(l.Text), &items) != nil {
+			continue // none there
+		}
+		for _, it := range items {
+			var to string
+			if json.Unmarshal(it[tellField], &to) != nil {
+				continue
+			}
+			delete(it, tellField)
+			it["reportsTo"] = mustJSON(m.convName(a, to))
+			if m.MayReportFromElsewhere(a.ID, to) != nil {
+				it["reportsTo"] = mustJSON(reportsToNobody)
+			}
+		}
+		lists[i].Text = pretty(items)
+	}
+	return lists
+}
 
 // convArg sets convField, once it is checked here, where the conversation
 // is, that a schedule may be set to report to it now, if that is asked.

@@ -909,7 +909,9 @@ type farReports struct {
 	up *atomic.Bool
 }
 
-func (f farReports) Reachable() bool { return f.up.Load() }
+func (f farReports) Reachable(uid, conv string) bool {
+	return f.up.Load() && f.to.TakesReports(uid, conv)
+}
 func (f farReports) TellRuns(uid, conv string, notes []model.Note) error {
 	if !f.up.Load() {
 		return errors.New("not connected")
@@ -1004,5 +1006,224 @@ func TestScheduleReportsElsewhere(t *testing.T) {
 	}
 	if text, isErr := callOn(t, m, tc, "report_schedule", map[string]any{"schedule": sc.ID, "on": false}); isErr || schedule(t, far, sc.ID).Tell != "" {
 		t.Errorf("stopping: %s", text)
+	}
+}
+
+// farFixture: a schedule of alice's on another server reports to h1 here.
+func farFixture(t *testing.T) (here, far *Manager, clk *testClock, sc model.Schedule, link *farReports) {
+	t.Helper()
+	here, clk, _ = reportFixture(t)
+	far, _ = newTestManager(t)
+	far.clock = clk.now
+	far.st.PutProject(model.Project{ID: "fp", Name: "beta", Path: t.TempDir(), OwnerUser: "alice", Runtime: "container"})
+	link = &farReports{to: here, up: new(atomic.Bool)}
+	link.up.Store(true)
+	far.SetReportsElsewhere(link)
+	return here, far, clk, tellTo(t, far, newSchedule(t, far, alice, "fp", "0 9 * * *").ID, "h1"), link
+}
+
+// farTold is homeTold for a schedule on far.
+func farTold(t *testing.T, far, m *Manager, d *fakeDriver) string {
+	t.Helper()
+	far.tellRuns()
+	in := received(t, d, 2*time.Second)
+	waitUntil(t, "noted as told", func() bool {
+		far.noteMu.Lock()
+		defer far.noteMu.Unlock()
+		return !far.box("h1").sending
+	})
+	ends(t, m, "h1", "I'll tell the user.", "")
+	return in.Text
+}
+
+// lost is a server whose answer never comes.
+type lost struct{ farReports }
+
+func (l lost) TellRuns(uid, conv string, notes []model.Note) error {
+	_ = l.farReports.TellRuns(uid, conv, notes)
+	return errors.New("connection lost")
+}
+
+// Either server stopping, or their connection ending, at any point loses no
+// result of a schedule elsewhere and tells none twice.
+func TestScheduleReportsElsewhereOutlastARestart(t *testing.T) {
+	setup := func(t *testing.T, runs int) (*Manager, *Manager, model.Schedule, *farReports) {
+		m, far, clk, sc, link := farFixture(t)
+		for i := range runs {
+			clk.add(time.Minute)
+			sid := fmt.Sprintf("r%d", i)
+			putRun(far, sc, sid, model.StatusStarting)
+			ends(t, far, sid, fmt.Sprintf("Result %d.", i), "")
+		}
+		return m, far, sc, link
+	}
+	once := func(t *testing.T, m, far *Manager, d *fakeDriver, sc model.Schedule) {
+		t.Helper()
+		for range 2 {
+			far.tellRuns()
+			nothing(t, d, 60*time.Millisecond)
+		}
+		if n := cards(t, m, "h1"); n != 1 {
+			t.Errorf("%d messages", n)
+		}
+		if x := schedule(t, far, sc.ID); x.Untold != nil || slices.ContainsFunc(x.Runs, func(r model.ScheduleRun) bool { return r.Report != nil }) {
+			t.Errorf("still to be told: %+v", x)
+		}
+	}
+	t.Run("the answer is lost", func(t *testing.T) {
+		m, far, sc, link := setup(t, maxScheduleRuns+3) // (so that some are only counted)
+		home := attach(t, m, "h1")
+		far.SetReportsElsewhere(lost{*link})
+		says(t, farTold(t, far, m, home), fmt.Sprintf(": %d more of its runs before these, 0 of them failed", maxScheduleRuns+3-maxReports))
+		// Another run meanwhile: only that is new.
+		putRun(far, sc, "new", model.StatusStarting)
+		ends(t, far, "new", "One more.", "")
+		far.SetReportsElsewhere(link)
+		if text := farTold(t, far, m, home); !strings.Contains(text, "One more.") || strings.Contains(text, "Result") {
+			t.Errorf("then:\n%s", text)
+		}
+		far.tellRuns()
+		nothing(t, home, 60*time.Millisecond)
+		if x := schedule(t, far, sc.ID); x.Untold != nil || slices.ContainsFunc(x.Runs, func(r model.ScheduleRun) bool { return r.Report != nil }) {
+			t.Errorf("still to be told: %+v", x)
+		}
+	})
+	t.Run("the server with the schedule stops, the answer unheard", func(t *testing.T) {
+		m, far, sc, link := setup(t, 2)
+		home := attach(t, m, "h1")
+		far.SetReportsElsewhere(lost{*link})
+		farTold(t, far, m, home)
+		far = restarted(t, far)
+		far.SetReportsElsewhere(link)
+		once(t, m, far, home, sc)
+	})
+	t.Run("the server with Home stops before its agent has it", func(t *testing.T) {
+		m, far, sc, link := setup(t, 2)
+		r, _ := m.runtime("h1")
+		notes := far.reportsTo("h1")
+		r.mu.Lock()
+		r.ensureLoaded()
+		r.put(&model.Item{ID: "u-x", Kind: model.KindUser, Text: noteText(notes), Done: true, Via: "collie", Notes: notes})
+		r.mu.Unlock()
+		m = restarted(t, m)
+		link.to = m
+		home := attach(t, m, "h1")
+		says(t, farTold(t, far, m, home), "Result 0.", "Result 1.")
+		once(t, m, far, home, sc)
+	})
+	t.Run("and after", func(t *testing.T) {
+		m, far, sc, link := setup(t, 2)
+		far.SetReportsElsewhere(lost{*link})
+		farTold(t, far, m, attach(t, m, "h1"))
+		m = restarted(t, m)
+		link.to = m
+		far.SetReportsElsewhere(link)
+		once(t, m, far, attach(t, m, "h1"), sc)
+	})
+}
+
+// While the conversation can't be told soon, the owner's devices hear of runs
+// elsewhere, as of those here.
+func TestScheduleReportsElsewhereHeldUp(t *testing.T) {
+	m, far, _, sc, _ := farFixture(t)
+	push := new(devices).of(far)
+	runs := func(sid string) {
+		t.Helper()
+		putRun(far, sc, sid, model.StatusStarting)
+		ends(t, far, sid, "Result of "+sid+".", "")
+	}
+	// At its usage limit.
+	home := attach(t, m, "h1")
+	m.updateSession("h1", func(s *model.Session) {
+		s.Failed, s.ResetsAt = "limit", model.NowMs()+time.Hour.Milliseconds()
+	})
+	runs("r1")
+	far.tellRuns()
+	nothing(t, home, 60*time.Millisecond)
+	if got := push.list(); !slices.Equal(got, []string{"r1:done"}) {
+		t.Errorf("at the limit, notified of %v", got)
+	}
+	m.updateSession("h1", func(s *model.Session) { s.Failed, s.ResetsAt = "", 0 })
+	says(t, farTold(t, far, m, home), "Result of r1.")
+
+	// Its agent doesn't start (no podman): written once, tried again when it
+	// works again.
+	r, _ := m.runtime("h1")
+	r.mu.Lock()
+	r.drv = nil
+	r.mu.Unlock()
+	runs("r2")
+	push.list()
+	for range 3 {
+		far.tellRuns()
+		time.Sleep(60 * time.Millisecond)
+	}
+	if n := cards(t, m, "h1"); n != 2 {
+		t.Errorf("%d messages", n)
+	}
+	runs("r3")
+	if got := push.list(); !slices.Equal(got, []string{"r3:done"}) {
+		t.Errorf("not starting, notified of %v", got)
+	}
+	home = attach(t, m, "h1")
+	m.setStatus("h1", model.StatusIdle)
+	says(t, farTold(t, far, m, home), "Result of r2.")
+	says(t, farTold(t, far, m, home), "Result of r3.")
+	far.tellRuns()
+	nothing(t, home, 60*time.Millisecond)
+	if n := cards(t, m, "h1"); n != 3 {
+		t.Errorf("%d messages", n)
+	}
+}
+
+// Another server tells of its own schedules only.
+func TestScheduleReportsElsewhereNotOfTheseHere(t *testing.T) {
+	m, _, sc := reportFixture(t)
+	home := attach(t, m, "h1")
+	putRun(m, sc, "r1", model.StatusStarting)
+	ends(t, m, "r1", "Told from here.", "")
+	forged := m.reportsTo("h1")
+	forged[0].Detail = "Told from there."
+	if err := m.ReportsFromElsewhere("alice", "h1", forged); err != nil {
+		t.Fatal(err)
+	}
+	nothing(t, home, 60*time.Millisecond)
+	if err := m.ReportsFromElsewhere("alice", "h1", nil); err != nil {
+		t.Errorf("nothing to tell: %v", err)
+	}
+	says(t, homeTold(t, m, home, "h1"), "Told from here.")
+}
+
+// Home reads which conversation a schedule elsewhere reports to, as of one
+// here.
+func TestScheduleReportsElsewhereNamed(t *testing.T) {
+	m, far, _, sc, _ := farFixture(t)
+	m.SetRemote(&toolsRemote{other: far})
+	m.st.PutSession(model.Session{ID: "h9", ProjectID: "ha", Owner: "alice", Title: "Releases", Status: model.StatusIdle})
+	list := func(conv, want string) {
+		t.Helper()
+		text, isErr := callOn(t, m, homeConn("alice", conv), "list_schedules", nil)
+		if isErr || !strings.Contains(text, want) || strings.Contains(text, tellField) {
+			t.Errorf("list_schedules in %s: no %q in %s", conv, want, text)
+		}
+	}
+	list("h1", `"reportsTo": "this conversation"`)
+	if text, _ := callOn(t, m, homeConn("alice", "h1"), "watch_session", nil); !strings.Contains(text, sc.ID+", on far)") {
+		t.Errorf("what reports to h1: %s", text)
+	}
+	if text, _ := callOn(t, m, homeConn("alice", "h9"), "watch_session", nil); strings.Contains(text, sc.ID) {
+		t.Errorf("what reports to h9: %s", text)
+	}
+	tellTo(t, far, sc.ID, "h9")
+	list("h1", `"reportsTo": "the conversation \"Releases\" (h9)"`)
+	m.updateSession("h9", func(s *model.Session) { s.Archived = true })
+	list("h1", `"reportsTo": "nobody: `)
+	for conv, want := range map[string]error{"h1": nil, "h9": errReportArchived, "": errReportConv, "a1": errReportConv} {
+		if err := m.MayReportFromElsewhere("alice", conv); !errors.Is(err, want) {
+			t.Errorf("%q: %v", conv, err)
+		}
+	}
+	if err := m.MayReportFromElsewhere("bob", "h1"); !errors.Is(err, errReportConv) {
+		t.Errorf("bob: %v", err)
 	}
 }

@@ -59,21 +59,31 @@ var (
 	errReportLater    = errors.New("that Home conversation is busy")
 )
 
-// reportHome is the Home conversation conv, if sc may report to it.
-func (m *Manager) reportHome(sc model.Schedule, conv string) (model.Session, error) {
+// reportConv is uid's Home conversation conv, and the paddock its Home is
+// in, if schedules may report to it.
+func (m *Manager) reportConv(uid, conv string) (h model.Session, paddock string, err error) {
 	h, ok := m.st.Session(conv)
 	hp, _ := m.st.Project(h.ProjectID)
 	switch {
-	case !ok || h.Owner != sc.Owner || !hp.Home || hp.OwnerUser != sc.Owner || hp.Left != nil:
-		return h, errReportConv
+	case !ok || h.Owner != uid || !hp.Home || hp.OwnerUser != uid || hp.Left != nil:
+		err = errReportConv
 	case h.Schedule != "":
-		return h, errReportRun
+		err = errReportRun
 	case h.Archived:
-		return h, errReportArchived
+		err = errReportArchived
+	}
+	return h, hp.Paddock, err
+}
+
+// reportHome is the Home conversation conv, if sc may report to it.
+func (m *Manager) reportHome(sc model.Schedule, conv string) (model.Session, error) {
+	h, paddock, err := m.reportConv(sc.Owner, conv)
+	if err != nil {
+		return h, err
 	}
 	p, ok := m.st.Project(sc.ProjectID)
 	// (What a Home wrote stays in its paddock, see homeSeesSchedule.)
-	if !ok || m.PaddockOf(p) != hp.Paddock || sc.FromHome && sc.Paddock != hp.Paddock {
+	if !ok || m.PaddockOf(p) != paddock || sc.FromHome && sc.Paddock != paddock {
 		return h, errReportWall
 	}
 	return h, nil
@@ -438,11 +448,28 @@ func reportKeys(notes []model.Note) []string {
 	return out
 }
 
-// tells: the message told what n says (or counted the run).
+// tells: the message told what n says (or counted the run). It told runs
+// that n only counts if it told of each of them, or counted it.
 func tells(it *model.Item, n model.Note) bool {
+	if n.Schedule == "" {
+		return false
+	}
+	if n.Event == "more" {
+		uncounted := n.Count - len(n.Runs) // (those that left the history)
+		for _, x := range it.Notes {
+			if x.Schedule == n.Schedule && x.Event == "more" {
+				uncounted -= x.Count - len(x.Runs)
+			}
+		}
+		return len(n.Runs) > 0 && uncounted <= 0 && !slices.ContainsFunc(n.Runs, func(run string) bool {
+			return !slices.ContainsFunc(it.Notes, func(x model.Note) bool {
+				return x.Schedule == n.Schedule && (x.Run == run || slices.Contains(x.Runs, run))
+			})
+		})
+	}
 	key := reportKeys([]model.Note{n})[0]
 	for i, k := range reportKeys(it.Notes) {
-		if n.Schedule != "" && n.Run != "" && (k == key || slices.Contains(it.Notes[i].Runs, n.Run)) {
+		if n.Run != "" && (k == key || slices.Contains(it.Notes[i].Runs, n.Run)) {
 			return true
 		}
 	}
@@ -529,23 +556,32 @@ func (m *Manager) takeReports(h model.Session, b *noteBox) outgoing {
 			}
 		}
 	}
-	out.keys = reportKeys(out.notes)
+	out, _ = m.claimReports(h.ID, b, out.notes)
+	return out
+}
+
+// claimReports makes the notes the message that is on its way to the
+// conversation, less what is on its timeline already (see writtenReports);
+// the caller sends what is left, and says how that went (reportsSent). ok
+// is false while they can't be sent.
+func (m *Manager) claimReports(conv string, b *noteBox, notes []model.Note) (out outgoing, ok bool) {
+	out = outgoing{keys: reportKeys(notes)}
 	m.noteMu.Lock()
 	// One message at a time; and what its agent didn't start for is not
 	// tried again until it did, or there is something else to tell.
 	if b.sending || !slices.ContainsFunc(out.keys, func(k string) bool { return !b.failed[k] }) {
 		m.noteMu.Unlock()
-		return outgoing{}
+		return outgoing{}, false
 	}
 	b.sending = true
 	m.noteMu.Unlock()
-	out.notes, out.again = m.writtenReports(h.ID, out.notes)
+	out.notes, out.again = m.writtenReports(conv, notes)
 	if len(out.notes) == 0 && out.again == nil {
 		m.noteMu.Lock()
 		b.sending = false
 		m.noteMu.Unlock()
 	}
-	return out
+	return out, true
 }
 
 // atLimitNow: the session's agent stopped at a usage limit that hasn't reset
@@ -683,10 +719,16 @@ func (m *Manager) reportsRun(s model.Session) bool {
 		return false
 	}
 	if m.reportsFar != nil && m.farConv(sc, sc.Tell) {
-		return m.reportsFar.Reachable()
+		return m.reportsFar.Reachable(sc.Owner, sc.Tell)
 	}
 	h, err := m.reportHome(sc, sc.Tell)
-	if err != nil || m.wakeable(h) != nil || atLimitNow(h) {
+	return err == nil && m.takesReports(h)
+}
+
+// takesReports: the Home conversation can be told soon, now or once its
+// turn is over.
+func (m *Manager) takesReports(h model.Session) bool {
+	if m.wakeable(h) != nil || atLimitNow(h) {
 		return false
 	}
 	m.noteMu.Lock()
@@ -812,10 +854,12 @@ func reportLine(n model.Note) string {
 // how the runs of schedules here went (see NotesElsewhere, for the sessions
 // they watch).
 type ReportsElsewhere interface {
-	// Reachable says whether it can now: while it can't, Collie notifies the
-	// owner on their devices as usual, and tells Home later.
-	Reachable() bool
-	// TellRuns has that server write the notes to uid's conversation conv
+	// Reachable says whether uid's conversation conv can be told now (see
+	// TakesReports): while it can't, Collie notifies the owner on their
+	// devices as usual, and tells Home later. A turn's end waits for the
+	// answer: it has to come soon.
+	Reachable(uid, conv string) bool
+	// TellRuns has that server write the notes to the conversation
 	// (ReportsFromElsewhere there). They count as told once it returns nil;
 	// ErrNoConversation gives them up, and after any other error Collie
 	// tries again.
@@ -857,36 +901,81 @@ func (m *Manager) tellFar(uid, conv string) {
 	m.reportsSent(conv, out, err)
 }
 
-// ReportsFromElsewhere writes notes about the runs of uid's schedules on
-// another server to their Home conversation here. It refuses while the
-// conversation can't be told; the other server then tries again.
+// MayReportFromElsewhere checks a Home conversation here that a schedule of
+// uid's on another server is to report to: those are in the default paddock.
+func (m *Manager) MayReportFromElsewhere(uid, conv string) error {
+	_, paddock, err := m.reportConv(uid, conv)
+	if err == nil && paddock != "" {
+		err = errReportWall
+	}
+	return err
+}
+
+// TakesReports says whether uid's Home conversation here can be told soon of
+// the runs of their schedules on another server (ReportsElsewhere.Reachable).
+func (m *Manager) TakesReports(uid, conv string) bool {
+	h, _ := m.st.Session(conv)
+	return m.MayReportFromElsewhere(uid, conv) == nil && m.takesReports(h)
+}
+
+// reportWait is how long ReportsFromElsewhere waits for the agent to start.
+var reportWait = time.Minute
+
+// ReportsFromElsewhere tells uid's Home conversation here of the runs of
+// their schedules on another server. It returns nil once the conversation's
+// agent has the notes, or if it had them already and that server didn't hear
+// of it; ErrNoConversation if it can't be told. After any other error the
+// server calls again, with what there is to tell then: what Collie wrote on
+// the timeline, and stopped before the agent had it, goes to the agent then.
 func (m *Manager) ReportsFromElsewhere(uid, conv string, notes []model.Note) error {
-	h, ok := m.st.Session(conv)
-	hp, _ := m.st.Project(h.ProjectID)
-	if !ok || h.Owner != uid || !hp.Home || hp.OwnerUser != uid || hp.Left != nil || hp.Paddock != "" ||
-		h.Schedule != "" || h.Archived || m.wakeable(h) != nil {
+	h, _ := m.st.Session(conv)
+	if m.MayReportFromElsewhere(uid, conv) != nil || m.wakeable(h) != nil {
 		return ErrNoConversation
 	}
 	m.noteMu.Lock()
-	soon := time.Since(m.box(conv).last) < noteGap
+	b := m.box(conv)
+	soon := time.Since(b.last) < noteGap
 	m.noteMu.Unlock()
 	if soon || !settled(h.Status) || h.AutoContinue != nil || atLimitNow(h) {
 		return errReportLater
 	}
-	// (Written here before, when the other server didn't hear that it was.)
-	r, err := m.runtime(conv)
-	if err != nil {
-		return err
-	}
-	items, _ := r.page(0, 400)
+	// (A schedule here is none of that server's: it can't mark its runs.)
 	notes = slices.DeleteFunc(slices.Clone(notes), func(n model.Note) bool {
-		return n.Schedule == "" || slices.ContainsFunc(items, func(it *model.Item) bool { return tells(it, n) })
+		_, here := m.st.Schedule(n.Schedule)
+		return n.Schedule == "" || here
 	})
 	if len(notes) == 0 {
 		return nil
 	}
-	m.noteMu.Lock()
-	m.box(conv).last = time.Now()
-	m.noteMu.Unlock()
-	return m.deliverNotes(h, notes, nil)
+	out, ok := m.claimReports(conv, b, notes)
+	if !ok {
+		return errReportLater
+	}
+	done := make(chan error, 1)
+	sent := func(err error) { m.reportsSent(conv, out, err); done <- err }
+	switch {
+	case out.again != nil:
+		if err := m.resend(h, out, sent); err != nil {
+			return err
+		}
+	case len(out.notes) == 0:
+		return nil
+	default:
+		m.noteMu.Lock()
+		b.last = time.Now()
+		m.noteMu.Unlock()
+		if err := m.deliverNotes(h, out.notes, sent); err != nil {
+			return err
+		}
+	}
+	select {
+	case err := <-done:
+		if err == nil && out.again != nil {
+			return errReportLater // there may be more to tell than it did
+		}
+		return err
+	case <-time.After(reportWait):
+	case <-m.bg.stopped():
+	}
+	return errReportLater
 }

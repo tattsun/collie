@@ -296,6 +296,12 @@ func scheduleName(sc model.Schedule) string {
 	return deriveTitle(sc.Prompt)
 }
 
+// What `reportsTo` says besides another conversation's name.
+const (
+	reportsToThis   = "this conversation"
+	reportsToNobody = "nobody: the Home conversation it reported to is archived or gone, or is in another paddock"
+)
+
 // scheduleSummary describes a schedule for the Home agent a, in the
 // conversation conv, with times in the schedule's time zone.
 func (m *Manager) scheduleSummary(a Actor, sc model.Schedule, next int, conv string) map[string]any {
@@ -327,12 +333,15 @@ func (m *Manager) scheduleSummary(a Actor, sc model.Schedule, next int, conv str
 		out["worktree"] = true
 	}
 	if sc.Tell != "" {
-		out["reportsTo"] = "this conversation"
+		out["reportsTo"] = reportsToThis
 		if sc.Tell != conv {
 			out["reportsTo"] = m.convName(a, sc.Tell)
 		}
 		if err := m.checkTell(sc, sc.Tell); err != nil {
-			out["reportsTo"] = "nobody: the Home conversation it reported to is archived or gone, or is in another paddock"
+			out["reportsTo"] = reportsToNobody
+		}
+		if sc.Tell != conv && m.reportsFar != nil && m.farConv(sc, sc.Tell) {
+			out[tellField] = sc.Tell // (named there: schedulesFar)
 		}
 	}
 	if sc.Paused {

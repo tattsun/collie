@@ -14,7 +14,7 @@ import { antigravityStatusIn, claudeMissing, clock, codexStatusIn, desktop, open
 import type { Paddock } from '../types'
 import { ago, cls } from '../util'
 import { AntigravityKeyModal, antigravityLoginLabel, OpenCodeKeyModal, providerHow, ProviderNeeds, removeProvider, signAntigravityOut, useOpenCodeNow } from './AgentSignIns'
-import { AccountForm, awsMethodLabel, claudeUseText, deleteText, endTime, kindLabel, newName, RoleRefused, ssoStatusText } from './ClaudeAccounts'
+import { AccountForm, awsMethodLabel, claudeText, claudeUseText, deleteText, endTime, kindLabel, newName, RoleRefused, ssoStatusText } from './ClaudeAccounts'
 import { CodexKeyModal, signCodexOut } from './Codex'
 import { Spinner } from './icons'
 import { providerName, useProviders } from './ProviderPicker'
@@ -259,11 +259,11 @@ function WhichClaude({ d, used, load }: { d: ClaudeAccounts; used: ClaudeUsed; l
       })}
       <PlaceRows
         kind="project"
-        places={projects.value.filter((p) => !p.home && !p.elsewhere)}
+        places={projects.value.filter((p) => !p.home)}
         mine={() => d.accounts.length > 0}
         own={(p) => !!d.projects[p.id] || (!!used.projects[p.id] && !same(used.projects[p.id], (p.paddock && used.paddocks[p.paddock]) || used.default))}
-        value={(p) => claudeUseText(used.projects[p.id], d.accounts).value}
-        why={(p) => claudeUseText(used.projects[p.id], d.accounts).why}
+        value={(p) => claudeText(p, used.projects[p.id], d).value}
+        why={(p) => claudeText(p, used.projects[p.id], d).why}
         href={(p) => `#/p/${p.id}/settings?at=claude`}
         chip={t('This project only')}
       />

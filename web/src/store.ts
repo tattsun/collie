@@ -81,6 +81,8 @@ export const farRuntime = signal<Record<string, ProjectRuntime>>({})
  *  project from elsewhere) that server's, once loadRuntime heard. */
 export const projectSandbox = (p: Project): SandboxStatus =>
   p.elsewhere ? farRuntime.value[p.id]?.sandbox || { available: true } : sandbox.value
+/** Whether that has been heard: a server that is offline doesn't say. */
+export const runtimeKnown = (p: Project) => !p.elsewhere || !!farRuntime.value[p.id]?.sandbox
 export const root = signal('')
 export const rootBase = signal('')
 export const version = signal('')
@@ -256,7 +258,6 @@ export function fullName(id: string, name: string): string {
   return shown && shown !== name ? `${shown} (${name})` : name
 }
 
-/** Owner label of a project: "" for my own, else the group name. */
 /** Where a project of another server runs: that server's name, and that it
  *  can't be reached now. */
 export function whereLabel(p: Project): string {
@@ -264,6 +265,11 @@ export function whereLabel(p: Project): string {
   return p.elsewhere.offline ? t('{name} (offline)', { name: p.elsewhere.name }) : p.elsewhere.name
 }
 
+/** Said of an account or a connection chosen for a project of another server:
+ *  what its agents get there isn't known here. */
+export const onlyChosen = (server: string) => t('Runs on {name}: a variable used there instead isn’t shown', { name: server })
+
+/** Owner label of a project: "" for my own, else the group name. */
 export function ownerLabel(p: Project): string {
   if (p.ownerGroup) return groupById.value.get(p.ownerGroup)?.name || 'group'
   if (p.ownerUser && p.ownerUser !== me.value?.id) return userName(p.ownerUser)

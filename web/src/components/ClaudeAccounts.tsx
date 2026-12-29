@@ -6,7 +6,7 @@ import { accountIn, deleting } from '../claudeAccount'
 import { t } from '../i18n'
 import { askClaudeUsed, askMyClaude, type ClaudeAccount, type ClaudeAccounts, type ClaudeUse, type Kind, myClaude, type SSOView } from '../myClaude'
 import { beginSignIn } from '../signIns'
-import { claudeMissing, paddockById, projectById, projects, toast, toastError, varsSaved } from '../store'
+import { claudeMissing, onlyChosen, paddockById, projectById, projects, toast, toastError, varsSaved } from '../store'
 import type { Project } from '../types'
 import { cls } from '../util'
 import { Spinner } from './icons'
@@ -538,6 +538,15 @@ export function claudeUseText(u: ClaudeUse | undefined, accounts: ClaudeAccount[
     case 'host':
       return { value: t('The server’s own'), why: t('It runs on the server itself, with what Claude Code is signed in with there') }
   }
+}
+
+/** What a project's row says of it. used: what its agents get. What those of
+ *  a project that another server runs get isn't known here, only the choice. */
+export function claudeText(p: Project, used: ClaudeUse | null | undefined, d: ClaudeAccounts): { value?: ComponentChildren; why?: string } {
+  if (used || !p.elsewhere) return claudeUseText(used || undefined, d.accounts)
+  const { account, by } = accountIn(d, '', p.id)
+  const { value, why } = claudeUseText({ from: account ? 'account' : '', account: account?.id, lost: by === 'lost' }, d.accounts)
+  return { value, why: why || onlyChosen(p.elsewhere.name) }
 }
 
 /** What my Claude agents run on in a project or a paddock, for its page: null

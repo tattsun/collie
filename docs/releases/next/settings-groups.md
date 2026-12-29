@@ -1,5 +1,0 @@
-- **Groups are under Settings**: **Settings** → **Groups** lists yours, and makes a new one. A group's page has its members, projects and plugins, each with what it is set to. Links to the old page lead there. For admins, **Only admins can create groups** is there too.
-- **Leaving a group has a row of its own**: **Leave the group**, at the bottom of its page, says what becomes of your agents and your Homes before you confirm.
-- **Making someone an owner takes Save**: back to a member is saved as you choose it. Collie asks before you stop being an owner yourself, as you can't undo that.
-- **Deleting a group that has paddocks now asks for your passkey**: its paddocks and every member's Home in them were always deleted with it, but Collie didn't say so. Now it does.
-- **An old page no longer undoes a newer change**: choosing a role for someone who has been taken out of the group meanwhile doesn't put them back, and a group's plugins changed on another device aren't saved over.

@@ -16,7 +16,7 @@ import { theme, themeName } from '../theme'
 import { lang, t } from '../i18n'
 import { ja } from '../i18n-ja'
 import { adminTabs, screens, sections } from '../modules'
-import { addedMark, addedSettings, addedTopic, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS, type Can, type ProjectCan, type Setting } from '../settingsIndex'
+import { addedMark, addedSettings, addedTopic, draftsOf, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS, type Can, type ProjectCan, type Setting } from '../settingsIndex'
 import { hitsIn, searchSettings, type Findable } from '../settingsSearch'
 import { highlightParts } from '../fuzzy'
 import { groupMine } from '../groupSave'
@@ -620,7 +620,7 @@ function Topics({ at, onOpen }: { at?: string; onOpen: (id: string) => void }) {
                   <li key={x.id}>
                     <a class={cls('set-row set-topic', at === x.id && 'on')} aria-current={route.value.tab === x.id ? 'page' : undefined} data-id={x.id} href={x.to} onClick={(e) => open(e, x.id, x.to)}>
                       <span>{x.name}</span>
-                      {hasDraft(x.id) ? (
+                      {draftsOf(x.id, adminTabs.value).some((of) => hasDraft(of)) ? (
                         <Unsaved />
                       ) : (
                         v && (

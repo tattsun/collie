@@ -5,7 +5,7 @@
 //! only an app signed with Collie's release key (tauri.conf.json) for the
 //! version it says.
 //!
-//! What follows is Admin → Updates in Collie: with Install updates
+//! What follows is Settings → Updates in Collie: with Install updates
 //! automatically on, the app installs the update once Collie has had
 //! nothing in use for ten minutes (its own count, GET /api/desktop/state),
 //! and starts again; with it off, it tells you in a notification, and the
@@ -170,7 +170,7 @@ fn fetch(app: &AppHandle, d: &Desktop) -> Result<Option<String>, String> {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CollieState {
-    /// Admin → Updates → Install updates automatically.
+    /// Settings → Updates → Install updates automatically.
     auto_update: bool,
     /// How many things are in use: sessions at work, terminals, previews.
     busy: u64,

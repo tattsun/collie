@@ -1,8 +1,0 @@
-- **All of Collie's settings are in Settings now**: **Settings** → **Containers and storage** and **Settings** → **Updates** have what was left on the **Admin** screen, which is gone. Links to it lead to the right place.
-- **You see at a glance how the server is**: each row says what it is set to, or how it is: how many containers run, the free space, how busy the server is, whether an update is out. Tap it for more.
-- **Which projects have limits of their own** is listed under **Default limits per container**, among those you see.
-- **Some changes take Save**: those that let more happen (more containers per person, letting everyone see the metrics) or delete more by itself (fewer sessions kept, archived sessions deleted sooner). The others are saved as you make them.
-- **Updating now always asks first**: until now, it did so only in some places.
-- **Two admins at once don't overwrite each other**: if someone else changed a server setting or an agent image meanwhile, Collie says so and shows what it is now, before anything is saved.
-- **What you were writing for an agent image stays** when you leave the page and come back.
-- **Recovery links say whose they are more clearly**: with both the display name and the user name.

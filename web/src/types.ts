@@ -1186,6 +1186,8 @@ export interface ToolLevels {
   groups: Record<string, PluginNames | null>
   projects: Record<string, { plugins: PluginNames | null; env: number }>
   paddocks: Record<string, { env: number; secrets: number; own: number }>
+  /** Other servers whose projects aren't among these: they couldn't be read. */
+  unread?: string[]
 }
 
 /** Claude Code plugins of one level (Claude Code's own settings keys). */

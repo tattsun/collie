@@ -102,6 +102,10 @@ func TestToolLevels(t *testing.T) {
 		if i := strings.Index(strings.ToLower(w.Body.String()), "hush"); i >= 0 {
 			t.Errorf("the answer has what only the level itself may say: …%s", w.Body.String()[i:min(i+40, w.Body.Len())])
 		}
+		// (There is no other server whose projects couldn't be read.)
+		if strings.Contains(w.Body.String(), "unread") {
+			t.Errorf("something is said to be unread: %s", w.Body.String())
+		}
 		var v session.ToolLevels
 		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 			t.Fatal(err)

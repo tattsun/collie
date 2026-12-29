@@ -27,7 +27,7 @@ const load = async (file, edit = (s) => s) => {
   const { code } = await transformWithOxc(edit(fs.readFileSync(path.join(src, file), 'utf8')), file, { lang: 'ts' })
   return import('data:text/javascript,' + encodeURIComponent(code))
 }
-const { addedMark, addedSettings, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS } = await load('settingsIndex.ts')
+const { addedDrafts, addedMark, addedSettings, draftsOf, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS } = await load('settingsIndex.ts')
 const { searchSettings, hitsIn } = await load('settingsSearch.ts')
 const { movedTo } = await load('settingsMoved.ts')
 const ja = {}
@@ -417,6 +417,11 @@ check('what another build adds is found, by its name if it says no more', () => 
   assert.ok(SCREENS_GROUP.name)
   // (Admin's, and nobody else's.)
   assert.equal(one('tab:license').when({ admin: false }), false)
+})
+check('what is typed on a tab another build adds marks the topic it is in', () => {
+  assert.deepEqual(draftsOf('log', added.tabs), ['log', addedDrafts('audit-export')])
+  assert.deepEqual(draftsOf('license', added.tabs), ['license', addedDrafts('license')])
+  assert.deepEqual(draftsOf('users', added.tabs), ['users'])
 })
 
 check('Admin’s addresses, also of what another build adds and with a place on it, lead on', () => {

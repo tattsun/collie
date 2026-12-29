@@ -14,8 +14,9 @@ import { jumpTo, keepHere, keptHere } from '../store'
 import { cls } from '../util'
 import { IAlert, ICheck, IChevron, IEdit, Spinner } from './icons'
 
-/** A few rows that belong together, under a heading. */
-export function SettingBlock({ at, title, lead, children }: { at?: string; title: string; lead?: ComponentChildren; children: ComponentChildren }) {
+/** A few rows that belong together, under a heading. note: what there is to
+ *  say of them all, below. */
+export function SettingBlock({ at, title, lead, note, children }: { at?: string; title: string; lead?: ComponentChildren; note?: ComponentChildren; children: ComponentChildren }) {
   const id = useId()
   return (
     <section class="sb" aria-labelledby={id} data-at={at}>
@@ -24,6 +25,7 @@ export function SettingBlock({ at, title, lead, children }: { at?: string; title
       </h2>
       {lead && <p class="sb-lead">{lead}</p>}
       <div class="sb-rows">{children}</div>
+      {note && <p class="sb-note">{note}</p>}
     </section>
   )
 }

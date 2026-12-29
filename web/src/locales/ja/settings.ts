@@ -240,6 +240,10 @@ const ja: Record<string, string> = {
   'One KEY=VALUE to a line, such as {var} for pushing, which also lets you clone private GitHub repositories.': '1 行に 1 つ、KEY=VALUE の形で書きます。たとえば {var} を入れると、push と、非公開の GitHub リポジトリの clone ができます。',
   'Of yours, only your agents’ own sign-in and model settings come in: the rest is set on the paddock’s page.': '自分の環境変数のうち、入るのはエージェントのサインインとモデルの設定だけです。ほかはパドックのページで決めます。',
   'This can’t be read right now.': '読み込めませんでした。',
+  'Can’t be read right now': 'いまは読めません',
+  'Can’t be read right now (offline)': 'いまは読めません（オフライン）',
+  '{names} couldn’t be read: what is set for projects there isn’t listed.': '{names} は読めませんでした。そこにあるプロジェクトの設定は、ここに出ていません。',
+  'Runs on {name}: a variable used there instead isn’t shown': '{name} で動きます。代わりに変数が使われていても、ここには出ません',
   // SettingsBehavior.tsx, HomeAnswers.tsx: how agents work
   'For the sessions you start, unless something else is chosen for one. Default leaves it to the agent.': '自分が始めるセッションで、ほかを選ばなければ使うものです。「デフォルト」はエージェントに任せます。',
   'Every agent you start': '自分が始めるすべてのエージェント',

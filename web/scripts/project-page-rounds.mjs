@@ -296,6 +296,130 @@ export function projectPageRounds({ opt, sizes, fail, standsOut, server, bin, po
     console.log(where + ': done')
   }
 
+  /** One that another server runs, in the lists of what is used where, and
+   *  what is said of what that server can't tell: that it isn't known. */
+  async function away(browser, size) {
+    const where = `project-offline, ${size}`
+    const { srv, api, ids, project } = await stage(`poff${size[0]}`)
+    await api('PUT', `/api/projects/${ids.shop}/env`, { env: 'SHOP_KEY=123' })
+    for (const name of ['Personal', 'Work']) await api('POST', '/api/me/claude/token', { token: `sk-ant-oat01-${name}`, name, new: true })
+    const work = (await api('GET', '/api/me/claude/accounts')).accounts.find((a) => a.name === 'Work').id
+    const p = await open(browser, srv, size, 'alice', { init: sockets, workers: false })
+    const far = (offline, more) => project('shop').then((x) => ({ ...x, id: 'far', name: 'far-shop', memory: '', cpus: '', pids: 0, ...more, elsewhere: { name: 'Second server', offline } }))
+    let offline = true
+    let levels = {}
+    // (One that is slow to answer, and one that can't.)
+    let slow = null
+    let broken = ''
+    await p.page.route(/\/api\/projects\/far\b/, (r) => {
+      const at = new URL(r.request().url()).pathname
+      if (offline) return r.fulfill({ status: 503, json: { error: 'the server is offline' } })
+      if (broken && at.endsWith(broken)) return r.fulfill({ status: 500, json: { error: 'no' } })
+      if (slow && at.endsWith('/env')) return slow.then(() => r.fulfill({ json: { keys: ['FAR_KEY'], env: '' } }))
+      if (at.endsWith('/runtime')) return r.fulfill({ json: { sandbox: { available: true, ready: true, memory: '6g', images: [] }, agents: {} } })
+      if (at.endsWith('/env')) return r.fulfill({ json: { keys: ['FAR_KEY'], env: '' } })
+      if (at.endsWith('/container')) return r.fulfill({ json: [] })
+      return r.fulfill({ json: { plugins: [] } })
+    })
+    // What I chose for it is this server's to know, as it would be there.
+    const answers = (glob, f) => p.page.route(glob, async (r) => {
+      const res = await r.fetch()
+      await r.fulfill({ response: res, json: f(await res.json()) })
+    })
+    let account = work
+    let conn = 'c2'
+    await answers('**/api/me/claude/accounts', (v) => ({ ...v, projects: { ...v.projects, far: account } }))
+    await answers('**/api/me/github', (v) => ({ ...v, conns: [{ id: 'c1', label: 'alice', login: 'alice', connectedAt: 1 }, { id: 'c2', label: 'Acme', login: 'alice', connectedAt: 2 }], default: 'c1', projects: { far: conn } }))
+    await answers('**/api/settings/tools', (v) => ({ ...v, ...levels, projects: { ...v.projects, ...levels.projects } }))
+    const visit = async (hash, project) => {
+      await p.go('#/settings/look')
+      // (Its rows are there once the page has heard what there is.)
+      await p.page.locator('.set-main .sb').first().waitFor()
+      await hear(p, { t: 'project', project })
+      await p.page.evaluate((h) => void (location.hash = h), hash)
+    }
+
+    // On its page: neither as usual nor none, where nobody knows.
+    const UNREAD = 'Can’t be read right now (offline)'
+    const sub = async (at) => (await p.at(at).locator('.sr-head').innerText()).split('\n').slice(1).join(' ')
+    const value = (at) => p.at(at).locator('.sr-text').innerText()
+    const says = async (what, at, wanted) => {
+      const got = [await sub(at), await value(at)]
+      if (got.join() !== wanted.join()) fail(where, `${what}, ${at}: ${JSON.stringify(got)}, not ${JSON.stringify(wanted)}`)
+    }
+    await visit(settings('far'), await far(true))
+    await drawn(p)
+    for (const at of ['secrets', 'plugins', 'containers', 'limits']) await says('offline', at, [UNREAD, ''])
+    const THERE = 'Runs on Second server: a variable used there instead isn’t shown'
+    await says('offline', 'claude', [`This project only ${THERE}`, 'Work'])
+    await says('offline', 'github', [`This project only ${THERE}`, 'Acme'])
+    // Back: as it says itself, without coming here again.
+    offline = false
+    await hear(p, { t: 'project', project: await far(false) })
+    if (!(await soon(async () => (await value('secrets')) === '1 variable' && (await value('limits')) === '6 GB'))) fail(where, `back again: ${await value('secrets')}, ${await value('limits')}`)
+    await says('back again', 'secrets', ['This project only', '1 variable'])
+    await says('back again', 'plugins', ['As usual', 'None'])
+    await says('back again', 'containers', ['', 'None running'])
+    // There, but one of them fails, and another takes its time: only the
+    // first is said not to be read.
+    broken = '/container'
+    let answer
+    slow = new Promise((ok) => (answer = ok))
+    await visit(settings('far'), await far(false))
+    await drawn(p)
+    await says('one fails', 'containers', ['Can’t be read right now', ''])
+    await says('one is slow', 'secrets', ['', ''])
+    answer()
+    if (!(await soon(async () => (await value('secrets')) === '1 variable'))) fail(where, `once it answered: ${await value('secrets')}`)
+    broken = ''
+    slow = null
+    // Its own limits are known all along.
+    offline = true
+    await visit(settings('far'), await far(true, { memory: '2g' }))
+    await drawn(p)
+    if (!/^2 GB/.test(await value('limits')) || (await sub('limits')) !== 'This project only') fail(where, `its own limits, offline: ${await sub('limits')}, ${await value('limits')}`)
+
+    // Among those with an account, a connection, of their own.
+    const row = (at) => p.page.locator(`.set-main .sr-go[href="${settings('far', at)}"]`)
+    for (const [topic, at, name, set] of [['accounts', 'claude', 'Work', (v) => (account = v)], ['github', 'github', 'Acme', (v) => (conn = v)]]) {
+      const kept = topic === 'accounts' ? account : conn
+      await visit(`#/settings/${topic}`, await far(true))
+      await row(at).waitFor()
+      const text = (await row(at).innerText()).split('\n').join(' ')
+      if (text !== `far-shop This project only ${THERE} ${name}`) fail(where, `${topic}: its row says ${JSON.stringify(text)}`)
+      // One that is gone: as for the projects here.
+      set('gone')
+      await visit(`#/settings/${topic}`, await far(true))
+      await row(at).waitFor()
+      if (!(await row(at).innerText()).includes(topic === 'accounts' ? 'Choose an account' : 'None')) fail(where, `${topic}: chosen and gone, its row says ${await row(at).innerText()}`)
+      set('')
+      await visit(`#/settings/${topic}`, await far(true))
+      await p.page.locator('.set-main .sr-btn').filter({ hasText: 'Set for one project' }).waitFor()
+      if (await row(at).count()) fail(where, `${topic}: without a choice of its own it has a row`)
+      set(kept)
+    }
+
+    // Its variables and plugins: as its server says, or that it couldn't be read.
+    const note = p.page.locator('.set-main .sb-note')
+    for (const [topic, at] of [['tools', 'plugins'], ['env', 'secrets']]) {
+      const mine = p.page.locator('.set-main [data-at^="my-"]').first()
+      levels = {}
+      await visit(`#/settings/${topic}`, await far(false))
+      await mine.waitFor()
+      if (await note.count()) fail(where, `${topic}: with nothing left out it says ${await note.innerText()}`)
+      levels = { projects: { far: { env: 2, plugins: { on: { names: ['lint@acme'], others: 0 }, off: { names: [], others: 0 } } } } }
+      await visit(`#/settings/${topic}`, await far(false))
+      await row(at).waitFor()
+      levels = { unread: ['Second server', 'Third server'] }
+      await visit(`#/settings/${topic}`, await far(true))
+      await note.waitFor()
+      if ((await note.allInnerTexts()).join() !== 'Second server, Third server couldn’t be read: what is set for projects there isn’t listed.') fail(where, `${topic}: ${await note.allInnerTexts()}`)
+      if (await row(at).count()) fail(where, `${topic}: a row of what couldn't be read`)
+    }
+    await p.ctx.close()
+    console.log(where + ': done')
+  }
+
   /** There and back; what is typed stays; and removing one. */
   async function ways(browser, size) {
     const where = `project-ways, ${size}`
@@ -519,5 +643,5 @@ export function projectPageRounds({ opt, sizes, fail, standsOut, server, bin, po
     console.log(where + ': done')
   }
 
-  return { 'project-roles': roles, 'project-devices': devices, 'project-elsewhere': another, 'project-ways': ways, 'project-steady': steady, 'project-rules': rules }
+  return { 'project-roles': roles, 'project-devices': devices, 'project-elsewhere': another, 'project-offline': away, 'project-ways': ways, 'project-steady': steady, 'project-rules': rules }
 }

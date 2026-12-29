@@ -43,9 +43,7 @@ case "$*" in
   "kill "*|*" kill "*) echo "$*" >> "$(dirname "$0")/killed" ;;
 esac
 `
-	if err := os.WriteFile(s.podman, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	putPodman(t, s.podman, script)
 	d, err := s.m.Sandbox().PutImage(sandbox.ImageDef{Name: "hush-image", Containerfile: "RUN true"})
 	if err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -16,6 +17,23 @@ import (
 	"github.com/tattsun/collie/internal/session"
 	"github.com/tattsun/collie/internal/store"
 )
+
+// putPodman has the script in Podman's place, also in that of another one while
+// a server uses it: a script that is being run can't be written ("text file
+// busy"), and one that a process being started has open for writing can't be run.
+func putPodman(t *testing.T, path, script string) {
+	t.Helper()
+	next := path + ".next"
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(next, []byte(script), 0o755)
+	syscall.ForkLock.RUnlock()
+	if err == nil {
+		err = os.Rename(next, path)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 // newPaddockServer is newAuditedServer with a podman that answers (it does
 // nothing): paddocks need containers.
@@ -35,9 +53,7 @@ func newPaddockServer(t *testing.T) *testServer {
 		t.Fatal(err)
 	}
 	podman := filepath.Join(t.TempDir(), "podman")
-	if err := os.WriteFile(podman, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	putPodman(t, podman, "#!/bin/sh\nexit 1\n")
 	sb := sandbox.New(sandbox.Config{Podman: podman, DataDir: data})
 	if !sb.Available() {
 		t.Skip("isolation needs Linux")

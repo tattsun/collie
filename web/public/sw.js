@@ -119,7 +119,7 @@ const PAGES = {
   'recovery-approval': '/#/settings/users?at=recoveries,users',
   'recovery-link': '/#/settings/devices?at=passkeys',
   'recovery-used': '/#/settings/devices?at=passkeys',
-  firewall: '/#/admin/containers',
+  firewall: '/#/settings/resources?at=containers',
 }
 
 // The server sends only {sid, project, title, status, lang} (for the
@@ -146,7 +146,7 @@ self.addEventListener('push', (e) => {
         tag: 'collie-' + kind,
         renotify: true,
         icon: '/icon-192.png',
-        data: { url: kind.startsWith('disk.') ? '/#/admin/storage' : '/' },
+        data: { url: kind.startsWith('disk.') ? '/#/settings/resources?at=disks' : '/' },
       }),
     )
     return

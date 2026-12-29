@@ -3,11 +3,13 @@
 // may take and do, and what runs now. What lets agents do less is saved as
 // it is tapped; what lets them do more takes Save, and the questions and the
 // passkey check that go with it (projectSave.ts, and the server's own).
+import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
-import { draftKey, type ProjectSet, RESTARTS, useChoice, useProjectSave, WORKING } from '../projectSave'
+import { RESTARTS, useChoice, useProjectSave, WORKING } from '../projectSave'
 import { draftOver } from '../settingsDrafts'
+import type { Saved } from '../settingsSave'
 import { mayStopAll, me, projectSandbox, toast, toastError } from '../store'
 import type { ContainerInfo, Project } from '../types'
 import { cls } from '../util'
@@ -49,7 +51,7 @@ export function RunsWhere({ p, active }: { p: Project; active: boolean }) {
   )
 }
 
-const Unenforced = () => (
+export const Unenforced = () => (
   <p class="warn small">
     <IAlert size={12} /> {t('Resource limits are not enforced on this server: Collie is not running under a systemd user session (see deploy/install.sh).')}
   </p>
@@ -63,31 +65,46 @@ function memoryText(limit: string | undefined): string {
   return mb >= 1024 ? `${Math.round((mb / 1024) * 10) / 10} GB` : `${Math.round(mb)} MB`
 }
 
+/** Memory, CPUs and processes a container may take ('', 0 or none: as is usual). */
+export interface LimitsSet {
+  memory?: string
+  cpus?: string
+  pids?: number
+}
+
+/** Limits as a row says them. */
+export const limitsIn = (l: LimitsSet) =>
+  [memoryText(l.memory), l.cpus && l.cpus !== '0' && t('{n} CPUs', { n: l.cpus }), l.pids && t('{n} procs', { n: l.pids })].filter(Boolean).join(' · ') || t('No limits')
+
 /** What a container of the project may take, with what is as for the others. */
 export function limitsText(p: Project): string {
   const sb = projectSandbox(p)
-  const [memory, cpus] = [memoryText(p.memory || sb.memory), p.cpus || sb.cpus]
-  return [memory, cpus && t('{n} CPUs', { n: cpus }), p.pids && t('{n} procs', { n: p.pids })].filter(Boolean).join(' · ') || t('No limits')
+  return limitsIn({ memory: p.memory || sb.memory, cpus: p.cpus || sb.cpus, pids: p.pids })
 }
 
-const FIELDS = ['memory', 'cpus', 'pids'] as const
-/** Of these, only what was typed is sent. */
 export function Limits({ p }: { p: Project }) {
   const sb = projectSandbox(p)
   const { busy, save } = useProjectSave(p)
-  const d = {
-    memory: draftOver(draftKey(p, 'memory'), p.memory || ''),
-    cpus: draftOver(draftKey(p, 'cpus'), p.cpus || ''),
-    pids: draftOver(draftKey(p, 'pids'), p.pids ? String(p.pids) : ''),
-  }
-  const usual = { memory: sb.memory, cpus: sb.cpus, pids: sb.pids }
+  return (
+    <LimitsForm at={`projects/${p.id}`} saved={p} usual={sb} busy={busy} save={(now, was) => save(now, was, RESTARTS())}>
+      <p class="dim small">{t('For each member’s container here. Empty: as for the others.')}</p>
+      {sb.limits === false && <Unenforced />}
+    </LimitsForm>
+  )
+}
+
+const FIELDS = ['memory', 'cpus', 'pids'] as const
+/** The limits, of which only what was typed is saved. at: the key of their drafts. */
+export function LimitsForm({ at, saved, usual, busy, save, children }: { at: string; saved: LimitsSet; usual: LimitsSet; busy: boolean; save: (now: LimitsSet, was: LimitsSet) => Promise<Saved>; children: ComponentChildren }) {
+  const now = { memory: saved.memory || '', cpus: saved.cpus || '', pids: saved.pids ? String(saved.pids) : '' }
+  const d = { memory: draftOver(`${at}/memory`, now.memory), cpus: draftOver(`${at}/cpus`, now.cpus), pids: draftOver(`${at}/pids`, now.pids) }
   const name = { memory: t('Memory'), cpus: t('CPUs'), pids: t('Processes') }
   const typed = FIELDS.filter((k) => d[k].dirty)
   const changed = FIELDS.filter((k) => d[k].changed)
   const put = async (over: boolean) => {
-    const as = (of: (k: (typeof FIELDS)[number]) => string) => Object.fromEntries(typed.map((k) => [k, k === 'pids' ? Number(of(k)) || 0 : of(k).trim()])) as ProjectSet
+    const as = (of: (k: (typeof FIELDS)[number]) => string): LimitsSet => Object.fromEntries(typed.map((k) => [k, k === 'pids' ? Number(of(k)) || 0 : of(k).trim()]))
     const v = Object.fromEntries(typed.map((k) => [k, d[k].value]))
-    if ((await save(as((k) => d[k].value), as((k) => (over ? { memory: p.memory || '', cpus: p.cpus || '', pids: String(p.pids || '') }[k] : d[k].was)), RESTARTS())) === 'saved') for (const k of typed) d[k].done(v[k], v[k].trim())
+    if ((await save(as((k) => d[k].value), as((k) => (over ? now[k] : d[k].was)))) === 'saved') for (const k of typed) d[k].done(v[k], v[k].trim())
   }
   return (
     <form
@@ -104,7 +121,7 @@ export function Limits({ p }: { p: Project }) {
             <input
               class="input"
               value={d[k].value}
-              placeholder={t('{value} (default)', { value: usual[k] || t('none') })}
+              placeholder={t('{value} (default)', { value: (usual[k] !== '0' && usual[k]) || t('none') })}
               inputMode={k === 'cpus' ? 'decimal' : k === 'pids' ? 'numeric' : undefined}
               autocomplete="off"
               autocapitalize="off"
@@ -117,10 +134,9 @@ export function Limits({ p }: { p: Project }) {
           </label>
         ))}
       </div>
-      <p class="dim small">{t('For each member’s container here. Empty: as for the others.')}</p>
-      {sb.limits === false && <Unenforced />}
+      {children}
       {changed.length && !busy ? (
-        <ChangedElsewhere now={changed.map((k) => `${name[k]}: ${(k === 'pids' ? p.pids : p[k]) || t('Default')}`).join('\n')} busy={busy} onTake={() => changed.forEach((k) => d[k].drop())} onSave={() => void put(true)} />
+        <ChangedElsewhere now={changed.map((k) => `${name[k]}: ${now[k] || t('Default')}`).join('\n')} busy={busy} onTake={() => changed.forEach((k) => d[k].drop())} onSave={() => void put(true)} />
       ) : (
         <SaveBar dirty={typed.length > 0} busy={busy} onDrop={() => FIELDS.forEach((k) => d[k].drop())} />
       )}
@@ -231,7 +247,7 @@ export function Containers({ p, list, reload }: { p: Project; list: ProjectConta
         })}{' '}
         {admin &&
           (custom ? (
-            <a href="#/admin/containers">{t('details')}</a>
+            <a href="#/settings/resources?at=agent-images">{t('details')}</a>
           ) : (
             <button type="button" class="link-btn" onClick={() => setShowLog(true)}>
               {t('details')}

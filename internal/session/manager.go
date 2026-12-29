@@ -194,7 +194,7 @@ type Manager struct {
 	// its agent starts) take turns, per session (see worktrees.go).
 	wtMu    sync.Mutex
 	wtLocks map[string]*sync.Mutex
-	// The latest scan of the disk space (Admin → Storage).
+	// The latest scan of the disk space (Settings → Containers and storage).
 	storage storageState
 
 	// Schedules (see schedules.go): schedMu serializes starting runs and
@@ -421,7 +421,7 @@ func (m *Manager) migrateUnread() {
 }
 
 // adminLimits are the default limits of containers an admin chose under
-// Admin → Containers (sandbox.Limits).
+// Settings → Containers and storage (sandbox.Limits).
 func (m *Manager) adminLimits() sandbox.Limits {
 	st := m.st.Settings()
 	return sandbox.Limits{Memory: st.ContainerMemory, CPUs: st.ContainerCPUs, Pids: st.ContainerPids}

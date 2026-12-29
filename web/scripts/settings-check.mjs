@@ -41,9 +41,7 @@ const bad = (s) => {
 
 // ---------------------------------------------------------------- the screens
 
-/** Each settings screen: its address in the contents, and where its content
- *  starts: a component, or the part of one shown for a tab. */
-const admin = (tab) => ({ of: 'AdminPage', tab })
+/** Each settings screen: its address in the contents, and the component its content starts with. */
 const screens = {
   '#/settings/devices': { of: 'DevicesTopic' },
   '#/settings/notifications': { of: 'NotificationsTopic' },
@@ -60,18 +58,16 @@ const screens = {
   '#/settings/groups': { of: 'GroupsTopic' },
   '#/settings/groups/{group}': { of: 'GroupPageOf' },
   '#/settings/users': { of: 'UsersTopic' },
+  '#/settings/resources': { of: 'ResourcesTopic' },
+  '#/settings/updates': { of: 'UpdatesTopic' },
   '#/p/{project}/settings': { of: 'ProjectSettings' },
-  '#/admin/containers': admin('containers'),
-  '#/admin/storage': admin('storage'),
-  '#/admin/metrics': admin('metrics'),
-  '#/admin/updates': admin('updates'),
 }
 /** Components whose insides are not settings of their own: dialogs, what is
  *  put into a card, and what is shown for a moment. */
-const inside = new Set(['Modal', 'LinkBox', 'PendingBanner', 'ToSettings', 'TabLink'])
+const inside = new Set(['Modal', 'LinkBox', 'PendingBanner', 'ToSettings'])
 /** What a topic's page is made of (SettingRow.tsx): what is put into them is
  *  read, and not they themselves. One that only says something, or leads to
- *  where it is set, needs no place. */
+ *  where it is set, needs no place; with one, it is a row like the others. */
 const rows = new Set(['SettingRow', 'SettingField', 'SettingSwitch'])
 const parts = new Set([...rows, 'SettingBlock', 'SettingFixed', 'SettingAct', 'SettingFailed', 'SettingLink', 'OwnChip', 'SaveBar', 'Unsaved'])
 
@@ -100,15 +96,6 @@ const strings = (v) => {
   const out = []
   walk(v, (n) => void (n.type === 'Literal' && typeof n.value === 'string' && out.push(n.value)))
   return out
-}
-/** The tab a test is of ("tab === 'users'"): the one it needs, or none. */
-function tabOf(test) {
-  let is
-  walk(test, (n) => {
-    if (n.type !== 'BinaryExpression' || n.left.type !== 'Identifier' || n.left.name !== 'tab' || n.right.type !== 'Literal') return
-    if (n.operator === '===') is = n.right.value
-  })
-  return is
 }
 /** The texts of a heading or a label: the t()'s in it, and what is written plainly. */
 function textsOf(n) {
@@ -152,10 +139,6 @@ function read(screen) {
     seen.add(name + marks)
     const visit = (root, marks, inCard) =>
       walk(root, (n) => {
-        if (n.type === 'LogicalExpression' && n.operator === '&&' && screen.tab !== undefined && name === screen.of) {
-          const tab = tabOf(n.left)
-          if (tab !== undefined && tab !== screen.tab) return false
-        }
         if (n.type !== 'JSXElement') return
         const tag = n.openingElement.name.name
         if (inside.has(tag)) return false
@@ -163,11 +146,11 @@ function read(screen) {
         for (const m of own) places.set(m, lineOf(c, n))
         const here = [...marks, ...own]
         const cls = strings(attr(n, 'class')).join(' ')
-        const kind = tag === 'Toggle' ? 'switch' : rows.has(tag) ? 'row' : tag === 'SettingBlock' ? 'heading' : /^h[23]$/.test(tag) ? 'heading' : tag === 'section' && /\bcard\b/.test(cls) ? 'card' : ''
+        const kind = tag === 'Toggle' ? 'switch' : rows.has(tag) || (tag === 'SettingLink' && own.length) ? 'row' : tag === 'SettingBlock' ? 'heading' : /^h[23]$/.test(tag) ? 'heading' : tag === 'section' && /\bcard\b/.test(cls) ? 'card' : ''
         // A card, and its heading, are in the contents too by the places in it.
         let within = inCard
         if (kind === 'card') walk(n.children, (x) => void (x.type === 'JSXElement' && (within = [...within, ...strings(attr(x, parts.has(x.openingElement.name.name) ? 'at' : 'data-at'))])))
-        // (Rows that only lead to where a thing is set are for the contents to have by that place.)
+        // (Rows that only lead to where a thing is set, with no mark of their own, are for the contents to have by that place.)
         let leads = tag === 'SettingBlock' && !own.length
         if (tag === 'SettingBlock') {
           const its = rowsIn(n.children)
@@ -216,9 +199,7 @@ for (const [to, screen] of Object.entries(screens)) {
     if (!marks) bad(`settingsIndex.ts: ${s.id} doesn't say where on ${to} it is (?at=)`)
     for (const m of marks || []) if (!places.has(m)) bad(`settingsIndex.ts: ${s.id} leads to "${m}" on ${to}, where no data-at="${m}" is`)
   }
-  // (What is over a screen's tabs is in the contents once.)
-  const over = new Set(Object.entries(screens).flatMap(([x, y]) => (y.of === screen.of ? (byScreen.get(x) || []).flatMap((s) => at(s)[1]?.split(',') || []) : [])))
-  for (const [m, where] of places) if (!known.has(m) && !over.has(m) && !m.startsWith('added-')) bad(`${where}: "${m}" on ${to} is not in settingsIndex.ts`)
+  for (const [m, where] of places) if (!known.has(m) && !m.startsWith('added-')) bad(`${where}: "${m}" on ${to} is not in settingsIndex.ts`)
   // (With what a paddock's own page has: a way to it may leave out which one.)
   const [, , topic] = to.split('/')
   if (to.startsWith('#/settings/')) onPage.set(topic, [...(onPage.get(topic) || []), ...things.filter((x) => x.kind !== 'card').flatMap((x) => x.texts)])
@@ -227,8 +208,8 @@ for (const [to, screen] of Object.entries(screens)) {
     const its = [...x.marks, ...x.within].filter((m) => known.has(m))
     if (!its.length && !x.texts.some((k) => plain.has(k)))
       bad(`${x.at}: a ${x.kind}${x.texts.length ? ` ("${x.texts[0]}")` : ''} on ${to} is not in Settings: give it a data-at and add it to settingsIndex.ts`)
-    // Found by what it says itself. (The metrics' cards are figures.)
-    if (x.kind !== 'card' && !x.marks.includes('metrics')) for (const text of x.texts) if (!plain.has(text) && !text.includes('{')) headings.push({ ...x, to, text, its })
+    // Found by what it says itself.
+    if (x.kind !== 'card') for (const text of x.texts) if (!plain.has(text) && !text.includes('{')) headings.push({ ...x, to, text, its })
   }
 }
 for (const h of headings) {
@@ -255,7 +236,7 @@ for (const s of SETTINGS) {
   for (const [k, test] of Object.entries(own)) if (s.to.includes(k) !== !!test) bad(`settingsIndex.ts: ${s.id} has ${k} in its address and no test of which have it, or the other way round`)
   // What only admins may open is said to be theirs.
   const nobody = { admin: false, desktop: false, isolation: true, createGroups: true, paddocks: true, github: true }
-  if ((s.to.startsWith('#/admin') || s.scope === 'server') && (!s.when || s.when(nobody))) bad(`settingsIndex.ts: ${s.id} is an admin's, and is shown to everyone`)
+  if (s.scope === 'server' && (!s.when || s.when(nobody))) bad(`settingsIndex.ts: ${s.id} is an admin's, and is shown to everyone`)
   // Words in both languages.
   if (!/[a-z]/i.test(s.words) || !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(s.words)) bad(`settingsIndex.ts: ${s.id} has words in one language only`)
 }
@@ -427,14 +408,34 @@ check('what another build adds is found, by its name if it says no more', () => 
   assert.equal(got('ベータ')[0], 'section:channel')
   assert.equal(got('書き出し')[0], 'tab:audit-export')
   const one = (id) => extra.find((x) => x.id === id).s
-  assert.equal(one('tab:license').topic, 'tab:license')
+  assert.equal(one('tab:license').topic, 'license')
   assert.equal(one('tab:audit-export').topic, 'log')
-  assert.equal(one('tab:license').to, '#/admin/license?at=' + addedMark('license'))
-  assert.equal(one('section:channel').to, '#/admin/updates?at=' + addedMark('channel'))
+  assert.equal(one('tab:license').to, '#/settings/license?at=' + addedMark('license'))
+  assert.equal(one('tab:audit-export').to, '#/settings/log?at=' + addedMark('audit-export'))
+  assert.equal(one('section:channel').to, '#/settings/updates?at=' + addedMark('channel'))
   assert.equal(one('screen:reports').to, '#/reports')
   assert.ok(SCREENS_GROUP.name)
   // (Admin's, and nobody else's.)
   assert.equal(one('tab:license').when({ admin: false }), false)
+})
+
+check('Admin’s addresses, also of what another build adds and with a place on it, lead on', () => {
+  const to = {
+    '#/admin': '#/settings',
+    '#/admin/': '#/settings',
+    '#/admin/users': '#/settings/users',
+    '#/admin/containers': '#/settings/resources?at=containers',
+    '#/admin/storage': '#/settings/resources?at=disks',
+    '#/admin/metrics': '#/settings/resources?at=metrics',
+    '#/admin/updates': '#/settings/updates',
+    '#/admin/updates?at=added-update-token': '#/settings/updates?at=added-update-token',
+    '#/admin/license': '#/settings/license?at=added-license',
+    '#/admin/license?at=added-license': '#/settings/license?at=added-license',
+    '#/admin/constructor': '#/settings/constructor?at=added-constructor', // (no name an object has by itself)
+  }
+  for (const [old, wanted] of Object.entries(to)) assert.equal(movedTo(old), wanted, old)
+  // (And once only: what they lead to stays.)
+  for (const x of Object.values(to)) assert.equal(movedTo(x), x)
 })
 
 for (const [name, fn] of cases) {

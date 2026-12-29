@@ -4,7 +4,7 @@
 #   gh workflow run release.yml -f tag=v0.3.0
 #   and once the build and the tests have passed, approve `publish` (Review
 #   deployments).
-# Servers find it through Admin → Updates. Tags with a suffix (v0.4.0-rc.1)
+# Servers find it through Settings → Updates. Tags with a suffix (v0.4.0-rc.1)
 # become pre-releases, which servers do not update to.
 #
 # Anyone allowed to run workflows, agents included, can start a release,

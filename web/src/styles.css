@@ -347,9 +347,6 @@ h2 {
   [data-side-closed] .main > .whatsnew {
     margin-left: 58px;
   }
-  [data-side-closed] .main > .page.admin {
-    padding-left: max(16px, 58px - max(0px, (100vw - 980px) / 2));
-  }
 }
 .side-open .badge {
   position: absolute;
@@ -4156,11 +4153,6 @@ pre.out.error-box {
 .prow-card.archived {
   opacity: 0.55;
 }
-.danger-zone {
-  margin-top: 28px;
-  display: flex;
-  justify-content: center;
-}
 .changes {
   max-width: 980px;
   margin: 0 auto;
@@ -5373,6 +5365,7 @@ button.file-media {
   flex: none;
 }
 .disk-paths {
+  flex-basis: 12em;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -5532,18 +5525,6 @@ a.cn-title:hover {
 .list-row.muted {
   opacity: 0.55;
 }
-.link-row {
-  display: block;
-  color: var(--text);
-  text-decoration: none;
-}
-.chip.ok-chip {
-  color: var(--green);
-}
-.chip.warn-chip {
-  color: var(--amber);
-  margin-left: 4px;
-}
 /* The code AWS's sign-in page shows, to compare at a glance. */
 .aws-code {
   align-self: flex-start;
@@ -5573,24 +5554,6 @@ a.cn-title:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.tabs.flat {
-  border: 0;
-  padding: 0;
-  margin-bottom: 14px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.admin .card {
-  margin-bottom: 0;
-}
-.admin {
-  max-width: 980px;
-  width: 100%;
-  margin: 0 auto;
-}
-.form-inline {
-  margin: 12px 0 16px;
 }
 .select.tiny {
   width: auto;

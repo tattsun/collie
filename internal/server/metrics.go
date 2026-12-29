@@ -16,10 +16,10 @@ import (
 )
 
 // The server's metrics (package metrics): how loaded the machine is and
-// how much Collie is used, over the last hour to the last 30 days. Admins
-// see them, under Admin → Metrics; everyone else too while an admin lets
-// them (model.Settings.MetricsPublic), at #/metrics. Only admins see the
-// disks' paths and who is using what.
+// how much Collie is used, over the last hour to the last 30 days, at
+// #/metrics. Admins see them; everyone else too while an admin lets them
+// (model.Settings.MetricsPublic). Only admins see the disks' paths and who
+// is using what.
 
 // ServerMetrics is another server's metrics (see Options.MetricsElsewhere).
 type ServerMetrics struct {

@@ -32,8 +32,11 @@ export interface Screen extends Described {
   view: ComponentType<{ rest: string[]; query: URLSearchParams }>
 }
 
-/** A tab of its own in Admin, at #/admin/<id> (before Activity). */
+/** Settings of the build's own, which only admins see, under Collie's of the
+ *  topic they go with, or on a page of their own. */
 export interface AdminTab extends Described {
+  /** Without a topic, the page is at #/settings/<id>. (#/admin/<id>, where
+   *  it used to be, leads there or to its topic.) */
   id: string
   label: () => string
   view: ComponentType
@@ -45,7 +48,7 @@ export interface AdminTab extends Described {
 
 /** A card on one of Collie's own screens. */
 export interface Section extends Described {
-  /** Where it goes: 'admin-updates' is Admin → Updates, above the version. */
+  /** Where it goes: 'admin-updates' is Settings → Updates, above the version. */
   where: 'admin-updates'
   /** Tells the build's cards apart (adding one again replaces it). */
   id: string

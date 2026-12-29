@@ -18,10 +18,10 @@ import (
 // limit.
 //
 // Which apply to a project's containers, field by field: the project's
-// own (Project → Settings), else the admins' default (Admin → Containers,
-// SetDefaultLimits), else the server's (Config: its --container-* flags or
-// COLLIE_CONTAINER_* variables, else worked out from the machine). Every
-// project's, a Home's too, and its checks'.
+// own (its Settings), else the admins' default (Settings → Containers and
+// storage, SetDefaultLimits), else the server's (Config: its --container-*
+// flags or COLLIE_CONTAINER_* variables, else worked out from the machine).
+// Every project's, a Home's too, and its checks'.
 type Limits struct {
 	Memory string `json:"memory,omitempty"`
 	CPUs   string `json:"cpus,omitempty"`

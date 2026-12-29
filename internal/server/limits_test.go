@@ -11,7 +11,7 @@ import (
 	"github.com/tattsun/collie/internal/sandbox"
 )
 
-// Admin → Containers: the default limits of containers. Only admins read
+// Settings → Containers and storage: the default limits of containers. Only admins read
 // and change them, with a recent passkey check; values are checked; a
 // change reaches the containers' limits and the projects' grey defaults,
 // and the audit log says who changed what to what.

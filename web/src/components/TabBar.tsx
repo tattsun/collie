@@ -38,7 +38,7 @@ export function tabOf(r: Route): Tab {
     case 'more':
     case 'room':
     case 'settings':
-    case 'admin':
+    case 'metrics':
     case 'help':
     case 'module':
       return 'more'

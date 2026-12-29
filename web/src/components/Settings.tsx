@@ -1,13 +1,14 @@
 // Settings: the one way in to every setting, by topic or by typing what one
-// calls it. A topic is a page here (PAGES), or for now leads to the screens
-// its settings are on (Admin, a project's page), each with the way back up
-// (ToSettings in ui.tsx). A paddock's page is in the topic of the paddocks,
-// and a group's in that of the groups.
+// calls it. A topic is a page here (PAGES), with what another build adds to
+// it, or one that build has of its own (modules.ts). A paddock's page is in
+// the topic of the paddocks, and a group's in that of the groups. A project's
+// settings are on a screen of its own, with the way back up (ToSettings in
+// ui.tsx).
 // What there is, and where, is in settingsIndex.ts.
 import type { ComponentType } from 'preact'
 import { computed } from '@preact/signals'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, recoveriesForMe, route, sandbox, stateLoaded, updateStatus, users, version } from '../store'
+import { antigravityStatus, back, canCreateGroups, claudeMissing, codexStatus, desktop, go, groups, homeProject, keepHere, keptHere, lookedAt, me, narrow, notifyEnabled, openCodeStatus, opsStatus, paddocks, passkeyCount, projectById, projectManager, projects, projectSandbox, recoveriesForMe, route, sandbox, stateLoaded, updateStatus, users, version } from '../store'
 import { paddockMine } from '../paddockSave'
 import { hasDraft } from '../settingsDrafts'
 import { signingIn } from '../signIns'
@@ -15,7 +16,7 @@ import { theme, themeName } from '../theme'
 import { lang, t } from '../i18n'
 import { ja } from '../i18n-ja'
 import { adminTabs, screens, sections } from '../modules'
-import { addedSettings, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS, type Can, type ProjectCan, type Setting } from '../settingsIndex'
+import { addedMark, addedSettings, addedTopic, GROUPS, SCOPES, SCREENS, SCREENS_GROUP, SETTINGS, type Can, type ProjectCan, type Setting } from '../settingsIndex'
 import { hitsIn, searchSettings, type Findable } from '../settingsSearch'
 import { highlightParts } from '../fuzzy'
 import { groupMine } from '../groupSave'
@@ -37,9 +38,11 @@ import { LookTopic } from './SettingsLook'
 import { NotificationsTopic } from './SettingsNotifications'
 import { PaddockIn, PaddocksTopic } from './SettingsPaddocks'
 import { ProjectsTopic } from './SettingsProjects'
+import { ResourcesTopic } from './SettingsResources'
 import { EnvTopic, ToolsTopic } from './SettingsTools'
 import { UsersTopic } from './SettingsUsers'
 import { ToSettings } from './ui'
+import { phaseName, UpdatesTopic } from './Updates'
 
 // ---------------------------------------------------------------- what is there for me
 
@@ -58,6 +61,8 @@ const PAGES: Record<string, ComponentType> = {
   paddocks: PaddocksTopic,
   groups: GroupsTopic,
   users: UsersTopic,
+  resources: ResourcesTopic,
+  updates: UpdatesTopic,
 }
 /** Those whose things have a page each. */
 const ONES: Record<string, ComponentType<{ id: string; onBack: () => void }>> = { paddocks: PaddockIn, groups: GroupIn }
@@ -148,30 +153,27 @@ interface TopicShown {
   id: string
   name: string
   lead: string
-  entries: Entry[]
-  /** The one screen it is all of, when that has nothing else: opened at once. */
-  to?: string
+  /** Its page, or the screen another build adds. */
+  to: string
 }
 
 /** The topics there is something for me in, by group. */
 const shown = computed(() => {
   const by = groupBy(entries.value, (e) => e.s.topic)
-  // How many topics each screen is part of.
-  const topicsAt = groupBy(entries.value, (e) => pathOf(e.s.to))
-  const topic = (id: string, name: string, lead = ''): TopicShown | null => {
-    const list = by.get(id)
-    if (!list) return null
-    const at = pathOf(list[0].s.to)
-    const alone = !list[0].kind && list.every((e) => pathOf(e.s.to) === at) && topicsAt.get(at)!.every((e) => e.s.topic === id)
-    return { id, name, lead, entries: list, to: alone ? at : list.length === 1 ? list[0].to : undefined }
-  }
-  const added = (prefix: string) => entries.value.filter((e) => e.s.topic.startsWith(prefix)).map((e) => topic(e.s.topic, e.name))
+  const topic = (x: { id: string; name: string; lead: string }): TopicShown => ({ id: x.id, name: t(x.name), lead: t(x.lead), to: `#/settings/${x.id}` })
+  const added = (of: string) => entries.value.filter((e) => e.s.id.startsWith(of))
   return [
-    ...GROUPS.map((g) => ({ id: g.id, name: t(g.name), topics: [...g.topics.map((x) => topic(x.id, t(x.name), t(x.lead))), ...(g.id === 'server' ? added('tab:') : [])] })),
-    { id: SCREENS_GROUP.id, name: t(SCREENS_GROUP.name), topics: added('screen:') },
-  ]
-    .map((g) => ({ ...g, topics: g.topics.filter((x): x is TopicShown => !!x) }))
-    .filter((g) => g.topics.length)
+    ...GROUPS.map((g) => ({
+      id: g.id,
+      name: t(g.name),
+      topics: [
+        ...g.topics.filter((x) => by.has(x.id)).map(topic),
+        // (Those of another build that go with none of these.)
+        ...(g.id === 'server' ? added('tab:').filter((e) => `tab:${e.s.topic}` === e.s.id && !PAGES[e.s.topic]).map((e) => ({ id: e.s.topic, name: e.name, lead: e.hint, to: `#/settings/${e.s.topic}` })) : []),
+      ],
+    })),
+    { id: SCREENS_GROUP.id, name: t(SCREENS_GROUP.name), topics: added('screen:').map((e) => ({ id: e.s.topic, name: e.name, lead: e.hint, to: e.s.to })) },
+  ].filter((g) => g.topics.length)
 })
 
 function groupBy<T>(list: T[], key: (x: T) => string): Map<string, T[]> {
@@ -193,8 +195,6 @@ function where(e: Entry): string {
     if (e.place) return [e.place.name]
     return e.kind === 'project' ? [t('A project')] : [] // (one of the list before it)
   })
-  // (A tab another build adds: SCREENS has only what it is in.)
-  if (e.s.id.startsWith('tab:')) names.push(e.name)
   return names.join(' › ')
 }
 
@@ -293,9 +293,8 @@ function Rows({ list, words = NONE, topicOf, onOpen }: { list: Entry[]; words?: 
 /** What is kept with the history entry, for coming back to it. */
 interface Kept {
   q?: string
-  /** The row last opened, on a topic's page or beside it. */
+  /** The row last opened. */
   row?: string
-  inTopic?: boolean
 }
 
 /** The arrow keys go from row to row, and up from the first to the search box. */
@@ -311,11 +310,8 @@ function moveInRows(e: KeyboardEvent, box?: HTMLElement | null) {
 }
 
 /** Back where one was, once the rows are there: on the row opened from here. */
-function useKeptRow(ref: { current: HTMLElement | null }, inTopic = false) {
-  const row = () => {
-    const kept = keptHere() as Kept | undefined
-    return !!kept?.inTopic === inTopic ? kept?.row : undefined
-  }
+function useKeptRow(ref: { current: HTMLElement | null }) {
+  const row = () => (keptHere() as Kept | undefined)?.row
   const [first] = useState(row)
   useLayoutEffect(() => {
     const id = row()
@@ -334,7 +330,11 @@ export function SettingsPage({ topic, id }: { topic?: string; id?: string }) {
   // (An account may get connected in GitHub's window while the list is here.)
   useGitHubChanges(() => waitingForGitHub() && void askMyGitHub().catch(() => {}))
   const topics = shown.value.flatMap((g) => g.topics)
-  const x = topics.find((y) => y.id === topic)
+  const x = topics.find((y) => y.id === topic && y.to.startsWith('#/settings/'))
+  // (What another build adds, by its own name: it is with its topic.)
+  const its = !x && me.value?.admin && adminTabs.value.find((y) => y.id === topic)
+  const its2 = its ? `#/settings/${addedTopic(its)}?at=${addedMark(its.id)}` : ''
+  useEffect(() => void (its2 && addedTopic(its as { id: string }) !== topic && go(its2, { replace: true })), [its2])
   useEffect(() => {
     if (x) localStorage.setItem(LAST, x.id)
   }, [x?.id])
@@ -372,11 +372,10 @@ function Head({ title }: { title: string }) {
   )
 }
 
-/** One topic: its settings, or for now the ways to them, each with whom it is for. */
+/** One topic: its settings, and those another build has for it. */
 function TopicPage({ x, id }: { x: TopicShown; id?: string }) {
   const Page = PAGES[x.id]
-  const rows = useRef<HTMLDivElement>(null)
-  useKeptRow(rows, true)
+  const added = me.value?.admin ? adminTabs.value.filter((y) => addedTopic(y) === x.id) : []
   // "/" goes to the search, which is on Settings.
   useEffect(() => (narrow.value ? onSlash(() => go('#/settings')) : undefined), [])
   const One = ONES[x.id]
@@ -391,16 +390,15 @@ function TopicPage({ x, id }: { x: TopicShown; id?: string }) {
     <div class="set-main">
       <ToSettings />
       <Head title={x.name} />
-      <p class="dim set-lead">{x.lead}</p>
-      {Page ? (
-        <div class="sb-page">
-          <Page />
-        </div>
-      ) : (
-        <div ref={rows} onKeyDown={(e) => moveInRows(e)}>
-          <Rows list={x.entries} onOpen={(row) => keepHere({ row, inTopic: true } satisfies Kept)} />
-        </div>
-      )}
+      {x.lead && <p class="dim set-lead">{x.lead}</p>}
+      <div class="sb-page">
+        {Page && <Page />}
+        {added.map((y) => (
+          <div key={y.id} class="added" data-at={addedMark(y.id)}>
+            <y.view />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
@@ -577,8 +575,18 @@ function valueOf(id: string): { text: string; warn?: boolean } | undefined {
       return { text: String(groups.value.length) }
     case 'users':
       return recoveriesForMe.value.length ? { text: t('Waiting for approval'), warn: true } : { text: String(users.value.length) }
-    case 'updates':
-      return { text: updateStatus.value?.available ? t('{version} is out', { version: updateStatus.value.latest }) : version.value }
+    case 'resources': {
+      const { disks, diskFull } = opsStatus.value
+      if (diskFull || disks?.some((d) => !d.error && d.level !== 'ok')) return { text: t('Disk almost full'), warn: true }
+      if (sandbox.value.error || sandbox.value.images?.some((x) => x.error)) return { text: t('Image build failed'), warn: true }
+      return undefined
+    }
+    case 'updates': {
+      const u = updateStatus.value
+      if (u?.phase) return { text: phaseName(u) }
+      if (u?.error || (u?.last && !u.last.ok && !u.last.rollback)) return { text: t('The last update failed'), warn: true }
+      return { text: u?.available ? t('{version} is out', { version: u.latest }) : version.value }
+    }
   }
 }
 
@@ -608,10 +616,9 @@ function Topics({ at, onOpen }: { at?: string; onOpen: (id: string) => void }) {
             <ul class="set-list">
               {g.topics.map((x) => {
                 const v = valueOf(x.id)
-                const to = x.to || `#/settings/${x.id}`
                 return (
                   <li key={x.id}>
-                    <a class={cls('set-row set-topic', at === x.id && 'on')} aria-current={route.value.tab === x.id ? 'page' : undefined} data-id={x.id} href={to} onClick={(e) => open(e, x.id, to)}>
+                    <a class={cls('set-row set-topic', at === x.id && 'on')} aria-current={route.value.tab === x.id ? 'page' : undefined} data-id={x.id} href={x.to} onClick={(e) => open(e, x.id, x.to)}>
                       <span>{x.name}</span>
                       {hasDraft(x.id) ? (
                         <Unsaved />

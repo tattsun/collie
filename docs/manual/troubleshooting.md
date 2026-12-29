@@ -35,7 +35,7 @@ Why: Codex runs on your own ChatGPT plan or OpenAI API key. You haven't signed i
 1. Tap **Sign in to Codex** (or open **Settings** → **Agent accounts** → **Codex**) and sign in with ChatGPT, or give an API key ([Connecting your accounts](accounts.md)).
 2. Send your message again. A session's agent that started before you signed in starts again first, with the new sign-in.
 
-If **Sign in with ChatGPT** says the Codex in the agent image is too old, ask an admin to rebuild the image (**Settings** → **Containers and storage** → **Agent images** → **Collie standard** → **Details** → **Rebuild**), or sign in from a terminal with `codex login --device-auth`.
+If **Sign in with ChatGPT** says the Codex in the agent image is too old, ask an admin to rebuild the image (**Settings** → **Containers and storage** → **Agent images** → **Collie standard** → **Rebuild**), or sign in from a terminal with `codex login --device-auth`.
 
 ### Antigravity or OpenCode isn't signed in
 
@@ -61,7 +61,7 @@ Why: OpenCode offers only the models of providers you have a key for, and each p
 
 1. Open **Settings** → **Agent accounts** → **OpenCode**. If the model's provider isn't there, open **Add another provider** and tap **Add an API key** ([Connect OpenCode](accounts.md#connect-opencode)). If its row says **Needs more**, open it and add what is missing.
 2. In the search under **Model**, tap **Refresh**. If OpenCode couldn't be asked, the bottom of the search says why.
-3. If the model still isn't there, type its whole ID, `provider/model`, and tap **Use “…”**. If OpenCode doesn't know that model either, an admin can rebuild the agent image for a newer OpenCode (**Settings** → **Containers and storage** → **Agent images** → **Collie standard** → **Details** → **Rebuild**).
+3. If the model still isn't there, type its whole ID, `provider/model`, and tap **Use “…”**. If OpenCode doesn't know that model either, an admin can rebuild the agent image for a newer OpenCode (**Settings** → **Containers and storage** → **Agent images** → **Collie standard** → **Rebuild**).
 
 "This is OpenCode 1" at the bottom of the search means that the project's container still has the earlier version, which lists its models only once a session has run. Restart the container to move it to the current image ([Project settings](project-settings.md#stop-or-restart-the-containers)).
 

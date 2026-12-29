@@ -26,6 +26,8 @@ type testServer struct {
 	users *auth.Store
 	data  string
 	owner string
+	// podman is the script in Podman's place, with containers (newPaddockServer).
+	podman string
 }
 
 func newTestServer(t *testing.T, opt Options) *testServer {

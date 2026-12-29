@@ -422,7 +422,7 @@ func TestErrorIsUnreadUntilSeen(t *testing.T) {
 	}
 }
 
-// An admin's new default limits (Admin → Containers) reach running
+// An admin's new default limits (Settings → Containers and storage) reach running
 // containers as a project's own limits do: a container in use waits, and
 // restarts once nothing is at work in it; the next one gets them.
 func TestAdminDefaultLimitsApplyWhenFree(t *testing.T) {

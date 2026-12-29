@@ -748,8 +748,8 @@ func TestUpdateWithTheOlderFirewallBlocksNothing(t *testing.T) {
 	}
 }
 
-// What admins do to users and the server is on record, and Admin →
-// Activity shows it with filters, without anyone's personal entries.
+// What admins do to users and the server is on record, and Settings →
+// Activity shows it to them with filters, without anyone's personal entries.
 func TestAdminActivity(t *testing.T) {
 	s := newAuditedServer(t, Options{})
 	root := s.signIn(t, s.owner)

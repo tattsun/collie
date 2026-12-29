@@ -1,4 +1,4 @@
-// Admin → Storage, the server's alerts and messages about the disk.
+// Settings → Containers and storage, the server's alerts and messages about the disk.
 const ja: Record<string, string> = {
   Storage: 'ストレージ',
   'The disk with {path} is {pct}% full ({free} free).': '{path} のディスクの使用率が {pct}% です（空き {free}）。',
@@ -27,10 +27,14 @@ const ja: Record<string, string> = {
   'Delete {path} and everything in it from the server? This can’t be undone.\n\nType the folder’s name ({name}) to confirm.':
     '{path} を中身ごとサーバから削除しますか？元に戻せません。\n\n確認のため、フォルダ名（{name}）を入力してください。',
   Disks: 'ディスク',
+  'Free space': '空き容量',
+  '{pct}% full': '使用率 {pct}%',
+  'Disk almost full': 'ディスクがほぼいっぱい',
   'Admins are warned at 85% full. At 95%, new sessions and containers don’t start until space is freed.':
     '使用率が 85% を超えると管理者に通知します。95% を超えると、空きができるまで新しいセッションやコンテナは開始されません。',
   'Clean-up': '自動削除',
-  'Sessions kept per schedule (the latest runs)': '定期実行ごとに残すセッション（新しい実行から）',
+  'Sessions kept per schedule': '定期実行ごとに残すセッション',
+  'Of its latest runs': '新しい実行から数えます',
   All: 'すべて',
   'Older runs’ sessions are deleted with their worktrees, except sessions someone continued, sessions still at work and worktrees with uncommitted changes.':
     'それより古い実行のセッションは、worktree ごと削除します。続けて使ったセッション、作業中のセッション、コミットしていない変更がある worktree は残します。',
@@ -100,13 +104,14 @@ const ja: Record<string, string> = {
   'Running containers per person': '1 人が同時に動かせるコンテナ',
   'No limit': '制限なし',
   'Default limits per container': 'コンテナごとの上限の既定値',
+  'Of the projects you see, these have limits of their own:': '見えるプロジェクトのうち、上限を自分で決めているもの:',
+  'not enforced': '適用されていません',
   'For projects without limits of their own in their Settings, everyone’s Home included. An empty field uses the server’s default, shown in grey.':
     '設定で上限を決めていないプロジェクトのコンテナに効きます。全員の Home も同じです。空欄の欄は、薄い字で出ているサーバの既定値になります。',
   'This server has {memory} of memory and {cpus} CPUs.': 'このサーバのメモリは {memory}、CPU は {cpus} 個です。',
   'This server has {cpus} CPUs.': 'このサーバの CPU は {cpus} 個です。',
   'Each container applies a change at its next restart: once nothing is at work in it, or when someone presses Restart now in the project.':
     '変更は、各コンテナの次の再起動で反映されます。中で作業しているものがなくなったときか、プロジェクトで「今すぐ再起動」が押されたときです。',
-  'Give the processes as a whole number': 'プロセス数は整数で入力してください',
   'Each project someone works in runs a container of theirs. Over the limit, starting another one asks them to stop one first; their Home doesn’t count. Idle containers stop by themselves after 30 minutes.':
     'プロジェクトで作業すると、その人のコンテナがプロジェクトごとに動きます。上限を超えて開こうとすると、先にどれかを止めるよう案内します。Home は数えません。使われていないコンテナは 30 分で自動的に止まります。',
   'Everyone was told; Collie restarts at the announced time': '全員に知らせました。予告した時刻に再起動します',
@@ -114,18 +119,25 @@ const ja: Record<string, string> = {
     '動いているセッション・ターミナル・プレビュー（{n} 件）が中断されます（会話は次のメッセージで再開できます）。今すぐ再起動しますか？',
   'Collie restarts for a moment. Restart now?': 'Collie が少しの間再起動します。今すぐ再起動しますか？',
   'Rolled back by hand from v{from} to v{to} · {time}': 'v{from} から v{to} に手動で戻しました · {time}',
-  'Collie restarts to update. {n} session(s), terminal(s) or preview(s) in use now would be interrupted (conversations resume with the next message). When?':
-    'アップデートのため Collie が再起動します。今使われているセッション・ターミナル・プレビュー（{n} 件）は中断されます（会話は次のメッセージで再開できます）。いつ再起動しますか？',
-  'Collie restarts to update. Nothing is in use right now. When?': 'アップデートのため Collie が再起動します。今は何も使われていません。いつ再起動しますか？',
   'In 5 minutes, telling everyone': '5 分後（全員に予告）',
   'When nothing is in use': '何も使われていないとき',
   Now: '今すぐ',
-  'The new version is downloaded and prepared first. “In 5 minutes” then shows everyone a banner and sends a notification; “when nothing is in use” waits until no agent, terminal or preview has been in use for 10 minutes.':
-    'どれを選んでも、先に新しいバージョンをダウンロードして準備します。「5 分後」は、そのあと全員にバナーと通知で予告します。「何も使われていないとき」は、エージェント・ターミナル・プレビューが 10 分間使われていない状態になるまで待ちます。',
+  'Everyone sees a banner and gets a notification first.': '先に、全員にバナーと通知で知らせます。',
+  'Once no agent, terminal or preview has been in use for 10 minutes.': 'エージェント・ターミナル・プレビューが 10 分間使われていない状態になるまで待ちます。',
+  'As soon as it is ready.': '準備ができしだい再起動します。',
+  'Without waiting any longer.': 'これ以上待たずに再起動します。',
+  'The new version is downloaded and prepared first. Then Collie restarts.': '先に新しいバージョンをダウンロードして準備し、そのあと Collie が再起動します。',
+  '{n} session(s), terminal(s) or preview(s) are in use now; what is still at work then is interrupted, and conversations resume with the next message.':
+    '今使われているセッション・ターミナル・プレビューは {n} 件です。再起動のときにまだ動いているものは中断されます（会話は次のメッセージで再開できます）。',
+  'Nothing is in use right now.': '今は何も使われていません。',
   '{n} session(s), terminal(s) or preview(s) in use right now.': '今使われているセッション・ターミナル・プレビュー: {n} 件',
   'Restarts at {time}.': '{time} に再起動します。',
-  // Admin → Metrics, More → Server metrics
+  // Metrics.tsx: More → Server metrics
   Metrics: 'メトリクス',
+  'memory {pct}': 'メモリ {pct}',
+  'Everyone on this server sees this page.': 'この画面は、このサーバーの全員が見られます。',
+  'Only admins see this page.': 'この画面を見られるのは管理者だけです。',
+  'Change this': '変更する',
   'Server metrics': 'サーバーメトリクス',
   '1 hour': '1 時間',
   '24 hours': '24 時間',

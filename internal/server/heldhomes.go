@@ -9,7 +9,7 @@ import (
 )
 
 // Homes Collie holds for the admins since their users left a group
-// (session/paddock_leave.go). Admin → Users lists them; downloading one,
+// (session/paddock_leave.go). Settings → Users lists them; downloading one,
 // giving it back and deleting it each take a passkey check within
 // moveCheck, and are in the audit log.
 func (s *Server) heldRoutes() {

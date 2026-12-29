@@ -11,7 +11,7 @@
 # couldn't ask anything. Without questions, piping works.)
 #
 # The release binary must carry a valid signature from Collie's release key
-# (the check Admin → Updates makes too) before anything is installed. The
+# (the check Settings → Updates makes too) before anything is installed. The
 # two scripts above are taken from that release's tag.
 #
 # Run it again to update, or to change how Collie is reached: it offers the

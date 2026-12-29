@@ -10,7 +10,8 @@
 // signing the agents in in accounts-rounds.mjs, a
 // project's in project-rounds.mjs, a paddock's in paddock-rounds.mjs, groups
 // in groups-rounds.mjs, passkeys, devices, notifications and the activity in
-// devices-rounds.mjs, and the accounts of a server in users-rounds.mjs.
+// devices-rounds.mjs, the accounts of a server in users-rounds.mjs, and its
+// containers, disks and updates in server-rounds.mjs.
 //
 // Not part of `mise run test`: it needs Playwright and a browser (Linux).
 //   mise run settings-check   (or node scripts/settings-browser-check.mjs, run from web/)
@@ -39,6 +40,7 @@ import { paddockRounds } from './paddock-rounds.mjs'
 import { projectPageRounds } from './project-page-rounds.mjs'
 import { projectRounds } from './project-rounds.mjs'
 import { makePasskey } from './settings-rounds.mjs'
+import { serverRounds } from './server-rounds.mjs'
 import { usersRounds } from './users-rounds.mjs'
 
 const { values: opt } = parseArgs({ options: { only: { type: 'string', default: '' }, shots: { type: 'string', default: '' }, keep: { type: 'boolean', default: false }, bin: { type: 'string', default: '' }, browser: { type: 'string', default: 'chromium' } } })
@@ -156,7 +158,7 @@ async function server(name, bin, { names, args = [], projects, setup, env = {}, 
   }
   const project = (as, name, runtime, extra = {}) => api(as, 'POST', '/api/projects', { kind: 'existing', path: path.join(dir, 'projects', name), runtime, ...extra })
   await setup?.({ api, project })
-  return { base, cookies: auth.cookies, passkeys: auth.passkeys, api, log: () => fs.readFileSync(path.join(dir, 'log'), 'utf8') }
+  return { base, dir, cookies: auth.cookies, passkeys: auth.passkeys, api, log: () => fs.readFileSync(path.join(dir, 'log'), 'utf8') }
 }
 
 // ---------------------------------------------------------------- who sees what
@@ -250,6 +252,8 @@ async function round(browser, srv, r, size, lang) {
   for (const id of r.not) if (names.has(id)) fail(where, `${id} is found, and isn't theirs to open`)
 
   let opened = 0
+  // Whose page each opened: what its {project}, {paddock} or {group} is.
+  const whose = new Map()
   for (const [id, name] of names) {
     const s = byId.get(id)
     if (!s) continue
@@ -270,10 +274,12 @@ async function round(browser, srv, r, size, lang) {
     const [to, at] = s.to.split('?at=')
     const marks = at.split(',')
     // (Its address, with whichever project's id where it has {project}.)
-    const wanted = new RegExp('^' + to.split(/\{\w+\}/).map(escaped).join('[^/]+') + '$')
+    const wanted = new RegExp('^' + to.split(/\{\w+\}/).map(escaped).join('([^/]+)') + '$')
     const ok = await standsOut(page, marks)
     const hash = await page.evaluate(() => location.hash)
-    if (!wanted.test(hash)) fail(where, `${id} opened ${hash}, not ${to}`)
+    const found = wanted.exec(hash)
+    if (!found) fail(where, `${id} opened ${hash}, not ${to}`)
+    whose.set(id, Object.fromEntries([...to.matchAll(/\{(\w+)\}/g)].map((m, i) => [m[1], found?.[i + 1]])))
     // (Shown only while there is one: then that is said.)
     const said = !ok && sometimes.includes(id) && (await page.locator('.toast').count())
     if (said) opened++
@@ -310,12 +316,13 @@ async function round(browser, srv, r, size, lang) {
   let old = 0
   for (const id of names.keys()) {
     const s = byId.get(id)
-    if (!s || s.to.includes('{')) continue
-    for (const was of addresses[id].filter((x) => x !== s.to)) {
+    if (!s || sometimes.includes(id)) continue
+    const mine = (a) => a.replace(/\{(\w+)\}/g, (_, of) => whose.get(id)[of])
+    for (const was of addresses[id].filter((x) => x !== s.to).map(mine)) {
       await page.goto(`${srv.base}/?${id}${old++}${was}`)
       const ok = await standsOut(page, s.to.split('?at=')[1].split(','))
       const hash = await page.evaluate(() => location.hash)
-      if (!ok || hash !== s.to.split('?')[0]) fail(where, `${was}, where ${id} was, opens ${hash}${ok ? '' : ', and nothing stands out there'}`)
+      if (!ok || hash !== mine(s.to.split('?')[0])) fail(where, `${was}, where ${id} was, opens ${hash}${ok ? '' : ', and nothing stands out there'}`)
     }
   }
   if (errors.length) fail(where, 'errors on the page: ' + errors.slice(0, 3).join(' | '))
@@ -614,7 +621,7 @@ async function keys(browser, srv) {
   await ctx.addInitScript(() => localStorage.setItem('collie.lang', 'en'))
   const page = await ctx.newPage()
   const active = () => page.evaluate(() => ({ cls: document.activeElement?.className || '', id: document.activeElement?.dataset?.id, at: document.activeElement?.dataset?.at }))
-  await page.goto(srv.base + '/#/admin/storage')
+  await page.goto(srv.base + '/#/metrics')
   await page.locator('.to-settings').focus()
   await page.keyboard.press('Enter')
   await box(page).waitFor()
@@ -727,7 +734,7 @@ for (const size of Object.keys(sizes)) {
   if (wanted(`secret, ${size}`)) jobs.push(() => secret(browser, servers.team, size))
   // (Each on a server of its own, and with a GitHub of its own.)
   const own = { opt, sizes, fail, standsOut, inList, server, bin, podman, work, whereKept }
-  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own), ...projectRounds(own), ...projectPageRounds(own), ...paddockRounds(own), ...paddockPageRounds(own), ...devicesRounds(own), ...groupsRounds(own), ...usersRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
+  for (const [name, f] of Object.entries({ ...gitHubRounds(own), ...behaviorRounds(own), ...accountsRounds(own), ...projectRounds(own), ...projectPageRounds(own), ...paddockRounds(own), ...paddockPageRounds(own), ...devicesRounds(own), ...groupsRounds(own), ...usersRounds(own), ...serverRounds(own) })) if (wanted(`${name}, ${size}`)) jobs.push(() => f(browser, size))
 }
 const next = async () => {
   for (let j; (j = jobs.shift()); ) await j().catch((e) => fail('a round', e.stack || e))

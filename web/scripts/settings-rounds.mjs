@@ -54,21 +54,23 @@ export function roundTools({ opt, sizes, fail }) {
    *  what it changes, compared before and after; sends: what the server gets
    *  for it, [method, path, body]; stays: what the page says it is set to,
    *  which is that again when the question or the check is left; keeps: what
-   *  was typed, which stays then. init: run on each page before
-   *  anything else. */
-  async function asking({ where, browser, srv, size, base, who, all, before, init }) {
+   *  was typed, which stays then; types: into the question itself. init: run
+   *  on each page before anything else; ready: with each page, before it goes
+   *  anywhere. */
+  async function asking({ where, browser, srv, size, base, who, all, before, init, ready }) {
     let done = 0
     const of = (x) => (typeof x === 'function' ? x() : x)
     for (const op of all) {
       /** One time, by a sign-in checked so long ago: what was asked, and whether it changed. */
       const time = async (as, { yes = true, passkey = false } = {}) => {
         await before(op)
-        const p = await open(browser, srv, size, as, { base, init, workers: false, headers: { 'X-Forwarded-For': `198.51.100.${1 + done}` } })
+        const p = await open(browser, srv, size, as, { base, init: of(op.init) ?? init, workers: false, headers: { 'X-Forwarded-For': `198.51.100.${1 + done}` } })
         const got = []
         p.page.on('request', (r) => r.method() !== 'GET' && /\/api\/(?!auth\/)/.test(r.url()) && !('timezone' in (r.postDataJSON() || {})) && got.push([r.method(), new URL(r.url()).pathname, r.postDataJSON()]))
         if (passkey) await withPasskey(p, srv.passkeys[who])
         const said = []
-        p.page.on('dialog', async (d) => (said.push(d.message()), yes ? await d.accept() : await d.dismiss()))
+        p.page.on('dialog', async (d) => (said.push(d.message()), yes ? await d.accept(op.types && of(op.types)) : await d.dismiss()))
+        await ready?.(p, op)
         await p.go(of(op.on))
         const was = await op.now(p)
         const changed = async () => (await op.now(p)) !== was

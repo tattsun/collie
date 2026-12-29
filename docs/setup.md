@@ -462,7 +462,7 @@ mise install
 mise run install --domain collie.example.com    # with the same options you used the first time
 ```
 
-To update only the agents in the image (Claude Code, Codex, Antigravity, OpenCode), use Settings → Containers and storage → Agent images → **Collie standard** → **Details** → **Rebuild**, or run `collie --build-image`. This reinstalls only the agents; the base stays as it is and is updated with Collie. Agent images that admins added are rebuilt on top of it. Each project's container switches to the new image the next time it restarts while nothing in it is in use. That first start on a new image can take a few minutes (Podman copies the image's files for the container's user IDs); the session shows a notice meanwhile.
+To update only the agents in the image (Claude Code, Codex, Antigravity, OpenCode), use Settings → Containers and storage → Agent images → **Collie standard** → **Rebuild (update agents)**, or run `collie --build-image`. This reinstalls only the agents; the base stays as it is and is updated with Collie. Agent images that admins added are rebuilt on top of it. Each project's container switches to the new image the next time it restarts while nothing in it is in use. That first start on a new image can take a few minutes (Podman copies the image's files for the container's user IDs); the session shows a notice meanwhile.
 
 ### Roll back an update
 

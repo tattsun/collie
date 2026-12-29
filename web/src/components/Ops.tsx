@@ -3,7 +3,8 @@ import { api } from '../api'
 import { t, ts } from '../i18n'
 import { clock, go, me, opsStatus, toastError } from '../store'
 import type { DiskUsage, OpsEvent } from '../types'
-import { ago, cls } from '../util'
+import { cls } from '../util'
+import { Ago } from './Ago'
 import { IAlert, IX } from './icons'
 
 /** 1.5 GB, as the server's ops.FormatBytes writes it. */
@@ -135,7 +136,7 @@ export function OpsBanner() {
           <div key={a.id} class={cls('banner', a.level === 'error' ? 'err' : 'warn')}>
             <IAlert size={15} />
             <span class="grow">
-              {alertText(a)} <span class="dim small">· {ago(a.at)}</span>
+              {alertText(a)} <span class="dim small">· <Ago at={a.at} /></span>
             </span>
             {a.kind.startsWith('disk.') && (
               <button class="btn small" onClick={() => go('#/settings/resources?at=disks')}>

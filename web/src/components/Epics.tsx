@@ -7,7 +7,8 @@ import { api } from '../api'
 import { t } from '../i18n'
 import { renderMarkdown } from '../markdown'
 import { back, epicById, epics, go, groupById, groups, issues, me, projectById, putEpic, sessionById, toastError, userName } from '../store'
-import { ago, cls } from '../util'
+import { cls } from '../util'
+import { Ago } from './Ago'
 import { IBack, IEdit, IFolder, IMore, IPlus, ISend, IX } from './icons'
 import { Menu, Modal } from './ui'
 import { IssueRow, NewIssueModal, ProjectFilter, StatusIcon, Who, chosenProject, epicHasProject, epicProjects, isOpen, issueProjects, issuesProject, projectName, sameOwner, statusLabel } from './Issues'
@@ -368,7 +369,7 @@ function Contract({ e }: { e: Epic }) {
         <>
           <div class="md econtract" dangerouslySetInnerHTML={{ __html: renderMarkdown(e.contract) }} />
           <p class="dim small">
-            {t('Agents of its issues get this.')} {e.contractAt ? t('Changed {when} by {name}.', { when: ago(e.contractAt), name: userName(e.contractBy) }) : ''}
+            {t('Agents of its issues get this.')} {!!e.contractAt && <Ago at={e.contractAt} says={(when) => t('Changed {when} by {name}.', { when, name: userName(e.contractBy) })} />}
           </p>
         </>
       ) : (
@@ -413,7 +414,9 @@ function Notes({ e }: { e: Epic }) {
                     {s.title}
                   </a>
                 )}
-                <span class="dim small">{ago(n.at)}</span>
+                <span class="dim small">
+                  <Ago at={n.at} />
+                </span>
               </div>
               <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }} />
             </li>

@@ -9,8 +9,9 @@ import type { ComponentChildren } from 'preact'
 import type { Comment, Item, Session, Thread } from '../types'
 import { api } from '../api'
 import { go, groupById, me, mine, projectById, timeline, toastError, upsertThread, userById, userName, users } from '../store'
-import { ago, cls, isTouch } from '../util'
+import { cls, isTouch } from '../util'
 import { t } from '../i18n'
+import { Ago } from './Ago'
 import { ICheck, IComment, IMore, IQuote, IReply, ISend, IUsers, IX, Spinner } from './icons'
 import { Menu, Segmented } from './ui'
 import { ReactButton, ReactionRow } from './Reactions'
@@ -174,7 +175,9 @@ function CommentRow({ s, th, c }: { s: Session; th: Thread; c: Comment }) {
       <div class="cm-body">
         <div class="cm-h">
           <b>{userName(c.by)}</b>
-          <time title={new Date(c.ts).toLocaleString()}>{ago(c.ts)}</time>
+          <time title={new Date(c.ts).toLocaleString()}>
+            <Ago at={c.ts} />
+          </time>
           {c.edited && <span class="faint">{t('(edited)')}</span>}
           {isNew && <span class="new-dot" title={t('New')} />}
           <span class="grow" />

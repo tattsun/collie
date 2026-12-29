@@ -4,7 +4,8 @@ import { api, ApiError } from '../api'
 import { draftKey, takeProject, useChoice, useProjectSave, WORKING } from '../projectSave'
 import { draftOver } from '../settingsDrafts'
 import { projectById, projectSandbox, toast, toastError } from '../store'
-import { ago, cls } from '../util'
+import { cls } from '../util'
+import { Ago } from './Ago'
 import { IAlert, ICheck, IX, Spinner } from './icons'
 import { ChangedElsewhere, ChoiceSave, SaveBar } from './SettingRow'
 import { Segmented, rich } from './ui'
@@ -171,7 +172,7 @@ function Recent({ p, open }: { p: Project; open: boolean }) {
               </span>
               <span class="dim small">
                 {e.count > 1 && `×${e.count} · `}
-                {ago(e.last)}
+                <Ago at={e.last} />
               </span>
               {e.blocked === 'list' && (
                 <button type="button" class="btn small" disabled={!!busy} onClick={() => allow(e.host)}>

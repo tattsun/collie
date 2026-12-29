@@ -10,7 +10,8 @@ import type { Epic, Issue, IssueStatus, Project, Session } from '../types'
 import { api } from '../api'
 import { t, ts } from '../i18n'
 import { back, epicById, epics, go, groupById, issueById, issues, me, projectById, projects, putIssue, route, sessionById, toast, toastError, userById, userName } from '../store'
-import { ago, cls, isTouch } from '../util'
+import { cls, isTouch } from '../util'
+import { Ago } from './Ago'
 import { IBack, IBranch, ICheck, IIssues, IList, IPlus, ISearch, IX } from './icons'
 import { AgentBadge, Modal, StatusDot, TabLink } from './ui'
 import { EpicList, NewEpicModal } from './Epics'
@@ -307,7 +308,9 @@ function IssueCard({ x, withProject, onPointerDown, sel }: { x: Issue; withProje
         {checkCount(x)}
         {x.proposedBy && x.status === 'triage' && <span class="dim">{t('Proposed by an agent')}</span>}
         <span class="grow" />
-        <span class="dim">{ago(x.updatedAt)}</span>
+        <span class="dim">
+          <Ago at={x.updatedAt} />
+        </span>
       </div>
     </a>
   )

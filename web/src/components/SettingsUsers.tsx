@@ -10,7 +10,7 @@ import { draftKeys, draftOf, dropDrafts, hasDraft } from '../settingsDrafts'
 import { useChosen } from '../settingsSave'
 import { fullName, groups, me, recoveriesForMe, security, stateLoaded, toast, toastError, userById, users } from '../store'
 import type { PendingRecovery } from '../types'
-import { ago, until } from '../util'
+import { Ago, Until } from './Ago'
 import { HeldHomes } from './HeldHomes'
 import { Spinner } from './icons'
 import { LinkBox } from './LinkBox'
@@ -122,7 +122,7 @@ function Recovery({ x, onMade }: { x: PendingRecovery; onMade: (url: string) => 
   return (
     <SettingRow
       name={called(x.user, x.userName)}
-      sub={[x.userName, t('asked for by {who}', { who: called(x.requestedBy, x.requestedByName) }), ago(x.createdAt)].join(' · ')}
+      sub={<Ago at={x.createdAt} says={(time) => [x.userName, t('asked for by {who}', { who: called(x.requestedBy, x.requestedByName) }), time].join(' · ')} />}
       value={<Needs>{mine ? t('for your account') : t('waits for you')}</Needs>}
       open
     >
@@ -187,7 +187,11 @@ function PersonRow({ u, last, load, onMove, onDelete }: { u: Person; last: boole
   const sub = (
     <>
       {[self && t('you'), u.name, u.passkeys === 1 ? t('1 passkey') : t('{n} passkeys', { n: u.passkeys })].filter(Boolean).join(' · ')}
-      {!!u.lastSeen && <span class="sr-line">{t('seen {time}', { time: ago(u.lastSeen) })}</span>}
+      {!!u.lastSeen && (
+        <span class="sr-line">
+          <Ago at={u.lastSeen} says={(time) => t('seen {time}', { time })} />
+        </span>
+      )}
       {asked && <span class="sr-line">{t('The recovery link waits for another admin.')}</span>}
     </>
   )
@@ -333,7 +337,7 @@ function Invitations({ all, load }: { all: People; load: () => Promise<void> }) 
       <SettingAct
         key={i.hash}
         name={name}
-        sub={[name !== kind && kind, into.length > 0 && t('joins {groups}', { groups: into.join(', ') }), t('expires in {time}', { time: until(i.expiresAt) })].filter(Boolean).join(' · ')}
+        sub={<Until at={i.expiresAt} says={(time) => [name !== kind && kind, into.length > 0 && t('joins {groups}', { groups: into.join(', ') }), t('expires in {time}', { time })].filter(Boolean).join(' · ')} />}
         label={t('Revoke')}
         of={name}
         busy={busy === i.hash}

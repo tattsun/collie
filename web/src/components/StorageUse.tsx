@@ -7,7 +7,7 @@ import { api } from '../api'
 import { t, ts } from '../i18n'
 import { opsStatus, toast, toastError } from '../store'
 import type { DiskUsage } from '../types'
-import { ago } from '../util'
+import { Ago } from './Ago'
 import { ITrash, Spinner } from './icons'
 import { bytes } from './Ops'
 import { SettingFailed, SettingWay } from './SettingRow'
@@ -148,9 +148,11 @@ export function StorageUse({ open }: { open: boolean }) {
         disabled={v.running || !!busy}
         label={v.running ? t('Scanning…') : r ? t('Scan again') : t('Scan')}
         hint={
-          r && !v.running
-            ? t('Scanned {time}, in {secs} s. Sizes are what the files take on disk.', { time: ago(r.at), secs: Math.max(1, Math.round(r.took / 1000)) })
-            : t('Scanning measures every project, worktree and container folder. It can take a few minutes on a big server.')
+          r && !v.running ? (
+            <Ago at={r.at} says={(time) => t('Scanned {time}, in {secs} s. Sizes are what the files take on disk.', { time, secs: Math.max(1, Math.round(r.took / 1000)) })} />
+          ) : (
+            t('Scanning measures every project, worktree and container folder. It can take a few minutes on a big server.')
+          )
         }
         onClick={() => void scan()}
       />
@@ -229,7 +231,7 @@ function Report({ r, busy, onDelete }: { r: StorageReport; busy: string; onDelet
                 {s.scheduled && <span class="chip">{t('scheduled')}</span>}
                 {s.archived && <span class="chip">{t('archived')}</span>}
                 {s.worktreeRemoved && <span class="chip">{t('worktree removed')}</span>}
-                <span class="dim"> · {ago(s.updatedAt)}</span>
+                <span class="dim"> · <Ago at={s.updatedAt} /></span>
                 <div class="dim">
                   {[
                     [t('worktree'), s.worktree],
@@ -287,7 +289,7 @@ function Report({ r, busy, onDelete }: { r: StorageReport; busy: string; onDelet
             <span class="grow">
               <span class="mono">{l.path}</span>
               <div class="dim">
-                {l.kind === 'project' ? t('not a project (any more)') : t('Collie’s data of something deleted')} · {t('changed {time}', { time: ago(l.modTime) })}
+                {l.kind === 'project' ? t('not a project (any more)') : t('Collie’s data of something deleted')} · <Ago at={l.modTime} says={(time) => t('changed {time}', { time })} />
               </div>
             </span>
             <span class="mono">{bytes(l.size)}</span>

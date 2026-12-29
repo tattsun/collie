@@ -6,6 +6,7 @@ import { XHR, frontDoorExpired, uploadError } from '../frontdoor'
 import { authed, back, go, route, toast, toastError } from '../store'
 import { lang, t, ts } from '../i18n'
 import { ago, cls, copyText, isTouch } from '../util'
+import { Ago } from './Ago'
 import { fileSize } from './attach'
 import { highlightLines, languageOf, type Line } from '../highlight'
 import { joinPath, renderDoc, type DocOptions } from '../docmd'
@@ -1043,7 +1044,10 @@ function FilePreview({ base, hash, path, onBack }: { base: string; hash: string;
         )}
         <div class="file-title minw0">
           <div class="file-name-big ellipsis">{name}</div>
-          <div class="dim small ellipsis">{[parentDir(path), info && fileSize(info.size), info && !Number.isNaN(info.mtime) && ago(info.mtime)].filter(Boolean).join(' · ')}</div>
+          <div class="dim small ellipsis">
+            {[parentDir(path), info && fileSize(info.size)].filter(Boolean).join(' · ')}
+            {info && !Number.isNaN(info.mtime) && <Ago at={info.mtime} says={(time) => ' · ' + time} />}
+          </div>
         </div>
         <button class="icon-btn" onClick={copy} aria-label={t('Copy the path')} title={t('Copy the path')}>
           <ICopy size={16} />

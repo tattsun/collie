@@ -2,9 +2,10 @@ import { useMemo, useState } from 'preact/hooks'
 import type { Agent, ModelOpt } from '../types'
 import { mine, sessions } from '../store'
 import { t } from '../i18n'
-import { ago, agentName, cls } from '../util'
+import { agentName, cls } from '../util'
 import { byProvider, priceText, recentModels, searchModels, tokens, typedModel, usd } from '../modelSearch'
 import type { AgentModels } from '../openCodeModels'
+import { Ago } from './Ago'
 import { Finder, Found, type FinderRow } from './Finder'
 import { ICheck, Spinner } from './icons'
 
@@ -63,18 +64,20 @@ function ListFoot({ from, shown, q }: { from: AgentModels; shown: number; q: str
       {!!l && !l.asking && l.v1 && <p>{t('This is OpenCode 1, which lists its models only once a session runs.')}</p>}
       {!!l?.stand && n > 0 && <p>{t('This is the list from another project of yours, until OpenCode has answered for this one.')}</p>}
       <div class="row gap">
-        <span class="grow" role="status">
-          {n > 0 && (q.trim() ? t('{n} of {all} models', { n: shown.toLocaleString(), all: n.toLocaleString() }) : n === 1 ? t('1 model') : t('{n} models', { n: n.toLocaleString() }))}
-          {!l || l.asking ? (
-            <>
-              {n > 0 && ' · '}
-              <span class="fm-asking">
-                <Spinner size={11} /> {t('Asking OpenCode for its models…')}
-              </span>
-            </>
-          ) : (
-            n > 0 && !!l.listed && !q.trim() && ' · ' + t('updated {when}', { when: ago(l.listed) })
-          )}
+        <span class="grow">
+          <span role="status">
+            {n > 0 && (q.trim() ? t('{n} of {all} models', { n: shown.toLocaleString(), all: n.toLocaleString() }) : n === 1 ? t('1 model') : t('{n} models', { n: n.toLocaleString() }))}
+            {(!l || l.asking) && (
+              <>
+                {n > 0 && ' · '}
+                <span class="fm-asking">
+                  <Spinner size={11} /> {t('Asking OpenCode for its models…')}
+                </span>
+              </>
+            )}
+          </span>
+          {/* (Outside of what is read out as it changes: this goes on by itself.) */}
+          {n > 0 && !!l?.listed && !l.asking && !q.trim() && <Ago at={l.listed} says={(when) => ' · ' + t('updated {when}', { when })} />}
         </span>
         <button type="button" class="btn small" disabled={!l || l.asking} onClick={from.refresh}>
           {t('Refresh')}

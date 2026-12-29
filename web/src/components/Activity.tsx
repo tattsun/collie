@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { api } from '../api'
 import { t, ts } from '../i18n'
 import { desktop, jumpTo, keepHere, keptHere, me, projectById, sessionById, toastError, users } from '../store'
-import { ago } from '../util'
 import { fmtWhen, momentOf } from '../schedule'
 import type { AuditEntry } from '../types'
+import { Ago } from './Ago'
 import { Spinner } from './icons'
 import { SettingBlock, SettingFailed } from './SettingRow'
 import { Segmented } from './ui'
@@ -448,7 +448,7 @@ export function EntryRow({ e }: { e: AuditEntry }) {
     <div class="sr sr-entry">
       <span>{describe(e)}</span>
       <span class="sr-sub">
-        {ago(e.t)}
+        <Ago at={e.t} />
         {from && <span class="mono">{' · ' + from}</span>}
       </span>
     </div>

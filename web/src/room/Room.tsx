@@ -8,7 +8,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { lang, t } from '../i18n'
 import { back, clock, failed, go, groups, homeChat, homeProject, me, mine, projectById, projects, sessionPrefs, sessions, shownStatus, toastError, turnFailed, userById, userName } from '../store'
 import type { Session } from '../types'
-import { ago, cls } from '../util'
+import { cls } from '../util'
+import { Ago } from '../components/Ago'
 import { IBack, IMute, ISound, IX, Spinner } from '../components/icons'
 import { AgentBadge, Popover, Segmented, StatusDot, Toggle } from '../components/ui'
 import { patchSessionPrefs } from '../components/SessionPrefs'
@@ -396,7 +397,9 @@ function RoomView({ art, scope }: { art: Art; scope: string }) {
                     </span>
                   </span>
                 </span>
-                <span class="room-row-time">{ago(s.updatedAt)}</span>
+                <span class="room-row-time">
+                  <Ago at={s.updatedAt} />
+                </span>
               </button>
             )
           })}

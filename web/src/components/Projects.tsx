@@ -1,11 +1,12 @@
 import { signal } from '@preact/signals'
-import { lazy, Suspense } from 'preact/compat'
+import { lazy, memo, Suspense } from 'preact/compat'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Project, Session } from '../types'
 import { api } from '../api'
 import { projectSessions, toggled } from '../archived'
 import { back, backTo, desktop, go, groupById, groups, me, narrow, ownerLabel, whereLabel, paddocks, projectById, projectManager, projects, root, rootBase, route, sandbox, sessions, shownStatus, toastError, turnFailed } from '../store'
-import { ago, cls, home } from '../util'
+import { cls, home } from '../util'
+import { Ago } from './Ago'
 import { ChangesView } from './Changes'
 import { FilesView } from './Files'
 import { AgentBadge, Segmented, StatusDot, TabLink, Toggle } from './ui'
@@ -242,8 +243,8 @@ export function ProjectsPage() {
  *  the page: opening an archived session and coming back finds it still shown. */
 const archivedShown = signal<ReadonlySet<string>>(new Set())
 
-/** A session's row on its project's page. */
-function ProjectSession({ s }: { s: Session }) {
+/** A session's row on its project's page, drawn again only when the session changes. */
+const ProjectSession = memo(function ProjectSession({ s }: { s: Session }) {
   return (
     <Archivable s={s} card>
       <a href={`#/s/${s.id}`} class={cls('card prow-card', s.archived && 'archived')}>
@@ -262,11 +263,13 @@ function ProjectSession({ s }: { s: Session }) {
           </span>
         )}
         <AgentBadge agent={s.agent} small />
-        <span class="dim small sw-hide">{ago(s.updatedAt)}</span>
+        <span class="dim small sw-hide">
+          <Ago at={s.updatedAt} />
+        </span>
       </a>
     </Archivable>
   )
-}
+})
 
 export function ProjectPage({ id }: { id: string }) {
   const p = projectById.value.get(id)

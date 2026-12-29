@@ -1,5 +1,0 @@
-- **Home tells you how your schedules' runs went**: a schedule can report to one of your conversations with Home. After each run, Home hears how it went, sums it up for you, and you can go on from there. Choose the conversation under **Home conversation to report to** in the schedule's form, or ask Home where you want to hear it: "Tell me here each time how it went."
-- **You also hear when nothing ran**: Home is told of runs that failed, wait for you, couldn't start or were skipped, and of a schedule that paused itself. Those that need you or went wrong still notify your devices directly.
-- **Each run makes Home take a turn**, which uses your plan. So it is off until you turn it on for a schedule.
-- **See what Collie tells a Home conversation about**: the bell at its top lists the schedules that report there and the sessions Home watches, and lets you stop any of them.
-- **A run whose session you delete is over at once**: it no longer holds up the schedule's next run.

@@ -1,4 +1,0 @@
-- **Run something once, later**: a schedule can now run a single time, at a date and time you choose. In **Schedules** → **New schedule**, choose **Once** under **When**. Or ask Home: "Tomorrow at 9:00, check last night's deploy."
-- **You hear when it couldn't run**: you get a notification, and **Schedules** shows it at the top with the reason. Run it now, or choose a new time. If Collie was down at its time, it runs when Collie starts again.
-- **Those that ran are listed under Already run**: the latest 20, each leading to its session. They don't count towards the 50 schedules you can have.
-- **Schedules show the year when a run isn't this year**: recurring ones too.

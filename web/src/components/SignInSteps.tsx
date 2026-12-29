@@ -76,7 +76,7 @@ function endedText(b: Begun, now: SignIn | undefined, sso?: SignInSettings): str
   if (b.what === 'aws') return awsReasonText(why, sso)
   if (b.what === 'claude') return now?.error ? ts(now.error) : why === 'expired' ? t('The sign-in expired before you finished. Start again.') : t('The sign-in failed. Start again.')
   if (b.what === 'codex') {
-    if (why === 'old') return t('The Codex in the agent image is too old to sign in from here. Ask an admin to rebuild the image (Settings → Containers and storage → Agent images → Collie standard → Details → Rebuild), or sign in from a terminal.')
+    if (why === 'old') return t('The Codex in the agent image is too old to sign in from here. Ask an admin to rebuild the image (Settings → Containers and storage → Agent images → Collie standard → Rebuild (update agents)), or sign in from a terminal.')
     if (why === 'expired') return t('The code expired before you finished. Start again.')
     if (why === 'refused') return t('The sign-in didn’t go through. Start again, and enter the code shown here.') + (detail && ` (${detail})`)
     if (why === 'setup' && detail) return t('Collie couldn’t start Codex in your Home container: {detail}', { detail })

@@ -544,8 +544,8 @@ func Main(o Options) {
 			disk.Check()
 		}
 	}()
-	// How loaded the server is and how much Collie is used (Admin →
-	// Metrics), kept across restarts.
+	// How loaded the server is and how much Collie is used (#/metrics),
+	// kept across restarts.
 	sampler := metrics.New(metrics.Config{File: filepath.Join(*dataDir, "metrics.json"), Disk: disk,
 		Usage: func() metrics.Usage {
 			u := metrics.Usage{People: len(mgr.Hub().Users())}
@@ -1164,8 +1164,8 @@ func loadToken(path string) (string, error) {
 // containerFlags defines on fs the flags of the server's default limits
 // for project containers: a flag's value, else its COLLIE_CONTAINER_*
 // variable (getenv), else what suits a machine with memory bytes and cpus
-// CPUs. An admin's default (Admin → Containers) and a project's own come
-// before them (see sandbox.Limits).
+// CPUs. An admin's default (Settings → Containers and storage) and a
+// project's own come before them (see sandbox.Limits).
 func containerFlags(fs *flag.FlagSet, getenv func(string) string, memory int64, cpus int) (*string, *string, *int) {
 	or := func(k, def string) string {
 		if v := getenv(k); v != "" {

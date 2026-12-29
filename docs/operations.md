@@ -83,7 +83,7 @@ These events, and what admins change (settings, deleted folders, users), are als
 
 ## Metrics
 
-Settings → Containers and storage → **Metrics** shows how loaded the server is and how much Collie is used, in two views:
+Settings → Containers and storage → **Server metrics** shows how loaded the server is and how much Collie is used, in two views:
 
 - **Right now**, refreshed every 3 seconds, as `top` or `htop` would show it: the machine (CPU model, cores and threads, memory, GPUs, OS, kernel, uptime), each CPU's use and where the CPU time goes (user, system, I/O wait, steal), the load average over 1, 5 and 15 minutes, memory in use, as cache and free, swap, each NVIDIA GPU, disk and network throughput, and how many processes and threads run. Admins also see the busiest processes (by CPU, memory and GPU memory), who is using the server and each disk.
 - **Over time**, over the last hour, day, week or 30 days: CPU and I/O wait, load, memory, the GPUs and their memory, the fullest of the disks Collie keeps data on, disk and network throughput, agents at work and waiting for an answer, people with Collie open, and project containers running.

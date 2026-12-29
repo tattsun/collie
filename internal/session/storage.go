@@ -17,8 +17,8 @@ import (
 	"github.com/tattsun/collie/internal/sandbox"
 )
 
-// Admin → Storage: how much disk space each project, user and session
-// takes, and what is left of deleted projects. Admins see names, owners and
+// Settings → Containers and storage: how much disk space each project, user
+// and session takes, and what is left of deleted projects. Admins see names, owners and
 // sizes, never what is in the files or what was said in a session.
 
 // StorageReport is one scan of the disk space Collie's data takes.

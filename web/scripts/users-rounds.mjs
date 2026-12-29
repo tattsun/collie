@@ -128,7 +128,7 @@ export function usersRounds({ opt, sizes, fail, standsOut, server, bin, podman }
       { what: 'an invitation', passkey: 15, on: () => LIST + '?at=invite', now: async () => (await invites()).length, sends: [['POST', '/api/admin/invites', { admin: false, note: '', groups: {} }]], run: within('Invite someone', press('Create invitation link')) },
       { what: 'an admin’s, with a note', passkey: 15, on: () => LIST + '?at=invite', now: async () => (await invites()).length, sends: [['POST', '/api/admin/invites', { admin: true, note: 'Hana', groups: {} }]], run: within('Invite someone', async (r) => (await r.locator('input').fill(' Hana '), await r.getByRole('radio', { name: 'Administrator' }).click(), await press('Create invitation link')(r))) },
       { what: 'revoking an invitation', passkey: 0, invited: true, on: () => LIST + '?at=open-invites', now: async () => (await invites()).length, sends: () => [['DELETE', `/api/admin/invites/${id}`, null]], run: async (p) => p.page.getByRole('button', { name: 'Revoke: Hana' }).click() },
-      { what: 'asking for a recovery link', passkey: 15, on: () => LIST, now: async () => (await waiting()).length, says: () => `Make a link that adds a passkey to ${who}’s account? Whoever opens it can sign in as them. They are told about it.`, sends: () => [['POST', `/api/admin/users/${ids[who]}/link`, null]], run: their(press('Make a recovery link')) },
+      { what: 'asking for a recovery link', passkey: 15, on: () => LIST, now: async () => (await waiting()).length, says: () => `Make a link that adds a passkey to ${names[who]} (${who})’s account? Whoever opens it can sign in as them. They are told about it.`, sends: () => [['POST', `/api/admin/users/${ids[who]}/link`, null]], run: their(press('Make a recovery link')) },
       { what: 'withdrawing it', passkey: 0, asked: 'alice', on: () => LIST, now: async () => (await waiting()).length, sends: () => [['DELETE', `/api/admin/recoveries/${id}`, null]], run: their(press('Withdraw the recovery link')) },
       { what: 'approving one', passkey: 15, asked: 'frank', on: () => LIST + '?at=recoveries', now: async () => `${(await waiting()).length} ${(await invites()).length}`, sends: () => [['POST', `/api/admin/recoveries/${id}/approve`, null]], run: async (p) => button(p.at('recoveries'), 'Approve').click() },
       { what: 'declining one', passkey: 0, asked: 'frank', on: () => LIST + '?at=recoveries', now: async () => (await waiting()).length, sends: () => [['DELETE', `/api/admin/recoveries/${id}`, null]], run: async (p) => button(p.at('recoveries'), 'Decline').click() },
@@ -329,6 +329,8 @@ export function usersRounds({ opt, sizes, fail, standsOut, server, bin, podman }
     await visit()
     await frank('POST', `/api/admin/users/${ids.bob}/link`)
     if (!(await shows(button(p.at('recoveries'), 'Approve')))) fail(where, 'asked for on another device, there is nothing to approve')
+    const [whose] = (await p.at('recoveries').locator('.sr').allInnerTexts()).map((x) => x.split(/\s*\n\s*/).slice(0, 2).join(' | '))
+    if (!/^Bob \| bob · asked for by Frank · /.test(whose)) fail(where, `whose link it is to be, and who asks for it: ${JSON.stringify(whose)}`)
     if (size === 'computer' && !(await shows(p.page.locator('.set-row[data-id="users"] .warn')))) fail(where, 'the list of topics doesn’t say that something waits')
     const first = await p.page.locator('.set-main .sb').first().getAttribute('data-at')
     if (first !== 'recoveries') fail(where, `what waits for one isn’t on top, but ${first}`)
@@ -405,10 +407,12 @@ export function usersRounds({ opt, sizes, fail, standsOut, server, bin, podman }
     if (!(await standsOut(p.page, ['recoveries']))) fail(where, `a notification of a recovery link opens ${url}, where it doesn’t stand out`)
     // The banner about it, and what came of it once it is approved.
     await p.go('#/schedules')
+    if (!(await shows(p.page.locator('.banner').getByText('Frank (frank) asks for a passkey recovery link for Dave (dave), which needs another admin’s approval.').locator('visible=true')))) fail(where, `the banner doesn’t say who asks for whose link, but ${JSON.stringify(await p.page.locator('.banner').allInnerTexts())}`)
     await p.page.locator('.banner').getByRole('button', { name: 'Review' }).click()
     if (!(await standsOut(p.page, ['recoveries'])) || !(await to(LIST))) fail(where, 'the banner doesn’t lead to what waits')
     await button(p.at('recoveries'), 'Approve').click()
     if (!(await shows(p.at('recoveries').locator('.link-box input')))) fail(where, 'approved, there is no link')
+    if (!(await shows(p.row('The link for Dave \\(dave\\)')))) fail(where, 'approved, it isn’t said whose link it is')
     if (await p.page.locator('.banner').getByRole('button', { name: 'Review' }).count()) fail(where, 'approved, the banner still asks for it')
     await p.at('recoveries').locator('.link-box').getByRole('button', { name: 'Close' }).click()
     if (!(await soon(async () => !(await p.at('recoveries').count())))) fail(where, 'the link closed, its block is still there')
@@ -472,7 +476,7 @@ export function usersRounds({ opt, sizes, fail, standsOut, server, bin, podman }
     await warn()
     await p.page.locator('.banner').getByRole('button', { name: 'Details' }).click()
     if (!(await shows(p.page.locator('.banner').getByRole('button', { name: 'Check again' })))) fail(where, `the firewall’s warning opens ${await hash(p)}, without what to do about it`)
-    if (new URL(/firewall: '([^']+)'/.exec(pages)[1], srv.base).hash !== (await hash(p))) fail(where, `its notification opens another page than its warning, ${await hash(p)}`)
+    if (new URL(/firewall: '([^']+)'/.exec(pages)[1], srv.base).hash !== (await hash(p)) + '?at=containers') fail(where, `its notification opens another page than its warning, ${await hash(p)}`)
     await p.ctx.close()
     console.log(where + ': done')
   }

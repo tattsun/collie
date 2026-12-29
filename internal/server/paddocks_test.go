@@ -50,7 +50,7 @@ func newPaddockServer(t *testing.T) *testServer {
 	if opt.Audit, err = audit.Open(data); err != nil {
 		t.Fatal(err)
 	}
-	return &testServer{Server: newServer(t, mgr, users, opt), users: users, data: data, owner: owner}
+	return &testServer{Server: newServer(t, mgr, users, opt), users: users, data: data, owner: owner, podman: podman}
 }
 
 // Paddocks over the API: each user's own; allowlists, deleting and moving

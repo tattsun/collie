@@ -20,7 +20,7 @@ func (s *Server) desktopAwake(w http.ResponseWriter, r *http.Request) {
 }
 
 // desktopState is what the app asks about its own updates, which follow
-// Collie's (Admin → Updates): whether updates install themselves
+// Collie's (Settings → Updates): whether updates install themselves
 // (autoUpdate), and how many things a restart would interrupt now (busy,
 // as for Collie's own updates: an update installs itself once that has
 // been 0 for a while). Awake is desktopAwake's.

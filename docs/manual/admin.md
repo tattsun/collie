@@ -2,7 +2,7 @@
 
 **English** | [日本語](admin.ja.md) · [Contents](README.md)
 
-Admins run Collie for everyone: they invite people, decide who else is an admin, set what every agent gets, and keep the server healthy. This chapter walks through the **Admin** screen. Installing Collie, moving it and updating it by hand are in [Setup](../setup.md); backups, disk space and offboarding in detail are in [Running Collie for a team](../operations.md).
+Admins run Collie for everyone: they invite people, decide who else is an admin, set what every agent gets, and keep the server healthy. This chapter walks through what is theirs in **Settings**. Installing Collie, moving it and updating it by hand are in [Setup](../setup.md); backups, disk space and offboarding in detail are in [Running Collie for a team](../operations.md).
 
 ## What admins can and can't see
 
@@ -11,14 +11,16 @@ Admins manage people, groups and the server. They don't get to read other people
 - Other people's personal projects and conversations are invisible to admins too.
 - A group's projects and sessions are visible to its members only. Admins see every group under **Settings** → **Groups** and can change its members; an admin who manages a group they don't own shows up as such in the activity log.
 - A session someone else started is view-only for an admin, as for everyone ([Working as a team](teams.md)).
-- Admin screens show names and sizes (containers, disk use), not file contents or conversations.
+- **Containers and storage** shows names and sizes (containers, disk use), not file contents or conversations.
 
 > [!NOTE]
 > **How it works:** every permission check runs on the server, and what you aren't allowed to see is treated as if it didn't exist. The one way around it is a project that runs directly on the server, whose agents can read Collie's own data: only admins can make one, and the audit log records who did ([Security](../security.md#passkey-recovery-links)).
 
-## Open the Admin screen
+## Open the settings for the server
 
-Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. **Users** under **Server (admins)** is a page there; the other topics under it open the **Admin** screen at the right place, as the search does. Its tabs are **Containers**, **Storage**, **Metrics** and **Updates**. What you set for everyone in the other topics is marked **The whole server** there. In [the desktop app](../desktop.md), only **Storage** and **Updates**: it has no other people or containers.
+Open **Settings**: on a phone, under **More**; on a computer, **Account** at the bottom of the sidebar, then **Settings**. Under **Server (admins)**, which only admins see, are **Users**, **Containers and storage** and **Updates**; the search finds what is in them too. What you set for everyone in the other topics is marked **The whole server** there. [The desktop app](../desktop.md) has no **Users**, and only the disks and what is deleted by itself under **Containers and storage**: it has no other people or containers.
+
+Each row says what is set now. Tap it to see more, or to change it. Where a change lets more happen or deletes more, press **Save**; the other choices are saved as you make them.
 
 Most changes here ask for your passkey again if your last check is more than 15 minutes old ([why](troubleshooting.md#collie-asks-for-your-passkey-again)).
 
@@ -103,16 +105,18 @@ The app is optional. Without it, each person can still connect with GitHub CLI's
 
 Four parts of **Settings** → **Containers and storage** are about containers:
 
-- **Agent images**: the image projects run. **Collie standard** → **Details** → **Rebuild (update agents)** installs the latest Claude Code, Codex, Antigravity and OpenCode; the new Claude Code's models then show up in everyone's **Model** lists without a session first. The new OpenCode's models and providers show up too, once a project's container runs the new image. **New image** adds your own on top of the standard one: a name and a few Containerfile lines (system packages, your company's CA certificate, internal tools), then **Create & build**. **Default image** chooses what projects that don't pick one, and everyone's Home, run. More in [How it works](../how-it-works.md#agent-images).
+- **Agent images**: the image projects run. **Collie standard** → **Rebuild (update agents)** installs the latest Claude Code, Codex, Antigravity and OpenCode; the new Claude Code's models then show up in everyone's **Model** lists without a session first. The new OpenCode's models and providers show up too, once a project's container runs the new image. **New image** adds your own on top of the standard one: a name and a few Containerfile lines (system packages, your company's CA certificate, internal tools), then **Create & build**. Each image has a row, which says whether it is built; tap it to change it, build it again or delete it. **Default image** chooses what projects that don't pick one, and everyone's Home, run. More in [How it works](../how-it-works.md#agent-images).
 - **Running containers per person**: how many project containers one person can have running at once. No limit by default; over it, starting another asks them to stop one first.
 - **Default limits per container**: the memory, CPUs and processes of each container, for projects that have no limits of their own. Everyone's Home uses them too.
-- **Everyone’s containers**: every project's container for each person, with its memory and CPU use and a **Kill** button. Admins see usage, not content.
+- **Everyone’s containers**: every project's container for each person, with its memory and CPU use and a **Kill** button. Admins see usage, not content. Killing one interrupts the agents at work in it.
 
 To change the default limits for every project:
 
 1. In **Settings** → **Containers and storage** → **Default limits per container**, type a **Memory** (for example `8g`), **CPUs** (for example `2`) or **Processes**. An empty field uses the server's default, shown in grey.
 2. Press **Save**. Collie refuses values it can't use, such as more memory or CPUs than the server has, or less than 512 MB of memory.
 3. Each container applies the change at its next restart, as with a project's own limits ([When changes take effect](project-settings.md#when-changes-take-effect)).
+
+Below the fields are the projects with limits of their own, among those you see. Tap one to change them.
 
 The change is recorded in **Settings** → **Activity**, under **Everyone**, with who made it and what each value was before.
 
@@ -123,7 +127,7 @@ Memory, CPU and process limits for one project, containers inside, GPUs and movi
 
 ## Disk space
 
-**Settings** → **Containers and storage** → **Disks** shows how full the disk is. **What takes the space**, below it, lists after a **Scan** each project, each person, the largest sessions and Podman's images.
+**Settings** → **Containers and storage** → **Disks** → **Free space** says how much room is left; tap it to see how full each disk is. **What takes the space**, below it, lists after a **Scan** each project, each person, the largest sessions and Podman's images.
 
 - At 85% full, admins get a banner and a notification. At 95%, Collie starts no new sessions, containers or clones until space is freed.
 - **Clean-up**: how many sessions of each schedule's latest runs to keep, and whether to **Delete archived sessions** some days after their last activity. Sessions still at work and worktrees with uncommitted changes are always kept.
@@ -134,14 +138,14 @@ More in [Disk space](../operations.md#disk-space).
 
 ## Server metrics
 
-**Settings** → **Containers and storage** → **Metrics** shows how busy the server is, right now and over time.
+**Settings** → **Containers and storage** → **Metrics** says how busy the server is. Tap **Server metrics** to see more, right now and over time. (It is in the account menu too, or under **More** on a phone.)
 
 1. **Right now** (at the top) shows the machine as it is, refreshed every few seconds: its CPU, cores, memory, GPUs and system, each CPU's use, the load average, memory, the GPUs, disk and network throughput.
 2. Under **Top processes**, tap **CPU**, **Memory** or **GPU memory** to sort by it. Tap a process to see its command line (up to 600 bytes). A process in a project's container shows the project and whose container it is.
 3. **Who is using it now** lists the people with Collie open, agents at work or waiting, or containers running.
 4. **Over time** shows the history. Choose a range: **1 hour**, **24 hours**, **7 days** or **30 days**. Move the pointer over a chart, or tap it, to read the values at that time. Over the longer ranges, the line is the average and the faint band above it reaches the peak.
 
-To let everyone see the charts, turn on **Let everyone see the server’s metrics** at the bottom. They then find **Server metrics** in the account menu, or under **More** on a phone. They don't see who is using the server, the processes, nor the disks' paths.
+To let everyone see the charts, open **Let everyone see the server’s metrics**, the row below, turn it on and press **Save**. They then find **Server metrics** in the account menu, or under **More** on a phone. They don't see who is using the server, the processes, nor the disks' paths.
 
 > [!NOTE]
 > **How it works:** Collie records the numbers every 10 seconds and keeps them for 30 days, longer ranges in coarser steps. A gap in a chart is time when Collie wasn't running. A process's CPU is its share of one CPU, as in `top`, so a busy program can show more than 100%. More in [Metrics](../operations.md#metrics).
@@ -150,12 +154,12 @@ To let everyone see the charts, turn on **Let everyone see the server’s metric
 
 When a new release is out, admins see `vX → vY` at the bottom of the sidebar. On a phone, it is at the bottom of **More**, and the **More** tab has a dot.
 
-1. Open **Settings** → **Updates** and press **Update to vY**.
-2. Choose when Collie restarts into it: **In 5 minutes, telling everyone**, **When nothing is in use**, or **Now**.
+1. Open **Settings** → **Updates** and tap **vY is available**. The release's notes from GitHub are there, in English.
+2. Choose when Collie restarts into it: **In 5 minutes, telling everyone**, **When nothing is in use**, or **Now**. **Now** says first how many sessions it interrupts, and asks.
 
-Under the button are the release's notes from GitHub, in English. After the restart, everyone sees what's new the first time they open Collie ([Release notes](../how-it-works.md#release-notes)).
+The row says how far it is: downloading, preparing, waiting, restarting. Until the restart, **Cancel the update** stops it. After the restart, everyone sees what's new the first time they open Collie ([Release notes](../how-it-works.md#release-notes)).
 
-Running agents stop at the restart and pick up again on the next message. If the new version doesn't come up, Collie goes back to the previous one by itself. **Install updates automatically** installs each new release once nothing has been in use for 10 minutes. If only the download didn't get through (the network or GitHub failed), it tries again at the next check. Other failures it doesn't try again by itself: press **Update to vY** to try again. In [the desktop app](../desktop.md#how-it-differs-from-collie-on-a-server), it decides how the app updates itself as well. More in [Update](../setup.md#update).
+Running agents stop at the restart and pick up again on the next message. If the new version doesn't come up, Collie goes back to the previous one by itself. **Install updates automatically** installs each new release once nothing has been in use for 10 minutes. If only the download didn't get through (the network or GitHub failed), it tries again at the next check. Other failures it doesn't try again by itself: the row says what went wrong, and there you choose again when to update. In [the desktop app](../desktop.md#how-it-differs-from-collie-on-a-server), it decides how the app updates itself as well. More in [Update](../setup.md#update).
 
 ## Name the server
 

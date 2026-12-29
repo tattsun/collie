@@ -56,6 +56,9 @@ const (
 // ErrNoImage: no such image definition.
 var ErrNoImage = errors.New("no such agent image")
 
+// ErrImageChanged: it isn't what whoever changes it saw.
+var ErrImageChanged = errors.New("this was changed on another device meanwhile")
+
 var errImageBuilding = errors.New("the agent container image is being built (first run, a few minutes) — try again shortly")
 
 type ImageDef struct {
@@ -209,7 +212,12 @@ var imageIDRe = regexp.MustCompile(`^[a-z0-9]{1,64}$`)
 
 // PutImage creates (no ID) or changes an image definition and starts
 // building it.
-func (m *Manager) PutImage(d ImageDef) (ImageDef, error) {
+func (m *Manager) PutImage(d ImageDef) (ImageDef, error) { return m.PutImageOver(d, nil) }
+
+// PutImageOver is PutImage for a definition that was as in was (its name
+// and Containerfile) where it was changed: with another one there by now,
+// it changes nothing, and gives that one with ErrImageChanged.
+func (m *Manager) PutImageOver(d ImageDef, was *ImageDef) (ImageDef, error) {
 	if err := cleanImageDef(&d); err != nil {
 		return d, err
 	}
@@ -227,6 +235,10 @@ func (m *Manager) PutImage(d ImageDef) (ImageDef, error) {
 		i := slices.IndexFunc(defs.Images, func(o ImageDef) bool { return o.ID == d.ID })
 		if i < 0 {
 			return ErrNoImage
+		}
+		if o := defs.Images[i]; was != nil && (o.Name != was.Name || o.Containerfile != was.Containerfile) {
+			d = o
+			return ErrImageChanged
 		}
 		defs.Images[i] = d
 		return nil
@@ -323,12 +335,19 @@ func (m *Manager) DeleteImage(id string) error {
 // SetDefaultImage sets the image of projects that don't pick one (and of
 // everyone's Home). It has to have a build: they would all wait for the
 // first one, or fail with it.
-func (m *Manager) SetDefaultImage(id string) error {
+func (m *Manager) SetDefaultImage(id string) error { return m.SetDefaultImageOver(id, nil) }
+
+// SetDefaultImageOver is SetDefaultImage where the default was that: with
+// another one by now, it changes nothing (ErrImageChanged).
+func (m *Manager) SetDefaultImageOver(id string, was *string) error {
 	if id == ImageStandard {
 		id = ""
 	}
 	m.mu.Lock()
 	err := m.changeDefsLocked(func(defs *imageDefs) error {
+		if was != nil && *was != defs.Default {
+			return ErrImageChanged
+		}
 		if id != "" {
 			if _, ok := m.defLocked(id); !ok {
 				return ErrNoImage

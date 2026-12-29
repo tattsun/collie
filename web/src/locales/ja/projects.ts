@@ -10,16 +10,19 @@ const ja: Record<string, string> = {
   Built: '作成済み',
   'Not built yet': '未ビルド',
   'Rebuild (update agents)': '再ビルド（エージェントを更新）',
+  'It gets the newest agents. A container switches to it once nothing is at work in it.': '最新のエージェントが入ります。各コンテナは、作業しているものがなくなったときに新しいイメージに切り替わります。',
   'Building agent image…': 'エージェント用イメージをビルド中…',
   'Image build failed': 'イメージのビルドに失敗しました',
 
-  // ---- Custom agent images (Admin → Containers, Project → Settings)
+  // ---- Agent images (Settings → Containers and storage, Project → Settings)
   'Agent images': 'エージェント用イメージ',
   'New image': '新しいイメージ',
-  'New agent image': '新しいエージェント用イメージ',
+  'Your own steps, on top of Collie’s standard one': 'Collie 標準の上に、独自の手順を足します',
   'Collie standard': 'Collie 標準',
   Details: '詳細',
   'Default image': 'デフォルトのイメージ',
+  'For Home, and projects that don’t pick one': 'Home と、イメージを選んでいないプロジェクト',
+  'Projects that use it switch to the default image.': '使っているプロジェクトは、デフォルトのイメージに切り替わります。',
   'Default ({name})': 'デフォルト（{name}）',
   'Projects run Collie’s standard image unless you add images of your own on top of it, with what your teams need: packages, your company’s certificates, internal tools. Whoever manages a project picks one in its settings.':
     'プロジェクトは Collie の標準イメージで動きます。その上にチームに必要なもの（パッケージ、社内の証明書、社内ツールなど）を足した独自のイメージを追加でき、プロジェクトを管理する人がプロジェクトの設定で選べます。',

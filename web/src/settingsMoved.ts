@@ -48,6 +48,24 @@ const MOVED: Record<string, string> = {
   '#/p/{project}?at=remove-project': '#/p/{project}/settings?at=remove-project',
 }
 
+/** Admin's tabs, each to the topic it is, and the place on it to begin with. */
+const ADMIN = new Map<string, [string, string?]>([
+  ['users', ['users']],
+  ['containers', ['resources', 'containers']],
+  ['storage', ['resources', 'disks']],
+  ['metrics', ['resources', 'metrics']],
+  ['updates', ['updates']],
+])
+
+function ofAdmin(tab: string, at: string | null, query: string): string {
+  if (!tab) return '#/settings'
+  const own = (at && MOVED[`#/admin/${tab}?at=${at}`]) || MOVED[`#/admin/${tab}`]
+  if (own) return own
+  // (One of another build's: modules.ts. Its topic, if it has one, is found from there.)
+  const [topic, first] = ADMIN.get(tab) || [tab, 'added-' + tab]
+  return `#/settings/${topic}` + (at ? query : first ? `?at=${first}` : '')
+}
+
 /** The address that takes an old one's place, or the same one. */
 export function movedTo(hash: string): string {
   const [here, query] = hash.split('?')
@@ -58,9 +76,8 @@ export function movedTo(hash: string): string {
   // (All of the paddocks' and the groups' screens, whatever place on them is asked for.)
   const list = /^#(?:\/account(\/paddocks(?:\/[^/]+)?)|(\/groups(?:\/[^/]+)?))\/?$/.exec(here)
   if (list) return '#/settings' + (list[1] || list[2]) + hash.slice(here.length)
-  // (Of Admin: a topic of its own now, with the same places on it.)
-  const same = /^#\/admin\/(users)\/?$/.exec(here)
-  if (same && !MOVED[`${path}?at=${at}`]) return `#/settings/${same[1]}${hash.slice(here.length)}`
+  const tab = /^#\/admin(?:\/([\w-]*))?\/?$/.exec(here)
+  if (tab) return ofAdmin(tab[1] || '', at, hash.slice(here.length))
   // (Nothing is left of that screen, whatever was on it.)
   const to = (at && MOVED[`${path}?at=${at}`]) || MOVED[path] || (here.startsWith('#/account/') ? '#/settings' : '')
   return to ? to.replace('{project}', project || '') : hash

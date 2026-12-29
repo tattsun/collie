@@ -1,9 +1,9 @@
 // The contents of Settings (components/Settings.tsx): every setting there
 // is, by topic, with what else people call it, whom or what it is for, and
 // where it is: on its topic's page in Settings (#/settings/<topic>), or on
-// a screen of its own, which Settings then leads to (Admin, a project's
-// Settings). A paddock's own page is in the topic of the paddocks, and a
-// group's in that of the groups.
+// a screen of its own, which Settings then leads to (a project's Settings).
+// A paddock's own page is in the topic of the paddocks, and a group's in
+// that of the groups.
 //
 // `to` is the address, with ?at= and the mark of its place on the screen,
 // the data-at of an element there (jump.ts goes to it). A setting that moves
@@ -132,7 +132,7 @@ export const GROUPS: { id: string; name: string; topics: Topic[] }[] = [
     name: tr('Server (admins)'),
     topics: [
       { id: 'users', name: tr('Users'), lead: tr('Who can get into this server.') },
-      { id: 'resources', name: tr('Containers and storage'), lead: tr('What the server has, and tidying it up.') },
+      { id: 'resources', name: tr('Containers and storage'), lead: tr('What runs on the server, and the room it has.') },
       { id: 'updates', name: tr('Updates'), lead: tr('Collie’s version, and new ones.') },
     ],
   },
@@ -143,15 +143,10 @@ export const SCREENS: [string, string[]][] = [
   ['#/settings/paddocks/{paddock}', [tr('Paddocks'), '{paddock}']],
   ['#/settings/groups/{group}', [tr('Groups'), '{group}']],
   ['#/p/{project}/settings', ['{project}', tr('Settings')]],
-  ['#/admin/containers', [tr('Admin'), tr('Containers')]],
-  ['#/admin/storage', [tr('Admin'), tr('Storage')]],
-  ['#/admin/metrics', [tr('Admin'), tr('Metrics')]],
-  ['#/admin/updates', [tr('Admin'), tr('Updates')]],
-  ['#/admin', [tr('Admin')]],
 ]
 
 const admin = (c: Can) => c.admin
-/** The people, the containers and what is for everyone: not in the desktop app (Admin.tsx, notOnDesktop). */
+/** The people, the containers and what is for everyone: not in the desktop app. */
 const server = (c: Can) => c.admin && !c.desktop
 const serverIsolated = (c: Can) => server(c) && c.isolation
 const people = (c: Can) => !c.desktop
@@ -1044,7 +1039,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('What runs now, and stopping it'),
     words: 'containers kill stop podman running コンテナ 止める 停止 動作中',
     scope: 'server',
-    to: '#/admin/containers?at=containers',
+    to: '#/settings/resources?at=containers',
     when: serverIsolated,
   },
   {
@@ -1052,9 +1047,9 @@ export const SETTINGS: Setting[] = [
     topic: 'resources',
     name: tr('Agent images'),
     hint: tr('What is installed in containers: rebuild it, or add your own'),
-    words: 'container docker containerfile default image rebuild packages certificates コンテナ 既定のイメージ 作り直す ビルド パッケージ 証明書',
+    words: 'container docker containerfile default image new image collie standard rebuild packages certificates コンテナ 既定のイメージ デフォルトのイメージ 新しいイメージ collie 標準 作り直す ビルド パッケージ 証明書',
     scope: 'server',
-    to: '#/admin/containers?at=agent-images',
+    to: '#/settings/resources?at=agent-images',
     when: serverIsolated,
   },
   {
@@ -1064,7 +1059,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('How many one person may have at once'),
     words: 'limit max container 上限 制限 同時 コンテナ',
     scope: 'server',
-    to: '#/admin/containers?at=container-limit',
+    to: '#/settings/resources?at=container-limit',
     when: serverIsolated,
   },
   {
@@ -1074,7 +1069,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Memory, CPUs and processes, for projects without their own'),
     words: 'out of memory oom ram cpu resources メモリ不足 上限 制限 リソース',
     scope: 'server',
-    to: '#/admin/containers?at=default-limits',
+    to: '#/settings/resources?at=default-limits',
     when: serverIsolated,
   },
   {
@@ -1084,7 +1079,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('How full they are'),
     words: 'storage disk space full free ストレージ 容量 空き いっぱい',
     scope: 'server',
-    to: '#/admin/storage?at=disks',
+    to: '#/settings/resources?at=disks',
     when: admin,
   },
   {
@@ -1092,9 +1087,9 @@ export const SETTINGS: Setting[] = [
     topic: 'resources',
     name: tr('Clean-up'),
     hint: tr('When old runs and archived sessions are deleted'),
-    words: 'storage delete archive schedule retention automatic ストレージ 削除 掃除 アーカイブ 定期実行 保存期間 片付け 容量',
+    words: 'storage delete archive sessions kept per schedule retention automatic 定期実行ごとに残すセッション ストレージ 削除 掃除 アーカイブ 定期実行 保存期間 片付け 容量',
     scope: 'server',
-    to: '#/admin/storage?at=clean-up',
+    to: '#/settings/resources?at=clean-up',
     when: admin,
   },
   {
@@ -1104,7 +1099,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('By project, person and session, and what is left over'),
     words: 'usage scan storage disk size worktree leftover ストレージ 容量 使用量 スキャン 大きい 残り 掃除 ディスク',
     scope: 'server',
-    to: '#/admin/storage?at=disk-usage',
+    to: '#/settings/resources?at=disk-usage',
     when: admin,
   },
   {
@@ -1114,7 +1109,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('How busy the server is, now and over time'),
     words: 'cpu memory load gpu network processes performance slow メモリ 負荷 重い 遅い プロセス 性能 グラフ',
     scope: 'server',
-    to: '#/admin/metrics?at=metrics',
+    to: '#/settings/resources?at=metrics',
     when: server,
   },
   {
@@ -1124,7 +1119,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Who sees these: admins, or everyone'),
     words: 'metrics public share 公開 見られる人 全員 負荷',
     scope: 'server',
-    to: '#/admin/metrics?at=metrics-public',
+    to: '#/settings/resources?at=metrics-public',
     when: server,
   },
 
@@ -1134,9 +1129,9 @@ export const SETTINGS: Setting[] = [
     topic: 'updates',
     name: tr('Version'),
     hint: tr('What runs here, and whether a newer one is out'),
-    words: 'update upgrade release check 更新 最新 アップデート 確認',
+    words: 'update upgrade release notes check 更新 最新 アップデート 確認 リリースノート',
     scope: 'server',
-    to: '#/admin/updates?at=version',
+    to: '#/settings/updates?at=version',
     when: admin,
   },
   {
@@ -1146,7 +1141,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Install a new release, now or later'),
     words: 'upgrade install restart new version release 更新 最新 インストール 再起動 新しいバージョン',
     scope: 'server',
-    to: '#/admin/updates?at=update-now,version',
+    to: '#/settings/updates?at=update-now,version',
     when: admin,
   },
   {
@@ -1156,7 +1151,7 @@ export const SETTINGS: Setting[] = [
     hint: tr('Once nothing is in use'),
     words: 'update upgrade automatic settings 更新 自動更新 最新',
     scope: 'server',
-    to: '#/admin/updates?at=auto-update',
+    to: '#/settings/updates?at=auto-update',
     when: admin,
   },
 
@@ -1192,6 +1187,8 @@ export interface Added {
   screens: (Described & { path: string; label: () => string })[]
 }
 
+/** The topic of what another build adds for admins: the one it says, or one of its own. */
+export const addedTopic = (x: { id: string; topic?: string }) => (x.topic && topics.has(x.topic) ? x.topic : x.id)
 /** The mark (data-at) around what another build adds. */
 export const addedMark = (id: string) => 'added-' + id
 /** The group of its screens, after the others. */
@@ -1199,10 +1196,10 @@ export const SCREENS_GROUP = { id: 'screens', name: tr('Other screens') }
 
 const topics = new Set(GROUPS.flatMap((g) => g.topics.map((x) => x.id)))
 
-/** What another build adds, as settings: a tab of Admin is a topic of its
- *  own unless it says which one it goes with, a card is with the updates it
- *  is shown above, and a screen is with the other screens. name and hint are
- *  in the UI's language already. */
+/** What another build adds, as settings: what it has for admins is a topic of
+ *  its own unless it says which one it goes with, a card is with the updates
+ *  it is shown above, and a screen is with the other screens. name and hint
+ *  are in the UI's language already. */
 export function addedSettings({ tabs, sections, screens }: Added): Setting[] {
   // (A card that doesn't say what it is called has only its id: "update-token".)
   const byId = (id: string) => id.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase())
@@ -1210,12 +1207,12 @@ export function addedSettings({ tabs, sections, screens }: Added): Setting[] {
     ...tabs.map(
       (x): Setting => ({
         id: 'tab:' + x.id,
-        topic: x.topic && topics.has(x.topic) ? x.topic : 'tab:' + x.id,
+        topic: addedTopic(x),
         name: x.label(),
         hint: x.hint?.() || '',
         words: x.words || '',
         scope: 'server',
-        to: `#/admin/${x.id}?at=${addedMark(x.id)}`,
+        to: `#/settings/${addedTopic(x)}?at=${addedMark(x.id)}`,
         when: admin,
       }),
     ),
@@ -1227,7 +1224,7 @@ export function addedSettings({ tabs, sections, screens }: Added): Setting[] {
         hint: x.hint?.() || '',
         words: x.words || '',
         scope: 'server',
-        to: `#/admin/updates?at=${addedMark(x.id)}`,
+        to: `#/settings/updates?at=${addedMark(x.id)}`,
         when: admin,
       }),
     ),

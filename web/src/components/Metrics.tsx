@@ -1,20 +1,20 @@
 // The server's metrics: how loaded the machine is and how much Collie is
 // used. Right now (as top and htop show it: each CPU, memory, the GPUs,
 // I/O, and for admins the busiest processes), and over time, from the
-// last hour to the last 30 days. Admins see them under Admin → Metrics,
-// with who is using what and the disks, and may let everyone see them;
-// everyone else then sees them at #/metrics. When the server shows
-// projects from other servers, a list of the servers comes first, and
-// picking one shows its metrics.
+// last hour to the last 30 days, at #/metrics. Admins see them, with who is
+// using what and the disks, and may let everyone see them (Settings →
+// Containers and storage). When the server shows projects from other
+// servers, a list of the servers comes first, and picking one shows its
+// metrics.
 import { Fragment } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api'
 import { lang, t } from '../i18n'
-import { back, me, metricsPublic, toastError, userById } from '../store'
+import { back, me, metricsPublic, narrow, toastError, userById } from '../store'
 import type { DiskUsage } from '../types'
 import { clockTime, cls } from '../util'
 import { bytes, DiskBar } from './Ops'
-import { Segmented, Toggle } from './ui'
+import { Segmented, ToSettings } from './ui'
 import { IBack, Spinner } from './icons'
 
 type Range = '1h' | '24h' | '7d' | '30d'
@@ -199,10 +199,12 @@ function useMetrics(what: Range | 'live', server: string, gone: () => void) {
   return { d, servers, err, loading }
 }
 
-/** #/metrics: the metrics for everyone an admin lets see them. */
+/** #/metrics: the metrics, for admins and everyone they let see them. */
 export function MetricsPage() {
   return (
     <div class="page page-pad">
+      {/* (On a phone it has Back.) */}
+      {me.value?.admin && !narrow.value && <ToSettings />}
       <div class="page-head">
         <button class="icon-btn back" onClick={() => back()} aria-label={t('Back')}>
           <IBack size={20} />
@@ -214,8 +216,7 @@ export function MetricsPage() {
   )
 }
 
-/** The metrics; with admin, also the setting of who sees them. */
-export function MetricsView({ admin }: { admin?: boolean }) {
+function MetricsView() {
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem(MODE_KEY) === 'history' ? 'history' : 'live'))
   const [range, setRange] = useState<Range>(() => {
     const r = localStorage.getItem(RANGE_KEY) as Range
@@ -239,7 +240,7 @@ export function MetricsView({ admin }: { admin?: boolean }) {
   const name = server ? servers.find((s) => s.id === server)?.name || server : ''
   const shown = RANGES.find((r) => r === d.range)
   return (
-    <div class="col gap-l metrics" data-at="metrics">
+    <div class="col gap-l metrics">
       <div class="row gap wrap">
         <Segmented<Mode>
           class="m-range"
@@ -266,7 +267,11 @@ export function MetricsView({ admin }: { admin?: boolean }) {
           {d.live && d.disks && d.disks.length > 0 && <Disks list={d.disks} />}
         </div>
       )}
-      {admin && <WhoSees />}
+      {me.value?.admin && (
+        <p class="dim small">
+          {metricsPublic.value ? t('Everyone on this server sees this page.') : t('Only admins see this page.')} <a href="#/settings/resources?at=metrics-public">{t('Change this')}</a>
+        </p>
+      )}
     </div>
   )
 }
@@ -1047,34 +1052,6 @@ function Disks({ list }: { list: DiskUsage[] }) {
       {list.map((d) => (
         <DiskBar key={d.paths[0]} d={d} />
       ))}
-    </section>
-  )
-}
-
-/** Admins: whether everyone sees the metrics. */
-function WhoSees() {
-  const [busy, setBusy] = useState(false)
-  const set = async (v: boolean) => {
-    setBusy(true)
-    try {
-      await api('PATCH', '/api/admin/settings', { metricsPublic: v })
-      metricsPublic.value = v
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section class="card col gap" data-at="metrics-public">
-      <h3>{t('Who sees these')}</h3>
-      <Toggle
-        checked={metricsPublic.value}
-        disabled={busy || !me.value?.admin}
-        onChange={set}
-        label={t('Let everyone see the server’s metrics')}
-        hint={t('They see how loaded the server is and how much Collie is used (Server metrics, in the account menu or under More), but not who is using it, the processes or the disks’ paths.')}
-      />
     </section>
   )
 }

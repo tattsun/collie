@@ -135,9 +135,9 @@ func TestDefaultMemory(t *testing.T) {
 }
 
 // Which limits a project's containers get, in every combination of what
-// is set: the project's own, else an admin's default (Admin → Containers),
-// else the --container-* flag, else its COLLIE_CONTAINER_* variable, else
-// what suits the machine.
+// is set: the project's own, else an admin's default (Settings →
+// Containers and storage), else the --container-* flag, else its
+// COLLIE_CONTAINER_* variable, else what suits the machine.
 func TestContainerLimitsPrecedence(t *testing.T) {
 	t.Setenv("HOME", t.TempDir()) // (nothing of the user's is read or written)
 	const gib = int64(1) << 30

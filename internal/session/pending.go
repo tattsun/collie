@@ -42,7 +42,7 @@ const (
 	whyBring   = "bring"   // what its paddock lets in changed (paddock_bring.go)
 	whyStop    = "stop"    // someone stopped the project (Stop everything)
 	whyKill    = "kill"    // someone killed the project's containers (Kill now)
-	whyAdmin   = "admin"   // an admin killed the container (Admin → Containers)
+	whyAdmin   = "admin"   // an admin killed the container (Settings → Containers and storage)
 	whyIdle    = "idle"    // nothing had used the container for a while
 	whyAccess  = "access"  // its owner can no longer use the project
 	whyRestart = "restart" // Collie itself restarted

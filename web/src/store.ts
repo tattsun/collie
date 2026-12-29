@@ -248,6 +248,13 @@ export function userName(id?: string): string {
   return userById.value.get(id)?.displayName || t('(former member)')
 }
 
+/** Bob (bob): what someone is called, with their account's name, where it
+ *  mustn't be anyone else. */
+export function fullName(id: string, name: string): string {
+  const shown = userById.value.get(id)?.displayName
+  return shown && shown !== name ? `${shown} (${name})` : name
+}
+
 /** Owner label of a project: "" for my own, else the group name. */
 /** Where a project of another server runs: that server's name, and that it
  *  can't be reached now. */
@@ -305,7 +312,7 @@ export const attention = computed(() => sessions.value.filter((s) => mine(s) && 
 // ---------------------------------------------------------------- routing
 
 export interface Route {
-  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'settings' | 'admin' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'metrics' | 'module'
+  name: 'home' | 'new' | 'session' | 'projects' | 'project' | 'settings' | 'schedules' | 'issues' | 'issue' | 'epic' | 'room' | 'help' | 'more' | 'metrics' | 'module'
   /** In Settings, whose page of the topic in tab it is. A module's screen:
    *  its path (modules.ts), with the rest of the address in tab. */
   id?: string
@@ -323,7 +330,6 @@ export function parseHash(hash = location.hash): Route {
   if (parts[0] === 'p' && parts[1]) return { name: 'project', id: parts[1], tab: parts[2] || 'sessions', query }
   if (parts[0] === 'projects') return { name: 'projects', query }
   if (parts[0] === 'settings') return { name: 'settings', tab: parts[1], id: parts[2], query }
-  if (parts[0] === 'admin') return { name: 'admin', tab: parts[1], query }
   if (parts[0] === 'schedules') return { name: 'schedules', id: parts[1], query }
   if (parts[0] === 'issues') return { name: 'issues', tab: parts[1] || 'mine', query }
   if (parts[0] === 'i' && parts[1]) return { name: 'issue', id: parts[1], query }
@@ -338,7 +344,7 @@ export function parseHash(hash = location.hash): Route {
 }
 
 /** The screens Settings leads to (settingsIndex.ts), and Settings. */
-export const isSettings = (r: Route) => r.name === 'settings' || r.name === 'admin' || (r.name === 'project' && r.tab === 'settings')
+export const isSettings = (r: Route) => r.name === 'settings' || (r.name === 'project' && r.tab === 'settings')
 
 /** The place on a settings screen to go to (jump.ts): the marks to look for, the likeliest first. */
 export const jumpTo = signal<string[] | null>(null)
@@ -433,8 +439,6 @@ export function parentOf(r: Route): string {
       return r.id ? `${settings}/${r.tab}` : r.tab ? settings : more
     case 'help':
       return r.tab ? '#/help' : more
-    case 'admin':
-      return settings
     case 'room':
     case 'metrics':
     case 'module':

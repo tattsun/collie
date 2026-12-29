@@ -8,7 +8,7 @@ import { api, ApiError } from '../api'
 import { t, ts } from '../i18n'
 import { draftKeys, draftOf, dropDrafts, hasDraft } from '../settingsDrafts'
 import { useChosen } from '../settingsSave'
-import { groups, me, recoveriesForMe, security, stateLoaded, toast, toastError, users } from '../store'
+import { fullName, groups, me, recoveriesForMe, security, stateLoaded, toast, toastError, userById, users } from '../store'
 import type { PendingRecovery } from '../types'
 import { ago, until } from '../util'
 import { HeldHomes } from './HeldHomes'
@@ -94,11 +94,13 @@ function Recoveries() {
         </SettingRow>
       )}
       {list.map((x) => (
-        <Recovery key={x.id} x={x} onMade={(url) => setMade({ user: x.userName, url })} />
+        <Recovery key={x.id} x={x} onMade={(url) => setMade({ user: fullName(x.user, x.userName), url })} />
       ))}
     </SettingBlock>
   )
 }
+
+const called = (id: string, name: string) => userById.value.get(id)?.displayName || name
 
 function Recovery({ x, onMade }: { x: PendingRecovery; onMade: (url: string) => void }) {
   const [busy, setBusy] = useState('')
@@ -118,7 +120,12 @@ function Recovery({ x, onMade }: { x: PendingRecovery; onMade: (url: string) => 
     }
   }
   return (
-    <SettingRow name={x.userName} sub={`${t('asked for by {who}', { who: x.requestedByName })} · ${ago(x.createdAt)}`} value={<Needs>{mine ? t('for your account') : t('waits for you')}</Needs>} open>
+    <SettingRow
+      name={called(x.user, x.userName)}
+      sub={[x.userName, t('asked for by {who}', { who: called(x.requestedBy, x.requestedByName) }), ago(x.createdAt)].join(' · ')}
+      value={<Needs>{mine ? t('for your account') : t('waits for you')}</Needs>}
+      open
+    >
       {() => (
         <>
           {!mine && <SettingWay primary busy={busy === 'approve'} disabled={!!busy} label={t('Approve')} hint={t('You get the link, to hand to them. It works once, for 30 minutes.')} onClick={() => void answer('approve')} />}
@@ -271,7 +278,7 @@ function RecoveryLink({ u, asked, disabled, load }: { u: Person; asked?: Pending
     setBusy(false)
   }
   const make = () => {
-    if (!confirm(t('Make a link that adds a passkey to {name}’s account? Whoever opens it can sign in as them. They are told about it.', { name: u.name }))) return
+    if (!confirm(t('Make a link that adds a passkey to {name}’s account? Whoever opens it can sign in as them. They are told about it.', { name: fullName(u.id, u.name) }))) return
     void run(async () => {
       const r = await api<{ url?: string; approvers?: string[] }>('POST', `/api/admin/users/${u.id}/link`)
       if (r.url) return setLink(r.url)

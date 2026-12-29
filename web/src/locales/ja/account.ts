@@ -138,8 +138,8 @@ const ja: Record<string, string> = {
     '{email}（{plan}）でサインインしました。すべてのプロジェクトで、Codex のエージェントは次のメッセージからこれを使います。',
   'Signed in. Your Codex agents use it from their next message, in all of your projects.':
     'サインインしました。すべてのプロジェクトで、Codex のエージェントは次のメッセージからこれを使います。',
-  'The Codex in the agent image is too old to sign in from here. Ask an admin to rebuild the image (Settings → Containers and storage → Agent images → Collie standard → Details → Rebuild), or sign in from a terminal.':
-    'エージェントのイメージに入っている Codex が古く、ここからはサインインできません。管理者にイメージの再ビルド（設定 → コンテナと容量 → エージェント用イメージ → Collie 標準 → 詳細 → 再ビルド）を頼むか、ターミナルからサインインしてください。',
+  'The Codex in the agent image is too old to sign in from here. Ask an admin to rebuild the image (Settings → Containers and storage → Agent images → Collie standard → Rebuild (update agents)), or sign in from a terminal.':
+    'エージェントのイメージに入っている Codex が古く、ここからはサインインできません。管理者にイメージの再ビルド（設定 → コンテナと容量 → エージェント用イメージ → Collie 標準 → 再ビルド）を頼むか、ターミナルからサインインしてください。',
   'The code expired before you finished. Start again.': '終わる前にコードの期限が切れました。もう一度始めてください。',
   'The sign-in didn’t go through. Start again, and enter the code shown here.': 'サインインできませんでした。もう一度始めて、ここに表示されるコードを入力してください。',
   'Collie couldn’t start Codex in your Home container: {detail}': 'Home のコンテナで Codex を起動できませんでした: {detail}',
@@ -281,7 +281,6 @@ const ja: Record<string, string> = {
   'Create one to turn token sign-in off.': 'パスキーを作成すると、トークンでのログインは無効になります。',
 
   // ---- admin (Admin.tsx)
-  'Admins only.': '管理者専用です。',
   Refresh: '更新',
   Users: 'ユーザー',
   Containers: 'コンテナ',
@@ -400,9 +399,17 @@ const ja: Record<string, string> = {
   'Building the new version’s agent image (can take several minutes)…': '新しいバージョンのエージェント用イメージを作成しています（数分かかることがあります）…',
   'Will update once nothing is running': '何も動いていないときに更新します',
   'Restarting — this page reloads by itself': '再起動しています。このページは自動で再読み込みされます',
-  '{n} running session(s) or terminal(s) will be interrupted (conversations resume with the next message). Update to v{version} now?':
-    '動作中のセッション・ターミナル {n} 件が中断されます（会話は次のメッセージで再開できます）。今すぐ v{version} に更新しますか？',
-  'Collie restarts for a moment. Update to v{version} now?': 'Collie が少しの間再起動します。今すぐ v{version} に更新しますか？',
+  'Downloading…': 'ダウンロード中…',
+  'Preparing…': '準備中…',
+  'Waiting…': '待機中…',
+  'Restarts at {time}': '{time} に再起動',
+  'Restarts soon': 'まもなく再起動',
+  'Restarting…': '再起動中…',
+  'It failed': '失敗しました',
+  'by hand': '手動で更新',
+  'Cancel the update': '更新をやめる',
+  'This server stays on v{version}.': 'このサーバーは v{version} のままになります。',
+  'The last update failed': '前回の更新に失敗',
   Version: 'バージョン',
   'Check now': '今すぐ確認',
   'This server': 'このサーバ',
@@ -411,23 +418,23 @@ const ja: Record<string, string> = {
   'up to date': '最新です',
   'not checked yet': 'まだ確認していません',
   'Last checked': '最終確認',
+  'Collie also looks by itself every few hours.': '数時間ごとに、自動でも確認しています。',
   'Update checks are turned off (--update-repo off).': '更新の確認はオフになっています（--update-repo off）。',
   'Updated from v{from} to v{to} · {time}': 'v{from} から v{to} に更新しました · {time}',
   'The update to v{to} failed and Collie went back to v{from} · {time}: {error}': 'v{to} への更新に失敗したため v{from} に戻しました · {time}: {error}',
   'v{version} is available': 'v{version} が利用できます',
   'Update now': '今すぐ更新',
-  'Update to v{version}': 'v{version} に更新',
-  '{n} session(s) or terminal(s) in use right now.': '現在 {n} 件のセッション・ターミナルが使用中です。',
   'Nothing is running; the update starts within about 10 minutes.': '何も動いていません。10 分ほどで更新が始まります。',
   'This server cannot update itself: {why}': 'このサーバは自分で更新できません: {why}',
   'To update by hand, see “Update” in docs/setup.md.': '手動で更新する場合は docs/setup.ja.md の「アップデート」を参照してください。',
   'Install updates automatically': 'アップデートを自動でインストール',
-  'Off: admins are told about new releases and choose when to update. On: a new release installs itself once no agent, terminal, preview or background task has been in use for 10 minutes.':
-    'オフ: 新しいリリースが出ると管理者に知らせ、いつ更新するかを選べます。オン: エージェント・ターミナル・プレビュー・バックグラウンドの処理が 10 分間使われていないときに、自動でインストールします。',
+  'A new release installs itself once no agent, terminal, preview or background task has been in use for 10 minutes.':
+    'エージェント・ターミナル・プレビュー・バックグラウンドの処理が 10 分間使われていないときに、新しいリリースを自動でインストールします。',
+  'Admins are told about new releases, and choose when to update.': '新しいリリースが出ると管理者に知らせます。いつ更新するかは管理者が選びます。',
   'This server runs a development build, so releases are not installed automatically.': 'このサーバは開発ビルドで動いているため、リリースは自動でインストールされません。',
   'Only the download failed: automatic updates try again at the next check.': 'ダウンロードだけの失敗なので、次の確認のときに自動でもう一度試します。',
-  'Automatic updates don’t try this release again until Collie restarts. To try again, press “Update to v{version}”.':
-    'Collie が再起動するまで、このリリースを自動でもう一度試すことはありません。試し直すには「v{version} に更新」を押します。',
+  'Automatic updates don’t try this release again until Collie restarts. To try again, choose when below.':
+    'Collie が再起動するまで、このリリースを自動でもう一度試すことはありません。試し直すには、下からいつ更新するかを選びます。',
   'A new version is available': '新しいバージョンがあります',
   'Updating…': '更新中…',
   // from the server
@@ -777,7 +784,7 @@ const ja: Record<string, string> = {
   Glacier: '氷河',
   'High contrast': 'ハイコントラスト',
 
-  // ---- offboarding (Admin → Users)
+  // ---- offboarding (Settings → Users)
   '(former member)': '（退会したメンバー）',
   'The person who started this session has left or is disabled, so it is read-only: its agent ran on their accounts.':
     'このセッションを始めた人は退会したか無効化されているため、読み取り専用です（エージェントはその人のアカウントで動いていました）。',

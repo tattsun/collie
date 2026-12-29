@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -355,14 +357,11 @@ func (s *Server) deleteLeftover(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.storageView())
 }
 
-// settingsView is what Admin → Storage shows of the settings, with the
-// defaults filled in.
+// settingsView is what admins see of the server's settings in Settings, with
+// the defaults filled in.
 func (s *Server) settingsView() map[string]any {
-	st := s.m.Store().Settings()
-	v := map[string]any{"keepScheduleRuns": st.ScheduleRunsKept(), "archiveDays": st.ArchiveDays,
-		"defaultKeepScheduleRuns": model.DefaultKeepScheduleRuns, "maxContainers": st.MaxContainers,
-		"adminGroups": s.users.Settings().AdminGroups, "room": st.RoomOn(), "metricsPublic": st.MetricsPublic, "name": st.Name,
-		"containerMemory": st.ContainerMemory, "containerCpus": st.ContainerCPUs, "containerPids": st.ContainerPids}
+	v := settingsOf(s.m.Store().Settings())
+	v["defaultKeepScheduleRuns"], v["adminGroups"] = model.DefaultKeepScheduleRuns, s.users.Settings().AdminGroups
 	if sb := s.containerLimits(); sb != nil {
 		// What an empty field means, and what the fields can't go beyond.
 		mem, cpus := sb.Machine()
@@ -370,6 +369,25 @@ func (s *Server) settingsView() map[string]any {
 		v["machine"] = map[string]any{"memory": mem, "cpus": cpus}
 	}
 	return v
+}
+
+// settingsOf is what st says, by the names a change of them has.
+func settingsOf(st model.Settings) map[string]any {
+	return map[string]any{"keepScheduleRuns": st.ScheduleRunsKept(), "archiveDays": st.ArchiveDays, "maxContainers": st.MaxContainers,
+		"room": st.RoomOn(), "metricsPublic": st.MetricsPublic, "name": st.Name,
+		"containerMemory": st.ContainerMemory, "containerCpus": st.ContainerCPUs, "containerPids": st.ContainerPids}
+}
+
+// isAsWas says whether everything in was, which a page showed, is still so
+// in now.
+func isAsWas(was, now map[string]any) bool {
+	for k, v := range was {
+		a, _ := json.Marshal(v)
+		if b, _ := json.Marshal(now[k]); !bytes.Equal(a, b) {
+			return false
+		}
+	}
+	return true
 }
 
 // containerLimits is the sandbox whose default limits admins set, or nil
@@ -487,6 +505,8 @@ func serverName(s string) (string, error) {
 	return s, nil
 }
 
+var errSettingsChanged = errors.New("this was changed on another device meanwhile")
+
 func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 	if !requireAdmin(w, r) || !s.verified(w, r) {
 		return
@@ -509,6 +529,9 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		Name *string `json:"name"`
 		// The default limits of project containers.
 		limitsReq
+		// Was, if given, is what some of these were on the page: with
+		// something else there by now, nothing is changed.
+		Was map[string]any `json:"was"`
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
@@ -538,8 +561,12 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "allow between 1 and 100 containers per person, or 0 for no limit")
 		return
 	}
+	changed := false
 	before := s.m.Store().Settings()
 	after := s.m.Store().UpdateSettings(func(x *model.Settings) {
+		if changed = !isAsWas(req.Was, settingsOf(*x)); changed {
+			return
+		}
 		if req.KeepScheduleRuns != nil {
 			x.KeepScheduleRuns = *req.KeepScheduleRuns
 			if x.KeepScheduleRuns == 0 {
@@ -563,6 +590,10 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		req.limitsReq.apply(x)
 	})
+	if changed {
+		changedSince(w, errSettingsChanged, s.settingsView())
+		return
+	}
 	if d := limitsChange(before, after); d != nil {
 		// Each container applies them at its next restart, as a
 		// project's own limits.

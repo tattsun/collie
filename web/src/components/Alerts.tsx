@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api'
 import { lang, t } from '../i18n'
-import { go, recoveriesForMe, route, security, toastError } from '../store'
+import { fullName, go, recoveriesForMe, route, security, toastError } from '../store'
 import { ago, until } from '../util'
 import type { Notice } from '../types'
 import { IAlert, IRefresh, IShield, Spinner } from './icons'
@@ -61,7 +61,8 @@ function NoticeBanner({ n }: { n: Notice }) {
   )
 }
 
-/** The firewall check's warning: in full on the Admin page, one line elsewhere. */
+/** The firewall check's warning: in full with the containers (Settings),
+ *  one line elsewhere. */
 function FirewallBanner({ full }: { full: boolean }) {
   const fw = security.value.firewall
   const [busy, setBusy] = useState(false)
@@ -93,7 +94,7 @@ function FirewallBanner({ full }: { full: boolean }) {
       <div class="banner warn">
         <IAlert size={15} />
         <b class="grow">{text}</b>
-        <button class="btn small" onClick={() => go('#/admin/containers')}>
+        <button class="btn small" onClick={() => go('#/settings/resources?at=containers')}>
           {t('Details')}
         </button>
       </div>
@@ -138,14 +139,14 @@ export function AlertBanners() {
         <div class="banner warn">
           <IShield size={15} />
           <span class="grow">
-            {t('{who} asks for a passkey recovery link for {user}, which needs another admin’s approval.', { who: waiting[0].requestedByName, user: waiting[0].userName })}
+            {t('{who} asks for a passkey recovery link for {user}, which needs another admin’s approval.', { who: fullName(waiting[0].requestedBy, waiting[0].requestedByName), user: fullName(waiting[0].user, waiting[0].userName) })}
           </span>
           <button class="btn small" onClick={() => go('#/settings/users?at=recoveries')}>
             {t('Review')}
           </button>
         </div>
       )}
-      <FirewallBanner full={route.value.name === 'admin'} />
+      <FirewallBanner full={route.value.name === 'settings' && route.value.tab === 'resources'} />
       <WhatsNewCard />
     </>
   )

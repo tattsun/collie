@@ -6,8 +6,8 @@
 // They get all they show, and say what was done: none of them asks the
 // server or knows the settings. `at` is the mark ?at= leads to (jump.ts),
 // one in settingsIndex.ts: settings-check.mjs fails for a row without.
-import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { type ComponentChildren, createContext } from 'preact'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { t } from '../i18n'
 import type { Choice, Switches } from '../settingsSave'
 import { jumpTo, keepHere, keptHere } from '../store'
@@ -76,13 +76,19 @@ export function SettingSwitch(p: Said & { checked: boolean; disabled?: boolean; 
   )
 }
 
-/** Opens under itself, also when an address leads to it, and once `open`
- *  says there is something to do in it. What is in it is drawn once it is first opened, and stays
- *  when it is closed again: it hears whether it is open. */
+/** The name of the row that something is in. */
+const Within = createContext('')
+/** What a link that was followed keeps for coming back: itself, and the row it is in. */
+const left = () => keptHere() as { link?: string; within?: string } | undefined
+
+/** Opens under itself, also when an address leads to it or one comes back to
+ *  a link in it, and once `open` says there is something to do in it. What is
+ *  in it is drawn once it is first opened, and stays when it is closed again:
+ *  it hears whether it is open. */
 export function SettingRow(p: Said & { value?: ComponentChildren; unsaved?: boolean; open?: boolean; children: (open: boolean) => ComponentChildren }) {
   const marks = jumpTo.value
   const wanted = !!marks?.some((m) => p.at?.split(' ').includes(m))
-  const [open, setOpen] = useState(wanted || !!p.open)
+  const [open, setOpen] = useState(() => wanted || !!p.open || left()?.within === p.name)
   const [drawn, setDrawn] = useState(open)
   const show = () => {
     setDrawn(true)
@@ -111,7 +117,7 @@ export function SettingRow(p: Said & { value?: ComponentChildren; unsaved?: bool
         <IChevron size={15} />
       </button>
       <div id={id} class="sr-body" hidden={!open}>
-        {drawn && p.children(open)}
+        {drawn && <Within.Provider value={p.name}>{p.children(open)}</Within.Provider>}
       </div>
     </div>
   )
@@ -147,9 +153,10 @@ export function SettingAct(p: Said & { label: string; of: string; busy?: boolean
  *  that is about what is gone then. */
 export function SettingLink(p: Said & { value?: ComponentChildren; unsaved?: boolean; danger?: boolean } & ({ href: string } | { onClick: () => void; now?: boolean })) {
   const link = useRef<HTMLAnchorElement>(null)
+  const within = useContext(Within)
   // Coming back from there: on the row it was opened from.
   useLayoutEffect(() => {
-    if ('href' in p && (keptHere() as { link?: string } | undefined)?.link === p.href) link.current?.focus()
+    if ('href' in p && left()?.link === p.href) link.current?.focus()
   }, [])
   const inside = (
     <>
@@ -164,7 +171,7 @@ export function SettingLink(p: Said & { value?: ComponentChildren; unsaved?: boo
   return (
     <div class={cls('sr', p.danger && 'sr-danger')} data-at={p.at}>
       {'href' in p ? (
-        <a ref={link} class="sr-btn sr-go" href={p.href} onClick={() => keepHere({ link: p.href })}>
+        <a ref={link} class="sr-btn sr-go" href={p.href} onClick={() => keepHere({ link: p.href, within })}>
           {inside}
         </a>
       ) : (

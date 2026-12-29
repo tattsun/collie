@@ -1258,13 +1258,22 @@ func (s *Server) putImage(w http.ResponseWriter, r *http.Request) {
 	if sb == nil {
 		return
 	}
-	var req sandbox.ImageDef
+	var req struct {
+		sandbox.ImageDef
+		// Was, if given, is what it was on the page: with something else
+		// there by now, nothing is changed.
+		Was *sandbox.ImageDef `json:"was"`
+	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
 	req.ID = r.PathValue("id")
-	d, err := sb.PutImage(req)
+	d, err := sb.PutImageOver(req.ImageDef, req.Was)
+	if errors.Is(err, sandbox.ErrImageChanged) {
+		changedSince(w, err, d)
+		return
+	}
 	if err != nil {
 		imageFail(w, err)
 		return
@@ -1292,13 +1301,20 @@ func (s *Server) setDefaultImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Default string `json:"default"`
+		Default string  `json:"default"`
+		Was     *string `json:"was"` // as an image's
 	}
 	if err := decode(r, &req); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
-	if err := sb.SetDefaultImage(req.Default); err != nil {
+	err := sb.SetDefaultImageOver(req.Default, req.Was)
+	if errors.Is(err, sandbox.ErrImageChanged) {
+		now, _ := sb.Images()
+		changedSince(w, err, now)
+		return
+	}
+	if err != nil {
 		imageFail(w, err)
 		return
 	}

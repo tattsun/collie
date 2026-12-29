@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -335,6 +336,49 @@ func TestCustomImageMustStayCollies(t *testing.T) {
 	}
 	if slices.ContainsFunc(readState(fake).Images, func(im fakeImage) bool { return im.Labels[customLabel] == d.ID }) {
 		t.Error("the broken build was kept")
+	}
+}
+
+// What was changed since it was read isn't written over: one gets what it is
+// now, and nothing is built.
+func TestImageChangedMeanwhile(t *testing.T) {
+	m := newTestManager(t)
+	d, err := m.PutImage(ImageDef{Name: "Data", Containerfile: "RUN true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := d
+	theirs, err := m.PutImageOver(ImageDef{ID: d.ID, Name: "Data", Containerfile: "RUN echo theirs"}, &was)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := ImageDef{ID: d.ID, Name: "Data", Containerfile: "RUN echo mine"}
+	if now, err := m.PutImageOver(mine, &was); !errors.Is(err, ErrImageChanged) || now != theirs {
+		t.Errorf("over what somebody else wrote: %+v, %v", now, err)
+	}
+	if now, err := m.PutImageOver(mine, &ImageDef{Name: "Other", Containerfile: theirs.Containerfile}); !errors.Is(err, ErrImageChanged) || now != theirs {
+		t.Errorf("over another name: %+v, %v", now, err)
+	}
+	if _, imgs := m.Images(); len(imgs) != 1 || imgs[0] != theirs {
+		t.Fatalf("now %+v", imgs)
+	}
+	if now, err := m.PutImageOver(mine, &theirs); err != nil || !strings.Contains(now.Containerfile, "mine") {
+		t.Errorf("over what it is: %+v, %v", now, err)
+	}
+
+	m.customLocked(d.ID).tag = customRepo + d.ID + ":1" // as if built
+	none, set := "", d.ID
+	if err := m.SetDefaultImageOver(d.ID, &none); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetDefaultImageOver("", &none); !errors.Is(err, ErrImageChanged) {
+		t.Errorf("the default, over another: %v", err)
+	}
+	if def, _ := m.Images(); def != d.ID {
+		t.Errorf("the default is %q", def)
+	}
+	if err := m.SetDefaultImageOver("", &set); err != nil {
+		t.Error(err)
 	}
 }
 

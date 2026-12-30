@@ -47,10 +47,13 @@ function windowLabel(w: UsageWindow): string {
   return w.label ? `${w.label} ${base}` : base
 }
 
-/** Shorter yet, for a plan's one line: "5h", "Wk", "Opus"… */
-function lineLabel(w: UsageWindow): string {
+/** Shorter yet, for a plan's one line: "5h", "Wk", "Opus"…, after the name
+ * of what it is for where the agent gives one, which can be long. */
+function lineLabel(w: UsageWindow): { of: string; span: string } {
   const label = windowLabel(w)
-  return label === t('5h') ? '5h' : label === t('Week') ? t('Wk') : label
+  const of = w.label && label.startsWith(w.label + ' ') ? w.label : ''
+  const span = of ? label.slice(of.length + 1) : label
+  return { of, span: span === t('5h') ? '5h' : span === t('Week') ? t('Wk') : span }
 }
 
 /** A window that has reset since it was reported starts over. */
@@ -245,12 +248,14 @@ function UsageLines() {
         // A window that isn't on the line and will run out: marked by the name.
         const others = all.flatMap(({ w, p }) => (p?.full && !shown.has(w) ? [`${windowLabel(w)}: ${paceText(w, p.full)}`] : []))
         const taken = accountTakenAt(u)
+        const whose = agentName(agent, true)
         const age = isStale(taken, now) && `${ageText(taken, now)} · ${t('Updated {time}', { time: at(taken) })}`
         return (
-          <div key={key} class="ul-row" role="listitem" title={[name || agentName(agent, true), age].filter(Boolean).join('\n')}>
+          <div key={key} class="ul-row" role="listitem" title={[name ? `${whose} · ${name}` : whose, age].filter(Boolean).join('\n')}>
             <span class="ul-who">
               {name ? (
                 <>
+                  <span class="sr-only">{whose} </span>
                   {paddock && <ILock size={12} />}
                   <span class="u-acct-name">{name}</span>
                 </>
@@ -263,11 +268,13 @@ function UsageLines() {
               {all.map(({ w, taken, p }) => {
                 if (!shown.has(w)) return null
                 const old = isStale(taken, now)
+                const { of, span } = lineLabel(w)
                 const full = p?.full && paceText(w, p.full)
                 const tip = [full, describe(w), old && ageText(taken, now), t('Updated {time}', { time: at(taken) })].filter(Boolean).join('\n')
                 return (
                   <span key={w.id} class={cls('ul-fig', old && 'old')} title={tip}>
-                    <span class="ul-label">{lineLabel(w)}</span>
+                    {of && <span class="ul-label">{of}</span>}
+                    <span class="ul-label">{span}</span>
                     <span class={cls('u-pct', level(w.pct))}>{pctText(w.pct)}</span>
                     {full && <PaceMark text={full} />}
                   </span>

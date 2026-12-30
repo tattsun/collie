@@ -204,7 +204,7 @@ const all = (el, sel) => el.querySelectorAll(sel)
 const attr = (els, k) => els.map((x) => x.getAttribute(k))
 const press = async (el) => (el.dispatch('click'), nextFrame())
 /** Each line: its name, its figures as they read, and which have the mark. */
-const lines = (el) => all(el, '.ul-row').map((r) => [all(r, '.ul-who')[0].textContent, ...all(r, '.ul-fig').map((f) => f.all((x) => /\b(ul-label|u-pct)\b/.test(x.getAttribute('class'))).map((x) => x.textContent).join(' ') + (all(f, '.ul-warn').length ? ' !' : ''))])
+const lines = (el) => all(el, '.ul-row').map((r) => [r.getAttribute('title').split('\n')[0], ...all(r, '.ul-fig').map((f) => f.all((x) => /\b(ul-label|u-pct)\b/.test(x.getAttribute('class'))).map((x) => x.textContent).join(' ') + (all(f, '.ul-warn').length ? ' !' : ''))])
 
 const real = Date.now()
 const win = (id, pct, left, more) => ({ id, pct, resetsAt: real + left, ...more })
@@ -230,10 +230,10 @@ check('bars until the button is pressed, a line for each plan then, and after a 
   assert.deepEqual(attr(all(side, '.u-toggle'), 'aria-expanded'), ['false'])
   assert.equal(all(side, '.u-toggle')[0], button) // (the same one: the focus stays on it)
   assert.equal(all(side, '.usage-panel').length, 0)
-  assert.deepEqual(lines(side), [['Home', '5h 4%', 'Wk 20%'], ['Work', '5h 12%', 'Wk 78% !', 'Opus 92%'], ['Codex', '5h 0%', 'Wk 71%']])
+  assert.deepEqual(lines(side), [['Claude · Home', '5h 4%', 'Wk 20%'], ['Claude · Work', '5h 12%', 'Wk 78% !', 'Opus 92%'], ['Codex', '5h 0%', 'Wk 71%']])
 
   ;({ side, more } = await reload(USAGE, 'ja'))
-  assert.deepEqual(lines(side)[1], ['Work', '5h 12%', '週 78% !', 'Opus 92%'])
+  assert.deepEqual(lines(side)[1], ['Claude · Work', '5h 12%', '週 78% !', 'Opus 92%'])
   // A phone's More has the bars all the same, and no button.
   assert.deepEqual([all(more, '.usage-panel').length, all(more, '.ul-row').length, all(more, '.u-toggle').length], [1, 0, 0])
   await press(all(side, '.u-toggle')[0])
@@ -274,10 +274,20 @@ check('in short, old figures look it, and say as of when', async () => {
     assert.ok(f.classes.includes('old'))
     assert.match(f.getAttribute('title'), /\nAs of 3h ago\nUpdated /)
   }
-  assert.match(home.getAttribute('title'), /^Home\nAs of 3h ago · Updated /)
-  assert.match(all(home, '.sr-only')[0].textContent, /^As of 3h ago/)
-  assert.equal(all(work, '.old').length + all(work, '.sr-only').length, 0)
-  assert.equal(work.getAttribute('title'), 'Work')
+  assert.match(home.getAttribute('title'), /^Claude · Home\nAs of 3h ago · Updated /)
+  assert.match(all(home, '.sr-only').at(-1).textContent, /^As of 3h ago/)
+  assert.deepEqual([all(work, '.old').length, all(work, '.sr-only').length], [0, 1])
+  assert.equal(work.getAttribute('title'), 'Claude · Work')
+})
+
+check('in short, two plans of the same name say whose they are, and a model’s windows which is which', async () => {
+  kept.set('collie.usage', 'short')
+  const { side } = await reload({
+    ...claude('1', 'Work', [win('five_hour', 5, 2 * H)]),
+    codex: { agent: 'codex', name: 'Work', windows: [win('x:primary', 75, H, { label: 'Some-Model', mins: 300 }), win('x:secondary', 92, H, { label: 'Some-Model', mins: 10080 })], updatedAt: real },
+  })
+  assert.deepEqual(lines(side), [['Claude · Work', '5h 5%'], ['Codex · Work', 'Some-Model 5h 75%', 'Some-Model Wk 92%']])
+  assert.deepEqual(all(side, '.ul-who').map((x) => x.textContent), ['Claude Work', 'Codex Work']) // (for screen readers)
 })
 
 check('no plan: nothing, not even the button', async () => {

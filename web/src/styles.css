@@ -6050,9 +6050,9 @@ a.cn-title:hover {
 .ul-fig {
   gap: 4px;
 }
-/* (A window for a model can have a long name.) */
+/* (What a window is for can have a long name; its length stays in sight.) */
 .ul-label {
-  max-width: 7em;
+  max-width: 6em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

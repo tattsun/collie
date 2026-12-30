@@ -289,6 +289,7 @@ const ja: Record<string, string> = {
   Context: 'コンテキスト',
   '5h': '5時間',
   Week: '週間',
+  Wk: '週',
   '{n}d': '{n}日',
   '{n}h': '{n}時間',
   '{n}m': '{n}分',
@@ -305,6 +306,9 @@ const ja: Record<string, string> = {
   '{pct}% of the period had passed then (the line on the bar)': '値が届いた時点で期間の {pct}% が経過（バーの縦線）',
   'The line on a bar is how much of the period had passed when these figures came in: a bar past it was being used faster than the period went by.':
     'バーの縦線は、値が届いた時点で期間がどれだけ過ぎていたかです。バーが線を越えていれば、期間が過ぎるより速いペースで使っていました。',
+  'Usage details': '使用量の詳細',
+  'Show the usage in short': '使用量を省略表示にする',
+  'Show the usage in full': '使用量をすべて表示する',
   'As of {span} ago': '{span}前の値',
   'As of {time}': '{time} の値',
   '{agent} plan usage': '{agent} のプラン使用量',

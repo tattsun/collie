@@ -1,6 +1,6 @@
 // Whose plan usage the pages show, and by what names (components/Usage.tsx).
 // No imports but types: scripts/usage-check.mjs loads it on its own.
-import type { Agent, AgentUsage } from './types'
+import type { Agent, AgentUsage, UsageWindow } from './types'
 
 const agents: Agent[] = ['claude', 'codex']
 
@@ -29,6 +29,17 @@ export function plansOf(usage: Record<string, AgentUsage>, signedIn: string[], n
   return all.sort(
     (a, b) => agents.indexOf(a.agent) - agents.indexOf(b.agent) || Number(!!a.paddock) - Number(!!b.paddock) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key),
   )
+}
+
+/** The windows of a whole plan, five hours and a week: the rest are for a model. */
+const WHOLE = ['five_hour', 'primary', 'seven_day', 'secondary']
+
+/** Which of a plan's windows its one line in the sidebar has: the whole
+ * plan's, and any other once it is close to its limit (from 70%, where the
+ * bars change color). A plan with none of these has the first ones it does. */
+export function lineWindows(windows: UsageWindow[]): UsageWindow[] {
+  const some = windows.filter((w) => WHOLE.includes(w.id) || w.pct >= 70)
+  return some.length ? some : windows.slice(0, 2)
 }
 
 /** The plan a session of mine runs on; paddock is its project's. One that

@@ -1,5 +1,6 @@
 // Plan usage (rate-limit windows of my agent accounts) and context fill,
 // shown in the sidebar and next to the composer so they are always in view.
+import { signal } from '@preact/signals'
 import { Fragment } from 'preact'
 import { useState } from 'preact/hooks'
 import type { ModelSpend, Session, UsageWindow } from '../types'
@@ -7,8 +8,8 @@ import { clock, codexStatusIn, me, paddockById, paddockSignIns, projectPaddock, 
 import { agentName, cls, money, spanOf, tokens, until } from '../util'
 import { lang, t } from '../i18n'
 import { accountTakenAt, isStale, pace, takenAt } from '../usagePace'
-import { type Plan, plansOf, sessionPlan } from '../usagePlans'
-import { ILock } from './icons'
+import { lineWindows, type Plan, plansOf, sessionPlan } from '../usagePlans'
+import { IAlert, IDown, ILock } from './icons'
 import { AgentBadge, Popover } from './ui'
 
 const ORDER = ['five_hour', 'primary', 'seven_day', 'secondary', 'seven_day_opus', 'seven_day_sonnet', 'seven_day_overage_included']
@@ -44,6 +45,12 @@ function windowLabel(w: UsageWindow): string {
   const kind = w.id.split(':').pop()
   const base = w.mins ? spanName(w.mins) : kind === 'secondary' ? t('Week') : t('5h')
   return w.label ? `${w.label} ${base}` : base
+}
+
+/** Shorter yet, for a plan's one line: "5h", "Wk", "Opus"… */
+function lineLabel(w: UsageWindow): string {
+  const label = windowLabel(w)
+  return label === t('5h') ? '5h' : label === t('Week') ? t('Wk') : label
 }
 
 /** A window that has reset since it was reported starts over. */
@@ -106,6 +113,12 @@ function PaceLine({ w, full }: { w: UsageWindow; full: number }) {
       {left && <span class="u-pace-left">{t('({left} before it resets)', { left })}</span>}
     </span>
   )
+}
+
+/** The same as plain text, for a tooltip and screen readers. */
+function paceText(w: UsageWindow, full: number): string {
+  const left = spanOf((w.resetsAt || full) - full)
+  return [t('At this pace, the limit is reached {when}', { when: atShort(full) }), left && t('({left} before it resets)', { left })].filter(Boolean).join(lang.value === 'ja' ? '' : ' ')
 }
 
 function Bar({ pct, mark }: { pct: number; mark?: number }) {
@@ -198,6 +211,95 @@ export function UsagePanel() {
           <Age ms={accountTakenAt(u)} now={now} />
         </Fragment>
       ))}
+    </div>
+  )
+}
+
+const SHORT_KEY = 'collie.usage'
+/** Whether the sidebar has each plan on one line (each device remembers it). */
+const usageShort = signal(localStorage.getItem(SHORT_KEY) === 'short')
+
+/** The mark of a plan, or a window of it, that will be used up before it
+ * resets at the pace so far. */
+function PaceMark({ text }: { text: string }) {
+  return (
+    <span class="ul-warn" role="img" aria-label={text} title={text}>
+      <IAlert size={12} />
+    </span>
+  )
+}
+
+/** My accounts' plan usage in short, a line for each: its name and its
+ * figures. What else the bars say is under the pointer. */
+function UsageLines() {
+  const now = clock.value
+  return (
+    <div class="usage-lines" role="list" aria-label={t('Usage')}>
+      {plans().map(({ key, agent, u, name, paddock }) => {
+        const all = sortWindows(u.windows).map((raw) => {
+          const w = live(raw, now)
+          const taken = takenAt(w, u)
+          return { w, taken, p: pace(w, taken, now) }
+        })
+        const shown = new Set(lineWindows(all.map((x) => x.w)))
+        // A window that isn't on the line and will run out: marked by the name.
+        const others = all.flatMap(({ w, p }) => (p?.full && !shown.has(w) ? [`${windowLabel(w)}: ${paceText(w, p.full)}`] : []))
+        const taken = accountTakenAt(u)
+        const age = isStale(taken, now) && `${ageText(taken, now)} · ${t('Updated {time}', { time: at(taken) })}`
+        return (
+          <div key={key} class="ul-row" role="listitem" title={[name || agentName(agent, true), age].filter(Boolean).join('\n')}>
+            <span class="ul-who">
+              {name ? (
+                <>
+                  {paddock && <ILock size={12} />}
+                  <span class="u-acct-name">{name}</span>
+                </>
+              ) : (
+                <AgentBadge agent={agent} small />
+              )}
+              {others.length > 0 && <PaceMark text={others.join('\n')} />}
+            </span>
+            <span class="ul-figs">
+              {all.map(({ w, taken, p }) => {
+                if (!shown.has(w)) return null
+                const old = isStale(taken, now)
+                const full = p?.full && paceText(w, p.full)
+                const tip = [full, describe(w), old && ageText(taken, now), t('Updated {time}', { time: at(taken) })].filter(Boolean).join('\n')
+                return (
+                  <span key={w.id} class={cls('ul-fig', old && 'old')} title={tip}>
+                    <span class="ul-label">{lineLabel(w)}</span>
+                    <span class={cls('u-pct', level(w.pct))}>{pctText(w.pct)}</span>
+                    {full && <PaceMark text={full} />}
+                  </span>
+                )
+              })}
+            </span>
+            {age && <span class="sr-only">{age}</span>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The bottom of the sidebar: the bars, or, at the press of the button in
+ * their corner, a line for each plan. A click anywhere on the lines brings
+ * the bars back too. */
+export function SideUsage() {
+  if (!hasUsage()) return null
+  const short = usageShort.value
+  const toggle = () => {
+    usageShort.value = !short
+    localStorage.setItem(SHORT_KEY, short ? 'full' : 'short')
+  }
+  return (
+    <div class="side-usage">
+      <button type="button" class="icon-btn u-toggle" aria-label={t('Usage details')} aria-expanded={!short} aria-controls="side-usage" title={short ? t('Show the usage in full') : t('Show the usage in short')} onClick={toggle}>
+        <IDown size={14} />
+      </button>
+      <div id="side-usage" onClick={short ? toggle : undefined}>
+        {short ? <UsageLines /> : <UsagePanel />}
+      </div>
     </div>
   )
 }

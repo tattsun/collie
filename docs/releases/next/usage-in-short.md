@@ -1,0 +1,3 @@
+- **Plan usage in short**: when the plan usage at the bottom of the sidebar takes too much room, press the arrow at its top right. Each plan becomes one line with its 5-hour and weekly figures, and the list above gets the space.
+  - Periods for single models join the line only from 70% up. The figures change color at 70% and 90%, as the bars do, and a triangle marks what would run out before it resets at this pace. Point at a figure for the details.
+  - Press the arrow again, or click anywhere on the lines, to get the bars back. Each device remembers your choice. Until you press it, everything shows as before, and so does **More** on a phone.

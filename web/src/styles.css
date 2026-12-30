@@ -5969,6 +5969,114 @@ a.cn-title:hover {
 .u-age-at {
   white-space: nowrap;
 }
+/* In the sidebar, a button in the corner makes it a line for each plan, and
+   back. It lies over the first row, which keeps its end free for it: no row
+   of its own, so the bars take as much height as without it. */
+.side-usage {
+  position: relative;
+}
+.icon-btn.u-toggle {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--faint);
+}
+.icon-btn.u-toggle:hover {
+  color: var(--text);
+}
+.u-toggle[aria-expanded='false'] .icon {
+  transform: rotate(180deg);
+}
+@media (pointer: coarse) {
+  .u-toggle::before {
+    content: '';
+    position: absolute;
+    inset: -6px -6px -14px -14px;
+  }
+}
+.side-usage .u-acct:first-child {
+  padding-inline-end: 18px;
+}
+/* (Fifth in the panel only when no name comes first.) */
+.side-usage .u-reset:nth-child(5) {
+  padding-inline-end: 16px;
+}
+/* The lines: name · figures. The name gives way first; the figures are never
+   cut, and only go on to a second line when the name has nothing left. */
+.usage-lines {
+  display: grid;
+  gap: 4px;
+  padding: 8px 34px 8px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--dim);
+  cursor: pointer;
+}
+.usage-lines:hover {
+  background: var(--hover);
+}
+.ul-row,
+.ul-who,
+.ul-fig {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+.ul-row {
+  gap: 10px;
+}
+.ul-who {
+  flex: 1 0 auto;
+  gap: 5px;
+}
+.ul-who:has(> .u-acct-name) {
+  flex: 1 1 0;
+  min-width: 2.5em;
+}
+.ul-who > .icon {
+  flex: none;
+  align-self: center;
+}
+.ul-figs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 10px;
+  min-width: 0;
+}
+.ul-fig {
+  gap: 4px;
+}
+/* (A window for a model can have a long name.) */
+.ul-label {
+  max-width: 7em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ul-fig .u-pct {
+  min-width: 3.6ch;
+}
+/* Old figures: as the line that says so under the bars. */
+.ul-fig.old .u-pct {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+.ul-fig.old .u-pct:not(.mid, .hi) {
+  color: var(--faint);
+}
+.usage-lines:hover .ul-fig.old .u-pct:not(.mid, .hi) {
+  color: var(--dim);
+}
+.ul-warn {
+  display: grid;
+  flex: none;
+  align-self: center;
+  color: var(--red);
+}
 .u-pct.mid,
 .mp-pct.mid,
 .m-ctx.mid,

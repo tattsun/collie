@@ -71,7 +71,8 @@ type Ops interface {
 
 // Author authors the empty initial commit of NewWorktree: git's own
 // identity in the repository if it has one and PreferGit is set, else Name
-// and Email.
+// and Email (or what the repository's own configuration says instead, if
+// the session works in it: git takes that over a user's).
 type Author struct {
 	Name      string `json:"name"`
 	Email     string `json:"email"`
@@ -263,7 +264,7 @@ func (l Local) NewWorktree(repo, path, branch string, author Author) (string, er
 		return "", err
 	}
 	if !HasCommits(repo) {
-		name, email := author.Name, author.Email
+		name, email := repoIdentity(repo, author.Name, author.Email)
 		if author.PreferGit && HasIdentity(repo) {
 			name, email = "", ""
 		}

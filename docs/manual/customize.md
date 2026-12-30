@@ -89,6 +89,7 @@ For Codex, MCP servers go in **Codex config (MCP…)**. The other files there ar
 - Your files are merged over those of **The whole server**, the row above, which admins set: your skills win when names clash, MCP servers and settings are merged, and your instructions come after the server's. If you aren't an admin, you see the names of its skills and MCP servers there, and not what is in them.
 - A file you changed and didn't save keeps what you typed while you look at others, with a pencil beside its name. **Undo** brings back what is saved.
 - They apply the next time an agent starts.
+- The name and email in your **gitconfig** are those of your agents' commits. A GitHub connection can have others, for the projects that use it ([how](accounts.md#set-the-name-and-email-of-commits)).
 - They reach agents in isolated projects only. A host-run project uses the server user's own setup, which Collie leaves alone.
 - These files are for Claude Code and Codex. Antigravity and OpenCode get only Collie's own tools from Collie (showing you files, issues), not Playwright: give them other MCP servers and skills in their own settings, such as OpenCode's `opencode.json`.
 - An MCP server on the internet must be reachable: in a project on **Allowlist only**, add its host to the list ([Project settings](project-settings.md#choose-what-the-agents-can-reach)). Some ask you to sign in first ([Sign in to MCP servers](#sign-in-to-mcp-servers)).

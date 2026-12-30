@@ -153,9 +153,11 @@ var errStarting = errors.New("the server is starting")
 
 // Collie's own GitHub connections know paddocks: a paddock's Home and its
 // projects get the connection chosen there. (A build's own source that
-// doesn't leaves paddocks without GitHub.)
+// doesn't leaves paddocks without GitHub, and one without GitHubAuthors has
+// the profile's name and email in every commit.)
 var (
 	_ sandbox.PaddockHomeTokens = (*github.Service)(nil)
+	_ sandbox.GitHubAuthors     = (*github.Service)(nil)
 	_ session.GitHubPaddocks    = (*github.Service)(nil)
 )
 

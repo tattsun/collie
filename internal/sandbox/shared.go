@@ -153,8 +153,10 @@ func (m *Manager) SeedPersonal(userID, name, displayName string) error {
 // NoReplyEmail is the git email a user's profile starts with.
 func NoReplyEmail(name string) string { return name + "@users.noreply.collie" }
 
-// GitIdentity is who the user's agents commit as in isolated projects: the
-// [user] of their personal profile, over the global one ("" if unset).
+// GitIdentity is who the user's agents commit as in isolated projects,
+// unless the GitHub connection they use there says otherwise
+// (GitIdentityIn): the [user] of their personal profile, over the global
+// one ("" if unset).
 func (m *Manager) GitIdentity(userID string) (name, email string) {
 	for _, f := range []string{filepath.Join(m.SharedPath(), "gitconfig"), filepath.Join(m.PersonalDir(userID), "gitconfig")} {
 		name = cmp.Or(gitutil.ConfigValue(f, "user.name"), name)
@@ -221,7 +223,9 @@ func (m *Manager) buildEffective(userID, e string, fenced bool, paddock string) 
 	if err := write("codex/AGENTS.md", concatText(read(g, "codex/AGENTS.md"), read(u, "codex/AGENTS.md"))); err != nil {
 		return err
 	}
-	if err := write("gitconfig", concatText(read(g, "gitconfig"), read(u, "gitconfig"))); err != nil {
+	// Collie's own include comes last, so that it wins over the profile's
+	// [user] (and after a blank line, so that nothing above runs into it).
+	if err := write("gitconfig", concatText(concatText(read(g, "gitconfig"), read(u, "gitconfig")), authorInclude)); err != nil {
 		return err
 	}
 	mcp, err := mergeMCP(read(g, "claude/mcp.json"), read(u, "claude/mcp.json"))

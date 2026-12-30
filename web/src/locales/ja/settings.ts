@@ -76,6 +76,8 @@ const ja: Record<string, string> = {
   'Your GitHub accounts, for cloning, pushing and pull requests': 'clone・push・プルリクエストに使う、自分の GitHub アカウント',
   'Which GitHub connection is used': 'GitHub のどの接続を使うか',
   'By default, in each project and in each paddock': 'ふだん、プロジェクトごと、パドックごと',
+  'Name and email of commits': 'コミットの名前とメールアドレス',
+  'Another one for each GitHub connection, say per customer': 'GitHub の接続ごとに変えられます。顧客ごとに分けるときなど',
   'Another one of yours, or none, for one project': '1 つのプロジェクトだけ、別の接続にする、または使わない',
   'The one your agents get in a paddock: none until you choose': 'パドックの中で使う接続。選ぶまでは何も渡さない',
   'Whether a paddock takes ones that reach other repositories too': 'ほかのリポジトリにも届く接続を、パドックで使わせるか',

@@ -55,6 +55,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/tattsun/collie/internal/gitutil"
 )
 
 const (
@@ -153,12 +155,16 @@ type Conn struct {
 	// to the same account again renews its connection instead of adding
 	// another. A token for the account is a connection of its own
 	// (tokenConnID), next to the app's.
-	ID             string `json:"id"`
-	Kind           string `json:"kind,omitempty"`
-	Label          string `json:"label,omitempty"` // the user's name for it ("" = the login)
-	Login          string `json:"login"`
-	GitHubID       int64  `json:"githubId"`
-	Name           string `json:"name,omitempty"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind,omitempty"`
+	Label    string `json:"label,omitempty"` // the user's name for it ("" = the login)
+	Login    string `json:"login"`
+	GitHubID int64  `json:"githubId"`
+	Name     string `json:"name,omitempty"`
+	// AuthorName and AuthorEmail are who the user's agents commit as where
+	// they use this connection ("" = as their profile's gitconfig says).
+	AuthorName     string `json:"authorName,omitempty"`
+	AuthorEmail    string `json:"authorEmail,omitempty"`
 	ClientID       string `json:"clientId,omitempty"` // the app the tokens belong to ("" for a token)
 	AccessToken    string `json:"accessToken,omitempty"`
 	Expires        int64  `json:"expires,omitempty"` // a token's: the expiry date GitHub gave it
@@ -537,8 +543,9 @@ func (s *Service) AuthorizeURL(uid, sess string) (string, error) {
 // for that sign-in, so a code from anyone else's is refused by GitHub.
 //
 // The GitHub account that signed in becomes a new connection, or renews
-// the user's connection to it (updated): its name and the projects that
-// chose it stay. The user's first connection becomes their default.
+// the user's connection to it (updated): its name, its commit name and
+// email, and the projects that chose it stay. The user's first connection
+// becomes their default.
 func (s *Service) Finish(ctx context.Context, uid, sess, code, state string) (c Conn, updated bool, err error) {
 	p, err := s.take(state, uid, sess, "user")
 	if err != nil {
@@ -578,7 +585,7 @@ func (s *Service) Finish(ctx context.Context, uid, sess, code, state string) (c 
 			if old.AccessToken != "" {
 				s.revoke(ctx, a, old.AccessToken) // replaced
 			}
-			c.Label = old.Label
+			c.keep(old)
 			acct.Conns[i] = c
 			updated = true
 			return nil
@@ -596,6 +603,11 @@ func (s *Service) Finish(ctx context.Context, uid, sess, code, state string) (c 
 	return c, updated, nil
 }
 
+// keep takes over what the user set on old, the connection that c renews.
+func (c *Conn) keep(old Conn) {
+	c.Label, c.AuthorName, c.AuthorEmail = old.Label, old.AuthorName, old.AuthorEmail
+}
+
 // connID is the id of the connection to a GitHub account.
 func connID(githubID int64) string { return strconv.FormatInt(githubID, 10) }
 
@@ -605,7 +617,10 @@ type ConnStatus struct {
 	Kind        string `json:"kind,omitempty"`
 	Label       string `json:"label"`
 	Login       string `json:"login"`
+	GitHubID    int64  `json:"githubId"`
 	Name        string `json:"name,omitempty"`
+	AuthorName  string `json:"authorName,omitempty"`
+	AuthorEmail string `json:"authorEmail,omitempty"`
 	ConnectedAt int64  `json:"connectedAt"`
 	Broken      string `json:"broken,omitempty"`
 	// A token's: what sort it is (TokenType), its OAuth scopes and expiry.
@@ -618,7 +633,8 @@ type ConnStatus struct {
 
 // Status is the connection without its tokens.
 func (c Conn) Status() ConnStatus {
-	st := ConnStatus{ID: c.ID, Kind: c.Kind, Label: cmp.Or(c.Label, c.Login), Login: c.Login, Name: c.Name, ConnectedAt: c.ConnectedAt, Broken: c.Broken, Reach: c.Reach}
+	st := ConnStatus{ID: c.ID, Kind: c.Kind, Label: cmp.Or(c.Label, c.Login), Login: c.Login, GitHubID: c.GitHubID, Name: c.Name,
+		AuthorName: c.AuthorName, AuthorEmail: c.AuthorEmail, ConnectedAt: c.ConnectedAt, Broken: c.Broken, Reach: c.Reach}
 	if c.IsToken() {
 		st.TokenType, st.Scopes, st.Expires = TokenType(c.AccessToken), splitScopes(c.Scopes), c.Expires
 	}
@@ -744,6 +760,34 @@ func (s *Service) UsedIn(uid, projectID string) string {
 		return ""
 	}
 	return id
+}
+
+// AuthorForProject is the commit name and email of the connection the
+// user's agents use in the project, each "" if it has none, as if there
+// is no connection. Unlike ForProject, it doesn't matter whether the
+// connection works now, or fits the project's paddock: commits don't
+// change their author while a token is renewed.
+func (s *Service) AuthorForProject(uid, projectID string) (name, email string) {
+	acct := s.current(uid)
+	return acct.author(s.choiceIn(acct, projectID))
+}
+
+// AuthorForPaddockHome is AuthorForProject for the user's Home in a
+// paddock, which uses the connection chosen for the paddock.
+func (s *Service) AuthorForPaddockHome(uid, paddock string) (name, email string) {
+	if paddock == "" {
+		return "", ""
+	}
+	acct := s.current(uid)
+	return acct.author(acct.Paddocks[paddock])
+}
+
+// author is the commit name and email of the connection id.
+func (a account) author(id string) (name, email string) {
+	if i := a.find(id); i >= 0 {
+		return a.Conns[i].AuthorName, a.Conns[i].AuthorEmail
+	}
+	return "", ""
 }
 
 // Tokens lists all of the user's current tokens (to keep them out of
@@ -933,23 +977,58 @@ func (s *Service) checkIn(acct account, id string) error {
 	return ErrUnknownConn
 }
 
+// ConnEdit is what Edit changes of a connection (nil: nothing).
+type ConnEdit struct {
+	// Label is the user's name for it ("" goes back to its login).
+	Label *string `json:"label"`
+	// AuthorName and AuthorEmail are who commits where it is used are by
+	// ("" goes back to the user's profile).
+	AuthorName  *string `json:"authorName"`
+	AuthorEmail *string `json:"authorEmail"`
+}
+
 // Rename names a connection ("" goes back to its login).
 func (s *Service) Rename(uid, id, label string) error {
-	label, err := cleanLabel(label)
-	if err != nil {
-		return err
+	_, err := s.Edit(uid, id, ConnEdit{Label: &label})
+	return err
+}
+
+// Edit changes what the user sets on a connection, all of e or nothing.
+// authored reports whether its commit name or email is another now.
+func (s *Service) Edit(uid, id string, e ConnEdit) (authored bool, err error) {
+	for _, f := range []struct {
+		v     *string
+		clean func(string) (string, error)
+	}{{e.Label, cleanLabel}, {e.AuthorName, gitutil.CleanAuthorName}, {e.AuthorEmail, gitutil.CleanAuthorEmail}} {
+		if f.v == nil {
+			continue
+		}
+		if _, err := f.clean(*f.v); err != nil {
+			return false, err
+		}
 	}
-	return s.edit(uid, func(acct *account) error {
+	err = s.edit(uid, func(acct *account) error {
 		i := acct.find(id)
 		if i < 0 {
 			return ErrUnknownConn
 		}
-		if label == acct.Conns[i].Login {
-			label = ""
+		c := &acct.Conns[i]
+		if e.Label != nil {
+			if c.Label, _ = cleanLabel(*e.Label); c.Label == c.Login {
+				c.Label = ""
+			}
 		}
-		acct.Conns[i].Label = label
+		was := *c
+		if e.AuthorName != nil {
+			c.AuthorName, _ = gitutil.CleanAuthorName(*e.AuthorName)
+		}
+		if e.AuthorEmail != nil {
+			c.AuthorEmail, _ = gitutil.CleanAuthorEmail(*e.AuthorEmail)
+		}
+		authored = c.AuthorName != was.AuthorName || c.AuthorEmail != was.AuthorEmail
 		return nil
 	})
+	return authored, err
 }
 
 // Disconnect ends one of a user's connections, on GitHub too (revoked
@@ -1446,7 +1525,8 @@ func (s *Service) AddTokenAs(ctx context.Context, uid, token, kind string, opt T
 			}
 		}
 		if i >= 0 {
-			c.ID, c.Label = acct.Conns[i].ID, acct.Conns[i].Label
+			c.ID = acct.Conns[i].ID
+			c.keep(acct.Conns[i])
 			if label != "" && !strings.EqualFold(label, c.Label) {
 				c.Label = label
 			}

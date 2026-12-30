@@ -1,11 +1,11 @@
 import { computed, signal } from '@preact/signals'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api'
 import { connecting, creating, TTL, type Connecting, type Ended } from '../githubPending'
 import { t, ts } from '../i18n'
 import { draftOf, dropDrafts, hasDraft, same } from '../settingsDrafts'
-import { authed, desktop, go, me, onlyChosen, paddockById, paddocks, projects, toast, toastError, varsSaved } from '../store'
+import { authed, desktop, go, me, onlyChosen, paddockById, paddocks, projects, sandbox, toast, toastError, varsSaved } from '../store'
 import type { PaddockGitHub, Project } from '../types'
 import { copyText } from '../util'
 import { IAlert, ICheck, IExternal, Spinner } from './icons'
@@ -48,7 +48,11 @@ export interface Conn {
   kind?: '' | 'gh' | 'token'
   label: string
   login: string
+  githubId?: number
   name?: string
+  /** Who commits are by where it is used ("" = as my profile says). */
+  authorName?: string
+  authorEmail?: string
   connectedAt: number
   broken?: string
   /** A token's: what sort it is, its OAuth scopes, when it expires (Unix seconds). */
@@ -68,6 +72,8 @@ export interface MyGitHub {
   /** Paddock id → the connection its projects without a choice (and my
    *  Home there) use; a paddock not here has none. */
   paddocks?: Record<string, string>
+  /** Who my profile says commits in containers are by. */
+  author?: { name: string; email: string }
 }
 
 export const loadMyGitHub = () => api<MyGitHub>('GET', '/api/me/github')
@@ -424,22 +430,25 @@ const revokeHint = (c: Conn) =>
       : t('Collie no longer has the token. Revoke it on GitHub where you made it.')
 
 /** One connection. Where it reaches is asked of GitHub once it is opened. */
-function ConnRow({ c, isDefault, installUrl, onChanged, onNote }: { c: Conn; isDefault: boolean; installUrl?: string; onChanged: () => void; onNote: (text: string) => void }) {
+/** first: the one Settings leads to for the name and email of commits. */
+function ConnRow({ first, c, isDefault, profile, installUrl, onChanged, onNote }: { first: boolean; c: Conn; isDefault: boolean; profile: MyGitHub['author']; installUrl?: string; onChanged: () => void; onNote: (text: string) => void }) {
   const named = c.label !== c.login
   const key = `github/name-${c.id}`
+  const commits = `github/commits-${c.id}`
   return (
     <SettingRow
+      at={first ? 'github-commits' : undefined}
       name={named ? c.label : '@' + c.login}
       sub={named ? `@${c.login} · ${kindLabel(c)}` : kindLabel(c)}
       value={c.broken ? <Needs>{t('Connect again')}</Needs> : isDefault && t('Used by default')}
-      unsaved={hasDraft(key)}
+      unsaved={hasDraft(key) || hasDraft(commits)}
     >
-      {() => <ConnBody c={c} draft={key} installUrl={installUrl} onChanged={onChanged} onNote={onNote} />}
+      {() => <ConnBody c={c} draft={key} commits={commits} profile={profile} installUrl={installUrl} onChanged={onChanged} onNote={onNote} />}
     </SettingRow>
   )
 }
 
-function ConnBody({ c, draft: key, installUrl, onChanged, onNote }: { c: Conn; draft: string; installUrl?: string; onChanged: () => void; onNote: (text: string) => void }) {
+function ConnBody({ c, draft: key, commits, profile, installUrl, onChanged, onNote }: { c: Conn; draft: string; commits: string; profile: MyGitHub['author']; installUrl?: string; onChanged: () => void; onNote: (text: string) => void }) {
   const [renew, setRenew] = useState(false)
   const [busy, setBusy] = useState(false)
   const name = draftOf(key, c.label)
@@ -463,6 +472,7 @@ function ConnBody({ c, draft: key, installUrl, onChanged, onNote }: { c: Conn; d
     try {
       const r = await api<{ revoked: boolean }>('DELETE', `/api/me/github/conns/${c.id}`)
       dropDrafts(key)
+      dropDrafts(commits)
       if (c.kind) onNote(t('Disconnected @{login}.', { login: c.login }) + ' ' + revokeHint(c))
       else toast(r.revoked ? t('Disconnected') : t('Disconnected here, but GitHub didn’t confirm it: revoke Collie under GitHub → Settings → Applications.'))
       onChanged()
@@ -480,6 +490,8 @@ function ConnBody({ c, draft: key, installUrl, onChanged, onNote }: { c: Conn; d
         </label>
         {name.dirty && <SaveBar dirty busy={busy} onDrop={name.drop} />}
       </form>
+      {/* (On the server itself, git has the server's own settings.) */}
+      {sandbox.value.available && <ConnCommits c={c} draft={commits} profile={profile} onChanged={onChanged} />}
       <div class="row gap wrap">
         {c.kind === 'token' && (
           <button class="btn small" type="button" onClick={() => setRenew(true)}>
@@ -493,6 +505,87 @@ function ConnBody({ c, draft: key, installUrl, onChanged, onNote }: { c: Conn; d
       {renew && <GitHubTokenModal replace={c} onClose={() => setRenew(false)} onDone={(text) => (onNote(text), onChanged())} />}
     </>
   )
+}
+
+/** Who commits are by, as my account on GitHub says: its name, as git takes
+ *  one (else its login), and the address GitHub gives it for commits, which
+ *  is nobody's mailbox. */
+function gitHubAuthor(c: Conn) {
+  const name = (c.name || '').replace(/[<>\p{Cc}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim()
+  return { name: /[\p{L}\p{N}]/u.test(name) ? name : c.login, email: `${c.githubId}+${c.login}@users.noreply.github.com` }
+}
+
+/** The name and email of commits where a connection is used. */
+function ConnCommits({ c, draft, profile, onChanged }: { c: Conn; draft: string; profile: MyGitHub['author']; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const title = useId()
+  const d = draftOf(draft, { name: c.authorName || '', email: c.authorEmail || '' })
+  const github = gitHubAuthor(c)
+  const save = async (e: Event) => {
+    e.preventDefault()
+    const typed = d.value
+    setBusy(true)
+    try {
+      await api('PATCH', `/api/me/github/conns/${c.id}`, { authorName: typed.name, authorEmail: typed.email })
+      d.done(typed)
+      toast(t('Saved'))
+      onChanged()
+    } catch (err) {
+      toastError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form class="col gap gh-commits" aria-labelledby={title} onSubmit={save}>
+      <h3 id={title}>{t('Name and email of commits')}</h3>
+      <p class="dim small">{rich(t('For the commits your agents and terminals make in containers where this connection is used. A field left empty is as your profile’s gitconfig says ({where}).'), { where: <a href="#/settings/tools?at=my-skills">{t('My skills & MCP')}</a> })}</p>
+      <label class="field">
+        <span class="field-l">{t('Commit name')}</span>
+        <input class="input" value={d.value.name} maxLength={255} placeholder={profile?.name} autocomplete="off" onInput={(e) => d.set({ ...d.value, name: (e.target as HTMLInputElement).value })} />
+      </label>
+      <label class="field">
+        <span class="field-l">{t('Commit email')}</span>
+        <input class="input" inputMode="email" value={d.value.email} maxLength={254} placeholder={profile?.email} autocomplete="off" autoCapitalize="off" autoCorrect="off" spellcheck={false} onInput={(e) => d.set({ ...d.value, email: (e.target as HTMLInputElement).value })} />
+      </label>
+      {!!c.githubId && (
+        <SettingWay
+          label={t('Fill in from the GitHub account')}
+          hint={
+            <>
+              {by(github)}
+              <br />
+              {t('GitHub’s no-reply address: the commits count as this account’s there, without your own address in them.')}
+            </>
+          }
+          disabled={busy || same(d.value, github)}
+          onClick={() => d.set(github)}
+        />
+      )}
+      {d.dirty && <SaveBar dirty busy={busy} onDrop={d.drop} />}
+    </form>
+  )
+}
+
+/** A name and email as git writes them. */
+const by = (a: { name: string; email: string }) => `${a.name} <${a.email}>`.trim()
+
+/** Who commits are by where a connection is chosen ("" for none, or a token
+ *  is used instead): as the connection says, else my profile. '' where it
+ *  isn't known. */
+export function commitsBy(d: MyGitHub, conn: string | undefined, used?: GitHubUse | null): string {
+  if (!sandbox.value.available || !d.author) return ''
+  // (The server's token is only for want of a connection that works.)
+  const c = used && isToken(used) && used.from !== 'server' ? undefined : d.conns?.find((x) => x.id === conn)
+  const name = c?.authorName || d.author.name
+  const email = c?.authorEmail || d.author.email
+  return name && email ? by({ name, email }) : ''
+}
+
+/** Says so, in one line. */
+export function CommitsBy({ d, conn, used }: { d: MyGitHub; conn: string | undefined; used: GitHubUse | null | undefined }) {
+  const who = used === undefined ? '' : commitsBy(d, conn, used)
+  return who ? <p class="dim small gh-by">{t('Commits here are by {who}.', { who })}</p> : null
 }
 
 // ---- GitHub CLI's sign-in, and pasted tokens ----
@@ -778,6 +871,7 @@ function GitHubRows({ d, used, load }: { d: MyGitHub; used: GitHubUsed; load: ()
     load()
   }
   const byDefault = useText(used.default, conns)
+  const commits = commitsBy(d, d.default, used.default)
   const defaultFor = (
     <>
       {t('For projects without a choice of their own, and Home.')}
@@ -787,6 +881,12 @@ function GitHubRows({ d, used, load }: { d: MyGitHub; used: GitHubUsed; load: ()
           {t('Now: {what}', { what: byDefault.why })}
         </>
       )}
+      {commits && (
+        <>
+          <br />
+          {t('Commits in containers are by {who}.', { who: commits })}
+        </>
+      )}
     </>
   )
   const admin = !!me.value?.admin
@@ -794,8 +894,8 @@ function GitHubRows({ d, used, load }: { d: MyGitHub; used: GitHubUsed; load: ()
   return (
     <>
       <SettingBlock at="github" title={t('Connected accounts')}>
-        {conns.map((c) => (
-          <ConnRow key={c.id} c={c} isDefault={c.id === d.default} installUrl={d.app?.installUrl} onChanged={load} onNote={setResult} />
+        {conns.map((c, i) => (
+          <ConnRow key={c.id} first={d.default ? c.id === d.default : !i} c={c} isDefault={c.id === d.default} profile={d.author} installUrl={d.app?.installUrl} onChanged={load} onNote={setResult} />
         ))}
         {result && <SettingSaid onClose={() => setResult('')}>{result}</SettingSaid>}
         {/* (Closed again once one is connected.) */}
@@ -1085,6 +1185,7 @@ export function ProjectGitHub({ p, d, used }: { p: Project; d: MyGitHub; used: G
           <ConnSelect d={d} value={chosen} onChange={pick} paddock={paddock} />
           <Levels list={gitHubLevels(d, p).list.map((l) => ({ ...l, used: l.used && !isToken(used) }))} />
           {f && <GitHubFit f={f} />}
+          {p.runtime === 'container' && !p.elsewhere && <CommitsBy d={d} conn={effective} used={used} />}
           {paddock && (
             <p class="dim small">
               <a href={`#/settings/paddocks/${paddock}?at=github`}>{t('The paddock’s GitHub connection')}</a>

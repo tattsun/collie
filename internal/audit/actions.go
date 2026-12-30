@@ -71,6 +71,7 @@ const (
 	OpenCodeRemove      = "account.opencode.remove"     // detail: provider
 	GitHubConnect       = "account.github"              // detail: login
 	GitHubDisconnect    = "account.github.disconnect"   //
+	GitHubAuthor        = "account.github.author"       // the commit name or email of a connection changed (detail: login)
 	GitHubApp           = "github.app"                  // Collie's GitHub App created or removed (detail: created)
 	// ProjectGitHub: the GitHub connection a user's agents use in a
 	// project in a paddock (detail: conn, login, paddock).
@@ -189,7 +190,7 @@ const (
 var SecurityActions = []string{
 	PasskeyAdd, PasskeyRemove, DeviceLink, "recovery.",
 	EnvPersonal, SettingsPersonal, InstructionsPersonal, PluginsPersonal,
-	ClaudeAccount, ClaudeAccountRename, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect, ProjectGitHub,
+	ClaudeAccount, ClaudeAccountRename, ClaudeAccountDelete, ClaudeAWSSignIn, GitHubConnect, GitHubDisconnect, GitHubAuthor, ProjectGitHub,
 	CodexSignIn, CodexSignOut, AntigravitySignIn, AntigravitySignOut, OpenCodeKey, OpenCodeRemove,
 	"schedule.", HomeRules, "paddock.",
 }

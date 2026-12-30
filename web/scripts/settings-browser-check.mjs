@@ -165,7 +165,7 @@ async function server(name, bin, { names, args = [], projects, setup, env = {}, 
 
 const settingsOf = (test) => SETTINGS.filter(test).map((s) => s.id)
 const admins = settingsOf((s) => s.when && !s.when({ admin: false, desktop: false, isolation: true, createGroups: true, paddocks: true, github: true }))
-const containers = ['global-skills', 'global-plugins', 'my-skills', 'my-plugins', 'project-skills', 'project-plugins', 'limits', 'nested', 'gpu', 'home-gpu', 'network', 'project-image', 'project-containers', 'containers', 'agent-images', 'container-limit', 'default-limits', 'new-paddock', 'clean-check']
+const containers = ['global-skills', 'global-plugins', 'my-skills', 'my-plugins', 'project-skills', 'project-plugins', 'limits', 'nested', 'gpu', 'home-gpu', 'network', 'project-image', 'project-containers', 'containers', 'agent-images', 'container-limit', 'default-limits', 'new-paddock', 'clean-check', 'github-commits']
 const inPaddocks = settingsOf((s) => s.to.includes('/paddocks'))
 const sometimes = ['old-memory']
 const inGroups = settingsOf((s) => s.to.startsWith('#/settings/groups'))

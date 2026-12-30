@@ -238,6 +238,19 @@ You can connect more than one GitHub account and choose one per project:
 
 [Connect GitHub](../github.md#personal-and-work-accounts) has the details.
 
+### Set the name and email of commits
+
+Your agents' commits carry a name and an email address, which everyone who can read the repository sees. Each GitHub connection can have its own: your company's address for work, say, and another one for each customer.
+
+1. In **Settings** → **GitHub**, open the connection's row under **Connected accounts**.
+2. Under **Name and email of commits**, type them. Or tap **Fill in from the GitHub account**: it puts in the account's name and a no-reply address GitHub gives every account, so that nobody learns your own.
+3. Tap **Save**.
+
+It applies at once wherever the connection is used, also to agents that are already running. To check, run `git config user.email` in a project's **Terminal**.
+
+> [!NOTE]
+> **How it works:** git writes a name and an email into every commit, and GitHub shows a commit as an account's when the address is one of the account's. Collie takes both from your profile (the **gitconfig** under [your own files](customize.md)), and from the connection where you set them there. An empty field stays your profile's. So do commits where no connection is used, or a `GH_TOKEN` instead of it. Projects that run on the server itself use the server's git settings. The exact rules are in [Connect GitHub](../github.md#name-and-email-of-commits).
+
 ## My environment
 
 **My environment** holds `KEY=VALUE` lines that go to all of your agents and terminals, in every project: a `GH_TOKEN`, say, or a token for another service your agents should use.

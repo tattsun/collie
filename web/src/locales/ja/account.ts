@@ -743,6 +743,16 @@ const ja: Record<string, string> = {
   'Collie keeps it, and gives it only to the projects that use this connection. It can’t renew it: when the token expires or is revoked, paste a new one.':
     'トークンは Collie が保管し、この接続を使うプロジェクトにだけ渡します。Collie はトークンを更新できないので、期限が切れたり取り消されたりしたら、新しいものを貼り付けてください。',
   'Paste a token': 'トークンを貼り付ける',
+  // GitHub: the name and email of commits
+  'For the commits your agents and terminals make in containers where this connection is used. A field left empty is as your profile’s gitconfig says ({where}).':
+    'この接続を使う場所のコンテナで、エージェントとターミナルが作るコミットに付きます。空の欄は、プロフィールの gitconfig（{where}）のとおりになります。',
+  'Commit name': 'コミットの名前',
+  'Commit email': 'コミットのメールアドレス',
+  'Fill in from the GitHub account': 'GitHub のアカウントから入れる',
+  'GitHub’s no-reply address: the commits count as this account’s there, without your own address in them.':
+    'GitHub の noreply アドレスです。コミットは GitHub でこのアカウントのものになり、自分のアドレスは載りません。',
+  'Commits here are by {who}.': 'ここでのコミットは {who} の名前になります。',
+  'Commits in containers are by {who}.': 'コンテナの中のコミットは {who} の名前になります。',
   'To have agents reach only the repositories each person chooses, set up a GitHub App in {where}.':
     'エージェントが扱えるリポジトリを、各自が選んだものだけにするには、{where} で GitHub App を設定してください。',
   // GitHub: the server's messages
@@ -751,6 +761,10 @@ const ja: Record<string, string> = {
   'not connected to GitHub': 'GitHub に接続していません',
   'you have no such GitHub connection (any more)': 'その GitHub の接続はありません（解除されたのかもしれません）',
   "a connection's name is one line of up to 60 characters": '接続の名前は 60 文字以内の 1 行にしてください',
+  'a commit name is one line of up to 255 characters, without < or >': 'コミットの名前は 255 文字以内の 1 行にしてください。< と > は使えません',
+  'a commit name needs a letter or digit: git drops a name that is only punctuation': 'コミットの名前には文字か数字を入れてください。記号だけの名前は git が受け付けません',
+  'that isn\'t an email address git can use: one address like alice@example.com, without spaces, quotes, < or >':
+    'git で使えるメールアドレスではありません。alice@example.com のように 1 つだけ、空白、引用符、< > なしで入れてください',
   "GitHub isn't available on this server": 'このサーバでは GitHub を使えません',
   'this GitHub sign-in has expired or was started elsewhere: start it again from Collie': 'この GitHub のサインインは期限切れか、ほかの場所で始めたものです。Collie からもう一度始めてください',
   'GitHub no longer accepts this connection: connect again': 'GitHub がこの接続を受け付けなくなりました。もう一度接続してください',
@@ -996,6 +1010,7 @@ const ja: Record<string, string> = {
   '{who} removed {provider} from OpenCode': '{who}が OpenCode から {provider} を削除しました',
   '{who} connected GitHub ({login})': '{who}が GitHub を接続しました（{login}）',
   '{who} disconnected GitHub': '{who}が GitHub の接続を解除しました',
+  '{who} changed the name or email of commits for a GitHub connection ({login})': '{who}が GitHub の接続（{login}）で、コミットの名前かメールアドレスを変えました',
   '{who} created Collie’s GitHub App': '{who}が Collie の GitHub App を作りました',
   '{who} removed Collie’s GitHub App': '{who}が Collie の GitHub App を削除しました',
   '{who} added the agent image {name}': '{who}がエージェント用イメージ {name} を追加しました',

@@ -1184,7 +1184,7 @@ var (
 func (m *Manager) initialAuthor(a Actor, p model.Project) gitutil.Author {
 	var name, email string
 	if p.Isolated() && m.sb != nil {
-		name, email = m.sb.GitIdentity(a.ID)
+		name, email = m.sb.GitIdentityIn(p.ID, a.ID)
 	}
 	if name == "" || email == "" {
 		name, email = a.Name, sandbox.NoReplyEmail(a.Name)

@@ -370,6 +370,10 @@ check('letters inside another word don’t count, but in a name', () => {
   assert.deepEqual(idsFor('ai', list), [])
   assert.deepEqual(idsFor('ail', list), ['a'])
 })
+check('who commits are by, by git’s own words too', () => {
+  for (const q of ['commit email', 'commit name', 'author', 'user.email', 'user.name', 'git config', 'コミット', 'コミットの名前', 'コミット メールアドレス']) finds(q, 'github-commits')
+  for (const q of ['git', 'email', 'メール', 'メールアドレス', '名前', 'name', 'noreply']) finds(q, null, 'github-commits')
+})
 check('several words: what has them all; a sentence, by its words', () => {
   finds('github project', null, 'project-github')
   assert.ok(!idsFor('github paddock').includes('github-app'))

@@ -436,6 +436,16 @@ export const SETTINGS: Setting[] = [
     to: '#/settings/github?at=github-default',
   },
   {
+    id: 'github-commits',
+    topic: 'github',
+    name: tr('Name and email of commits'),
+    hint: tr('Another one for each GitHub connection, say per customer'),
+    words: 'git commit commits author committer identity user.name user.email gitconfig git config commit name commit email mail address noreply no-reply customer コミット 作者 作成者 コミッター コミットの名前 コミットのメールアドレス メール アドレス ノーリプライ 顧客 使い分け',
+    scope: 'me',
+    to: '#/settings/github?at=github-commits,github',
+    when: isolated,
+  },
+  {
     id: 'project-github',
     topic: 'github',
     name: tr('GitHub connection'),

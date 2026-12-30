@@ -60,10 +60,26 @@ Each project's agents use one of your connections, or none. Only that connection
 - In a group project, each member chooses their own connection.
 - A new choice applies without restarting the container. gh and git there use the new connection's token from their next call. Agents and terminals that started while the project had no connection get it when they next start.
 - **Disconnect** revokes that connection on GitHub (a token's only leaves Collie: see above). Projects that used it get none until you choose another; no other account takes its place. If it was the default, there is no default until you choose one.
-- Connecting an account that is already connected renews it, and keeps its name and the projects that use it. A pasted token with a new name is the exception: it becomes another connection.
+- Connecting an account that is already connected renews it, and keeps its name, its [name and email of commits](#name-and-email-of-commits) and the projects that use it. A pasted token with a new name is the exception: it becomes another connection.
 - In a [paddock](manual/paddocks.md), the default doesn't apply ([below](#in-a-paddock)).
 - When you upgrade from a Collie with one connection per person, that connection becomes the first one and the default, so nothing changes for projects.
 
+
+## Name and email of commits
+
+Each connection can have a name and email of its own for commits, so that one customer's repositories never see the address you use for another.
+
+1. In **Settings** → **GitHub** → **Connected accounts**, open the connection's row.
+2. Under **Name and email of commits**, type them, or press **Fill in from the GitHub account**: it puts in the account's name and its no-reply address (`…@users.noreply.github.com`), by which GitHub still counts the commits as that account's, and your own address stays out of them. Nothing is saved yet.
+3. Press **Save**.
+
+- They are used in the containers where the connection is: in every project that uses it and in Home, for the default one, and in a paddock's projects and Home for the paddock's. That goes for every agent and terminal, and for the empty first commit Collie makes in a repository without any. Where you choose a connection, Collie says who commits there are by.
+- They apply at once, also to agents and terminals that are running, and so does choosing another connection. Commits already made stay as they are.
+- A field left empty is as the gitconfig of your profile says (**Settings** → **Skills, MCP and plugins**, under **Skills & MCP** the row **You**). So is everything where no connection is used, or a `GH_TOKEN` is used instead of it.
+- A connection chosen for a project or paddock keeps its name and email there while it gives no token, because it has to be connected again or [doesn't fit the paddock](#in-a-paddock).
+- `user.name` and `user.email` in a repository's own `.git/config` win over them, as over your profile's, and so do `GIT_AUTHOR_NAME` and the like among your variables. `git config user.email` in the project's **Terminal** says which address is used; with `--global`, git shows only your profile's.
+- Projects that run on the server itself use the server's own git settings, as before.
+- They stay when you connect the account again or paste a new token for the connection, and go when you disconnect it. Only you see them in Collie: the activity says that you changed them, not to what. Everyone who can read a repository sees who its commits are by.
 
 ## In a paddock
 

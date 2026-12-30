@@ -21,11 +21,13 @@ import (
 //
 //	config.yml, hosts.yml   gh's configuration, with the token
 //	token                   the bare token, for git's credential helper
+//	gitconfig               the commit name and email of the connection, if
+//	                        it has its own (author.go)
 //
 // Files rather than a GH_TOKEN variable, because the token lasts eight
 // hours and an agent may run for days: Collie rewrites them when it renews
 // the token or the choice changes, and gh and git read them at every call.
-// No file at all when the project uses no connection.
+// None of the token's when the project uses no connection.
 
 // gitHubMount is where a container has its project's folder.
 const gitHubMount = "/opt/collie/github"
@@ -163,7 +165,7 @@ var (
 
 // syncGitHub writes the token of the connection the user chose for the
 // project into its folder, or takes it away when there is none, and
-// returns it.
+// returns it; and the connection's commit name and email (author.go).
 func (m *Manager) syncGitHub(projectID, userID string) string {
 	if !projectIDRe.MatchString(projectID) {
 		return ""
@@ -177,6 +179,7 @@ func (m *Manager) syncGitHub(projectID, userID string) string {
 	if src := m.gitHubSource(); src != nil {
 		login, token = m.gitHubFor(src, projectID, userID)
 	}
+	m.writeAuthor(projectID, userID)
 	if err := writeGitHub(m.GitHubDir(projectID, userID), login, token); err != nil {
 		log.Printf("github token for %s in %s: %v", userID, projectID, err)
 		_ = writeGitHub(m.GitHubDir(projectID, userID), "", "")
@@ -378,20 +381,24 @@ func writeGitHub(dir, login, token string) error {
 		{"token", token + "\n"},
 	}
 	for _, f := range files {
-		p := filepath.Join(dir, f.name)
-		if b, err := os.ReadFile(p); err == nil && string(b) == f.content {
-			continue
-		}
-		// Replaced whole (the folder is what a container has mounted), so
-		// nobody reads half a file.
-		if err := os.WriteFile(p+".tmp", []byte(f.content), 0o600); err != nil {
-			return err
-		}
-		if err := os.Rename(p+".tmp", p); err != nil {
+		if err := replaceFile(filepath.Join(dir, f.name), f.content); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// replaceFile writes a file of a project's GitHub folder, unless it has
+// the content already. It is replaced whole (the folder is what a
+// container has mounted), so nobody reads half a file.
+func replaceFile(path, content string) error {
+	if b, err := os.ReadFile(path); err == nil && string(b) == content {
+		return nil
+	}
+	if err := os.WriteFile(path+".tmp", []byte(content), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
 }
 
 // gitHubToken is the token published for the user's project ("" if none).

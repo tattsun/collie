@@ -417,6 +417,7 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
       for (const [label, who] of [['Dev', 'dev'], ['Acme', 'acme'], ['Client', 'client']]) if (!(await named(label))) await api('POST', '/api/me/github/token', { token: token(who), label, replace: '' })
       for (const c of (await mine()).conns) if (!['Dev', 'Acme', 'Client'].includes(c.label)) await api('DELETE', `/api/me/github/conns/${c.id}`)
       const id = async (label) => (await named(label)).id
+      await api('PATCH', `/api/me/github/conns/${await id('Client')}`, { authorName: '', authorEmail: '' })
       await api('PUT', '/api/me/github/default', { id: await id('Dev') })
       for (const x of Object.values(ids)) await api('PUT', `/api/me/github/projects/${x}`, { id: '' })
       await api('PUT', `/api/paddocks/${pd}/github`, { id: await id('Acme') })
@@ -469,9 +470,14 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
       { what: 'a new token for the paddock’s connection', passkey: 2, on: settings, run: paste('Acme'), now: () => since('Acme') },
       { what: 'another name', passkey: 0, on: settings, run: async (p) => {
         await p.opened(p.row('Client'))
-        await p.row('Client').getByLabel('Name').fill('Client B')
+        await p.row('Client').getByLabel('Name', { exact: true }).fill('Client B')
         await p.row('Client').getByRole('button', { name: 'Save', exact: true }).click()
       }, now: async () => !!(await named('Client B')) },
+      { what: 'the name and email of commits', passkey: 0, on: settings, run: async (p) => {
+        await p.opened(p.row('Client'))
+        await p.row('Client').getByRole('button', { name: 'Fill in from the GitHub account' }).click()
+        await p.row('Client').getByRole('button', { name: 'Save', exact: true }).click()
+      }, now: async () => JSON.stringify([(await named('Client'))?.authorName, (await named('Client'))?.authorEmail]) },
       { what: 'disconnecting', passkey: 0, says: 'Disconnect @alice-client? Projects that use it get no GitHub connection until you choose another.', on: settings, run: async (p) => (await p.opened(p.row('Client')), await p.row('Client').getByRole('button', { name: 'Disconnect' }).click()), now: async () => !(await named('Client')) },
       { what: 'another default', passkey: 0, on: settings, run: async (p) => p.at('github-default').locator('select').selectOption({ value: (await named('Acme')).id }), now: async () => (await mine()).default },
       { what: 'a project’s choice', passkey: 0, ...inProject('shop', 'Acme') },
@@ -501,5 +507,125 @@ export function gitHubRounds({ opt, sizes, fail, standsOut, inList, server, bin,
     console.log(`${where}: ${done} changes`)
   }
 
-  return { 'github-app': app, 'github-cli': cli, 'github-token': pasted, 'github-asks': asks }
+  /** The name and email of commits, a pair for each connection: filled in
+   *  only when asked to, saved only when asked to, and told where a
+   *  connection is chosen. */
+  async function commits(browser, size) {
+    const where = `github-commits, ${size}`
+    const gh = await gitHubStandIn()
+    const srv = await server(`gh-commits-${size}`, bin, {
+      names: ['alice'], args: ['--podman', podman], projects: ['shop', 'client-web', 'plain'], env: env(gh),
+      setup: async ({ project }) => (await project('alice', 'shop', 'container'), await project('alice', 'client-web', 'container'), await project('alice', 'plain', 'host')),
+    })
+    const api = (...a) => srv.api('alice', ...a)
+    const ids = Object.fromEntries((await api('GET', '/api/state')).projects.filter((x) => !x.home).map((x) => [x.name, x.id]))
+    const p = await open(browser, srv, size, 'alice')
+    const { page, at, go, opened } = p
+    const sent = []
+    page.on('request', (r) => r.method() === 'PATCH' && r.url().includes('/conns/') && sent.push(r.postData()))
+    const place = '#/settings/github?at=github-commits,github'
+    const PROFILE = 'Alice <alice@users.noreply.collie>'
+
+    // Nothing connected: it leads to where one connects.
+    await go(place)
+    if (!(await standsOut(page, ['github']))) fail(where, 'nothing connected, one isn’t led to connecting')
+    const pd = (await api('POST', '/api/paddocks', { name: 'Client A', group: '', netAllow: [] })).id
+    await api('POST', `/api/projects/${ids['client-web']}/paddock`, { to: pd, githubOwners: ['client-a'] })
+    for (const [label, who] of [['Dev', 'dev'], ['Client', 'client']]) await api('POST', '/api/me/github/token', { token: token(who), label, replace: '' })
+    const conn = async (label) => (await conns(srv, 'alice')).find((c) => c.label === label)
+
+    // Led to the row of the connection used by default, which opens.
+    await go(place)
+    if (!(await standsOut(page, ['github-commits']))) fail(where, 'the address doesn’t lead to it')
+    const row = p.row('Dev')
+    const name = row.getByLabel('Commit name')
+    const email = row.getByLabel('Commit email')
+    const button = (x, r = row) => r.getByRole('button', { name: x, exact: true })
+    const typed = async (r = row) => [await r.getByLabel('Commit name').inputValue(), await r.getByLabel('Commit email').inputValue()].join('|')
+    if (!(await shows(email))) fail(where, 'the row it leads to isn’t open')
+    if ((await typed()) !== '|') fail(where, `at first there is ${await typed()}`)
+    if ((await name.getAttribute('placeholder')) !== 'Alice' || (await email.getAttribute('placeholder')) !== 'alice@users.noreply.collie') fail(where, 'the empty fields don’t show what the profile says')
+    // Filled in, and nothing saved by that.
+    await button('Fill in from the GitHub account').click()
+    if ((await typed()) !== 'Alice|101+alice-dev@users.noreply.github.com') fail(where, `filled in: ${await typed()}`)
+    await sleep(300)
+    if (sent.length) fail(where, `filled in, it is sent already: ${sent}`)
+    if (!(await button('Fill in from the GitHub account').isDisabled())) fail(where, 'filled in, it can be filled in again')
+    await button('Undo').click()
+    if ((await typed()) !== '|') fail(where, `undone, there is ${await typed()}`)
+    // Typed, and the row closed: it stays, and the row says so.
+    await name.fill('Alice Example')
+    await email.fill('alice@example')
+    await row.locator('.sr-btn').first().click()
+    if (!(await row.getByText('Not saved yet').count())) fail(where, 'its row closed, it isn’t said that something isn’t saved')
+    await opened(row)
+    if ((await typed()) !== 'Alice Example|alice@example') fail(where, 'its row opened again, what was typed is gone')
+    // One git can't use: said in words, and it stays to be put right.
+    await email.fill('alice at example.com')
+    await button('Save').click()
+    if (!(await shows(page.locator('.toast', { hasText: 'isn\'t an email address' })))) fail(where, 'an address git can’t use, and it isn’t said')
+    if ((await typed()) !== 'Alice Example|alice at example.com' || (await conn('Dev')).authorName) fail(where, 'refused, what was typed is gone, or half of it is saved')
+    await email.fill('alice@example.com')
+    await button('Save').click()
+    if (!(await soon(async () => (await conn('Dev')).authorEmail === 'alice@example.com'))) fail(where, 'it isn’t saved')
+    if (!(await soon(async () => !(await row.getByText('Not saved yet').count())))) fail(where, 'saved, it is still said not to be')
+    // The other connection has its own.
+    const other = p.row('Client')
+    await opened(other)
+    if ((await typed(other)) !== '|') fail(where, 'the other connection has it too')
+    await button('Fill in from the GitHub account', other).click()
+    await button('Save', other).click()
+    if (!(await soon(async () => (await conn('Client')).authorEmail === '103+alice-client@users.noreply.github.com'))) fail(where, 'the other connection’s isn’t saved')
+    const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    if ((await wide()) > 0) fail(where, `the page is ${await wide()} pixels too wide`)
+
+    // Where one is chosen, it is told, as is another one then.
+    const says = async (mark, who, when) => {
+      const line = at(mark).getByText(/^Commits here are by /)
+      if (!(await soon(async () => (await line.count()) && (await line.innerText()) === `Commits here are by ${who}.`))) fail(where, `${when}: ${(await line.count()) ? await line.innerText() : 'nothing is said of who commits are by'}, not ${who}`)
+    }
+    const DEV = 'Alice Example <alice@example.com>'
+    const CLIENT = 'Alice <103+alice-client@users.noreply.github.com>'
+    if (!(await shows(at('github-default').getByText(`Commits in containers are by ${DEV}.`)))) fail(where, 'the default doesn’t say who commits are by')
+    await go(`#/p/${ids.shop}/settings?at=github`)
+    await says('github', DEV, 'a project with the default')
+    await at('github').locator('select').selectOption({ value: (await conn('Client')).id })
+    await says('github', CLIENT, 'a project with another')
+    await at('github').locator('select').selectOption('none')
+    await says('github', PROFILE, 'a project with none')
+    if ((await wide()) > 0) fail(where, `the project’s page is ${await wide()} pixels too wide`)
+    await api('PUT', `/api/me/github/projects/${ids.shop}`, { id: '' })
+    await api('PUT', `/api/projects/${ids.shop}/env`, { env: 'GH_TOKEN=example' })
+    await go(`#/p/${ids.shop}/settings?at=github`)
+    await says('github', PROFILE, 'a project with a token among its secrets')
+    await go(`#/p/${ids.plain}/settings?at=github`)
+    await at('github').getByText('In use').first().waitFor()
+    await sleep(300)
+    if (await at('github').getByText(/^Commits here are by /).count()) fail(where, 'a project on the server itself, where git has the server’s settings, and the page says who commits are by')
+    await go(`#/settings/paddocks/${pd}?at=github`)
+    await says('github', PROFILE, 'a paddock with none')
+    await at('github').locator('select').selectOption({ value: (await conn('Client')).id })
+    await says('github', CLIENT, 'a paddock with one')
+
+    // What is recorded: that it changed, without the address.
+    await go('#/settings/log')
+    const line = page.getByText('changed the name or email of commits for a GitHub connection (alice-dev)')
+    if (!(await shows(line.first()))) fail(where, 'the activity doesn’t have it')
+    if (/alice@example\.com|103\+alice/.test(await page.locator('.set-main').innerText())) fail(where, 'the activity has the address')
+    // Disconnected with something typed: nothing of it is left.
+    await go('#/settings/github')
+    await opened(p.row('Client'))
+    await p.row('Client').getByLabel('Commit name').fill('Somebody')
+    page.once('dialog', (d) => d.accept())
+    await button('Disconnect', p.row('Client')).click()
+    await p.row('Client').waitFor({ state: 'detached' })
+    await page.evaluate(() => (location.hash = '#/settings'))
+    await inList(page, 'github').waitFor()
+    if (await page.locator('.sr-unsaved').count()) fail(where, 'disconnected, something is said to be unsaved')
+    await p.ctx.close()
+    gh.close()
+    console.log(where + ': done')
+  }
+
+  return { 'github-app': app, 'github-commits': commits, 'github-cli': cli, 'github-token': pasted, 'github-asks': asks }
 }

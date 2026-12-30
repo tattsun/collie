@@ -1052,3 +1052,146 @@ func TestTokenConnections(t *testing.T) {
 		t.Error("a token of the user's own was revoked at GitHub, or kept")
 	}
 }
+
+// A connection's commit name and email are used where the connection is,
+// whether or not it works now, and go with it. Connecting the same account
+// again, or pasting another token for it, keeps them, as its name.
+func TestCommitAuthor(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	f, srv := newFake(t)
+	s, pub := newService(t, srv, &now)
+	s.cfg.PaddockOf = func(p string) string { return map[string]string{"acme1": "acme", "acme2": "acme"}[p] }
+	// The paddock takes no connection that wasn't looked over.
+	s.cfg.PaddockFits = func(_, _, _ string, r *Reach) bool { return r != nil }
+	setUpApp(t, s, f)
+	ctx := context.Background()
+	str := func(v string) *string { return &v }
+	is := func(what, wantName, wantEmail string) {
+		t.Helper()
+		var name, email string
+		if pd, ok := strings.CutPrefix(what, "home:"); ok {
+			name, email = s.AuthorForPaddockHome("alice", pd)
+		} else {
+			name, email = s.AuthorForProject("alice", what)
+		}
+		if name != wantName || email != wantEmail {
+			t.Errorf("%s: %q <%s>, want %q <%s>", what, name, email, wantName, wantEmail)
+		}
+	}
+
+	personal := connect(t, s, f, "alice")
+	f.signIn(aliceCorp)
+	corp := connect(t, s, f, "alice")
+	is("p1", "", "")
+	calls := pub.changes["alice"]
+	authored, err := s.Edit("alice", corp.ID, ConnEdit{AuthorName: str(" Alice Example "), AuthorEmail: str("alice@acme.example")})
+	if err != nil || !authored {
+		t.Fatalf("Edit: %v %v", authored, err)
+	}
+	if pub.changes["alice"] == calls {
+		t.Error("nobody was told that the author changed")
+	}
+	is("p1", "", "") // (the default is the other connection)
+	for _, set := range []error{s.SetProject("alice", "p2", corp.ID), s.SetProject("alice", "p3", None), s.SetPaddock("alice", "acme", corp.ID), s.SetProject("alice", "acme2", personal.ID)} {
+		if set != nil {
+			t.Fatal(set)
+		}
+	}
+	is("p2", "Alice Example", "alice@acme.example")
+	is("p3", "", "")
+	// The paddock's connection, though it may not be used there yet.
+	if _, tok := s.ForProject("alice", "acme1"); tok != "" {
+		t.Fatalf("acme1 has a token")
+	}
+	is("acme1", "Alice Example", "alice@acme.example")
+	is("home:acme", "Alice Example", "alice@acme.example")
+	is("acme2", "", "")
+	is("home:other", "", "")
+	is("home:", "", "")
+	if name, email := s.AuthorForProject("bob", "p2"); name != "" || email != "" {
+		t.Errorf("bob commits as alice: %q %q", name, email)
+	}
+
+	// Each on its own; what isn't given stays, and a refused value changes
+	// nothing of the rest.
+	if authored, err := s.Edit("alice", corp.ID, ConnEdit{AuthorName: str("")}); err != nil || !authored {
+		t.Errorf("Edit: %v %v", authored, err)
+	}
+	is("p2", "", "alice@acme.example")
+	if authored, err := s.Edit("alice", corp.ID, ConnEdit{Label: str("Acme"), AuthorEmail: str("alice@acme.example")}); err != nil || authored {
+		t.Errorf("the same email again: %v %v", authored, err)
+	}
+	for _, e := range []ConnEdit{
+		{Label: str("x"), AuthorName: str("Al"), AuthorEmail: str("not an address")},
+		{Label: str("x"), AuthorEmail: str("al@example.com"), AuthorName: str("a\n[core]\n\tpager = sh")},
+		{AuthorName: str("Al"), Label: str("a\nb")},
+	} {
+		if _, err := s.Edit("alice", corp.ID, e); err == nil {
+			t.Errorf("Edit took %+v", e)
+		}
+	}
+	is("p2", "", "alice@acme.example")
+	if err := s.Rename("alice", corp.ID, "Acme"); err != nil {
+		t.Fatal(err)
+	}
+	is("p2", "", "alice@acme.example")
+	if _, err := s.Edit("alice", "9", ConnEdit{AuthorName: str("Al")}); !errors.Is(err, ErrUnknownConn) {
+		t.Errorf("no such connection: %v", err)
+	}
+
+	// Connected again.
+	if again := connect(t, s, f, "alice"); again.ID != corp.ID || again.AccessToken == corp.AccessToken {
+		t.Fatalf("connected again: %+v", again)
+	}
+	is("p2", "", "alice@acme.example")
+	v := s.Connections("alice")
+	if c := v.Conns[1]; c.Label != "Acme" || c.AuthorEmail != "alice@acme.example" || c.AuthorName != "" || c.GitHubID != aliceCorp.ID {
+		t.Errorf("after connecting again: %+v", c)
+	}
+
+	// A token's connection: renewed by name, by Replace, and broken.
+	toks := []string{"ghp_" + strings.Repeat("a", 36), "ghp_" + strings.Repeat("b", 36), "ghp_" + strings.Repeat("c", 36)}
+	f.mu.Lock()
+	for _, tok := range toks {
+		f.owners[tok] = aliceCorp
+	}
+	f.mu.Unlock()
+	c, _, err := s.AddTokenAs(ctx, "alice", toks[0], KindToken, TokenOpts{Label: "Client"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Edit("alice", c.ID, ConnEdit{AuthorName: str("A. Example"), AuthorEmail: str("a@client.example")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetProject("alice", "p4", c.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i, opt := range []TokenOpts{{Label: "client"}, {Replace: c.ID}} {
+		if x, updated, err := s.AddTokenAs(ctx, "alice", toks[i+1], KindToken, opt); err != nil || !updated || x.ID != c.ID {
+			t.Fatalf("renewed %+v: %+v %v %v", opt, x, updated, err)
+		}
+		is("p4", "A. Example", "a@client.example")
+	}
+	f.mu.Lock()
+	delete(f.owners, toks[2])
+	f.mu.Unlock()
+	if st, err := s.Check(ctx, "alice", c.ID); err == nil && st.Broken == "" {
+		t.Fatalf("still works: %+v", st)
+	}
+	if _, tok := s.ForProject("alice", "p4"); tok != "" {
+		t.Fatal("a broken connection's token is used")
+	}
+	is("p4", "A. Example", "a@client.example")
+
+	// Disconnected, they are gone; connected again, there are none.
+	if _, err := s.Disconnect(ctx, "alice", corp.ID); err != nil {
+		t.Fatal(err)
+	}
+	is("p2", "", "")
+	is("home:acme", "", "")
+	connect(t, s, f, "alice")
+	is("p2", "", "")
+	if b, _ := os.ReadFile(s.connPath("alice")); strings.Contains(string(b), "alice@acme.example") {
+		t.Errorf("the address is still kept: %s", b)
+	}
+}

@@ -7056,6 +7056,22 @@ a.sched-tell:hover {
   background: var(--bg2);
   overflow-wrap: anywhere;
 }
+/* in a connection's row, apart from its name: who commits are by */
+.gh-commits {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.gh-commits > h3 {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.gh-commits .sr-way > p {
+  overflow-wrap: anywhere;
+}
+/* who commits are by: as long as a name and an address are */
+.gh-by {
+  overflow-wrap: anywhere;
+}
 /* the code GitHub's return page asks to paste where the sign-in started */
 .gh-code {
   font-size: 17px;

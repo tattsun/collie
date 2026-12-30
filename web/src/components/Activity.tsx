@@ -194,6 +194,8 @@ export function describe(e: AuditEntry): string {
       return t('{who} connected GitHub ({login})', { who, login: d.login })
     case 'account.github.disconnect':
       return t('{who} disconnected GitHub', { who })
+    case 'account.github.author':
+      return t('{who} changed the name or email of commits for a GitHub connection ({login})', { who, login: d.login })
     case 'github.app':
       return d.created ? t('{who} created Collie’s GitHub App', { who }) : t('{who} removed Collie’s GitHub App', { who })
     case 'image.put':

@@ -71,6 +71,8 @@ Inside a paddock, agents get no GitHub token until you choose a connection for i
 
 For a connection that reaches only one customer's repositories, make a fine-grained token on GitHub limited to their organization, then tap **Add a token connection** under the list and paste it. Give it a name, such as the customer's: a token with a name of its own is a connection of its own, next to your other tokens for the same GitHub account.
 
+Commits can be kept apart too: give the connection the name and email this customer's commits should carry ([how](accounts.md#set-the-name-and-email-of-commits)). The paddock's **GitHub connection** then says **Commits here are by** whom. Until you do, they carry the name and email of your profile, as everywhere else.
+
 > [!NOTE]
 > **How it works:** the paddock's Home and those of its projects whose **GitHub** setting says **The paddock's** use this connection. A project in the paddock can have one of its own instead, and its **Settings** show the same ✓ or ⚠. A connection chosen for a project before it moved in doesn't come along: the move drops it. Collie asks GitHub where the connection reaches when you choose it, when you save and every hour. It learns who owns the paddock's repositories from its projects' remotes, but only when a project is made, cloned or moved in (the move shows them first, and notes only those), so that a remote an agent adds later can't make a wider connection look right. After you change a remote yourself, tap **Owners of its repositories**, then **Look at their remotes again**: Collie shows which owners that adds and drops, and notes them when you tap **Note them**. In a group's paddock, each member chooses their own connection. The exact rules are in [GitHub](../github.md#in-a-paddock).
 

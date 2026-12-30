@@ -25,7 +25,7 @@ func (s *Server) gitHubRoutes() {
 	mx.HandleFunc("POST /api/me/github/connect", s.gitHubConnect)
 	mx.HandleFunc("POST /api/me/github/finish", s.gitHubFinish)
 	mx.HandleFunc("GET /api/me/github/conns/{id}/repos", s.gitHubRepos)
-	mx.HandleFunc("PATCH /api/me/github/conns/{id}", s.gitHubRename)
+	mx.HandleFunc("PATCH /api/me/github/conns/{id}", s.gitHubEditConn)
 	mx.HandleFunc("DELETE /api/me/github/conns/{id}", s.gitHubDisconnect)
 	mx.HandleFunc("PUT /api/me/github/default", s.gitHubDefault)
 	mx.HandleFunc("PUT /api/me/github/projects/{pid}", s.gitHubProject)
@@ -165,7 +165,8 @@ func (s *Server) gitHubRemoveApp(w http.ResponseWriter, r *http.Request) {
 // myGitHub is the user's connections and choices: app if there is this
 // Collie's GitHub App to connect through, cli if GitHub CLI's sign-in can
 // run here. conn is one that works (the default, if it does), for pages
-// that only ask whether there is one.
+// that only ask whether there is one. author is who their profile says
+// commits in containers are by, where the connection doesn't say.
 func (s *Server) myGitHub(w http.ResponseWriter, r *http.Request) {
 	g, found := s.gitHub(w)
 	if !found {
@@ -178,6 +179,10 @@ func (s *Server) myGitHub(w http.ResponseWriter, r *http.Request) {
 	}
 	if c, ok := workingConn(v); ok {
 		out["conn"] = c
+	}
+	if sb := s.m.Sandbox(); sb != nil {
+		name, email := sb.GitIdentity(current(r).ID)
+		out["author"] = map[string]string{"name": name, "email": email}
 	}
 	writeJSON(w, out)
 }
@@ -279,21 +284,34 @@ func (s *Server) gitHubRepos(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"installations": list})
 }
 
-func (s *Server) gitHubRename(w http.ResponseWriter, r *http.Request) {
+// gitHubEditConn changes a connection's name, and the name and email of
+// commits where it is used (what the request leaves out stays). Neither is
+// a credential, or runs or lets out anything, so it asks for no passkey;
+// the record says that the commits' changed, not to what.
+func (s *Server) gitHubEditConn(w http.ResponseWriter, r *http.Request) {
 	g, found := s.gitHub(w)
 	if !found {
 		return
 	}
-	var req struct {
-		Label string `json:"label"`
-	}
+	var req github.ConnEdit
 	if err := decode(r, &req); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := g.Rename(current(r).ID, r.PathValue("id"), req.Label); err != nil {
+	uid, id := current(r).ID, r.PathValue("id")
+	authored, err := g.Edit(uid, id, req)
+	if err != nil {
 		gitHubError(w, err)
 		return
+	}
+	if authored {
+		d := map[string]any{}
+		for _, c := range g.Connections(uid).Conns {
+			if c.ID == id {
+				d["login"] = c.Login
+			}
+		}
+		s.record(r, audit.Entry{Action: audit.GitHubAuthor, Scope: audit.ScopePersonal, Target: "github:" + id, Detail: d})
 	}
 	ok(w)
 }

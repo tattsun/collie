@@ -17,7 +17,7 @@ import { answerRules, claudeMissing, desktop, go, groupById, loadPaddockSignIns,
 import { Ago } from './Ago'
 import { claudeUseText, PaddockClaudeAccount, useClaudeUse } from './ClaudeAccounts'
 import { EnvEditor } from './Editors'
-import { askMyGitHub, connName, GitHubFit, GitHubTokenModal, isToken, myGitHub, TokenInstead, useGitHubUse, useText, type GitHubUse, type MyGitHub } from './GitHub'
+import { askMyGitHub, CommitsBy, connName, GitHubFit, GitHubTokenModal, isToken, myGitHub, TokenInstead, useGitHubUse, useText, type GitHubUse, type MyGitHub } from './GitHub'
 import { AnswerRules, AnswersLead, askAnswerRules, paddockRules, rulesText, rulesUnsaved } from './HomeAnswers'
 import { HomeGpuRow } from './HomeGpu'
 import { IHome, IPlus, Spinner } from './icons'
@@ -245,6 +245,7 @@ function MyConnection({ pd, gh, used, open }: { pd: Paddock; gh: MyGitHub; used:
       {fit && <GitHubFit f={fit} onCheck={() => check(true)} />}
       <ChoiceSave c={c} now={nameOf(saved)} />
       <TokenInstead u={used} />
+      {conns.length > 0 && <CommitsBy d={gh} conn={id} used={used} />}
       {!id && !isToken(used) && <p class="dim small">{t('Agents here get no GitHub token from Collie: they can’t clone or push private repositories.')}</p>}
       <div>
         <button type="button" class="link-btn pd-add" aria-haspopup="dialog" onClick={() => setAdding(true)}>

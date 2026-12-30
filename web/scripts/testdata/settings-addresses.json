@@ -27,6 +27,7 @@
   "auto-continue": ["#/account/agents?at=auto-continue", "#/settings/accounts?at=auto-continue"],
   "github": ["#/account/agents?at=github", "#/settings/github?at=github"],
   "github-default": ["#/settings/github?at=github-default"],
+  "github-commits": ["#/settings/github?at=github-commits,github"],
   "project-github": ["#/p/{project}/settings?at=github"],
   "paddock-github": ["#/account/paddocks/{paddock}?at=github", "#/settings/paddocks/{paddock}?at=github"],
   "paddock-github-rule": ["#/account/paddocks/{paddock}?at=github-rule", "#/settings/paddocks/{paddock}?at=github-rule"],

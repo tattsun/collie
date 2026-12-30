@@ -69,6 +69,9 @@ const ratio = (a, b) => {
 }
 
 // ---- the pairs
+/** How strong the usage gauges' fills are: in all themes, and in the high-contrast one. */
+const gaugeCSS = read('src/styles.css').match(/[^}]*\{[^}]*--gauge-low:[^}]*\}/g) || []
+if (gaugeCSS.length !== 2) fail(`found ${gaugeCSS.length} rules for how strong the usage gauges are, not 2`)
 for (const [id, v] of Object.entries(themes)) {
   if (want.some((k) => !(k in v))) continue
   const c = (k) => parse(v['--' + k])
@@ -94,6 +97,21 @@ for (const [id, v] of Object.entries(themes)) {
   check('mark of what is open (accent) on sel', c('accent'), c('sel'), 3)
   // what needs me, in a list with Home's conversations (.srow.asks)
   for (const k of ['text', 'dim', 'faint', 'amber', 'red', 'blue', 'claude', 'codex', 'antigravity', 'opencode']) check(`${k} on what needs me`, c(k), over(withAlpha(c('amber'), 0.06), c('panel')), text)
+  // the usage gauges at the bottom of the sidebar (.ul-fig): text over their
+  // fill, as strong as styles.css has it, and over the rest; old ones are half
+  // as strong, with softer text
+  const gauge = over(withAlpha(c('text'), 0.1), c('bg2'))
+  const strength = (k) => Number((id === 'contrast' ? gaugeCSS[1] : gaugeCSS[0]).match(new RegExp(`--gauge-${k}: (\\d+)%`))[1]) / 100
+  const soft = over(withAlpha(c('dim'), 0.5), c('text'))
+  const mark = over(withAlpha(c('red'), 0.3), c('text'))
+  check('text on a usage gauge', c('text'), gauge, text)
+  check('text on an old usage gauge', soft, gauge, text)
+  for (const [k, l] of [['green', 'low'], ['amber', 'mid'], ['red', 'hi']]) {
+    const fill = (a) => over(withAlpha(c(k), a), gauge)
+    check(`text on a usage gauge’s ${k}`, c('text'), fill(strength(l)), text)
+    check(`text on an old usage gauge’s ${k}`, soft, fill(strength(l) / 2), text)
+    check(`the warning mark on a usage gauge’s ${k}`, mark, fill(strength(l)), 3)
+  }
   // diff lines (on --bg in the timeline and Changes, --panel in Files)
   for (const s of ['bg', 'panel']) {
     check(`diff + on ${s}`, c('add'), over(c('add-bg'), c(s)), text)

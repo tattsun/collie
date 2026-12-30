@@ -232,8 +232,9 @@ function PaceMark({ text }: { text: string }) {
   )
 }
 
-/** My accounts' plan usage in short, a line for each: its name and its
- * figures. What else the bars say is under the pointer. */
+/** My accounts' plan usage in short, a line for each: its name and a small
+ * gauge for each window, with its name and its figure on it. What else the
+ * bars say is under the pointer. */
 function UsageLines() {
   const now = clock.value
   return (
@@ -272,10 +273,12 @@ function UsageLines() {
                 const full = p?.full && paceText(w, p.full)
                 const tip = [full, describe(w), old && ageText(taken, now), t('Updated {time}', { time: at(taken) })].filter(Boolean).join('\n')
                 return (
-                  <span key={w.id} class={cls('ul-fig', old && 'old')} title={tip}>
+                  <span key={w.id} class={cls('ul-fig', level(w.pct), old && 'old')} title={tip}>
+                    <i style={{ width: `${Math.min(100, Math.max(0, w.pct))}%` }} />
+                    {p && <b style={{ left: `clamp(3px, ${p.mark}%, 100% - 3px)` }} />}
                     {of && <span class="ul-label">{of}</span>}
-                    <span class="ul-label">{span}</span>
-                    <span class={cls('u-pct', level(w.pct))}>{pctText(w.pct)}</span>
+                    <span class={cls('ul-label', !!of && 'ul-span')}>{span}</span>
+                    <span class="ul-pct">{pctText(w.pct)}</span>
                     {full && <PaceMark text={full} />}
                   </span>
                 )

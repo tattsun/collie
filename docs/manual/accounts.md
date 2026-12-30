@@ -267,11 +267,12 @@ A bar's line marks how much of the period has passed: a bar past its line is bei
 > [!NOTE]
 > **How it works:** Collie keeps only the latest share each period has used, so the pace is the average since the period began: 20% used one day into a week runs out in another four days. Hours you didn't use count too. It says nothing until a twentieth of the period has passed (15 minutes of five hours, about eight hours of a week), when a guess would say little.
 
-When the bars take too much of the sidebar on a computer, press the arrow at their top right: each plan becomes one line, such as "Work 5h 12% Wk 78%". Periods for single models join it only from 70% up.
+When the bars take too much of the sidebar on a computer, press the arrow at their top right: each plan becomes one line. Next to its name are small gauges for five hours (**5h**) and the week (**Wk**), with the share used written on them. Periods for single models join them only from 70% up.
 
-- The figures change color as the bars do, at 70% and 90%.
-- A triangle next to a figure means the period would run out before it resets at this pace. For a period that isn't on the line, it is next to the plan's name. Point at it to read the same warning as under the bars.
-- Figures with a dotted underline are more than 10 minutes old. Point at them to see when they are from.
+- A gauge is filled as far as the share used, and changes color as the bars do, at 70% and 90%.
+- The small notch at its bottom edge is the line on the bar: how much of the period has passed.
+- A triangle means the period would run out before it resets at this pace. For a period that isn't on the line, it is next to the plan's name. Point at it to read the same warning as under the bars.
+- A paler gauge whose figure has a dotted underline is more than 10 minutes old. Point at it to see when it is from.
 
 Press the arrow again, or click anywhere on the lines, to get the bars back. Each device remembers which one you chose.
 

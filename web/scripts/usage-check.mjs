@@ -203,8 +203,8 @@ async function reload(usage, lang = 'en') {
 const all = (el, sel) => el.querySelectorAll(sel)
 const attr = (els, k) => els.map((x) => x.getAttribute(k))
 const press = async (el) => (el.dispatch('click'), nextFrame())
-/** Each line: its name, its figures as they read, and which have the mark. */
-const lines = (el) => all(el, '.ul-row').map((r) => [r.getAttribute('title').split('\n')[0], ...all(r, '.ul-fig').map((f) => f.all((x) => /\b(ul-label|u-pct)\b/.test(x.getAttribute('class'))).map((x) => x.textContent).join(' ') + (all(f, '.ul-warn').length ? ' !' : ''))])
+/** Each line: its name, its gauges as they read, and which have the mark. */
+const lines = (el) => all(el, '.ul-row').map((r) => [r.getAttribute('title').split('\n')[0], ...all(r, '.ul-fig').map((f) => f.all((x) => /\b(ul-label|ul-pct)\b/.test(x.getAttribute('class'))).map((x) => x.textContent).join(' ') + (all(f, '.ul-warn').length ? ' !' : ''))])
 
 const real = Date.now()
 const win = (id, pct, left, more) => ({ id, pct, resetsAt: real + left, ...more })
@@ -241,18 +241,36 @@ check('bars until the button is pressed, a line for each plan then, and after a 
   assert.equal(side.querySelectorAll('.usage-panel')[0].textContent, bars)
   // A click on a line brings the bars back too, and is remembered.
   await press(all(side, '.u-toggle')[0])
-  await press(all(side, '.u-pct')[0])
+  await press(all(side, '.ul-pct')[0])
   assert.equal(all(side, '.usage-panel').length, 1)
   ;({ side } = await reload(USAGE))
   assert.equal(all(side, '.usage-panel').length, 1)
+})
+
+check('in short, a gauge for each figure: as full, colored and marked as its bar', async () => {
+  kept.set('collie.usage', 'short')
+  const { side, more } = await reload({
+    ...USAGE,
+    ...claude('3', 'Zero', [win('five_hour', 0, 2 * H), win('seven_day', 130, 3 * D)]),
+  })
+  const width = (el) => (typeof el.style.width === 'string' ? el.style.width : undefined)
+  const gauges = all(side, '.ul-fig').map((f) => [f.all((x) => x.localName === 'i').map(width)[0], f.all((x) => x.localName === 'b').map((x) => /[\d.]+%/.exec(x.style.left)[0])[0], f.classes.find((c) => c === 'mid' || c === 'hi')])
+  // The bars of the same windows, without the one that is not on the line.
+  const bars = all(more, '.ubar').map((b) => [b.all((x) => x.localName === 'i').map(width)[0], b.all((x) => x.localName === 'b').map((x) => x.style.left)[0], b.classes.find((c) => c === 'mid' || c === 'hi')])
+  assert.equal(bars.length, gauges.length + 1)
+  assert.deepEqual(gauges, bars.filter(([w]) => w !== '65%'))
+  assert.deepEqual(gauges.at(-3)[0], '100%') // (never past its end)
+  // Read out: the window, its figure, then the warning, whatever the order on screen.
+  const [, week] = all(all(side, '.ul-row')[1], '.ul-fig')
+  assert.deepEqual(week.children.filter((x) => x.localName === 'span').map((x) => x.getAttribute('class')), ['ul-label', 'ul-pct', 'ul-warn'])
 })
 
 check('in short, the colors of the bars, and what will be used up in words', async () => {
   kept.set('collie.usage', 'short')
   const { side, more } = await reload(USAGE)
   const [home, work, codex] = all(side, '.ul-row')
-  assert.deepEqual(attr(all(work, '.u-pct'), 'class'), ['u-pct', 'u-pct mid', 'u-pct hi'])
-  assert.deepEqual(attr(all(codex, '.u-pct'), 'class'), ['u-pct', 'u-pct mid'])
+  assert.deepEqual(attr(all(work, '.ul-fig'), 'class'), ['ul-fig', 'ul-fig mid', 'ul-fig hi'])
+  assert.deepEqual(attr(all(codex, '.ul-fig'), 'class'), ['ul-fig', 'ul-fig mid'])
   // The words of the warning under the bar, for the pointer and for screen readers.
   const said = all(more, '.u-pace').map((x) => x.textContent.replace('(', ' ('))
   const [mark] = all(work, '.ul-warn')

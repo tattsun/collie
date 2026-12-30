@@ -1,7 +1,8 @@
 // Lays out the plan usage at the bottom of the sidebar in a real browser, in
 // both languages: the button that makes it a line for each plan adds no
-// height to the bars, each line is one, and as wide as the sidebar is, names
-// give way before a figure is cut. usage-check.mjs has what the lines say.
+// height to the bars, each line is one, its gauges stand in columns, and as
+// wide as the sidebar is, names give way before a figure is cut.
+// usage-check.mjs has what the lines say, theme-check.mjs how well they read.
 //
 // Not part of `mise run test`: it needs Playwright and a browser.
 //   mise run usage-check   (or node scripts/usage-browser-check.mjs, run from web/, on what `mise run web` built)
@@ -64,8 +65,15 @@ const full = (lang) => ({
   ...claude('2', LONG[lang], [five(88, 3 * H), week(89, 3 * D), opus(91, 3 * D), sonnet(87, 3 * D)]),
   ...codex([primary(100), secondary(100), { id: 'other:primary', label: 'Another-Model-With-A-Long-Name', pct: 100, mins: 300, resetsAt: now + H }]),
 })
+/** All that a line holds at most: three windows, a mark in each. */
+const three = (lang) => ({
+  ...claude('1', NAMES[lang][0], [five(88, 3 * H), week(89, 3 * D), opus(91, 3 * D)]),
+  ...claude('2', NAMES[lang][1], [five(71, 3 * H), week(99, 1 * D), { ...opus(94, 3 * D), id: 'seven_day_overage_included' }]),
+})
 const SETS = {
   four,
+  three,
+  'from nothing to all': (lang) => ({ ...claude('1', NAMES[lang][0], [five(0), week(100)]), ...claude('2', NAMES[lang][1], [five(1), week(9)]), ...codex([primary(0), secondary(130)], 3 * H) }),
   'a long name': (lang) => four(lang, LONG[lang]),
   'every limit close': full,
   'one plan': (lang) => claude('1', '', [five(47, 2 * H), week(62, 4 * D), opus(20)]),
@@ -124,15 +132,29 @@ const lines = (page) =>
     const edge = box(panel)
     const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
     if (panel.scrollWidth > panel.clientWidth) wrong.push('wider than the sidebar')
+    const right = Math.max(...[...panel.querySelectorAll('.ul-fig')].map((el) => box(el).right))
     const rows = [...panel.querySelectorAll('.ul-row')].map((row) => {
       const who = [...row.querySelector('.ul-who').children]
-      for (const el of row.querySelectorAll('.u-pct, .ul-warn')) {
+      for (const el of row.querySelectorAll('.ul-fig')) {
         const r = box(el)
-        const text = el.textContent || 'the mark'
-        if (el.scrollWidth > el.clientWidth || r.left < edge.left || r.right > edge.right) wrong.push(`${text} is cut`)
+        const text = el.textContent
+        if (r.left < edge.left || r.right > edge.right) wrong.push(`${text} is cut`)
         if (over(r, icon)) wrong.push(`${text} is under the button`)
+        if (who.some((x) => over(r, box(x)))) wrong.push(`${text} is over the name`)
+        // The columns: every gauge as wide, from the same end.
+        const at = (right - r.right) / 71
+        if (Math.abs(r.width - 66) > 0.1 || Math.abs(at - Math.round(at)) > 0.01) wrong.push(`${text} is out of its column`)
+        // In it: the name, the mark, the figure, side by side. Only the name of a model may be cut.
+        const pct = el.querySelector('.ul-pct')
+        const labels = [...el.querySelectorAll('.ul-label')]
+        const parts = [...labels, el.querySelector('.ul-warn'), pct].filter(Boolean)
+        const whole = (x) => x.scrollWidth <= x.clientWidth && box(x).left >= r.left + 3 && box(x).right <= r.right - 3
+        if (!whole(pct)) wrong.push(`the figure of ${text} is cut`)
+        if (!whole(labels.at(-1)) && !/^Sonnet/.test(text)) wrong.push(`the name of ${text} is cut`)
+        if (parts.some((x, i) => i && box(x).left < box(parts[i - 1]).right - 0.1)) wrong.push(`${text} has one thing over another`)
+        const fill = box(el.querySelector('i')).width / 66
+        if (Math.abs(fill - Math.min(1, parseInt(pct.textContent) / 100)) > 0.01) wrong.push(`${text} is filled to ${fill}`)
       }
-      for (const el of row.querySelectorAll('.ul-fig')) if (who.some((x) => over(box(el), box(x)))) wrong.push(`${el.textContent} is over the name`)
       return Math.round(box(row).height)
     })
     return { wrong, rows, names: [...panel.querySelectorAll('.u-acct-name')].map((el) => Math.round(box(el).width)) }
@@ -183,6 +205,7 @@ if (opt.shots) {
         await page.locator('.u-toggle').click()
         await page.mouse.move(800, 300)
         await shot('short')
+        await page.locator('.side-usage').screenshot({ path: path.join(opt.shots, `${name}-close.png`) })
         console.log(`${name}: ${h}px, in short ${await height(page)}px`)
         await page.context().close()
       }

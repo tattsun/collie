@@ -6004,8 +6004,9 @@ a.cn-title:hover {
 .side-usage .u-reset:nth-child(5) {
   padding-inline-end: 16px;
 }
-/* The lines: name · figures. The name gives way first; the figures are never
-   cut, and only go on to a second line when the name has nothing left. */
+/* The lines: name · a gauge for each window. The gauges are all as wide, from
+   the end, so they stand in columns. The name gives way first; a gauge never
+   does, and only goes on to a second line when the name has nothing left. */
 .usage-lines {
   display: grid;
   gap: 4px;
@@ -6015,18 +6016,18 @@ a.cn-title:hover {
   color: var(--dim);
   cursor: pointer;
 }
-.usage-lines:hover {
-  background: var(--hover);
+.side-usage:has(.usage-lines:hover) .u-toggle {
+  color: var(--text);
 }
 .ul-row,
 .ul-who,
 .ul-fig {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   min-width: 0;
 }
 .ul-row {
-  gap: 10px;
+  gap: 8px;
 }
 .ul-who {
   flex: 1 0 auto;
@@ -6038,44 +6039,110 @@ a.cn-title:hover {
 }
 .ul-who > .icon {
   flex: none;
-  align-self: center;
 }
 .ul-figs {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0 10px;
+  gap: 4px 5px;
   min-width: 0;
 }
+/* A gauge: the fill is the share used, the notch at the bottom the share of
+   the period gone. Text goes over both, so the fill is only as strong as the
+   text on it stays readable in every theme (scripts/theme-check.mjs). */
+.usage-lines {
+  --gauge: color-mix(in srgb, var(--text) 10%, var(--bg2));
+  --gauge-low: 42%;
+  --gauge-mid: 39%;
+  --gauge-hi: 50%;
+}
+[data-theme='contrast'] .usage-lines {
+  --gauge-low: 26%;
+  --gauge-mid: 26%;
+  --gauge-hi: 30%;
+}
 .ul-fig {
-  gap: 4px;
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  width: 66px;
+  height: 17px;
+  padding: 0 4px 1px;
+  border-radius: 5px;
+  background: var(--gauge);
+  overflow: hidden;
+  color: var(--text);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.ul-fig > i {
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  left: 0;
+  background: color-mix(in srgb, var(--green) var(--gauge-low), var(--gauge));
+}
+.ul-fig.mid > i {
+  background: color-mix(in srgb, var(--amber) var(--gauge-mid), var(--gauge));
+}
+.ul-fig.hi > i {
+  background: color-mix(in srgb, var(--red) var(--gauge-hi), var(--gauge));
+}
+/* (No higher than the room below the figures: it never touches one. Usage.tsx
+   keeps it clear of the round corners.) */
+.ul-fig > b {
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  width: 2px;
+  height: 3px;
+  margin-left: -1px;
+  background: var(--text);
 }
 /* (What a window is for can have a long name; its length stays in sight.) */
 .ul-label {
-  max-width: 6em;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.ul-fig .u-pct {
-  min-width: 3.6ch;
+.ul-span {
+  flex: none;
+  margin-inline: 2px;
+}
+.ul-pct {
+  flex: none;
+  order: 1;
+  margin-inline-start: auto;
+  padding-inline-start: 1px;
+  font-variant-numeric: tabular-nums;
 }
 /* Old figures: as the line that says so under the bars. */
-.ul-fig.old .u-pct {
+.ul-fig.old {
+  color: color-mix(in srgb, var(--dim), var(--text));
+}
+.ul-fig.old > i {
+  opacity: 0.5;
+}
+.ul-fig.old .ul-pct {
   text-decoration: underline dotted;
   text-underline-offset: 2px;
-}
-.ul-fig.old .u-pct:not(.mid, .hi) {
-  color: var(--faint);
-}
-.usage-lines:hover .ul-fig.old .u-pct:not(.mid, .hi) {
-  color: var(--dim);
 }
 .ul-warn {
   display: grid;
   flex: none;
-  align-self: center;
   color: var(--red);
+}
+/* (The room around it goes before any of the name does.) */
+.ul-fig .ul-warn {
+  flex: 0 99999 14px;
+  min-width: 9px;
+  justify-content: center;
+  color: color-mix(in srgb, var(--red) 30%, var(--text));
+}
+.ul-fig .ul-warn .icon {
+  width: 10px;
+  height: 10px;
 }
 .u-pct.mid,
 .mp-pct.mid,

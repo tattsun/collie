@@ -267,6 +267,15 @@ A bar's line marks how much of the period has passed: a bar past its line is bei
 > [!NOTE]
 > **How it works:** Collie keeps only the latest share each period has used, so the pace is the average since the period began: 20% used one day into a week runs out in another four days. Hours you didn't use count too. It says nothing until a twentieth of the period has passed (15 minutes of five hours, about eight hours of a week), when a guess would say little.
 
+When the bars take too much of the sidebar on a computer, press the arrow at their top right: each plan becomes one line. Next to its name are small gauges for five hours (**5h**) and the week (**Wk**), with the share used written on them. Periods for single models join them only from 70% up.
+
+- A gauge is filled as far as the share used, and changes color as the bars do, at 70% and 90%.
+- The small notch at its bottom edge is the line on the bar: how much of the period has passed.
+- A triangle means the period would run out before it resets at this pace. For a period that isn't on the line, it is next to the plan's name. Point at it to read the same warning as under the bars.
+- A paler gauge whose figure has a dotted underline is more than 10 minutes old. Point at it to see when it is from.
+
+Press the arrow again, or click anywhere on the lines, to get the bars back. Each device remembers which one you chose.
+
 The **Context** figure is how much of the model's working memory (its context window) the conversation fills. Near 100%, the agent summarizes the older part of the conversation and carries on.
 
 The cost is an estimate at API prices. Claude Code says what its calls cost; Codex doesn't, so Collie prices the tokens it counts at OpenAI's list prices (Standard processing, not Fast or Flex), and a model OpenAI publishes no price for shows its tokens with **price unknown**. On a subscription you aren't billed that amount. With an API key or Bedrock, your provider's bill is what counts.

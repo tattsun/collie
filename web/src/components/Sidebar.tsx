@@ -19,7 +19,7 @@ import { ArchiveSessionsModal, RemoveWorktreesModal } from './Tidy'
 import { signOut } from '../authflow'
 import { ImageIndicator } from './Images'
 import { VersionBadge } from './Updates'
-import { UsagePanel } from './Usage'
+import { SideUsage } from './Usage'
 import { t, ts } from '../i18n'
 import { fmtWhen } from '../schedule'
 import { Checklist, showChecklist } from './Checklist'
@@ -670,7 +670,7 @@ export function Sidebar() {
         {tab === 'sessions' ? <SessionList /> : <ProjectList />}
       </div>
       <div class="wide-only">
-        <UsagePanel />
+        <SideUsage />
       </div>
       <footer class="side-foot wide-only">
         <Menu
